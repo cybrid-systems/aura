@@ -185,15 +185,21 @@ inline int tracked_prim_index(std::string_view name) noexcept {
 inline std::atomic<std::uint64_t> g_render_prim_latency_samples{0};
 inline std::atomic<std::uint64_t> g_render_prim_latency_total_ns{0};
 
-inline void record_tracked_prim(std::string_view name, std::uint64_t ns) noexcept {
-    g_render_prim_latency_samples.fetch_add(1, std::memory_order_relaxed);
-    g_render_prim_latency_total_ns.fetch_add(ns, std::memory_order_relaxed);
+// repeat scales the published count and total so a 1/N sample still
+// estimates the call rate and the average. min/max stay the raw sample.
+// repeat 0 records nothing. Existing two-argument calls pass 1.
+inline void record_tracked_prim(std::string_view name, std::uint64_t ns,
+                                std::uint64_t repeat = 1) noexcept {
+    if (repeat == 0)
+        return;
+    g_render_prim_latency_samples.fetch_add(repeat, std::memory_order_relaxed);
+    g_render_prim_latency_total_ns.fetch_add(ns * repeat, std::memory_order_relaxed);
     const int idx = tracked_prim_index(name);
     if (idx < 0)
         return;
     auto& s = tracked_prim_stats(static_cast<std::size_t>(idx));
-    s.call_count.fetch_add(1, std::memory_order_relaxed);
-    s.total_ns.fetch_add(ns, std::memory_order_relaxed);
+    s.call_count.fetch_add(repeat, std::memory_order_relaxed);
+    s.total_ns.fetch_add(ns * repeat, std::memory_order_relaxed);
     auto prev_min = s.min_ns.load(std::memory_order_relaxed);
     while (ns < prev_min &&
            !s.min_ns.compare_exchange_weak(prev_min, ns, std::memory_order_relaxed)) {

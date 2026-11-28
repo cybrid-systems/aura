@@ -1,9 +1,9 @@
-; Wall-clock band for 100 default (engine:metrics) snapshots.
-; Kept out of the default suite. Schema checks live in
-; tests/suite/issue_5065_engine_metrics.aura.
-; The bound is the original one: 100 calls stay under 80ms.
-; After the intern change this host was 27–44ms. A later run sat at
-; 80–87ms, so the same ceiling fails here. It was not raised.
+; Issue #5534: warm (engine:metrics) and :group stay under 20us/call.
+; Wired from test_suite_runner when not s0. Schema shape stays in
+; tests/suite/issue_5065_engine_metrics.aura and tests/suite/engine_metrics.aura.
+; monotonic-ms is 1ms, so each window is 4000 calls. The median of three
+; windows is the per-call figure. Fail when that figure is >= 20us.
+; The timed window is after a warmup, so the first intern is not in it.
 
 (define (time-n n thunk)
   (define t0 (monotonic-ms))
@@ -11,14 +11,68 @@
     (if (>= i n) (- (monotonic-ms) t0)
       (begin (thunk) (loop (+ i 1))))))
 
-(define n 100)
-(define full (time-n n (lambda () (engine:metrics))))
-(define one (time-n n (lambda () (stats:get "compile:epoch"))))
-(display "full_ms=") (display full)
-(display " one_ms=") (display one)
+(define (median a b c)
+  (if (<= a b)
+      (if (<= b c) b (if (<= a c) c a))
+      (if (<= a c) a (if (<= b c) c b))))
+
+(define (fail msg)
+  (display msg)
+  (newline)
+  (exit 1))
+
+(define snap (engine:metrics))
+(define jit (engine:metrics :group "jit"))
+(define tel (engine:metrics :group "telemetry"))
+(define comp (hash-ref snap "compiler"))
+
+(if (= (hash-ref snap "schema") 2)
+    #t
+    (fail "FAIL-schema"))
+(if (>= (hash-ref snap "metrics-field-count") 200)
+    #t
+    (fail "FAIL-fields"))
+(if (integer? (hash-ref jit "jit_compilations"))
+    #t
+    (fail "FAIL-jit"))
+(if (integer? (hash-ref tel "steal_complete_total"))
+    #t
+    (fail "FAIL-steal"))
+(if (integer? (hash-ref comp "env_frames_stale_count"))
+    #t
+    (fail "FAIL-stale"))
+
+(define n 4000)
+(time-n 200 (lambda () (engine:metrics)))
+(time-n 200 (lambda () (engine:metrics :group "telemetry")))
+(time-n 50 (lambda () (engine:metrics :group "jit")))
+
+(define full-ms (median
+                  (time-n n (lambda () (engine:metrics)))
+                  (time-n n (lambda () (engine:metrics)))
+                  (time-n n (lambda () (engine:metrics)))))
+(define tel-ms (median
+                 (time-n n (lambda () (engine:metrics :group "telemetry")))
+                 (time-n n (lambda () (engine:metrics :group "telemetry")))
+                 (time-n n (lambda () (engine:metrics :group "telemetry")))))
+(define jit-ms (median
+                 (time-n n (lambda () (engine:metrics :group "jit")))
+                 (time-n n (lambda () (engine:metrics :group "jit")))
+                 (time-n n (lambda () (engine:metrics :group "jit")))))
+
+(define full-us (quotient (* full-ms 1000) n))
+(define tel-us (quotient (* tel-ms 1000) n))
+(define jit-us (quotient (* jit-ms 1000) n))
+
+(display "full_us=") (display full-us)
+(display " tel_us=") (display tel-us)
+(display " jit_us=") (display jit-us)
+(display " fields=") (display (hash-ref snap "metrics-field-count"))
 (display " n=") (display n)
 (newline)
-(if (< full 80)
-    (begin (display "OK-metrics-band ") (display full) (newline))
-    (begin (display "FAIL-metrics-band ") (display full) (newline)
-           (exit 1)))
+
+(if (and (< (* full-ms 1000) (* 20 n))
+         (< (* tel-ms 1000) (* 20 n))
+         (< (* jit-ms 1000) (* 20 n)))
+    (begin (display "OK-metrics-band") (newline))
+    (fail "FAIL-metrics-band"))

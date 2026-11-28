@@ -87,6 +87,7 @@ sys.path.insert(0, str(_ROOT_FOR_PATH / "tests" / "python"))
 sys.path.insert(0, str(_ROOT_FOR_PATH / "tests" / "bench"))
 from _aura_harness import AFFECTED_DOC  # noqa: E402
 from aura_file_runner import (  # noqa: E402
+    AuraFileCase,
     CommandSpec,
     SnippetSpec,
     discover_aura_files,
@@ -1567,6 +1568,17 @@ def test_suite_runner(*, s0: bool = False):
         exclude={"run-tests.aura"},
         allow=set(SUITE_S0_FILES) if s0 else None,
     )
+    # Issue #5534: the metrics snapshot ceiling lives in tests/bench and is
+    # not part of the s0 surface. Opt-in benches stay out of this list.
+    if not s0:
+        bench_path = ROOT / "tests" / "bench" / "engine_metrics_snapshot_cost.aura"
+        found.cases.append(
+            AuraFileCase(
+                path=bench_path,
+                expect=None,
+                rel="bench/engine_metrics_snapshot_cost.aura",
+            )
+        )
     # 120s per file dies when this cheap wave overlaps the issue-farm
     # ninja. CI run 6021: suite/multiframe_named_let_2873.aura (quadratic
     # named-let fill) hit the cap with every other case green.

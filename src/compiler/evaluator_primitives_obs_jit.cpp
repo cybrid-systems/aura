@@ -47,6 +47,8 @@ module;
 #include "core/moving_densify_health.hh"     // Issue #2619
 #include "core/post_compact_lifecycle.hh"    // Issue #2436
 #include "core/resource_quota.hh"
+#include "core/ownership.hh"           // c_alloc: warm engine:metrics images (#5534)
+#include <cstddef>                     // offsetof: direct CompilerMetrics loads (#5534)
 #include "compiler/pipeline_policy.hh" // Issue #2213 tree-walker fallback policy
 #include <limits>
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
@@ -1727,6 +1729,11 @@ struct MetricsInternTable {
 std::mutex g_metrics_intern_mu;
 std::unordered_map<const void*, MetricsInternTable> g_metrics_intern;
 
+// Defined with the warm snapshot tables. A size-cap wipe of the intern
+// map drops string roots without moving the heap generation, so the warm
+// skeletons that still name those slots have to go with them.
+static void metrics_warm_drop_all();
+
 std::size_t collect_metrics_intern_roots(std::vector<std::int64_t>& out) {
     std::lock_guard<std::mutex> lock(g_metrics_intern_mu);
     std::size_t n = 0;
@@ -1766,8 +1773,10 @@ std::uint64_t metrics_intern_key(Evaluator& ev, std::string_view key) {
     bool have_cached = false;
     {
         std::lock_guard<std::mutex> lock(g_metrics_intern_mu);
-        if (g_metrics_intern.size() > 8)
+        if (g_metrics_intern.size() > 8) {
             g_metrics_intern.clear();
+            metrics_warm_drop_all();
+        }
         auto& t = g_metrics_intern[id];
         if (t.heap != id || t.gen != gen) {
             t = MetricsInternTable{};
@@ -1994,11 +2003,463 @@ void register_metrics_facade_stats_catalog(PrimRegistrar add, Evaluator& ev) {
     return static_cast<std::int64_t>(raw);
 }
 
-[[nodiscard]] static EvalValue metrics_group_value(std::string_view name,
+// Issue #5534: value kind is fixed with the field table. The snapshot must
+// not strcmp steal_complete_total / aot_last_reemit_mid on every key.
+enum class MetricsValueKind : std::uint8_t { Counter, ReemitMid, Steal };
+
+// offset + width, not a function pointer. An indirect call per field was
+// the snapshot (about 15us on telemetry alone).
+struct MetricsFieldLoad {
+    const char* name;
+    std::uint32_t offset;
+    MetricsValueKind kind;
+    std::uint8_t width;
+};
+
+inline constexpr const char* kMetricsGroupOrder[] = {"compile", "jit", "mutate", "query",
+                                                     "arena",   "gc",  "eval",   "telemetry"};
+inline constexpr int kMetricsGroupCount = 8;
+
+[[nodiscard]] static int metrics_group_index(std::string_view name) noexcept {
+    for (int i = 0; i < kMetricsGroupCount; ++i) {
+        if (name == kMetricsGroupOrder[i])
+            return i;
+    }
+    return -1;
+}
+
+[[nodiscard]] static const std::array<std::vector<MetricsFieldLoad>, 8>& metrics_fields_by_group() {
+    static const auto table = [] {
+        auto index_of = [](const char* group) {
+            const int idx = metrics_group_index(group);
+            return idx < 0 ? 7 : idx;
+        };
+        auto kind_of = [](std::string_view name) {
+            if (name == "steal_complete_total")
+                return MetricsValueKind::Steal;
+            if (name == "aot_last_reemit_mid")
+                return MetricsValueKind::ReemitMid;
+            return MetricsValueKind::Counter;
+        };
+        std::array<std::vector<MetricsFieldLoad>, 8> out;
+#define AURA_COMPILER_METRICS_FIELD(name)                                                          \
+    out[static_cast<std::size_t>(index_of(metrics_group_for_field(#name)))].push_back(             \
+        {#name, static_cast<std::uint32_t>(offsetof(CompilerMetrics, name)), kind_of(#name),       \
+         static_cast<std::uint8_t>(sizeof(decltype(CompilerMetrics::name)))});
+#include "compiler_metrics_fields.inc"
+#undef AURA_COMPILER_METRICS_FIELD
+        // Issue #3779: the telemetry overlay is the field name, applied once
+        // when the table is built. The snapshot then loads by kind.
+        for (auto& field : out[static_cast<std::size_t>(index_of("telemetry"))]) {
+            if (std::string_view(field.name) == "steal_complete_total")
+                field.kind = MetricsValueKind::Steal;
+        }
+        return out;
+    }();
+    return table;
+}
+
+// Defined after ObservabilityPrims::register_metrics_facade so the #3018
+// fail-soft builder window does not contain a destroy on insert miss.
+static void metrics_hash_release(FlatHashTable* ht) noexcept;
+
+[[nodiscard]] static std::uint64_t metrics_field_raw(const CompilerMetrics* m,
+                                                     const MetricsFieldLoad& field) noexcept {
+    if (field.kind == MetricsValueKind::Steal)
+        return aura::gc_hooks::steal_complete_total();
+    const auto* p = reinterpret_cast<const char*>(m) + field.offset;
+    switch (field.width) {
+        case 8:
+            return reinterpret_cast<const std::atomic<std::uint64_t>*>(p)->load(
+                std::memory_order_relaxed);
+        case 4:
+            return reinterpret_cast<const std::atomic<std::uint32_t>*>(p)->load(
+                std::memory_order_relaxed);
+        case 2:
+            return reinterpret_cast<const std::atomic<std::uint16_t>*>(p)->load(
+                std::memory_order_relaxed);
+        default:
+            return reinterpret_cast<const std::atomic<std::uint8_t>*>(p)->load(
+                std::memory_order_relaxed);
+    }
+}
+
+[[nodiscard]] static EvalValue metrics_field_value(MetricsValueKind kind,
                                                    std::uint64_t raw) noexcept {
-    if (name == "aot_last_reemit_mid")
+    if (kind == MetricsValueKind::ReemitMid)
         return make_int(metrics_reemit_mid_fixnum(raw));
     return make_int(metrics_counter_fixnum(raw));
+}
+
+// Issue #5534: a warm snapshot copies a per-heap skeleton (keys + probe
+// slots interned once) and writes the current fixnums. The per-key intern
+// mutex and the FNV walk stay on the cold build.
+struct MetricsWarmTable {
+    FlatHashTable* ht = nullptr;
+    std::vector<std::uint32_t> slots;
+    MetricsWarmTable() = default;
+    MetricsWarmTable(const MetricsWarmTable&) = delete;
+    MetricsWarmTable& operator=(const MetricsWarmTable&) = delete;
+    MetricsWarmTable(MetricsWarmTable&& other) noexcept
+        : ht(other.ht)
+        , slots(std::move(other.slots)) {
+        other.ht = nullptr;
+    }
+    MetricsWarmTable& operator=(MetricsWarmTable&& other) noexcept {
+        if (this != &other) {
+            metrics_hash_release(ht);
+            ht = other.ht;
+            other.ht = nullptr;
+            slots = std::move(other.slots);
+        }
+        return *this;
+    }
+    ~MetricsWarmTable() { metrics_hash_release(ht); }
+};
+
+struct MetricsWarmLayout {
+    const void* heap = nullptr;
+    std::uint64_t gen = 0;
+    std::size_t stats_count = 0;
+    std::array<MetricsWarmTable, 8> groups;
+    MetricsWarmTable compiler;
+    MetricsWarmTable top;
+    struct Dyn {
+        std::uint32_t slot = 0;
+        int group = -1; // -1 = nested compiler hash
+    };
+    std::vector<Dyn> top_dyn;
+};
+
+std::unordered_map<const void*, std::shared_ptr<MetricsWarmLayout>> g_metrics_warm;
+
+static void metrics_warm_drop_all() {
+    g_metrics_warm.clear();
+}
+
+struct MetricsWarmKey {
+    std::string_view name;
+    std::int64_t key_bits = 0;
+    std::int64_t value_bits = 0;
+};
+
+[[nodiscard]] static std::uint64_t metrics_hash_cap_for(std::size_t n) noexcept {
+    std::uint64_t need = static_cast<std::uint64_t>(n) * 2 + 8;
+    std::uint64_t cap = 16;
+    while (cap < need && cap < (1ull << 63))
+        cap <<= 1;
+    return cap;
+}
+
+[[nodiscard]] static bool metrics_warm_fill(MetricsWarmTable& dst,
+                                            const std::vector<MetricsWarmKey>& keys,
+                                            bool bake_values) {
+    if (dst.ht) {
+        metrics_hash_release(dst.ht);
+        dst.ht = nullptr;
+    }
+    dst.slots.clear();
+    if (keys.empty())
+        return true;
+    const auto cap = metrics_hash_cap_for(keys.size());
+    auto* ht = FlatHashTable::create(cap);
+    if (!ht)
+        return false;
+    auto* meta = ht->metadata();
+    auto* key_slots = ht->keys();
+    auto* values = ht->values();
+    dst.slots.resize(keys.size());
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        const auto hash = ::aura::compiler::hash::fnv1a_bytes(keys[i].name);
+        const auto fp = ::aura::compiler::hash::fingerprint(hash);
+        bool placed = false;
+        for (std::size_t at = 0; at < cap; ++at) {
+            const auto idx = ((hash >> 1) + at) & (cap - 1);
+            if (meta[idx] != ::aura::compiler::hash::kEmptySlot)
+                continue;
+            meta[idx] = fp;
+            key_slots[idx] = keys[i].key_bits;
+            if (bake_values)
+                values[idx] = keys[i].value_bits;
+            dst.slots[i] = static_cast<std::uint32_t>(idx);
+            ht->size++;
+            placed = true;
+            break;
+        }
+        if (!placed) {
+            metrics_hash_release(ht);
+            return false;
+        }
+    }
+    dst.ht = ht;
+    return true;
+}
+
+[[nodiscard]] static std::int64_t metrics_intern_bits(Evaluator& ev, std::string_view key) {
+    return make_string(metrics_intern_key(ev, key)).val;
+}
+
+[[nodiscard]] static std::shared_ptr<MetricsWarmLayout>
+metrics_warm_build(Evaluator& ev, const void* heap_id, std::uint64_t gen) {
+    const auto& stats = ObservabilityPrims::stats_primitives();
+    const auto& fields = metrics_fields_by_group();
+    auto layout = std::make_shared<MetricsWarmLayout>();
+    layout->heap = heap_id;
+    layout->gen = gen;
+    layout->stats_count = stats.size();
+    for (int gi = 0; gi < kMetricsGroupCount; ++gi) {
+        const auto& src = fields[static_cast<std::size_t>(gi)];
+        std::vector<MetricsWarmKey> keys;
+        keys.reserve(src.size());
+        for (const auto& field : src) {
+            MetricsWarmKey key;
+            key.name = field.name;
+            key.key_bits = metrics_intern_bits(ev, field.name);
+            keys.push_back(key);
+        }
+        if (!metrics_warm_fill(layout->groups[static_cast<std::size_t>(gi)], keys, false))
+            return nullptr;
+    }
+    static constexpr const char* kCompilerKeys[] = {
+        "env_frames_size_total",      "env_frames_stale_count",     "env_frames_live_total",
+        "env_frames_high_water",      "env_frame_reuse_hits_total", "env_frame_reuse_misses_total",
+        "env_frames_reclaimed_total", "ast_arena_bytes_in_use",     "ast_arena_upstream_bytes",
+    };
+    std::vector<MetricsWarmKey> compiler_keys;
+    compiler_keys.reserve(std::size(kCompilerKeys));
+    for (const char* name : kCompilerKeys) {
+        MetricsWarmKey key;
+        key.name = name;
+        key.key_bits = metrics_intern_bits(ev, name);
+        compiler_keys.push_back(key);
+    }
+    if (!metrics_warm_fill(layout->compiler, compiler_keys, false))
+        return nullptr;
+
+    const auto names = metrics_cached_names(ev, stats);
+    std::int64_t field_total = 0;
+    for (const auto& group : fields)
+        field_total += static_cast<std::int64_t>(group.size());
+    struct TopSpec {
+        const char* name;
+        std::int64_t value_bits;
+        bool dynamic;
+        int group;
+    };
+    std::vector<TopSpec> top_spec;
+    auto add_static = [&](const char* name, EvalValue value) {
+        top_spec.push_back(TopSpec{name, value.val, false, -1});
+    };
+    add_static("schema", make_int(2));
+    add_static("stats-count", make_int(static_cast<std::int64_t>(stats.size())));
+    add_static("catalog-runtime-wired", make_int(1));
+    add_static("stats-names", names);
+    add_static("metrics-field-count", make_int(field_total));
+    for (int gi = 0; gi < kMetricsGroupCount; ++gi) {
+        if (fields[static_cast<std::size_t>(gi)].empty())
+            continue;
+        top_spec.push_back(TopSpec{kMetricsGroupOrder[gi], 0, true, gi});
+    }
+    top_spec.push_back(TopSpec{"compiler", 0, true, -1});
+    std::vector<MetricsWarmKey> top_keys;
+    top_keys.reserve(top_spec.size());
+    for (const auto& spec : top_spec) {
+        MetricsWarmKey key;
+        key.name = spec.name;
+        key.key_bits = metrics_intern_bits(ev, spec.name);
+        key.value_bits = spec.value_bits;
+        top_keys.push_back(key);
+    }
+    if (!metrics_warm_fill(layout->top, top_keys, true))
+        return nullptr;
+    for (std::size_t i = 0; i < top_spec.size(); ++i) {
+        if (!top_spec[i].dynamic)
+            continue;
+        layout->top_dyn.push_back(MetricsWarmLayout::Dyn{layout->top.slots[i], top_spec[i].group});
+    }
+    if (ev.string_heap_mut().write_generation() != gen)
+        return nullptr;
+    return layout;
+}
+
+[[nodiscard]] static std::shared_ptr<MetricsWarmLayout> metrics_warm_layout(Evaluator& ev) {
+    if (g_engine_metrics_force_hash_cap.load(std::memory_order_relaxed) != 0)
+        return nullptr;
+    auto& heap = ev.string_heap_mut();
+    const void* id = &heap;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        const auto gen = heap.write_generation();
+        {
+            std::lock_guard<std::mutex> lock(g_metrics_intern_mu);
+            if (const auto it = g_metrics_warm.find(id); it != g_metrics_warm.end()) {
+                const auto& layout = it->second;
+                if (layout && layout->heap == id && layout->gen == gen &&
+                    layout->stats_count == ObservabilityPrims::stats_primitives().size())
+                    return layout;
+            }
+        }
+        auto built = metrics_warm_build(ev, id, gen);
+        if (!built)
+            continue;
+        std::lock_guard<std::mutex> lock(g_metrics_intern_mu);
+        if (g_metrics_warm.size() > 8)
+            g_metrics_warm.clear();
+        g_metrics_warm[id] = built;
+        return built;
+    }
+    return nullptr;
+}
+
+[[nodiscard]] static FlatHashTable* metrics_warm_clone(const MetricsWarmTable& src) {
+    if (!src.ht)
+        return nullptr;
+    const auto bytes = FlatHashTable::total_bytes(src.ht->capacity);
+    auto* ht = static_cast<FlatHashTable*>(::aura::core::c_alloc(static_cast<std::size_t>(bytes)));
+    if (!ht)
+        return nullptr;
+    std::memcpy(ht, src.ht, static_cast<std::size_t>(bytes));
+    return ht;
+}
+
+static void metrics_warm_patch(FlatHashTable* ht, const std::vector<std::uint32_t>& slots,
+                               const std::int64_t* values, std::size_t n) noexcept {
+    auto* stored = ht->values();
+    for (std::size_t i = 0; i < n; ++i)
+        stored[slots[i]] = values[i];
+}
+
+struct MetricsWarmResult {
+    bool ok = false;
+    EvalValue value{};
+};
+
+// group_filter < 0 is the default nested snapshot. Otherwise one group hash.
+[[nodiscard]] static MetricsWarmResult metrics_warm_snapshot(Evaluator& ev, CompilerMetrics& m,
+                                                             int group_filter) {
+    MetricsWarmResult miss;
+    auto layout = metrics_warm_layout(ev);
+    if (!layout)
+        return miss;
+    const bool refresh = group_filter < 0 || group_filter == metrics_group_index("arena") ||
+                         group_filter == metrics_group_index("telemetry");
+    if (refresh) {
+        if (auto* svc = static_cast<CompilerService*>(ev.compiler_service()))
+            svc->refresh_env_arena_metrics(m);
+    }
+    const auto& fields = metrics_fields_by_group();
+    auto load_group = [&](int gi, std::vector<std::int64_t>& out) {
+        const auto& src = fields[static_cast<std::size_t>(gi)];
+        out.resize(src.size());
+        for (std::size_t i = 0; i < src.size(); ++i) {
+            const auto raw = metrics_field_raw(&m, src[i]);
+            out[i] = metrics_field_value(src[i].kind, raw).val;
+        }
+    };
+    auto destroy_all = [](std::vector<FlatHashTable*>& tables) {
+        for (auto* ht : tables)
+            metrics_hash_release(ht);
+        tables.clear();
+    };
+    if (group_filter >= 0) {
+        const auto gi = static_cast<std::size_t>(group_filter);
+        if (!layout->groups[gi].ht)
+            return miss;
+        static thread_local std::vector<std::int64_t> values;
+        load_group(group_filter, values);
+        auto* ht = metrics_warm_clone(layout->groups[gi]);
+        if (!ht || values.size() != layout->groups[gi].slots.size()) {
+            metrics_hash_release(ht);
+            return miss;
+        }
+        metrics_warm_patch(ht, layout->groups[gi].slots, values.data(), values.size());
+        std::size_t hidx = 0;
+        {
+            std::scoped_lock slock(ev.alloc_storage_lock_);
+            hidx = g_hash_tables.size();
+            g_hash_tables.push_back(ht);
+            aura_hash_stamp_new_table_owner();
+        }
+        return MetricsWarmResult{true, make_hash(hidx)};
+    }
+
+    std::array<FlatHashTable*, 8> group_ht{};
+    // Reused after the first snapshot. clear() drops published pointers
+    // without freeing them; destroy_all still frees a failed attempt.
+    static thread_local std::vector<FlatHashTable*> owned;
+    static thread_local std::array<std::vector<std::int64_t>, 8> group_values;
+    owned.clear();
+    for (int gi = 0; gi < kMetricsGroupCount; ++gi) {
+        if (!layout->groups[static_cast<std::size_t>(gi)].ht)
+            continue;
+        load_group(gi, group_values[static_cast<std::size_t>(gi)]);
+        auto* ht = metrics_warm_clone(layout->groups[static_cast<std::size_t>(gi)]);
+        if (!ht) {
+            destroy_all(owned);
+            return miss;
+        }
+        metrics_warm_patch(ht, layout->groups[static_cast<std::size_t>(gi)].slots,
+                           group_values[static_cast<std::size_t>(gi)].data(),
+                           group_values[static_cast<std::size_t>(gi)].size());
+        group_ht[static_cast<std::size_t>(gi)] = ht;
+        owned.push_back(ht);
+    }
+    std::int64_t compiler_values[9];
+    auto bit = [](std::uint64_t raw) { return make_int(metrics_counter_fixnum(raw)).val; };
+    compiler_values[0] = bit(m.env_frames_size_total.load(std::memory_order_relaxed));
+    compiler_values[1] = bit(m.env_frames_stale_count.load(std::memory_order_relaxed));
+    compiler_values[2] = bit(m.env_frames_live_total.load(std::memory_order_relaxed));
+    compiler_values[3] = bit(m.env_frames_high_water.load(std::memory_order_relaxed));
+    compiler_values[4] = bit(m.env_frame_reuse_hits_total.load(std::memory_order_relaxed));
+    compiler_values[5] = bit(m.env_frame_reuse_misses_total.load(std::memory_order_relaxed));
+    compiler_values[6] = bit(m.env_frames_reclaimed_total.load(std::memory_order_relaxed));
+    compiler_values[7] = bit(m.ast_arena_bytes_in_use.load(std::memory_order_relaxed));
+    compiler_values[8] = bit(m.ast_arena_upstream_bytes.load(std::memory_order_relaxed));
+    auto* compiler_ht = metrics_warm_clone(layout->compiler);
+    if (!compiler_ht || layout->compiler.slots.size() != 9) {
+        metrics_hash_release(compiler_ht);
+        destroy_all(owned);
+        return miss;
+    }
+    metrics_warm_patch(compiler_ht, layout->compiler.slots, compiler_values, 9);
+    owned.push_back(compiler_ht);
+    auto* top = metrics_warm_clone(layout->top);
+    if (!top) {
+        destroy_all(owned);
+        return miss;
+    }
+    owned.push_back(top);
+    std::size_t top_index = 0;
+    {
+        std::scoped_lock slock(ev.alloc_storage_lock_);
+        std::array<std::size_t, 8> group_index{};
+        for (int gi = 0; gi < kMetricsGroupCount; ++gi) {
+            auto* ht = group_ht[static_cast<std::size_t>(gi)];
+            if (!ht)
+                continue;
+            group_index[static_cast<std::size_t>(gi)] = g_hash_tables.size();
+            g_hash_tables.push_back(ht);
+            aura_hash_stamp_new_table_owner();
+        }
+        const auto compiler_index = g_hash_tables.size();
+        {
+            FlatHashTable* ht = compiler_ht;
+            g_hash_tables.push_back(ht);
+            aura_hash_stamp_new_table_owner();
+        }
+        auto* top_values = top->values();
+        for (const auto& dyn : layout->top_dyn) {
+            const auto idx =
+                dyn.group < 0 ? compiler_index : group_index[static_cast<std::size_t>(dyn.group)];
+            top_values[dyn.slot] = make_hash(idx).val;
+        }
+        top_index = g_hash_tables.size();
+        {
+            FlatHashTable* ht = top;
+            g_hash_tables.push_back(ht);
+            aura_hash_stamp_new_table_owner();
+        }
+    }
+    return MetricsWarmResult{true, make_hash(top_index)};
 }
 
 // Issue #5031: (engine:metrics) registration phase.
@@ -2037,59 +2498,30 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
 
         const auto& stats = ObservabilityPrims::stats_primitives();
 
-        // #5065: group membership is fixed. Building an unordered_map of
-        // 2350 freshly allocated field-name strings on every snapshot was
-        // the cost. The table is filled once; each call only loads atomics.
-        struct MetricsFieldLoad {
-            const char* name;
-            std::uint64_t (*load)(const CompilerMetrics*);
-        };
-        static const auto kFieldsByGroup = [] {
-            static const char* kOrder[] = {"compile", "jit", "mutate", "query",
-                                           "arena",   "gc",  "eval",   "telemetry"};
-            auto index_of = [](const char* group) {
-                for (int i = 0; i < 8; ++i)
-                    if (std::string_view(kOrder[i]) == group)
-                        return i;
-                return 7;
-            };
-            std::array<std::vector<MetricsFieldLoad>, 8> table;
-#define AURA_COMPILER_METRICS_FIELD(name)                                                          \
-    table[index_of(metrics_group_for_field(#name))].push_back(                                     \
-        {#name, [](const CompilerMetrics* m) -> std::uint64_t {                                    \
-             return m->name.load(std::memory_order_relaxed);                                       \
-         }});
-#include "compiler_metrics_fields.inc"
-#undef AURA_COMPILER_METRICS_FIELD
-            return table;
-        }();
-
+        // #5065 / #5534: one process-wide field table. The warm snapshot
+        // copies it. This dump is the :prefix path and the warm-path miss.
         struct MetricsGroupDump {
             const char* name;
             std::vector<std::pair<std::string_view, EvalValue>> fields;
         };
         auto dump_metric_groups = [&](CompilerMetrics* m) -> std::array<MetricsGroupDump, 8> {
-            static const char* kOrder[] = {"compile", "jit", "mutate", "query",
-                                           "arena",   "gc",  "eval",   "telemetry"};
+            const auto& kFieldsByGroup = metrics_fields_by_group();
             std::array<MetricsGroupDump, 8> groups{};
-            for (int i = 0; i < 8; ++i)
-                groups[static_cast<std::size_t>(i)].name = kOrder[i];
+            for (int i = 0; i < kMetricsGroupCount; ++i)
+                groups[static_cast<std::size_t>(i)].name = kMetricsGroupOrder[i];
             if (!m)
                 return groups;
             if (auto* svc = static_cast<CompilerService*>(ev.compiler_service()))
                 svc->refresh_env_arena_metrics(*m);
-            for (int i = 0; i < 8; ++i) {
+            for (int i = 0; i < kMetricsGroupCount; ++i) {
                 auto& dst = groups[static_cast<std::size_t>(i)].fields;
                 const auto& src = kFieldsByGroup[static_cast<std::size_t>(i)];
                 dst.reserve(src.size());
                 for (const auto& field : src) {
-                    // Issue #3779: steal_complete_total SSOT is process-wide.
-                    const auto raw = std::string_view(field.name) == "steal_complete_total"
-                                         ? aura::gc_hooks::steal_complete_total()
-                                         : field.load(m);
-                    // Issue #5117: never make_int a raw counter. A reemit mid
-                    // sets bit 63 and aborts the process under --preset dev.
-                    dst.emplace_back(field.name, metrics_group_value(field.name, raw));
+                    // Issue #3779: Steal loads the process SSOT, not the field.
+                    // Issue #5117: ReemitMid is masked; other counters are clamped.
+                    const auto raw = metrics_field_raw(m, field);
+                    dst.emplace_back(field.name, metrics_field_value(field.kind, raw));
                 }
             }
             return groups;
@@ -2223,6 +2655,13 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 if (group.empty())
                     return make_void();
                 auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
+                // Issue #5534: one group, not a full dump then a filter.
+                if (m) {
+                    if (const int gi = metrics_group_index(group); gi >= 0) {
+                        if (auto warm = metrics_warm_snapshot(ev, *m, gi); warm.ok)
+                            return warm.value;
+                    }
+                }
                 auto groups = dump_metric_groups(m);
                 for (auto& one : groups) {
                     if (one.name == group)
@@ -2234,6 +2673,11 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
 
         // Default (engine:metrics): nested CompilerMetrics groups + catalog meta.
         // schema 2 = #1433 full facade (groups present).
+        // Issue #5534: warm image (keys interned once). Miss uses the dump.
+        if (auto* warm_m = static_cast<CompilerMetrics*>(ev.compiler_metrics())) {
+            if (auto warm = metrics_warm_snapshot(ev, *warm_m, -1); warm.ok)
+                return warm.value;
+        }
         std::vector<std::pair<std::string, EvalValue>> kv;
         kv.push_back({"schema", make_int(2)});
         kv.push_back({"stats-count", make_int(static_cast<std::int64_t>(stats.size()))});
@@ -2401,6 +2845,11 @@ void ObservabilityPrims::register_metrics_facade(PrimRegistrar add, Evaluator& e
     register_metrics_facade_engine_metrics(add, ev);
     register_metrics_facade_stats_lookup(add, ev);
     register_metrics_facade_engine_surface(add, ev);
+}
+
+static void metrics_hash_release(FlatHashTable* ht) noexcept {
+    if (ht)
+        FlatHashTable::destroy(ht);
 }
 
 // Issue #909 part 11 (orig lines 12726-12889) — bulk stats after facade

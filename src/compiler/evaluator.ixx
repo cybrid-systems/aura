@@ -321,13 +321,20 @@ public:
                 [raw, name_cstr](std::span<const types::EvalValue> arguments) -> types::EvalValue {
                 if (!aura::core::arena_policy::in_render_hotpath())
                     return (*raw)(arguments);
+                // Issue #5534: one sample per 256 in-frame hot calls (the
+                // kHotSoftObserveRecordSample period). Off-frame stays a
+                // direct call. The sample is scaled so the published
+                // average still estimates every call.
+                static thread_local std::uint32_t n = 0;
+                if ((++n & 255u) != 0)
+                    return (*raw)(arguments);
                 const auto t0 = std::chrono::steady_clock::now();
                 auto result = (*raw)(arguments);
                 const auto ns =
                     static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                    std::chrono::steady_clock::now() - t0)
                                                    .count());
-                aura::compiler::render_telemetry::record_tracked_prim(name_cstr, ns);
+                aura::compiler::render_telemetry::record_tracked_prim(name_cstr, ns, 256);
                 return result;
             };
             fn_slots_[i] = timed;
@@ -6855,6 +6862,12 @@ public:
             env_frame_reuse_misses_.load(std::memory_order_relaxed), std::memory_order_relaxed);
         m.env_frames_reclaimed_total.store(
             env_frame_reclaimed_total_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        // Issue #5534: an empty frame table has a zero stale count. size()
+        // was already read above, so this does not add a race with the walk.
+        if (slots == 0) {
+            m.env_frames_stale_count.store(0, std::memory_order_relaxed);
+            return;
+        }
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
         for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
             rlock[ef_i] =
@@ -12152,7 +12165,9 @@ public:
     }
 
     // Issue #2997: timed alloc_storage_lock_ for list-like constructors.
-    // Samples always; ns accumulated for Agent SLO (query:prim-heap-quota-stats).
+    // Issue #5534: the lock is taken on every construction (#2651). The
+    // clock pair is the first hold on this thread, then 1/256, so a short
+    // script still sees lock-samples >= 1. ns is that sampled hold.
     inline void note_list_ctor_lock_hold_ns(std::uint64_t ns) noexcept {
         if (compiler_metrics_) {
             auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -12163,12 +12178,20 @@ public:
     struct ListCtorLockHold {
         Evaluator& ev;
         std::scoped_lock<std::recursive_mutex> lk;
-        std::chrono::steady_clock::time_point t0;
+        std::chrono::steady_clock::time_point t0{};
+        bool timed = false;
         explicit ListCtorLockHold(Evaluator& e) noexcept
             : ev(e)
-            , lk(e.alloc_storage_lock_)
-            , t0(std::chrono::steady_clock::now()) {}
+            , lk(e.alloc_storage_lock_) {
+            static thread_local std::uint32_t n = 0;
+            const auto sample = ++n;
+            timed = sample == 1 || (sample & 255u) == 0;
+            if (timed)
+                t0 = std::chrono::steady_clock::now();
+        }
         ~ListCtorLockHold() {
+            if (!timed)
+                return;
             const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                 std::chrono::steady_clock::now() - t0)
                                 .count();
