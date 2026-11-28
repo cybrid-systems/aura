@@ -64,6 +64,27 @@ extern "C" std::uint64_t aura_gc_sweep_published_closure_hi() noexcept {
     return t_gc_sweep_closure_hi;
 }
 
+// Issue #5535: closure-registry entries examined while expanding captured
+// envs, and channel-backlog bytes actually walked (not a remembered replay).
+// Relaxed counters, read by the reclaim test. Not on the alloc hot path.
+namespace {
+    std::atomic<std::uint64_t> g_aura_gc_closure_mark_visits{0};
+    std::atomic<std::uint64_t> g_aura_gc_channel_backlog_bytes{0};
+} // namespace
+
+extern "C" std::uint64_t aura_gc_closure_mark_visits() noexcept {
+    return g_aura_gc_closure_mark_visits.load(std::memory_order_relaxed);
+}
+extern "C" void aura_gc_closure_mark_visits_reset() noexcept {
+    g_aura_gc_closure_mark_visits.store(0, std::memory_order_relaxed);
+}
+extern "C" std::uint64_t aura_gc_channel_backlog_bytes() noexcept {
+    return g_aura_gc_channel_backlog_bytes.load(std::memory_order_relaxed);
+}
+extern "C" void aura_gc_channel_backlog_bytes_reset() noexcept {
+    g_aura_gc_channel_backlog_bytes.store(0, std::memory_order_relaxed);
+}
+
 using types::EvalValue;
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -1331,15 +1352,25 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
     //    other consumers re-validate via workspace generation bump.
     if (marks->string_marks) {
         const std::size_t n_old = string_heap_.size();
-        std::vector<bool> live_mask;
-        live_mask.reserve(n_old);
-        for (std::size_t i = 0; i < n_old; ++i)
-            live_mask.push_back(marks->string_marks->test(i));
-        const std::size_t n_new = compact_strings(live_mask);
-        result.strings_freed = n_old > n_new ? n_old - n_new : 0;
-        if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
-            m->gc_strings_compacted_total.fetch_add(
-                static_cast<std::uint64_t>(result.strings_freed), std::memory_order_relaxed);
+        // Issue #5535: flush_gc_roots marks every string, so this mask is
+        // all-live and compact_strings only allocates an identity copy.
+        // test() is false past bit_count_, so a short mask must still compact.
+        // Empty string_remap_ is identity (resolve_string). A stale shorter
+        // table would resolve new ids as -1.
+        if (marks->string_marks->size() >= n_old && marks->string_marks->count_dead() == 0) {
+            string_remap_.clear();
+            result.strings_freed = 0;
+        } else {
+            std::vector<bool> live_mask;
+            live_mask.reserve(n_old);
+            for (std::size_t i = 0; i < n_old; ++i)
+                live_mask.push_back(marks->string_marks->test(i));
+            const std::size_t n_new = compact_strings(live_mask);
+            result.strings_freed = n_old > n_new ? n_old - n_new : 0;
+            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
+                m->gc_strings_compacted_total.fetch_add(
+                    static_cast<std::uint64_t>(result.strings_freed), std::memory_order_relaxed);
+            }
         }
     }
 
@@ -1348,15 +1379,22 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
     //    above so prior remaps cannot outlive this sweep).
     if (marks->pair_marks) {
         const std::size_t n_old = pairs_.size();
-        std::vector<bool> live_mask;
-        live_mask.reserve(n_old);
-        for (std::size_t i = 0; i < n_old; ++i)
-            live_mask.push_back(marks->pair_marks->test(i));
-        const std::size_t n_new = compact_pairs(live_mask);
-        result.pairs_freed = n_old > n_new ? n_old - n_new : 0;
-        if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
-            m->gc_pairs_remapped_total.fetch_add(static_cast<std::uint64_t>(result.pairs_freed),
-                                                 std::memory_order_relaxed);
+        // Issue #5535: same no-op as strings. pair_remap_ was cleared at
+        // sweep entry, and empty is identity, so a skipped compact leaves
+        // resolve_pair alone.
+        if (marks->pair_marks->size() >= n_old && marks->pair_marks->count_dead() == 0) {
+            result.pairs_freed = 0;
+        } else {
+            std::vector<bool> live_mask;
+            live_mask.reserve(n_old);
+            for (std::size_t i = 0; i < n_old; ++i)
+                live_mask.push_back(marks->pair_marks->test(i));
+            const std::size_t n_new = compact_pairs(live_mask);
+            result.pairs_freed = n_old > n_new ? n_old - n_new : 0;
+            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
+                m->gc_pairs_remapped_total.fetch_add(static_cast<std::uint64_t>(result.pairs_freed),
+                                                     std::memory_order_relaxed);
+            }
         }
     }
 
@@ -1506,7 +1544,8 @@ static void note_channel_id_4854(EvalValue v, std::unordered_set<std::int64_t>& 
 // list/vector/hash datum encodes each immediate as 'I' + u64 raw. A false
 // positive here can only over-retain for one collection.
 static bool note_message_channel_ids_4854(const ChannelMessage& msg,
-                                          std::unordered_set<std::int64_t>& live) {
+                                          std::unordered_set<std::int64_t>& live,
+                                          std::vector<std::int64_t>* found = nullptr) {
     bool changed = false;
     auto note_raw = [&](std::int64_t raw) {
         const EvalValue v{raw};
@@ -1514,13 +1553,20 @@ static bool note_message_channel_ids_4854(const ChannelMessage& msg,
             return;
         const auto id = as_int(v);
         std::size_t slot = 0;
-        if (channel_id::decode(id, slot) && live.insert(id).second)
+        if (!channel_id::decode(id, slot))
+            return;
+        // Remember the id even when this collection already had it: the next
+        // collection may reach the channel only through this queue.
+        if (found)
+            found->push_back(id);
+        if (live.insert(id).second)
             changed = true;
     };
     if (msg.kind == ChannelMessage::Kind::kImmediate) {
         note_raw(msg.raw);
     } else if (msg.kind != ChannelMessage::Kind::kString) {
         const auto& s = msg.text;
+        g_aura_gc_channel_backlog_bytes.fetch_add(s.size(), std::memory_order_relaxed);
         for (std::size_t p = 0; p + 8 < s.size(); ++p) {
             if (s[p] != 'I')
                 continue;
@@ -1530,6 +1576,37 @@ static bool note_message_channel_ids_4854(const ChannelMessage& msg,
         }
     }
     return changed;
+}
+
+// Issue #5535: a stable queue is not byte-scanned again. The memo lives
+// beside Channel so evaluator.ixx stays untouched. Key is the Channel
+// address (ChannelView::key on the cooperative path, &ch on the direct
+// path). Lock order is the channel mutex, THEN this mutex — both here and
+// at aura_channel_note_queue_mutated. Never the other way around.
+struct ChannelQueueMemo {
+    std::uint64_t mutation_gen = 0;
+    std::uint64_t scanned_gen = 0;
+    bool ever_scanned = false;
+    std::vector<std::int64_t> nested_ids;
+};
+std::mutex g_channel_queue_memo_mu;
+std::unordered_map<const void*, ChannelQueueMemo> g_channel_queue_memo;
+
+extern "C" void aura_channel_note_queue_mutated(const void* channel) {
+    if (!channel)
+        return;
+    std::scoped_lock lk(g_channel_queue_memo_mu);
+    g_channel_queue_memo[channel].mutation_gen += 1;
+}
+
+// The channel deleter calls this while holding ch.mtx. Sweep also erases
+// before the slot is recycled; this covers close and evaluator teardown,
+// where the object dies without that sweep.
+extern "C" void aura_channel_queue_memo_erase(const void* channel) {
+    if (!channel)
+        return;
+    std::scoped_lock lk(g_channel_queue_memo_mu);
+    g_channel_queue_memo.erase(channel);
 }
 
 // Issue #4854: release channel slots whose tagged id was not reached by the
@@ -1548,6 +1625,10 @@ static std::size_t sweep_unreachable_channels_4854(ChannelVec& channels, FreeVec
     {
         std::scoped_lock<std::mutex> lk(mu);
         const std::size_t n = std::min(snapshot.size(), channels.size());
+        // A channel whose queue generation was already consumed this sweep
+        // is not walked again. A nested id discovered later still enqueues
+        // that slot, because it was not in `scanned` yet.
+        std::unordered_set<const void*> scanned;
         bool changed = true;
         while (changed) {
             changed = false;
@@ -1556,10 +1637,38 @@ static std::size_t sweep_unreachable_channels_4854(ChannelVec& channels, FreeVec
                     continue;
                 if (!live.contains(channel_id::encode(i)))
                     continue;
+                const void* key = channels[i].get();
+                if (!scanned.insert(key).second)
+                    continue;
                 auto& ch = *channels[i];
                 std::scoped_lock<std::mutex> qlk(ch.mtx);
+                bool replayed = false;
+                {
+                    std::scoped_lock<std::mutex> ml(g_channel_queue_memo_mu);
+                    const auto it = g_channel_queue_memo.find(key);
+                    if (it != g_channel_queue_memo.end() && it->second.ever_scanned &&
+                        it->second.scanned_gen == it->second.mutation_gen) {
+                        for (const auto id : it->second.nested_ids) {
+                            if (live.insert(id).second)
+                                changed = true;
+                        }
+                        replayed = true;
+                    }
+                }
+                if (replayed)
+                    continue;
+                std::vector<std::int64_t> found;
                 for (const auto& msg : ch.queue)
-                    changed |= note_message_channel_ids_4854(msg, live);
+                    changed |= note_message_channel_ids_4854(msg, live, &found);
+                {
+                    // ch.mtx is still held, so a send cannot bump the
+                    // generation between the walk and this store.
+                    std::scoped_lock<std::mutex> ml(g_channel_queue_memo_mu);
+                    auto& memo = g_channel_queue_memo[key];
+                    memo.nested_ids = std::move(found);
+                    memo.scanned_gen = memo.mutation_gen;
+                    memo.ever_scanned = true;
+                }
             }
         }
         for (std::size_t i = 0; i < n; ++i) {
@@ -1575,6 +1684,13 @@ static std::size_t sweep_unreachable_channels_4854(ChannelVec& channels, FreeVec
             }
             if (slot.use_count() > 1)
                 continue; // an in-flight primitive still holds the channel
+            {
+                // Drop the memo before the shared_ptr moves into `dying`.
+                // A recycled address must not see the previous generation.
+                std::scoped_lock<std::mutex> qlk(slot->mtx);
+                std::scoped_lock<std::mutex> ml(g_channel_queue_memo_mu);
+                g_channel_queue_memo.erase(slot.get());
+            }
             free_slots.push_back(i);
             dying.push_back(std::move(slot));
         }
@@ -1609,6 +1725,10 @@ struct FileModeMarkContext {
     std::vector<std::uint8_t>& seen_string;
     std::vector<std::uint8_t>& seen_float;
     std::unordered_set<std::int64_t>& live_channel_ids;
+    // Issue #5535: ids that became live during this mark. Each pass finds
+    // only these instead of walking every registered closure. Trailing so
+    // the existing brace-inits keep compiling; null until the loop is armed.
+    std::vector<std::uint64_t>* pending_closures = nullptr;
 };
 
 // Issue #5433: a child that is a leaf marks its own slot in place. Pushing
@@ -1753,6 +1873,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         if (view.ir_closure_env) {
             if (const auto* env = view.ir_closure_env(view.ir_ctx, id)) {
                 if (seen_ir.insert(id).second) {
+                    if (ctx.pending_closures)
+                        ctx.pending_closures->push_back(id);
                     if (view.live_ir)
                         view.live_ir->push_back(id);
                     for (const auto& el : *env)
@@ -1761,7 +1883,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                 return;
             }
         }
-        live_tw.insert(id);
+        if (live_tw.insert(id).second && ctx.pending_closures)
+            ctx.pending_closures->push_back(id);
         return;
     }
     if (is_error(v)) {
@@ -1804,6 +1927,59 @@ namespace {
             return id < freeze || ids.contains(id);
         }
     };
+
+    // Issue #5535: one pass over the registry only when a freeze floor pins
+    // every id below it. Exact pending-body ids are seeded with no scan.
+    // `shard_index` is supplied by the member function: the shard count and
+    // the hash are private, and this template is not a member.
+    template <class ShardArr>
+    void seed_pinned_closures_5535(ShardArr& shards, const PendingClosurePins& pins,
+                                   std::vector<std::uint64_t>& pending) {
+        if (pins.freeze > 0) {
+            std::vector<std::shared_lock<std::shared_mutex>> cl_lock;
+            cl_lock.reserve(shards.size());
+            for (std::size_t i = 0; i < shards.size(); ++i)
+                cl_lock.emplace_back(shards[i].mu);
+            for (const auto& cl_sh : shards) {
+                for (const auto& kv : cl_sh.map) {
+                    g_aura_gc_closure_mark_visits.fetch_add(1, std::memory_order_relaxed);
+                    if (kv.first < pins.freeze)
+                        pending.push_back(kv.first);
+                }
+            }
+        }
+        pending.insert(pending.end(), pins.ids.begin(), pins.ids.end());
+    }
+
+    // Find each newly-live closure and expand its captured env once.
+    // Shared locks, shard index order. Does not bump closures_apply_epoch_.
+    template <class ShardArr, class IndexFn>
+    void expand_pending_closures_5535(ShardArr& shards, std::vector<std::uint64_t>& pending,
+                                      std::unordered_set<std::uint64_t>& expanded,
+                                      const PendingClosurePins& pins,
+                                      const std::unordered_set<std::uint64_t>& live_tw,
+                                      const std::unordered_set<std::uint64_t>& seen_ir,
+                                      std::vector<EnvId>& more, IndexFn&& shard_index) {
+        if (pending.empty())
+            return;
+        std::vector<std::uint64_t> batch;
+        batch.swap(pending);
+        std::vector<std::shared_lock<std::shared_mutex>> cl_lock;
+        cl_lock.reserve(shards.size());
+        for (std::size_t i = 0; i < shards.size(); ++i)
+            cl_lock.emplace_back(shards[i].mu);
+        for (const auto id : batch) {
+            if (!pins(id) && !live_tw.contains(id) && !seen_ir.contains(id))
+                continue;
+            auto& map = shards[shard_index(id)].map;
+            const auto it = map.find(id);
+            g_aura_gc_closure_mark_visits.fetch_add(1, std::memory_order_relaxed);
+            if (it == map.end() || !expanded.insert(id).second)
+                continue;
+            if (it->second.env_id != NULL_ENV_ID)
+                more.push_back(it->second.env_id);
+        }
+    }
 } // namespace
 
 // Issue #5292: slots the mark scanned that no live value names. The free
@@ -2145,6 +2321,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
+    std::vector<std::uint64_t> pending_closures;
+    mark_ctx.pending_closures = &pending_closures;
+    seed_pinned_closures_5535(closures_shards_, pending_pins, pending_closures);
     // Issue #5518 phase 2: every registered execution context (parked fibers
     // and thread fallbacks) exposes its slot mirrors; fold them into the same
     // mark so a pair only a frame holds survives. Captureless lambda -> the
@@ -2164,27 +2343,16 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 }
             }
             std::vector<EnvId> more;
-            {
-                std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
-                for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
-                    cl_lock[cl_i] = std::shared_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
-                for (const auto& cl_sh : closures_shards_) {
-                    for (const auto& kv : cl_sh.map) {
-                        const auto id = kv.first;
-                        const bool keep =
-                            pending_pins(id) || live_tw.contains(id) || seen_ir.contains(id);
-                        if (!keep || !expanded.insert(id).second)
-                            continue;
-                        if (kv.second.env_id != NULL_ENV_ID)
-                            more.push_back(kv.second.env_id);
-                    }
-                }
-            }
-            if (more.empty())
+            // Issue #5535: expand the closures this pass made live. The
+            // registry walk that frees the dead set stays in the sweep below.
+            expand_pending_closures_5535(closures_shards_, pending_closures, expanded, pending_pins,
+                                         live_tw, seen_ir, more,
+                                         [](std::uint64_t id) { return closures_shard_index(id); });
+            if (more.empty() && pending_closures.empty())
                 break;
             const auto work_mark = work.size();
             absorb(more);
-            if (work.size() == work_mark)
+            if (work.size() == work_mark && pending_closures.empty())
                 break;
         }
     }
@@ -2787,6 +2955,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
+    std::vector<std::uint64_t> pending_closures;
+    mark_ctx.pending_closures = &pending_closures;
+    seed_pinned_closures_5535(closures_shards_, pending_pins, pending_closures);
     // Issue #5518 phase 2: every registered execution context (parked fibers
     // and thread fallbacks) exposes its slot mirrors; fold them into the same
     // mark so a pair only a frame holds survives. Captureless lambda -> the
@@ -2818,27 +2989,15 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             }
         }
         std::vector<EnvId> more;
-        {
-            std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
-            for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
-                cl_lock[cl_i] = std::shared_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
-            for (const auto& cl_sh : closures_shards_) {
-                for (const auto& kv : cl_sh.map) {
-                    const auto id = kv.first;
-                    const bool keep =
-                        pending_pins(id) || live_tw.contains(id) || seen_ir.contains(id);
-                    if (!keep || !expanded.insert(id).second)
-                        continue;
-                    if (kv.second.env_id != NULL_ENV_ID)
-                        more.push_back(kv.second.env_id);
-                }
-            }
-        }
-        if (more.empty())
+        // Issue #5535: same pending-closure expansion as file-mode reclaim.
+        expand_pending_closures_5535(closures_shards_, pending_closures, expanded, pending_pins,
+                                     live_tw, seen_ir, more,
+                                     [](std::uint64_t id) { return closures_shard_index(id); });
+        if (more.empty() && pending_closures.empty())
             break;
         const auto work_mark = work.size();
         absorb(more);
-        if (work.size() == work_mark)
+        if (work.size() == work_mark && pending_closures.empty())
             break;
     }
 

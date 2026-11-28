@@ -35,6 +35,11 @@ import aura.compiler.value;
 // Issue #5274: a channel wait must not keep the mutation hold.
 extern "C" int aura_mutation_hold_release_before_block() noexcept;
 
+// Issue #5535: bump the queue generation while ch.mtx is held. Defined in
+// evaluator_gc.cpp. Lock order is ch.mtx, then the memo mutex.
+extern "C" void aura_channel_note_queue_mutated(const void* channel);
+extern "C" void aura_channel_queue_memo_erase(const void* channel);
+
 // Issue #5274: the tree-walker segment of a thread parked in one of the waits
 // below is certified markable for the length of the wait (tw_plain_park.h).
 using aura::compiler::TwPlainPark;
@@ -933,6 +938,7 @@ namespace {
                 if (!ch.queue.empty()) {
                     auto msg = std::move(ch.queue.front());
                     ch.queue.pop_front();
+                    aura_channel_note_queue_mutated(key);
                     ul.unlock();
                     // A parked sender may have buffer room again (buffered
                     // channel) — wake it so it can push.
@@ -973,6 +979,7 @@ namespace {
                 }
                 auto msg = std::move(ch.queue.front());
                 ch.queue.pop_front();
+                aura_channel_note_queue_mutated(key);
                 ul.unlock();
                 ch.cv.notify_all();
                 channel_wake_waiters(key, /*sender=*/true);
@@ -1018,6 +1025,7 @@ namespace {
                                        : (ch.waiting_receivers > 0 && ch.queue.empty());
                 if (ready) {
                     ch.queue.push_back(std::move(msg));
+                    aura_channel_note_queue_mutated(key);
                     ul.unlock();
                     ch.cv.notify_all();
                     // A parked receiver can take the message now.
@@ -1048,6 +1056,7 @@ namespace {
                     return false;
                 }
                 ch.queue.push_back(std::move(msg));
+                aura_channel_note_queue_mutated(key);
                 ul.unlock();
                 ch.cv.notify_all();
                 channel_wake_waiters(key, /*sender=*/false);
@@ -3080,7 +3089,16 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                 return make_bool(false);
             buf = static_cast<std::size_t>(v);
         }
-        auto ch = std::make_shared<Evaluator::Channel>();
+        // The deleter drops the queue memo while ch.mtx is held, so a
+        // recycled address cannot replay a previous channel's nested ids.
+        auto ch = std::shared_ptr<Evaluator::Channel>(new Evaluator::Channel(),
+                                                      [](Evaluator::Channel* p) {
+                                                          if (p) {
+                                                              std::scoped_lock qlk(p->mtx);
+                                                              aura_channel_queue_memo_erase(p);
+                                                          }
+                                                          delete p;
+                                                      });
         ch->buffer_size = buf;
         std::scoped_lock lk(ev.channels_mtx_);
         // Issue #4854: recycle a slot released by channel:close instead of
@@ -3183,6 +3201,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         if (ch.closed)
             return make_bool(false);
         ch.queue.push_back(std::move(msg));
+        aura_channel_note_queue_mutated(&ch);
         ul.unlock();
         ch.cv.notify_all();
         return make_bool(true);
@@ -3256,6 +3275,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             if (!ch.queue.empty()) {
                 msg = std::move(ch.queue.front());
                 ch.queue.pop_front();
+                aura_channel_note_queue_mutated(&ch);
                 got_msg = true;
             }
             ul.unlock();
@@ -3293,6 +3313,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                 return make_bool(false);
             auto msg = std::move(ch.queue.front());
             ch.queue.pop_front();
+            aura_channel_note_queue_mutated(&ch);
             ul.unlock();
             ch.cv.notify_all(); // wake blocked senders (full buffer / next rendezvous)
             // Issue #4700: wake a parked fiber sender — the buffer slot is free.

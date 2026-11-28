@@ -40,6 +40,8 @@
 #include <thread>
 
 import std;
+import aura.core.ast;
+import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
@@ -50,12 +52,29 @@ extern "C" int aura_tw_plain_parked_now() noexcept;
 extern "C" std::uint64_t aura_tw_registry_reclaim_total() noexcept;
 extern "C" int aura_tw_plain_walkers_other() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+// Issue #5535: closure-registry entries examined during mark expansion,
+// and channel-backlog bytes actually walked.
+extern "C" std::uint64_t aura_gc_closure_mark_visits() noexcept;
+extern "C" void aura_gc_closure_mark_visits_reset() noexcept;
+extern "C" std::uint64_t aura_gc_channel_backlog_bytes() noexcept;
+extern "C" void aura_gc_channel_backlog_bytes_reset() noexcept;
 
 namespace {
 
+using aura::compiler::Closure;
 using aura::compiler::CompilerService;
+using aura::compiler::Env;
+using aura::compiler::EnvId;
+using aura::compiler::Evaluator;
+using aura::compiler::NULL_ENV_ID;
+using aura::compiler::types::as_bool;
+using aura::compiler::types::as_closure_id;
 using aura::compiler::types::as_int;
+using aura::compiler::types::is_bool;
+using aura::compiler::types::is_closure;
 using aura::compiler::types::is_int;
+using aura::compiler::types::make_closure;
+using aura::compiler::types::make_string;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
@@ -124,6 +143,180 @@ void ac1_park_and_reclaim() {
     CHECK(joined == 424242, "AC3: the parked body resumed and returned the message intact");
 }
 
+// Issue #5535: a depth-100 closure chain must expand in O(live closures),
+// not once per layer across the whole registry (including dead closures).
+static void ac_5535_closure_chain_visits() {
+    std::println("── #5535 AC1: depth-100 closure chain mark visits ──");
+    aura::ast::StringPool pool;
+    Evaluator ev;
+
+    constexpr int kDead = 2000;
+    constexpr int kDepth = 100;
+    std::vector<std::uint64_t> dead;
+    dead.reserve(static_cast<std::size_t>(kDead));
+    for (int i = 0; i < kDead; ++i) {
+        Closure c;
+        c.pool = &pool;
+        dead.push_back(static_cast<std::uint64_t>(ev.register_active_closure(std::move(c))));
+    }
+
+    Closure inner;
+    inner.pool = &pool;
+    inner.env_id = NULL_ENV_ID;
+    std::uint64_t cid = static_cast<std::uint64_t>(ev.register_active_closure(std::move(inner)));
+    for (int i = 1; i < kDepth; ++i) {
+        Env frame;
+        frame.set_pool(&pool);
+        frame.bind_symid(pool.intern("n"), make_closure(cid));
+        const EnvId eid = ev.alloc_env_frame_from_env(frame, NULL_ENV_ID);
+        CHECK(eid != NULL_ENV_ID, "5535: capture frame allocated");
+        Closure c;
+        c.pool = &pool;
+        c.env_id = eid;
+        cid = static_cast<std::uint64_t>(ev.register_active_closure(std::move(c)));
+    }
+
+    const auto rooted = make_closure(cid);
+    const aura::compiler::types::EvalValue held[] = {rooted};
+    aura_gc_closure_mark_visits_reset();
+    const bool swept = ev.reclaim_tw_unreachable({}, held);
+    const auto visits = aura_gc_closure_mark_visits();
+    std::println("5535 closure visits={} depth={} dead={}", visits, kDepth, kDead);
+    CHECK(swept, "5535: the tree-walker reclaim ran");
+
+    auto cur = ev.find_active_closure(cid);
+    CHECK(cur.has_value(), "5535: the rooted closure survived the sweep");
+    for (int i = 0; i < kDepth - 1; ++i) {
+        CHECK(cur.has_value(), "5535: chain closure survived");
+        if (!cur)
+            break;
+        CHECK(cur->env_id != NULL_ENV_ID, "5535: chain frame kept");
+        if (cur->env_id == NULL_ENV_ID)
+            break;
+        const auto& fr = ev.env_frame_for_test(cur->env_id);
+        CHECK(!fr.bindings_symid_.empty(), "5535: captured binding kept");
+        if (fr.bindings_symid_.empty())
+            break;
+        const auto next = fr.bindings_symid_[0].second;
+        CHECK(is_closure(next), "5535: captured value is the next closure");
+        if (!is_closure(next))
+            break;
+        cur = ev.find_active_closure(as_closure_id(next));
+    }
+    int dead_left = 0;
+    for (const auto id : dead) {
+        if (ev.find_active_closure(id).has_value())
+            ++dead_left;
+    }
+    std::println("5535 dead closures still registered={}", dead_left);
+    CHECK(dead_left == 0, "5535: unreachable closures were swept");
+    // One full registry scan is already ~dead+depth. The old per-layer walk
+    // is about depth times that. O(live) stays under a small multiple of the
+    // chain; both of those shapes miss this bound.
+    CHECK(visits <= static_cast<std::uint64_t>(kDepth) * 8u + 64u,
+          "5535 AC1: one mark's closure visits are O(live)");
+}
+
+// A channel id that lives only inside another channel's kind-2 backlog must
+// survive a second collection. An unrooted channel with an empty queue must
+// not.
+static void ac_5535_nested_channel_survives() {
+    std::println("── #5535: a channel reachable only from a backlog survives ──");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    CHECK(cs.eval("(define a5535 (channel:create 2))").has_value(), "5535: channel a created");
+    auto b = cs.eval("(channel:create 4)");
+    CHECK(b && is_int(*b), "5535: channel b id");
+    ev.top_env().bind("b5535", *b);
+    auto sent = cs.eval("(channel:send a5535 (list b5535))");
+    CHECK(sent && is_bool(*sent) && as_bool(*sent), "5535: nested channel queued as a datum");
+    CHECK(ev.top_env().unbind_local("b5535"), "5535: b dropped from the env");
+    // Overwrite the eval result slot so b is not rooted as the last value.
+    CHECK(cs.eval("(define dummy5535 0)").has_value(), "5535: last result overwritten");
+    CHECK(ev.reclaim_tw_unreachable({}, {}), "5535: first sweep sees the backlog");
+    CHECK(ev.reclaim_tw_unreachable({}, {}), "5535: second sweep still sees the backlog");
+    ev.top_env().bind("b5535", *b);
+    auto again = cs.eval("(channel:send b5535 7)");
+    CHECK(again && is_bool(*again) && as_bool(*again), "5535: nested channel still accepts a send");
+    auto got = cs.eval("(channel:try-recv b5535)");
+    CHECK(got && is_int(*got) && as_int(*got) == 7, "5535: nested channel delivered the payload");
+
+    CompilerService cs2;
+    auto& ev2 = cs2.evaluator();
+    auto c = cs2.eval("(channel:create 2)");
+    CHECK(c && is_int(*c), "5535: unrooted control channel");
+    ev2.top_env().bind("c5535", *c);
+    CHECK(ev2.top_env().unbind_local("c5535"), "5535: control dropped from the env");
+    CHECK(cs2.eval("(define dummy5535 0)").has_value(), "5535: control last result overwritten");
+    CHECK(ev2.reclaim_tw_unreachable({}, {}), "5535: control sweep");
+    ev2.top_env().bind("c5535", *c);
+    auto dead = cs2.eval("(channel:send c5535 1)");
+    CHECK(dead && is_bool(*dead) && !as_bool(*dead), "5535: an unrooted empty channel is released");
+}
+
+static std::int64_t median_i64(std::vector<std::int64_t> v) {
+    if (v.empty())
+        return 0;
+    std::sort(v.begin(), v.end());
+    return v[v.size() / 2];
+}
+
+// Kind-2 payload: a list wrapping one string. channel:send byte-scans that
+// datum on every mark. The timed window is the mark AFTER a warmup sweep.
+static void time_kind2_backlog(const char* tag, std::size_t nbytes, std::int64_t& us_out,
+                               std::uint64_t& bytes_out, std::uint64_t& warm_bytes_out) {
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    CHECK(cs.eval("(define ch5535 (channel:create 2))").has_value(), "5535: backlog channel");
+    const auto idx = ev.string_heap_mut().mint(std::string(nbytes, 'A'));
+    ev.top_env().bind("payload5535", make_string(idx));
+    auto sent = cs.eval("(channel:send ch5535 (list payload5535))");
+    CHECK(sent && is_bool(*sent) && as_bool(*sent), "5535: kind-2 backlog queued");
+
+    aura_gc_channel_backlog_bytes_reset();
+    CHECK(ev.reclaim_tw_unreachable({}, {}), "5535: warmup sweep");
+    warm_bytes_out = aura_gc_channel_backlog_bytes();
+
+    constexpr int kMarks = 5;
+    std::vector<std::int64_t> samples;
+    samples.reserve(kMarks);
+    std::uint64_t bytes = 0;
+    for (int i = 0; i < kMarks; ++i) {
+        aura_gc_channel_backlog_bytes_reset();
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool ran = ev.reclaim_tw_unreachable({}, {});
+        const auto t1 = std::chrono::steady_clock::now();
+        CHECK(ran, "5535: timed sweep ran");
+        samples.push_back(std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count());
+        bytes += aura_gc_channel_backlog_bytes();
+    }
+    us_out = median_i64(std::move(samples));
+    bytes_out = bytes;
+    std::println("5535 {} nbytes={} warm_bytes={} median_us={} scanned_bytes_x{}={}", tag, nbytes,
+                 warm_bytes_out, us_out, kMarks, bytes_out);
+}
+
+static void ac_5535_channel_backlog_mark() {
+    std::println("── #5535 AC3: 10MB channel backlog mark ──");
+    constexpr std::size_t kBig = 10u * 1024u * 1024u;
+    constexpr std::size_t kSmall = 1024u;
+    std::int64_t big_us = 0;
+    std::int64_t small_us = 0;
+    std::uint64_t big_bytes = 0;
+    std::uint64_t small_bytes = 0;
+    std::uint64_t big_warm = 0;
+    std::uint64_t small_warm = 0;
+    time_kind2_backlog("small", kSmall, small_us, small_bytes, small_warm);
+    time_kind2_backlog("big", kBig, big_us, big_bytes, big_warm);
+    // Subsequent marks must not walk the datum again. The first scan (warmup)
+    // still does. A 10MB queue must not cost more than a 1KB queue plus the
+    // fixed sweep, once that replay is in place.
+    CHECK(big_bytes == 0, "5535 AC3: second mark does not rescan the 10MB datum");
+    CHECK(small_bytes == 0, "5535 AC3: second mark does not rescan the 1KB datum");
+    CHECK(big_us < small_us * 3 + 2000,
+          "5535 AC3: 10MB second-mark time does not grow with the backlog");
+}
+
 // AC4: nothing blocks, nothing is parked.
 void ac4_no_park_without_wait() {
     std::println("── AC4: no park for a body that does not wait ──");
@@ -139,6 +332,9 @@ void ac4_no_park_without_wait() {
 
 int run_test_tw_plain_park_reclaim() {
     std::println("=== Issue #5274: a parked body no longer freezes the sweeps ===");
+    ac_5535_closure_chain_visits();
+    ac_5535_nested_channel_survives();
+    ac_5535_channel_backlog_mark();
     ac1_park_and_reclaim();
     ac4_no_park_without_wait();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
