@@ -144,13 +144,56 @@ CompilerService::typed_mutate(std::string_view sexpr) {
     }
 
     if (is_success) {
-        // Phase 4 (#53): invalidate shape profiles on mutation
-        // to trigger deoptimization on next eval.
-        // Conservative: reset all profiles since we don't know which
-        // functions were affected.
-        // Issue #570: per-profile version++ + deopt hook
-        // (preserves history keys vs full reset).
-        shape_profiler_.invalidate_all();
+        // Issue #5533: invalidate the mutated define and its direct
+        // callers. Fall back to every profile when the record has no
+        // Define name. Do not call mark_define_dirty — the epoch bump
+        // below already stamps bridges.
+        {
+            std::string mutated;
+            auto* ws = evaluator_.workspace_flat();
+            auto* pool = evaluator_.workspace_pool();
+            if (ws && pool && mid > 0) {
+                const auto& mut_log = ws->all_mutations();
+                for (auto it = mut_log.rbegin(); it != mut_log.rend(); ++it) {
+                    if (it->mutation_id != mid)
+                        continue;
+                    auto cur = it->target_node;
+                    if (cur == aura::ast::NULL_NODE)
+                        cur = it->parent_id;
+                    std::size_t guard_n = 0;
+                    while (cur != aura::ast::NULL_NODE && cur < ws->size() &&
+                           guard_n++ < ws->size()) {
+                        auto v = ws->get(cur);
+                        if (v.tag == aura::ast::NodeTag::Define &&
+                            v.sym_id != aura::ast::INVALID_SYM) {
+                            mutated = std::string(pool->resolve(v.sym_id));
+                            break;
+                        }
+                        auto parent = ws->parent_of(cur);
+                        if (parent == cur)
+                            break;
+                        cur = parent;
+                    }
+                    break;
+                }
+            }
+            if (mutated.empty()) {
+                shape_profiler_.invalidate_all();
+            } else {
+                invalidate_shape(mutated);
+                std::vector<std::string> callers;
+                {
+                    aura::compiler::lock_order::OrderedSharedLock<std::shared_mutex> dep_read(
+                        dep_graph_mtx_, Level::DepGraph);
+                    if (auto it = dep_graph_.find(mutated); it != dep_graph_.end())
+                        callers = it->second.called_by;
+                }
+                for (const auto& caller : callers) {
+                    if (caller != mutated)
+                        invalidate_shape(caller);
+                }
+            }
+        }
 
         tx.commit();
 
@@ -241,7 +284,7 @@ CompilerService::typed_mutate(std::string_view sexpr) {
         // invalidation path is a follow-up). This is the
         // read-side: the affected Define node IDs are
         // computed and emitted to stderr for observability.
-        if (mid > 0) {
+        if (mid > 0 && ::std::getenv("AURA_GATE_TRACE") != nullptr) {
             const auto& mut_log = ws_flat->all_mutations();
             for (auto it = mut_log.rbegin(); it != mut_log.rend(); ++it) {
                 if (it->mutation_id != mid)
@@ -320,7 +363,7 @@ CompilerService::typed_mutate(std::string_view sexpr) {
                     continue;
                 auto re_expanded =
                     evaluator_.post_mutation_macro_reexpand(*ws_flat, *current_pool_, rec);
-                if (re_expanded > 0) {
+                if (re_expanded > 0 && ::std::getenv("AURA_GATE_TRACE") != nullptr) {
                     std::println(std::cerr,
                                  "MacroReexpand: mutation {} re-expanded {} call site(s)", mid,
                                  re_expanded);

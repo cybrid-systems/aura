@@ -37,6 +37,25 @@ export inline std::atomic<std::uint64_t> g_partial_cs_import_skip_total{0};
 // Issue #2320: process-wide type_dep_graph prune observability (prune walks).
 export inline std::atomic<std::uint64_t> g_type_dep_graph_prune_total{0};
 export inline std::atomic<std::uint64_t> g_type_dep_graph_entries_dropped{0};
+// Issue #5533: names bound from declared_sigs_ into a fresh engine.
+// A shared-base hit does not increment. N engines over one sig map
+// bind N names once.
+export inline std::atomic<std::uint64_t> g_declared_sig_binds{0};
+export inline std::uint64_t declared_sig_bind_count() noexcept {
+    return g_declared_sig_binds.load(std::memory_order_relaxed);
+}
+export inline void reset_declared_sig_bind_count() noexcept {
+    g_declared_sig_binds.store(0, std::memory_order_relaxed);
+}
+
+// Issue #5533: primitives plus declared signatures, snapshotted once
+// per sig-map generation and installed with TypeEnv::set_base.
+export struct DeclaredSigBase {
+    std::shared_ptr<const void> base;
+    const void* map = nullptr;
+    std::size_t n = 0;
+    std::uint32_t gen = 0;
+};
 // Issue #2355: epoch-stale edge drops (set_cache_epoch advance).
 export inline std::atomic<std::uint64_t> g_type_dep_graph_stale_drop_total{0};
 // Issue #2355: per-bucket cap evictions (generational compact).
@@ -2211,9 +2230,14 @@ public:
     std::uint32_t last_narrowing_evidence() const noexcept { return last_if_narrowing_; }
 
 public:
-    // declared_modules: name → module_path, 用于跨模块错误定位
-    std::unordered_map<std::string, std::string, aura::core::TransparentStringHash, std::equal_to<>>
-        declared_modules_;
+    using DeclaredModuleMap =
+        std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
+                           std::equal_to<>>;
+    using DeclaredSigMap = std::unordered_map<std::string, aura::core::TypeId,
+                                              aura::core::TransparentStringHash, std::equal_to<>>;
+    // declared_modules: name → module_path, 用于跨模块错误定位.
+    // Issue #5533: pointer into the caller's map. The engine only reads it.
+    const DeclaredModuleMap* declared_modules_ = nullptr;
 
     // declared_sigs: name → TypeId, for binding declared type
     // signatures (from inject_type_sigs) to the env. We pass this
@@ -2223,9 +2247,8 @@ public:
     // (See #77 regression follow-up: the 312-5 test in
     // test_regression.py / test_aura_type_multi_func failed because
     // add/mul dedup'd to one entry, mul's name overwrote add's.)
-    std::unordered_map<std::string, aura::core::TypeId, aura::core::TransparentStringHash,
-                       std::equal_to<>>
-        declared_sigs_;
+    // Issue #5533: pointer, same lifetime rule as declared_modules_.
+    const DeclaredSigMap* declared_sigs_ = nullptr;
 
     // Issue #5321: innermost node being synthesized (diagnostic attribution).
     aura::ast::NodeId cur_node_ = ~0u;
@@ -2592,6 +2615,10 @@ public:
     // Called by TypeChecker::infer_flat after construction so the
     // explicit name → TypeId map takes effect.
     void bind_declared_sigs();
+    // Install module/sig pointers. On a cache hit, set_base and skip
+    // the per-name bind. Otherwise bind and snapshot when cache != nullptr.
+    void apply_declared_sigs(const DeclaredModuleMap& module_src, const DeclaredSigMap& sigs,
+                             DeclaredSigBase* cache);
 
     // Issue #100: expose is_coercible for unit tests. The compile-time
     // C++ tests in tests/test_ir.cpp construct an InferenceEngine
@@ -2887,7 +2914,9 @@ export TypeCheckResult type_check_flat_pure(
     bool (*registered_prim_probe)(const void* ctx, std::string_view name) noexcept = nullptr,
     const void* registered_prim_ctx = nullptr,
     // Issue #4587: null leaves host names unbound (pass_impls, unit tests).
-    const std::vector<std::string>* host_visible_names = nullptr)
+    const std::vector<std::string>* host_visible_names = nullptr,
+    // Issue #5533: optional shared sig base. Null keeps the per-call bind.
+    DeclaredSigBase* sig_base = nullptr)
     // Issue #213 follow-up: C++26 contract. The function
     // is total: it handles any `root` (including
     // NULL_NODE — returns an invalid TypeId), any sigs /
@@ -2931,6 +2960,8 @@ export struct TypeChecker {
                                  std::equal_to<>>& sigs,
         const std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                  std::equal_to<>>& module_src = {});
+    // Issue #5533: the sig-base cache filled by the first engine after inject.
+    DeclaredSigBase& declared_sig_base() noexcept { return declared_sig_base_; }
 
     // 查询已注入类型的来源模块名
     std::string declared_type_module(const std::string& name) const;
@@ -3749,6 +3780,8 @@ private:
     std::unordered_map<std::string, aura::core::TypeId, aura::core::TransparentStringHash,
                        std::equal_to<>>
         type_sigs_;
+    // Issue #5533: invalidated at the start of inject_type_sigs.
+    DeclaredSigBase declared_sig_base_{};
 
     // Issue #72: incremental typecheck stats (accumulated across
     // infer_flat calls for test visibility).

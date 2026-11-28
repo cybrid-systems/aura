@@ -20,19 +20,30 @@ using aura::test::source_contract::brace_body;
 #include "compiler/security_defaults.hh"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <print>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unistd.h>
+#include <unordered_map>
+#include <vector>
+
+#include "core/transparent_string_hash.hh"
 
 import std;
 import aura.compiler.service;
 import aura.compiler.evaluator;
 import aura.compiler.value;
+import aura.compiler.type_checker;
+import aura.core.arena;
+import aura.core.ast;
 import aura.core.type;
+import aura.diag;
 
 namespace {
 
@@ -273,6 +284,172 @@ static void ac4404_type_registry_compact_fence() {
     }
 }
 
+// Issue #5533: one shared hold per infer_flat, sig binds once per map,
+// typed_mutate silent unless AURA_GATE_TRACE is set.
+void ac5533_typecheck_hot_path() {
+    std::println("\n--- #5533: registry read guard, sig base, silent mutate ---");
+    unsetenv("AURA_GATE_TRACE");
+
+    {
+        aura::core::TypeRegistry reg;
+        auto fn = reg.register_func({reg.int_type()}, reg.int_type());
+        const auto a0 = reg.shared_lock_attempts();
+        const auto q0 = reg.shared_lock_acquires();
+        {
+            aura::core::TypeRegistry::ReadGuard guard(reg);
+            for (int i = 0; i < 100; ++i) {
+                (void)reg.tag_of(fn);
+                (void)reg.is_var(fn);
+                (void)reg.func_of(fn);
+                (void)reg.name_of(reg.int_type());
+            }
+            auto made = reg.register_func({reg.bool_type()}, reg.int_type());
+            CHECK(reg.tag_of(made) == aura::core::TypeTag::FUNC, "5533 upgrade under ReadGuard");
+        }
+        const auto attempts = reg.shared_lock_attempts() - a0;
+        const auto acquires = reg.shared_lock_acquires() - q0;
+        std::println("5533 guard attempts={} acquires={} ratio={}", attempts, acquires,
+                     acquires == 0 ? 0 : attempts / acquires);
+        CHECK(acquires > 0, "5533 guard acquired");
+        CHECK(attempts >= acquires * 10, "5533 guard nests shared locks");
+
+        aura::core::RecordType rt;
+        rt.fields.push_back({"a", reg.int_type()});
+        auto rec_a = reg.register_record(rt);
+        auto rec_b = reg.register_record(rt);
+        CHECK(rec_a == rec_b, "5533 record intern");
+        aura::core::RecordType rt2;
+        rt2.fields.push_back({"b", reg.int_type()});
+        CHECK(reg.register_record(rt2) != rec_a, "5533 distinct record");
+        auto cap_a = reg.register_capability({"Read", "Write"}, false);
+        auto cap_b = reg.register_capability({"Write", "Read"}, false);
+        CHECK(cap_a == cap_b, "5533 capability intern");
+    }
+
+    {
+        aura::core::TypeRegistry reg;
+        aura::diag::DiagnosticCollector diag;
+        aura::compiler::TypeChecker tc(reg);
+        aura::ast::ASTArena arena;
+        auto alloc = arena.allocator();
+        aura::ast::StringPool pool(alloc);
+        aura::ast::FlatAST flat(alloc);
+        std::vector<aura::ast::NodeId> kids;
+        kids.reserve(40);
+        for (int i = 0; i < 40; ++i)
+            kids.push_back(flat.add_literal(i + 1));
+        flat.root = flat.add_begin(kids);
+        (void)tc.infer_flat(flat, pool, flat.root, diag);
+        const auto a0 = reg.shared_lock_attempts();
+        const auto q0 = reg.shared_lock_acquires();
+        (void)tc.infer_flat(flat, pool, flat.root, diag);
+        const auto attempts = reg.shared_lock_attempts() - a0;
+        const auto acquires = reg.shared_lock_acquires() - q0;
+        std::println("5533 infer attempts={} acquires={} ratio={}", attempts, acquires,
+                     acquires == 0 ? 0 : attempts / acquires);
+        CHECK(acquires > 0, "5533 infer acquired");
+        CHECK(attempts >= acquires * 10, "5533 infer_flat lock acquires drop");
+    }
+
+    auto time_binds = [](int n) {
+        aura::core::TypeRegistry reg;
+        aura::compiler::TypeChecker tc(reg);
+        std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
+                           std::equal_to<>>
+            sigs;
+        for (int i = 0; i < n; ++i)
+            sigs["f" + std::to_string(i)] = "Int|Int";
+        tc.inject_type_sigs(sigs);
+        aura::diag::DiagnosticCollector diag;
+        aura::ast::ASTArena arena;
+        auto alloc = arena.allocator();
+        aura::ast::StringPool pool(alloc);
+        aura::ast::FlatAST flat(alloc);
+        auto id = flat.add_literal(1);
+        flat.root = id;
+        aura::compiler::reset_declared_sig_bind_count();
+        (void)tc.infer_flat(flat, pool, id, diag);
+        const auto after_first = aura::compiler::declared_sig_bind_count();
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < n; ++i)
+            (void)tc.infer_flat(flat, pool, id, diag);
+        const auto ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0)
+                .count();
+        const auto binds = aura::compiler::declared_sig_bind_count();
+        std::println("5533 sigs n={} first_binds={} total_binds={} extra_ms={:.3f}", n, after_first,
+                     binds, ms);
+        CHECK(after_first == static_cast<std::uint64_t>(n), "5533 first engine binds each sig");
+        CHECK(binds == static_cast<std::uint64_t>(n), "5533 later engines do not rebind");
+        return ms;
+    };
+    const auto ms50 = time_binds(50);
+    const auto ms200 = time_binds(200);
+    std::println("5533 sig time ratio 200/50 = {:.3f}", ms50 > 0.01 ? ms200 / ms50 : 0.0);
+    if (ms50 >= 1.0)
+        CHECK(ms200 < ms50 * 12.0, "5533 sig rebind is not quadratic");
+
+    {
+        // #4404 left the process in Restricted with the production
+        // pipeline gate. Unset principal denies set-code, and Forbidden
+        // refuses the tree-walker. The stderr AC is the success path,
+        // so drop both for this call and restore them afterward.
+        const auto saved_mode =
+            aura::core::sandbox::g_sandbox_mode_atomic().load(std::memory_order_acquire);
+        const auto saved_pipe = aura::compiler::tree_walker_fallback_policy();
+        aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
+        ::aura::config::test_setenv("AURA_PIPELINE_STRICT", "0", 1);
+        aura::compiler::apply_pipeline_strict_defaults(true);
+        struct RestoreMode {
+            std::uint8_t mode;
+            aura::compiler::TreeWalkerFallbackPolicy pipe;
+            ~RestoreMode() {
+                ::aura::config::test_unsetenv("AURA_PIPELINE_STRICT");
+                aura::compiler::set_tree_walker_fallback_policy(pipe);
+                aura::core::sandbox::set_mode(static_cast<aura::core::sandbox::SandboxMode>(mode));
+            }
+        } restore{saved_mode, saved_pipe};
+
+        CompilerService cs;
+        cs.set_code("(define (f x) (+ x 1))");
+        auto setup = cs.eval_current();
+        if (!setup)
+            std::println("5533 setup: {}", setup.error().message);
+        auto loaded = cs.eval("(set-code \"(define (f x) (+ x 1))\")");
+        if (!loaded)
+            std::println("5533 set-code: {}", loaded.error().message);
+        std::fflush(stderr);
+        std::cerr.flush();
+        const int saved = dup(fileno(stderr));
+        FILE* sink = std::fopen("/tmp/aura-5533-stderr.txt", "w+");
+        CHECK(sink != nullptr && saved >= 0, "5533 stderr capture");
+        if (sink && saved >= 0) {
+            dup2(fileno(sink), fileno(stderr));
+            auto mr = cs.typed_mutate("(mutate :rebind \"f\" \"(lambda (x) (+ x 2))\" \"5533\")");
+            std::fflush(stderr);
+            std::cerr.flush();
+            dup2(saved, fileno(stderr));
+            close(saved);
+            std::fflush(sink);
+            std::rewind(sink);
+            std::string captured;
+            char buf[1024];
+            while (std::fgets(buf, sizeof(buf), sink))
+                captured += buf;
+            std::fclose(sink);
+            std::remove("/tmp/aura-5533-stderr.txt");
+            std::println("5533 stderr bytes={} success={} err={} last={}", captured.size(),
+                         mr.success, mr.error, cs.evaluator().last_mutate_error());
+            if (!captured.empty())
+                std::println("5533 stderr text: {}", captured);
+            CHECK(mr.success, "5533 typed_mutate succeeds");
+            CHECK(captured.find("MutationImpactAnalysis") == std::string::npos,
+                  "5533 no impact print");
+            CHECK(captured.find("MacroReexpand") == std::string::npos, "5533 no reexpand print");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -410,6 +587,7 @@ int main() {
     }
 
     ac4404_type_registry_compact_fence();
+    ac5533_typecheck_hot_path();
 
     std::println("\n=== test_raw_pointer_safety_1898: {} passed, {} failed ===", g_passed,
                  g_failed);

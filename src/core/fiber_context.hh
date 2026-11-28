@@ -38,6 +38,9 @@ struct TregLockFrame {
     const void* lock = nullptr;
     int unique_depth = 0;
     int shared_skip = 0;
+    // Issue #5533: nested shared holds of this lock. The outer acquire
+    // takes the mutex once; inner readers only bump this counter.
+    int shared_depth = 0;
 };
 
 // One execution context per fiber (or per plain thread via the fallback).

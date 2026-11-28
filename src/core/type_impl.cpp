@@ -34,17 +34,38 @@ TregLockFrame* treg_lock_frame(const void* lock) noexcept {
     return nullptr;
 }
 
+void treg_pop_frame(TregLockFrame* frame) noexcept {
+    TregLockFrame* frames = treg_lock_frames();
+    int& top = treg_lock_top();
+    const int idx = static_cast<int>(frame - frames);
+    if (idx < 0 || idx >= top)
+        std::abort();
+    for (int i = idx; i < top - 1; ++i)
+        frames[i] = frames[i + 1];
+    --top;
+}
+
 } // namespace
 
 namespace aura::core {
 
-// Issue #4404: one mutex. Unique nests on this thread (register_* re-entry).
-// Shared skips only the frame for this lock, so registry A vs B cannot
-// confuse which unlock is the skip.
+// Issue #4404: one mutex. Unique nests on this fiber (register_* re-entry).
+// Issue #5533: a shared hold nests on shared_depth. Upgrading a shared
+// hold drops the shared lock before taking unique, and the last unique
+// unlock takes shared again. A shared-only frame does not increment
+// unique_depth. Shared skips the mutex only for this lock's frame.
 void TypeRegistry::TypeRegistryLock::lock() {
     if (auto* frame = treg_lock_frame(this)) {
-        ++frame->unique_depth;
-        return;
+        if (frame->unique_depth > 0) {
+            ++frame->unique_depth;
+            return;
+        }
+        if (frame->shared_depth > 0) {
+            mu_.unlock_shared();
+            mu_.lock();
+            frame->unique_depth = 1;
+            return;
+        }
     }
     mu_.lock();
     int& top = treg_lock_top();
@@ -65,12 +86,14 @@ void TypeRegistry::TypeRegistryLock::unlock() {
     }
     if (frame->shared_skip != 0)
         std::abort();
-    TregLockFrame* frames = treg_lock_frames();
-    int& top = treg_lock_top();
-    const int idx = static_cast<int>(frame - frames);
-    for (int i = idx; i < top - 1; ++i)
-        frames[i] = frames[i + 1];
-    --top;
+    if (frame->shared_depth > 0) {
+        frame->unique_depth = 0;
+        mu_.unlock();
+        mu_.lock_shared();
+        shared_acquires_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    treg_pop_frame(frame);
     mu_.unlock();
 }
 
@@ -80,8 +103,21 @@ void TypeRegistry::TypeRegistryLock::lock_shared() {
             ++frame->shared_skip;
             return;
         }
+        if (frame->shared_depth > 0) {
+            shared_attempts_.fetch_add(1, std::memory_order_relaxed);
+            ++frame->shared_depth;
+            return;
+        }
     }
+    shared_attempts_.fetch_add(1, std::memory_order_relaxed);
     mu_.lock_shared();
+    shared_acquires_.fetch_add(1, std::memory_order_relaxed);
+    int& top = treg_lock_top();
+    if (top >= kTregLockFrameCap) {
+        mu_.unlock_shared();
+        std::abort();
+    }
+    treg_lock_frames()[top++] = TregLockFrame{this, 0, 0, 1};
 }
 
 void TypeRegistry::TypeRegistryLock::unlock_shared() {
@@ -90,8 +126,29 @@ void TypeRegistry::TypeRegistryLock::unlock_shared() {
             --frame->shared_skip;
             return;
         }
+        if (frame->shared_depth > 1) {
+            --frame->shared_depth;
+            return;
+        }
+        if (frame->shared_depth == 1) {
+            if (frame->unique_depth > 0)
+                std::abort();
+            treg_pop_frame(frame);
+            mu_.unlock_shared();
+            return;
+        }
     }
     mu_.unlock_shared();
+}
+
+TypeRegistry::ReadGuard::ReadGuard(const TypeRegistry& reg)
+    : reg_(&reg) {
+    reg.type_registry_mutex_.lock_shared();
+}
+
+TypeRegistry::ReadGuard::~ReadGuard() {
+    if (reg_)
+        reg_->type_registry_mutex_.unlock_shared();
 }
 
 TypeRegistry::TypeRegistry() {
@@ -273,7 +330,12 @@ TypeId TypeRegistry::register_module(ModuleType mt) {
     // Issue #1431: lock TypeRegistry for mutator `register_module`
     std::scoped_lock lock(type_registry_mutex_);
     // Dedup: same member list (in order) returns the existing TypeId.
-    for (std::uint32_t i = 0; i < entries_.size(); ++i) {
+    // Issue #5533: intern index. The predicate is unchanged, so the
+    // first-registered entry still wins.
+    const auto key = module_key(mt);
+    for (std::uint32_t i : intern_candidates(key)) {
+        if (i >= entries_.size() || entries_[i] == nullptr)
+            continue;
         const auto& module_type_opt = entries_[i]->module_type;
         if (entries_[i]->tag != TypeTag::MODULE || !module_type_opt)
             continue;
@@ -310,6 +372,7 @@ TypeId TypeRegistry::register_module(ModuleType mt) {
     entries_.push_back(arena_.allocate(Entry{
         TypeTag::MODULE, std::move(name), std::nullopt, std::nullopt, std::nullopt, std::move(mt),
         std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::nullopt}));
+    intern_note(key, id.index);
     return id;
 }
 
@@ -317,7 +380,11 @@ TypeId TypeRegistry::register_variant(VariantType vt) {
     // Issue #1431: lock TypeRegistry for mutator `register_variant`
     std::scoped_lock lock(type_registry_mutex_);
     // Dedup: same constructor list (in order) returns the existing TypeId.
-    for (std::uint32_t i = 0; i < entries_.size(); ++i) {
+    // Issue #5533: intern index. The predicate is unchanged.
+    const auto key = variant_key(vt);
+    for (std::uint32_t i : intern_candidates(key)) {
+        if (i >= entries_.size() || entries_[i] == nullptr)
+            continue;
         const auto& variant_opt = entries_[i]->variant;
         if (entries_[i]->tag != TypeTag::VARIANT || !variant_opt)
             continue;
@@ -365,6 +432,7 @@ TypeId TypeRegistry::register_variant(VariantType vt) {
     entries_.push_back(arena_.allocate(Entry{
         TypeTag::VARIANT, std::move(name), std::nullopt, std::nullopt, std::nullopt, std::nullopt,
         std::nullopt, std::nullopt, std::nullopt, std::move(vt), std::nullopt}));
+    intern_note(key, id.index);
     return id;
 }
 
@@ -372,7 +440,11 @@ TypeId TypeRegistry::register_record(RecordType rt) {
     // Issue #1431: lock TypeRegistry for mutator `register_record`
     std::scoped_lock lock(type_registry_mutex_);
     // Dedup: same field list (in order) returns the existing TypeId.
-    for (std::uint32_t i = 0; i < entries_.size(); ++i) {
+    // Issue #5533: intern index. The predicate is unchanged.
+    const auto key = record_key(rt);
+    for (std::uint32_t i : intern_candidates(key)) {
+        if (i >= entries_.size() || entries_[i] == nullptr)
+            continue;
         const auto& record_opt = entries_[i]->record;
         if (entries_[i]->tag != TypeTag::RECORD || !record_opt)
             continue;
@@ -409,6 +481,7 @@ TypeId TypeRegistry::register_record(RecordType rt) {
     entries_.push_back(arena_.allocate(Entry{
         TypeTag::RECORD, std::move(name), std::nullopt, std::nullopt, std::nullopt, std::nullopt,
         std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::move(rt)}));
+    intern_note(key, id.index);
     return id;
 }
 
@@ -473,7 +546,11 @@ TypeId TypeRegistry::register_capability(std::vector<std::string> effects, bool 
     std::scoped_lock lock(type_registry_mutex_);
     // Dedup: same effect set (order-independent) + same unrestricted
     // returns the existing TypeId.
-    for (std::uint32_t i = 0; i < entries_.size(); ++i) {
+    // Issue #5533: intern index. The set predicate is unchanged.
+    const auto key = capability_key(effects, unrestricted);
+    for (std::uint32_t i : intern_candidates(key)) {
+        if (i >= entries_.size() || entries_[i] == nullptr)
+            continue;
         const auto& capability_opt = entries_[i]->capability;
         if (entries_[i]->tag != TypeTag::CAPABILITY || !capability_opt)
             continue;
@@ -519,6 +596,7 @@ TypeId TypeRegistry::register_capability(std::vector<std::string> effects, bool 
         Entry{TypeTag::CAPABILITY, std::move(name), std::nullopt, std::nullopt, std::nullopt,
               std::nullopt, std::nullopt, std::nullopt,
               CapabilityType{std::move(effects), unrestricted}, std::nullopt, std::nullopt}));
+    intern_note(key, id.index);
     return id;
 }
 
@@ -1450,6 +1528,58 @@ std::uint64_t TypeRegistry::effect_key(std::string_view name) const {
     auto mix = [&](std::uint64_t v) { h = (h ^ v) * ::aura::compiler::stats::kFnvPrime; };
     mix(static_cast<std::uint64_t>(TypeTag::EFFECT));
     mix(std::hash<std::string_view>{}(name));
+    return h;
+}
+
+std::uint64_t TypeRegistry::module_key(const ModuleType& mt) const {
+    std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
+    auto mix = [&](std::uint64_t v) { h = (h ^ v) * ::aura::compiler::stats::kFnvPrime; };
+    mix(static_cast<std::uint64_t>(TypeTag::MODULE));
+    mix(mt.members.size());
+    for (auto& [n, t] : mt.members) {
+        mix(std::hash<std::string>{}(n));
+        mix(type_hash(t));
+    }
+    return h;
+}
+
+std::uint64_t TypeRegistry::record_key(const RecordType& rt) const {
+    std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
+    auto mix = [&](std::uint64_t v) { h = (h ^ v) * ::aura::compiler::stats::kFnvPrime; };
+    mix(static_cast<std::uint64_t>(TypeTag::RECORD));
+    mix(rt.fields.size());
+    for (auto& [n, t] : rt.fields) {
+        mix(std::hash<std::string>{}(n));
+        mix(type_hash(t));
+    }
+    return h;
+}
+
+std::uint64_t TypeRegistry::variant_key(const VariantType& vt) const {
+    std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
+    auto mix = [&](std::uint64_t v) { h = (h ^ v) * ::aura::compiler::stats::kFnvPrime; };
+    mix(static_cast<std::uint64_t>(TypeTag::VARIANT));
+    mix(vt.variants.size());
+    for (auto& [n, args] : vt.variants) {
+        mix(std::hash<std::string>{}(n));
+        mix(args.size());
+        for (auto a : args)
+            mix(type_hash(a));
+    }
+    return h;
+}
+
+std::uint64_t TypeRegistry::capability_key(const std::vector<std::string>& effects,
+                                           bool unrestricted) const {
+    std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
+    auto mix = [&](std::uint64_t v) { h = (h ^ v) * ::aura::compiler::stats::kFnvPrime; };
+    mix(static_cast<std::uint64_t>(TypeTag::CAPABILITY));
+    mix(static_cast<std::uint64_t>(unrestricted));
+    auto sorted = effects;
+    std::sort(sorted.begin(), sorted.end());
+    mix(sorted.size());
+    for (auto& e : sorted)
+        mix(std::hash<std::string>{}(e));
     return h;
 }
 

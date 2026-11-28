@@ -1761,6 +1761,13 @@ public:
     [[nodiscard]] bool has_linear_ops_live() const noexcept {
         return linear_ops_live_.load(std::memory_order_relaxed) != 0;
     }
+    // Issue #5533: set when a Linear TypeId is stamped on this flat.
+    void note_linear_type_stamp() noexcept {
+        linear_type_stamp_.store(1, std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool has_linear_type_stamp() const noexcept {
+        return linear_type_stamp_.load(std::memory_order_relaxed) != 0;
+    }
     // One past the highest id that can carry match info: has_match_info(id)
     // is false for every id >= this, so a "first match site" scan can stop
     // here instead of walking the whole flat (dead slots included).
@@ -2563,6 +2570,9 @@ public:
     // exit reader runs under the workspace boundary lock.
     mutable std::atomic<std::uint64_t> linear_ops_live_{0};
     mutable std::atomic<std::uint64_t> match_sites_live_{0};
+    // Issue #5533: monotonic Linear-TypeId stamp. Not rebuilt by
+    // recompute_live_counters_ (that recounts tags only).
+    mutable std::atomic<std::uint8_t> linear_type_stamp_{0};
     cow::TrackedColumn<std::uint32_t> node_first_mutation_;
     // Issue #320: per-node epoch tracking. Records the
     // last mutation_epoch_ at which this node was
@@ -3929,6 +3939,8 @@ public:
                                std::memory_order_relaxed);
         match_sites_live_.store(other.match_sites_live_.load(std::memory_order_relaxed),
                                 std::memory_order_relaxed);
+        linear_type_stamp_.store(other.linear_type_stamp_.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
         summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                              std::memory_order_release);
     }
@@ -4038,6 +4050,8 @@ public:
                                    std::memory_order_relaxed);
             match_sites_live_.store(other.match_sites_live_.load(std::memory_order_relaxed),
                                     std::memory_order_relaxed);
+            linear_type_stamp_.store(other.linear_type_stamp_.load(std::memory_order_relaxed),
+                                     std::memory_order_relaxed);
             summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                                  std::memory_order_release);
             // Issue #3402: dest keeps its own runtime_resource_. Never
@@ -4160,6 +4174,8 @@ public:
                                std::memory_order_relaxed);
         match_sites_live_.store(other.match_sites_live_.load(std::memory_order_relaxed),
                                 std::memory_order_relaxed);
+        linear_type_stamp_.store(other.linear_type_stamp_.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
         summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                              std::memory_order_release);
     }
@@ -4247,6 +4263,8 @@ public:
                                std::memory_order_relaxed);
         match_sites_live_.store(other.match_sites_live_.load(std::memory_order_relaxed),
                                 std::memory_order_relaxed);
+        linear_type_stamp_.store(other.linear_type_stamp_.load(std::memory_order_relaxed),
+                                 std::memory_order_relaxed);
         summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                              std::memory_order_release);
     }
@@ -7803,6 +7821,7 @@ public:
         // Issue #4598: no live nodes after clear().
         linear_ops_live_.store(0, std::memory_order_release);
         match_sites_live_.store(0, std::memory_order_release);
+        linear_type_stamp_.store(0, std::memory_order_release);
         dirty_.clear();
         ppa_dirty_.clear();
         // Issue #437: clear verify_dirty_ alongside ppa_dirty_

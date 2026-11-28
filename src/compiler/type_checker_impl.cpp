@@ -1896,26 +1896,56 @@ TypeId ConstraintSystem::find(TypeId id) {
             return found;
         }
     }
-    // Recurse into compound types
+    // Recurse into compound types. Copy the payload first: a nested
+    // register_* upgrades a ReadGuard and drops the shared lock, so the
+    // FuncType* would dangle across find().
     if (auto* f = reg_.func_of(id)) {
+        constexpr std::size_t kStack = 8;
+        TypeId stack_args[kStack];
+        const auto n = f->args.size();
+        const bool variadic = f->variadic;
+        const TypeId old_ret = f->ret;
+        std::vector<TypeId> heap_args;
+        const TypeId* old_args = nullptr;
+        if (n <= kStack) {
+            for (std::size_t i = 0; i < n; ++i)
+                stack_args[i] = f->args[i];
+            old_args = stack_args;
+        } else {
+            heap_args = f->args;
+            old_args = heap_args.data();
+        }
         bool changed = false;
-        std::vector<TypeId> new_args;
-        for (auto& a : f->args) {
-            auto na = find(a);
-            new_args.push_back(na);
-            if (na != a)
+        TypeId stack_new[kStack];
+        std::vector<TypeId> heap_new;
+        TypeId* new_args = stack_new;
+        if (n > kStack) {
+            heap_new.resize(n);
+            new_args = heap_new.data();
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            auto na = find(old_args[i]);
+            new_args[i] = na;
+            if (na != old_args[i])
                 changed = true;
         }
-        auto new_ret = find(f->ret);
-        if (new_ret != f->ret)
+        auto new_ret = find(old_ret);
+        if (new_ret != old_ret)
             changed = true;
-        if (changed)
-            return reg_.register_func(std::move(new_args), new_ret, f->variadic);
+        if (changed) {
+            std::vector<TypeId> owned;
+            owned.reserve(n);
+            for (std::size_t i = 0; i < n; ++i)
+                owned.push_back(new_args[i]);
+            return reg_.register_func(std::move(owned), new_ret, variadic);
+        }
     }
     if (auto* ft = reg_.forall_of(id)) {
-        auto new_body = find(ft->body);
-        if (new_body != ft->body)
-            return reg_.register_forall(ft->var, new_body);
+        const TypeId var = ft->var;
+        const TypeId body = ft->body;
+        auto new_body = find(body);
+        if (new_body != body)
+            return reg_.register_forall(var, new_body);
     }
     return id;
 }
@@ -4138,10 +4168,32 @@ void InferenceEngine::bind_declared_sigs() {
     // TypeChecker::infer_flat after constructing the engine, so
     // the explicit name → TypeId map (set post-construction) takes
     // effect. (See ctor comment for why we don't scan the registry.)
-    for (auto& [name, tid] : declared_sigs_) {
+    if (!declared_sigs_)
+        return;
+    for (auto& [name, tid] : *declared_sigs_) {
         if (tid.valid() && !name.empty()) {
             env_.bind(name, tid);
+            g_declared_sig_binds.fetch_add(1, std::memory_order_relaxed);
         }
+    }
+}
+
+void InferenceEngine::apply_declared_sigs(const DeclaredModuleMap& module_src,
+                                          const DeclaredSigMap& sigs, DeclaredSigBase* cache) {
+    declared_modules_ = &module_src;
+    declared_sigs_ = &sigs;
+    const auto gen = reg_.generation();
+    if (cache && cache->base && cache->map == static_cast<const void*>(&sigs) &&
+        cache->n == sigs.size() && cache->gen == gen) {
+        env_.set_base(cache->base);
+        return;
+    }
+    bind_declared_sigs();
+    if (cache && !sigs.empty()) {
+        cache->base = env_.snapshot_top_as_base();
+        cache->map = static_cast<const void*>(&sigs);
+        cache->n = sigs.size();
+        cache->gen = gen;
     }
 }
 
@@ -5797,6 +5849,11 @@ TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, b
     if (id == NULL_NODE || id >= flat.size() || flat.is_free_slot(id))
         return reg_.dynamic_type();
 
+    // Issue #5533: one shared hold for this call. tag_of / func_of / is_var
+    // nest on the fiber frame. init_primitive_env already ran in the ctor,
+    // so the ~280 primitive registrations do not upgrade this hold.
+    aura::core::TypeRegistry::ReadGuard reg_read(reg_);
+
     // Issue #168 Phase 1: epoch gate. If the cache epoch has
     // advanced since the last inference (i.e., a mutation
     // happened that the type system might not have observed
@@ -6028,6 +6085,8 @@ TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, b
     // Individual sub-nodes' caches are updated during their synthesize_flat calls.
     // Those may store TYPE_VARs that get resolved here; next incremental pass
     // will re-compute stale TYPE_VAR caches and write back the resolved type.
+    if (reg_.linear_of(normalized))
+        flat.note_linear_type_stamp();
     flat.set_type(id, normalized.index);
     flat.clear_dirty(id);
     return normalized;
@@ -6279,6 +6338,8 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
     // +1 keeps 0 as the "no stamp" sentinel on the column
     // (untouched / non-Variable). Stronger than pre-#1872
     // "any non-zero stamp = hit" heuristic.
+    if (reg_.linear_of(result))
+        flat.note_linear_type_stamp();
     if (v.tag == NodeTag::Variable && v.sym_id != INVALID_SYM) {
         const auto stamp_bg = static_cast<std::uint32_t>(flat.binding_gen(v.sym_id)) + 1u;
         flat.set_type_with_binding_gen(id, result.index, flat.type_cache_generation(), stamp_bg);
@@ -6696,9 +6757,11 @@ TypeId InferenceEngine::synthesize_flat_var(FlatAST& flat, StringPool& pool, Nod
 
         // 跨模块错误定位：检查是否从 .aura-type 声明了此函数
         std::string mod_info;
-        auto mod_it = declared_modules_.find(var_name);
-        if (mod_it != declared_modules_.end())
-            mod_info = " (from module '" + mod_it->second + "')";
+        if (declared_modules_) {
+            auto mod_it = declared_modules_->find(var_name);
+            if (mod_it != declared_modules_->end())
+                mod_info = " (from module '" + mod_it->second + "')";
+        }
 
         auto msg = var_name;
         if (!mod_info.empty())
@@ -10206,6 +10269,8 @@ void TypeChecker::inject_type_sigs(
                              std::equal_to<>>& sigs,
     const std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                              std::equal_to<>>& module_src) {
+    // Issue #5533: the map is about to change. Drop the shared env base.
+    declared_sig_base_ = {};
     auto lookup = [&](const std::string& name) -> TypeId {
         if (name == "Int")
             return types.int_type();
@@ -10314,10 +10379,10 @@ TypeId TypeChecker::infer_flat(FlatAST& flat, StringPool& pool, NodeId node,
     // Issue #4408: only diagnostics this call added count as a production
     // TypeError. A caller-supplied collector may already hold older ones.
     const std::size_t diag_before = diag.diagnostics().size();
-    auto r =
-        type_check_flat_pure(flat, pool, node, types, diag, type_sigs_, type_module_src_, strict_,
-                             cache_epoch_, metrics_, bidirectional_mode_, gradual_permissiveness_,
-                             registered_prim_probe_, registered_prim_ctx_, &host_visible_names_);
+    auto r = type_check_flat_pure(flat, pool, node, types, diag, type_sigs_, type_module_src_,
+                                  strict_, cache_epoch_, metrics_, bidirectional_mode_,
+                                  gradual_permissiveness_, registered_prim_probe_,
+                                  registered_prim_ctx_, &host_visible_names_, &declared_sig_base_);
     // Issue #5321: the diagnostics of a full (non-mutation) check form the
     // pre-existing baseline the delta face is compared against.
     record_baseline_diagnostics(diag.diagnostics(), diag_before);
@@ -10398,14 +10463,14 @@ TypeCheckResult type_check_flat_pure(
     bool bidirectional_mode,                      // Issue #283 f/u #5
     GradualPermissiveness gradual_permissiveness, // Issue #2992
     bool (*registered_prim_probe)(const void* ctx, std::string_view name) noexcept,
-    const void* registered_prim_ctx, const std::vector<std::string>* host_visible_names) {
+    const void* registered_prim_ctx, const std::vector<std::string>* host_visible_names,
+    DeclaredSigBase* sig_base) {
     TypeCheckResult result;
     InferenceEngine engine(types, diag);
     engine.set_registered_prim_probe(registered_prim_probe, registered_prim_ctx);
     if (host_visible_names)
         engine.set_host_visible_names(*host_visible_names);
-    engine.declared_modules_ = module_src;
-    engine.declared_sigs_ = sigs;
+    engine.apply_declared_sigs(module_src, sigs, sig_base);
     engine.set_strict(strict);                                 // Issue #79: plumb strict mode
     engine.set_gradual_permissiveness(gradual_permissiveness); // Issue #2992
     engine.set_cache_epoch(cache_epoch);                       // Issue #168
@@ -10416,7 +10481,6 @@ TypeCheckResult type_check_flat_pure(
     // accumulates into CompilerMetrics::delta_solve_time_us.
     if (metrics)
         engine.set_metrics(metrics);
-    engine.bind_declared_sigs();
     result.inferred_type = engine.infer_flat(flat, pool, root);
     // Issue #280: capture the most recent IfExpr's narrowing
     // evidence bitmask. The lowering pass reads this to set
@@ -11472,14 +11536,12 @@ namespace {
             }
             engine.set_host_name_set(st.host_name_set);
         }
-        engine.declared_modules_ = st.type_module_src;
-        engine.declared_sigs_ = st.type_sigs;
+        engine.apply_declared_sigs(st.type_module_src, st.type_sigs, &st.tc.declared_sig_base());
         engine.set_strict(st.strict); // Issue #79: plumb strict mode
         engine.set_gradual_permissiveness(st.gradual_permissiveness); // Issue #2992
         engine.set_cache_epoch(st.cache_epoch);                       // Issue #168
         engine.set_metrics(st.tc.metrics_); // Issue #537: provenance refresh metrics
         engine.set_bidirectional_mode(st.tc.bidirectional_mode_); // Issue #627
-        engine.bind_declared_sigs();
         engine.set_narrowing_observability_hooks(st.tc.on_narrowing_refresh_,
                                                  st.tc.on_selective_recheck_);
         engine.set_solve_delta_observability_hooks(st.tc.on_touched_roots_snapshot_,
@@ -12867,7 +12929,11 @@ bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool
     // Issue #4682: discovery can only find Let bindings whose value is a
     // syntactic Linear node (counted by the #4598 live counter) or carries a
     // registered Linear type. With neither, it finds nothing → true.
-    if (!flat.has_linear_ops_live() && !reg.has_any_linear_type())
+    // Issue #5533: a Linear type registered anywhere in the process is not
+    // evidence this flat has a linear binding. Skip the module walk when
+    // this flat has neither a live Linear/Move/Borrow/Drop node nor a
+    // stamped Linear TypeId.
+    if (!flat.has_linear_ops_live() && !flat.has_linear_type_stamp())
         return true;
     std::unordered_set<std::string> linear_bindings;
     auto discover = [&](this auto&& self, NodeId id) {
@@ -14106,13 +14172,24 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
     // (public) for safe access.
     std::vector<NodeId> dirty_nodes;
     collect_descendants(flat, walk_root, dirty_nodes);
+    // Issue #5533: ancestor membership was a linear scan of dirty_nodes.
+    std::vector<std::uint8_t> dirty_mark(flat.size(), 0);
+    for (auto id : dirty_nodes) {
+        if (id < dirty_mark.size())
+            dirty_mark[id] = 1;
+    }
     if (rec.target_node != NULL_NODE && rec.target_node < flat.size()) {
         NodeId cur = rec.target_node;
         std::size_t safety = 0;
         while (cur != NULL_NODE && cur < flat.size() && safety++ < flat.size()) {
-            if (std::find(dirty_nodes.begin(), dirty_nodes.end(), cur) == dirty_nodes.end())
+            if (cur < dirty_mark.size() && dirty_mark[cur] == 0) {
+                dirty_mark[cur] = 1;
                 dirty_nodes.push_back(cur);
-            cur = flat.parent_of(cur);
+            }
+            auto parent = flat.parent_of(cur);
+            if (parent == cur)
+                break;
+            cur = parent;
         }
     }
 

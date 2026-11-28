@@ -246,6 +246,32 @@ public:
     std::string format_type(TypeId id) const;
     size_t size() const { return entries_.size(); }
     uint32_t generation() const { return next_generation_.load(std::memory_order_acquire); }
+
+    // Issue #5533: one shared hold across infer_flat. Inner tag_of / func_of /
+    // is_var nest on the fiber frame and do not lock the mutex again.
+    class ReadGuard {
+    public:
+        explicit ReadGuard(const TypeRegistry& reg);
+        ~ReadGuard();
+        ReadGuard(const ReadGuard&) = delete;
+        ReadGuard& operator=(const ReadGuard&) = delete;
+        ReadGuard(ReadGuard&& other) noexcept
+            : reg_(other.reg_) {
+            other.reg_ = nullptr;
+        }
+        ReadGuard& operator=(ReadGuard&&) = delete;
+
+    private:
+        const TypeRegistry* reg_ = nullptr;
+    };
+    // lock_shared calls that would have taken the mutex before #5533, and
+    // how many of those (plus unique-to-shared restores) actually did.
+    [[nodiscard]] std::uint64_t shared_lock_attempts() const noexcept {
+        return type_registry_mutex_.shared_attempts();
+    }
+    [[nodiscard]] std::uint64_t shared_lock_acquires() const noexcept {
+        return type_registry_mutex_.shared_acquires();
+    }
     // Number of entries at construction (the predefined types that
     // survive every compact() call). Used to distinguish "user types"
     // from "always-present" types in tests / diagnostics.
@@ -367,6 +393,13 @@ private:
     std::uint64_t forall_key(TypeId var, TypeId body) const;
     std::uint64_t linear_key(TypeId inner) const;
     std::uint64_t effect_key(std::string_view name) const;
+    // Issue #5533: module / record / variant / capability used to scan
+    // entries_. Same intern table as func/forall; the old equality
+    // predicate still decides the match.
+    std::uint64_t module_key(const ModuleType& mt) const;
+    std::uint64_t record_key(const RecordType& rt) const;
+    std::uint64_t variant_key(const VariantType& vt) const;
+    std::uint64_t capability_key(const std::vector<std::string>& effects, bool unrestricted) const;
     static std::string tag_name_key(TypeTag tag, std::string_view name);
 
 public:
@@ -456,6 +489,12 @@ private:
     // std::shared_mutex is not recursive. register_* calls other
     // register_* / *_of while it already holds unique, so unique nests
     // by depth and a shared lock on that same hold is skipped.
+    //
+    // Issue #5533: a fiber that already holds shared nests further
+    // shared locks on the frame (one mutex acquire per ReadGuard).
+    // register_* upgrades that hold: drop shared, take unique, and the
+    // last unique unlock takes shared again. A shared-only frame does
+    // not pretend to hold unique.
     class TypeRegistryLock {
     public:
         TypeRegistryLock() = default;
@@ -468,9 +507,19 @@ private:
         void unlock();
         void lock_shared();
         void unlock_shared();
+        // lock_shared calls that used to take the mutex, and how many
+        // (plus unique-to-shared restores) actually did.
+        [[nodiscard]] std::uint64_t shared_attempts() const noexcept {
+            return shared_attempts_.load(std::memory_order_relaxed);
+        }
+        [[nodiscard]] std::uint64_t shared_acquires() const noexcept {
+            return shared_acquires_.load(std::memory_order_relaxed);
+        }
 
     private:
         std::shared_mutex mu_;
+        std::atomic<std::uint64_t> shared_attempts_{0};
+        std::atomic<std::uint64_t> shared_acquires_{0};
     };
     mutable TypeRegistryLock type_registry_mutex_;
     std::atomic<std::uint64_t> linear_types_registered_{0};
