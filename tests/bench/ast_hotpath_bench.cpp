@@ -665,11 +665,72 @@ bool run_counter_shard() {
     return ac_met;
 }
 
+// Issue #5537 measurement (opt-in; not part of the default ALL PASS run).
+// Same 10k insert_child calls on a synced tree of N nodes. Spread inserts
+// hit distinct early nodes so each call pays the CSR tail, not one node's
+// growing PCV. Prints wall µs and the ratio against the smallest N.
+bool run_insert_slope() {
+    using aura::ast::FlatAST;
+    using aura::ast::NodeId;
+    using aura::ast::NodeTag;
+    constexpr int kInserts = 10000;
+    // Packed chain: each node lists the next. 10k front-inserts on distinct
+    // early nodes used to memmove the CSR tail, so wall time tracked N.
+    constexpr int kSizes[] = {10000, 40000, 100000};
+    constexpr int kN = static_cast<int>(sizeof(kSizes) / sizeof(kSizes[0]));
+    long long us[kN] = {};
+    std::println("\n=== Issue #5537: insert_child slope on a synced tree ===");
+    std::println("workload: chain of N nodes, sync, then {} insert_child on distinct early nodes",
+                 kInserts);
+    for (int s = 0; s < kN; ++s) {
+        const int n = kSizes[s];
+        FlatAST flat;
+        std::vector<NodeId> ids;
+        ids.reserve(static_cast<std::size_t>(n));
+        ids.push_back(flat.add_node(NodeTag::Begin));
+        for (int i = 1; i < n; ++i)
+            ids.push_back(flat.add_literal(i));
+        // Chain: node i lists node i+1. Packed CSR, insert at a low id
+        // used to memmove every later child and bump every later begin.
+        for (int i = 0; i + 1 < n; ++i)
+            flat.insert_child(ids[static_cast<std::size_t>(i)], 0,
+                              ids[static_cast<std::size_t>(i + 1)]);
+        (void)flat.children_columnar(ids[0]);
+        if (flat.dense_children_dirty()) {
+            std::println("N={}: dense still dirty after sync — slope would not see the CSR tail",
+                         n);
+            return false;
+        }
+        const auto live0 = flat.dense_child_data_size();
+        us[s] = time_us([&] {
+            for (int k = 0; k < kInserts; ++k) {
+                const auto parent = ids[static_cast<std::size_t>(k % (n / 2))];
+                flat.insert_child(parent, 0, ids[static_cast<std::size_t>(n - 1)]);
+            }
+        });
+        const bool clean = !flat.dense_children_dirty();
+        std::println("N={} inserts={} wall_us={} dense_clean={} child_data {} -> {}", n, kInserts,
+                     us[s], clean ? 1 : 0, live0, flat.dense_child_data_size());
+        if (!clean)
+            return false;
+    }
+    const double r40 = us[0] > 0 ? static_cast<double>(us[1]) / static_cast<double>(us[0]) : 0;
+    const double r100 = us[0] > 0 ? static_cast<double>(us[2]) / static_cast<double>(us[0]) : 0;
+    std::println("ratio 40k/10k = {:.3f} (linear would be ~4)", r40);
+    std::println("ratio 100k/10k = {:.3f} (linear would be ~10)", r100);
+    // Not linear: a 10× node count must not cost ~10×. 4× leaves room for
+    // allocator noise and still rejects the O(N) tail.
+    const bool ac = r100 < 4.0 && r40 < 2.5;
+    std::println("AC (100k/10k < 4 and 40k/10k < 2.5): {}", ac ? "PASS" : "FAIL");
+    return ac;
+}
+
 void print_usage(const char* argv0) {
     std::println("Usage: {} [scenario ...]", argv0);
     std::println(
         "  scenarios: all (default) | stable-ref [1k|10k] | children-stable | mark-dirty |");
     std::println("             counter-shard (#4719: 1 vs 8 parallel fibers)");
+    std::println("             insert-slope (#5537 opt-in; not in the default run)");
 }
 
 } // namespace
@@ -730,6 +791,15 @@ int main(int argc, char** argv) {
     if (want("counter-shard")) {
         ok &= run_counter_shard();
         ++ran;
+    }
+    // Opt-in only. The default `all` run is the #393/#398/#399/#4719 gate.
+    if (!run_all) {
+        for (auto a : args) {
+            if (a == "insert-slope") {
+                ok &= run_insert_slope();
+                ++ran;
+            }
+        }
     }
 
     if (ran == 0) {

@@ -4059,6 +4059,8 @@ public:
             child_data_.clear();
             child_begin_.clear();
             child_count_.clear();
+            child_cap_.clear();
+            dense_child_live_ = 0;
             dense_dirty_ = true;
         }
         return *this;
@@ -4276,6 +4278,8 @@ public:
         child_data_.clear();
         child_begin_.clear();
         child_count_.clear();
+        child_cap_.clear();
+        dense_child_live_ = 0;
         dense_dirty_ = true;
     }
     // ── Issue #4772: structural-sharing snapshot images ──────────────
@@ -5801,7 +5805,11 @@ public:
     // do not set dense_dirty_ when arity/layout is known.
     static constexpr int kCompactDenseRemapIssue = 4008;
     [[nodiscard]] bool dense_children_dirty() const noexcept { return dense_dirty_; }
-    [[nodiscard]] std::size_t dense_child_data_size() const noexcept { return child_data_.size(); }
+    // Live child slots (sum of child_count_), not the physical buffer.
+    // Issue #5537: a local splice leaves a hole where a node used to
+    // sit, so child_data_.size() can grow by more than one. Callers
+    // (#3665 / #4008) want the logical length.
+    [[nodiscard]] std::size_t dense_child_data_size() const noexcept { return dense_child_live_; }
     // Issue #4008: times children_columnar rebuilt dense from PCV
     // (O(all-children)). Compact in-place remap must not bump this.
     [[nodiscard]] std::uint64_t dense_columns_pcv_sync_total() const noexcept {
@@ -5818,14 +5826,106 @@ public:
         child_data_.clear();
         child_begin_.assign(children_.size(), 0);
         child_count_.assign(children_.size(), 0);
+        child_cap_.assign(children_.size(), 0);
         for (std::size_t i = 0; i < children_.size(); ++i) {
             const auto& pcv = children_[i];
             child_begin_[i] = static_cast<std::uint32_t>(child_data_.size());
             child_count_[i] = static_cast<std::uint32_t>(pcv.size());
+            child_cap_[i] = child_count_[i];
             for (std::size_t j = 0; j < pcv.size(); ++j)
                 child_data_.push_back(pcv[j]);
         }
+        dense_child_live_ = child_data_.size();
         dense_dirty_ = false;
+    }
+
+    // Issue #5537: keep child_cap_ aligned with child_count_. A compact
+    // that dropped nodes leaves the cap column short; reset it to the
+    // packed counts (no spare) rather than indexing the old order.
+    void ensure_child_cap_column() const {
+        if (child_cap_.size() == child_count_.size())
+            return;
+        child_cap_.assign(child_count_.size(), 0);
+        for (std::size_t i = 0; i < child_count_.size(); ++i)
+            child_cap_[i] = child_count_[i];
+    }
+
+    // Issue #5537: splice one node's dense slice. A suffix grows in
+    // place (the memmove is this node's arity). Any other node moves
+    // to the end of child_data_ with spare capacity and leaves its old
+    // slots as a hole — later child_begin_ entries stay put. Returns
+    // false only when the new begin does not fit in uint32; the caller
+    // then uses the #3665 whole-tail splice.
+    bool splice_dense_insert_local(NodeId id, std::uint32_t pos, NodeId child, std::uint32_t b,
+                                   std::uint32_t n) {
+        ensure_child_cap_column();
+        if (id >= child_cap_.size())
+            return false;
+        if (child_cap_[id] < n)
+            child_cap_[id] = n;
+        const std::size_t begin = b;
+        const bool suffix = begin + static_cast<std::size_t>(n) == child_data_.size();
+        if (suffix && pos <= n) {
+            const auto slot = begin + pos;
+            child_data_.insert(child_data_.begin() + static_cast<std::ptrdiff_t>(slot), child);
+            child_count_[id] = n + 1;
+            if (child_cap_[id] < n + 1)
+                child_cap_[id] = n + 1;
+            ++dense_child_live_;
+            return true;
+        }
+        if (n < child_cap_[id] &&
+            begin + static_cast<std::size_t>(child_cap_[id]) <= child_data_.size()) {
+            for (std::uint32_t i = n; i > pos; --i)
+                child_data_[begin + i] = child_data_[begin + i - 1];
+            child_data_[begin + pos] = child;
+            child_count_[id] = n + 1;
+            ++dense_child_live_;
+            return true;
+        }
+        const std::uint32_t new_cap = n < 4 ? std::uint32_t{4} : (n > 0x7fffffffu ? n : n * 2u);
+        std::uint32_t cap = new_cap < n + 1 ? n + 1 : new_cap;
+        if (n == 0xffffffffu)
+            return false;
+        if (child_data_.size() > static_cast<std::size_t>(0xffffffffu) - cap)
+            return false;
+        const auto nb = static_cast<std::uint32_t>(child_data_.size());
+        const auto need = static_cast<std::size_t>(nb) + cap;
+        if (child_data_.capacity() < need) {
+            auto grown = child_data_.capacity() < 8 ? std::size_t{8} : child_data_.capacity();
+            while (grown < need) {
+                if (grown > (static_cast<std::size_t>(-1) / 2)) {
+                    grown = need;
+                    break;
+                }
+                grown *= 2;
+            }
+            child_data_.reserve(grown);
+        }
+        child_data_.resize(need, NULL_NODE);
+        for (std::uint32_t i = 0; i < pos; ++i)
+            child_data_[static_cast<std::size_t>(nb) + i] = child_data_[begin + i];
+        child_data_[static_cast<std::size_t>(nb) + pos] = child;
+        for (std::uint32_t i = pos; i < n; ++i)
+            child_data_[static_cast<std::size_t>(nb) + i + 1] = child_data_[begin + i];
+        child_begin_[id] = nb;
+        child_count_[id] = n + 1;
+        child_cap_[id] = cap;
+        ++dense_child_live_;
+        return true;
+    }
+
+    bool splice_dense_remove_local(NodeId id, std::uint32_t idx, std::uint32_t b, std::uint32_t n) {
+        if (idx >= n)
+            return false;
+        const std::size_t begin = b;
+        for (std::uint32_t i = idx; i + 1 < n; ++i)
+            child_data_[begin + i] = child_data_[begin + i + 1];
+        child_data_[begin + (n - 1)] = NULL_NODE;
+        child_count_[id] = n - 1;
+        if (dense_child_live_ > 0)
+            --dense_child_live_;
+        return true;
     }
 
     // Issue #3167: current node_gen_ slot for is_stale / force_refresh.
@@ -6490,10 +6590,12 @@ public:
         // Issue #1319 Phase 1: count structural inserts; full GapBuffer-backed
         // children_ column is progressive (PCV COW retained for snapshot/rollback).
         structural_mutate_insert_total_.fetch_add(1, std::memory_order_relaxed);
-        // Issue #3665: synced tree splices one dense slot + shifts later
-        // child_begin_. Never-synced / compact / restore stay dirty and
-        // full-rebuild on the next children_columnar. PCV remains the
-        // edit buffer.
+        // Issue #3665: synced tree splices one dense slot and stays clean.
+        // Issue #5537: the splice is local to this node (suffix grow or
+        // relocate-to-end). The whole-tail child_begin_ walk remains the
+        // fallback when a local splice cannot name a uint32 begin.
+        // Never-synced / compact / restore stay dirty and full-rebuild
+        // on the next children_columnar. PCV remains the edit buffer.
         if (!dense_dirty_ && id < child_count_.size() && id < child_begin_.size()) {
             const auto b = child_begin_[id];
             const auto n = child_count_[id];
@@ -6501,11 +6603,12 @@ public:
             if (pos > n || slot > child_data_.size() ||
                 static_cast<std::size_t>(b) + n > child_data_.size()) {
                 dense_dirty_ = true;
-            } else {
+            } else if (!splice_dense_insert_local(id, pos, child, b, n)) {
                 child_data_.insert(child_data_.begin() + static_cast<std::ptrdiff_t>(slot), child);
                 child_count_[id] = n + 1;
                 for (std::size_t i = static_cast<std::size_t>(id) + 1; i < child_begin_.size(); ++i)
                     child_begin_[i] += 1;
+                ++dense_child_live_;
             }
         } else {
             dense_dirty_ = true; // Issue #3402: never-synced / arity-miss fallback
@@ -6547,11 +6650,13 @@ public:
             if (idx >= n || slot >= child_data_.size() ||
                 static_cast<std::size_t>(b) + n > child_data_.size()) {
                 dense_dirty_ = true;
-            } else {
+            } else if (!splice_dense_remove_local(id, idx, b, n)) {
                 child_data_.erase(child_data_.begin() + static_cast<std::ptrdiff_t>(slot));
                 child_count_[id] = n - 1;
                 for (std::size_t i = static_cast<std::size_t>(id) + 1; i < child_begin_.size(); ++i)
                     child_begin_[i] -= 1;
+                if (dense_child_live_ > 0)
+                    --dense_child_live_;
             }
         } else {
             dense_dirty_ = true; // Issue #3402: never-synced / arity-miss fallback
@@ -7597,14 +7702,19 @@ public:
                 cid = remap(cid);
             std::vector<std::uint32_t> new_begin;
             std::vector<std::uint32_t> new_count;
+            std::vector<std::uint32_t> new_cap;
             new_begin.reserve(live_count);
             new_count.reserve(live_count);
+            new_cap.reserve(live_count);
             bool layout_ok = true;
             for (NodeId id = 0; id < old_size; ++id) {
                 if (!live[id])
                     continue;
                 const auto b = id < child_begin_.size() ? child_begin_[id] : 0u;
                 const auto c = id < child_count_.size() ? child_count_[id] : 0u;
+                auto cap = id < child_cap_.size() ? child_cap_[id] : c;
+                if (cap < c)
+                    cap = c;
                 if (c != 0 && (static_cast<std::size_t>(b) + static_cast<std::size_t>(c) >
                                child_data_.size())) {
                     layout_ok = false;
@@ -7612,10 +7722,12 @@ public:
                 }
                 new_begin.push_back(b);
                 new_count.push_back(c);
+                new_cap.push_back(cap);
             }
             if (layout_ok) {
                 child_begin_.assign(new_begin.begin(), new_begin.end());
                 child_count_.assign(new_count.begin(), new_count.end());
+                child_cap_.assign(new_cap.begin(), new_cap.end());
             } else {
                 dense_dirty_ = true;
             }
@@ -7799,6 +7911,8 @@ public:
         child_data_.clear();
         child_begin_.clear();
         child_count_.clear();
+        child_cap_.clear();
+        dense_child_live_ = 0;
         dense_dirty_ = true;
         parent_.clear();
         param_begin_.clear();
@@ -9440,6 +9554,12 @@ public:
     // safe-fallback path fires (rec.stale alone was incomplete).
     std::size_t invalidate_narrowings_in_subtree(NodeId root, std::uint64_t current_epoch) {
         if (root == NULL_NODE || root >= tag_.size())
+            return 0;
+        // Issue #5537: no records means nothing to mark stale and no
+        // occ_stale_ bit to set. The walk below inserts every descendant
+        // into a set (one malloc per node). On a packed chain that made
+        // each insert_child / mark_dirty_upward O(subtree).
+        if (narrowing_log_.empty())
             return 0;
         std::unordered_set<NodeId> in_subtree;
         std::vector<NodeId> stack;
@@ -11875,7 +11995,8 @@ public:
     // structural mutation (controlled by dense_dirty_). Issue #3453:
     // equal-length set_child_locked patches child_data_ in-place when
     // !dense_dirty_. Issue #3665: insert_child_locked / remove_child_locked
-    // splice one slot + shift later child_begin_ when !dense_dirty_.
+    // splice one slot when !dense_dirty_. Issue #5537: the splice stays
+    // on that node's slice; the tail child_begin_ walk is the fallback.
     // Issue #3402: mutable so children_columnar(id) const accessor can
     // trigger sync_dense_columns_from_pcv() on first read after a
     // structural mutation. Pattern matches the other FlatAST cache
@@ -11886,6 +12007,11 @@ public:
     mutable std::pmr::vector<NodeId> child_data_{&runtime_resource_};
     mutable std::pmr::vector<std::uint32_t> child_begin_{&runtime_resource_};
     mutable std::pmr::vector<std::uint32_t> child_count_{&runtime_resource_};
+    // Issue #5537: per-node capacity of the [child_begin_, +cap) slice.
+    // count <= cap. Spare slots are a hole owned by this node, so an
+    // insert does not slide every later node's begin.
+    mutable std::pmr::vector<std::uint32_t> child_cap_{&runtime_resource_};
+    mutable std::size_t dense_child_live_ = 0;
     // dense_dirty_: true when children_ has been mutated via PCV but
     // the dense columns have not yet been re-synced.
     // children_columnar(id) checks this flag and triggers
