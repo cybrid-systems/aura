@@ -58,6 +58,11 @@
 #   - (2026-11, #5645) ubsan-smoke builds only test_ir + test_concurrent.
 #     The UBSAN aura was compiled but never run: 1365s of the job's 2662s
 #     build on run 45932827662.
+#   - (2026-11, #5647) asan-build is two parallel lanes on main. runtime
+#     builds aura and runs offload, the multi-session leak test, and the
+#     bash emit-binary suite. unit builds test_ir + test_concurrent and
+#     runs those two suites. aura and test_ir stay in separate ninjas
+#     (GCC 16 ealias on ast.ixx). ci-ok still does not wait on asan-build.
 #
 # Branch protection: require both `gate` and `build-test` (not only one).
 #
@@ -969,9 +974,12 @@ jobs:
         echo "✓ ci-ok (gate=$gate, build-test=$bt, issue-farm=$farm, clang-module-arm64=$arm, emacs-ert=$emacs)"
 
   # ASAN track — main only (saves ~8–10m on PRs; PR gate is build-test).
-  # Build + verify share one job/container: the old asan-verify job
+  # Build + verify share one container per lane: the old asan-verify job
   # re-pulled the ~10GB image and failed at container init.
+  # #5647: runtime and unit run in parallel. Each lane builds only the
+  # binaries its tests execute. ci-ok does not depend on this job.
   asan-build:
+    name: asan-build (${{ matrix.lane }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 240  # #2636 belt-and-suspenders: ASAN instrumentation
@@ -987,6 +995,11 @@ jobs:
                           # to avoid the disk-full failure mode.
     container:
       image: ghcr.io/cybrid-systems/aura-ci:latest
+    strategy:
+      # Lanes do not share binaries. One failure must not cancel the other.
+      fail-fast: false
+      matrix:
+        lane: [runtime, unit]
     steps:
     - uses: actions/checkout@v7
 
@@ -995,13 +1008,16 @@ jobs:
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
 
-    # Slim matrix: aura + test_ir + test_concurrent. Skip the 500+
-    # issue-bin farm (disk full around link ~1173/1196). concurrent is
-    # the stress leaf that SIGSEGVs on x86; asan must see it.
+    # One lane, one ninja list. runtime builds aura; unit builds
+    # test_ir and test_concurrent. Do not pass aura and test_ir
+    # together: one ninja races ast.ixx and can ICE GCC 16 ealias
+    # (#475). Skip the 500+ issue-bin farm (disk full around link
+    # ~1173/1196). concurrent is the stress leaf that SIGSEGVs on x86;
+    # the unit lane must still build it.
     - name: Build with ASAN
       env:
         AURA_ISSUE_BUILD: none
-        AURA_BUILD_TARGETS: aura,test_ir,test_concurrent
+        AURA_BUILD_TARGETS: "${{ matrix.lane == 'runtime' && 'aura' || 'test_ir,test_concurrent' }}"
         AURA_LINK_JOBS: "1"  # #2636: serialize link to avoid arena.ixx.o
                                # rebuild deadlock (ninja -j2 has been
                                # observed to hang on this stage).
@@ -1010,17 +1026,17 @@ jobs:
     # aura NEEDED shared libs (RUNPATH=$ORIGIN):
     #   - libaura-reflect.so (P2996 SHARED, Issue #2290)
     #   - libaura_tl_arena.so (g_tl_arena TLS SSOT; PRIVATE link from aura)
-    # Artifact must ship both .so next to the binaries.
-    # Missing .so → asan-verify "cannot open shared object file" (functional
-    # fail before any ASAN report).
+    # Artifact must ship both .so next to aura. test_ir and
+    # test_concurrent are built and run on the unit lane, so they are
+    # not in this artifact. Missing .so → "cannot open shared object
+    # file" before any ASAN report.
     - name: Upload ASAN binaries
+      if: matrix.lane == 'runtime'
       uses: actions/upload-artifact@v7
       with:
         name: asan-binaries
         path: |
           build_asan/aura
-          build_asan/test_ir
-          build_asan/test_concurrent
           build_asan/libaura-reflect.so
           build_asan/libaura_tl_arena.so
         if-no-files-found: error
@@ -1033,10 +1049,9 @@ jobs:
     # pull; per-step timeout-minutes keeps the old 40-min hang budget
     # (the default 360-min job budget hid hangs).
     - name: Check ASAN binaries + shared libs
+      if: matrix.lane == 'runtime'
       run: |
         test -x build_asan/aura
-        test -x build_asan/test_ir
-        test -x build_asan/test_concurrent
         test -f build_asan/libaura-reflect.so
         test -f build_asan/libaura_tl_arena.so
         echo "LD_LIBRARY_PATH=$(pwd)/build_asan${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
@@ -1047,14 +1062,26 @@ jobs:
           exit 1
         fi
 
+    # Same existence checks the combined job ran for the unit binaries,
+    # and the same library path it exported before those suites.
+    - name: Check unit ASAN binaries
+      if: matrix.lane == 'unit'
+      run: |
+        test -x build_asan/test_ir
+        test -x build_asan/test_concurrent
+        echo "LD_LIBRARY_PATH=$(pwd)/build_asan${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+        export LD_LIBRARY_PATH="$(pwd)/build_asan${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
     # Issue #4889: the offload pool runs compiler jobs on non-fiber worker
     # threads — the only such path in the tree — so exercise it here while
     # the ASAN build is already paid for. test_offload_pool is standalone
     # (links pthread only), so the incremental build is cheap.
     - name: Build offload pool test under ASAN
+      if: matrix.lane == 'runtime'
       run: cmake --build build_asan --target test_offload_pool -j2
 
     - name: Offload pool under ASAN
+      if: matrix.lane == 'runtime'
       timeout-minutes: 10
       env:
         AURA_SANDBOX: "off"
@@ -1065,6 +1092,7 @@ jobs:
     # Use --load so multi-line forms work (stdin Repl is line-oriented and
     # breaks define/if across lines → false FAIL + missing ✅ PASS).
     - name: Multi-session leak test
+      if: matrix.lane == 'runtime'
       timeout-minutes: 12
       env:
         AURA_SANDBOX: "off"
@@ -1096,6 +1124,7 @@ jobs:
         echo "✓ No ASAN leaks detected"
 
     - name: Run unit tests (test_ir) under ASAN
+      if: matrix.lane == 'unit'
       timeout-minutes: 15
       env:
         ASAN_OPTIONS: "detect_leaks=0:abort_on_error=1:print_stacktrace=1:halt_on_error=1"
@@ -1105,6 +1134,7 @@ jobs:
         echo "✓ unit tests clean under ASAN"
 
     - name: Run concurrent tests under ASAN
+      if: matrix.lane == 'unit'
       timeout-minutes: 35
       env:
         ASAN_OPTIONS: "detect_leaks=0:abort_on_error=1:print_stacktrace=1:halt_on_error=1"
@@ -1114,6 +1144,7 @@ jobs:
         echo "✓ concurrent tests clean under ASAN"
 
     - name: Run emit-binary suite (bash) under ASAN
+      if: matrix.lane == 'runtime'
       timeout-minutes: 30
       env:
         ASAN_OPTIONS: "detect_leaks=0:abort_on_error=1:print_stacktrace=1:halt_on_error=1"
