@@ -19,21 +19,23 @@ OLD_DEV = "ghcr.io/cybrid-systems/dev:v1.0.5"
 NEW = "ghcr.io/cybrid-systems/aura-ci:latest"
 RUNTIME = "ghcr.io/cybrid-systems/aura:"
 
-# Jobs that compile Aura inside the toolchain container.
+# Jobs that run inside the toolchain container. deployment-health,
+# cross-mode, and emacs-ert install a downloaded aura and do not compile.
 PINNED = {
-    # emacs-ert (#5266) also compiles aura inside the toolchain image.
-    ".github/workflows/ci.yml": 10,
+    # 11: the compile jobs, plus deployment-health, cross-mode (#5650),
+    # and emacs-ert (installs the aura-bin artifact; it no longer links).
+    ".github/workflows/ci.yml": 11,
     ".github/workflows/dist.yml": 1,
     # 9 with the spec-JIT/hotpath arm64 job (#5429/#5430) and alloc-bench (#5637).
     ".github/workflows/nightly.yml": 9,
     ".github/workflows/release.yml": 1,
 }
-# Compile jobs also install libkrb5-dev. deployment-health only runs a
-# downloaded binary, so ci.yml has one fewer action use than image pins.
+# Compile jobs also install libkrb5-dev. Binary-only jobs do not:
+# deployment-health, cross-mode (#5650), and emacs-ert. That is three
+# fewer action uses than image pins.
 KRB5_ACTION = "uses: ./.github/actions/ci-krb5"
 KRB5_USES = {
-    # 9 with emacs-ert (#5266); deployment-health still runs a binary only.
-    ".github/workflows/ci.yml": 9,
+    ".github/workflows/ci.yml": 8,
     ".github/workflows/dist.yml": 1,
     ".github/workflows/nightly.yml": 9,
     ".github/workflows/release.yml": 1,

@@ -67,6 +67,12 @@
 #     milliseconds (ci/issue-shard-cost.json, refreshed from the previous
 #     main run's cache). No sample falls back to object count. Each shard
 #     still compiles aura_test_objects; that shared compile is not split.
+#   - (2026-11, #5650) the cross-mode gate is its own job. It needs only
+#     `changes` and installs the aura-bin artifact. build-test does not
+#     compile aura: test_ir and test_concurrent overlap that wait, then
+#     the suites run the installed binary. aura-bin also runs when `code`
+#     or `editors` is true, so a wait is not aimed at a skipped job.
+#     emacs-ert installs the same artifact.
 #
 # Branch protection: require both `gate` and `build-test` (not only one).
 #
@@ -276,9 +282,11 @@ jobs:
             print(f"warn: {failed} cancel(s) failed; new run still proceeds", file=sys.stderr)
         PY
 
-  # Cheap filter: docs/chore-only PRs skip the full C++ matrix.
-  # issue_matrix: whether to link/run the test_issue_* / domain-batch matrix
-  # (skip when only scripts/lib/docs tooling changed — still builds aura).
+  # Cheap filter: docs-only PRs skip the C++ jobs.
+  # code: build-test, cross-mode, aura-bin, emacs-ert, clang-module-arm64.
+  # issue_matrix (subset of code): the test_issue_* / domain-batch farm.
+  # The two ci/ aura-artifact scripts are code so an edit still runs the
+  # jobs that call them. ci/issue-shard-cost.json stays off this filter.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -300,6 +308,8 @@ jobs:
             - 'build.py'
             - 'requirements-dev.txt'
             - '.github/workflows/ci.yml'
+            - 'ci/wait_for_aura_compiler.py'
+            - 'ci/install_aura_compiler.sh'
             - 'scripts/**'
             - 'contracts'
             - '.clang-format'
@@ -421,10 +431,18 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       needs.changes.outputs.code == 'true'
-    # #4819: the issue farm moved to the issue-farm shards below; this job
-    # is aura + test_ir + test_concurrent + cheap/medium suites (~35m).
+    # #4819: the issue farm lives in the issue-farm shards.
+    # #5650: this job does not compile aura. aura-bin uploads it; test_ir
+    # and test_concurrent compile while that job runs, then the suites use
+    # the installed binary. The cross-mode gate is its own job.
     # Default 360m hid hung binaries; 75m is headroom, not the budget.
+    # actions: write lists aura-bin, keeps the pip cache, and uploads
+    # aura-relwithdebinfo. A permissions block replaces the repo default.
     timeout-minutes: 75
+    permissions:
+      actions: write
+      contents: read
+      packages: read
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
     container:
       image: ghcr.io/cybrid-systems/aura-ci:latest
@@ -468,7 +486,10 @@ jobs:
         echo "issue_matrix=${{ needs.changes.outputs.issue_matrix }}"
         echo "AURA_ISSUES_TIER=${{ github.event_name == 'pull_request' && 'fast' || 'full' }}"
 
-    - name: Build & Test
+    # Overlap the aura-bin poll with test_ir + test_concurrent. Two steps
+    # cannot overlap; GHA kills a background process when its step ends.
+    # A red compile kills the waiter so it does not sit out the 40 min poll.
+    - name: Build test binaries
       env:
         AURA_ISSUES_TIER: ${{ github.event_name == 'pull_request' && 'fast' || 'full' }}
         AURA_GIT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
@@ -476,12 +497,46 @@ jobs:
         # #4819: issue/domain-batch binaries are built and run by the
         # issue-farm matrix (one 4-vCPU runner spent ~85m compiling them).
         AURA_ISSUE_BUILD: none
+        AURA_SKIP_AURA_BUILD: "1"
         # RelWithDebInfo -g → -g1: smaller .o / mold RSS. asan/ubsan keep full -g.
         AURA_DEBUG_LEVEL: "1"
-      run: python3 build.py ci
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        python3 -u ci/wait_for_aura_compiler.py &
+        aura_wait_pid=$!
+        set +e
+        python3 build.py ci --build-only
+        build_rc=$?
+        set -e
+        if [ "$build_rc" -ne 0 ]; then
+          kill "$aura_wait_pid" 2>/dev/null || true
+          wait "$aura_wait_pid" 2>/dev/null || true
+          exit "$build_rc"
+        fi
+        wait "$aura_wait_pid"
+
+    - name: Download aura
+      uses: actions/download-artifact@v8
+      with:
+        name: aura-compiler
+        path: .aura-compiler
+
+    - name: Install aura binary
+      run: bash ci/install_aura_compiler.sh
+
+    - name: Test
+      env:
+        AURA_ISSUES_TIER: ${{ github.event_name == 'pull_request' && 'fast' || 'full' }}
+        AURA_GIT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+        AURA_RUNTIME_DIR: ${{ github.workspace }}
+        AURA_ISSUE_BUILD: none
+        AURA_SKIP_AURA_BUILD: "1"
+        AURA_DEBUG_LEVEL: "1"
+      run: python3 build.py ci --test-only
 
     # Main-only: deployment-health reuses this RelWithDebInfo aura
-    # instead of compiling it again on a second runner.
+    # (the aura-bin artifact just installed) instead of compiling again.
     - name: Upload aura (deployment-health)
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/upload-artifact@v7
@@ -506,24 +561,6 @@ jobs:
         AURA_RUNTIME_DIR: ${{ github.workspace }}
       run: python3 build.py s0-metrics
 
-    # Issue #4908: cross-mode consistency gate + the DX contract tests
-    # (#4899-#4919, #4937). The corpus runs under {default, STRICT=0, force-soa} x
-    # {direct, --load} and fails with a diff on any stdout / rc / first-error
-    # line:col split not in tests/cross_mode/allowlist.txt. The kit leg runs
-    # aura-starter-kits evolve-strategy (latest main, 20 steps) on the same
-    # faces and compares summary.json. See docs/cross-mode.md.
-    - name: Cross-mode gate + DX contracts (#4908)
-      env:
-        AURA_RUNTIME_DIR: ${{ github.workspace }}
-        KIT_STEPS: "20"
-      run: |
-        set -e
-        git clone -q --depth 1 https://github.com/cybrid-systems/aura-starter-kits "$RUNNER_TEMP/aura-starter-kits"
-        export AURA_STARTER_KITS="$RUNNER_TEMP/aura-starter-kits"
-        # tests/python/process is discovered by the runner. A new theme file
-        # does not need a workflow glob. Soaks are --tier l2, not this job.
-        python3 tests/run.py process --tier fast
-
     # Issue #1569: hard SLO gate for compiler pipeline benchmarks.
     # Main only — PR wall time; regressions still caught on merge-to-main.
     # --runs 3: single-run after a cold compile is a 5× flake on vec_basic.
@@ -534,15 +571,18 @@ jobs:
         AURA_CI_STRICT_BENCH: "1"
       run: python3 build.py bench --strict --runs 3
 
-  # One aura executable for every issue shard. Runs beside the farm,
-  # not in front of it: shards compile for longer than this job, then
-  # install build/aura before tests. Some issue tests spawn that binary.
+  # One aura executable for every consumer (issue shards, build-test,
+  # cross-mode, emacs-ert). Runs beside them: consumers poll the
+  # aura-compiler artifact. code-only and editors-only PRs still build
+  # it; a skipped aura-bin would fail those waits. Docs-only stays
+  # skipped (code and editors are both false).
   aura-bin:
     name: aura-bin
     needs: [changes]
     if: >-
       github.event_name == 'push' ||
-      needs.changes.outputs.issue_matrix == 'true'
+      needs.changes.outputs.code == 'true' ||
+      needs.changes.outputs.editors == 'true'
     timeout-minutes: 45
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
     container:
@@ -591,6 +631,72 @@ jobs:
           build/libaura_tl_arena.so
         if-no-files-found: error
         retention-days: 1
+
+  # Cross-mode gate + DX contracts (#4908, #5650). Own job so build-test
+  # does not serialize the process tier after the suites. needs: changes
+  # only — do not needs: aura-bin, or this job would wait for the compile
+  # to finish before it even starts. The wait below polls the artifact.
+  # Docs-only skips this job the same way it skips build-test.
+  cross-mode:
+    name: cross-mode
+    needs: [changes]
+    if: >-
+      github.event_name == 'push' ||
+      needs.changes.outputs.code == 'true'
+    timeout-minutes: 50
+    permissions:
+      actions: write
+      contents: read
+      packages: read
+    runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-aura-ci-v0.1.1-${{ hashFiles('requirements-dev.txt') }}
+
+    - name: Install Python CI deps
+      run: pip install --break-system-packages -r requirements-dev.txt
+
+    - name: Wait for aura-bin
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        python3 -u ci/wait_for_aura_compiler.py
+
+    - name: Download aura
+      uses: actions/download-artifact@v8
+      with:
+        name: aura-compiler
+        path: .aura-compiler
+
+    - name: Install aura binary
+      run: bash ci/install_aura_compiler.sh
+
+    # Issue #4908: cross-mode consistency gate + the DX contract tests
+    # (#4899-#4919, #4937). The corpus runs under {default, STRICT=0, force-soa} x
+    # {direct, --load} and fails with a diff on any stdout / rc / first-error
+    # line:col split not in tests/cross_mode/allowlist.txt. The kit leg runs
+    # aura-starter-kits evolve-strategy (latest main, 20 steps) on the same
+    # faces and compares summary.json. See docs/cross-mode.md.
+    - name: Cross-mode gate + DX contracts (#4908)
+      env:
+        AURA_RUNTIME_DIR: ${{ github.workspace }}
+        KIT_STEPS: "20"
+      run: |
+        set -e
+        git clone -q --depth 1 https://github.com/cybrid-systems/aura-starter-kits "$RUNNER_TEMP/aura-starter-kits"
+        export AURA_STARTER_KITS="$RUNNER_TEMP/aura-starter-kits"
+        # tests/python/process is discovered by the runner. A new theme file
+        # does not need a workflow glob. Soaks are --tier l2, not this job.
+        python3 tests/run.py process --tier fast
 
   # Issue #4819: the issue/domain-batch matrix (all_test_issue_targets)
   # split into AURA_ISSUE_SHARD=i/4 slices, each on its own runner, in
@@ -697,71 +803,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        python3 - <<'PY'
-        import json, os, time, urllib.error, urllib.request
-
-        repo = os.environ["GITHUB_REPOSITORY"]
-        run_id = os.environ["GITHUB_RUN_ID"]
-        token = os.environ["GH_TOKEN"]
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "aura-ci",
-        }
-        jobs_url = (
-            f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs"
-            "?per_page=100"
-        )
-        arts_url = (
-            f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/artifacts"
-            "?per_page=100"
-        )
-        deadline = time.time() + 40 * 60
-
-        def fetch(url):
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                return json.load(resp)
-
-        while True:
-            try:
-                payload = fetch(jobs_url)
-                jobs = [j for j in payload.get("jobs", []) if j.get("name") == "aura-bin"]
-                if not jobs:
-                    print("aura-bin not listed yet")
-                else:
-                    job = jobs[-1]
-                    conclusion = job.get("conclusion") or ""
-                    status = job.get("status") or ""
-                    print(f"aura-bin status={status} conclusion={conclusion or '-'}")
-                    if conclusion in ("failure", "cancelled", "timed_out", "startup_failure"):
-                        raise SystemExit(f"aura-bin {conclusion}")
-                    if conclusion == "skipped":
-                        raise SystemExit("aura-bin skipped")
-                    if status == "completed" and conclusion == "success":
-                        arts = fetch(arts_url).get("artifacts", [])
-                        ready = any(
-                            a.get("name") == "aura-compiler" and not a.get("expired")
-                            for a in arts
-                        )
-                        if ready:
-                            print("aura-compiler artifact ready")
-                            break
-                        print("aura-bin succeeded; artifact not listed yet")
-            except urllib.error.HTTPError as exc:
-                if exc.code in (401, 403):
-                    raise SystemExit(
-                        f"waiting for aura-bin failed: HTTP {exc.code} "
-                        "(issue-farm needs actions: read)"
-                    ) from exc
-                print(f"list jobs HTTP {exc.code}; retrying")
-            except urllib.error.URLError as exc:
-                print(f"list jobs error: {exc.reason}; retrying")
-            if time.time() > deadline:
-                raise SystemExit("timed out waiting for aura-bin")
-            time.sleep(20)
-        PY
+        python3 -u ci/wait_for_aura_compiler.py
 
     - name: Download aura
       if: success() && steps.issues-build.outputs.empty != 'true'
@@ -865,6 +907,8 @@ jobs:
   # Single green check for branch protection when gate ‖ build-test.
   # Succeeds only if gate is green and build-test is green or skipped
   # (docs-only PR: build-test skipped, gate still required).
+  # #5650: cross-mode uses that same rule (skipped on docs-only and
+  # editors-only). asan-build is not in this aggregate.
   # Same Clang module BMI build as gate, on the arm64 toolchain image.
   # Recorded separately from the amd64 gate. Not a manifest check.
   clang-module-arm64:
@@ -900,10 +944,12 @@ jobs:
         targets=$(python3 scripts/clang_module_targets.py build_clang)
         ninja -C build_clang $targets
 
-  # Emacs acceptance (#5266): ERT through eglot and lsp-mode against the
-  # aura executable built from this commit.  Only aura is built (no test
-  # farm), so the job also runs for editors-only PRs where `code` is
-  # false; a failure turns ci-ok red.
+  # Emacs acceptance (#5266): ERT through eglot and lsp-mode against this
+  # commit's aura executable. #5650 installs the aura-bin artifact (the
+  # wait overlaps the Emacs apt install) instead of compiling aura here.
+  # The job still runs for editors-only PRs, where `code` is false;
+  # aura-bin runs for those too, so the wait has a producer. A failure
+  # turns ci-ok red.
   #
   # Emacs version policy: the CI container has no Emacs, so install
   # emacs-nox (Ubuntu 29.3; Doom's minimum is 29.1).  Emacs 31.1 was
@@ -921,6 +967,10 @@ jobs:
       needs.changes.outputs.code == 'true' ||
       needs.changes.outputs.editors == 'true'
     timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+      packages: read
     runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
     container:
       image: ghcr.io/cybrid-systems/aura-ci:latest
@@ -929,26 +979,18 @@ jobs:
       with:
         fetch-depth: 1
 
-    - uses: ./.github/actions/ci-krb5
-
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
 
-    - name: Ensure mold / lld
-      run: |
-        set -e
-        need_apt=0
-        command -v mold >/dev/null 2>&1 || need_apt=1
-        command -v ld.lld >/dev/null 2>&1 || need_apt=1
-        if [ "$need_apt" = 1 ]; then
-          apt-get -o Acquire::Retries=5 update -qq || echo "::warning::apt update failed; using cached indexes"
-          command -v mold >/dev/null 2>&1 || apt-get -o Acquire::Retries=5 install -y -qq mold || echo "::warning::mold not installed"
-          command -v ld.lld >/dev/null 2>&1 || apt-get -o Acquire::Retries=5 install -y -qq lld || echo "::warning::lld not installed"
-        fi
-
     - name: Install Emacs and lsp-mode
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -eu
+        # Overlap the aura-bin poll with apt. GHA stops a background
+        # process when the step ends, so this step reaps the waiter.
+        python3 -u ci/wait_for_aura_compiler.py &
+        aura_wait_pid=$!
         export DEBIAN_FRONTEND=noninteractive
         # The GH runner -> archive.ubuntu.com path drops often enough that a
         # bare update+install reds this job (2026-11-19: `Unable to connect`
@@ -966,6 +1008,8 @@ jobs:
           fi
           if [ "$attempt" -eq 4 ]; then
             echo "::error::apt could not install emacs-nox/elpa-lsp-mode after ${attempt} attempts"
+            kill "$aura_wait_pid" 2>/dev/null || true
+            wait "$aura_wait_pid" 2>/dev/null || true
             exit 1
           fi
           sleep_s=$((attempt * 15))
@@ -978,13 +1022,16 @@ jobs:
         # eglot ships with Emacs 29.1+; print the lsp-mode version the
         # run actually used so a client regression is attributable.
         emacs --batch --eval "(progn (require 'lsp-mode) (princ (format \"lsp-mode %s\\n\" (or (bound-and-true-p lsp-mode-version) \"unknown\"))))"
+        wait "$aura_wait_pid"
 
-    - name: Build aura
-      env:
-        AURA_ISSUE_BUILD: none
-        AURA_BUILD_TARGETS: aura
-        AURA_DEBUG_LEVEL: "1"
-      run: python3 build.py build
+    - name: Download aura
+      uses: actions/download-artifact@v8
+      with:
+        name: aura-compiler
+        path: .aura-compiler
+
+    - name: Install aura binary
+      run: bash ci/install_aura_compiler.sh
 
     - name: ERT through eglot and lsp-mode
       env:
@@ -1008,10 +1055,10 @@ jobs:
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
-    needs: [gate, build-test, issue-farm, clang-module-arm64, emacs-ert]
+    needs: [gate, build-test, issue-farm, clang-module-arm64, emacs-ert, cross-mode]
     if: always()
     steps:
-    - name: Aggregate gate + build-test + issue-farm + arm64 + emacs
+    - name: Aggregate gate + build-test + issue-farm + arm64 + emacs + cross-mode
       run: |
         set -e
         gate="${{ needs.gate.result }}"
@@ -1019,7 +1066,8 @@ jobs:
         farm="${{ needs.issue-farm.result }}"
         arm="${{ needs.clang-module-arm64.result }}"
         emacs="${{ needs.emacs-ert.result }}"
-        echo "gate=$gate build-test=$bt issue-farm=$farm clang-module-arm64=$arm emacs-ert=$emacs"
+        xm="${{ needs.cross-mode.result }}"
+        echo "gate=$gate build-test=$bt issue-farm=$farm clang-module-arm64=$arm emacs-ert=$emacs cross-mode=$xm"
         if [ "$gate" != "success" ]; then
           echo "❌ gate did not succeed ($gate)"
           exit 1
@@ -1040,7 +1088,11 @@ jobs:
           echo "❌ emacs-ert did not succeed ($emacs)"
           exit 1
         fi
-        echo "✓ ci-ok (gate=$gate, build-test=$bt, issue-farm=$farm, clang-module-arm64=$arm, emacs-ert=$emacs)"
+        if [ "$xm" != "success" ] && [ "$xm" != "skipped" ]; then
+          echo "❌ cross-mode did not succeed ($xm)"
+          exit 1
+        fi
+        echo "✓ ci-ok (gate=$gate, build-test=$bt, issue-farm=$farm, clang-module-arm64=$arm, emacs-ert=$emacs, cross-mode=$xm)"
 
   # ASAN track — main only (saves ~8–10m on PRs; PR gate is build-test).
   # Build + verify share one container per lane: the old asan-verify job
@@ -1386,7 +1438,9 @@ jobs:
       run: python3 build.py repro --verify
 
   # Issue #677: health endpoint smoke (main only).
-  # Reuses RelWithDebInfo aura from build-test — no second full compile.
+  # Reuses the RelWithDebInfo aura build-test uploaded. Since #5650 that
+  # binary is the aura-bin artifact (same commit, AURA_DEBUG_LEVEL=1);
+  # lib/runtime.c still comes from this checkout.
   deployment-health:
     if: >-
       github.event_name == 'push' &&

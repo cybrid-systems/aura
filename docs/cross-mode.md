@@ -2,7 +2,7 @@
 
 A program gives the same result however aura runs it. The gate
 `tests/python/process/xmode_corpus.py` enforces that (#4908). It
-runs in the CI `build-test` job, in the step "Cross-mode gate + DX
+runs in the CI `cross-mode` job, in the step "Cross-mode gate + DX
 contracts" (`python3 tests/run.py process --tier fast`).
 
 ## What it compares

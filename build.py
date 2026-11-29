@@ -15,6 +15,8 @@ Usage:
   ./build.py legacy-test-inventory  # #1957 inventory freshness (--fix to regen)
   ./build.py new-test-files      # reject newly added issue-numbered test names
   ./build.py ci               # build + CI 测试矩阵
+  ./build.py ci --build-only  # 只编译 CI 二进制（aura 可被 AURA_SKIP_AURA_BUILD 跳过）
+  ./build.py ci --test-only   # 只跑已编好的 CI 套件（需要 build/aura 与 test_ir）
   ./build.py ci-issues        # issue 测试矩阵的一片 (AURA_ISSUE_SHARD=i/N, CI issue-farm #4819)
   ./build.py ci-issues --build-only   # 只编译这一片（CI 在测试前装入 aura 可执行文件）
   ./build.py ci-issues --test-only    # 只跑已编好的这一片
@@ -653,17 +655,25 @@ def _skip_aura_executable() -> bool:
     )
 
 
-def _ci_issues_phase() -> str:
-    argv = sys.argv[2:]
+def _split_phase(argv: list[str], label: str) -> str:
+    """--build-only / --test-only are mutually exclusive. Default is all."""
     build_only = "--build-only" in argv
     test_only = "--test-only" in argv
     if build_only and test_only:
-        raise SystemExit("ci-issues: pass only one of --build-only / --test-only")
+        raise SystemExit(f"{label}: pass only one of --build-only / --test-only")
     if build_only:
         return "build"
     if test_only:
         return "test"
     return "all"
+
+
+def _ci_issues_phase() -> str:
+    return _split_phase(sys.argv[2:], "ci-issues")
+
+
+def _ci_phase() -> str:
+    return _split_phase(sys.argv[2:], "ci")
 
 
 def _issue_shard_spec() -> tuple[int, int] | None:
@@ -2597,11 +2607,55 @@ def cmd_ci_issues():
     return _ci_issues_run_tests(ctx.t_all)
 
 
-def cmd_ci():
-    """CI build + test (parallel suites when AURA_TEST_JOBS>1).
+def _ci_build_only() -> int:
+    """Compile the CI binaries. Do not run suites.
 
-    Honors AURA_ISSUE_BUILD=none (skip issue binary matrix + issues suite)
-    for PR path-filter when only scripts/lib tooling changed.
+    test_ir compile failure aborts. test_concurrent compile failure fails
+    this phase so CI never reaches --test-only. Issue ninja still runs
+    when AURA_ISSUE_BUILD is not none, matching a local `ci` compile.
+    """
+    rc, ctx = _begin_build()
+    if ctx is None:
+        return rc
+    link_rc = _finish_overlap_issues(ctx)
+    if link_rc != 0:
+        return link_rc
+    if ctx.concurrent_build_rc:
+        fail("build test_concurrent failed")
+        return ctx.concurrent_build_rc
+    ok("ci binaries ready")
+    return 0
+
+
+def _ci_test_only() -> int:
+    """Run CI suites against binaries that already exist. Do not compile.
+
+    No issue ninja is live, so AURA_TEST_JOBS is not capped. A missing
+    test_concurrent fails that slice; cheap/medium and heavy still run.
+    """
+    if not AURA.is_file():
+        fail(f"ci tests need {AURA} (built here, or fetched from the aura-bin job)")
+        return 1
+    if not TEST_BIN.is_file():
+        fail(f"ci tests need {TEST_BIN} (run ci --build-only first)")
+        return 1
+    ctx = _BuildCtx(
+        nproc=_build_jobs(),
+        t_all=time.time(),
+        overlap_main=[],
+        concurrent_build_rc=0,
+        concurrent_attempted=True,
+    )
+    conc_rc = _run_concurrent_early(ctx)
+    early_rc = cmd_test(["ci"], waves=("cheap", "medium"))
+    early_failed = list(_LAST_FAILED_SUITES)
+    late_rc = cmd_test(["ci"], waves=("heavy",))
+    late_failed = list(_LAST_FAILED_SUITES)
+    return _report_ci_slice_failures(0, early_rc, late_rc, conc_rc, early_failed=early_failed, late_failed=late_failed)
+
+
+def _ci_all() -> int:
+    """Default `ci`: concurrent, then cheap/medium overlapped with issue ninja.
 
     After aura + test_ir + test_concurrent compile: run concurrent, then
     overlap cheap/medium with the issue-farm ninja. Heavy (issues) waits
@@ -2652,6 +2706,22 @@ def cmd_ci():
     return _report_ci_slice_failures(
         link_rc, early_rc, late_rc, conc_rc, early_failed=early_failed, late_failed=late_failed
     )
+
+
+def cmd_ci():
+    """CI build + test (parallel suites when AURA_TEST_JOBS>1).
+
+    Honors AURA_ISSUE_BUILD=none (skip issue binary matrix + issues suite).
+    --build-only compiles and returns before any suite. --test-only does
+    not configure or compile; build/aura and test_ir must already exist.
+    The default path still overlaps cheap/medium with the issue ninja.
+    """
+    phase = _ci_phase()
+    if phase == "build":
+        return _ci_build_only()
+    if phase == "test":
+        return _ci_test_only()
+    return _ci_all()
 
 
 def cmd_list():
