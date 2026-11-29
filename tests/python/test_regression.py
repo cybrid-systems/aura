@@ -4320,6 +4320,83 @@ def test_aot_assoc_matches_evaluator_4640():
     print("  ✅ test_aot_assoc_matches_evaluator_4640 (AOT assoc matches the evaluator)")
 
 
+def test_aot_deep_tail_no_sigsegv():
+    """Deep --emit-binary tail calls must not die with SIGSEGV.
+
+    The standalone image keeps every call as a C frame. Past the stack
+    reserve it prints the interpreter's recursion-depth error and exits
+    non-zero. A result that matches the interpreter is also accepted
+    (a larger stack, or a future tail-call lowering). A shallow loop
+    must still return the interpreter's value.
+    """
+
+    def emit_run(code, tag):
+        env = os.environ.copy()
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_STDLIB_DIR"] = str(REPO / "lib" / "std")
+        env["AURA_RUNTIME_DIR"] = str(REPO / "lib")
+        env["AURA_PATH"] = str(REPO / "lib")
+        env["XDG_RUNTIME_DIR"] = "/tmp"
+        env.pop("AURA_SOFT", None)
+        env.pop("AURA_FORCE_IR", None)
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
+            f.write(code)
+            path = f.name
+        out_path = f"/tmp/aura-aot-deep-{tag}"
+        try:
+            interp = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env)
+            emit = subprocess.run(
+                [AURA, "--emit-binary", path, out_path],
+                capture_output=True,
+                text=True,
+                timeout=180,
+                env=env,
+            )
+            assert emit.returncode == 0 and os.path.exists(out_path), (
+                f"{tag}: emit failed rc={emit.returncode} {emit.stderr[-400:]!r}"
+            )
+            os.chmod(out_path, 0o755)
+            try:
+                binary = subprocess.run([out_path], capture_output=True, text=True, timeout=120, env=env)
+            finally:
+                if os.path.exists(out_path):
+                    os.remove(out_path)
+            return interp, binary
+        finally:
+            os.unlink(path)
+
+    def assert_bounded(tag, code, expected):
+        interp, binary = emit_run(code, tag)
+        assert interp.returncode == 0, f"{tag}: interpreter rc={interp.returncode} {interp.stderr[-300:]!r}"
+        assert interp.stdout.strip() == expected, f"{tag}: interpreter {interp.stdout!r}"
+        blob = (binary.stdout or "") + (binary.stderr or "")
+        assert binary.returncode >= 0, f"{tag}: signal rc={binary.returncode} out={blob[-300:]!r}"
+        assert "AURA CRASH" not in blob, f"{tag}: crash text {blob[-300:]!r}"
+        if binary.returncode == 0:
+            assert binary.stdout.strip() == expected, f"{tag}: aot {binary.stdout!r} != {expected!r}"
+        else:
+            err = binary.stderr or ""
+            assert "recursion depth exceeded (>" in err, f"{tag}: rc={binary.returncode} err={err[-300:]!r}"
+            assert "fiber=" not in err, f"{tag}: tree-walker wording {err[-300:]!r}"
+            assert binary.stdout.strip() == "", f"{tag}: depth error still printed {binary.stdout!r}"
+
+    loop = "(define (loop i acc) (if (= i 0) acc (loop (- i 1) (+ acc 1))))\n(display (loop {n} 0))\n"
+    shallow_i, shallow_b = emit_run(loop.format(n=100), "shallow")
+    assert shallow_i.returncode == 0 and shallow_i.stdout.strip() == "100", shallow_i.stderr
+    assert shallow_b.returncode == 0, f"shallow aot rc={shallow_b.returncode} {shallow_b.stderr[-300:]!r}"
+    assert shallow_b.stdout.strip() == "100", f"shallow aot {shallow_b.stdout!r}"
+    for n in (50000, 1000000):
+        assert_bounded(f"loop-{n}", loop.format(n=n), str(n))
+    mutual = (
+        "(define (ev? n) (if (= n 0) #t (od? (- n 1))))\n"
+        "(define (od? n) (if (= n 0) #f (ev? (- n 1))))\n"
+        "(display (ev? 100001))\n"
+    )
+    assert_bounded("mutual-100001", mutual, "#f")
+    print("  ✅ test_aot_deep_tail_no_sigsegv (deep self-tail and mutual recursion stay bounded)")
+
+
 def test_file_mode_pair_list_corruption_4629():
     """Issue #4629: a named-let list of pairs must survive the file-mode reclaim.
 
@@ -6150,6 +6227,7 @@ for tf in [
     test_member_structural_equality_4628,
     test_aot_multi_call_site_4640,
     test_aot_assoc_matches_evaluator_4640,
+    test_aot_deep_tail_no_sigsegv,
     test_file_mode_equal_fresh_list_corruption_4627,
     test_file_mode_pair_list_corruption_4629,
     test_exit_quiesce_4705,

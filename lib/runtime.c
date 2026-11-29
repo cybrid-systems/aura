@@ -14,6 +14,7 @@
 #include <math.h>
 #include <stdatomic.h>
 #include <stdbool.h>
+#include <sys/resource.h>
 
 // ── Pointer tagging: value representation ──────────────────
 // bit 0 = 0: Fixnum (signed int, value >> 1)
@@ -674,6 +675,68 @@ int g_env_offset = 0; // env offset for closure calls (used by test fn)
 // aura_closure_call's 2-check below — see use sites at
 // lib/runtime.c:398 (aura_closure_call body).
 
+// Issue #5546: AOT lowers every call, including a self-tail call, to a
+// real C frame. The JIT self-call loop is host-only and is not in this
+// image. A few tens of thousands of frames fill the default stack and
+// the process dies with SIGSEGV and no text. Stop while a reserve is
+// left and print the interpreter's recursion-depth line (no fiber=
+// suffix: that wording is the tree-walker guard, which the host
+// resumes onto IR). The limit follows RLIMIT_STACK so a larger stack
+// still runs; an unlimited stack stays at 8 MiB so the process cannot
+// grow until the kernel kills it.
+static uintptr_t g_aot_stack_top = 0;
+static size_t g_aot_stack_budget = 0;
+static unsigned g_aot_call_depth = 0;
+
+static void aot_stack_arm(uintptr_t sp) {
+    size_t lim = (size_t)8 * 1024 * 1024;
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur > 0) {
+        if (rl.rlim_cur > (rlim_t)SIZE_MAX)
+            lim = SIZE_MAX;
+        else
+            lim = (size_t)rl.rlim_cur;
+    }
+    // One upcoming frame plus fprintf/exit. A thin frame is a few
+    // hundred bytes; 128 KiB covers a much fatter closure frame too.
+    const size_t reserve = (size_t)128 * 1024;
+    g_aot_stack_top = sp;
+    if (lim > reserve)
+        g_aot_stack_budget = lim - reserve;
+    else
+        g_aot_stack_budget = lim / 2;
+}
+
+static void aot_depth_refuse(void) __attribute__((noreturn));
+static void aot_depth_refuse(void) {
+    fprintf(stderr, "error: internal error: recursion depth exceeded (>%u)\n", g_aot_call_depth);
+    fflush(stderr);
+    exit(1);
+}
+
+// Stack grows down. A pointer above the armed top is not a deeper
+// frame (a test harness may call in before main arms).
+static int aot_stack_low(void) {
+    char here;
+    uintptr_t sp = (uintptr_t)&here;
+    if (g_aot_stack_top == 0) {
+        aot_stack_arm(sp);
+        return 0;
+    }
+    if (sp >= g_aot_stack_top)
+        return 0;
+    return (g_aot_stack_top - sp) > g_aot_stack_budget;
+}
+
+static int64_t aot_invoke(ScalarFn fn, int64_t* args, uint32_t argc) {
+    if (aot_stack_low())
+        aot_depth_refuse();
+    ++g_aot_call_depth;
+    int64_t result = fn(args, argc);
+    --g_aot_call_depth;
+    return result;
+}
+
 int64_t aura_closure_call(int64_t closure_id, int64_t* args, int64_t argc) {
     // AOT primitive dispatch: negative closure_id means this is an
     // evaluator primitive loaded via OpPrimitive (AOT mode).
@@ -711,7 +774,7 @@ int64_t aura_closure_call(int64_t closure_id, int64_t* args, int64_t argc) {
 
     if (env_count == 0) {
         // No captured env: call fn directly with args (backward compat for tests)
-        return fn(args, (uint32_t)argc);
+        return aot_invoke(fn, args, (uint32_t)argc);
     }
 
     // Set up locals from captured env + args.
@@ -742,7 +805,7 @@ int64_t aura_closure_call(int64_t closure_id, int64_t* args, int64_t argc) {
 
     // Set env offset for test functions (defined in runtime_test_harness.c)
     g_env_offset = (int)env_count;
-    int64_t result = fn(locals, nargs);
+    int64_t result = aot_invoke(fn, locals, nargs);
 
     if (nlocals > 64)
         free(locals);
@@ -1824,6 +1887,8 @@ __attribute__((weak)) void aura_unlock_workspace_read(void* ws) {
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
+    char anchor;
+    aot_stack_arm((uintptr_t)&anchor);
     aura_bump_init();
     int64_t args[8] = {0};
     int64_t result = __top__(args, 0);
