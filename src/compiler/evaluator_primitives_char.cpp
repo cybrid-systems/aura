@@ -122,6 +122,193 @@ static double view_load_f64(const char* p, FFIRuntime::ViewKind k) {
     return 0.0;
 }
 
+// One PSO generation over interpreter lists (#5543). The LCG matches
+// search-rand: two steps, value = seed / 2147483647. A short vel / pbest /
+// gbest reads as 0. Empty bounds are (-1, 1); past the end of a bounds
+// list the first interval is reused. pbest keeps the previous position
+// list object when the score does not improve.
+EvalValue pso_advance_5543(Evaluator& ev, std::span<const EvalValue> a) {
+    // w, c1, c2, particles, pairs, seed, bounds.
+    if (a.size() < 7)
+        return make_void();
+    auto as_num = [](EvalValue v, double fallback) {
+        if (is_float(v))
+            return as_float(v);
+        if (is_int(v))
+            return static_cast<double>(as_int(v));
+        return fallback;
+    };
+    auto split = [&ev](EvalValue v, EvalValue& car, EvalValue& cdr) {
+        if (!is_pair(v))
+            return false;
+        const auto id = static_cast<std::size_t>(as_pair_idx(v));
+        auto& pairs = ev.pairs();
+        if (id >= pairs.size())
+            return false;
+        if (!ev.inrange_slot_tenant_allows(id, /*vector_heap=*/false,
+                                           /*required_effects=*/0, "%pso-advance"))
+            return false;
+        car = pairs[id].car;
+        cdr = pairs[id].cdr;
+        return true;
+    };
+    auto read_nums = [&](EvalValue lst) {
+        std::vector<double> out;
+        EvalValue car, cdr;
+        while (split(lst, car, cdr)) {
+            out.push_back(as_num(car, 0.0));
+            lst = cdr;
+        }
+        return out;
+    };
+    auto alist_get = [&](EvalValue alist, std::string_view key, EvalValue fallback) {
+        EvalValue cell, rest = alist, keyv, val;
+        while (split(rest, cell, rest)) {
+            if (!split(cell, keyv, val) || !is_string(keyv))
+                continue;
+            const auto idx = static_cast<std::size_t>(as_string_idx(keyv));
+            if (idx < ev.string_heap_mut().size() && ev.string_at(idx) == key)
+                return val;
+        }
+        return fallback;
+    };
+    auto read_bounds = [&](EvalValue lst) {
+        std::vector<std::pair<double, double>> out;
+        EvalValue cell, rest = lst, lo, hi_rest, hi, ignore;
+        while (split(rest, cell, rest)) {
+            if (!split(cell, lo, hi_rest) || !split(hi_rest, hi, ignore))
+                continue;
+            out.emplace_back(as_num(lo, -1.0), as_num(hi, 1.0));
+        }
+        return out;
+    };
+
+    const double w = as_num(a[0], 0.7);
+    const double c1 = as_num(a[1], 1.4);
+    const double c2 = as_num(a[2], 1.4);
+    const auto bounds = read_bounds(a[6]);
+    std::int64_t seed = 424242;
+    if (is_int(a[5]))
+        seed = as_int(a[5]);
+    else if (is_float(a[5]))
+        seed = static_cast<std::int64_t>(as_float(a[5]));
+    if (seed < 0)
+        seed = 424242;
+    auto next_seed = [](std::int64_t s) { return (s * 1103515245 + 12345) % 2147483647; };
+
+    std::vector<double> scores;
+    std::vector<double> gbest;
+    {
+        EvalValue cell, rest = a[4], pos, score;
+        double best = 0.0;
+        bool any = false;
+        while (split(rest, cell, rest)) {
+            if (!split(cell, pos, score))
+                break;
+            const double sc = as_num(score, 0.0);
+            scores.push_back(sc);
+            if (!any || sc > best) {
+                best = sc;
+                gbest = read_nums(pos);
+                any = true;
+            }
+        }
+    }
+
+    struct Part {
+        EvalValue pb_list;
+        double pb_score = -1000000000.0;
+        std::vector<double> vel;
+        std::vector<double> pos;
+    };
+    std::vector<Part> parts;
+    {
+        EvalValue cell, rest = a[3];
+        std::size_t i = 0;
+        while (split(rest, cell, rest)) {
+            Part p;
+            const auto pos = alist_get(cell, "pos", make_void());
+            p.pb_list = alist_get(cell, "pbest", pos);
+            p.pb_score =
+                as_num(alist_get(cell, "pbest-score", make_float(-1000000000.0)), -1000000000.0);
+            p.pos = read_nums(pos);
+            p.vel = read_nums(alist_get(cell, "vel", make_void()));
+            const double score = i < scores.size() ? scores[i] : 0.0;
+            if (score > p.pb_score) {
+                p.pb_list = pos;
+                p.pb_score = score;
+            }
+            const auto n1 = next_seed(next_seed(seed));
+            const auto n2 = next_seed(next_seed(n1));
+            const double r1 = static_cast<double>(n1) / 2147483647.0;
+            const double r2 = static_cast<double>(n2) / 2147483647.0;
+            seed = n2;
+            std::vector<double> new_vel;
+            std::vector<double> new_pos;
+            new_vel.reserve(p.pos.size());
+            new_pos.reserve(p.pos.size());
+            const auto pb_nums = read_nums(p.pb_list);
+            for (std::size_t d = 0; d < p.pos.size(); ++d) {
+                const double p0 = p.pos[d];
+                const double v0 = d < p.vel.size() ? p.vel[d] : 0.0;
+                const double pb0 = d < pb_nums.size() ? pb_nums[d] : 0.0;
+                const double gb0 = d < gbest.size() ? gbest[d] : 0.0;
+                const double vel = (w * v0) + ((c1 * r1) * (pb0 - p0)) + ((c2 * r2) * (gb0 - p0));
+                double xp = p0 + vel;
+                double lo = -1.0;
+                double hi = 1.0;
+                if (!bounds.empty()) {
+                    const auto& b = d < bounds.size() ? bounds[d] : bounds[0];
+                    lo = b.first;
+                    hi = b.second;
+                }
+                if (xp < lo)
+                    xp = lo;
+                else if (xp > hi)
+                    xp = hi;
+                new_vel.push_back(vel);
+                new_pos.push_back(xp);
+            }
+            p.vel = std::move(new_vel);
+            p.pos = std::move(new_pos);
+            parts.push_back(std::move(p));
+            ++i;
+        }
+    }
+
+    auto cons_nums = [&ev](const std::vector<double>& xs) {
+        EvalValue lst = make_void();
+        for (std::size_t i = xs.size(); i-- > 0;) {
+            const auto id = ev.mint_pair(make_float(xs[i]), lst, /*check_quota=*/false);
+            lst = make_pair(static_cast<std::uint64_t>(id));
+        }
+        return lst;
+    };
+    auto cons = [&ev](EvalValue car, EvalValue cdr) {
+        const auto id = ev.mint_pair(car, cdr, /*check_quota=*/false);
+        return make_pair(static_cast<std::uint64_t>(id));
+    };
+    const auto kpos = make_string(ev.string_heap_mut().mint(std::string("pos")));
+    const auto kvel = make_string(ev.string_heap_mut().mint(std::string("vel")));
+    const auto kpb = make_string(ev.string_heap_mut().mint(std::string("pbest")));
+    const auto ksc = make_string(ev.string_heap_mut().mint(std::string("pbest-score")));
+
+    EvalValue particles = make_void();
+    EvalValue pending = make_void();
+    for (std::size_t i = parts.size(); i-- > 0;) {
+        const auto pos = cons_nums(parts[i].pos);
+        const auto vel = cons_nums(parts[i].vel);
+        EvalValue alist = make_void();
+        alist = cons(cons(ksc, make_float(parts[i].pb_score)), alist);
+        alist = cons(cons(kpb, parts[i].pb_list), alist);
+        alist = cons(cons(kvel, vel), alist);
+        alist = cons(cons(kpos, pos), alist);
+        particles = cons(alist, particles);
+        pending = cons(pos, pending);
+    }
+    return cons(particles, cons(pending, make_void()));
+}
+
 void RegSplitParts::register_char_core_primitives(PrimRegistrar add, Evaluator& ev) {
     // Issue #4517: stdin-facing prims (read-line / read-byte / char-ready?)
     // are host io-read channels. Same deny_io shape as register_file_primitives
@@ -488,6 +675,118 @@ void RegSplitParts::register_char_encoding_primitives(PrimRegistrar add, Evaluat
         auto sid = ev.string_heap_.mint(std::move(out));
         return make_string(sid);
     });
+
+    // Issue #5543: one native pass. The stdlib name stays csv-parse so a
+    // host primitive of that spelling cannot shadow the module define
+    // (#1906). kEffectNone, so the tenant stamp is checked in the body.
+    add("%csv-parse", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !is_string(a[0]))
+            return make_void();
+        const auto idx = types::as_string_idx(a[0]);
+        if (idx >= ev.string_heap_.size())
+            return make_void();
+        if (!ev.inrange_string_tenant_allows(idx, /*required_effects=*/0, "%csv-parse"))
+            return ev.make_typed_error("%csv-parse: cross-tenant string slot read denied (#4505)",
+                                       aura::diag::ErrorKind::EffectDenied);
+        std::string data;
+        {
+            std::scoped_lock lock(ev.alloc_storage_lock_);
+            if (idx >= ev.string_heap_.size())
+                return make_void();
+            data = ev.string_at(idx);
+        }
+        return ev.mint_csv_table(data);
+    });
+
+    add("%url-encode", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !is_string(a[0]))
+            return make_void();
+        const auto idx = types::as_string_idx(a[0]);
+        if (idx >= ev.string_heap_.size())
+            return make_void();
+        if (!ev.inrange_string_tenant_allows(idx, /*required_effects=*/0, "%url-encode"))
+            return ev.make_typed_error("%url-encode: cross-tenant string slot read denied (#4505)",
+                                       aura::diag::ErrorKind::EffectDenied);
+        std::string data;
+        {
+            std::scoped_lock lock(ev.alloc_storage_lock_);
+            if (idx >= ev.string_heap_.size())
+                return make_void();
+            data = ev.string_at(idx);
+        }
+        static const char kHex[] = "0123456789ABCDEF";
+        std::string out;
+        out.reserve(data.size() * 3);
+        for (unsigned char c : data) {
+            const bool unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                                    (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' ||
+                                    c == '~';
+            if (unreserved) {
+                out.push_back(static_cast<char>(c));
+            } else if (c == ' ') {
+                out.push_back('+');
+            } else {
+                out.push_back('%');
+                out.push_back(kHex[c >> 4]);
+                out.push_back(kHex[c & 0xF]);
+            }
+        }
+        auto sid = ev.string_heap_.mint(std::move(out));
+        return make_string(sid);
+    });
+
+    add("%url-decode", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !is_string(a[0]))
+            return make_void();
+        const auto idx = types::as_string_idx(a[0]);
+        if (idx >= ev.string_heap_.size())
+            return make_void();
+        if (!ev.inrange_string_tenant_allows(idx, /*required_effects=*/0, "%url-decode"))
+            return ev.make_typed_error("%url-decode: cross-tenant string slot read denied (#4505)",
+                                       aura::diag::ErrorKind::EffectDenied);
+        std::string data;
+        {
+            std::scoped_lock lock(ev.alloc_storage_lock_);
+            if (idx >= ev.string_heap_.size())
+                return make_void();
+            data = ev.string_at(idx);
+        }
+        auto hexval = [](unsigned char c) -> int {
+            if (c >= '0' && c <= '9')
+                return c - '0';
+            if (c >= 'A' && c <= 'F')
+                return c - 'A' + 10;
+            if (c >= 'a' && c <= 'f')
+                return c - 'a' + 10;
+            return -1;
+        };
+        std::string out;
+        out.reserve(data.size());
+        for (std::size_t i = 0; i < data.size(); ++i) {
+            const auto c = static_cast<unsigned char>(data[i]);
+            if (c == '+') {
+                out.push_back(' ');
+            } else if (c == '%') {
+                if (i + 2 < data.size()) {
+                    const int hi = hexval(static_cast<unsigned char>(data[i + 1]));
+                    const int lo = hexval(static_cast<unsigned char>(data[i + 2]));
+                    if (hi >= 0 && lo >= 0) {
+                        out.push_back(static_cast<char>((hi << 4) | lo));
+                        i += 2;
+                        continue;
+                    }
+                }
+                out.push_back('%');
+            } else {
+                out.push_back(static_cast<char>(c));
+            }
+        }
+        auto sid = ev.string_heap_.mint(std::move(out));
+        return make_string(sid);
+    });
+
+    add("%pso-advance",
+        [&ev](std::span<const EvalValue> a) -> EvalValue { return pso_advance_5543(ev, a); });
 
     // Issue #5096: R7RS eof-object is one unique value, not void and not
     // the unspecified return of write-char. The symbol name is not an

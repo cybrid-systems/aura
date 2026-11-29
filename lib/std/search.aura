@@ -372,10 +372,30 @@
 
 (define (search:batch state fitness)
   (let ((pending (sget state "pending" (quote ()))))
-    (let loop ((s state) (xs pending))
-      (if (null? xs) s
-        (let ((score (try (fitness (car xs)) (catch (e) 0.0))))
-          (loop (search:step s score) (cdr xs)))))))
+    ; A partial search:step has already consumed pending-left. Keep that
+    ; path. A fresh generation scores once and advances once (#5543): the
+    ; per-candidate alist copy was most of the generation.
+    (if (> (sget state "scored-n" 0) 0)
+      (let loop ((s state) (xs pending))
+        (if (null? xs) s
+          (let ((score (try (fitness (car xs)) (catch (e) 0.0))))
+            (loop (search:step s score) (cdr xs)))))
+      (if (null? pending) state
+        (let loop ((xs pending) (rev (quote ()))
+                   (best (sget state "best" #f))
+                   (best-score (sget state "best-score" -1000000000.0))
+                   (n 0))
+          (if (null? xs)
+            (search-advance
+              (sput (sput (sput (sput state "scored-rev" rev)
+                                "scored-n" n)
+                          "best" best)
+                    "best-score" best-score))
+            (let* ((score (try (fitness (car xs)) (catch (e) 0.0)))
+                   (num (if (number? score) score 0.0)))
+              (if (or (not best) (> num best-score))
+                (loop (cdr xs) (cons score rev) (car xs) num (+ n 1))
+                (loop (cdr xs) (cons score rev) best best-score (+ n 1))))))))))
 
 (define (search:run state fitness n)
   (let loop ((s state) (k 0))
@@ -429,50 +449,18 @@
 ;; ── pso ──
 (define (search-advance-pso state pairs)
   (let* ((opts (sget state "opts" (hash)))
-         (w (oget opts "w" 0.7))
-         (c1 (oget opts "c1" 1.4))
-         (c2 (oget opts "c2" 1.4))
          (particles (sget state "extra" (quote ())))
-         (gbest (car (search-pairs-best pairs)))
-         (updated
-          ; Issue #5337: walk pairs in lockstep with the particles; nth from
-          ; the head made one generation O(pop^2).
-          (let loop ((ps particles) (prs pairs) (s (sget state "seed" 424242)) (acc (quote ())))
-            (if (null? ps) (cons (reverse acc) s)
-              (let* ((p (car ps))
-                     (pos (sget p "pos" (quote ())))
-                     (score (if (null? prs) 0.0 (cdr (car prs))))
-                     (pb (sget p "pbest" pos))
-                     (pb-score (sget p "pbest-score" -1000000000.0))
-                     (new-pb (if (> score pb-score) pos pb))
-                     (new-pb-score (if (> score pb-score) score pb-score))
-                     (r1 (search-rand s))
-                     (r2 (search-rand (cdr r1)))
-                     (vel (sget p "vel" (quote ())))
-                     (moved
-                      (let loop2 ((d 0) (accv (quote ())) (accp (quote ())))
-                        (if (>= d (length pos))
-                          (list (reverse accv) (reverse accp))
-                          (let* ((v (+ (* w (search-list-ref vel d))
-                                       (* c1 (car r1)
-                                          (- (search-list-ref new-pb d)
-                                             (search-list-ref pos d)))
-                                       (* c2 (car r2)
-                                          (- (search-list-ref gbest d)
-                                             (search-list-ref pos d)))))
-                                 (b (search-bound opts d))
-                                 (xp (search-clip (+ (search-list-ref pos d) v)
-                                                  (car b) (car (cdr b)))))
-                            (loop2 (+ d 1) (cons v accv) (cons xp accp)))))))
-                (loop (cdr ps) (if (null? prs) (quote ()) (cdr prs)) (cdr r2)
-                      (cons (list (cons "pos" (car (cdr moved)))
-                                  (cons "vel" (car moved))
-                                  (cons "pbest" new-pb)
-                                  (cons "pbest-score" new-pb-score))
-                            acc))))))
-         (ps2 (car updated)))
-    (sput (sput state "extra" ps2)
-          "pending" (map (lambda (p) (sget p "pos" (quote ()))) ps2))))
+         ; #5543: one native pass. The seed still restarts from state each
+         ; generation (the old loop computed a new seed and dropped it).
+         (out (%pso-advance (oget opts "w" 0.7)
+                            (oget opts "c1" 1.4)
+                            (oget opts "c2" 1.4)
+                            particles pairs
+                            (sget state "seed" 424242)
+                            (oget opts "bounds" (quote ()))))
+         (ps2 (car out))
+         (pending (car (cdr out))))
+    (sput (sput state "extra" ps2) "pending" pending)))
 
 (define (search-reverse-pairs lst)
   (let loop ((xs lst) (acc (quote ())))

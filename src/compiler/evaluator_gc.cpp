@@ -9,6 +9,7 @@ module;
 #include <cstring>            // Issue #4854: queue datum id scan
 #include "prim_heap_quota.hh" // Issue #4459: mint_pair / mint_vector grow-path quota
 #include <array>
+#include <limits>
 #include "observability_metrics.h"
 #include "messaging_bridge.h"
 #include "serve/gc_coordinator.h"
@@ -3334,6 +3335,144 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
     clear_vector_workspace_bit(id);
     note_inrange_vector_mint(id);
     return id;
+}
+
+types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
+    // RFC 4180, bytes not code points. A quote is special only at the start
+    // of a field; "" inside quotes is one quote; CR, LF and CRLF end a
+    // record outside quotes; a trailing terminator does not add an empty
+    // record. Empty input is ().
+    if (text.empty())
+        return make_void();
+
+    std::vector<std::uint64_t> sids;
+    std::vector<std::uint32_t> row_ends;
+    sids.reserve(text.size() / 2 + 1);
+    row_ends.reserve(text.size() / 8 + 1);
+
+    std::scoped_lock lock(alloc_storage_lock_);
+    std::string cur;
+    bool in_q = false;
+    bool row = false;
+    const auto push_field = [&]() {
+        // Unique slot, not indexed: string-fill! mutates a slot in place,
+        // so sharing one "a" across the column would alias (#5543).
+        sids.push_back(string_heap_.mint_locked_bulk(std::move(cur)));
+        cur.clear();
+    };
+    const auto end_record = [&]() {
+        push_field();
+        row_ends.push_back(static_cast<std::uint32_t>(sids.size()));
+        in_q = false;
+        row = false;
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (in_q && c == '"') {
+            if (i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) == '"') {
+                cur.push_back('"');
+                ++i;
+                row = true;
+            } else {
+                in_q = false;
+            }
+        } else if (in_q) {
+            cur.push_back(static_cast<char>(c));
+        } else if (c == '"') {
+            if (cur.empty()) {
+                in_q = true;
+                row = true;
+            } else {
+                cur.push_back('"');
+            }
+        } else if (c == ',') {
+            push_field();
+            row = true;
+        } else if (c == '\n' || c == '\r') {
+            if (c == '\r' && i + 1 < text.size() && text[i + 1] == '\n')
+                ++i;
+            end_record();
+        } else {
+            cur.push_back(static_cast<char>(c));
+            row = true;
+        }
+    }
+    if (row) {
+        push_field();
+        row_ends.push_back(static_cast<std::uint32_t>(sids.size()));
+    }
+    if (row_ends.empty())
+        return make_void();
+
+    std::uint32_t prev_end = 0;
+    for (const auto end : row_ends) {
+        if (end < prev_end || static_cast<std::size_t>(end) > sids.size())
+            return make_void();
+        prev_end = end;
+    }
+
+    // The mint hook's per-slot atomic is the reclaim counter. One add for
+    // the batch matches the total. When stamps are observable the hook's
+    // other job (the tenant byte) still has to land on every slot.
+    if (!tenant_stamps_observable()) {
+        file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(sids.size()),
+                                                  std::memory_order_relaxed);
+    } else {
+        for (const auto sid : sids)
+            note_inrange_string_mint(static_cast<std::size_t>(sid));
+    }
+
+    const auto npairs = sids.size() + row_ends.size();
+    if (pairs_.size() > std::numeric_limits<std::size_t>::max() - npairs)
+        return make_void();
+    const auto need = pairs_.size() + npairs;
+    if (pairs_.capacity() < need)
+        pairs_.reserve(need);
+    if (pair_on_freelist_.size() < need)
+        pair_on_freelist_.resize(need, 0);
+    if (pair_workspace_reachable_.size() < need)
+        pair_workspace_reachable_.resize(need, 0);
+    file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(npairs),
+                                              std::memory_order_relaxed);
+
+    // Same slot rules as mint_pair, without taking the lock again.
+    auto cons = [this](types::EvalValue car, types::EvalValue cdr) -> types::EvalValue {
+        while (!pair_reuse_freelist_.empty()) {
+            const auto id = pair_reuse_freelist_.back();
+            pair_reuse_freelist_.pop_back();
+            if (id >= pairs_.size())
+                continue;
+            if (id < pair_on_freelist_.size())
+                pair_on_freelist_[id] = 0;
+            pairs_[id].car = car;
+            pairs_[id].cdr = cdr;
+            if (id < g_pair_slots.size() && g_pair_slots[id]) {
+                g_pair_slots[id]->car = car.val;
+                g_pair_slots[id]->cdr = cdr.val;
+            }
+            clear_pair_workspace_bit(id);
+            note_inrange_pair_mint(id);
+            return make_pair(static_cast<std::uint64_t>(id));
+        }
+        const auto id = pairs_.size();
+        pairs_.push_back({car, cdr});
+        if (pair_on_freelist_.size() < pairs_.size())
+            pair_on_freelist_.resize(pairs_.size(), 0);
+        clear_pair_workspace_bit(id);
+        note_inrange_pair_mint(id);
+        return make_pair(static_cast<std::uint64_t>(id));
+    };
+
+    types::EvalValue result = make_void();
+    for (std::size_t r = row_ends.size(); r-- > 0;) {
+        const auto begin = r == 0 ? std::uint32_t{0} : row_ends[r - 1];
+        const auto end = row_ends[r];
+        types::EvalValue rowv = make_void();
+        for (std::uint32_t i = end; i-- > begin;)
+            rowv = cons(make_string(sids[i]), rowv);
+        result = cons(rowv, result);
+    }
+    return result;
 }
 
 } // namespace aura::compiler

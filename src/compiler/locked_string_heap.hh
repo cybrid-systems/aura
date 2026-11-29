@@ -413,7 +413,7 @@ public:
     // #4428 owner record and the vector's growth slack).
     template <class... Args> std::uint64_t mint(Args&&... args) {
         Guard g(mu_, lock_observer_);
-        return mint_locked_impl(std::forward<Args>(args)...);
+        return mint_locked_impl(true, true, std::forward<Args>(args)...);
     }
 
     // Issue #4714: the append half of mint() WITHOUT taking the mutex.
@@ -423,7 +423,16 @@ public:
     // Same obligation as unsafe_storage(): hold the lock, or the heap is
     // unbound (single-owner).
     template <class... Args> std::uint64_t mint_locked(Args&&... args) {
-        return mint_locked_impl(std::forward<Args>(args)...);
+        return mint_locked_impl(true, true, std::forward<Args>(args)...);
+    }
+
+    // Bulk cells (#5543). Caller holds the lock. The slot is not entered
+    // in the content index (find_content keeps the earliest indexed hit;
+    // note_write indexes a later in-place edit). The mint hook does not
+    // run: the caller accounts the batch once and stamps tenants itself
+    // when those stamps are observable.
+    template <class... Args> std::uint64_t mint_locked_bulk(Args&&... args) {
+        return mint_locked_impl(false, false, std::forward<Args>(args)...);
     }
 
     // ── Issue #4714 Row 2: exclusive slot batches (the production mint) ──
@@ -584,7 +593,9 @@ private:
         claimed_[i] = claimed ? 1 : 0;
     }
 
-    template <class... Args> std::uint64_t mint_locked_impl(Args&&... args) {
+    // `index`: enter the content index. `hook`: run the mint hook (tenant
+    // stamp and the per-slot reclaim counter). Both are true for mint().
+    template <class... Args> std::uint64_t mint_locked_impl(bool index, bool hook, Args&&... args) {
         if (!free_slots_.empty()) {
             // Reuse a released slot. The swap drops the old content
             // (and its heap buffer) with the temporary, so a reused
@@ -610,17 +621,19 @@ private:
             // Issue #4428: the owner stamp is rewritten by the hook,
             // so a reused slot never carries the previous owner's
             // tenant (the hook runs on the reuse path too).
-            if (hook_)
+            if (hook && hook_)
                 hook_(hook_ctx_, idx);
-            index_slot_locked(idx);
+            if (index)
+                index_slot_locked(idx);
             return static_cast<std::uint64_t>(idx);
         }
         const auto idx = v_.size();
         v_.emplace_back(std::forward<Args>(args)...);
         slot_free_.push_back(0);
-        if (hook_)
+        if (hook && hook_)
             hook_(hook_ctx_, idx);
-        index_slot_locked(idx);
+        if (index)
+            index_slot_locked(idx);
         return static_cast<std::uint64_t>(idx);
     }
 

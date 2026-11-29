@@ -6306,6 +6306,9 @@ public:
     [[nodiscard]] std::size_t mint_vector(std::vector<types::EvalValue> elems, bool check_quota);
     [[nodiscard]] std::size_t mint_vector_fill(std::size_t n, types::EvalValue init,
                                                bool check_quota);
+    // RFC 4180 table under one lock (#5543). Empty input is (). Each field
+    // is its own slot and is not content-indexed.
+    [[nodiscard]] types::EvalValue mint_csv_table(std::string_view text);
     // (gc-heap) clears pairs_/cells_/vector_heap_. (gc-temp) clears
     // vector_heap_ only. Drop the matching freelist so the next mint
     // cannot return an index into the cleared buffer.

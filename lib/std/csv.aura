@@ -6,48 +6,11 @@
 
 (require "std/string" all:)
 
-; Issue #5196: parsing used to split the text on \n first and only then look
-; for quotes per line, so a quoted field containing a newline was cut in two,
-; "" was dropped instead of becoming a literal quote, and a CRLF row kept a
-; stray \r on its last field. One state machine fixes all three:
-;   - \n / \r\n / lone \r outside quotes end the record,
-;   - inside quotes everything (comma, newline) is data,
-;   - "" inside a quoted field is one literal quote,
-;   - a quote is only special at the start of a field; elsewhere it is data.
-; Trailing terminators do not produce a trailing empty record, and an empty
-; input is ().
-(define (csv-parse text)
-  (let loop ((cs (string->list text))
-             (cur '())      ; reversed chars of the field being built
-             (fields '())   ; reversed completed fields of this record
-             (rows '())     ; reversed completed records
-             (in-q #f)
-             (row? #f))     ; anything seen since the last terminator
-    (cond
-      ((null? cs)
-       (if (not row?)
-           (reverse rows)
-           (reverse (cons (reverse (cons (list->string (reverse cur)) fields)) rows))))
-      ((and in-q (= (car cs) 34))
-       (if (and (pair? (cdr cs)) (= (car (cdr cs)) 34))
-           (loop (cddr cs) (cons 34 cur) fields rows #t #t) ; "" -> literal quote
-           (loop (cdr cs) cur fields rows #f row?)))       ; closing quote
-      (in-q
-       (loop (cdr cs) (cons (car cs) cur) fields rows #t row?))
-      ((= (car cs) 34)
-       (if (null? cur)
-           (loop (cdr cs) cur fields rows #t #t)           ; opening quote
-           (loop (cdr cs) (cons 34 cur) fields rows #f row?))) ; mid-field quote
-      ((= (car cs) 44)                                     ; comma
-       (loop (cdr cs) '() (cons (list->string (reverse cur)) fields) rows #f #t))
-      ((or (= (car cs) 10) (= (car cs) 13))                ; LF / CR / CRLF
-       (let ((rest (if (and (= (car cs) 13) (pair? (cdr cs)) (= (car (cdr cs)) 10))
-                       (cddr cs)
-                       (cdr cs))))
-         (loop rest '() '()
-               (cons (reverse (cons (list->string (reverse cur)) fields)) rows) #f #f)))
-      (else
-       (loop (cdr cs) (cons (car cs) cur) fields rows in-q #t)))))
+; Issue #5196 / #5543: the RFC 4180 machine (quotes, "", CR/LF/CRLF, a
+; quote only special at the start of a field, no trailing empty record,
+; empty input is ()) runs in %csv-parse. One native pass, one lock for
+; the cells. rows->csv stays the Aura writer below.
+(define (csv-parse text) (%csv-parse text))
 
 ; csv->rows / csv->table are aliases of csv-parse (text -> rows). They are not
 ; converters between rows and tables; the generator is rows->csv below.
