@@ -327,7 +327,7 @@
   ;; Variant nibble should be 8/a/b/c at pos 19
   (let* ((u (uuid))
          (c (string-ref u 19)))  ;; pos 19 = variant
-    (check (or (= c 56) (= c 97) (= c 98) (= c 99)))))  ;; '8' '9' 'a' 'b'
+    (check (or (= c 56) (= c 57) (= c 97) (= c 98)))))  ;; '8' '9' 'a' 'b' -> 56 57 97 98
 
 (test-case "uuid:hex-only" (hash)
   (require "std/uuid" all:)
