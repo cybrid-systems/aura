@@ -315,14 +315,28 @@ def main() -> int:
     # AC12: small frames keep no index maps. The per-call bind used to
     # allocate two unordered_map nodes per parameter. Frames at or below
     # 8 bindings scan instead; every reader falls back to that scan.
+    # Issue #5654 moved the threshold into the append hooks and the lookup
+    # branches into find_symid_slot / find_name_slot; keep the same contract
+    # pinned at its new home.
+    sym_hook = _between(env, "void Env::note_symid_index_after_append", "void Env::note_name_index_after_append")
+    name_hook = _between(
+        env, "void Env::note_name_index_after_append", "std::optional<std::size_t> Env::find_symid_slot"
+    )
+    find_symid = _between(
+        env, "std::optional<std::size_t> Env::find_symid_slot", "std::optional<std::size_t> Env::find_name_slot"
+    )
+    find_name = _between(env, "std::optional<std::size_t> Env::find_name_slot", "void Env::reserve_bindings")
     must(
-        "bindings_symid_.size() > 8" in bind_sym
-        and "binding_index_.empty()" in bind_str
-        and "bindings_.size() > 8" in bind_str,
+        "note_symid_index_after_append(s);" in bind_sym
+        and "note_name_index_after_append(bindings_.back().first);" in bind_str
+        and "if (n > 8)" in sym_hook
+        and "symid_index_.empty()" in sym_hook
+        and "if (n > 8)" in name_hook
+        and "binding_index_.empty()" in name_hook,
         "AC12: small-frame binds skip the SymId / name index maps",
     )
     must(
-        "if (!e.binding_index_.empty())" in env and "if (!e.symid_index_.empty())" in env,
+        "if (!symid_index_.empty())" in find_symid and "if (!binding_index_.empty())" in find_name,
         "AC12: local lookups branch on the index or reverse-scan",
     )
 
