@@ -1515,11 +1515,14 @@ int run_4271_snapshot_deep_flat_cap_smoke() {
     std::int64_t first_id = -1;
     for (std::size_t i = 0; i < n; ++i) {
         // Mutate so each snapshot is a distinct generation.
-        CHECK(
-            cs.eval(std::format(
-                        "(set-code \"(define (f x) (+ x {}))\\n(display (f 1))\\n(newline)\")", i))
-                .has_value(),
-            "#4271 AC1: set-code loop");
+        // Issue #5529: a one-integer set-code shares snapshot chunks, so
+        // cap+8 of those stay under the weight cap. Rename the define
+        // each round so set-code installs a fresh flat.
+        CHECK(cs.eval(std::format("(set-code \"(define (f{} x) (+ x 1))\\n(display (f{} "
+                                  "1))\\n(newline)\")",
+                                  i, i))
+                  .has_value(),
+              "#4271 AC1: set-code loop");
         CHECK(cs.eval("(eval-current)").has_value(), "#4271 AC1: eval loop");
         auto snap = cs.eval(std::format("(mutate :snapshot \"s{}\")", i));
         CHECK(snap && is_int(*snap), "#4271 AC1: snapshot");
