@@ -1209,7 +1209,11 @@ void Fiber::check_gc_safepoint() {
     // should yield + retry). The P0 records the
     // request + the deferral; the follow-up wires
     // the actual yield+retry into the wait path.
-    const bool holding_mutation = aura_evaluator_mutation_boundary_depth() > 0;
+    // Issue #5527: the depth call is a cross-TU hook. It only feeds the
+    // Requested branch below, so a phase of None (the common yield)
+    // must not pay it.
+    const bool holding_mutation =
+        phase == GCPhase::Requested && aura_evaluator_mutation_boundary_depth() > 0;
     if (phase == GCPhase::Requested) {
         (void)aura_evaluator_request_gc_safepoint();
         // Issue #451 + #1256: attribute the safepoint wait to

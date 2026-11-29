@@ -128,6 +128,38 @@ void ac4_hooks() {
     io.join();
     check(ok && wired.load(), "AC4: the running scheduler wired its long-mutation hook");
 }
+// Issue #5527: one yield+resume pair per loop. Workers come from
+// AURA_5527_WORKERS (default 1). Pair count from AURA_5527_N (default 1e6).
+void bench_5527() {
+    const char* nenv = std::getenv("AURA_5527_N");
+    const char* wenv = std::getenv("AURA_5527_WORKERS");
+    const int pairs = nenv ? std::atoi(nenv) : 1000000;
+    const int workers = wenv ? std::atoi(wenv) : 1;
+    const int nworkers = workers < 1 ? 1 : workers;
+    const int nfiber = nworkers;
+    const int each = pairs / nfiber;
+    std::atomic<int> done{0};
+    aura::serve::Scheduler sched(static_cast<std::size_t>(nworkers));
+    sched.set_idle_auto_stop(false);
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < nfiber; ++i) {
+        sched.spawn([&done, each] {
+            for (int k = 0; k < each; ++k)
+                aura::serve::Fiber::yield();
+            done.fetch_add(1, std::memory_order_release);
+        });
+    }
+    std::thread io([&sched] { sched.run(); });
+    const bool ok = wait_for(done, nfiber);
+    const auto t1 = std::chrono::steady_clock::now();
+    sched.stop();
+    io.join();
+    const double sec = std::chrono::duration<double>(t1 - t0).count();
+    const double per_pair_ns = (sec * 1e9) / static_cast<double>(each * nfiber);
+    std::printf("5527 bench workers=%d fibers=%d pairs=%d ok=%d sec=%.6f ns_per_pair=%.1f\n",
+                nworkers, nfiber, each * nfiber, ok ? 1 : 0, sec, per_pair_ns);
+}
+
 void ac5_plain_context_freed_at_thread_exit() {
     std::printf("\n--- AC5: plain fallback Context freed at thread exit ---\n");
     using namespace aura::core::fiber_ctx;
@@ -150,6 +182,10 @@ int main() {
     // Issue #3586: an unarmed multi-worker pool is refused outside a sandbox
     // decision; this host takes the documented escape for AC2.
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
+    if (std::getenv("AURA_5527_BENCH")) {
+        bench_5527();
+        return 0;
+    }
     ac1_yield_resume();
     ac2_many_fibers();
     ac3_fiber_context();

@@ -28,8 +28,34 @@ namespace {
     // Nested attach stack (a fiber body may drive another fiber).
     thread_local std::vector<Context*> t_ctx_prev;
 
-    std::atomic<std::uint64_t> g_ctx_attach_total{0};
-    std::atomic<std::uint64_t> g_ctx_detach_total{0};
+    // Issue #5527: one shared attach/detach line bounced between every
+    // worker on each yield+resume. Each thread owns a cache line. The
+    // getter sums the slots, so a same-thread attach is visible to the
+    // next getter call (the #4716 exact +1 check).
+    struct alignas(64) CtxCountSlot {
+        std::atomic<std::uint64_t> attach{0};
+        std::atomic<std::uint64_t> detach{0};
+    };
+    constexpr int kCtxCountSlots = 128;
+    CtxCountSlot g_ctx_slots[kCtxCountSlots];
+    std::atomic<std::uint32_t> g_ctx_slot_next{0};
+    thread_local int t_ctx_slot = -1;
+
+    int ctx_count_slot() noexcept {
+        if (t_ctx_slot < 0) {
+            const auto id = g_ctx_slot_next.fetch_add(1, std::memory_order_relaxed);
+            t_ctx_slot = static_cast<int>(id % static_cast<std::uint32_t>(kCtxCountSlots));
+        }
+        return t_ctx_slot;
+    }
+
+    std::uint64_t sum_ctx_slot(bool detach) noexcept {
+        std::uint64_t n = 0;
+        for (const auto& slot : g_ctx_slots)
+            n += (detach ? slot.detach : slot.attach).load(std::memory_order_relaxed);
+        return n;
+    }
+
     std::atomic<std::uint64_t> g_ctx_plain_total{0};
     std::atomic<std::uint64_t> g_ctx_plain_freed_total{0};
 
@@ -100,7 +126,7 @@ extern "C" void aura_fiber_ctx_destroy(Context* ctx) noexcept {
 extern "C" void aura_fiber_ctx_attach(Context* ctx) noexcept {
     t_ctx_prev.push_back(t_ctx_cur);
     t_ctx_cur = ctx;
-    g_ctx_attach_total.fetch_add(1, std::memory_order_relaxed);
+    g_ctx_slots[ctx_count_slot()].attach.fetch_add(1, std::memory_order_relaxed);
 }
 
 extern "C" Context* aura_fiber_ctx_detach() noexcept {
@@ -112,7 +138,7 @@ extern "C" Context* aura_fiber_ctx_detach() noexcept {
         t_ctx_cur = nullptr;
     }
     if (ctx)
-        g_ctx_detach_total.fetch_add(1, std::memory_order_relaxed);
+        g_ctx_slots[ctx_count_slot()].detach.fetch_add(1, std::memory_order_relaxed);
     return ctx;
 }
 
@@ -127,11 +153,11 @@ extern "C" void aura_fiber_eval_identity_set(void* id) noexcept {
 }
 
 extern "C" std::uint64_t aura_fiber_ctx_attach_total() noexcept {
-    return g_ctx_attach_total.load(std::memory_order_relaxed);
+    return sum_ctx_slot(false);
 }
 
 extern "C" std::uint64_t aura_fiber_ctx_detach_total() noexcept {
-    return g_ctx_detach_total.load(std::memory_order_relaxed);
+    return sum_ctx_slot(true);
 }
 
 // Issue #4716 stress/AC probes: mirror lock()/unlock() frame bookkeeping
