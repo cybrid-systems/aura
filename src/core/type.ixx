@@ -178,9 +178,9 @@ public:
                                bool variadic = false);
     TypeId register_forall(TypeId var, TypeId body);
     TypeId register_linear(TypeId inner);
-    TypeId register_variant(VariantType vt);
-    TypeId register_record(RecordType rt);
-    TypeId register_module(ModuleType mt);
+    TypeId register_variant(VariantType variant_type);
+    TypeId register_record(RecordType record_type);
+    TypeId register_module(ModuleType module_type);
     TypeId register_effect(std::string name, TypeId arg = {});
     TypeId register_capability(std::vector<std::string> effects, bool unrestricted = false);
     TypeId make_var(std::string name = "");

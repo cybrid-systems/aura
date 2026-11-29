@@ -325,16 +325,16 @@ public:
                 // kHotSoftObserveRecordSample period). Off-frame stays a
                 // direct call. The sample is scaled so the published
                 // average still estimates every call.
-                static thread_local std::uint32_t n = 0;
-                if ((++n & 255u) != 0)
+                static thread_local std::uint32_t sample_count = 0;
+                if ((++sample_count & 255u) != 0)
                     return (*raw)(arguments);
-                const auto t0 = std::chrono::steady_clock::now();
+                const auto start_time = std::chrono::steady_clock::now();
                 auto result = (*raw)(arguments);
-                const auto ns =
+                const auto elapsed_ns =
                     static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                                   std::chrono::steady_clock::now() - t0)
+                                                   std::chrono::steady_clock::now() - start_time)
                                                    .count());
-                aura::compiler::render_telemetry::record_tracked_prim(name_cstr, ns, 256);
+                aura::compiler::render_telemetry::record_tracked_prim(name_cstr, elapsed_ns, 256);
                 return result;
             };
             fn_slots_[i] = timed;
@@ -938,7 +938,7 @@ public:
         // Issue #4717: reads two array sizes of the shared top env while a
         // body's set_pool rekey / bind rewrites them (TSan: binding_mirrors_
         // aligned vs _Vector_base move in set_pool).
-        auto guard = lock_bindings_shared();
+        const auto guard = lock_bindings_shared();
         return bindings_.empty() || bindings_.size() == bindings_symid_.size();
     }
     // Issue #4599: overwrite param slots of a reused self-TCO frame.
@@ -1055,7 +1055,7 @@ public:
     // table stays; the pool pointer is cleared because it addresses the
     // arena the next reset() frees.
     void clear_user_bindings() {
-        auto guard = lock_bindings_exclusive();
+        const auto guard = lock_bindings_exclusive();
         bindings_.clear();
         binding_index_.clear();
         bindings_symid_.clear();
@@ -7862,15 +7862,15 @@ private:
     // is not in the map is not in any TLS cache, so the insert does not
     // bump. Replacing a live cid is the #3832 unique-write and still bumps.
     // Erase bumps on its own, before the cid can be reused.
-    void publish_closure_locked(ClosureId id, Closure cl) {
-        auto& map = closures_shards_[closures_shard_index(id)].map;
-        auto it = map.find(id);
-        if (it == map.end()) {
-            map.emplace(id, std::move(cl));
+    void publish_closure_locked(ClosureId cid, Closure closure) {
+        auto& map = closures_shards_[closures_shard_index(cid)].map;
+        const auto position = map.find(cid);
+        if (position == map.end()) {
+            map.emplace(cid, std::move(closure));
             return;
         }
         bump_closures_apply_epoch(); // Issue #3832
-        it->second = std::move(cl);
+        position->second = std::move(closure);
     }
     // Issue #4459: drop this evaluator's apply_closure TLS copies.
     // Epoch bump already misses them; clearing the slot means the
@@ -9823,10 +9823,10 @@ public:
     // Issue #5636: reserved bytes of every flat's name-resolution memo.
     // Public so the alloc-stats snapshot (a free function) can read it.
     [[nodiscard]] std::size_t name_res_account_bytes() {
-        auto& ctx = eval_ctx();
+        const auto& ctx = eval_ctx();
         if (!ctx.name_res_cache)
             return 0;
-        auto& store = *static_cast<NameResStore*>(ctx.name_res_cache.get());
+        const auto& store = *static_cast<NameResStore*>(ctx.name_res_cache.get());
         std::size_t bytes = 0;
         for (const auto& entry : store.by_flat)
             bytes += entry.second.entries.capacity() * sizeof(NameResEntry);
@@ -9854,8 +9854,8 @@ private:
             return;
         auto& store = name_res_store();
         store.current = flat;
-        auto it = store.by_flat.find(flat);
-        store.current_bucket = it == store.by_flat.end() ? nullptr : &it->second;
+        const auto entry = store.by_flat.find(flat);
+        store.current_bucket = entry == store.by_flat.end() ? nullptr : &entry->second;
     }
     [[nodiscard]] const aura::ast::FlatAST* name_res_flat() {
         auto& ctx = eval_ctx();
@@ -12184,8 +12184,8 @@ public:
         explicit ListCtorLockHold(Evaluator& e) noexcept
             : ev(e)
             , lk(e.alloc_storage_lock_) {
-            static thread_local std::uint32_t n = 0;
-            const auto sample = ++n;
+            static thread_local std::uint32_t sample_counter = 0;
+            const auto sample = ++sample_counter;
             timed = sample == 1 || (sample & 255u) == 0;
             if (timed)
                 t0 = std::chrono::steady_clock::now();

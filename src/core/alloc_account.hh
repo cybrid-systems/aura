@@ -10,23 +10,23 @@
 namespace aura::core::alloc_account {
 
 [[nodiscard]] inline ShardedCounter& flat_nodes() noexcept {
-    static ShardedCounter c;
-    return c;
+    static ShardedCounter counter;
+    return counter;
 }
 
 [[nodiscard]] inline ShardedCounter& pcv_bytes() noexcept {
-    static ShardedCounter c;
-    return c;
+    static ShardedCounter counter;
+    return counter;
 }
 
 [[nodiscard]] inline ShardedCounter& ir_insns() noexcept {
-    static ShardedCounter c;
-    return c;
+    static ShardedCounter counter;
+    return counter;
 }
 
 [[nodiscard]] inline ShardedCounter& fiber_bytes() noexcept {
-    static ShardedCounter c;
-    return c;
+    static ShardedCounter counter;
+    return counter;
 }
 
 } // namespace aura::core::alloc_account

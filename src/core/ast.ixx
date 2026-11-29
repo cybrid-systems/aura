@@ -5477,12 +5477,12 @@ public:
     // line()/col() — diagnostics read those, the bench raw path does not.
     // Same seqlock window as get(). Placed after assemble_nodeview so the
     // #3868 reader slice (get() through assemble_nodeview) is unchanged.
-    NodeView assemble_nodeview_core(NodeId id) const {
-        if (id >= tag_.size() || id >= int_val_.size() || id >= float_val_.size() ||
-            id >= sym_id_.size() || id >= children_.size() || id >= param_begin_.size() ||
-            id >= param_count_.size()) {
+    NodeView assemble_nodeview_core(NodeId node) const {
+        if (node >= tag_.size() || node >= int_val_.size() || node >= float_val_.size() ||
+            node >= sym_id_.size() || node >= children_.size() || node >= param_begin_.size() ||
+            node >= param_count_.size()) {
             return NodeView{
-                .id = id,
+                .id = node,
                 .tag = static_cast<NodeTag>(0),
                 .int_value = 0,
                 .float_value = 0.0,
@@ -5497,33 +5497,33 @@ public:
             };
         }
         return NodeView{
-            .id = id,
-            .tag = tag_[id],
-            .int_value = int_val_[id],
-            .float_value = float_val_[id],
-            .sym_id = sym_id_[id],
+            .id = node,
+            .tag = tag_[node],
+            .int_value = int_val_[node],
+            .float_value = float_val_[node],
+            .sym_id = sym_id_[node],
             .line = 0,
             .col = 0,
             .type_id = 0u,
-            .children = std::span<const NodeId>(children_[id].data(), children_[id].size()),
-            .params = std::span(param_data_.data() + param_begin_[id], param_count_[id]),
+            .children = std::span<const NodeId>(children_[node].data(), children_[node].size()),
+            .params = std::span(param_data_.data() + param_begin_[node], param_count_[node]),
             .param_annotations =
-                std::span(param_annot_data_.data() + param_begin_[id], param_count_[id]),
-            .marker = id < marker_.size() ? marker_[id] : SyntaxMarker::User,
+                std::span(param_annot_data_.data() + param_begin_[node], param_count_[node]),
+            .marker = node < marker_.size() ? marker_[node] : SyntaxMarker::User,
         };
     }
 
     [[nodiscard]] NodeView get_core(NodeId id) const {
         for (int attempt = 0; attempt < 3; ++attempt) {
-            const auto e0 = soa_write_epoch_.load(std::memory_order_acquire);
-            if ((e0 & 1u) != 0u) {
+            const auto epoch_before = soa_write_epoch_.load(std::memory_order_acquire);
+            if ((epoch_before & 1u) != 0u) {
                 soa_get_torn_retry_total_.fetch_add(1, std::memory_order_relaxed);
                 continue;
             }
-            NodeView v = assemble_nodeview_core(id);
-            const auto e1 = soa_write_epoch_.load(std::memory_order_acquire);
-            if (e0 == e1)
-                return v;
+            NodeView view = assemble_nodeview_core(id);
+            const auto epoch_after = soa_write_epoch_.load(std::memory_order_acquire);
+            if (epoch_before == epoch_after)
+                return view;
             soa_get_torn_retry_total_.fetch_add(1, std::memory_order_relaxed);
         }
         return get_soa_safe(id);
@@ -5856,36 +5856,37 @@ public:
     // slots as a hole — later child_begin_ entries stay put. Returns
     // false only when the new begin does not fit in uint32; the caller
     // then uses the #3665 whole-tail splice.
-    bool splice_dense_insert_local(NodeId id, std::uint32_t pos, NodeId child, std::uint32_t b,
-                                   std::uint32_t n) {
+    bool splice_dense_insert_local(NodeId node, std::uint32_t pos, NodeId child,
+                                   std::uint32_t begin_hint, std::uint32_t count) {
         ensure_child_cap_column();
-        if (id >= child_cap_.size())
+        if (node >= child_cap_.size())
             return false;
-        if (child_cap_[id] < n)
-            child_cap_[id] = n;
-        const std::size_t begin = b;
-        const bool suffix = begin + static_cast<std::size_t>(n) == child_data_.size();
-        if (suffix && pos <= n) {
+        if (child_cap_[node] < count)
+            child_cap_[node] = count;
+        const std::size_t begin = begin_hint;
+        const bool suffix = begin + static_cast<std::size_t>(count) == child_data_.size();
+        if (suffix && pos <= count) {
             const auto slot = begin + pos;
             child_data_.insert(child_data_.begin() + static_cast<std::ptrdiff_t>(slot), child);
-            child_count_[id] = n + 1;
-            if (child_cap_[id] < n + 1)
-                child_cap_[id] = n + 1;
+            child_count_[node] = count + 1;
+            if (child_cap_[node] < count + 1)
+                child_cap_[node] = count + 1;
             ++dense_child_live_;
             return true;
         }
-        if (n < child_cap_[id] &&
-            begin + static_cast<std::size_t>(child_cap_[id]) <= child_data_.size()) {
-            for (std::uint32_t i = n; i > pos; --i)
+        if (count < child_cap_[node] &&
+            begin + static_cast<std::size_t>(child_cap_[node]) <= child_data_.size()) {
+            for (std::uint32_t i = count; i > pos; --i)
                 child_data_[begin + i] = child_data_[begin + i - 1];
             child_data_[begin + pos] = child;
-            child_count_[id] = n + 1;
+            child_count_[node] = count + 1;
             ++dense_child_live_;
             return true;
         }
-        const std::uint32_t new_cap = n < 4 ? std::uint32_t{4} : (n > 0x7fffffffu ? n : n * 2u);
-        std::uint32_t cap = new_cap < n + 1 ? n + 1 : new_cap;
-        if (n == 0xffffffffu)
+        const std::uint32_t new_cap =
+            count < 4 ? std::uint32_t{4} : (count > 0x7fffffffu ? count : count * 2u);
+        std::uint32_t cap = new_cap < count + 1 ? count + 1 : new_cap;
+        if (count == 0xffffffffu)
             return false;
         if (child_data_.size() > static_cast<std::size_t>(0xffffffffu) - cap)
             return false;
@@ -5906,23 +5907,24 @@ public:
         for (std::uint32_t i = 0; i < pos; ++i)
             child_data_[static_cast<std::size_t>(nb) + i] = child_data_[begin + i];
         child_data_[static_cast<std::size_t>(nb) + pos] = child;
-        for (std::uint32_t i = pos; i < n; ++i)
+        for (std::uint32_t i = pos; i < count; ++i)
             child_data_[static_cast<std::size_t>(nb) + i + 1] = child_data_[begin + i];
-        child_begin_[id] = nb;
-        child_count_[id] = n + 1;
-        child_cap_[id] = cap;
+        child_begin_[node] = nb;
+        child_count_[node] = count + 1;
+        child_cap_[node] = cap;
         ++dense_child_live_;
         return true;
     }
 
-    bool splice_dense_remove_local(NodeId id, std::uint32_t idx, std::uint32_t b, std::uint32_t n) {
-        if (idx >= n)
+    bool splice_dense_remove_local(NodeId node, std::uint32_t idx, std::uint32_t begin_hint,
+                                   std::uint32_t count) {
+        if (idx >= count)
             return false;
-        const std::size_t begin = b;
-        for (std::uint32_t i = idx; i + 1 < n; ++i)
+        const std::size_t begin = begin_hint;
+        for (std::uint32_t i = idx; i + 1 < count; ++i)
             child_data_[begin + i] = child_data_[begin + i + 1];
-        child_data_[begin + (n - 1)] = NULL_NODE;
-        child_count_[id] = n - 1;
+        child_data_[begin + (count - 1)] = NULL_NODE;
+        child_count_[node] = count - 1;
         if (dense_child_live_ > 0)
             --dense_child_live_;
         return true;

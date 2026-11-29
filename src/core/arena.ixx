@@ -2635,34 +2635,34 @@ public:
     // mapped, but untouched operator-new pages are not RSS. Snapshot
     // only — not called from allocate_checked.
     [[nodiscard]] std::size_t resident_bytes() const {
-        const auto pages = [](const void* p, std::size_t n) noexcept -> std::size_t {
+        const auto pages = [](const void* ptr, std::size_t span) noexcept -> std::size_t {
 #if defined(__linux__)
-            if (p == nullptr || n == 0)
+            if (ptr == nullptr || span == 0)
                 return 0;
             long psz = ::sysconf(_SC_PAGESIZE);
             if (psz <= 0)
                 psz = 4096;
             const auto page = static_cast<std::size_t>(psz);
-            const auto addr = reinterpret_cast<std::uintptr_t>(p);
+            const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
             const auto base = addr & ~(static_cast<std::uintptr_t>(page) - 1);
             const auto end =
-                (addr + static_cast<std::uintptr_t>(n) + static_cast<std::uintptr_t>(page) - 1) &
+                (addr + static_cast<std::uintptr_t>(span) + static_cast<std::uintptr_t>(page) - 1) &
                 ~(static_cast<std::uintptr_t>(page) - 1);
             const auto bytes = static_cast<std::size_t>(end - base);
-            const auto np = bytes / page;
-            if (np == 0 || np > (8uz << 20))
+            const auto page_count = bytes / page;
+            if (page_count == 0 || page_count > (8uz << 20u))
                 return 0;
-            std::vector<unsigned char> vec(np);
+            std::vector<unsigned char> vec(page_count);
             if (::mincore(reinterpret_cast<void*>(base), bytes, vec.data()) != 0)
                 return 0;
             std::size_t hit = 0;
-            for (unsigned char b : vec)
-                if ((b & 1u) != 0)
+            for (unsigned char byte : vec)
+                if ((static_cast<unsigned>(byte) & 1u) != 0)
                     ++hit;
             return hit * page;
 #else
-            (void)p;
-            (void)n;
+            (void)ptr;
+            (void)span;
             return 0;
 #endif
         };
@@ -3981,8 +3981,8 @@ public:
                 aura::core::AuraError{aura::core::AuraErrorKind::InternalInvariantViolation,
                                       std::string("ASTArena::allocate_checked size==0")});
         }
-        if (void* q = nullptr; quiet_small_alloc_(size, alignment, cover_slot, cover_reason, q))
-            return q;
+        if (void* out = nullptr; quiet_small_alloc_(size, alignment, cover_slot, cover_reason, out))
+            return out;
         // Issue #1663: hold shared_lock across allow_fn so clear cannot
         // destroy owner mid-callback (snapshot-then-call would UAF).
         if (has_quota_.load(std::memory_order_acquire)) {
@@ -4703,10 +4703,11 @@ public:
         const std::size_t cap = buffer_.size() + small_pool_.capacity();
         if (cap == 0)
             return 0.0;
-        const std::size_t u = used_bytes_.load(std::memory_order_relaxed) + small_pool_.allocated();
-        if (u >= cap)
+        const std::size_t used_now =
+            used_bytes_.load(std::memory_order_relaxed) + small_pool_.allocated();
+        if (used_now >= cap)
             return 0.0;
-        return static_cast<double>(cap - u) / static_cast<double>(cap);
+        return static_cast<double>(cap - used_now) / static_cast<double>(cap);
     }
 
     // True when compact() would lower buffer_.size(). Matches compact()'s
@@ -4716,15 +4717,16 @@ public:
     // cannot shrink.
     [[nodiscard]] bool main_buffer_can_shrink() const noexcept {
         const std::size_t before = buffer_.size();
-        const std::size_t u = used_bytes_.load(std::memory_order_relaxed);
-        if (u == 0)
+        const std::size_t used_now = used_bytes_.load(std::memory_order_relaxed);
+        if (used_now == 0)
             return before > 1024;
-        if (u >= before)
+        if (used_now >= before)
             return false;
-        const double hr = aura::core::arena_policy::current_adaptive_headroom();
-        const std::size_t headroom_bytes = static_cast<std::size_t>(static_cast<double>(u) * hr);
+        const double headroom_ratio = aura::core::arena_policy::current_adaptive_headroom();
+        const std::size_t headroom_bytes =
+            static_cast<std::size_t>(static_cast<double>(used_now) * headroom_ratio);
         std::size_t target = 1024;
-        while (target < u + headroom_bytes)
+        while (target < used_now + headroom_bytes)
             target *= 2;
         return target < before;
     }

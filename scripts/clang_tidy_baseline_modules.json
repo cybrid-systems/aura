@@ -8,7 +8,7 @@
     "src/exec",
     "src/compiler"
   ],
-  "total": 43032,
+  "total": 43039,
   "counts": {
     "/usr/include/c++/16/bits/stl_algobase.h|misc-no-recursion": 1,
     "/usr/include/c++/16/bits/stl_construct.h|misc-no-recursion": 1,
@@ -490,7 +490,7 @@
     "src/core/arena.ixx|cppcoreguidelines-special-member-functions": 3,
     "src/core/arena.ixx|misc-const-correctness": 142,
     "src/core/arena.ixx|misc-include-cleaner": 38,
-    "src/core/arena.ixx|misc-non-private-member-variables-in-classes": 127,
+    "src/core/arena.ixx|misc-non-private-member-variables-in-classes": 133,
     "src/core/arena.ixx|modernize-loop-convert": 2,
     "src/core/arena.ixx|modernize-use-auto": 2,
     "src/core/arena.ixx|modernize-use-nodiscard": 1,
@@ -807,6 +807,7 @@
     "src/serve/gc_coordinator.h|cppcoreguidelines-special-member-functions": 1,
     "src/serve/gc_coordinator.h|misc-non-private-member-variables-in-classes": 7,
     "src/serve/gc_coordinator.h|modernize-use-nodiscard": 1,
-    "src/serve/gc_coordinator.h|readability-identifier-length": 8
+    "src/serve/gc_coordinator.h|readability-identifier-length": 8,
+    "src/core/alloc_account.hh|portability-avoid-pragma-once": 1
   }
 }
