@@ -422,11 +422,11 @@ static std::vector<std::uint8_t> promotable_cells(const FlatFunction& fn) {
     if (n == 0 || fn.linear_ownership_state != 0 || fn.blocks == nullptr)
         return ok;
     std::vector<std::uint8_t> bad(n, 0);
-    auto use = [&](uint32_t slot) {
+    const auto use = [&](uint32_t slot) {
         if (slot < n)
             bad[slot] = 1;
     };
-    auto use_range = [&](uint64_t base, uint64_t count) {
+    const auto use_range = [&](uint64_t base, uint64_t count) {
         for (uint64_t i = 0; i < count && base + i < n; ++i)
             bad[base + i] = 1;
     };
@@ -555,20 +555,20 @@ static std::vector<std::uint8_t> scalar_pairs(const FlatFunction& fn,
                                               const std::vector<std::uint8_t>& promo) {
     const uint32_t n = fn.local_count;
     std::vector<std::uint8_t> ok(2ull * n, 0);
-    if (n == 0 || fn.linear_ownership_state != 0 || !fn.blocks || promo.size() < n)
+    if (n == 0 || fn.linear_ownership_state != 0 || fn.blocks == nullptr || promo.size() < n)
         return ok;
     std::vector<std::uint8_t> bad(2ull * n, 0);
     std::vector<std::uint8_t> has_make(2ull * n, 0);
     std::vector<std::pair<uint32_t, uint32_t>> copies; // (dst node, src node)
-    auto use = [&](uint32_t slot) {
+    const auto use = [&](uint32_t slot) {
         if (slot < n)
             bad[slot] = 1;
     };
-    auto use_range = [&](uint64_t base, uint64_t count) {
+    const auto use_range = [&](uint64_t base, uint64_t count) {
         for (uint64_t i = 0; i < count && base + i < n; ++i)
             bad[base + i] = 1;
     };
-    auto copy = [&](uint32_t dst, uint32_t src) {
+    const auto copy = [&](uint32_t dst, uint32_t src) {
         ok[dst] = 1;
         copies.emplace_back(dst, src);
     };
@@ -601,7 +601,7 @@ static std::vector<std::uint8_t> scalar_pairs(const FlatFunction& fn,
                     }
                     break;
                 case Op::OpCellGet: // dst, cell
-                    if (in.ops[0] < n && in.ops[1] < n && promo[in.ops[1]]) {
+                    if (in.ops[0] < n && in.ops[1] < n && promo[in.ops[1]] != 0) {
                         copy(in.ops[0], n + in.ops[1]);
                     } else {
                         use(in.ops[0]);
@@ -609,7 +609,7 @@ static std::vector<std::uint8_t> scalar_pairs(const FlatFunction& fn,
                     }
                     break;
                 case Op::OpCellSet: // cell, val
-                    if (in.ops[0] < n && in.ops[1] < n && promo[in.ops[0]]) {
+                    if (in.ops[0] < n && in.ops[1] < n && promo[in.ops[0]] != 0) {
                         copy(n + in.ops[0], in.ops[1]);
                     } else {
                         use(in.ops[0]);
