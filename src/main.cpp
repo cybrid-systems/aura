@@ -6020,7 +6020,7 @@ static int run_cli_freeze(char** argv) {
     return 0;
 }
 
-static int run_cli_load(char** argv) {
+static aura::compiler::CliExitStatus run_cli_load(char** argv) {
     std::ifstream f(argv[2]);
     if (!f) {
         std::println(std::cerr, "error: cannot open {}", argv[2]);
