@@ -46,7 +46,9 @@ aura_set_long_mutation_scheduler_hook(aura_fiber_rt_long_mutation_fn fn) {
 // context through the compiler runtime. A fiber-only embed has no such
 // runtime, so provide the no-op weak defaults (the real definitions live
 // in runtime_ssot.cpp and override these when linked).
-__attribute__((weak)) void* aura_pair_roots_ctx_new() { return nullptr; }
+__attribute__((weak)) void* aura_pair_roots_ctx_new() {
+    return nullptr;
+}
 __attribute__((weak)) void aura_pair_roots_ctx_free(void*) {}
 __attribute__((weak)) void aura_pair_roots_bind(void*) {}
 

@@ -10,7 +10,9 @@ extern "C" std::size_t aura_drain_retired_hash_tables();
 // without the compiler runtime's strong definition. Absent that runtime
 // there is no retired-hash registry to drain, so the weak fallback is a
 // no-op instead of an undefined symbol.
-extern "C" __attribute__((weak)) std::size_t aura_drain_retired_hash_tables() { return 0; }
+extern "C" __attribute__((weak)) std::size_t aura_drain_retired_hash_tables() {
+    return 0;
+}
 
 namespace aura::serve {
 
