@@ -93,11 +93,10 @@ def open_diagnostics(text: str, init_opts: dict | None = None) -> tuple[list[dic
                 },
             }
         )
-        c.pump(2.0)
+        c.wait_reply(1, 2.0)
         c.did_open(uri, text)
-        frames = c.pump(2.0)
-        pub = last_publication(frames, uri)
-        assert pub is not None, frames
+        pub = c.wait_publish(uri, 2.0)
+        assert pub is not None, c.frames
         return pub["diagnostics"], d, uri
     finally:
         c.close()
@@ -177,12 +176,11 @@ def drive(
                 },
             }
         )
-        c.pump(wait)
+        c.wait_reply(1, wait)
         c.clear()
         c.did_open(uri, text)
-        frames = c.pump(wait)
-        pub = last_publication(frames, uri)
-        assert pub is not None, frames
+        pub = c.wait_publish(uri, wait)
+        assert pub is not None, c.frames
         pulled = c.pull(uri)
         assert isinstance(pulled, dict), pulled
         actions: dict[tuple[int, int], list[dict]] = {}
@@ -203,7 +201,7 @@ def drive(
                     },
                 }
             )
-            reply = next((f for f in c.pump(wait) if f.get("id") == req), None)
+            reply = c.wait_reply(req, wait)
             assert reply is not None, f"no codeAction reply for {line}:{character}"
             actions[(line, character)] = reply.get("result") or []
         return pub["diagnostics"], pulled["items"], actions, d, uri
@@ -222,11 +220,11 @@ def code_action(uri: str, line: int, character: int = 0) -> list[dict]:
                 "params": {"capabilities": {}, "initializationOptions": {}},
             }
         )
-        c.pump(2.0)
+        c.wait_reply(1, 2.0)
         c.clear()
         # didOpen re-analyzes; the action uses the same last analysis.
         c.did_open(uri, Path(uri[7:]).read_text())
-        c.pump(1.0)
+        c.wait_publish(uri, 1.0)
         c.clear()
         c.send(
             {
@@ -243,10 +241,10 @@ def code_action(uri: str, line: int, character: int = 0) -> list[dict]:
                 },
             }
         )
-        for f in c.pump(2.0):
-            if f.get("id") == 77:
-                return f.get("result") or []
-        raise AssertionError("no codeAction reply")
+        reply = c.wait_reply(77, 2.0)
+        if reply is None:
+            raise AssertionError("no codeAction reply")
+        return reply.get("result") or []
     finally:
         c.close()
 
@@ -345,10 +343,10 @@ class LspDiagnostics5262(unittest.TestCase):
                     "params": {"capabilities": {}, "rootUri": Path(d).as_uri()},
                 }
             )
-            c.pump(2.0)
+            c.wait_reply(1, 2.0)
             c.clear()
             c.did_open(uri, TYPE_MISMATCH)
-            pub = last_publication(c.pump(2.0), uri)
+            pub = c.wait_publish(uri, 2.0)
             self.assertEqual(pub["diagnostics"][0]["severity"], 2, pub)
             c.clear()
             c.send(
@@ -358,7 +356,7 @@ class LspDiagnostics5262(unittest.TestCase):
                     "params": {"settings": {"typeDiagnostics": "off"}},
                 }
             )
-            pub = last_publication(c.pump(2.0), uri)
+            pub = c.wait_publish(uri, 2.0)
             self.assertEqual(pub["diagnostics"], [], pub)
             c.clear()
             c.send(
@@ -368,7 +366,7 @@ class LspDiagnostics5262(unittest.TestCase):
                     "params": {"settings": {"aura": {"typeDiagnostics": "error"}}},
                 }
             )
-            pub = last_publication(c.pump(2.0), uri)
+            pub = c.wait_publish(uri, 2.0)
             self.assertEqual(pub["diagnostics"][0]["severity"], 1, pub)
         finally:
             c.close()
@@ -390,12 +388,11 @@ class LspDiagnostics5262(unittest.TestCase):
                     "params": {"capabilities": {}, "rootUri": d.as_uri()},
                 }
             )
-            c.pump(2.0)
+            c.wait_reply(1, 2.0)
             c.clear()
             c.did_open(uri, main.read_text())
-            frames = c.pump(2.0)
-            pub = last_publication(frames, lib.as_uri())
-            self.assertIsNotNone(pub, frames)
+            pub = c.wait_publish(lib.as_uri(), 2.0)
+            self.assertIsNotNone(pub, c.frames)
             dx = pub["diagnostics"][0]
             self.assertEqual(dx["code"], "UnboundVariable")
             related = dx["relatedInformation"]
@@ -430,7 +427,7 @@ class LspDiagnostics5262(unittest.TestCase):
         self.assertEqual(Path(uri[7:]).read_text(), before)
         self.assertEqual(diags[0]["code"], "UnboundVariable")
 
-    def _open_in(self, root: Path, name: str, text: str) -> tuple[list[dict], str]:
+    def _open_in(self, root: Path, name: str, text: str, watch: str | None = None) -> tuple[list[dict], str]:
         path = root / name
         path.write_text(text)
         uri = path.as_uri()
@@ -444,11 +441,12 @@ class LspDiagnostics5262(unittest.TestCase):
                     "params": {"capabilities": {}, "rootUri": root.as_uri()},
                 }
             )
-            c.pump(2.0)
+            c.wait_reply(1, 2.0)
             c.clear()
             c.did_open(uri, text)
-            frames = c.pump(3.0)
-            return frames, uri
+            # The diagnostic may land on a required file, not the buffer.
+            c.wait_publish(uri if watch is None else watch, 3.0)
+            return c.frames, uri
         finally:
             c.close()
 
@@ -506,7 +504,7 @@ class LspDiagnostics5262(unittest.TestCase):
         root = Path(tempfile.mkdtemp(prefix="lspparse5347c-"))
         dep = root / "dep.aura"
         dep.write_text('(require "std/string" all:)\n(define (broken x\n')
-        frames, _uri = self._open_in(root, "main.aura", '(require "dep" all:)\n(define (ok x) x)\n')
+        frames, _uri = self._open_in(root, "main.aura", '(require "dep" all:)\n(define (ok x) x)\n', dep.as_uri())
         pub = last_publication(frames, dep.as_uri())
         self.assertIsNotNone(pub, frames)
         diags = pub["diagnostics"]
@@ -734,11 +732,11 @@ class LspDiagnostics5364(unittest.TestCase):
                     "params": {"capabilities": {}, "rootUri": Path(d).as_uri()},
                 }
             )
-            c.pump(2.0)
+            c.wait_reply(1, 2.0)
             c.clear()
             c.did_open(uri, MASK)
             self.assertEqual(
-                [dx["code"] for dx in last_publication(c.pump(2.0), uri)["diagnostics"]],
+                [dx["code"] for dx in c.wait_publish(uri, 2.0)["diagnostics"]],
                 ["TypeError", "UnboundVariable"],
             )
             c.clear()
@@ -750,7 +748,7 @@ class LspDiagnostics5364(unittest.TestCase):
                 }
             )
             self.assertEqual(
-                [dx["code"] for dx in last_publication(c.pump(2.0), uri)["diagnostics"]],
+                [dx["code"] for dx in c.wait_publish(uri, 2.0)["diagnostics"]],
                 ["UnboundVariable"],
             )
         finally:

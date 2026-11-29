@@ -9,48 +9,23 @@ framed stdio.
 
 from __future__ import annotations
 
-import os
-import select
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
-from lsp_protocol import Client, publications, starts
-
-
-def _frames_after(c: Client, start: int) -> list[dict]:
-    """Pump until a new frame arrives; no fixed sleep, so the theme stays
-    well inside its process-tier timeout."""
-    end = time.monotonic() + 20.0
-    while time.monotonic() < end:
-        if len(c.frames) > start:
-            return c.frames[start:]
-        try:
-            ready, _, _ = select.select([c.p.stdout], [], [], 0.05)
-        except (ValueError, OSError):
-            break
-        if not ready:
-            continue
-        chunk = os.read(c.p.stdout.fileno(), 1 << 16)
-        if not chunk:
-            break
-        c.buf += chunk
-        c._parse()
-    return c.frames[start:]
+from lsp_protocol import Client, starts
 
 
 def request(c: Client, method: str, params: dict, rid: int = 21) -> object:
     start = len(c.frames)
     c.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-    end = time.monotonic() + 20.0
-    while time.monotonic() < end:
-        for f in c.frames[start:]:
-            if f.get("id") == rid:
-                return f.get("result")
-        # The didOpen publication can arrive before the reply; keep pumping.
-        _frames_after(c, len(c.frames))
-    return "no reply"
+    # A didOpen publication can arrive before the reply. wait_reply keeps
+    # reading until this id, and ignores frames that have no id.
+    reply = c.wait_reply(rid, 20.0, start)
+    if reply is None:
+        return "no reply"
+    return reply.get("result")
 
 
 def definition(c: Client, uri: str, line: int, character: int) -> object:
@@ -58,15 +33,7 @@ def definition(c: Client, uri: str, line: int, character: int) -> object:
 
 
 def wait_publication(c: Client, uri: str, start: int = 0) -> object:
-    end = time.monotonic() + 20.0
-    seen = start
-    while time.monotonic() < end:
-        found = [p for p in publications(c.frames[seen:]) if p.get("uri") == uri]
-        if found:
-            return found[-1]
-        seen = len(c.frames)
-        _frames_after(c, seen)
-    return None
+    return c.wait_publish(uri, 20.0, start)
 
 
 def at(uri: str, line: int, character: int) -> dict:
@@ -351,7 +318,7 @@ class LspSymbols5259(unittest.TestCase):
                 client.initialize(caps={}, root=Path(root).as_uri())
                 start = len(client.frames)
                 client.did_open(path.as_uri(), text)
-                _frames_after(client, start)
+                client.wait_publish(path.as_uri(), 20.0, start)
                 t0 = time.perf_counter()
                 client.send(
                     {
@@ -361,13 +328,7 @@ class LspSymbols5259(unittest.TestCase):
                         "params": {"textDocument": {"uri": path.as_uri()}},
                     }
                 )
-                deadline = time.monotonic() + 20.0
-                while time.monotonic() < deadline:
-                    if any(f.get("id") == 77 for f in client.frames):
-                        break
-                    # A fine pump: a 50 ms slice would swamp the sub-10 ms
-                    # requests the ratio is about.
-                    client.pump(0.001)
+                client.wait_reply(77, 20.0)
                 times.append((time.perf_counter() - t0) * 1000.0)
             finally:
                 client.close()

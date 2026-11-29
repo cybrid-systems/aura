@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -60,13 +59,10 @@ def call(c: Client, method: str, params: dict, rid: int = 41) -> dict:
     """One request, whole reply frame (the error cases need the message)."""
     start = len(c.frames)
     c.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-    end = time.monotonic() + 20.0
-    while time.monotonic() < end:
-        for f in c.frames[start:]:
-            if f.get("id") == rid:
-                return f
-        c.pump(0.05)
-    raise AssertionError(f"no reply to {method}")
+    reply = c.wait_reply(rid, 20.0, start)
+    if reply is None:
+        raise AssertionError(f"no reply to {method}")
+    return reply
 
 
 def reference_sites(result: object) -> list[tuple[str, int, int]]:

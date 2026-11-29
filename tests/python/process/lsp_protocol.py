@@ -71,24 +71,85 @@ class Client:
         except (BrokenPipeError, ValueError):
             pass
 
+    def _read_some(self, timeout: float) -> bool:
+        """Read one stdout chunk. False means idle, EOF, or the pipe is gone."""
+        if timeout < 0:
+            return False
+        stdout = self.p.stdout
+        if stdout is None:
+            return False
+        try:
+            ready, _, _ = select.select([stdout], [], [], timeout)
+        except (ValueError, OSError):
+            return False
+        if not ready:
+            return False
+        try:
+            chunk = os.read(stdout.fileno(), 65536)
+        except (ValueError, OSError):
+            return False
+        if not chunk:
+            return False
+        self.buf += chunk
+        self._parse()
+        return True
+
     def pump(self, timeout: float = 1.0) -> list[dict]:
+        """Read until the deadline, EOF, or a quiet pipe.
+
+        The full window is the assertion for "the server does not publish".
+        A request or a publish the case is waiting for uses wait_reply or
+        wait_publish, which return as soon as that frame is parsed.
+        """
         end = time.monotonic() + timeout
         while True:
             left = end - time.monotonic()
-            if left <= 0:
+            if left <= 0 or not self._read_some(left):
                 break
-            try:
-                ready, _, _ = select.select([self.p.stdout], [], [], left)
-            except (ValueError, OSError):
-                break
-            if not ready or self.p.stdout is None:
-                break
-            chunk = os.read(self.p.stdout.fileno(), 65536)
-            if not chunk:
-                break
-            self.buf += chunk
-            self._parse()
         return self.frames
+
+    def wait_reply(self, rid: object, timeout: float, start: int | None = None) -> dict | None:
+        """First frame at or after `start` whose id equals `rid`.
+
+        Notifications have no id and do not match. An error reply with JSON
+        id null matches wait_reply(None). Returns None when the deadline
+        passes while the server is still up. `start` defaults to the frames
+        already parsed, so a reused id does not return the previous reply.
+        """
+        if start is None:
+            start = len(self.frames)
+        end = time.monotonic() + timeout
+        while True:
+            for frame in self.frames[start:]:
+                if "id" in frame and frame["id"] == rid:
+                    return frame
+            left = end - time.monotonic()
+            if left <= 0 or not self._read_some(left):
+                return None
+
+    def wait_publish(self, uri: str | None = None, timeout: float = 2.0, start: int | None = None) -> dict | None:
+        """Latest publishDiagnostics params for `uri` (any uri when None).
+
+        Returns as soon as the first matching frame is parsed. An empty
+        diagnostics list is still a publication. `start` defaults to the
+        frames already parsed. A case that asserts silence keeps pump.
+        """
+        if start is None:
+            start = len(self.frames)
+        end = time.monotonic() + timeout
+        while True:
+            found = [
+                frame["params"]
+                for frame in self.frames[start:]
+                if frame.get("method") == "textDocument/publishDiagnostics"
+                and isinstance(frame.get("params"), dict)
+                and (uri is None or frame["params"].get("uri") == uri)
+            ]
+            if found:
+                return found[-1]
+            left = end - time.monotonic()
+            if left <= 0 or not self._read_some(left):
+                return None
 
     def _parse(self) -> None:
         while True:
@@ -144,10 +205,10 @@ class Client:
         if client_info:
             params["clientInfo"] = client_info
         self.send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params})
-        for f in self.pump(2.0):
-            if f.get("id") == 1:
-                return f.get("result", {})
-        raise AssertionError("no initialize reply")
+        reply = self.wait_reply(1, 2.0)
+        if reply is None:
+            raise AssertionError("no initialize reply")
+        return reply.get("result", {})
 
     def did_open(self, uri: str, text: str) -> None:
         self.send(
@@ -171,7 +232,7 @@ class Client:
         )
 
     def definition(self, uri: str, line: int, character: int) -> object:
-        first = len(self.frames)
+        start = len(self.frames)
         self.send(
             {
                 "jsonrpc": "2.0",
@@ -183,13 +244,13 @@ class Client:
                 },
             }
         )
-        for f in self.pump(2.0)[first:]:
-            if f.get("id") == 20:
-                return f.get("result")
-        return "no reply"
+        reply = self.wait_reply(20, 2.0, start)
+        if reply is None:
+            return "no reply"
+        return reply.get("result")
 
     def pull(self, uri: str) -> object:
-        first = len(self.frames)
+        start = len(self.frames)
         self.send(
             {
                 "jsonrpc": "2.0",
@@ -198,10 +259,10 @@ class Client:
                 "params": {"textDocument": {"uri": uri}},
             }
         )
-        for f in self.pump(2.0)[first:]:
-            if f.get("id") == 10:
-                return f.get("result")
-        return "no reply"
+        reply = self.wait_reply(10, 2.0, start)
+        if reply is None:
+            return "no reply"
+        return reply.get("result")
 
 
 PULL_CAPS = {"textDocument": {"diagnostic": {"dynamicRegistration": False, "relatedDocumentSupport": False}}}
@@ -269,9 +330,9 @@ class LspProtocol5359(unittest.TestCase):
             try:
                 c.initialize({"general": {"positionEncodings": ["utf-16"]}})
                 c.did_open(uri, text)
-                frames = c.pump(2.0)
-                self.assertEqual(starts(last_publication(frames, uri)), [(0, 9)])
-                self.assertEqual(len(publications(frames)), 1, frames)
+                pub = c.wait_publish(uri, 2.0)
+                self.assertEqual(starts(pub), [(0, 9)])
+                self.assertEqual(len(publications(c.frames)), 1, c.frames)
             finally:
                 c.close()
 
@@ -282,14 +343,14 @@ class LspProtocol5359(unittest.TestCase):
             try:
                 c.initialize(PULL_CAPS, client_info={"name": "emacs"})
                 c.did_open(uri, text)
-                frames = c.pump(2.0)
-                self.assertEqual(starts(last_publication(frames, uri)), [(0, 9)])
-                self.assertEqual(len(publications(frames)), 1, frames)
+                pub = c.wait_publish(uri, 2.0)
+                self.assertEqual(starts(pub), [(0, 9)])
+                self.assertEqual(len(publications(c.frames)), 1, c.frames)
                 c.clear()
                 c.did_change(uri, "(define ok 1)\n(display oops)\n")
-                frames = c.pump(1.5)
+                pub = c.wait_publish(uri, 1.5)
                 self.assertEqual(
-                    [p["diagnostics"][0]["range"]["start"]["line"] for p in publications(frames)],
+                    [p["diagnostics"][0]["range"]["start"]["line"] for p in publications(c.frames)],
                     [1],
                     "a pull-capable client that does not pull after a change keeps the push",
                 )
@@ -308,7 +369,7 @@ class LspProtocol5359(unittest.TestCase):
             try:
                 c.initialize({"textDocument": {"diagnostic": None}}, client_info={"name": "Eglot"})
                 c.did_open(uri, text)
-                self.assertEqual(starts(last_publication(c.pump(2.0), uri)), [(0, 9)])
+                self.assertEqual(starts(c.wait_publish(uri, 2.0)), [(0, 9)])
             finally:
                 c.close()
 
@@ -352,8 +413,7 @@ class LspProtocol5258(unittest.TestCase):
                     c.initialize()
                     c.clear()
                     c.did_open(uri, "(define uu 1)\n(display uu)\n")
-                    frames = c.pump(2.0)
-                    pub = last_publication(frames)
+                    pub = c.wait_publish(uri, 2.0)
                     self.assertIsNotNone(pub, uri)
                     self.assertEqual(pub["uri"], uri, "diagnostics must echo the client URI")
                     self.assertEqual(starts(pub), [], "the open buffer, not the disk file")
@@ -372,7 +432,7 @@ class LspProtocol5258(unittest.TestCase):
             try:
                 c.initialize()
                 c.did_open(uri, text)
-                c.pump(1.5)
+                c.wait_publish(uri, 1.5)
                 c.clear()
                 c.send(
                     {
@@ -411,13 +471,12 @@ class LspProtocol5258(unittest.TestCase):
             try:
                 c.initialize()
                 c.did_open(uri, "(display #t)\n")
-                c.pump(1.0)
+                c.wait_publish(uri, 1.0)
                 c.clear()
                 c.did_change(uri, "(display oops)\n")
                 early = c.pump(0.4)
                 self.assertEqual(starts(last_publication(early, uri)), [], "published before the debounce")
-                late = c.pump(2.5)
-                pub = last_publication(late, uri)
+                pub = c.wait_publish(uri, 2.5)
                 self.assertIsNotNone(pub, "diagnostics after the debounce")
                 self.assertEqual(starts(pub), [(0, 9)])
 
@@ -430,8 +489,8 @@ class LspProtocol5258(unittest.TestCase):
 
                 c.clear()
                 c.send({"jsonrpc": "2.0", "method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}})
-                frames = c.pump(1.0)
-                self.assertEqual([(p["uri"], p["diagnostics"]) for p in publications(frames)], [(uri, [])])
+                c.wait_publish(uri, 1.0)
+                self.assertEqual([(p["uri"], p["diagnostics"]) for p in publications(c.frames)], [(uri, [])])
             finally:
                 c.close()
 
@@ -441,13 +500,13 @@ class LspProtocol5258(unittest.TestCase):
             c.initialize()
             c.clear()
             c.send_raw("{not json")
-            frames = c.pump(1.0)
-            errors = [f["error"] for f in frames if "error" in f]
+            self.assertIsNotNone(c.wait_reply(None, 1.0))
+            errors = [f["error"] for f in c.frames if "error" in f]
             self.assertEqual([e["code"] for e in errors], [-32700])
             c.clear()
             c.send_raw(json.dumps([{"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {}}]))
-            frames = c.pump(1.0)
-            errors = [f["error"] for f in frames if "error" in f]
+            self.assertIsNotNone(c.wait_reply(None, 1.0))
+            errors = [f["error"] for f in c.frames if "error" in f]
             self.assertEqual([e["code"] for e in errors], [-32600])
         finally:
             rc, err = c.close()
@@ -461,7 +520,7 @@ class LspProtocol5258(unittest.TestCase):
         self.assertIsNone(c.p.poll(), "the server must survive an initialize notification")
         self.assertEqual(frames, [], "a notification gets no reply")
         c.did_open("untitled:Notify-1", "(display #t)\n")
-        self.assertIsNotNone(c.pump(2.0))
+        self.assertIsNotNone(c.wait_publish("untitled:Notify-1", 2.0))
         rc, err = c.close()
         self.assertNotIn("SIGSEGV", err)
         self.assertNotIn("AURA CRASH", err)
@@ -480,14 +539,14 @@ class LspProtocol5258(unittest.TestCase):
             try:
                 c.initialize({"general": {"positionEncodings": ["utf-16"]}})
                 c.did_open(uri, text)
-                self.assertEqual(starts(last_publication(c.pump(2.0), uri)), [(0, 16)])
+                self.assertEqual(starts(c.wait_publish(uri, 2.0)), [(0, 16)])
             finally:
                 c.close()
             c = Client()
             try:
                 c.initialize({"general": {"positionEncodings": ["utf-8", "utf-16"]}})
                 c.did_open(uri, text)
-                self.assertEqual(starts(last_publication(c.pump(2.0), uri)), [(0, 20)])
+                self.assertEqual(starts(c.wait_publish(uri, 2.0)), [(0, 20)])
             finally:
                 c.close()
 
@@ -528,7 +587,7 @@ class LspProtocol5258(unittest.TestCase):
             c.initialize()
             c.clear()
             c.did_open("untitled:Untitled-1", "(display oops)\n")
-            pub = last_publication(c.pump(2.0))
+            pub = c.wait_publish("untitled:Untitled-1", 2.0)
             self.assertIsNotNone(pub)
             self.assertEqual(pub["uri"], "untitled:Untitled-1")
             self.assertEqual(starts(pub), [(0, 9)])

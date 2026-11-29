@@ -108,12 +108,12 @@ class FmtClient(Client):
         if rng is not None:
             method = "textDocument/rangeFormatting"
             params["range"] = rng
-        first = len(self.frames)
+        start = len(self.frames)
         self.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-        for frame in self.pump(5.0)[first:]:
-            if frame.get("id") == rid:
-                return frame.get("result", frame.get("error"))
-        return "no reply"
+        reply = self.wait_reply(rid, 5.0, start)
+        if reply is None:
+            return "no reply"
+        return reply.get("result", reply.get("error"))
 
 
 class LspFormat5263(unittest.TestCase):
@@ -126,7 +126,7 @@ class LspFormat5263(unittest.TestCase):
         init = client.initialize(caps=caps, root=uri_for(root))
         uri = uri_for(path)
         client.did_open(uri, text)
-        client.pump(1.0)
+        client.wait_publish(uri, 1.0)
         self.assertTrue(init["capabilities"]["documentFormattingProvider"])
         self.assertTrue(init["capabilities"]["documentRangeFormattingProvider"])
         return client, path, uri
@@ -208,7 +208,7 @@ class LspFormat5263(unittest.TestCase):
             client, _path, uri = self._open(tmp, MESSY)
             once = apply_edits(MESSY, client.format_document(uri))
             client.did_change(uri, once)
-            client.pump(1.0)
+            client.wait_publish(uri, 1.0)
             second = client.format_document(uri, rid=42)
             self.assertEqual(second, [], second)
             client.close()

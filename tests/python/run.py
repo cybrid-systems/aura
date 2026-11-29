@@ -34,11 +34,15 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import os
+import select
 import signal
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 # Issue #1932: this file lives under tests/python/ (thin entry: tests/run.py).
@@ -355,6 +359,78 @@ def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str]
     return errors, themes
 
 
+def _process_jobs() -> int:
+    """Workers for the process tier. Unset means min(4, cpu); a set value is honored."""
+    raw = os.environ.get("AURA_TEST_JOBS")
+    if raw is None or not raw.strip():
+        return max(1, min(4, os.cpu_count() or 1))
+    return max(1, int(raw))
+
+
+def _stream_prefixed(fd: int, prefix: str, deadline: float, lock: threading.Lock) -> bool:
+    """Copy pipe lines with a theme prefix. True when the deadline expires first."""
+    buf = b""
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return True
+        try:
+            ready, _, _ = select.select([fd], [], [], left)
+        except (ValueError, OSError):
+            return False
+        if not ready:
+            return True
+        try:
+            chunk = os.read(fd, 65536)
+        except (ValueError, OSError):
+            return False
+        if not chunk:
+            if buf:
+                text = buf.decode(errors="replace").rstrip("\r")
+                with lock:
+                    print(f"{prefix}: {text}", flush=True)
+            return False
+        buf += chunk
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            text = line.decode(errors="replace").rstrip("\r")
+            with lock:
+                print(f"{prefix}: {text}", flush=True)
+
+
+def _run_theme(path: Path, timeout: int, lock: threading.Lock) -> tuple[str, int]:
+    rel = path.relative_to(ROOT).as_posix()
+    prefix = path.name
+    with lock:
+        print(f"process {rel} timeout={timeout}s", flush=True)
+    started = time.monotonic()
+    child = subprocess.Popen(
+        [sys.executable, str(path)],
+        cwd=str(ROOT),
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    assert child.stdout is not None
+    try:
+        timed_out = _stream_prefixed(child.stdout.fileno(), prefix, started + timeout, lock)
+        if timed_out and child.poll() is None:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+            rc = 124
+            with lock:
+                print(f"TIMEOUT {rel} after {timeout}s", file=sys.stderr)
+        else:
+            rc = child.wait()
+    finally:
+        child.stdout.close()
+    elapsed = time.monotonic() - started
+    with lock:
+        print(f"process {rel} rc={rc} {elapsed:.1f}s", flush=True)
+    return rel, rc
+
+
 def _cmd_process(args: argparse.Namespace) -> int:
     proc = _PYTHON / "process"
     if not proc.is_dir():
@@ -366,25 +442,18 @@ def _cmd_process(args: argparse.Namespace) -> int:
             print(line, file=sys.stderr)
         return 1
     selected = [(path, timeout) for path, timeout, tier in themes if tier == args.tier]
+    lock = threading.Lock()
+    jobs = _process_jobs()
+    results: dict[str, int] = {}
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = [pool.submit(_run_theme, path, timeout, lock) for path, timeout in selected]
+        for fut in as_completed(futures):
+            rel, rc = fut.result()
+            results[rel] = rc
     failed: list[tuple[str, int]] = []
-    for path, timeout in selected:
+    for path, _timeout in selected:
         rel = path.relative_to(ROOT).as_posix()
-        print(f"process {rel} timeout={timeout}s", flush=True)
-        started = time.monotonic()
-        child = subprocess.Popen(
-            [sys.executable, str(path)],
-            cwd=str(ROOT),
-            start_new_session=True,
-        )
-        try:
-            rc = child.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(child.pid, signal.SIGKILL)
-            child.wait()
-            rc = 124
-            print(f"TIMEOUT {rel} after {timeout}s", file=sys.stderr)
-        elapsed = time.monotonic() - started
-        print(f"process {rel} rc={rc} {elapsed:.1f}s", flush=True)
+        rc = results[rel]
         if rc != 0:
             failed.append((rel, rc))
     if failed:
