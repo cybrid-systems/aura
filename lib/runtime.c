@@ -1144,6 +1144,16 @@ __attribute__((weak)) const char* aura_symbol_name(int64_t idx) {
     return g_aot_symbol_names[idx];
 }
 
+// Issue #5547: standalone AOT multiply outside [-2^62, 2^62-1].
+// The interpreter's user-visible line for that error is this text
+// (the overflow detail stays on the error value and is not printed).
+// Strong: the emitted image calls it, and the host JIT does not.
+void aura_aot_fixnum_overflow(void) {
+    fprintf(stderr, "error: type error: runtime error\n");
+    fflush(stderr);
+    exit(1);
+}
+
 int64_t aura_display_int(int64_t val) {
     // Check float before string since float-encoded values look like strings
     if (IS_FLOAT(val)) {

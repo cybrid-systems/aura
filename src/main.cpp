@@ -2917,6 +2917,467 @@ static void inline_emit_module_sources(std::string& input) {
     }
 }
 
+// Issue #5547: a primitive the standalone image actually implements.
+// The names match the branches in emit_register_primitive_dispatch.
+// `newline` / `apply` lower to PrimCall (runtime.c), and `assoc` is the
+// std/list function whose list-key path already matches the evaluator
+// (#4640). A number/symbol/boolean key goes through `assv`, which has a
+// wrapper below. Anything else in call position is refused before emit.
+static bool aot_primitive_has_native_wrapper(std::string_view n) {
+    static constexpr std::string_view kNames[] = {
+        "+",       "-",      "*",       "/",        "=",        "eq?",      "eqv?",    "equal?",
+        "<",       ">",      "<=",      ">=",       "not",      "append",   "member",  "map",
+        "null?",   "pair?",  "number?", "integer?", "boolean?", "symbol?",  "string?", "char?",
+        "zero?",   "cons",   "car",     "cdr",      "length",   "list-ref", "reverse", "list",
+        "display", "filter", "foldl",   "assv",
+    };
+    for (const auto name : kNames) {
+        if (n == name)
+            return true;
+    }
+    return false;
+}
+
+static bool aot_call_head_is_form(std::string_view n) {
+    static constexpr std::string_view kForms[] = {
+        "define",   "define-syntax",
+        "defmacro", "lambda",
+        "if",       "cond",
+        "case",     "and",
+        "or",       "begin",
+        "let",      "let*",
+        "letrec",   "letrec*",
+        "quote",    "quasiquote",
+        "unquote",  "unquote-splicing",
+        "set!",     "do",
+        "when",     "unless",
+        "delay",    "else",
+        "import",   "require",
+        "use",      "export",
+        "module",   "include",
+        "load",     "provide",
+    };
+    for (const auto name : kForms) {
+        if (n == name)
+            return true;
+    }
+    return false;
+}
+
+namespace {
+
+struct AotScan {
+    std::string_view src;
+    std::size_t i = 0;
+    std::uint32_t line = 1;
+    std::uint32_t col = 1;
+    std::unordered_set<std::string> bound;
+    std::string bad_name;
+    std::uint32_t bad_line = 0;
+    std::uint32_t bad_col = 0;
+};
+
+bool aot_delim(char ch) {
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '(' || ch == ')' ||
+           ch == '"' || ch == ';' || ch == '\'' || ch == '`' || ch == ',';
+}
+
+void aot_bump(AotScan& s) {
+    if (s.i >= s.src.size())
+        return;
+    if (s.src[s.i] == '\n') {
+        ++s.line;
+        s.col = 1;
+    } else {
+        ++s.col;
+    }
+    ++s.i;
+}
+
+void aot_skip_string(AotScan& s) {
+    aot_bump(s); // opening quote
+    while (s.i < s.src.size()) {
+        if (s.src[s.i] == '\\') {
+            aot_bump(s);
+            aot_bump(s);
+            continue;
+        }
+        if (s.src[s.i] == '"') {
+            aot_bump(s);
+            return;
+        }
+        aot_bump(s);
+    }
+}
+
+void aot_skip_ws(AotScan& s) {
+    while (s.i < s.src.size()) {
+        const char ch = s.src[s.i];
+        if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
+            aot_bump(s);
+            continue;
+        }
+        if (ch == ';') {
+            while (s.i < s.src.size() && s.src[s.i] != '\n')
+                aot_bump(s);
+            continue;
+        }
+        break;
+    }
+}
+
+bool aot_number_token(std::string_view text) {
+    if (text.empty())
+        return false;
+    std::size_t k = 0;
+    if (text[k] == '+' || text[k] == '-') {
+        if (text.size() == 1)
+            return false;
+        ++k;
+    }
+    bool saw_digit = false;
+    for (; k < text.size(); ++k) {
+        const unsigned char ch = static_cast<unsigned char>(text[k]);
+        if (std::isdigit(ch) || text[k] == '.')
+            saw_digit = true;
+        else
+            return false;
+    }
+    return saw_digit;
+}
+
+void aot_skip_sexp(AotScan& s);
+void aot_skip_balanced(AotScan& s);
+
+void aot_skip_atom(AotScan& s) {
+    if (s.i >= s.src.size())
+        return;
+    if (s.src[s.i] == '"') {
+        aot_skip_string(s);
+        return;
+    }
+    if (s.src[s.i] == '#') {
+        if (const auto n = character_literal_length(s.src, s.i)) {
+            for (std::size_t k = 0; k < n; ++k)
+                aot_bump(s);
+            return;
+        }
+    }
+    while (s.i < s.src.size() && !aot_delim(s.src[s.i]))
+        aot_bump(s);
+}
+
+void aot_skip_sexp(AotScan& s) {
+    aot_skip_ws(s);
+    if (s.i >= s.src.size())
+        return;
+    const char ch = s.src[s.i];
+    if (ch == '\'' || ch == '`') {
+        aot_bump(s);
+        aot_skip_sexp(s);
+        return;
+    }
+    if (ch == ',') {
+        aot_bump(s);
+        if (s.i < s.src.size() && s.src[s.i] == '@')
+            aot_bump(s);
+        aot_skip_sexp(s);
+        return;
+    }
+    if (ch == '"') {
+        aot_skip_string(s);
+        return;
+    }
+    if (ch == '#' && s.i + 1 < s.src.size() && s.src[s.i + 1] == '(') {
+        aot_bump(s);
+        aot_skip_sexp(s);
+        return;
+    }
+    if (ch != '(') {
+        aot_skip_atom(s);
+        return;
+    }
+    aot_bump(s);
+    aot_skip_balanced(s);
+}
+
+// Consume through the ')' that matches the '(' already consumed.
+void aot_skip_balanced(AotScan& s) {
+    int depth = 1;
+    while (s.i < s.src.size() && depth > 0) {
+        const char c = s.src[s.i];
+        if (c == '"') {
+            aot_skip_string(s);
+            continue;
+        }
+        if (c == ';') {
+            while (s.i < s.src.size() && s.src[s.i] != '\n')
+                aot_bump(s);
+            continue;
+        }
+        if (c == '#') {
+            if (const auto n = character_literal_length(s.src, s.i)) {
+                for (std::size_t k = 0; k < n; ++k)
+                    aot_bump(s);
+                continue;
+            }
+        }
+        if (c == '(')
+            ++depth;
+        else if (c == ')')
+            --depth;
+        aot_bump(s);
+    }
+}
+
+// Read an identifier at `s`. Returns empty for numbers, strings, and reader
+// tokens. On success, `line`/`col` are the identifier's start.
+std::string aot_read_name(AotScan& s, std::uint32_t& line, std::uint32_t& col) {
+    aot_skip_ws(s);
+    line = s.line;
+    col = s.col;
+    if (s.i >= s.src.size() || aot_delim(s.src[s.i]))
+        return {};
+    if (s.src[s.i] == '#') {
+        aot_skip_atom(s);
+        return {};
+    }
+    const std::size_t start = s.i;
+    while (s.i < s.src.size() && !aot_delim(s.src[s.i]))
+        aot_bump(s);
+    const auto text = std::string(s.src.substr(start, s.i - start));
+    if (aot_number_token(text))
+        return {};
+    return text;
+}
+
+void aot_bind_names_until_close(AotScan& s) {
+    while (s.i < s.src.size()) {
+        aot_skip_ws(s);
+        if (s.i >= s.src.size())
+            return;
+        if (s.src[s.i] == ')') {
+            aot_bump(s);
+            return;
+        }
+        if (s.src[s.i] == '(' || s.src[s.i] == '\'' || s.src[s.i] == '`' || s.src[s.i] == '"' ||
+            s.src[s.i] == ',') {
+            aot_skip_sexp(s);
+            continue;
+        }
+        std::uint32_t line = 0;
+        std::uint32_t col = 0;
+        auto name = aot_read_name(s, line, col);
+        if (!name.empty() && name != ".")
+            s.bound.insert(std::move(name));
+    }
+}
+
+void aot_collect_one(AotScan& s);
+
+void aot_bind_let_pairs(AotScan& s) {
+    aot_skip_ws(s);
+    if (s.i >= s.src.size() || s.src[s.i] != '(')
+        return;
+    aot_bump(s);
+    while (s.i < s.src.size()) {
+        aot_skip_ws(s);
+        if (s.i >= s.src.size())
+            return;
+        if (s.src[s.i] == ')') {
+            aot_bump(s);
+            return;
+        }
+        if (s.src[s.i] != '(') {
+            aot_skip_sexp(s);
+            continue;
+        }
+        aot_bump(s);
+        std::uint32_t line = 0;
+        std::uint32_t col = 0;
+        auto name = aot_read_name(s, line, col);
+        if (!name.empty())
+            s.bound.insert(std::move(name));
+        aot_skip_ws(s);
+        if (s.i < s.src.size() && s.src[s.i] != ')')
+            aot_collect_one(s); // init: a lambda parameter inside it is bound
+        aot_skip_ws(s);
+        if (s.i < s.src.size() && s.src[s.i] == ')')
+            aot_bump(s);
+    }
+}
+
+// One sexp. Binders are recorded; quoted data is not walked.
+void aot_collect_one(AotScan& s) {
+    aot_skip_ws(s);
+    if (s.i >= s.src.size())
+        return;
+    const char ch = s.src[s.i];
+    if (ch == '\'' || ch == '`' || ch == ',' || ch == '"' ||
+        (ch == '#' && s.i + 1 < s.src.size() && s.src[s.i + 1] == '(') || ch != '(') {
+        aot_skip_sexp(s);
+        return;
+    }
+    aot_bump(s);
+    std::uint32_t line = 0;
+    std::uint32_t col = 0;
+    aot_skip_ws(s);
+    std::string head;
+    if (s.i < s.src.size() && s.src[s.i] != '(' && s.src[s.i] != '\'' && s.src[s.i] != '`' &&
+        s.src[s.i] != ',' && s.src[s.i] != '"' && s.src[s.i] != ')')
+        head = aot_read_name(s, line, col);
+    if (head == "quote") {
+        aot_skip_balanced(s);
+        return;
+    }
+    if (head == "define") {
+        aot_skip_ws(s);
+        if (s.i < s.src.size() && s.src[s.i] == '(') {
+            aot_bump(s);
+            auto name = aot_read_name(s, line, col);
+            if (!name.empty())
+                s.bound.insert(std::move(name));
+            aot_bind_names_until_close(s);
+        } else {
+            auto name = aot_read_name(s, line, col);
+            if (!name.empty())
+                s.bound.insert(std::move(name));
+        }
+    } else if (head == "lambda") {
+        aot_skip_ws(s);
+        if (s.i < s.src.size() && s.src[s.i] == '(') {
+            aot_bump(s);
+            aot_bind_names_until_close(s);
+        } else {
+            auto name = aot_read_name(s, line, col);
+            if (!name.empty())
+                s.bound.insert(std::move(name));
+        }
+    } else if (head == "let" || head == "let*" || head == "letrec" || head == "letrec*") {
+        aot_skip_ws(s);
+        if (s.i < s.src.size() && s.src[s.i] != '(') {
+            auto name = aot_read_name(s, line, col);
+            if (!name.empty())
+                s.bound.insert(std::move(name));
+        }
+        aot_bind_let_pairs(s);
+    }
+    while (s.i < s.src.size()) {
+        aot_skip_ws(s);
+        if (s.i >= s.src.size())
+            return;
+        if (s.src[s.i] == ')') {
+            aot_bump(s);
+            return;
+        }
+        aot_collect_one(s);
+    }
+}
+
+// Binding pass. Call heads are checked only after this fills `bound`.
+void aot_collect_bindings(AotScan& s) {
+    while (s.i < s.src.size()) {
+        aot_skip_ws(s);
+        if (s.i >= s.src.size())
+            return;
+        aot_collect_one(s);
+    }
+}
+
+bool aot_head_allowed(const std::string& name, const AotScan& s) {
+    if (aot_call_head_is_form(name) || aot_primitive_has_native_wrapper(name))
+        return true;
+    if (name == "newline" || name == "apply" || name == "assoc")
+        return true;
+    return s.bound.contains(name);
+}
+
+// One call form. The first unsupported head wins; its column is the
+// identifier in the user's source (the std prelude is not in this text).
+bool aot_check_one(AotScan& s) {
+    aot_skip_ws(s);
+    if (s.i >= s.src.size())
+        return true;
+    const char ch = s.src[s.i];
+    if (ch == '\'' || ch == '`' || ch == ',' || ch == '"' ||
+        (ch == '#' && s.i + 1 < s.src.size() && s.src[s.i + 1] == '(') || ch != '(') {
+        aot_skip_sexp(s);
+        return s.bad_line == 0;
+    }
+    aot_bump(s);
+    aot_skip_ws(s);
+    if (s.i < s.src.size() && s.src[s.i] == ')') {
+        aot_bump(s);
+        return true;
+    }
+    if (s.i < s.src.size() && s.src[s.i] != '(' && s.src[s.i] != '\'' && s.src[s.i] != '`' &&
+        s.src[s.i] != ',' && s.src[s.i] != '"') {
+        std::uint32_t line = 0;
+        std::uint32_t col = 0;
+        const auto name = aot_read_name(s, line, col);
+        if (name == "quote") {
+            aot_skip_balanced(s);
+            return true;
+        }
+        if (!name.empty() && !aot_head_allowed(name, s)) {
+            s.bad_name = name;
+            s.bad_line = line;
+            s.bad_col = col;
+            return false;
+        }
+    } else if (!aot_check_one(s)) {
+        return false;
+    }
+    while (s.i < s.src.size()) {
+        aot_skip_ws(s);
+        if (s.i >= s.src.size())
+            return s.bad_line == 0;
+        if (s.src[s.i] == ')') {
+            aot_bump(s);
+            return s.bad_line == 0;
+        }
+        if (!aot_check_one(s))
+            return false;
+    }
+    return s.bad_line == 0;
+}
+
+bool aot_check_calls(AotScan& s) {
+    while (s.i < s.src.size() && !s.bad_line) {
+        aot_skip_ws(s);
+        if (s.i >= s.src.size())
+            break;
+        if (!aot_check_one(s))
+            return false;
+    }
+    return s.bad_line == 0;
+}
+
+} // namespace
+
+// Refuse a user call the image cannot implement. `user_source` is the
+// program before the std prelude is spliced in, so the line and column
+// are the user's. Returns 0 when every call head is allowed.
+static int aot_refuse_unimplemented_call(std::string_view user_source, const std::string& path) {
+    AotScan scan;
+    scan.src = user_source;
+    aot_collect_bindings(scan);
+    scan.i = 0;
+    scan.line = 1;
+    scan.col = 1;
+    if (aot_check_calls(scan))
+        return 0;
+    if (!path.empty()) {
+        std::println(
+            std::cerr, "error: {}:{}:{}: cannot AOT-compile: {} (no native implementation)",
+            aura::diag::display_source_path(path), scan.bad_line, scan.bad_col, scan.bad_name);
+    } else {
+        std::println(std::cerr, "error: {}:{}: cannot AOT-compile: {} (no native implementation)",
+                     scan.bad_line, scan.bad_col, scan.bad_name);
+    }
+    return 1;
+}
+
 static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs) {
     // ── Step 3: Generate primitive dispatch C code ───────────
     // Build per-slot dispatch functions with the correct ABI:
@@ -2929,7 +3390,8 @@ static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs
     {
         auto& prims = cs.evaluator().primitives();
         std::string code = "// Auto-generated by aura --emit-binary\n";
-        code += "#include <stdint.h>\n#include <stddef.h>\n#include <stdio.h>\n";
+        code +=
+            "#include <stdint.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n";
         // Issue #4628: the AOT member wrapper compares the elements
         // structurally (string content), so strcmp is needed.
         code += "#include <string.h>\n\n";
@@ -2996,9 +3458,25 @@ static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs
             else if (n == "-")
                 code += "    if(c<1)return 0; if(c==1)return -a[0]; int64_t r=a[0]; for(int "
                         "i=1;i<c;i++) r-=a[i]; return r;\n";
-            else if (n == "*")
-                code += "    int64_t r=1; for(int i=0;i<c;i++) r*=a[i]; return r;\n";
-            else if (n == "/")
+            else if (n == "*") {
+                // Issue #5547: multiply the decoded fixnums. The old `r*=a[i]`
+                // multiplied tagged words and wrapped; the interpreter raises
+                // on a product outside [-2^62, 2^62-1]. Direct `(* a b)` lowers
+                // to IR Mul (the LLVM path); this wrapper is the apply / slot path.
+                code += "    if(c<=0) return 2;\n";
+                code += "    int64_t acc=a[0];\n";
+                code += "    for(int i=1;i<c;i++){\n";
+                code += "      if(((acc|a[i])&1)!=0){acc*=a[i]; continue;}\n";
+                code += "      int64_t x=acc>>1, y=a[i]>>1, p=0;\n";
+                code += "      if(__builtin_mul_overflow(x,y,&p) || p>4611686018427387903LL || "
+                        "p<-4611686018427387904LL){\n";
+                code += "        fprintf(stderr, \"error: type error: runtime error\\n\");\n";
+                code += "        fflush(stderr); exit(1);\n";
+                code += "      }\n";
+                code += "      acc=p<<1;\n";
+                code += "    }\n";
+                code += "    return acc;\n";
+            } else if (n == "/")
                 code += "    if(c<1)return 1; int64_t r=a[0]; for(int "
                         "i=1;i<c;i++){if(a[i]==0){r=0;break;}r/=a[i];} return r;\n";
             else if (n == "=" || n == "eq?" || n == "eqv?")
@@ -3162,12 +3640,34 @@ static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs
                 code += "    while(AURA_AOT_IS_PAIR(lst)){args[0]=acc; args[1]=aura_pair_car(lst); "
                         "acc=aura_closure_call(fn,args,2); lst=aura_pair_cdr(lst);}\n";
                 code += "    return acc;\n";
+            } else if (n == "assv") {
+                // Issue #5547: std/list assoc sends a number, symbol or boolean
+                // key here. eqv? on those keys is identity. The old fallback
+                // built a pair and `(assoc 2 alist)` displayed `( 2 <alist>)`.
+                code += "    int64_t key=c>0?a[0]:0; int64_t lst=c>1?a[1]:0;\n";
+                code += "    while(AURA_AOT_IS_PAIR(lst)){int64_t cell=aura_pair_car(lst);\n";
+                code += "      if(AURA_AOT_IS_PAIR(cell)&&aura_pair_car(cell)==key) return cell;\n";
+                code += "      lst=aura_pair_cdr(lst);}\n";
+                code += "    return AURA_AOT_FALSE;\n";
             } else {
-                // Unknown primitives (e.g. ADT constructors): build pair chain with tag string
-                code += "    int64_t r=AURA_AOT_VOID; for(int i=c-1;i>=0;i--) "
-                        "r=aura_alloc_pair(a[i],r);\n";
-                code += "    r=aura_alloc_pair(MAKE_STRING_SENTINEL(" + std::to_string(s) +
-                        "),r); return r;\n";
+                // Issue #5547: an unimplemented slot must not become a pair.
+                // Emit refuses these names before writing a binary; this is
+                // the backstop when a std helper calls one anyway.
+                std::string escaped;
+                escaped.reserve(n.size());
+                for (const char ch : n) {
+                    if (ch == '\\' || ch == '"')
+                        escaped.push_back('\\');
+                    // A name such as %csv-parse must not be a fprintf conversion.
+                    if (ch == '%')
+                        escaped.push_back('%');
+                    escaped.push_back(ch);
+                }
+                code += "    fprintf(stderr, \"error: cannot AOT-compile: " + escaped +
+                        " (no native implementation)\\n\");\n";
+                code += "    fflush(stderr);\n";
+                code += "    exit(1);\n";
+                code += "    return 0;\n";
             }
             code += "}\n\n";
         }
@@ -3241,6 +3741,21 @@ static int emit_standalone_binary(int argc, char** argv) {
         return 1;
     }
 
+    // Issue #5547: a call the image cannot implement is refused on the
+    // user's source, before the std prelude is spliced and before
+    // eval_ir runs the program (so write-file does not create its
+    // target, and the line:column is not the prelude's). A single file
+    // argument is the path the diagnostic names.
+    std::string src_path;
+    if (argc == 4 && argv[2][0] != '(')
+        src_path = argv[2];
+    if (aot_refuse_unimplemented_call(input, src_path) != 0) {
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return 1;
+    }
+    const std::string user_source = input;
+
     // Issue #4640: the emit must resolve the SAME names as the
     // evaluator. The oneshot eval path auto-loads the std modules
     // the program can reference (build_lazy_oneshot_std_prelude),
@@ -3258,11 +3773,37 @@ static int emit_standalone_binary(int argc, char** argv) {
 
     inline_emit_module_sources(input);
 
+    // Issue #5547: a diagnostic eval_ir still emits is in the spliced
+    // buffer. When the user's text is still a suffix, subtract the
+    // prelude's line count and name the user's file. Do not stamp a
+    // location that landed inside an inlined module.
+    const bool user_is_suffix =
+        input.size() >= user_source.size() &&
+        input.compare(input.size() - user_source.size(), user_source.size(), user_source) == 0;
+    std::uint32_t prefix_lines = 0;
+    if (user_is_suffix) {
+        const auto prefix_len = input.size() - user_source.size();
+        const auto prefix_end =
+            input.begin() + static_cast<std::string::difference_type>(prefix_len);
+        prefix_lines = static_cast<std::uint32_t>(std::count(input.begin(), prefix_end, '\n'));
+    }
+    std::uint32_t user_file_id = 0;
+    if (user_is_suffix && !src_path.empty())
+        user_file_id = aura::diag::register_source_file(src_path, user_source);
+
     // ── Step 1: Parse → Lower → Passes ──
     // eval_ir now includes pre_exec_requires for module support.
     auto eval_result = cs.eval_ir(input);
     if (!eval_result) {
-        std::println(std::cerr, "error: {}", eval_result.error().format());
+        aura::diag::Diagnostic err = eval_result.error();
+        if (user_is_suffix && err.location.file_id == 0 && err.location.line > prefix_lines) {
+            err.location.line -= prefix_lines;
+            if (user_file_id != 0)
+                err.location.file_id = user_file_id;
+        }
+        std::println(std::cerr, "error: {}", err.format());
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
         return 1;
     }
     auto& mod = cs.last_ir_module();

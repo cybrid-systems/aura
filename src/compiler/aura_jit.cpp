@@ -1391,6 +1391,9 @@ public:
     llvm::Function* fn_display_char = nullptr;
     llvm::Function* fn_display_value = nullptr; // Issue #2572: tagged-value display
     llvm::Function* fn_newline = nullptr;
+    // Issue #5547: standalone AOT multiply that leaves the fixnum domain.
+    // The host JIT keeps the RefError value; only aot_mode calls this.
+    llvm::Function* fn_aot_fixnum_overflow = nullptr;
     llvm::Function* fn_epoch_acquire_fence = nullptr;
     llvm::Function* fn_linear_jit_safety = nullptr;
     llvm::Function* fn_cast_op = nullptr;
@@ -1741,6 +1744,10 @@ public:
 
         fn_newline = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                             llvm::Function::ExternalLinkage, "aura_newline", mod);
+
+        fn_aot_fixnum_overflow = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
+                                                        llvm::Function::ExternalLinkage,
+                                                        "aura_aot_fixnum_overflow", mod);
 
         fn_epoch_acquire_fence = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                                         llvm::Function::ExternalLinkage,
@@ -2777,6 +2784,28 @@ public:
             irb->CreateBr(bb_done);
 
             irb->SetInsertPoint(bb_flt);
+            // Issue #5547: in the standalone image a fixnum multiply that
+            // leaves [-2^62, 2^62-1] exits with the interpreter's line.
+            // A real float still promotes. The host JIT stores RefError.
+            if (aot_mode && kind == 2) {
+                auto* bb_promote = llvm::BasicBlock::Create(ctx, "fixnum_promote_f", parent);
+                auto* bb_die = llvm::BasicBlock::Create(ctx, "fixnum_mul_ovf", parent);
+                irb->CreateCondBr(any_float, bb_promote, bb_die);
+                irb->SetInsertPoint(bb_die);
+                irb->CreateCall(llvm::FunctionCallee(fn_aot_fixnum_overflow));
+                irb->CreateUnreachable();
+                irb->SetInsertPoint(bb_promote);
+                auto* da = emit_float_side(a, a_known_float, a_dbl);
+                auto* db = emit_float_side(b, b_known_float, b_dbl);
+                auto* fres = irb->CreateCall(llvm::FunctionCallee(fn_alloc_float),
+                                             llvm::ArrayRef<llvm::Value*>{irb->CreateFMul(da, db)});
+                irb->CreateBr(bb_done);
+                irb->SetInsertPoint(bb_done);
+                auto* phi = irb->CreatePHI(i64_ty, 2, "fixnum_arith");
+                phi->addIncoming(tagged, bb_int);
+                phi->addIncoming(fres, bb_promote);
+                return phi;
+            }
             auto* da = emit_float_side(a, a_known_float, a_dbl);
             auto* db = emit_float_side(b, b_known_float, b_dbl);
             llvm::Value* fd = kind == 1   ? irb->CreateFSub(da, db)
@@ -2840,8 +2869,22 @@ public:
                 auto* ovf = irb->CreateCall(decl, {lhs, l1b});
                 auto* tagged = irb->CreateExtractValue(ovf, 0);
                 auto* overflow = irb->CreateExtractValue(ovf, 1);
-                store(inst.ops[0], irb->CreateSelect(overflow, num_err, tagged));
-                irb->CreateBr(l1_join);
+                // Issue #5547: standalone mul overflow exits. Add/sub and
+                // the host JIT still store RefError and join.
+                if (aot_mode && kind == 2) {
+                    auto* bb_die = llvm::BasicBlock::Create(ctx, "l1_mul_ovf", parent);
+                    auto* bb_ok = llvm::BasicBlock::Create(ctx, "l1_mul_ok", parent);
+                    irb->CreateCondBr(overflow, bb_die, bb_ok);
+                    irb->SetInsertPoint(bb_die);
+                    irb->CreateCall(llvm::FunctionCallee(fn_aot_fixnum_overflow));
+                    irb->CreateUnreachable();
+                    irb->SetInsertPoint(bb_ok);
+                    store(inst.ops[0], tagged);
+                    irb->CreateBr(l1_join);
+                } else {
+                    store(inst.ops[0], irb->CreateSelect(overflow, num_err, tagged));
+                    irb->CreateBr(l1_join);
+                }
                 irb->SetInsertPoint(bb_gen);
                 if (metrics)
                     metrics->l1_fixnum_fast_total.fetch_add(1, std::memory_order_relaxed);

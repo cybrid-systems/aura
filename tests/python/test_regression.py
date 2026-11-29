@@ -4397,6 +4397,143 @@ def test_aot_deep_tail_no_sigsegv():
     print("  ✅ test_aot_deep_tail_no_sigsegv (deep self-tail and mutual recursion stay bounded)")
 
 
+def test_aot_unimplemented_emit_5547():
+    """--emit-binary must not ship a binary that prints the wrong value.
+
+    A form the image cannot implement fails emit with the user's
+    file:line:col and that name, and leaves no binary. Number-key
+    assoc matches the interpreter. A fixnum multiply outside
+    [-2^62, 2^62-1] matches the interpreter's type error.
+    """
+    env = os.environ.copy()
+    env["AURA_SANDBOX"] = "off"
+    env["AURA_PIPELINE_STRICT"] = "0"
+    env["AURA_STDLIB_DIR"] = str(REPO / "lib" / "std")
+    env["AURA_RUNTIME_DIR"] = str(REPO / "lib")
+    env["AURA_PATH"] = str(REPO / "lib")
+    env["XDG_RUNTIME_DIR"] = "/tmp"
+    env.pop("AURA_SOFT", None)
+    env.pop("AURA_FORCE_IR", None)
+    nowrite = "/tmp/aura-5547-nowrite.txt"
+    if os.path.exists(nowrite):
+        os.remove(nowrite)
+
+    def run_interp(path):
+        return subprocess.run([AURA, path], capture_output=True, text=True, timeout=60, env=env)
+
+    def run_emit(path, out_path):
+        return subprocess.run(
+            [AURA, "--emit-binary", path, out_path],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            env=env,
+        )
+
+    refuse = [
+        ("sqrt", "(display (sqrt 16.0))\n", "sqrt", 1, 11, None),
+        ("inexact", "(display (exact->inexact 1))\n", "exact->inexact", 1, 11, None),
+        ("upcase", '(display (string-upcase "ab"))\n', "string-upcase", 1, 11, None),
+        ("try", '(display (try (error "boom") (catch e "caught")))\n', "try", 1, 11, None),
+        ("eval", "(display (eval '(+ 1 2)))\n", "eval", 1, 11, None),
+        (
+            "vector",
+            "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n",
+            "make-vector",
+            1,
+            12,
+            None,
+        ),
+        ("getenv", '(display (getenv "HOME"))\n', "getenv", 1, 11, None),
+        ("read", '(display (read-file "/etc/hostname"))\n', "read-file", 1, 11, None),
+        (
+            "write",
+            '(display (write-file "/tmp/aura-5547-nowrite.txt" "x"))\n',
+            "write-file",
+            1,
+            11,
+            nowrite,
+        ),
+        ("exists", '(display (file-exists? "/etc/passwd"))\n', "file-exists?", 1, 11, None),
+        ("sort", "(display (sort (list 3 1 2) <))\n", "sort", 1, 11, None),
+        (
+            "hash",
+            '(define h (make-hash)) (hash-set! h "a" 1) (display (hash-ref h "a"))\n',
+            "make-hash",
+            1,
+            12,
+            None,
+        ),
+    ]
+    for tag, code, name, line, col, side_effect in refuse:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
+            f.write(code)
+            path = f.name
+        out_path = f"/tmp/aura-aot-5547-{tag}"
+        if os.path.exists(out_path):
+            os.remove(out_path)
+        try:
+            emit = run_emit(path, out_path)
+        finally:
+            os.unlink(path)
+        err = emit.stderr or ""
+        located = f":{line}:{col}:"
+        assert emit.returncode != 0, f"{tag}: emit rc={emit.returncode} err={err[-400:]!r}"
+        assert f"cannot AOT-compile: {name} " in err, f"{tag}: {err[-400:]!r}"
+        assert path in err, f"{tag}: diagnostic has no filename: {err[-400:]!r}"
+        assert located in err, f"{tag}: wanted {located} in {err[-400:]!r}"
+        assert not os.path.exists(out_path), f"{tag}: refused emit still wrote {out_path}"
+        if side_effect is not None:
+            assert not os.path.exists(side_effect), f"{tag}: emit created {side_effect}"
+
+    def match_row(tag, code, want_rc, want_out, want_err):
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
+            f.write(code)
+            path = f.name
+        out_path = f"/tmp/aura-aot-5547-{tag}"
+        try:
+            interp = run_interp(path)
+            emit = run_emit(path, out_path)
+            assert emit.returncode == 0 and os.path.exists(out_path), (
+                f"{tag}: emit rc={emit.returncode} {(emit.stderr or '')[-400:]!r}"
+            )
+            os.chmod(out_path, 0o755)
+            try:
+                binary = subprocess.run([out_path], capture_output=True, text=True, timeout=60, env=env)
+            finally:
+                if os.path.exists(out_path):
+                    os.remove(out_path)
+        finally:
+            os.unlink(path)
+        assert interp.returncode == want_rc, (
+            f"{tag}: interpreter rc={interp.returncode} out={interp.stdout!r} err={interp.stderr!r}"
+        )
+        assert binary.returncode == want_rc, (
+            f"{tag}: binary rc={binary.returncode} out={binary.stdout!r} err={binary.stderr!r}"
+        )
+        assert (interp.stdout or "").strip() == want_out, f"{tag}: interpreter out {interp.stdout!r}"
+        assert (binary.stdout or "").strip() == want_out, f"{tag}: binary out {binary.stdout!r}"
+        assert interp.stderr == want_err, f"{tag}: interpreter err {interp.stderr!r}"
+        assert binary.stderr == want_err, f"{tag}: binary err {binary.stderr!r}"
+
+    match_row("small-mul", "(display (+ 1 (* 2 3)))\n", 0, "7", "")
+    match_row(
+        "assoc",
+        '(display (assoc 2 (list (list 1 "a") (list 2 "b"))))\n',
+        0,
+        "(2 b)",
+        "",
+    )
+    match_row(
+        "overflow",
+        "(display (* 4611686018427387903 2))\n",
+        1,
+        "",
+        "error: type error: runtime error\n",
+    )
+    print("  ✅ test_aot_unimplemented_emit_5547 (unimplemented emit forms are refused)")
+
+
 def test_file_mode_pair_list_corruption_4629():
     """Issue #4629: a named-let list of pairs must survive the file-mode reclaim.
 
@@ -6228,6 +6365,7 @@ for tf in [
     test_aot_multi_call_site_4640,
     test_aot_assoc_matches_evaluator_4640,
     test_aot_deep_tail_no_sigsegv,
+    test_aot_unimplemented_emit_5547,
     test_file_mode_equal_fresh_list_corruption_4627,
     test_file_mode_pair_list_corruption_4629,
     test_exit_quiesce_4705,
