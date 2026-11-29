@@ -1019,9 +1019,9 @@ struct LLVMBuilder {
     explicit LLVMBuilder(llvm::LLVMContext& context)
         : ctx(context) {}
 
-    llvm::LLVMContext& ctx;
-    llvm::Module* mod = nullptr;
-    llvm::Function* func = nullptr;
+    llvm::LLVMContext& ctx;         // NOLINT(misc-non-private-member-variables-in-classes)
+    llvm::Module* mod = nullptr;    // NOLINT(misc-non-private-member-variables-in-classes)
+    llvm::Function* func = nullptr; // NOLINT(misc-non-private-member-variables-in-classes)
     llvm::IRBuilder<>* irb = nullptr;
     std::vector<llvm::Value*> llvm_locals{};
     std::unordered_map<uint32_t, llvm::BasicBlock*> block_map{};

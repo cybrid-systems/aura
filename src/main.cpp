@@ -2925,11 +2925,58 @@ static void inline_emit_module_sources(std::string& input) {
 // wrapper below. Anything else in call position is refused before emit.
 static bool aot_primitive_has_native_wrapper(std::string_view n) {
     static constexpr std::string_view kNames[] = {
-        "+",       "-",      "*",       "/",        "=",        "eq?",      "eqv?",    "equal?",
-        "<",       ">",      "<=",      ">=",       "not",      "append",   "member",  "map",
-        "null?",   "pair?",  "number?", "integer?", "boolean?", "symbol?",  "string?", "char?",
-        "zero?",   "cons",   "car",     "cdr",      "length",   "list-ref", "reverse", "list",
-        "display", "filter", "foldl",   "assv",
+        "+",
+        "-",
+        "*",
+        "/",
+        "=",
+        "eq?",
+        "eqv?",
+        "equal?",
+        "<",
+        ">",
+        "<=",
+        ">=",
+        "not",
+        "append",
+        "member",
+        "map",
+        "null?",
+        "pair?",
+        "number?",
+        "integer?",
+        "boolean?",
+        "symbol?",
+        "string?",
+        "char?",
+        "zero?",
+        "cons",
+        "car",
+        "cdr",
+        "length",
+        "list-ref",
+        "reverse",
+        "list",
+        "display",
+        "filter",
+        "foldl",
+        "assv",
+        // Issue #5547 follow-up: emit resolves these through constant
+        // folding (the four integer/string primitives) or through the std
+        // function the lazy prelude inlines (range, factorial, ...). A
+        // dynamic call to one still hits the runtime stub if it is not
+        // implemented there.
+        "quotient",
+        "remainder",
+        "string-length",
+        "string=?",
+        "binary-search",
+        "combinations",
+        "sorted?",
+        "factorial",
+        "range",
+        "merge-sorted",
+        "unique",
     };
     for (const auto name : kNames) {
         if (n == name)
@@ -2940,22 +2987,45 @@ static bool aot_primitive_has_native_wrapper(std::string_view n) {
 
 static bool aot_call_head_is_form(std::string_view n) {
     static constexpr std::string_view kForms[] = {
-        "define",   "define-syntax",
-        "defmacro", "lambda",
-        "if",       "cond",
-        "case",     "and",
-        "or",       "begin",
-        "let",      "let*",
-        "letrec",   "letrec*",
-        "quote",    "quasiquote",
-        "unquote",  "unquote-splicing",
-        "set!",     "do",
-        "when",     "unless",
-        "delay",    "else",
-        "import",   "require",
-        "use",      "export",
-        "module",   "include",
-        "load",     "provide",
+        "define",
+        "define-syntax",
+        "defmacro",
+        "lambda",
+        "if",
+        "cond",
+        "case",
+        "and",
+        "or",
+        "begin",
+        "let",
+        "let*",
+        "letrec",
+        "letrec*",
+        "quote",
+        "quasiquote",
+        "unquote",
+        "unquote-splicing",
+        "set!",
+        "do",
+        "when",
+        "unless",
+        "delay",
+        "else",
+        "import",
+        "require",
+        "use",
+        "export",
+        "module",
+        "include",
+        "load",
+        "provide",
+        // Issue #5547 follow-up: the ownership/linear heads lower to nothing
+        // at emit time (the value is discarded or moved). Refusing them
+        // broke the M4 emit cases that used to print the value after them.
+        "drop",
+        "move",
+        "&",
+        "Linear",
     };
     for (const auto name : kForms) {
         if (n == name)
@@ -3640,6 +3710,9 @@ static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs
                 code += "    while(AURA_AOT_IS_PAIR(lst)){args[0]=acc; args[1]=aura_pair_car(lst); "
                         "acc=aura_closure_call(fn,args,2); lst=aura_pair_cdr(lst);}\n";
                 code += "    return acc;\n";
+            } else if (n == "drop") {
+                // Issue #5547 follow-up: `(drop x)` is the ownership discard.
+                code += "    (void)a; (void)c; return AURA_AOT_VOID;\n";
             } else if (n == "assv") {
                 // Issue #5547: std/list assoc sends a number, symbol or boolean
                 // key here. eqv? on those keys is identity. The old fallback
