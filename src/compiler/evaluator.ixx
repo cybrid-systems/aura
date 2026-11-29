@@ -339,16 +339,16 @@ public:
             };
             fn_slots_[i] = timed;
             table_[name] = timed;
-            HotEntry e;
-            e.name = name;
-            e.fn = timed;
-            e.slot = i;
-            hot_entries_.push_back(std::move(e));
+            HotEntry entry;
+            entry.name = name;
+            entry.fn = timed;
+            entry.slot = i;
+            hot_entries_.push_back(std::move(entry));
             hot_map_[name] = timed;
         }
         // Sort by name for stable iteration / optional binary search.
         std::sort(hot_entries_.begin(), hot_entries_.end(),
-                  [](const HotEntry& a, const HotEntry& b) { return a.name < b.name; });
+                  [](const HotEntry& lhs, const HotEntry& rhs) { return lhs.name < rhs.name; });
         hot_table_size_.store(hot_map_.size(), std::memory_order_relaxed);
     }
     [[nodiscard]] std::size_t hot_table_size() const noexcept {
