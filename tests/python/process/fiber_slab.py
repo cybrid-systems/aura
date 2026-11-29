@@ -32,6 +32,11 @@ from _aura_harness import AURA_BIN  # noqa: E402
 
 ITERS = 1500
 WARMUP = 300
+# The steady-state window. A real slab leak is per-iteration (~22 KB), so it
+# keeps growing in the second half; a one-off allocator step (glibc arena /
+# heap-policy warm-up, several MB on some runners) does not. Gating on the
+# late window keeps the leak signal and drops that environment noise.
+LATE = 900
 
 _SRC = r"""
 (define (rss-kb)
@@ -46,13 +51,15 @@ _SRC = r"""
   __BODY__
   (when (= 0 (modulo r 5)) (gc-heap)))
 (define k1 0)
+(define k2 0)
 (let loop ((r 0))
   (when (< r __ITERS__)
     (once r)
     (when (= r __WARMUP__) (set! k1 (rss-kb)))
+    (when (= r __LATE__) (set! k2 (rss-kb)))
     (loop (+ r 1))))
 (gc-heap)
-(display (format "GROWTH ~a ~a\n" k1 (rss-kb)))
+(display (format "GROWTH ~a ~a ~a\n" k1 k2 (rss-kb)))
 """
 
 _PROBES = {
@@ -71,13 +78,19 @@ _PROBES = {
   (foldl + 0 (list 1))""",
 }
 
-# Pre-fix: ~22 KB/iteration (~26 MB over the measured window). Post-fix the
-# allocator high-water is well under 1 MB.
-LIMIT_KB = 4 * 1024
+# Pre-fix: ~22 KB/iteration (~26 MB over the whole window, ~13 MB over the
+# late one). Post-fix the allocator high-water is well under 1 MB here.
+LIMIT_KB = 4 * 1024       # late window (LATE..ITERS, 600 iterations)
+TOTAL_LIMIT_KB = 16 * 1024  # whole window; a 22 KB/iteration leak is ~26 MB
 
 
-def _run(body: str) -> tuple[int, int]:
-    src = _SRC.replace("__BODY__", body).replace("__ITERS__", str(ITERS)).replace("__WARMUP__", str(WARMUP))
+def _run(body: str) -> tuple[int, int, int]:
+    src = (
+        _SRC.replace("__BODY__", body)
+        .replace("__ITERS__", str(ITERS))
+        .replace("__WARMUP__", str(WARMUP))
+        .replace("__LATE__", str(LATE))
+    )
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(src)
         path = f.name
@@ -94,22 +107,31 @@ def _run(body: str) -> tuple[int, int]:
         )
     finally:
         os.unlink(path)
-    m = re.search(r"GROWTH (\d+) (\d+)", proc.stdout)
+    m = re.search(r"GROWTH (\d+) (\d+) (\d+)", proc.stdout)
     if proc.returncode != 0 or not m:
         raise AssertionError(f"probe failed rc={proc.returncode}\n{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}")
-    return int(m.group(1)), int(m.group(2))
+    return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
 class TestIssue4854FiberSlabRelease(unittest.TestCase):
     def test_agent_and_scope_bodies_release_their_slab(self) -> None:
         for name, body in _PROBES.items():
             with self.subTest(probe=name):
-                k0, k1 = _run(body)
+                k0, k1, k2 = _run(body)
+                late = k2 - k1
+                total = k2 - k0
                 self.assertLess(
-                    k1 - k0,
+                    late,
                     LIMIT_KB,
-                    f"#4854 {name}: RSS grew {k1 - k0} KB over {ITERS - WARMUP} "
-                    f"iterations ({k0} -> {k1} KB): the body's per-fiber string "
+                    f"#4854 {name}: RSS grew {late} KB over the last {ITERS - LATE} "
+                    f"iterations ({k1} -> {k2} KB of {k0} -> {k2}): the body's "
+                    "per-fiber string slab is not released at fiber exit again.",
+                )
+                self.assertLess(
+                    total,
+                    TOTAL_LIMIT_KB,
+                    f"#4854 {name}: RSS grew {total} KB over {ITERS - WARMUP} "
+                    f"iterations ({k0} -> {k2} KB): the body's per-fiber string "
                     "slab is not released at fiber exit again.",
                 )
 
