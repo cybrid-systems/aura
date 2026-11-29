@@ -21961,10 +21961,9 @@ namespace primitives_detail {
         // table and the mint freelist could not reuse its slot: one
         // table block leaked per stats:get / query call. mint_hash_table
         // also charges the table's real bytes to the reclaim window.
-        // Lock order: registry mutex first, then the recursive storage
-        // lock inside the mint.
-        std::scoped_lock hlock(evaluator.hash_tables_mutex());
-        std::scoped_lock slock(evaluator.alloc_storage_lock_);
+        // One scoped_lock over both mutexes keeps the registry/storage
+        // order deadlock-safe (std::lock) and matches the other mint sites.
+        std::scoped_lock lock(evaluator.hash_tables_mutex(), evaluator.alloc_storage_lock_);
         const std::size_t hidx = evaluator.mint_hash_table(ht);
         return types::make_hash(hidx);
     }

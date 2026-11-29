@@ -153,8 +153,7 @@ build_kv_hash_4816(Evaluator& ev, std::span<const std::pair<std::string, types::
     // file-heap reclaim could not release a (gc-heap-stats) result and
     // every stats:get leaked one table block. mint_hash_table stamps the
     // owner and charges the table's bytes to the reclaim window.
-    std::scoped_lock hlock(ev.hash_tables_mutex());
-    std::scoped_lock slock(ev.alloc_storage_lock_);
+    std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
     const std::size_t hidx = ev.mint_hash_table(ht);
     return types::make_hash(hidx);
 }

@@ -503,10 +503,9 @@ EvalValue JsonParser::parse_object() {
     // for the process lifetime. mint_hash_table also charges the table's
     // real bytes to the reclaim window, so parse-heavy loops trigger the
     // mark/release pass at the intended cadence.
-    // Lock order matches the other mint sites: registry mutex first, then
-    // the recursive storage lock inside the mint.
-    std::scoped_lock hlock(ev.hash_tables_mutex());
-    std::scoped_lock slock(ev.alloc_storage_lock_);
+    // One scoped_lock over both mutexes keeps the registry/storage order
+    // deadlock-safe (std::lock) and matches the other mint sites.
+    std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
     const std::size_t hidx = ev.mint_hash_table(ht);
     return types::make_hash(hidx);
 }
