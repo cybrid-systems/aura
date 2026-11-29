@@ -396,6 +396,9 @@ def cmd_production_concurrency_coverage():
         fail("production-concurrency coverage contract rows failed")
         return 1
     ok("production-concurrency coverage clean")
+    # Issue #5651: the success path used to fall through to None. The caller
+    # compares rc != 0, so None returned before building/running the gate.
+    return 0
 
 
 def cmd_chaos_pr_hard_fail_coverage():
