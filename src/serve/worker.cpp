@@ -826,7 +826,13 @@ void WorkerThread::run() {
                 // clear, so a pending eventfd counter is delivered once.
                 fiber->clear_queued();
                 pending_.fetch_sub(1, std::memory_order_release);
-                if (fiber->commit_park_handoff()) {
+                // Issue #5657: commit both park hand-offs. The offload one
+                // becomes Owed when a job completion landed while the fiber
+                // was still swapping out; requeue it instead of arming an
+                // eventfd that will never fire.
+                const bool session_owed = fiber->commit_park_handoff();
+                const bool offload_owed = fiber->commit_offload_park_handoff();
+                if (session_owed || offload_owed) {
                     fiber->set_queued();
                     pending_.fetch_add(1, std::memory_order_release);
                     ready_fifo_.push_back(fiber);

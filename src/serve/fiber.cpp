@@ -1715,6 +1715,60 @@ bool Fiber::commit_park_handoff() noexcept {
     }
 }
 
+// Issue #5657: offload await park hand-off. The completion sink runs on the
+// scheduler IO thread and used to drop a completion whenever the requester
+// was not in the exact Waiting/!queued state — but the worker clears queued_
+// only after the fiber has swapped out, so a job finishing in that window
+// lost its only wake and the fiber slept forever (scheduler and pool idle).
+// The four-state handshake closes the window: a completion that lands while
+// the fiber is still inside yield stores Owed and the worker requeues it
+// instead of arming EPOLLONESHOT.
+void Fiber::begin_offload_park_handoff() noexcept {
+    offload_park_handoff_.store(1, std::memory_order_release); // Intend
+}
+
+void Fiber::cancel_offload_park_handoff() noexcept {
+    offload_park_handoff_.store(0, std::memory_order_release); // Idle
+}
+
+bool Fiber::note_offload_park_ready() noexcept {
+    auto s = offload_park_handoff_.load(std::memory_order_acquire);
+    for (;;) {
+        if (s == 2) { // Parked → caller enqueues
+            if (offload_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
+                                                            std::memory_order_acquire))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → worker requeues
+            if (offload_park_handoff_.compare_exchange_weak(s, 3, std::memory_order_acq_rel,
+                                                            std::memory_order_acquire))
+                return false;
+            continue;
+        }
+        return false;
+    }
+}
+
+bool Fiber::commit_offload_park_handoff() noexcept {
+    auto s = offload_park_handoff_.load(std::memory_order_acquire);
+    for (;;) {
+        if (s == 3) { // Owed → requeue
+            if (offload_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
+                                                            std::memory_order_acquire))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → fully parked
+            if (offload_park_handoff_.compare_exchange_weak(s, 2, std::memory_order_acq_rel,
+                                                            std::memory_order_acquire))
+                return false;
+            continue;
+        }
+        return false;
+    }
+}
+
 void Fiber::unmap_stack() noexcept {
     if (!stack_)
         return;

@@ -593,6 +593,12 @@ std::vector<Fiber*> Scheduler::take_expired_park_deadlines(std::uint64_t now_ns)
         }
         if (top.deadline_ns > now_ns)
             break;
+        // Issue #5657: a waiter still inside yield (Waiting, queued_ set) is
+        // about to commit its park. Keep the entry instead of popping it:
+        // it is the only timeout wake, and the worker clears queued_ in the
+        // same resume-return path. Retry on the next IO turn.
+        if (fiber->state() == FiberState::Waiting && fiber->is_queued())
+            break;
         park_deadlines_.pop();
         // The mailbox recv re-runs its own deadline check after the resume;
         // only a fiber still parked Waiting needs this synthetic wake. A
@@ -721,7 +727,17 @@ void Scheduler::drain_offload_completions() noexcept {
             offload_stale_completions_.fetch_add(1, std::memory_order_relaxed);
             continue;
         }
-        if (fiber->state() != FiberState::Waiting || fiber->is_queued())
+        // Issue #5657: deliver through the offload park hand-off instead of
+        // testing Waiting/!queued here. The completion may land while the
+        // requester is still inside Fiber::yield (state Waiting but queued_
+        // not yet cleared); the old check dropped that only wake and the
+        // fiber slept forever. note_offload_park_ready() stores Owed in that
+        // window and the worker requeues after the swap.
+        if (fiber->is_queued()) {
+            (void)fiber->note_offload_park_ready();
+            continue;
+        }
+        if (!fiber->note_offload_park_ready())
             continue;
         int wid = 0;
         if (fiber->affinity() >= 0) {

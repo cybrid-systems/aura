@@ -24,7 +24,7 @@ from _aura_harness import AURA_BIN  # noqa: E402
 ROUNDS = int(os.environ.get("AURA_OFFLOAD_SOAK_ROUNDS", "200"))
 WARMUP = max(5, ROUNDS // 4)
 
-PROGRAM = r"""
+PROGRAM_TEMPLATE = r"""
 (begin
   (set-code "(require \"std/test\" all:)(test-suite \"basic\" (check= 3 (+ 1 2)))")
   (eval-current)
@@ -59,7 +59,52 @@ PROGRAM = r"""
   (string-append (number->string *base*) ","
                  (number->string (rss-kb)) ","
                  (stats:get "orch:metrics")))
-""".replace("ROUNDS", str(ROUNDS)).replace("WARMUP", str(WARMUP))
+"""
+
+
+def soak_program(rounds: int) -> str:
+    warmup = max(5, rounds // 4)
+    return PROGRAM_TEMPLATE.replace("ROUNDS", str(rounds)).replace("WARMUP", str(warmup))
+
+
+PROGRAM = soak_program(ROUNDS)
+
+
+class TestOffloadLongLoop(unittest.TestCase):
+    # Issue #5657: if a job finishes while the requester is still inside the
+    # yield that publishes its park, the sink used to drop the completion and
+    # the process sat with an idle scheduler and idle pool until the harness
+    # timeout. 2000 rounds hit that window locally; the subprocess timeout
+    # keeps a regression a test failure instead of a 900 s suite hang.
+    ROUNDS_LONG = 2000
+
+    def test_submit_await_long_loop(self) -> None:
+        if not AURA_BIN.exists():
+            self.skipTest(f"{AURA_BIN} not built")
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "force-soa"
+        rounds = self.ROUNDS_LONG
+        payload = json.dumps({"session": "default", "cmd": "exec", "code": soak_program(rounds)}) + "\n"
+        proc = subprocess.run(
+            [str(AURA_BIN), "--serve-async"],
+            input=payload,
+            text=True,
+            capture_output=True,
+            timeout=120,
+            env=env,
+        )
+        rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
+        self.assertEqual(len(rows), 1, f"stdout={proc.stdout[-800:]!r} stderr={proc.stderr[-800:]!r}")
+        self.assertEqual(rows[0].get("status"), "ok", rows[0])
+        raw = rows[0].get("value", "")
+        if raw.startswith('"') and raw.endswith('"'):
+            raw = raw[1:-1]
+        _, _, metrics_json = raw.split(",", 2)
+        offload = json.loads(metrics_json)["offload"]
+        self.assertEqual(offload["queue_depth"], 0)
+        self.assertGreaterEqual(offload["completed_done_total"], rounds)
+        self.assertEqual(offload["completed_failed_total"], 0)
 
 
 class TestOffloadSoak(unittest.TestCase):
@@ -110,6 +155,11 @@ CASES = (
         4889,
         "test_submit_await_soak",
         "TestOffloadSoak.test_submit_await_soak",
+    ),
+    (
+        5657,
+        "test_submit_await_long_loop",
+        "TestOffloadLongLoop.test_submit_await_long_loop",
     ),
 )
 

@@ -981,6 +981,18 @@ public:
     [[nodiscard]] bool note_park_handoff_ready() noexcept;
     // True when the worker must requeue immediately (a line arrived during yield).
     [[nodiscard]] bool commit_park_handoff() noexcept;
+    // Issue #5657: offload await park hand-off. Separate 0/1/2/3 cell from
+    // the stdin hand-off above: an offload completion that lands while the
+    // requester is still inside yield must leave an Owed wake instead of
+    // being dropped, and two independent producers must not consume each
+    // other's marker.
+    void begin_offload_park_handoff() noexcept;
+    void cancel_offload_park_handoff() noexcept;
+    // True when the completion sink must enqueue this fiber (fully parked).
+    [[nodiscard]] bool note_offload_park_ready() noexcept;
+    // True when the worker must requeue immediately (completion arrived
+    // while the fiber was still swapping out).
+    [[nodiscard]] bool commit_offload_park_handoff() noexcept;
     [[nodiscard]] bool epoll_armed() const noexcept {
         return epoll_armed_.load(std::memory_order_acquire);
     }
@@ -1621,6 +1633,8 @@ private:
     std::atomic<bool> waiting_counted_{false};
     // 0 idle, 1 intend, 2 parked, 3 owed. See begin_park_handoff.
     std::atomic<std::uint8_t> park_handoff_{0};
+    // Issue #5657: same four states for an offload:await park.
+    std::atomic<std::uint8_t> offload_park_handoff_{0};
     Func func_;
 
     static std::atomic<uint64_t> next_id_;

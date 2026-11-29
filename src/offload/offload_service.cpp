@@ -101,13 +101,21 @@ void OffloadService::await(const std::shared_ptr<Ticket>& ticket) {
     if (!fiber)
         return;
     while (!terminal(ticket->status.load(std::memory_order_acquire))) {
+        // Issue #5657: publish Intend before the state store and the final
+        // status re-check. A completion that lands while this fiber is
+        // still inside yield sees Intend and stores Owed; the worker then
+        // requeues instead of parking us with no waker.
+        fiber->begin_offload_park_handoff();
         fiber->set_state(aura::serve::FiberState::Waiting);
         // Issue #5514: the completion may land between the status load and
         // the state store; the drain then saw Running and skipped the wake.
         // Re-check after the store - a finished ticket never yields.
-        if (terminal(ticket->status.load(std::memory_order_acquire)))
+        if (terminal(ticket->status.load(std::memory_order_acquire))) {
+            fiber->cancel_offload_park_handoff();
             break;
+        }
         aura::serve::Fiber::yield();
+        fiber->cancel_offload_park_handoff();
     }
 }
 
@@ -122,9 +130,14 @@ bool OffloadService::await_for(const std::shared_ptr<Ticket>& ticket,
     while (!terminal(ticket->status.load(std::memory_order_acquire))) {
         if (std::chrono::steady_clock::now() >= deadline)
             return false;
+        // Issue #5657: same Intend/Owed hand-off as the unbounded await, so
+        // a completion in the yield window cannot be dropped.
+        fiber->begin_offload_park_handoff();
         fiber->set_state(aura::serve::FiberState::Waiting);
-        if (terminal(ticket->status.load(std::memory_order_acquire)))
+        if (terminal(ticket->status.load(std::memory_order_acquire))) {
+            fiber->cancel_offload_park_handoff();
             break;
+        }
         // Issue #5514: arm the park deadline so the scheduler wakes this
         // fiber even when the ticket never completes; the timeout used to be
         // checked only after a wake that might never come.
@@ -136,6 +149,7 @@ bool OffloadService::await_for(const std::shared_ptr<Ticket>& ticket,
         fiber->set_park_deadline_ms(park_ms);
         aura::serve::Fiber::yield();
         fiber->clear_park_deadline();
+        fiber->cancel_offload_park_handoff();
     }
     return true;
 }
