@@ -704,5 +704,35 @@ starting at the opening parenthesis does not skip the sexp."
     (should (bolp))
     (should (looking-at "(a)"))))
 
+(ert-deftest aura-lang-end-of-defun-past-closing-paren-5655 ()
+  "C-M-e from a form's closing paren moves to the next form (#5655).
+Evil's normal state leaves point on the last character after a
+command (evil-adjust-cursor); the next end-of-defun must not pick that
+same end again."
+  (aura-lang-test--in-buffer
+   (concat "(defn a [] 1)\n"
+           "(defn b [] 2)\n"
+           "\n"
+           "(defn c []\n"
+           "  3)\n")
+   (lambda ()
+     (goto-char (point-min))
+     (end-of-defun 1)
+     (should (eq (char-before) ?\)))
+     (let ((first-end (point)))
+       ;; What evil-adjust-cursor does after the command.
+       (goto-char (1- first-end))
+       (should (eq (char-after) ?\)))
+       (end-of-defun 1)
+       (should (> (point) first-end))
+       (should (eq (char-before) ?\)))
+       (should (string= "(defn b [] 2)"
+                        (buffer-substring-no-properties (line-beginning-position) (point))))
+       (goto-char (1- (point)))
+       (end-of-defun 1)
+       (should (eq (char-before) ?\)))
+       (should (string= "  3)"
+                        (buffer-substring-no-properties (line-beginning-position) (point))))))))
+
 (provide 'aura-lang-test)
 ;;; aura-lang-test.el ends here

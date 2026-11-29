@@ -475,8 +475,11 @@ DIRECTION 1 is the leftmost start strictly after ORIGIN."
 (defun aura-lang--pick-end (bounds origin direction)
   "Return the next sexp end from ORIGIN in DIRECTION, or nil.
 Forward prefers the sexp that contains ORIGIN, including one that
-starts there, and otherwise the following sexp.  Backward is the
-rightmost end strictly before ORIGIN."
+starts there, and otherwise the following sexp.  A point already on
+the sexp's last character counts as past it, not as inside it: that
+is where evil-adjust-cursor leaves point after a command, and
+re-picking the same end would make C-M-e stall (#5655).  Backward is
+the rightmost end strictly before ORIGIN."
   (if (< direction 0)
       (let (best)
         (dolist (bound bounds)
@@ -488,7 +491,8 @@ rightmost end strictly before ORIGIN."
       (dolist (bound bounds)
         (let ((start (car bound))
               (end (cdr bound)))
-          (when (and (<= start origin) (< origin end))
+          (when (and (<= start origin) (< origin end)
+                     (or (= origin start) (< origin (1- end))))
             (setq containing end))
           (when (and (not following) (> start origin))
             (setq following end))))
