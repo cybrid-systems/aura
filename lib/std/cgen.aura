@@ -115,13 +115,10 @@
                  (if (null? includes) "" "\n")
                  (cgen-join fns "\n")))
 
-; Two independent polynomial hashes mod primes (no int64 overflow), plus length.
+; Native FNV-1a plus length. The per-character polynomial was the same
+; interpreter loop cbuild-digest used to pay on every call.
 (define (cgen-digest text)
-  (let loop ((i 0) (h1 7) (h2 11))
-    (if (>= i (string-length text))
-        (format "~a-~a-~a" (string-length text) h1 h2)
-        (let ((c (char->integer (string-ref text i))))
-          (loop (+ i 1) (modulo (+ (* h1 131) c) 1000000007) (modulo (+ (* h2 257) c) 998244353))))))
+  (string-append (number->string (string-length text)) "-" (number->string (string-hash text))))
 
 (define *cgen-cache* (hash))
 (define *cgen-hits* 0)

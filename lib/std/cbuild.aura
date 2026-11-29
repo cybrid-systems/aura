@@ -31,13 +31,14 @@
         cbuild-artifact! cbuild-object! cbuild-link! cbuild-lookup cbuild-invalidate!
         cbuild-gc! cbuild-clear! cbuild-stats cbuild-stats-reset! cbuild-disk-stats cbuild-entries)
 (require "std/process" all:)
+(require "std/io" all:)
 
 (define (cb-fail msg) (error (string-append "cbuild: " msg)))
 (define (cb-name x) (format "~a" x))
 (define (cb-has-char? s ch)
   (let loop ((i 0))
     (cond ((>= i (string-length s)) #f) ((equal? (string-ref s i) ch) #t) (else (loop (+ i 1))))))
-(define (cb-exists? p) (= 0 (shell (string-append "test -e " (cb-q p)))))
+(define (cb-exists? p) (file-exists? p))
 (define (cb-q s)
   (if (cb-has-char? s #\') (cb-fail (string-append "path contains a single quote: " s))
       (string-append "'" s "'")))
@@ -57,23 +58,21 @@
           (else (loop (+ i 1) st acc)))))
 (define (cb-nonempty? s) (and (string? s) (> (string-length s) 0)))
 
-; ---- digest: four independent polynomial hashes (~120 bits) + length ----------
-(define cb-hex-digits "0123456789abcdef")
+; ---- digest: native FNV-1a (string-hash) + byte length --------------------------
+; The old loop was one interpreter turn per byte (~19 primitive calls) plus
+; 32 substring/append steps in cb-hex. string-hash is the fixnum-safe FNV-1a
+; (#5145). A negative code keeps its minus sign; the magnitude is zero-padded
+; so the key is always long enough for the two-character shard.
 (define (cb-hex n width)
-  (let loop ((n n) (k width) (acc ""))
-    (if (= k 0) acc
-        (loop (quotient n 16) (- k 1)
-              (string-append (substring cb-hex-digits (modulo n 16) (+ (modulo n 16) 1)) acc)))))
+  (let* ((raw (number->string n 16))
+         (neg (and (> (string-length raw) 0) (equal? (string-ref raw 0) #\-)))
+         (body (if neg (substring raw 1 (string-length raw)) raw)))
+    (let loop ((body body))
+      (if (>= (string-length body) width)
+          (if neg (string-append "-" body) body)
+          (loop (string-append "0" body))))))
 (define (cbuild-digest text)
-  (let loop ((i 0) (a 7) (b 11) (c 13) (d 17))
-    (if (>= i (string-length text))
-        (string-append (cb-hex a 8) (cb-hex b 8) (cb-hex c 8) (cb-hex d 8) "-" (number->string (string-length text)))
-        (let ((x (char->integer (string-ref text i))))
-          (loop (+ i 1)
-                (modulo (+ (* a 131) x) 1000000007)
-                (modulo (+ (* b 257) x) 998244353)
-                (modulo (+ (* c 911) x) 1000000009)
-                (modulo (+ (* d 65599) x) 999999937))))))
+  (string-append (cb-hex (string-hash text) 16) "-" (number->string (string-byte-length text))))
 
 ; ---- root, toolchain ----------------------------------------------------------
 (define *cb-root* #f)
@@ -147,7 +146,8 @@
              "if mv -T \"$T\" \"$F\" 2>>\"$T.log\"; then echo BUILT; else rm -rf \"$T\"; echo FAIL; fi\n"))
           (let ((res (command-output (string-append "sh " (cb-q (string-append stage ".sh")) " 2>&1"))))
             (let ((log (if (cb-exists? (string-append stage ".log")) (read-file (string-append stage ".log")) "")))
-              (shell (string-append "rm -f " (cb-q (string-append stage ".sh")) " " (cb-q (string-append stage ".log"))))
+              (file-delete (string-append stage ".sh"))
+              (file-delete (string-append stage ".log"))
               (cond
                 ((equal? res "BUILT") (set! *cb-built* (+ *cb-built* 1)) (cb-touch! final) final)
                 ((equal? res "HIT") (set! *cb-shared* (+ *cb-shared* 1)) (cb-touch! final) final)
@@ -197,17 +197,20 @@
                              "for d in \"$R\"/[0-9a-f][0-9a-f]/*/; do [ -e \"$d.meta\" ] || continue; "
                              "a=$(cat \"$d.atime\" 2>/dev/null || echo 0); s=$(du -sk \"$d\" | cut -f1); "
                              "echo \"$a $s $(basename \"$d\")\"; done"))))
-    (map (lambda (l) (let ((w (cb-words l))) (list (string->number (car w)) (string->number (cadr w)) (car (cddr w)))))
-         (filter (lambda (l) (= (length (cb-words l)) 3)) (cb-lines out)))))
+    (let loop ((lines (cb-lines out)) (acc '()))
+      (if (null? lines)
+          (reverse acc)
+          (let ((w (cb-words (car lines))))
+            (if (and (pair? w) (pair? (cdr w)) (pair? (cddr w)) (null? (cdr (cddr w))))
+                (loop (cdr lines)
+                      (cons (list (string->number (car w)) (string->number (cadr w)) (car (cddr w))) acc))
+                (loop (cdr lines) acc)))))))
 (define (cbuild-disk-stats)
   (let ((es (cbuild-entries)))
     (list (cons "entries" (length es)) (cons "kbytes" (apply + (map cadr es))) (cons "root" (cbuild-root)))))
 
-(define (cb-insert e sorted)
-  (cond ((null? sorted) (list e))
-        ((<= (car e) (car (car sorted))) (cons e sorted))
-        (else (cons (car sorted) (cb-insert e (cdr sorted))))))
-(define (cb-sort-by-atime es) (let loop ((xs es) (acc '())) (if (null? xs) acc (loop (cdr xs) (cb-insert (car xs) acc)))))
+(define (cb-sort-by-atime es)
+  (list-sort es (lambda (a b) (< (car a) (car b)))))
 
 ; Evict least-recently-used entries until the cache is at most MAX-KBYTES, and
 ; every entry unused for longer than MAX-AGE-S seconds; stale staging dirs
