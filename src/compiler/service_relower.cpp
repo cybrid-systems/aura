@@ -1530,7 +1530,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
         ir_cache_strings_[name] = vit->second.strings;
     }
     // Mirror source bookkeeping.
-    function_sources_[name] = std::string(source);
+    store_function_source_(name, std::string(source));
     // Record dependencies for dep_graph_.
     for (auto& called_name : cache_hits) {
         record_dependency(name, called_name);

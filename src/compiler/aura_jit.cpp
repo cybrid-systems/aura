@@ -2,6 +2,7 @@
 #include "core/runtime_config.hh"
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include <bit>
+#include <string_view>
 #include "aura_jit.h"
 #include "aura_jit_bridge.h"
 #include "aot_mangle.h"
@@ -5707,8 +5708,37 @@ struct AuraJIT::Impl {
     // is for cache map access only (shared lookup / unique publish /
     // hot-swap erase). It does not enable parallel LLVM compiles.
     std::shared_mutex fn_compile_mtx_;
-    std::unordered_map<std::string, ScalarFn, aura::core::TransparentStringHash, std::equal_to<>>
+    // Issue #5539: the hit path reads this under fn_compile_mtx_ only.
+    // source_marker is published with the pointer so a cache hit does not
+    // take compile_mtx_ (that lock covers the whole LLVM pipeline).
+    struct CachedNative {
+        ScalarFn fn = nullptr;
+        uint8_t source_marker = 0;
+    };
+    std::unordered_map<std::string, CachedNative, aura::core::TransparentStringHash,
+                       std::equal_to<>>
         compile_fns_{};
+    // 1 = usable hit, -1 = hygiene refuse, 0 = miss or some deopt is live
+    // (the caller takes compile_mtx_ and checks the name). Never takes
+    // compile_mtx_.
+    int lookup_cached_native(std::string_view name, ScalarFn& out) {
+        if (name.empty())
+            return 0;
+        if (deopt_pending_live_.load(std::memory_order_acquire) != 0)
+            return 0;
+        std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
+        if (deopt_pending_live_.load(std::memory_order_acquire) != 0)
+            return 0;
+        auto it = compile_fns_.find(name);
+        if (it == compile_fns_.end() || it->second.fn == nullptr)
+            return 0;
+        if (it->second.source_marker == 1 && aura_macro_hygiene_production_fail_closed() != 0) {
+            aura_jit_macro_introduced_deopt_inc();
+            return -1;
+        }
+        out = it->second.fn;
+        return 1;
+    }
     // Issue #5643: fn name -> integer-pcell mask for the frame-deopt host.
     // Guarded by compile_mtx_ (compile writes; host reads).
     std::unordered_map<std::string, std::vector<std::uint8_t>, aura::core::TransparentStringHash,
@@ -5736,6 +5766,13 @@ struct AuraJIT::Impl {
         // is compiled from different eval() calls (e.g., inlined lambdas).
         auto it = fn_trackers_.find(name);
         if (it != fn_trackers_.end()) {
+            // Drop the published pointer before freeing the code so a hit
+            // that starts after this point misses and waits on compile_mtx_
+            // instead of calling the module we are about to remove.
+            {
+                std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
+                compile_fns_.erase(name);
+            }
             // Remove old module from JITDylib before adding the new one.
             // This is the "hot-swap" path: a function with the same name
             // (e.g., re-compiled inlined lambda) replaces the old version.
@@ -5745,9 +5782,6 @@ struct AuraJIT::Impl {
             }
             if (metrics)
                 metrics->hot_swap_count.fetch_add(1, std::memory_order_relaxed);
-            // Invalidate the cache entry for this function name.
-            std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
-            compile_fns_.erase(name);
         }
         auto rt = main_dylib->createResourceTracker();
         FnTrackerEntry entry;
@@ -6064,10 +6098,11 @@ struct AuraJIT::Impl {
         // lock; one wins the compile, later callers hit compile_fns_).
         {
             std::shared_lock<std::shared_mutex> shared(fn_compile_mtx_);
-            auto it = compile_fns_.find(std::string(fn.name));
-            if (it != compile_fns_.end()) {
+            const char* fname = fn.name ? fn.name : "";
+            auto it = compile_fns_.find(std::string_view(fname));
+            if (it != compile_fns_.end() && it->second.fn != nullptr) {
                 // Issue #1522: refuse cache hit when batch_deopt marked pending.
-                auto tit = fn_trackers_.find(std::string(fn.name));
+                auto tit = fn_trackers_.find(std::string_view(fname));
                 if (tit != fn_trackers_.end() && tit->second.deopt_pending) {
                     if (metrics)
                         metrics->deopt_pending_invoke_fallbacks.fetch_add(
@@ -6086,7 +6121,7 @@ struct AuraJIT::Impl {
                         metrics->compile_count.fetch_add(1, std::memory_order_relaxed);
                         metrics->cached_function_count.fetch_add(1, std::memory_order_relaxed);
                     }
-                    return it->second;
+                    return it->second.fn;
                 }
             }
         }
@@ -6772,19 +6807,14 @@ struct AuraJIT::Impl {
         }
         auto fn_ptr = sym->toPtr<ScalarFn>();
 
-        // Publish ScalarFn into compile_fns_ under unique fn_compile_mtx_.
-        // compile_mtx_ is still held (this thread is the only compiler);
-        // the unique_lock serializes with shared cache lookups / erase.
-        {
-            std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
-            compile_fns_[std::string(fn.name)] = fn_ptr;
-        }
-
         // Issue #2022: preserve MacroIntroduced into native metadata after
         // successful compile so query/deopt/blame still see the marker once
         // native code is live. Scan FlatInstructions once; OR with
         // FlatFunction::source_marker (set by service from IRFunction::marker).
         // Non-macro path: all markers 0 → no side-table write / no counter bump.
+        // Issue #5539: publish the pointer and the marker together. A hit
+        // reader takes only fn_compile_mtx_, so the marker must already be
+        // in the cache entry when that lock is released.
         {
             uint8_t max_marker = fn.source_marker;
             uint32_t first_prov = fn.provenance;
@@ -6810,12 +6840,15 @@ struct AuraJIT::Impl {
             // If marker is MacroIntroduced but provenance still 0, keep 0 here;
             // register_function / note will apply weak func_id fallback.
             if (fn.name && fn.name[0]) {
-                auto tit = fn_trackers_.find(std::string(fn.name));
+                auto tit = fn_trackers_.find(std::string_view(fn.name));
                 if (tit != fn_trackers_.end()) {
                     tit->second.source_marker = max_marker;
                     if (first_prov != 0)
                         tit->second.provenance = first_prov;
                 }
+                std::unique_lock<std::shared_mutex> lock(fn_compile_mtx_);
+                compile_fns_.insert_or_assign(std::string(fn.name),
+                                              CachedNative{fn_ptr, max_marker});
             }
             if (max_marker == 1)
                 aura_jit_note_native_macro_preserved(max_marker, first_prov);
@@ -6847,7 +6880,21 @@ struct AuraJIT::Impl {
     }
 
     void* get_function_ptr(const char* name, Metrics* metrics = nullptr) {
-        if (!init() || !name)
+        if (!name || !name[0])
+            return nullptr;
+        // Issue #5539: hit path. compile_fns_ is published only after the
+        // hygiene marker is known, and batch deopt erases the entry under
+        // the same mutex. deopt_pending_live_ != 0 falls through so the
+        // per-name tracker check still runs under compile_mtx_.
+        {
+            ScalarFn cached = nullptr;
+            const int hit = lookup_cached_native(name, cached);
+            if (hit < 0)
+                return nullptr;
+            if (hit > 0)
+                return reinterpret_cast<void*>(cached);
+        }
+        if (!init())
             return nullptr;
         // Issue #1522: refuse native lookup when deopt_pending (stale after
         // bridge epoch bump). Caller falls back to interpreter / recompile.

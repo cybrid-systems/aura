@@ -393,10 +393,10 @@ namespace aura::compiler {
 
 bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
-    auto src_it = function_sources_.find(name);
-    if (src_it == function_sources_.end() || src_it->second.empty())
+    const std::string* source_text = function_source_(name);
+    if (source_text == nullptr)
         return false;
-    const std::string source = src_it->second;
+    const std::string& source = *source_text;
     // Issue #4583: this parse dies with the function. arena_ is
     // monotonic, so one FlatAST per mutate:rebind never returned.
     std::pmr::monotonic_buffer_resource scratch;
@@ -524,7 +524,7 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
             vit->second.dirty = false;
         }
     }
-    function_sources_[name] = source;
+    store_function_source_(name, source);
     return bind_function_define_via_ir(ir_mod, name);
 }
 

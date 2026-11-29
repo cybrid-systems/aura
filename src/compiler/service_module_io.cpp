@@ -15,7 +15,7 @@ import std;
 namespace aura::compiler {
 
 void CompilerService::cache_module(const std::string& content, const std::string& path,
-                                   aura::compiler::Env* module_env) {
+                                   aura::compiler::Env* module_env, const ModuleSourceAst* parsed) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     // don't survive re-evaluation via cache_define.
 
@@ -57,30 +57,51 @@ void CompilerService::cache_module(const std::string& content, const std::string
         }
     }
 
-    // Arena-allocate flat/pool so pointers survive (bridge data references them)
-    auto alloc = arena_.allocator();
+    // Issue #5539: the require path already parsed this text. A disk hit
+    // with no module env only needs the define names in the IR bundle.
+    const bool have_parsed =
+        parsed != nullptr && parsed->flat != nullptr && parsed->pool != nullptr;
     aura::ast::StringPool* pool_ptr = nullptr;
     aura::ast::FlatAST* flat_ptr = nullptr;
-    // Issue #4070: EXEMPT — stack void** dies before the next Moving rewrite.
-    pool_ptr = arena_.create_with_cover<aura::ast::StringPool>(nullptr,
-                                                               "stack-cover-dies-at-return", alloc);
-    flat_ptr =
-        arena_.create_with_cover<aura::ast::FlatAST>(nullptr, "stack-cover-dies-at-return", alloc);
-    if (!pool_ptr || !flat_ptr)
+    aura::ast::NodeId expanded = aura::ast::NULL_NODE;
+    if (have_parsed) {
+        pool_ptr = parsed->pool;
+        flat_ptr = parsed->flat;
+        expanded = parsed->expanded;
+    } else if (disk_hit && module_env == nullptr) {
+        auto shared_src = std::make_shared<const std::string>(content);
+        for (const auto& bare : disk_lowered) {
+            user_bindings_.insert(bare);
+            if (!is_workspace_lambda_define(bare))
+                store_function_source_(bare, shared_src);
+            auto& module_names = module_functions_[path];
+            if (std::ranges::find(module_names, bare) == module_names.end())
+                module_names.push_back(bare);
+        }
         return;
-    auto pr = aura::parser::parse_to_flat(content, *flat_ptr, *pool_ptr);
-    if (!pr.success || pr.root == aura::ast::NULL_NODE)
-        return;
-    flat_ptr->root = pr.root;
+    } else {
+        // Arena-allocate flat/pool so pointers survive (bridge data references them)
+        auto alloc = arena_.allocator();
+        // Issue #4070: EXEMPT — stack void** dies before the next Moving rewrite.
+        pool_ptr = arena_.create_with_cover<aura::ast::StringPool>(
+            nullptr, "stack-cover-dies-at-return", alloc);
+        flat_ptr = arena_.create_with_cover<aura::ast::FlatAST>(
+            nullptr, "stack-cover-dies-at-return", alloc);
+        if (!pool_ptr || !flat_ptr)
+            return;
+        auto pr = aura::parser::parse_to_flat(content, *flat_ptr, *pool_ptr);
+        if (!pr.success || pr.root == aura::ast::NULL_NODE)
+            return;
+        flat_ptr->root = pr.root;
+        expanded = aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
+        // Issue #4078: do not IR-cache defines from a refused half-expand.
+        if (aura_hygiene_expand_deny_blocks_eval())
+            return;
+    }
 
     auto& flat = *flat_ptr;
     auto& pool = *pool_ptr;
-
-    // Macro expand
-    auto expanded = aura::compiler::macro_expand_all(flat, pool, flat.root);
-    // Issue #4078: do not IR-cache defines from a refused half-expand.
-    if (aura_hygiene_expand_deny_blocks_eval())
-        return;
+    auto shared_src = std::make_shared<const std::string>(content);
 
     // Walk top-level expressions to find (define ...) forms.
     // Issue #132: extracted to aura::compiler.find_top_level_defines
@@ -198,7 +219,7 @@ void CompilerService::cache_module(const std::string& content, const std::string
             // module's self-recursive function stays on the tree walker.
             user_bindings_.insert(name);
             if (!is_workspace_lambda_define(name))
-                function_sources_[name] = content;
+                store_function_source_(name, shared_src);
             auto& module_names = module_functions_[path];
             if (std::ranges::find(module_names, name) == module_names.end())
                 module_names.push_back(name);
@@ -473,7 +494,7 @@ void CompilerService::cache_module(const std::string& content, const std::string
         // / foreign arity after a rebind). Module-only names keep the module
         // text row the relower cascade parses (#4547).
         if (!is_workspace_lambda_define(name))
-            function_sources_[name] = content;
+            store_function_source_(name, shared_src);
         module_functions_[path].push_back(name);
         // Issue #5374: snapshot for the require-path disk cache (same
         // pre-bind shape cache_define records for compile_module). Name every
@@ -595,7 +616,7 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
                 // Issue #5384: same rule as cache_module — a workspace
                 // define keeps its canonical source row.
                 if (!is_workspace_lambda_define(fname))
-                    function_sources_[fname] = source;
+                    store_function_source_(fname, source);
                 module_functions_[name].push_back(fname);
             }
             // Issue #2572: bind_in_env=false — load_module_file already

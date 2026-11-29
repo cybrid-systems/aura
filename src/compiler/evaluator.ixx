@@ -3034,8 +3034,9 @@ public:
     void park_raised_diagnostic(aura::diag::Diagnostic d);
 
     // Module loaded callback: called after a module file is successfully loaded.
-    using ModuleLoadedFn =
-        std::function<void(const std::string& source, const std::string& path, Env* module_env)>;
+    using ModuleLoadedFn = std::function<void(
+        const std::string& source, const std::string& path, Env* module_env,
+        aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId expanded)>;
 
     void set_module_loaded_callback(ModuleLoadedFn cb) { module_loaded_cb_ = std::move(cb); }
     // Issue #911 / #1837: type_registry_ is either (a) non-owning

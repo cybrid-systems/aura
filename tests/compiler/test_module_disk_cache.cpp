@@ -180,6 +180,52 @@ static void ac5_multi_define_pools(const std::string& mod_dir) {
     CHECK(write_mod(mod_dir, "diskmod.aura", kBodyV1), "restore diskmod v1");
 }
 
+// Issue #5539: a module path long enough that the old sanitized filename
+// plus the mkstemp suffix exceeded NAME_MAX must still write and hit.
+static void ac_deep_path_hits_cache(const std::string& cache_dir) {
+    std::println("\n--- #5539: deep module path hits the disk cache ---");
+    char tmpl[] = "/tmp/aura_test_deep5539_XXXXXX";
+    const char* root = ::mkdtemp(tmpl);
+    CHECK(root != nullptr, "deep root");
+    if (root == nullptr)
+        return;
+    std::string dir(root);
+    for (int i = 0; i < 12; ++i)
+        dir += "/nest" + std::to_string(i) + "________";
+    CHECK(dir.size() > 180, "path is past the old NAME_MAX budget");
+    const char* body = "(export deep-add)\n(define (deep-add a b) (+ a b 7))\n";
+    CHECK(write_mod(dir, "deepmod.aura", body), "write deep module");
+    ::aura::config::test_setenv("AURA_PATH", dir.c_str(), 1);
+    auto load = [] {
+        CompilerService cs;
+        return with_stdout_capture([&] {
+            auto req = cs.eval("(require \"deepmod\" all:)");
+            if (!req || (is_error(*req) && !is_string(*req)))
+                return;
+            (void)cs.eval("(display (deep-add 1 2))");
+        });
+    };
+    const std::size_t before = count_cache_files(cache_dir);
+    const std::string cold = load();
+    CHECK(cold.find("10") != std::string::npos, "deep cold returns 10");
+    const std::size_t mid = count_cache_files(cache_dir);
+    CHECK(mid == before + 1, "deep cold writes one cache file");
+    bool name_ok = true;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(cache_dir, ec)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".abfc")
+            continue;
+        if (entry.path().filename().string().size() + 7 > 255)
+            name_ok = false;
+    }
+    CHECK(name_ok, "cache entry fits NAME_MAX with the mkstemp suffix");
+    const std::string warm = load();
+    CHECK(warm.find("10") != std::string::npos, "deep warm returns 10");
+    CHECK(count_cache_files(cache_dir) == mid, "deep warm hits and does not rewrite");
+    ::aura::config::test_unsetenv("AURA_PATH");
+    std::filesystem::remove_all(root, ec);
+}
+
 } // namespace
 
 int run_test_module_disk_cache() {
@@ -199,6 +245,7 @@ int run_test_module_disk_cache() {
     ac3_source_change_invalidates(modules_dir, mod_dir);
     ac4_warm_literals(mod_dir);
     ac5_multi_define_pools(mod_dir);
+    ac_deep_path_hits_cache(modules_dir);
     ::aura::config::test_unsetenv("XDG_CACHE_HOME");
     std::error_code ec;
     std::filesystem::remove_all(cache_dir, ec);

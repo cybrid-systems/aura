@@ -1089,8 +1089,8 @@ namespace {
 
             // Fallback: re-parse from function_sources_ (survives arena resets)
             auto func_name = snap->func_name;
-            auto src_it = function_sources_.find(func_name);
-            if (src_it != function_sources_.end()) {
+            const std::string* src_text = function_source_(func_name);
+            if (src_text != nullptr) {
                 auto fallback_alloc = arena_.allocator();
                 aura::ast::StringPool* f_pool = nullptr;
                 aura::ast::FlatAST* f_flat = nullptr;
@@ -1101,7 +1101,7 @@ namespace {
                     nullptr, "stack-cover-dies-at-return", fallback_alloc);
                 if (!f_pool || !f_flat)
                     return std::nullopt;
-                auto f_pr = aura::parser::parse_to_flat(src_it->second, *f_flat, *f_pool);
+                auto f_pr = aura::parser::parse_to_flat(*src_text, *f_flat, *f_pool);
                 if (f_pr.success && f_pr.root != aura::ast::NULL_NODE) {
                     f_flat->root = f_pr.root;
                     // The source is a (define name body) — body is child 0

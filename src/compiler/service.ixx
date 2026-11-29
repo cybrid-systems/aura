@@ -2310,17 +2310,18 @@ public:
         const auto dir = module_cache_dir();
         if (dir.empty())
             return {};
-        auto sanitized = name;
-        if (sanitized.empty())
-            sanitized = "__default__";
-        for (auto& c : sanitized) {
+        auto body = name;
+        if (body.empty())
+            body = "__default__";
+        for (auto& c : body) {
             if (c == '/' || c == '\\' || c == ':' || c == ' ')
                 c = '_';
         }
-        // Append a hash of the source to invalidate on source change
+        // Append a hash of the source to invalidate on source change.
+        std::string tail;
         if (!source.empty()) {
-            auto h = std::hash<std::string>{}(source);
-            sanitized += "_" + std::to_string(h);
+            tail += "_";
+            tail += std::to_string(std::hash<std::string>{}(source));
         }
         std::string sha = AURA_BUILD_GIT_SHA;
         for (auto& c : sha) {
@@ -2331,9 +2332,21 @@ public:
         }
         if (sha.empty())
             sha = "unknown";
-        sanitized += "_";
-        sanitized += sha;
-        return dir + sanitized + ".abfc";
+        tail += "_";
+        tail += sha;
+        // Issue #5539: mkstemp writes "<file>.XXXXXX". The directory entry
+        // has to fit in NAME_MAX (255). A deep module path used to pass
+        // that and the write failed, so the module never hit disk. Short
+        // paths keep the sanitized name; only an over-long path is hashed.
+        constexpr std::size_t kNameMax = 255;
+        constexpr std::size_t kTmpSuffix = 7; // .XXXXXX
+        constexpr std::size_t kExt = 5;       // .abfc
+        const std::size_t budget = kNameMax - kTmpSuffix - kExt;
+        if (tail.size() < budget && body.size() + tail.size() > budget) {
+            body = "p";
+            body += std::to_string(std::hash<std::string>{}(name));
+        }
+        return dir + body + tail + ".abfc";
     }
 
     // Create the leaf at 0700. An existing untrusted directory is not
@@ -6183,10 +6196,20 @@ public:
 
     // ---- Module caching (for on_module_loaded callback) ---------------
 
+    // Already-parsed module from load_module_file. cache_module must not
+    // parse or expand again when this is set (#5539).
+    struct ModuleSourceAst {
+        aura::ast::FlatAST* flat = nullptr;
+        aura::ast::StringPool* pool = nullptr;
+        aura::ast::NodeId expanded = aura::ast::NULL_NODE;
+    };
+
     // Parse module content and cache all top-level defines in ir_cache_.
-    // Called by Evaluator after each successful module load.
+    // Called by Evaluator after each successful module load. `parsed` is
+    // the AST that load just evaluated; null means this call parses once.
     void cache_module(const std::string& content, const std::string& path,
-                      aura::compiler::Env* module_env = nullptr);
+                      aura::compiler::Env* module_env = nullptr,
+                      const ModuleSourceAst* parsed = nullptr);
 
     // ---- Issue #272: IR-native define env binding --------------------
 
@@ -7271,10 +7294,10 @@ public:
 
     std::unique_ptr<TierJob4682>
     tw_tier_lower_4682_(const std::string& name, types::EvalValue self_word, TierSlot4682& slot) {
-        auto src_it = function_sources_.find(name);
-        if (src_it == function_sources_.end() || src_it->second.empty())
+        const std::string* source_text = function_source_(name);
+        if (source_text == nullptr)
             return nullptr;
-        const std::string source = src_it->second;
+        const std::string& source = *source_text;
         std::pmr::monotonic_buffer_resource scratch;
         const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
         aura::ast::StringPool pool(alloc);
@@ -9938,8 +9961,29 @@ private:
                        aura::core::TransparentStringHash, std::equal_to<>>
         ir_value_define_closure_owners_;
 
-    // Source code for each cached function, used for re-lowering on dependency changes.
-    std::unordered_map<std::string, std::string, aura::core::TransparentStringHash, std::equal_to<>>
+    // Source code for each cached function, used for re-lowering on dependency
+    // changes. Module defines share one string (#5539); a per-define copy of
+    // the whole module was tens of megabytes on a full lib/std load.
+    void store_function_source_(const std::string& name, std::shared_ptr<const std::string> text) {
+        if (!text || text->empty())
+            function_sources_.erase(name);
+        else
+            function_sources_.insert_or_assign(name, std::move(text));
+    }
+    void store_function_source_(const std::string& name, std::string text) {
+        if (text.empty())
+            function_sources_.erase(name);
+        else
+            store_function_source_(name, std::make_shared<const std::string>(std::move(text)));
+    }
+    const std::string* function_source_(const std::string& name) const {
+        auto it = function_sources_.find(name);
+        if (it == function_sources_.end() || !it->second || it->second->empty())
+            return nullptr;
+        return it->second.get();
+    }
+    std::unordered_map<std::string, std::shared_ptr<const std::string>,
+                       aura::core::TransparentStringHash, std::equal_to<>>
         function_sources_;
 
 

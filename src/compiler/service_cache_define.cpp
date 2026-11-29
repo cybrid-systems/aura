@@ -253,7 +253,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
         }
         // Skip IR caching — use tree-walker only. The define has already been
         // evaluated via tree-walker below, so the env bindings are correct.
-        function_sources_[name_str] = std::string(source);
+        store_function_source_(name_str, std::string(source));
         module_functions_["__repl__"].push_back(name_str);
         return evaluator_.eval_flat(flat, pool, expanded_root, evaluator_.top_env());
     }
@@ -331,7 +331,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     ir_cache_[name_str] = std::move(bundle);
     ir_cache_bridge_[name_str] = std::move(bridge_bundle);
     ir_cache_strings_[name_str] = ir_mod.string_pool;
-    function_sources_[name_str] = std::string(source);
+    store_function_source_(name_str, std::string(source));
     module_functions_[module_name].push_back(name_str);
 
     for (auto& called_name : cache_hits) {

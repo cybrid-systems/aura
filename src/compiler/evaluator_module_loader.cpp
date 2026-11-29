@@ -947,7 +947,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
 
     // 10b. IR caching callback (registered by CompilerService)
     if (module_loaded_cb_) {
-        module_loaded_cb_(content, resolved, mod_env);
+        // Issue #5539: hand the AST this load already parsed. cache_module
+        // must not parse and expand the same text again.
+        module_loaded_cb_(content, resolved, mod_env, flat_ptr, pool_ptr, expanded);
     }
     const auto mt_ir_cached = std::chrono::steady_clock::now();
 
@@ -958,8 +960,8 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         // path resolve + file read + arena setup, `parse` the parse,
         // `expand` the macro expansion, `eval` the module body (this is
         // where a nested require injects its exports), `seal` the export
-        // filter + workspace seal, `ir` the CompilerService IR cache
-        // (it re-parses the module to lower its defines).
+        // filter + workspace seal, `ir` the CompilerService IR cache.
+        // This load's AST is handed over, so the cache does not parse again.
         const auto us = [](auto a, auto b) {
             return std::chrono::duration_cast<std::chrono::microseconds>(b - a).count();
         };

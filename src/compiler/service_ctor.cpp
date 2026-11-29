@@ -272,10 +272,7 @@ CompilerService::CompilerService()
         [this](const std::string& name, const std::string& src) {
             // Issue #4598: ast:restore passes "" for a define the
             // snapshot dropped. Assigning that kept a stale row.
-            if (src.empty())
-                this->function_sources_.erase(name);
-            else
-                this->function_sources_[name] = src;
+            this->store_function_source_(name, src);
         });
     // Issue #680: precise IR/JIT/bridge invalidation for closure-heavy Defines.
     evaluator_.set_invalidate_function_fn(
@@ -707,17 +704,19 @@ CompilerService::CompilerService()
         return CompilerService::lookup(id) != nullptr;
     };
     // Cache module defines in IR after each import (incl. recursive fns)
-    evaluator_.set_module_loaded_callback([this](const std::string& content,
-                                                 const std::string& path,
-                                                 aura::compiler::Env* module_env) {
-        // Issue #5488: the three prerequisites (named-let/value-define
-        // FnCheck scopes, and the #4618/#4372 body gate on the lowering and
-        // disk-hit paths) are fixed. Default remains the tree-walker face
-        // until the performance issue decides whether module IR should be
-        // default; AURA_MODULE_IR_BIND=1 exercises the binding.
-        const bool bind_module_env = std::getenv("AURA_MODULE_IR_BIND") != nullptr;
-        cache_module(content, path, bind_module_env ? module_env : nullptr);
-    });
+    evaluator_.set_module_loaded_callback(
+        [this](const std::string& content, const std::string& path, aura::compiler::Env* module_env,
+               aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId expanded) {
+            // Issue #5488: the three prerequisites (named-let/value-define
+            // FnCheck scopes, and the #4618/#4372 body gate on the lowering and
+            // disk-hit paths) are fixed. Default remains the tree-walker face
+            // until the performance issue decides whether module IR should be
+            // default; AURA_MODULE_IR_BIND=1 exercises the binding.
+            const bool bind_module_env = std::getenv("AURA_MODULE_IR_BIND") != nullptr;
+            // Issue #5539: this is the parse load_module_file just finished.
+            ModuleSourceAst parsed{flat, pool, expanded};
+            cache_module(content, path, bind_module_env ? module_env : nullptr, &parsed);
+        });
 
     // Issue #97 Action 1: hot-swap callback. Allows (mutate :hot-swap-fn "name" "new-src")
     // primitive to replace a function's body while keeping its id.

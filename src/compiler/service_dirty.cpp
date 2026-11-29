@@ -1453,8 +1453,8 @@ void CompilerService::invalidate_function(const std::string& name) {
                 finish_cascade_soa_dirty_sync_(cit_strict->second);
             }
         }
-        auto src_it = function_sources_.find(affected_name);
-        if (src_it == function_sources_.end()) {
+        const std::string* src_text = function_source_(affected_name);
+        if (src_text == nullptr) {
             invalidate_bridge_for(affected_name);
             return;
         }
@@ -1464,7 +1464,7 @@ void CompilerService::invalidate_function(const std::string& name) {
         const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
         aura::ast::StringPool pool(alloc);
         aura::ast::FlatAST flat(alloc);
-        auto pr = aura::parser::parse_to_flat(src_it->second, flat, pool);
+        auto pr = aura::parser::parse_to_flat(*src_text, flat, pool);
         if (!pr.success || pr.root == aura::ast::NULL_NODE || !flat_has_quote_or_lambda(flat)) {
             invalidate_bridge_for(affected_name);
             return;
@@ -1629,8 +1629,8 @@ void CompilerService::invalidate_function(const std::string& name) {
     // Issue #2193: per-reason full-fallback so Agents branch recovery.
     auto note_fb = [&](RelowerFallbackReason r) { note_relower_fallback(metrics_, r); };
     auto try_partial_invalidate_relower = [&](const std::string& fname) -> bool {
-        auto src_it = function_sources_.find(fname);
-        if (src_it == function_sources_.end()) {
+        const std::string* src_text = function_source_(fname);
+        if (src_text == nullptr) {
             note_fb(RelowerFallbackReason::NoSource);
             return false;
         }
@@ -1710,7 +1710,7 @@ void CompilerService::invalidate_function(const std::string& name) {
         const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
         aura::ast::StringPool pool(alloc);
         aura::ast::FlatAST flat(alloc);
-        auto pr = aura::parser::parse_to_flat(src_it->second, flat, pool);
+        auto pr = aura::parser::parse_to_flat(*src_text, flat, pool);
         if (!pr.success || pr.root == aura::ast::NULL_NODE) {
             note_fb(RelowerFallbackReason::ParseFail);
             return false;
@@ -1723,7 +1723,7 @@ void CompilerService::invalidate_function(const std::string& name) {
             metrics_.relower_per_function_called_count.load(std::memory_order_relaxed);
         const auto blocks_before =
             metrics_.incremental_relower_blocks_total.load(std::memory_order_relaxed);
-        if (!relower_only_dirty_blocks(fname, src_it->second, flat, pool, expanded)) {
+        if (!relower_only_dirty_blocks(fname, *src_text, flat, pool, expanded)) {
             note_fb(RelowerFallbackReason::RelowerReject);
             return false;
         }
@@ -1853,8 +1853,8 @@ void CompilerService::invalidate_function(const std::string& name) {
         if (try_partial_invalidate_relower(dep_name))
             continue;
 
-        auto src_it = function_sources_.find(dep_name);
-        if (src_it == function_sources_.end())
+        const std::string* src_text = function_source_(dep_name);
+        if (src_text == nullptr)
             continue;
 
         // Full cascade re-lower (large dirty mask or partial failed).
@@ -1866,7 +1866,7 @@ void CompilerService::invalidate_function(const std::string& name) {
         const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
         aura::ast::StringPool pool(alloc);
         aura::ast::FlatAST flat(alloc);
-        auto pr = aura::parser::parse_to_flat(src_it->second, flat, pool);
+        auto pr = aura::parser::parse_to_flat(*src_text, flat, pool);
         if (!pr.success || pr.root == aura::ast::NULL_NODE)
             continue;
         flat.root = pr.root;
@@ -1985,7 +1985,7 @@ void CompilerService::invalidate_function(const std::string& name) {
                 bundle.push_back(std::move(func));
             }
         }
-        store_define_v2(dep_name, src_it->second, std::move(bundle), std::move(bridge_bundle),
+        store_define_v2(dep_name, *src_text, std::move(bundle), std::move(bridge_bundle),
                         ir_mod.string_pool, ir_sample_epoch);
         if (auto vit = ir_cache_v2_.find(dep_name); vit != ir_cache_v2_.end()) {
             ir_cache_[dep_name] = vit->second.irs;
