@@ -63,6 +63,10 @@
 #     bash emit-binary suite. unit builds test_ir + test_concurrent and
 #     runs those two suites. aura and test_ir stay in separate ninjas
 #     (GCC 16 ealias on ast.ixx). ci-ok still does not wait on asan-build.
+#   - (2026-11, #5648) issue-farm LPT weights are measured compile
+#     milliseconds (ci/issue-shard-cost.json, refreshed from the previous
+#     main run's cache). No sample falls back to object count. Each shard
+#     still compiles aura_test_objects; that shared compile is not split.
 #
 # Branch protection: require both `gate` and `build-test` (not only one).
 #
@@ -591,8 +595,11 @@ jobs:
   # Issue #4819: the issue/domain-batch matrix (all_test_issue_targets)
   # split into AURA_ISSUE_SHARD=i/4 slices, each on its own runner, in
   # parallel with build-test. Each shard compiles aura_test_objects + its
-  # slice (LPT-balanced by TU count). The aura executable comes from
-  # aura-bin and is installed after this compile, before the tests.
+  # slice. #5648 packs the slice by measured compile milliseconds from
+  # ci/issue-shard-cost.json (previous main run's cache, else the file
+  # in git). A target with no sample uses object count. The aura
+  # executable comes from aura-bin and is installed after this compile,
+  # before the tests.
   issue-farm:
     name: issue-farm (${{ matrix.shard }}/4)
     needs: [changes]
@@ -618,6 +625,17 @@ jobs:
     - uses: actions/checkout@v7
       with:
         fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+    # Previous main run's measured costs. A miss keeps the committed table.
+    # continue-on-error: a cache outage must not skip the shard build.
+    - name: Restore issue shard costs
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        path: ci/issue-shard-cost.json
+        key: issue-shard-cost-${{ github.run_id }}-${{ matrix.shard }}
+        restore-keys: |
+          issue-shard-cost-main-
 
     - uses: ./.github/actions/ci-krb5
 
@@ -659,6 +677,16 @@ jobs:
         else
           echo "empty=false" >> "$GITHUB_OUTPUT"
         fi
+
+    - name: Upload issue shard costs
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: issue-shard-cost-${{ matrix.shard }}
+        path: build/.issue-shard-cost.json
+        include-hidden-files: true
+        if-no-files-found: warn
+        retention-days: 7
 
     # aura-bin is not a needs: dependency. This step runs after the shard
     # compile, which is longer than aura-bin, and only waits if that job
@@ -792,6 +820,47 @@ jobs:
         AURA_RUNTIME_DIR: ${{ github.workspace }}
         AURA_DEBUG_LEVEL: "1"
       run: python3 build.py chaos-pr-hard-fail
+
+  # #5648: fold the four shard cost files onto the previous table and
+  # save it for the next main run. Not a ci-ok input. A missed save
+  # leaves the table the shards just used.
+  issue-shard-cost:
+    name: issue-shard-cost
+    needs: [issue-farm]
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.issue-farm.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Restore previous issue shard costs
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        path: ci/issue-shard-cost.json
+        key: issue-shard-cost-restore-${{ github.run_id }}
+        restore-keys: |
+          issue-shard-cost-main-
+
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: issue-shard-cost-*
+        path: shard-costs
+
+    - name: Merge shard costs
+      run: python3 build.py issue-shard-cost-merge shard-costs ci/issue-shard-cost.json
+
+    - name: Save issue shard costs
+      uses: actions/cache/save@v6
+      with:
+        path: ci/issue-shard-cost.json
+        key: issue-shard-cost-main-${{ github.run_id }}
 
   # Single green check for branch protection when gate ‖ build-test.
   # Succeeds only if gate is green and build-test is green or skipped

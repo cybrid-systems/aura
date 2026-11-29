@@ -18,6 +18,7 @@ Usage:
   ./build.py ci-issues        # issue 测试矩阵的一片 (AURA_ISSUE_SHARD=i/N, CI issue-farm #4819)
   ./build.py ci-issues --build-only   # 只编译这一片（CI 在测试前装入 aura 可执行文件）
   ./build.py ci-issues --test-only    # 只跑已编好的这一片
+  ./build.py issue-shard-cost-merge <dir> [dest]  # 合并分片 .ninja_log 耗时表 (#5648)
   ./build.py clean            # 清理构建产物
   ./build.py list             # 列出测试套件
   ./build.py demo             # 运行 Agent 管线演示
@@ -68,6 +69,7 @@ Test tiers (./build.py test [name]; default ci — see ./build.py list):
   check       gate + build + ci
 """
 
+import json
 import os
 import re
 import shutil
@@ -630,10 +632,15 @@ def _retry_issue_colder(targets: list[str] | None, first_jobs: int, r: int) -> i
 # One 4-vCPU runner spent ~85 of build-test's 120 minutes compiling the
 # issue matrix (aura_test_objects + ~560 test TUs + 143 links). CI now
 # splits all_test_issue_targets across AURA_ISSUE_SHARD=i/N matrix jobs.
-# Targets are packed by compile weight (objects in CMakeFiles/<t>.dir +
-# 1 link) with LPT so each shard gets about the same wall; the split is
-# a pure function of the configured build.ninja, so every shard agrees.
+# Targets are packed by measured compile time (milliseconds from
+# .ninja_log, ci/issue-shard-cost.json or AURA_ISSUE_SHARD_COST) with
+# LPT. A target with no sample keeps the old object-count weight, scaled
+# into milliseconds when the table has any overlap. No table at all keeps
+# object counts. The split is a pure function of that table plus
+# build.ninja, so every shard agrees. #5648.
 _ISSUE_SHARD_LIST_NAME = ".issue-shard-targets"
+_ISSUE_SHARD_COST_NAME = ".issue-shard-cost.json"
+_ISSUE_SHARD_COST_REPO = ROOT / "ci" / "issue-shard-cost.json"
 
 
 def _skip_aura_executable() -> bool:
@@ -673,7 +680,8 @@ def _issue_shard_spec() -> tuple[int, int] | None:
     return idx, total
 
 
-def _issue_target_weights(targets: list[str]) -> dict[str, int]:
+def _issue_object_weights(targets: list[str]) -> dict[str, int]:
+    """Object count + 1 (the link). Used when a target has no measured sample."""
     weights = {t: 1 for t in targets}
     try:
         text = (BUILD / "build.ninja").read_text(errors="replace")
@@ -686,17 +694,224 @@ def _issue_target_weights(targets: list[str]) -> dict[str, int]:
     return weights
 
 
+def _issue_cost_table_path() -> Path | None:
+    raw = os.environ.get("AURA_ISSUE_SHARD_COST", "").strip()
+    path = Path(raw) if raw else _ISSUE_SHARD_COST_REPO
+    if not path.is_file():
+        return None
+    return path
+
+
+def _load_issue_shard_cost_map(path: Path) -> dict[str, int]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+        warn(f"issue shard cost: {path}: {exc}")
+        return {}
+    raw = data.get("targets") if isinstance(data, dict) else None
+    if not isinstance(raw, dict):
+        warn(f"issue shard cost: {path}: missing targets object")
+        return {}
+    out: dict[str, int] = {}
+    for name, ms in raw.items():
+        if not isinstance(name, str) or isinstance(ms, bool):
+            continue
+        if isinstance(ms, int):
+            value = ms
+        elif isinstance(ms, float) and ms.is_integer():
+            value = int(ms)
+        else:
+            continue
+        if value > 0:
+            out[name] = value
+    return out
+
+
+def _issue_target_weights(targets: list[str]) -> tuple[dict[str, int], str]:
+    """Measured compile milliseconds, else object count.
+
+    Missing table: every target stays on object count (the pre-#5648
+    weight). Table with no overlap for this list: same fallback. A target
+    missing from a table that does overlap is object_weight times the
+    median milliseconds per object, so it shares a unit with the samples.
+    """
+    objects = _issue_object_weights(targets)
+    path = _issue_cost_table_path()
+    if path is None:
+        return objects, "objects"
+    measured = _load_issue_shard_cost_map(path)
+    ratios = [measured[t] / objects[t] for t in targets if t in measured and objects[t] > 0]
+    if not ratios:
+        warn(f"issue shard cost: {path} has no samples for this target list; using object counts")
+        return objects, "objects"
+    ratios.sort()
+    median = ratios[len(ratios) // 2]
+    weights: dict[str, int] = {}
+    n_measured = 0
+    for t in targets:
+        if t in measured:
+            weights[t] = measured[t]
+            n_measured += 1
+        else:
+            weights[t] = max(1, int(round(objects[t] * median)))
+    info(
+        f"issue shard weights: measured {n_measured}/{len(set(targets))} "
+        f"from {path.name}, fallback scale {median:.0f} ms/object"
+    )
+    return weights, "ms"
+
+
 def _shard_issue_targets(targets: list[str], idx: int, total: int) -> list[str]:
     """Deterministic LPT split of issue targets; returns shard idx (1-based)."""
-    weights = _issue_target_weights(targets)
+    weights, unit = _issue_target_weights(targets)
     loads = [0] * total
     bins: list[list[str]] = [[] for _ in range(total)]
     for t in sorted(set(targets), key=lambda t: (-weights[t], t)):
         k = min(range(total), key=lambda i: (loads[i], i))
         loads[k] += weights[t]
         bins[k].append(t)
-    info(f"issue shard {idx}/{total}: {len(bins[idx - 1])} targets, weight {loads[idx - 1]} (all shards: {loads})")
+    want = sorted(set(targets))
+    got = sorted(t for one in bins for t in one)
+    if got != want:
+        fail(
+            f"issue shard split is not a partition of the issue target list ({len(got)} assigned, {len(want)} targets)"
+        )
+        raise SystemExit(1)
+    info(
+        f"issue shard {idx}/{total}: {len(bins[idx - 1])} targets, weight {loads[idx - 1]} {unit} (all shards: {loads})"
+    )
     return sorted(bins[idx - 1])
+
+
+def _issue_cost_owner(output: str, wanted: set[str]) -> str | None:
+    """Map a ninja output onto an issue target, including CMake ``name@synth``."""
+    if output.startswith("CMakeFiles/"):
+        rest = output[len("CMakeFiles/") :]
+        slash = rest.find(".dir/")
+        if slash <= 0:
+            return None
+        base = rest[:slash].split("@", 1)[0]
+        return base if base in wanted else None
+    base = output.rsplit("/", 1)[-1]
+    return base if base in wanted else None
+
+
+def _ninja_log_cost_ms(targets: list[str]) -> dict[str, int] | None:
+    """Sum the last .ninja_log duration of each output, per issue target.
+
+    Durations are end-start in milliseconds (ninja log v5/v7). None means
+    the log is missing. Targets with no positive sample are omitted.
+    """
+    path = BUILD / ".ninja_log"
+    if not path.is_file():
+        return None
+    wanted = set(targets)
+    last: dict[str, int] = {}
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) < 5:
+            continue
+        try:
+            dur = int(parts[1]) - int(parts[0])
+        except ValueError:
+            continue
+        if dur > 0:
+            last[parts[3]] = dur
+    totals: dict[str, int] = {}
+    for output, dur in last.items():
+        owner = _issue_cost_owner(output, wanted)
+        if owner is not None:
+            totals[owner] = totals.get(owner, 0) + dur
+    return {name: ms for name, ms in totals.items() if ms > 0}
+
+
+def _dump_issue_shard_cost(costs: dict[str, int], dest: Path) -> None:
+    payload = {"version": 1, "unit": "ms", "targets": dict(sorted(costs.items()))}
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2) + "\n"
+    dest.write_text(text, encoding="utf-8")
+
+
+def _write_issue_shard_cost(targets: list[str], dest: Path | None = None) -> Path | None:
+    costs = _ninja_log_cost_ms(targets)
+    if costs is None:
+        return None
+    path = dest if dest is not None else BUILD / _ISSUE_SHARD_COST_NAME
+    _dump_issue_shard_cost(costs, path)
+    return path
+
+
+def _maybe_write_issue_shard_cost() -> None:
+    if _issue_shard_spec() is None:
+        return
+    shard_file = BUILD / _ISSUE_SHARD_LIST_NAME
+    if not shard_file.is_file():
+        return
+    targets = shard_file.read_text(encoding="utf-8").split()
+    try:
+        path = _write_issue_shard_cost(targets)
+    except OSError as exc:
+        warn(f"issue shard cost: {exc}")
+        return
+    if path is None:
+        warn("issue shard cost: no .ninja_log")
+        return
+    info(f"issue shard cost: wrote {path}")
+
+
+def _merge_issue_shard_costs(base: dict[str, int], parts: list[dict[str, int]]) -> dict[str, int]:
+    """Overlay shard samples onto the previous table. A missing shard keeps the old row."""
+    merged = dict(base)
+    for part in parts:
+        for name, ms in part.items():
+            if ms > 0:
+                merged[name] = ms
+    return merged
+
+
+def cmd_issue_shard_cost_merge() -> int:
+    """Overlay shard cost JSON onto the repo table.
+
+    ``build.py issue-shard-cost-merge <dir> [dest]``. dest defaults to
+    ci/issue-shard-cost.json. Starts from dest when it exists, so a shard
+    that uploaded nothing keeps its previous sample.
+    """
+    if len(sys.argv) < 3:
+        fail("issue-shard-cost-merge: need a directory of shard JSON files")
+        return 1
+    src = Path(sys.argv[2])
+    dest = Path(sys.argv[3]) if len(sys.argv) > 3 else _ISSUE_SHARD_COST_REPO
+    if not src.is_dir():
+        fail(f"issue-shard-cost-merge: {src} is not a directory")
+        return 1
+    base = _load_issue_shard_cost_map(dest) if dest.is_file() else {}
+    # os.walk sees a leading-dot name. Path.rglob("*.json") skipped those
+    # before Python 3.13, and the shard file is build/.issue-shard-cost.json.
+    files = sorted(
+        Path(dirpath) / name for dirpath, _dirs, names in os.walk(src) for name in names if name.endswith(".json")
+    )
+    if not files:
+        fail(f"issue-shard-cost-merge: no JSON in {src}")
+        return 1
+    parts: list[dict[str, int]] = []
+    for path in files:
+        part = _load_issue_shard_cost_map(path)
+        info(f"issue shard cost: {path} ({len(part)} targets)")
+        parts.append(part)
+    merged = _merge_issue_shard_costs(base, parts)
+    try:
+        _dump_issue_shard_cost(merged, dest)
+    except OSError as exc:
+        fail(f"issue-shard-cost-merge: {exc}")
+        return 1
+    ok(f"issue shard cost: {len(merged)} targets -> {dest}")
+    return 0
 
 
 def _write_issue_shard_list(targets: list[str]) -> Path:
@@ -2353,6 +2568,7 @@ def cmd_ci_issues():
     if ctx is None:
         return rc
     link_rc = _finish_overlap_issues(ctx)
+    _maybe_write_issue_shard_cost()
     if link_rc != 0:
         fail(f"issue shard build failed (rc={link_rc})")
         return link_rc
@@ -2776,6 +2992,7 @@ def main():
         "gate": cmd_gate,
         "ci": cmd_ci,
         "ci-issues": cmd_ci_issues,
+        "issue-shard-cost-merge": cmd_issue_shard_cost_merge,
         "docs": cmd_docs,
         "cli-templates": cmd_cli_templates,
         "fixtures": cmd_fixtures,
