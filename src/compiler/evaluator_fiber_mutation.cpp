@@ -1006,41 +1006,38 @@ aura::compiler::Evaluator::unified_restamp_after_boundary(UnifiedRestampSite sit
         // drop. Soft helper no-ops; this C ABI is production-gated.
         aura_clear_occurrence_persist_buffer(this);
     }
-    if (ws && !ws->node_gens_already_published()) {
-        ws->restamp_all_node_generations();
-        r.nodes = static_cast<std::size_t>(ws->restamp_nodes_last());
-        r.budget_exceeded = ws->restamp_last_budget_exceeded();
-        if (wrap_pending) {
-            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
-                m->generation_auto_restamp_on_wrap.fetch_add(1, std::memory_order_relaxed);
-        }
-        if (r.budget_exceeded) {
-            aura::ast::g_unified_restamp_torn_visible_total.fetch_add(1, std::memory_order_relaxed);
-            // Issue #3041: production budget exceed → force QueryEpoch stale
-            // so Agents poll query:query-epoch-stats after Guard (lazy-align
-            // still ran above). Soft: metric-only (existing exceeded total).
-            if (production) {
-                note_restamp_hot_cone_held_from_pins_(); // Issue #3327
-                // Issue #3259: lazy-only → eager hot cone; never green a pre-mutate gen.
-                // Issue #3426: overflow skip lives in restamp_hot_cone_after_budget.
-                if (r.nodes == 0)
-                    r.nodes = ws->restamp_hot_cone_after_budget();
-                aura::core::force_query_epoch_stale_from_restamp_budget();
-                // Issue #3287: residual-lag assertion — after the hot-cone
-                // eager restamp, if any remaining nodes are still lagging the
-                // authority generation, production must NOT leave a clean
-                // query:*-stable / StableNodeRef export face on them. The
-                // deny side is allow_query_stable_ref_export (torn + node not
-                // eagerly restamped → reject); this counter records that a
-                // residual tear remained visible after the cone so Agents /
-                // CI can assert fail-closed (acceptance: no clean export on a
-                // node whose generation lags the outermost authority). Soft /
-                // budget==0: zero extra (only reached when production &&
-                // budget_exceeded). Reuses the existing torn-visible bus — no
-                // new metric key.
-                if (ws->restamp_over_budget_torn())
-                    aura::ast::g_unified_restamp_torn_visible_total.fetch_add(
-                        1, std::memory_order_relaxed);
+    // Issue #3019: this stays `if (ws)` so the call order is node gen,
+    // then stable, then pin. Issue #5529: a generation already published
+    // by a full restamp skips the node walk; stables and pins still run.
+    if (ws) {
+        if (!ws->node_gens_already_published()) {
+            ws->restamp_all_node_generations();
+            r.nodes = static_cast<std::size_t>(ws->restamp_nodes_last());
+            r.budget_exceeded = ws->restamp_last_budget_exceeded();
+            if (wrap_pending) {
+                if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
+                    m->generation_auto_restamp_on_wrap.fetch_add(1, std::memory_order_relaxed);
+            }
+            if (r.budget_exceeded) {
+                aura::ast::g_unified_restamp_torn_visible_total.fetch_add(
+                    1, std::memory_order_relaxed);
+                // Issue #3041: production budget exceed → force QueryEpoch stale
+                // so Agents poll query:query-epoch-stats after Guard (lazy-align
+                // still ran above). Soft: metric-only (existing exceeded total).
+                if (production) {
+                    note_restamp_hot_cone_held_from_pins_(); // Issue #3327
+                    // Issue #3259: lazy-only → eager hot cone; never green a pre-mutate gen.
+                    // Issue #3426: overflow skip lives in restamp_hot_cone_after_budget.
+                    if (r.nodes == 0)
+                        r.nodes = ws->restamp_hot_cone_after_budget();
+                    aura::core::force_query_epoch_stale_from_restamp_budget();
+                    // Issue #3287: residual-lag assertion — g_unified_restamp_torn_visible_total
+                    // after the hot-cone eager restamp. A lagging node must not
+                    // keep a clean stable-ref export. Soft / budget==0: zero extra.
+                    if (ws->restamp_over_budget_torn())
+                        aura::ast::g_unified_restamp_torn_visible_total.fetch_add(
+                            1, std::memory_order_relaxed);
+                }
             }
         }
     }
