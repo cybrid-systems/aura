@@ -129,6 +129,39 @@ def cmd_soak_pr_short_3387_coverage():
     if not (ctest_dir / "CTestTestfile.cmake").exists():
         info(f"soak-pr-short (#3387): CTestTestfile.cmake not found at {ctest_dir} — skipping")
         return 0
+    # Issue #5644: a prebuilt build/ tree from the CI image / an older local
+    # build is ABI-stale after a source change. Running its ctest binaries
+    # segfaults on layout changes (ast.ixx, fiber.h) and looks like a gate
+    # regression. Skip when the tree predates the checked-out sources; a
+    # fresh build (build-test / issue-farm) owns runtime verification.
+    ninja_file = ctest_dir / "build.ninja"
+    try:
+        stamp = ninja_file.stat().st_mtime
+    except OSError:
+        stamp = 0.0
+    if stamp:
+        stale = []
+        for root, _dirs, files in os.walk(ROOT / "src"):
+            for name in files:
+                if not name.endswith((".h", ".hh", ".hpp", ".ixx", ".cpp", ".cc")):
+                    continue
+                path = Path(root) / name
+                try:
+                    if path.stat().st_mtime > stamp:
+                        stale.append(str(path.relative_to(ROOT)))
+                        break
+                except OSError:
+                    continue
+            if stale:
+                break
+        if not stale and (ROOT / "CMakeLists.txt").stat().st_mtime > stamp:
+            stale.append("CMakeLists.txt")
+        if stale:
+            info(
+                "soak-pr-short (#3387): build tree predates "
+                f"{stale[0]} — skipping stale ctest binaries (rebuild needed)"
+            )
+            return 0
     r = subprocess.run(
         ["ctest", "-L", "soak-pr-short", "--timeout", str(timeout), "--output-on-failure"],
         cwd=str(ctest_dir),

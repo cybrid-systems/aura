@@ -528,15 +528,77 @@ def _drop_truncated_test_bins() -> None:
             pass
 
 
+# Issue #5644: compiler diagnostics are deterministic, link/mold/disk
+# failures are not. The build keeps a tee log so the retry path can tell
+# them apart instead of re-running a doomed -j2/-j1 twice.
+_ISSUE_BUILD_LOG = ".issue-build.log"
+
+
+def _issue_build_log_path() -> Path:
+    return BUILD / _ISSUE_BUILD_LOG
+
+
+def _issue_log_has_compile_diagnostics() -> bool:
+    """True when the last ninja log has a real compiler error.
+
+    Link flakes print mold/disk/SIGBUS diagnostics, not FAILED/error pairs.
+    A compile error must fail the CI shard without colder retries.
+    """
+    try:
+        text = _issue_build_log_path().read_text(errors="replace")
+    except OSError:
+        return False
+    return "FAILED: [code=" in text and " error:" in text
+
+
+def _issue_log_is_link_flake() -> bool:
+    """True only for link/disk/signal signatures worth a colder retry."""
+    try:
+        text = _issue_build_log_path().read_text(errors="replace")
+    except OSError:
+        return False
+    return any(
+        needle in text
+        for needle in (
+            "SIGBUS",
+            "Disk full",
+            "No space left on device",
+            "mold: failed to write",
+            "write failed",
+            "truncated",
+            "Killed",
+            "rc=127",
+        )
+    )
+
+
 def _issue_ninja(targets: list[str] | None, *, jobs: int, label: str) -> int:
-    """Build issue targets; return ninja rc. Caps peak link thrash."""
+    """Build issue targets; stream + tee to a log; return ninja rc."""
     cmd = ["ninja", "-C", str(BUILD), "-k", "0", f"-j{jobs}"]
     if targets:
         cmd.extend(targets)
     else:
         cmd.append("all_test_issue_targets")
     info(label)
-    return run(cmd, cwd=ROOT)
+    try:
+        with _issue_build_log_path().open("w", encoding="utf-8", errors="replace") as log:
+            proc = subprocess.Popen(
+                cmd,
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                errors="replace",
+            )
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                sys.stdout.write(line)
+                log.write(line)
+            sys.stdout.flush()
+            return proc.wait()
+    except OSError as exc:
+        warn(f"issue build could not start: {exc}")
+        return 127
 
 
 def _retry_issue_colder(targets: list[str] | None, first_jobs: int, r: int) -> int:
@@ -846,7 +908,18 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
                     if rr != 0:
                         return rr
             if r != 0:
-                r = _retry_issue_colder(issue_ninja, issue_jobs, r)
+                # Issue #5644: retry colder only for link/disk flake. A real
+                # compiler diagnostic is deterministic; retrying it twice just
+                # burns the shard's budget.
+                if _issue_log_has_compile_diagnostics():
+                    fail(
+                        "issue-test build failed with compiler diagnostics "
+                        "(deterministic; not retrying as a link flake)"
+                    )
+                elif _issue_log_is_link_flake():
+                    r = _retry_issue_colder(issue_ninja, issue_jobs, r)
+                else:
+                    fail("issue-test build failed without a recognized link-flake signature (not retrying colder)")
             _phase("build test bins + issue tests", t0)
             if r != 0:
                 # Don't fail cmd_build on partial-build errors —
@@ -2287,9 +2360,21 @@ def cmd_ci_issues():
         if not shard_file.is_file():
             fail("issue shard: target list was not written")
             return 1
-        if not shard_file.read_text().split():
+        targets = shard_file.read_text().split()
+        if not targets:
             ok("issue shard: no targets in this slice")
             return 0
+        # Issue #5644: every target in this shard must have linked. A
+        # partial build used to return 0 here; the runner then discovered
+        # only the files that existed and the missing target vanished
+        # from the count instead of failing the job.
+        missing = [t for t in targets if not (BUILD / t).is_file()]
+        if missing:
+            fail(
+                f"issue shard: expected {len(targets)}, found "
+                f"{len(targets) - len(missing)}, missing: {', '.join(missing)}"
+            )
+            return 1
     if phase == "build":
         ok("issue shard binaries ready")
         return 0

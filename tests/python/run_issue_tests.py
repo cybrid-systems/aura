@@ -874,6 +874,20 @@ def main(argv: list[str] | None = None) -> int:
         if args.filter:
             bins = [b for b in bins if args.filter in b]
 
+    # Issue #5644: a CI shard owns an explicit target list. Discovery used
+    # to silently drop any target whose binary did not link, so a partial
+    # build looked like a smaller green shard. Compare against the list.
+    shard_expected = _shard_only()
+    shard_missing: list[str] = []
+    if shard_expected is not None and not (args.filter or args.profile or changed_only):
+        shard_missing = sorted(shard_expected - set(bins))
+        if shard_missing:
+            print(
+                f"{R}issue shard: expected {len(shard_expected)}, found "
+                f"{len(shard_expected) - len(shard_missing)}, missing: "
+                f"{', '.join(shard_missing)}{N}"
+            )
+
     print(f"{B}═══ Running {len(bins)} test_issue_* binaries (tier={tier}, jobs={jobs}) ═══{N}\n")
     t0 = time.time()
     total_passed, total_failed, failures, skipped = run_bins_parallel(bins, jobs, args.timeout)
@@ -887,6 +901,10 @@ def main(argv: list[str] | None = None) -> int:
         f"{Y}{len(skipped)} skipped{N}"
     )
     print(f"Time: {elapsed:.1f}s (tier={tier}, jobs={jobs})")
+    if shard_missing:
+        print(f"\n{R}Missing shard binaries (will fail CI):{N}")
+        for b in shard_missing:
+            print(f"  - {b}: binary was not linked")
     if failures:
         print(f"\n{R}Failures (will fail CI):{N}")
         for b, p, f, rc, err in failures:
@@ -907,9 +925,10 @@ def main(argv: list[str] | None = None) -> int:
             "failed": total_failed,
             "skipped": len(skipped),
             "failures": [{"binary": b, "passed": p, "failed": f, "rc": rc} for b, p, f, rc, _ in failures],
+            "missing": shard_missing,
         }
         print(json.dumps(report, indent=2))
-    return 0 if not failures else 1
+    return 1 if failures or shard_missing else 0
 
 
 if __name__ == "__main__":
