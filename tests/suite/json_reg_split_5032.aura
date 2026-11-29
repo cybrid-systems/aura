@@ -16,4 +16,19 @@
 (test-case "json false" (hash)
   (check= #f (json-parse "false")))
 
+; Issue #5658: a long parse-and-drop loop must keep the parser correct while
+; every result table is published through the evaluator mint (the file-heap
+; reclaim owns it). The memory side is pinned by the #5658 block in
+; test_pmr_alloc_fiber_safe.
+(test-case "json parse reclaim loop" (hash "tags" (list "json"))
+  (define j "{\"level\":21}")
+  (define ok #t)
+  (define (run n)
+    (if (< n 30000)
+        (begin
+          (if (not (= (hash-ref (json-parse j) "level") 21)) (set! ok #f) 0)
+          (run (+ n 1)))
+        ok))
+  (check (run 0)))
+
 (test-finish)

@@ -494,17 +494,20 @@ EvalValue JsonParser::parse_object() {
     // unlocked size()+push_back raced a concurrent publish: two
     // threads reallocating the vector freed the same block
     // (glibc "double free or corruption") and could also hand
-    // out the same index twice. Index read, push and owner
-    // stamp are one critical section now.
-    std::size_t hidx = 0;
-    {
-        std::scoped_lock hlock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
-        hidx = g_hash_tables.size();
-        g_hash_tables.push_back(ht);
-        // Issue #4110: stamp the owner parallel to the table (SSOT helper;
-        // runtime_ssot contract).
-        aura_hash_stamp_new_table_owner();
-    }
+    // out the same index twice.
+    // Issue #5658: publish through the evaluator's hash free list, the
+    // same path (hash) and agent result tables use. A raw append never
+    // sets hash_owned_ or the evaluator's tenant, so the file-heap
+    // reclaim could not release the table and the mint freelist could
+    // not reuse its slot: every parsed object kept its ~560-byte block
+    // for the process lifetime. mint_hash_table also charges the table's
+    // real bytes to the reclaim window, so parse-heavy loops trigger the
+    // mark/release pass at the intended cadence.
+    // Lock order matches the other mint sites: registry mutex first, then
+    // the recursive storage lock inside the mint.
+    std::scoped_lock hlock(ev.hash_tables_mutex());
+    std::scoped_lock slock(ev.alloc_storage_lock_);
+    const std::size_t hidx = ev.mint_hash_table(ht);
     return types::make_hash(hidx);
 }
 EvalValue JsonParser::parse_value() {

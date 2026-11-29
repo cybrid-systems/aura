@@ -21955,15 +21955,17 @@ namespace primitives_detail {
             (void)insert_kv_checked(ht, string_heap, "schema-3244", 3244);
             (void)insert_kv_checked(ht, string_heap, "issue-3244", 3244);
         }
-        std::size_t hidx = 0;
-        {
-            std::scoped_lock slock(evaluator.alloc_storage_lock_);
-            hidx = g_hash_tables.size();
-            g_hash_tables.push_back(ht);
-            // Issue #4110: stamp the owner parallel to the table (SSOT helper; runtime_ssot
-            // contract).
-            aura_hash_stamp_new_table_owner();
-        }
+        // Issue #5658: publish through the evaluator's hash free list.
+        // A raw append never sets hash_owned_ or the evaluator tenant, so
+        // the file-heap reclaim could not release a stats/query result
+        // table and the mint freelist could not reuse its slot: one
+        // table block leaked per stats:get / query call. mint_hash_table
+        // also charges the table's real bytes to the reclaim window.
+        // Lock order: registry mutex first, then the recursive storage
+        // lock inside the mint.
+        std::scoped_lock hlock(evaluator.hash_tables_mutex());
+        std::scoped_lock slock(evaluator.alloc_storage_lock_);
+        const std::size_t hidx = evaluator.mint_hash_table(ht);
         return types::make_hash(hidx);
     }
 

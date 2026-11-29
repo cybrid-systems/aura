@@ -917,6 +917,74 @@ static void ac4613_pair_vector_hash_reclaim() {
           "4613 AC5: the reclaim releases the unreachable hash tables");
 }
 
+// ── Issue #5658: json-parse / stats:get result tables are evaluator-owned ──
+// json-parse and the observation emitters used to append their result
+// FlatHashTable straight to g_hash_tables and stamp the JIT owner. The
+// file-mode reclaim only releases tables with hash_owned_ set, so every
+// parsed object (and every stats:get) kept its ~560-byte block forever:
+// a parse-and-drop loop grew RSS linearly. Both paths now publish through
+// mint_hash_table, so the slot is evaluator-owned, counted in the reclaim
+// window, and reused after the mark proves it unreachable.
+static void ac5658_json_parse_hash_reclaim() {
+    std::println("\n--- #5658: json-parse / stats:get hash reclaim ---");
+    constexpr const char* kTickJson =
+        R"({\"op\":\"tick\",\"jump\":0,\"slide\":0,\"lane\":1,\"skill\":0,\"combo\":2,\"near\":1,\"overtakes\":0,\"level\":21,\"hearts\":3,\"dt\":16,\"x\":2600.8})";
+
+    // AC1: a json-parse mint-and-drop loop keeps the hash table count
+    // flat and the reclaim releases the dead tables.
+    {
+        CompilerService cs;
+        auto& ev = cs.evaluator();
+        const std::string warmup =
+            std::string("(begin (define j \"") + kTickJson +
+            "\") (define (run n) (if (< n 2000) (begin (json-parse j) (run (+ n 1))) #t)) (run 0))";
+        CHECK(cs.eval(warmup).has_value(), "5658 AC1: json-parse warm-up eval");
+        const auto before = ev.hash_table_slots();
+        const auto released_before = ev.hash_tables_released_total();
+        const std::string loop = std::string("(begin (define j \"") + kTickJson +
+                                 "\") (define (run n) (if (< n 30000) (begin (json-parse j) (run "
+                                 "(+ n 1))) #t)) (run 0))";
+        auto r = cs.eval(loop);
+        CHECK(r && is_bool(*r) && as_bool(*r), "5658 AC1: json-parse loop evals");
+        const auto grown = ev.hash_table_slots() - before;
+        CHECK(grown <= 1024,
+              "5658 AC1: the hash table count stays flat across 30k json-parse calls (grew " +
+                  std::to_string(grown) + " tables, want <= 1024)");
+        CHECK(ev.hash_tables_released_total() > released_before,
+              "5658 AC1: the reclaim released the dead json-parse tables");
+    }
+
+    // AC2: the same for a stats:get loop (the observation emitter path).
+    {
+        CompilerService cs;
+        auto& ev = cs.evaluator();
+        CHECK(
+            cs.eval(
+                  R"((begin (define (run n) (if (< n 2000) (begin (stats:get "gc-heap-stats") (run (+ n 1))) #t)) (run 0)))")
+                .has_value(),
+            "5658 AC2: stats:get warm-up eval");
+        const auto before = ev.hash_table_slots();
+        const auto released_before = ev.hash_tables_released_total();
+        auto r = cs.eval(
+            R"((begin (define (run n) (if (< n 20000) (begin (stats:get "gc-heap-stats") (run (+ n 1))) #t)) (run 0)))");
+        CHECK(r && is_bool(*r) && as_bool(*r), "5658 AC2: stats:get loop evals");
+        const auto grown = ev.hash_table_slots() - before;
+        CHECK(grown <= 1024,
+              "5658 AC2: the hash table count stays flat across 20k stats:get calls (grew " +
+                  std::to_string(grown) + " tables, want <= 1024)");
+        CHECK(ev.hash_tables_released_total() > released_before,
+              "5658 AC2: the reclaim released the dead stats tables");
+    }
+
+    // AC3: source cite — both paths publish through the evaluator mint.
+    const auto json_src = read_file("src/compiler/evaluator_primitives_json.cpp");
+    CHECK(json_src.find("ev.mint_hash_table(ht)") != std::string::npos,
+          "5658 AC3: json-parse publishes through the evaluator mint");
+    const auto mem_src = read_file("src/compiler/evaluator_primitives_memory.cpp");
+    CHECK(mem_src.find("ev.mint_hash_table(ht)") != std::string::npos,
+          "5658 AC3: gc-heap-stats publishes through the evaluator mint");
+}
+
 // ── Issue #4525: float allocation pressure vs #4474 whole-heap reclaim ──
 // Spike verdict (see close comment): boxed floats are bump-allocated in
 // lib/runtime.c's float_pool — OUTSIDE the mark heap — so pure float loops
@@ -2244,6 +2312,7 @@ int run_test_pmr_alloc_fiber_safe() {
     ac4474r3_large_heap_window();
     ac4608_string_heap_reclaim();
     ac4613_pair_vector_hash_reclaim();
+    ac5658_json_parse_hash_reclaim();
     ac4480_map_accumulator_pinned();
     ac4492_nested_map_filter_pinned();
     ac4525_burst_rebalance();

@@ -148,6 +148,12 @@ def main() -> int:
         pushes = src.count(PUSH)
         calls = src.count(CALL) + src.count(EVAL_STAMP)
         if pushes == 0:
+            # Issue #5658: a result hash may publish through the evaluator
+            # mint instead of a raw push. mint_hash_table stamps
+            # hash_owned_ + the executing tenant itself, so there is no
+            # separate stamp call to count here.
+            if "ev.mint_hash_table(ht)" in src or "evaluator.mint_hash_table(ht)" in src:
+                continue
             fails.append(f"AC3: {rel} has no push sites (sweep set stale?)")
         elif calls != pushes:
             fails.append(f"AC3: {rel} pushes={pushes} stamp calls={calls}")
