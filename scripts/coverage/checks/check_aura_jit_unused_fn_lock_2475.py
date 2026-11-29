@@ -60,7 +60,7 @@ def main() -> int:
     must("compile_fns_", "AC3", body)
     # Publish site elsewhere in file
     must("unique_lock", "AC3", jit)
-    must("compile_fns_[std::string(fn.name)]", "AC3", jit)
+    must("compile_fns_.insert_or_assign(std::string(fn.name)", "AC3", jit)
 
     must("Issue #2475", "AC4", jit)
     must("2475 AC4", "AC4", test)

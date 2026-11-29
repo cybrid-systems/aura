@@ -84,7 +84,7 @@ static void ac3_shared_lookup() {
     CHECK(body.find("shared_lock") != std::string::npos, "AC3: shared_lock present");
     CHECK(body.find("compile_fns_") != std::string::npos, "AC3: compile_fns_ cache lookup");
     // Publish still unique_locks fn_compile_mtx_ (later in function).
-    const auto pub = src.find("compile_fns_[std::string(fn.name)]");
+    const auto pub = src.find("compile_fns_.insert_or_assign(std::string(fn.name)");
     CHECK(pub != std::string::npos, "AC3: cache publish present");
     if (pub != std::string::npos) {
         // Look back a bit for unique_lock
