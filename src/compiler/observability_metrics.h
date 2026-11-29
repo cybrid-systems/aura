@@ -626,6 +626,9 @@ struct CompilerMetrics {
     //     aura_invalidate_closure_cache_for calls for remapped cids (#2017)
     //   - materialize_fallback_total: materialize_call_env returned
     //     empty/fallback Env (NULL/OOB/INVALID/post-compact stale)
+    //   - materialize_legacy_copy_total: successful materialize that
+    //     reached the legacy copy (not the linear-clean fast path, not
+    //     an empty fallback). Issue #5654.
     std::atomic<std::uint64_t> envframe_compact_rewrites_total{0};
     std::atomic<std::uint64_t> envframe_compact_epoch_bumps_total{0};
     std::atomic<std::uint64_t> envframe_compact_bridge_restamps_total{0};
@@ -751,6 +754,9 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> envframe_invalid_vs_stale_distinguished_total{0};
     std::atomic<std::uint64_t> closure_table_vector_desync_prevented{0};
     std::atomic<std::uint64_t> materialize_fallback_total{0};
+    // Issue #5654: successful legacy materialize (see the comment above).
+    // Empty fallbacks stay on materialize_fallback_total.
+    std::atomic<std::uint64_t> materialize_legacy_copy_total{0};
     // Issue #1511: dual check on closure_bridge_ callback entry
     // (local-miss + local-stale recovery paths).
     //   - closure_bridge_fallback_stale_total: bridge entry saw

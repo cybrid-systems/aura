@@ -128,6 +128,80 @@ static void ac3_distinct_metrics() {
     CHECK(href(cs, "stale-EnvFrame-prevented") >= 0, "stale-EnvFrame-prevented");
     CHECK(href(cs, "compiler_closure_envframe_stale_total") >= 0, "envframe_stale counter");
     CHECK(href(cs, "materialize-fallback-total") >= 0, "materialize-fallback");
+    CHECK(href(cs, "materialize-legacy-copy-total") >= 0, "materialize-legacy-copy");
+}
+
+// Issue #5654: a linear capture misses the delegated fast path. The
+// call still returns the captured integers, and each such call counts
+// on materialize-legacy-copy-total. A linear-clean lambda stays on the
+// fast path and does not count. The share path (copy_capture_vectors)
+// does not rebuild either hash index; only a snapshot miss does.
+static void ac5654_legacy_index_share() {
+    std::println("\n--- #5654: legacy materialize shares snapshot indexes ---");
+    {
+        CompilerService cs;
+        auto* m = metrics_of(cs);
+        auto made = cs.eval("(lambda (z) (+ z 1))");
+        CHECK(made && is_closure(*made), "5654: clean lambda");
+        const auto before = load_u64(m->materialize_legacy_copy_total);
+        if (made && is_closure(*made)) {
+            const auto cid = as_closure_id(*made);
+            for (int i = 0; i < 20; ++i) {
+                std::array<aura::compiler::types::EvalValue, 1> args{make_int(41)};
+                auto r = cs.evaluator().apply_closure(cid, args);
+                if (i == 0)
+                    CHECK(r && is_int(*r) && as_int(*r) == 42, "5654: clean result 42");
+            }
+        }
+        CHECK(load_u64(m->materialize_legacy_copy_total) == before,
+              "5654: linear-clean fast path is not a legacy copy");
+    }
+    {
+        // File-mode calls. apply_closure rejects a stamped linear_state
+        // before materialize, so it never reaches the legacy copy.
+        CompilerService cs;
+        auto* m = metrics_of(cs);
+        CHECK(cs.eval("(define (make)"
+                      "  (let ((lin (Linear 1))"
+                      "        (b 2) (c 3) (d 4) (e 5) (f 6) (g 7) (h 8) (i 9) (j 10))"
+                      "    (lambda (x) (+ x b c d e f g h i j))))")
+                  .has_value(),
+              "5654: define make");
+        CHECK(cs.eval("(define f (make))").has_value(), "5654: make closure");
+        const auto before = load_u64(m->materialize_legacy_copy_total);
+        const auto fb0 = load_u64(m->materialize_fallback_total);
+        auto once = cs.eval("(f 100)");
+        const auto got = once && is_int(*once) ? as_int(*once) : -1;
+        std::println("5654: linear call result {}", got);
+        CHECK(got == 154, "5654: captured sum 154");
+        for (int i = 0; i < 19; ++i)
+            CHECK(cs.eval("(f 100)").has_value(), "5654: repeat linear call");
+        const auto delta = load_u64(m->materialize_legacy_copy_total) - before;
+        std::println("5654: legacy-copy delta {} fallback delta {}", delta,
+                     load_u64(m->materialize_fallback_total) - fb0);
+        CHECK(delta >= 20, "5654: each linear call counts a legacy copy");
+        CHECK(load_u64(m->materialize_fallback_total) == fb0,
+              "5654: linear share is not an empty fallback");
+    }
+    {
+        CompilerService cs;
+        auto* m = metrics_of(cs);
+        const auto before = load_u64(m->materialize_legacy_copy_total);
+        CHECK(cs.eval("(define (work n)"
+                      "  (let loop ((i 0) (acc 0))"
+                      "    (if (>= i n) acc"
+                      "        (letrec ((step (lambda (x) (+ x 1))))"
+                      "          (loop (+ i 1) (+ acc (step i)))))))")
+                  .has_value(),
+              "5654: define work");
+        auto r = cs.eval("(work 2000)");
+        const auto got = r && is_int(*r) ? as_int(*r) : -1;
+        std::println("5654: work 2000 -> {} legacy-copy {}", got,
+                     load_u64(m->materialize_legacy_copy_total) - before);
+        // step is (+ x 1), so the sum is 1+...+2000 = 2000*2001/2.
+        // This shape does not re-materialize a legacy frame each call.
+        CHECK(got == 2001000, "5654: work 2000 sum");
+    }
 }
 
 static void ac4_schema_1660() {
@@ -536,6 +610,7 @@ int run_test_apply_closure_envframe_soa() {
     ac1_unified_helper();
     ac2_envframe_soa();
     ac3_distinct_metrics();
+    ac5654_legacy_index_share();
     ac4_schema_1660();
     ac5_mutate_apply();
     ac6_materialize_stress();

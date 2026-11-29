@@ -9605,7 +9605,7 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
             // Capacity must be power-of-two (open-address mask hcap-1).
             // #1660 AC aliases + #2371 soft-migrate keys.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(106)));
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(107)));
             if (!insert_kv.ok())
                 return make_void();
             const auto L = [&](const std::atomic<std::uint64_t>* f) -> std::int64_t {
@@ -9751,6 +9751,10 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
             insert_kv("stale-EnvFrame-prevented",
                       m ? L(&m->compiler_closure_envframe_stale_total) : 0);
             insert_kv("materialize-fallback-total", m ? L(&m->materialize_fallback_total) : 0);
+            // Issue #5654: successful legacy copy, distinct from the
+            // empty-Env fallbacks counted above.
+            insert_kv("materialize-legacy-copy-total",
+                      m ? L(&m->materialize_legacy_copy_total) : 0);
             insert_kv("unified-stale-helper-wired", 1);
             insert_kv("closure-is-epoch-or-env-stale-wired", 1);
             insert_kv("envframe-soa-version-wired", 1);

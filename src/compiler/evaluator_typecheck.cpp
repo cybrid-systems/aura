@@ -1245,6 +1245,9 @@ void Evaluator::inject_cross_batch_linear_escape_for_test() noexcept {
         fr.bindings_linear_ownership_state_[0] = linear_rt::Moved;
         linear_rt::note_state_written(); // #4683
     }
+    // Issue #5654: frame 0's snapshot must not keep has_linear == false
+    // after this in-place write. The fast path would skip the Moved gate.
+    drop_cap_snap_cache(0);
 }
 
 // Issue #2105 / #2108: ordered composite / nested / atomic_batch commit barrier.

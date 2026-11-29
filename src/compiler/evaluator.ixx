@@ -592,6 +592,7 @@ public:
         , primitives_(o.primitives_)
         , pool_(o.pool_.load(std::memory_order_acquire))
         , cap_snap_(o.cap_snap_)
+        , capture_index_(o.capture_index_)
         , pool_epoch_(o.pool_epoch_.load(std::memory_order_acquire))
         , bindings_(o.bindings_)
         , binding_index_(o.binding_index_)
@@ -612,6 +613,7 @@ public:
         primitives_ = o.primitives_;
         pool_.store(o.pool_.load(std::memory_order_acquire), std::memory_order_release);
         cap_snap_ = o.cap_snap_;
+        capture_index_ = o.capture_index_;
         pool_epoch_.store(o.pool_epoch_.load(std::memory_order_acquire), std::memory_order_release);
         bindings_ = o.bindings_;
         binding_index_ = o.binding_index_;
@@ -638,6 +640,7 @@ public:
         , primitives_(other.primitives_)
         , pool_(other.pool_.load(std::memory_order_acquire))
         , cap_snap_(std::move(other.cap_snap_))
+        , capture_index_(std::move(other.capture_index_))
         , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
         , bindings_(std::move(other.bindings_))
         , binding_index_(std::move(other.binding_index_))
@@ -659,6 +662,7 @@ public:
         primitives_ = other.primitives_;
         pool_.store(other.pool_.load(std::memory_order_acquire), std::memory_order_release);
         cap_snap_ = std::move(other.cap_snap_);
+        capture_index_ = std::move(other.capture_index_);
         pool_epoch_.store(other.pool_epoch_.load(std::memory_order_acquire),
                           std::memory_order_release);
         bindings_ = std::move(other.bindings_);
@@ -788,6 +792,14 @@ public:
     [[nodiscard]] const std::shared_ptr<const CapSnapshot>& cap_snapshot() const noexcept {
         return cap_snap_;
     }
+    // Issue #5654: copy a capture frame's binding vectors and share its
+    // already-built indexes. Does not hash. Param binds after this index
+    // only the suffix past the capture prefix. Not set_cap_snapshot: the
+    // call env owns the vectors, so a nested frame copies them (linear
+    // SoA stays aligned) instead of parenting at the source frame.
+    void copy_capture_vectors(std::span<const std::pair<aura::ast::SymId, types::EvalValue>> syms,
+                              std::span<const std::pair<std::string, types::EvalValue>> names,
+                              std::shared_ptr<const CapSnapshot> indexes);
     // Issue #145: SymId-based lookup. Fast path — integer compare
     // instead of string compare. Returns the most recent binding
     // (shadowing semantics preserved).
@@ -954,6 +966,13 @@ public:
     }
 
 private:
+    // Issue #5654: local index is the suffix past capture_index_. A miss
+    // in that suffix still resolves against the shared capture indexes.
+    void note_symid_index_after_append(aura::ast::SymId s);
+    void note_name_index_after_append(std::string_view name);
+    [[nodiscard]] std::optional<std::size_t> find_symid_slot(aura::ast::SymId s) const;
+    [[nodiscard]] std::optional<std::size_t> find_name_slot(std::string_view n) const;
+
     const Env* parent_ = nullptr;
     const Primitives* primitives_ = nullptr;
     // Issue #145: nullable legacy pool. Most envs built after
@@ -970,6 +989,10 @@ private:
     std::atomic<const aura::ast::StringPool*> pool_{nullptr}; // Issue #145 / #4717
     // Issue #4350: shared capture snapshot (see set_cap_snapshot).
     std::shared_ptr<const CapSnapshot> cap_snap_;
+    // Issue #5654: shared indexes for a call env that also owns the
+    // capture vectors (see copy_capture_vectors). Distinct from
+    // cap_snap_ so nested alloc copies the vectors.
+    std::shared_ptr<const CapSnapshot> capture_index_;
     std::atomic<std::uint64_t> pool_epoch_{0};
     // P0 step 2: cells_ pointer removed (was used for cell deref in
     // lookups). Bindings now always return the raw value (cell
@@ -991,6 +1014,8 @@ private:
     // last-wins so the map tracks the newest index for shadowing).
     // Maintained by bind_symid* / bind_with_linear_state; rebuilt on
     // set_pool rekey + unbind shift.
+    // Issue #5654: when capture_index_ is set this map holds only the
+    // suffix past that snapshot (params bound after materialize).
     std::unordered_map<aura::ast::SymId, std::size_t> symid_index_;
     // Issue #4682 (B): set_pool rekey memo. eval-current / mutate flip
     // top_ between the script pool and the workspace pool every cycle;
@@ -1062,6 +1087,7 @@ public:
         symid_index_.clear();
         bindings_linear_ownership_state_.clear();
         cap_snap_.reset();
+        capture_index_.reset();
         pool_.store(nullptr, std::memory_order_release);
         pool_epoch_.store(0, std::memory_order_release);
         rekey_memo_4682_[0] = {};
@@ -1175,6 +1201,13 @@ export struct CapSnapshot {
     // Copied from EnvFrame::live_safe_top_ so fast paths that do not take
     // the frame lock can apply the same guard (#4599 chain_read_var).
     bool live_safe_top = false;
+    // Issue #5654: any binding was not Untracked when the snapshot was
+    // built. Indexes stay valid either way (they are a pure function of
+    // the binding vectors). The call-env fast path stays linear-clean:
+    // a linear frame still copies its SoA onto the call Env. A later
+    // in-place linear write drops the cache entry so the next build
+    // sees the new state.
+    bool has_linear = false;
     std::shared_ptr<const CapSnapshot> parent;
 };
 
@@ -6421,10 +6454,17 @@ public:
     // Issue #5521: drop this Evaluator's thread-local call-env memo so a
     // later Evaluator reused at the same address cannot hit it.
     void drop_call_env_memo_5521() noexcept;
-    // Issue #4350: lazily-built shared capture snapshot keyed by capture
-    // frame id (linear-clean frames only; see CapSnapshot). The first
-    // materialize of a closure builds + caches; later calls reuse.
+    // Issue #4350 / #5654: lazily-built shared capture snapshot keyed by
+    // capture frame id. Linear frames get one too: the indexes are a
+    // pure function of the binding vectors. The call-env fast path
+    // (set_cap_snapshot, no per-call SoA) stays linear-clean; a linear
+    // frame copies its vectors and shares these indexes. The first
+    // materialize builds + caches; later calls reuse.
     std::shared_ptr<const CapSnapshot> cap_snap_for_frame(EnvId frame_id);
+    // Issue #5654: an in-place linear write on a live frame. Drop that
+    // frame's snapshot so the next build records has_linear from the
+    // frame as it is now. A cold miss does not bump the #5521 epoch.
+    void drop_cap_snap_cache(EnvId id) noexcept;
     // Issue #2268: Ref-returning overload. Use when the caller
     // needs a use-site fence handle (yield / steal / compact
     // safe). Returns std::nullopt for bridge-stale / OOB / NULL

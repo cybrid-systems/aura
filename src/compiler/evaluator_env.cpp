@@ -484,34 +484,16 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     // Issue #4599 follow-up: small frames keep no index maps (the per-call
     // bind used to allocate two map nodes per parameter). A reverse scan is
     // cheaper below the threshold and preserves newest-wins shadowing.
+    // Issue #5654: find_* consults a shared capture index when this env
+    // owns the capture vectors. A local miss is the suffix only.
     auto local_binding = [n](const Env& e) -> const EvalValue* {
-        if (!e.binding_index_.empty()) {
-            if (auto it = e.binding_index_.find(n); it != e.binding_index_.end()) {
-                const auto idx = it->second;
-                if (idx < e.bindings_.size() && e.bindings_[idx].first == n)
-                    return &e.bindings_[idx].second;
-            }
-            return nullptr;
-        }
-        for (auto it = e.bindings_.rbegin(); it != e.bindings_.rend(); ++it) {
-            if (it->first == n)
-                return &it->second;
-        }
+        if (auto slot = e.find_name_slot(n))
+            return &e.bindings_[*slot].second;
         return nullptr;
     };
     auto local_symid_binding = [](const Env& e, aura::ast::SymId s) -> const EvalValue* {
-        if (!e.symid_index_.empty()) {
-            if (auto it = e.symid_index_.find(s); it != e.symid_index_.end()) {
-                const auto idx = it->second;
-                if (idx < e.bindings_symid_.size() && e.bindings_symid_[idx].first == s)
-                    return &e.bindings_symid_[idx].second;
-            }
-            return nullptr;
-        }
-        for (auto it = e.bindings_symid_.rbegin(); it != e.bindings_symid_.rend(); ++it) {
-            if (it->first == s)
-                return &it->second;
-        }
+        if (auto slot = e.find_symid_slot(s))
+            return &e.bindings_symid_[*slot].second;
         return nullptr;
     };
 
@@ -834,16 +816,8 @@ std::optional<EvalValue> Env::lookup_binding(std::string_view n) const {
         return std::nullopt;
     EnvLookupDepthGuard dec(true);
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
-    if (!binding_index_.empty()) {
-        if (auto it = binding_index_.find(n); it != binding_index_.end() &&
-                                              it->second < bindings_.size() &&
-                                              bindings_[it->second].first == n)
-            return bindings_[it->second].second;
-    } else {
-        for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it)
-            if (it->first == n)
-                return it->second;
-    }
+    if (auto slot = find_name_slot(n))
+        return bindings_[*slot].second;
     return parent_ ? parent_->lookup_binding(n) : std::nullopt;
 }
 
@@ -920,16 +894,27 @@ void Env::set_pool(const aura::ast::StringPool* p) {
             }
             // Same SymIds in the same order (memo hit across an epoch bump)
             // leave the SymId -> index map exactly as it would be rebuilt.
-            bool same_keys = !symid_index_.empty() && bindings_symid_.size() == rekeyed.size();
-            for (std::size_t i = 0; same_keys && i < rekeyed.size(); ++i)
-                same_keys = bindings_symid_[i].first == rekeyed[i].first;
+            bool syms_unchanged = bindings_symid_.size() == rekeyed.size();
+            for (std::size_t i = 0; syms_unchanged && i < rekeyed.size(); ++i)
+                syms_unchanged = bindings_symid_[i].first == rekeyed[i].first;
+            // Issue #5654: a shared capture index already answers the
+            // prefix. Rebuilding it here is the per-call hash the legacy
+            // copy used to pay inside materialize. Drop it only when the
+            // SymIds themselves move to another pool.
+            const bool keep_shared = syms_unchanged && static_cast<bool>(capture_index_);
+            const bool same_keys = syms_unchanged && !symid_index_.empty();
             bindings_symid_ = std::move(rekeyed);
-            if (!same_keys) {
+            if (!same_keys && !keep_shared) {
                 // Issue #4343: SymIds remapped — rebuild the O(1) index.
+                capture_index_.reset();
                 symid_index_.clear();
                 symid_index_.reserve(bindings_symid_.size()); // #4682 B: no rehash churn
                 for (std::size_t i = 0; i < bindings_symid_.size(); ++i)
                     symid_index_[bindings_symid_[i].first] = i;
+                if (binding_index_.empty() && bindings_.size() > 8) {
+                    for (std::size_t i = 0; i < bindings_.size(); ++i)
+                        binding_index_[bindings_[i].first] = i;
+                }
             }
             bindings_linear_ownership_state_.assign(bindings_symid_.size(), linear_rt::Untracked);
         } else if (prev_pool != nullptr && !bindings_symid_.empty()) {
@@ -949,15 +934,151 @@ void Env::set_pool(const aura::ast::StringPool* p) {
                 else
                     rekeyed_lin.push_back(linear_rt::Untracked);
             }
+            bool syms_unchanged = bindings_symid_.size() == rekeyed.size();
+            for (std::size_t i = 0; syms_unchanged && i < rekeyed.size(); ++i)
+                syms_unchanged = bindings_symid_[i].first == rekeyed[i].first;
+            const bool keep_shared = syms_unchanged && static_cast<bool>(capture_index_);
             bindings_symid_ = std::move(rekeyed);
             bindings_linear_ownership_state_ = std::move(rekeyed_lin);
-            // Issue #4343: SymIds remapped — rebuild the O(1) index.
-            symid_index_.clear();
-            for (std::size_t i = 0; i < bindings_symid_.size(); ++i)
-                symid_index_[bindings_symid_[i].first] = i;
+            if (!keep_shared) {
+                // Issue #4343: SymIds remapped — rebuild the O(1) index.
+                capture_index_.reset();
+                symid_index_.clear();
+                for (std::size_t i = 0; i < bindings_symid_.size(); ++i)
+                    symid_index_[bindings_symid_[i].first] = i;
+            }
         }
     }
     pool_.store(p, std::memory_order_release);
+}
+
+void Env::copy_capture_vectors(std::span<const std::pair<aura::ast::SymId, types::EvalValue>> syms,
+                               std::span<const std::pair<std::string, types::EvalValue>> names,
+                               std::shared_ptr<const CapSnapshot> indexes) {
+    auto bind_guard = lock_bindings_exclusive();
+    bindings_symid_.assign(syms.begin(), syms.end());
+    bindings_.assign(names.begin(), names.end());
+    symid_index_.clear();
+    binding_index_.clear();
+    capture_index_ = std::move(indexes);
+}
+
+void Env::note_symid_index_after_append(aura::ast::SymId s) {
+    const auto n = bindings_symid_.size();
+    if (capture_index_) {
+        // Hash only bindings appended after the shared capture prefix.
+        if (n > 8) {
+            if (symid_index_.empty()) {
+                const auto cap_n = capture_index_->bindings_symid_.size();
+                const auto begin = cap_n < n ? cap_n : n;
+                for (std::size_t i = begin; i < n; ++i)
+                    symid_index_[bindings_symid_[i].first] = i;
+            } else {
+                symid_index_[s] = n - 1;
+            }
+        }
+        return;
+    }
+    if (!symid_index_.empty() || n > 8) {
+        if (symid_index_.empty()) {
+            for (std::size_t i = 0; i < n; ++i)
+                symid_index_[bindings_symid_[i].first] = i;
+        } else {
+            symid_index_[s] = n - 1;
+        }
+    }
+}
+
+void Env::note_name_index_after_append(std::string_view name) {
+    const auto n = bindings_.size();
+    if (n == 0)
+        return;
+    if (capture_index_) {
+        if (n > 8) {
+            if (binding_index_.empty()) {
+                const auto cap_n = capture_index_->bindings_.size();
+                const auto begin = cap_n < n ? cap_n : n;
+                for (std::size_t i = begin; i < n; ++i)
+                    binding_index_[bindings_[i].first] = i;
+            } else {
+                binding_index_[std::string(name)] = n - 1;
+            }
+        }
+        return;
+    }
+    if (!binding_index_.empty() || n > 8) {
+        if (binding_index_.empty()) {
+            for (std::size_t i = 0; i < n; ++i)
+                binding_index_[bindings_[i].first] = i;
+        } else {
+            binding_index_[std::string(name)] = n - 1;
+        }
+    }
+}
+
+std::optional<std::size_t> Env::find_symid_slot(aura::ast::SymId s) const {
+    const auto n = bindings_symid_.size();
+    const bool shared = capture_index_ != nullptr && n > 8;
+    if (!symid_index_.empty()) {
+        if (auto it = symid_index_.find(s); it != symid_index_.end()) {
+            const auto idx = it->second;
+            if (idx < n && bindings_symid_[idx].first == s)
+                return idx;
+            // Stale slot still scans (#5639 lookup_by_symid).
+            for (std::size_t i = n; i > 0; --i) {
+                if (bindings_symid_[i - 1].first == s)
+                    return i - 1;
+            }
+            return std::nullopt;
+        }
+        if (!shared)
+            return std::nullopt;
+    } else if (!shared) {
+        for (std::size_t i = n; i > 0; --i) {
+            if (bindings_symid_[i - 1].first == s)
+                return i - 1;
+        }
+        return std::nullopt;
+    }
+    auto it = capture_index_->symid_index_.find(s);
+    if (it == capture_index_->symid_index_.end())
+        return std::nullopt;
+    const auto idx = it->second;
+    if (idx < n && bindings_symid_[idx].first == s)
+        return idx;
+    return std::nullopt;
+}
+
+std::optional<std::size_t> Env::find_name_slot(std::string_view n) const {
+    const auto len = bindings_.size();
+    const bool shared = capture_index_ != nullptr && len > 8;
+    if (!binding_index_.empty()) {
+        if (auto it = binding_index_.find(n); it != binding_index_.end()) {
+            const auto idx = it->second;
+            if (idx < len && bindings_[idx].first == n)
+                return idx;
+            for (std::size_t i = len; i > 0; --i) {
+                if (bindings_[i - 1].first == n)
+                    return i - 1;
+            }
+            return std::nullopt;
+        }
+        if (!shared)
+            return std::nullopt;
+    } else if (!shared) {
+        for (std::size_t i = len; i > 0; --i) {
+            if (bindings_[i - 1].first == n)
+                return i - 1;
+        }
+        return std::nullopt;
+    }
+    auto it = capture_index_->name_index_.find(n);
+    if (it == capture_index_->name_index_.end())
+        return std::nullopt;
+    const auto idx = it->second;
+    if (idx < len && bindings_[idx].first == n)
+        return idx;
+    return std::nullopt;
 }
 
 void Env::reserve_bindings(std::size_t n) {
@@ -984,14 +1105,9 @@ void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, s
     // Issue #4343: O(1) SymId lookup index (last-wins for shadowing).
     // Issue #4599 follow-up: small frames (< 9 bindings) scan instead —
     // no map node per call parameter.
-    if (!symid_index_.empty() || bindings_symid_.size() > 8) {
-        if (symid_index_.empty()) {
-            for (std::size_t i = 0; i < bindings_symid_.size(); ++i)
-                symid_index_[bindings_symid_[i].first] = i;
-        } else {
-            symid_index_[s] = bindings_symid_.size() - 1;
-        }
-    }
+    // Issue #5654: a shared capture index covers the prefix, so the
+    // local map records only this append.
+    note_symid_index_after_append(s);
     linear_rt::note_state_written(state); // #4683
     bindings_linear_ownership_state_.push_back(state);
     // Mirror into string-keyed bindings_ so Env::lookup(name) finds
@@ -1009,14 +1125,7 @@ void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, s
             const auto& val = bindings_symid_.back().second;
             bindings_.emplace_back(std::piecewise_construct, std::forward_as_tuple(name),
                                    std::forward_as_tuple(val));
-            if (!binding_index_.empty() || bindings_.size() > 8) {
-                if (binding_index_.empty()) {
-                    for (std::size_t i = 0; i < bindings_.size(); ++i)
-                        binding_index_[bindings_[i].first] = i;
-                } else {
-                    binding_index_.emplace(bindings_.back().first, bindings_.size() - 1);
-                }
-            }
+            note_name_index_after_append(bindings_.back().first);
         }
     }
     // Issue #4599: only a bind on the live top env invalidates the
@@ -1038,14 +1147,7 @@ void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::ui
                                  bool seal) {
     auto bind_guard = lock_bindings_exclusive(); // #4717 shared top env
     bindings_.emplace_back(std::string(n), std::move(v));
-    if (!binding_index_.empty() || bindings_.size() > 8) {
-        if (binding_index_.empty()) {
-            for (std::size_t i = 0; i < bindings_.size(); ++i)
-                binding_index_[bindings_[i].first] = i;
-        } else {
-            binding_index_[bindings_.back().first] = bindings_.size() - 1;
-        }
-    }
+    note_name_index_after_append(bindings_.back().first);
     // Keep SymId SoA + linear state in lockstep when pool is set.
     if (pool_) {
         // pool_ is const*; intern mutates the pool. StringPool::intern
@@ -1055,14 +1157,7 @@ void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::ui
             const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))->intern(n);
         bindings_symid_.emplace_back(s, bindings_.back().second);
         // Issue #4343: O(1) SymId lookup index (small frames scan).
-        if (!symid_index_.empty() || bindings_symid_.size() > 8) {
-            if (symid_index_.empty()) {
-                for (std::size_t i = 0; i < bindings_symid_.size(); ++i)
-                    symid_index_[bindings_symid_[i].first] = i;
-            } else {
-                symid_index_[s] = bindings_symid_.size() - 1;
-            }
-        }
+        note_symid_index_after_append(s);
         linear_rt::note_state_written(state); // #4683
         bindings_linear_ownership_state_.push_back(state);
     }
@@ -1090,6 +1185,16 @@ bool Env::unbind_local(std::string_view n) {
         }
     }
     if (removed) {
+        // Issue #5654: an erase shifts capture slots. The shared index
+        // is no longer aligned; the rebuilt local maps are authoritative.
+        if (capture_index_) {
+            capture_index_.reset();
+            symid_index_.clear();
+            if (bindings_symid_.size() > 8) {
+                for (std::size_t k = 0; k < bindings_symid_.size(); ++k)
+                    symid_index_[bindings_symid_[k].first] = k;
+            }
+        }
         binding_index_.clear();
         if (bindings_.size() > 8) {
             for (std::size_t j = 0; j < bindings_.size(); ++j)
@@ -1112,10 +1217,17 @@ bool Env::unbind_local_symid(aura::ast::SymId s) {
                 bindings_linear_ownership_state_.erase(bindings_linear_ownership_state_.begin() +
                                                        static_cast<std::ptrdiff_t>(i - 1));
             // Issue #4343: indices shifted — rebuild the O(1) index.
+            // Issue #5654: the shared capture index aliases the old slots.
+            capture_index_.reset();
             symid_index_.clear();
             if (bindings_symid_.size() > 8) {
                 for (std::size_t k = 0; k < bindings_symid_.size(); ++k)
                     symid_index_[bindings_symid_[k].first] = k;
+            }
+            binding_index_.clear();
+            if (bindings_.size() > 8) {
+                for (std::size_t j = 0; j < bindings_.size(); ++j)
+                    binding_index_[bindings_[j].first] = j;
             }
             removed = true;
             break;
@@ -1130,20 +1242,10 @@ std::optional<types::EvalValue> Env::local_symid_last(aura::ast::SymId s) const 
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
     if (s == aura::ast::INVALID_SYM || bindings_symid_.empty())
         return std::nullopt;
-    // Issue #4599: a handful of params is cheaper as integer compares
-    // than a hash. Above that, the last-wins index is the same answer.
-    if (bindings_symid_.size() <= 8) {
-        for (std::size_t i = bindings_symid_.size(); i > 0; --i) {
-            if (bindings_symid_[i - 1].first == s)
-                return bindings_symid_[i - 1].second;
-        }
-        return std::nullopt;
-    }
-    if (auto it = symid_index_.find(s); it != symid_index_.end()) {
-        const auto idx = it->second;
-        if (idx < bindings_symid_.size() && bindings_symid_[idx].first == s)
-            return bindings_symid_[idx].second;
-    }
+    // Issue #4599 / #5654: small frames scan. Larger frames use the
+    // local suffix index, then the shared capture index.
+    if (auto slot = find_symid_slot(s))
+        return bindings_symid_[*slot].second;
     return std::nullopt;
 }
 
@@ -1228,25 +1330,10 @@ aura::core::VoidResult Env::set_linear_ownership_state_by_name(std::string_view 
 std::optional<types::EvalValue> Env::lookup_local_binding(std::string_view n) const {
     // The pre (!n.empty()) is on the declaration in evaluator.ixx.
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
-    if (!binding_index_.empty()) {
-        // Issue #4350: the index is authoritative — every writer of
-        // bindings_ (bind*, replace_string_bindings, unbind_local, the
-        // module export filter) keeps it in sync, so a miss means "not
-        // bound here". Env::lookup reads it the same way.
-        auto it = binding_index_.find(n);
-        if (it == binding_index_.end())
-            return std::nullopt;
-        const auto idx = it->second;
-        if (idx < bindings_.size() && bindings_[idx].first == n)
-            return bindings_[idx].second;
-        return std::nullopt;
-    }
-    // Small envs keep no index map (the per-call bind did not allocate a
-    // map node per parameter): a reverse scan is cheaper there.
-    for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
-        if (it->first == n)
-            return it->second;
-    }
+    // Issue #4350 / #5654: the local index is authoritative for its
+    // suffix. A shared capture index covers the prefix. Small envs scan.
+    if (auto slot = find_name_slot(n))
+        return bindings_[*slot].second;
     return std::nullopt;
 }
 
@@ -1261,26 +1348,9 @@ std::optional<types::EvalValue> Env::lookup_by_symid(aura::ast::SymId s) const {
     // Issue #5639: a populated index is authoritative, same as
     // Env::lookup's local_symid_binding. A miss used to walk every
     // binding (each new top-level define). A stale slot still scans.
-    bool scan_local = symid_index_.empty();
-    if (!scan_local) {
-        if (auto it = symid_index_.find(s); it != symid_index_.end()) {
-            const auto idx = it->second;
-            if (idx < bindings_symid_.size() && bindings_symid_[idx].first == s)
-                return bindings_symid_[idx].second;
-            scan_local = true;
-        }
-    }
-    if (scan_local) {
-        for (auto it = bindings_symid_.rbegin(); it != bindings_symid_.rend(); ++it) {
-            if (it->first == s) {
-                // P0 step 2: return raw binding (sentinel as-is). No cells_
-                // member anymore. Deref (if cell) happens at caller using
-                // central Evaluator cells_ when in Evaluator scope, or
-                // explicit cells param for mutation paths (lookup_cell_*).
-                return it->second;
-            }
-        }
-    }
+    // Issue #5654: find_symid_slot also reads the shared capture index.
+    if (auto slot = find_symid_slot(s))
+        return bindings_symid_[*slot].second;
     // Issue #4350: delegated capture bindings — resolve the query SymId
     // to its name in THIS env's pool, then match the shared snapshot's
     // NAME index. String keys are pool-independent; a raw SymId compare
@@ -1889,10 +1959,10 @@ bool Evaluator::ensure_envframe_dual_path_consistency(const EnvFrame& fr) const 
 // call sites set them via tail_env.set_*). Keeping them out
 // of this helper makes the helper usable from any code path
 // that has a closure but might not need a fully wired env.
-// Issue #4350: lazily-built shared capture snapshot keyed by capture
-// frame id (linear-clean frames only; see CapSnapshot). The first
-// materialize of a closure builds + caches; later calls reuse. Frames
-// are immutable after alloc, so the frozen view never goes stale.
+// Issue #4350 / #5654: lazily-built shared capture snapshot keyed by
+// capture frame id. Linear frames are included (indexes only depend on
+// the binding vectors). Frames are immutable after alloc, so the frozen
+// view never goes stale; an in-place linear write drops the entry.
 std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id) {
     {
         // Issue #5521: the hot path is a pure read of the cache; only a
@@ -1944,38 +2014,48 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
                 has_linear = true;
                 break;
             }
-        if (!has_linear) {
-            // Issue #4464: decide #2116 desync once, under the lock this
-            // copy already holds. A diverging frame is not cached, so
-            // materialize_call_env falls through to the hard/soft gate.
-            if (capture_frame_dual_diverges(cfr))
-                return nullptr;
-            auto ns = std::make_shared<CapSnapshot>();
-            ns->bindings_symid_ = cfr.bindings_symid_;
-            ns->bindings_ = cfr.bindings_;
-            ns->symid_index_.reserve(ns->bindings_symid_.size() * 2 + 1);
-            for (std::size_t i = 0; i < ns->bindings_symid_.size(); ++i)
-                ns->symid_index_[ns->bindings_symid_[i].first] = i;
-            ns->name_index_.reserve(ns->bindings_.size() * 2 + 1);
-            for (std::size_t i = 0; i < ns->bindings_.size(); ++i)
-                ns->name_index_[ns->bindings_[i].first] = i;
-            ns->parent_id = cfr.parent_id;
-            ns->source_frame = frame_id;
-            // Issue #4595: carry the live-safe EMPTY top_ capture marker
-            // into the snapshot so the #4599 fast reads can decline the
-            // SoA walk and let the live top_ consult answer.
-            ns->live_safe_top = cfr.live_safe_top_;
-            // Issue #4448: stamp the build-time generation so cache hits
-            // can detect pre-compact / pre-truncate entries (see above).
-            ns->env_gen = env_generation_;
-            snap = std::move(ns);
-        }
+        // Issue #4464: decide #2116 desync once, under the lock this
+        // copy already holds. A diverging frame is not cached, so
+        // materialize_call_env falls through to the hard/soft gate.
+        // Issue #5654: linear ownership does not change the indexes.
+        // Build them once for linear frames too. The fast path still
+        // refuses has_linear (the call env must own the SoA).
+        if (capture_frame_dual_diverges(cfr))
+            return nullptr;
+        auto ns = std::make_shared<CapSnapshot>();
+        ns->bindings_symid_ = cfr.bindings_symid_;
+        ns->bindings_ = cfr.bindings_;
+        ns->symid_index_.reserve(ns->bindings_symid_.size() * 2 + 1);
+        for (std::size_t i = 0; i < ns->bindings_symid_.size(); ++i)
+            ns->symid_index_[ns->bindings_symid_[i].first] = i;
+        ns->name_index_.reserve(ns->bindings_.size() * 2 + 1);
+        for (std::size_t i = 0; i < ns->bindings_.size(); ++i)
+            ns->name_index_[ns->bindings_[i].first] = i;
+        ns->parent_id = cfr.parent_id;
+        ns->source_frame = frame_id;
+        // Issue #4595: carry the live-safe EMPTY top_ capture marker
+        // into the snapshot so the #4599 fast reads can decline the
+        // SoA walk and let the live top_ consult answer.
+        ns->live_safe_top = cfr.live_safe_top_;
+        // Issue #4448: stamp the build-time generation so cache hits
+        // can detect pre-compact / pre-truncate entries (see above).
+        ns->env_gen = env_generation_;
+        ns->has_linear = has_linear;
+        snap = std::move(ns);
     }
     if (snap) {
         std::unique_lock<std::shared_mutex> lock(cap_snap_mtx_);
         cap_snap_cache_[frame_id] = snap;
     }
     return snap;
+}
+
+void Evaluator::drop_cap_snap_cache(EnvId id) noexcept {
+    if (id == NULL_ENV_ID)
+        return;
+    std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
+    if (cap_snap_cache_.erase(id) > 0)
+        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
 }
 
 namespace {
@@ -2014,10 +2094,12 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
     // never goes stale; compaction cannot free it — shared_ptr). Free-
     // var lookups consult the snapshot after the local params miss; the
     // SoA parent chain (the capture frame's parent) is unchanged.
-    // Linear-tainted frames never get a snapshot (the legacy copy path
-    // below keeps exact #1539 per-call states). Stale closures skip the
-    // fast path: the legacy frame gates below keep their exact observe
-    // and safe-fallback faces.
+    // Issue #5654: linear frames get a snapshot too, but they do not
+    // take this fast path — the call env owns the binding vectors so
+    // the linear SoA stays aligned. Stale closures skip the fast path:
+    // the legacy frame gates below keep their exact observe and
+    // safe-fallback faces. A linear-clean frame that passes those
+    // gates reuses the snapshot instead of rebuilding the indexes.
     // Issue #2116 / #4464: content parity (pool resolve + string compare
     // per binding) runs once, inside cap_snap_for_frame, when the
     // snapshot is built. The hot path only compares the three array
@@ -2074,28 +2156,28 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
         memo.len_diverges = len_diverges;
         memo.snap = snap;
     }
-    if (snap && !epoch_or_env_stale) {
-        Env ne;
-        ne.set_owner(this);
-        ne.set_cap_snapshot(snap);
+    // Issue #4350 / #5654: linear-clean delegated capture. Params bind
+    // fresh (Untracked) on the empty arrays, so no per-call hash and
+    // no linear SoA to copy. has_linear frames fall through.
+    auto finish_delegated = [&](const std::shared_ptr<const CapSnapshot>& s) {
+        Env delegated;
+        delegated.set_owner(this);
+        delegated.set_cap_snapshot(s);
         if (cl.pool)
-            ne.set_pool(cl.pool);
+            delegated.set_pool(cl.pool);
         else if (auto* cp = canonical_pool())
-            ne.set_pool(cp);
-        if (snap->parent_id != NULL_ENV_ID)
-            ne.set_parent_id(snap->parent_id);
-        // (wire_global_access inlined — the lambda is defined further
-        // down in the legacy copy path.)
-        if (ne.owner() == nullptr)
-            ne.set_owner(this);
-        if (ne.parent_id() == NULL_ENV_ID)
-            ne.set_parent_id(0); // root walk + live top_ consult
-        ne.set_env_version(defuse_version_.load(std::memory_order_acquire));
-        // Linear ownership: snapshots are only built for linear-clean
-        // captures; params bind fresh (Untracked) at the call site, so
-        // the env's (empty) states array is correct as-is.
-        return ne;
-    }
+            delegated.set_pool(cp);
+        if (s->parent_id != NULL_ENV_ID)
+            delegated.set_parent_id(s->parent_id);
+        if (delegated.owner() == nullptr)
+            delegated.set_owner(this);
+        if (delegated.parent_id() == NULL_ENV_ID)
+            delegated.set_parent_id(0); // root walk + live top_ consult
+        delegated.set_env_version(defuse_version_.load(std::memory_order_acquire));
+        return delegated;
+    };
+    if (snap && !snap->has_linear && !epoch_or_env_stale)
+        return finish_delegated(snap);
 
     // Issue #1638: explicit dual-path consistency gate at the frame
     // level (defense in depth — closure_is_epoch_or_env_stale covers
@@ -2423,14 +2505,41 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
             return ne;
         }
     }
-    // Issue #1482 restore: rehydrate BOTH paths from the capture frame.
-    // SymId PRIMARY for new code; string bindings for set!/lookup and
-    // defines that never had a pool at bind time.
-    ne.bindings_symid_mut() = fr.bindings_symid_;
-    // Issue #4343: wholesale replace — rebuild the O(1) SymId index.
-    ne.rebuild_symid_index();
-    if (!fr.bindings_.empty())
-        ne.replace_string_bindings(fr.bindings_);
+    // Issue #5654: successful legacy materialize. Empty fallbacks
+    // returned above and bumped materialize_fallback_total instead.
+    // Criterion: a snapshot was missing (length or dual-path diverge),
+    // the frame carries a non-Untracked linear state (the fast path
+    // refuses it), or the closure epoch was stale and the gates above
+    // still accepted the frame. The first two share the snapshot's
+    // indexes when the snapshot's vectors still match this frame.
+    // Only a snapshot miss rebuilds the hash maps.
+    if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
+        m->materialize_legacy_copy_total.fetch_add(1, std::memory_order_relaxed);
+    bool frame_linear = false;
+    for (auto st : fr.bindings_linear_ownership_state_) {
+        if (st != linear_rt::Untracked) {
+            frame_linear = true;
+            break;
+        }
+    }
+    const bool snap_matches = snap && snap->bindings_symid_.size() == fr.bindings_symid_.size() &&
+                              snap->bindings_.size() == fr.bindings_.size();
+    if (snap_matches && !frame_linear)
+        return finish_delegated(snap);
+    if (snap_matches) {
+        // Linear SoA stays on the call env, parallel to these vectors.
+        // The indexes are the snapshot's; param binds hash only the suffix.
+        ne.copy_capture_vectors(fr.bindings_symid_, fr.bindings_, snap);
+    } else {
+        // Issue #1482 restore: rehydrate BOTH paths from the capture frame.
+        // SymId PRIMARY for new code; string bindings for set!/lookup and
+        // defines that never had a pool at bind time.
+        ne.bindings_symid_mut() = fr.bindings_symid_;
+        // Issue #4343: no shared snapshot — rebuild the O(1) SymId index.
+        ne.rebuild_symid_index();
+        if (!fr.bindings_.empty())
+            ne.replace_string_bindings(fr.bindings_);
+    }
     // Issue #1539: copy linear ownership SoA into materialized Env.
     ne.bindings_linear_ownership_state_mut() = fr.bindings_linear_ownership_state_;
     if (ne.bindings_linear_ownership_state_mut().size() < ne.bindings_symid().size()) {
@@ -3024,8 +3133,12 @@ bool Evaluator::mark_linear_binding_moved(Env& env, aura::ast::SymId s) {
     if (pid != NULL_ENV_ID && pid < env_frames_.size()) {
         std::unique_lock<std::shared_mutex> wlock(
             env_frame_shards_[env_frame_shard_index(pid)].mu); // Issue #3900
-        if (pid < env_frames_.size())
-            any = env_frames_[pid].set_linear_ownership_state(s, linear_rt::Moved) || any;
+        if (pid < env_frames_.size()) {
+            const bool wrote = env_frames_[pid].set_linear_ownership_state(s, linear_rt::Moved);
+            if (wrote)
+                drop_cap_snap_cache(pid);
+            any = wrote || any;
+        }
     }
     return any;
 }
@@ -3036,10 +3149,13 @@ bool Evaluator::mark_linear_binding_moved_by_name(Env& env, std::string_view nam
     if (pid != NULL_ENV_ID && pid < env_frames_.size()) {
         std::unique_lock<std::shared_mutex> wlock(
             env_frame_shards_[env_frame_shard_index(pid)].mu); // Issue #3900
-        if (pid < env_frames_.size())
-            any = env_frames_[pid].set_linear_ownership_state_by_name(std::string(name),
-                                                                      linear_rt::Moved) ||
-                  any;
+        if (pid < env_frames_.size()) {
+            const bool wrote = env_frames_[pid].set_linear_ownership_state_by_name(
+                std::string(name), linear_rt::Moved);
+            if (wrote)
+                drop_cap_snap_cache(pid);
+            any = wrote || any;
+        }
     }
     return any;
 }
@@ -5060,16 +5176,16 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
     // (begin with ≥2 defines) and loop re-entry may stack same-name
     // cells via bind(); set!/lookup must hit the newest cell so
     // `(define x 0)` + `(set! x …)` inside `(while …)` stay coherent.
-    if (auto it = binding_index_.find(n); it != binding_index_.end()) {
-        const auto idx = it->second;
-        if (idx < bindings_.size() && bindings_[idx].first == n) {
-            if (is_cell(bindings_[idx].second)) {
-                auto ci = as_cell_id(bindings_[idx].second);
-                if (ci < cells->size())
-                    return &(*cells)[ci];
-            }
-            return nullptr;
+    // Issue #5654: the local index may be only the param suffix. The
+    // shared capture index still answers a free var in O(1). A miss
+    // keeps the reverse scan (stale-index safety).
+    if (auto slot = find_name_slot(n)) {
+        if (is_cell(bindings_[*slot].second)) {
+            auto ci = as_cell_id(bindings_[*slot].second);
+            if (ci < cells->size())
+                return &(*cells)[ci];
         }
+        return nullptr;
     }
     for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
         if (it->first == n) {
@@ -5235,13 +5351,12 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     // multi-define re-bound the same name in a while body; set!
     // then mutated the stale cell while Variable read the new one
     // (inner loop counters freeze or spin forever).
-    if (auto it = binding_index_.find(n); it != binding_index_.end()) {
-        const auto idx = it->second;
-        if (idx < bindings_.size() && bindings_[idx].first == n) {
-            if (is_cell(bindings_[idx].second))
-                return as_cell_id(bindings_[idx].second);
-            return std::nullopt;
-        }
+    // Issue #5654: param-suffix index, then the shared capture index.
+    // A miss keeps the reverse scan below.
+    if (auto slot = find_name_slot(n)) {
+        if (is_cell(bindings_[*slot].second))
+            return as_cell_id(bindings_[*slot].second);
+        return std::nullopt;
     }
     for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
         if (it->first == n) {
@@ -5255,6 +5370,12 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     if (pool_ && !bindings_symid_.empty()) {
         auto s =
             const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))->intern(n);
+        // Issue #5654: same shared-index hit as the string path.
+        if (auto slot = find_symid_slot(s)) {
+            if (is_cell(bindings_symid_[*slot].second))
+                return as_cell_id(bindings_symid_[*slot].second);
+            return std::nullopt;
+        }
         for (auto it = bindings_symid_.rbegin(); it != bindings_symid_.rend(); ++it) {
             if (it->first == s) {
                 if (is_cell(it->second))
