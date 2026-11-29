@@ -1006,7 +1006,7 @@ aura::compiler::Evaluator::unified_restamp_after_boundary(UnifiedRestampSite sit
         // drop. Soft helper no-ops; this C ABI is production-gated.
         aura_clear_occurrence_persist_buffer(this);
     }
-    if (ws) {
+    if (ws && !ws->node_gens_already_published()) {
         ws->restamp_all_node_generations();
         r.nodes = static_cast<std::size_t>(ws->restamp_nodes_last());
         r.budget_exceeded = ws->restamp_last_budget_exceeded();

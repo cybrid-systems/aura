@@ -250,7 +250,13 @@ struct RegSplitParts {
     set_code_install_workspace(Evaluator& ev, const MakeErrorVal& mev, const std::string& src,
                                bool& ok, std::string& set_code_src,
                                const std::function<void()>& destroy_defuse_index,
-                               const std::function<void()>& republish_workspace_define_sources);
+                               const std::function<void()>& republish_workspace_define_sources,
+                               aura::ast::NodeId& patched_define);
+    // Issue #5529: one integer literal on the live flat. False falls
+    // through to a fresh parse. On success patched_define is that Define.
+    static bool patch_one_int_set_code(Evaluator& ev, const std::string& src,
+                                       std::string& set_code_src,
+                                       aura::ast::NodeId& patched_define);
     // Issue #5032: the #4598 dirty-focus IR bind phase of (eval-current).
     static void eval_current_bind_dirty_lambdas(Evaluator& ev);
     // Issue #5032: (datum->string) reader-syntax printer (Issue #4746 limits).

@@ -133,7 +133,6 @@ import aura.compiler.type_checker;        // Issue #2608: maybe_persist_occurren
 import aura.compiler.optimization_passes; // Issue #2674: layered evidence-coherence
 
 #include "compiler/mutation_guard_helpers.hh" // Issue #3122: structured abort result
-#include "match_scan_bound.h"
 
 // Issue #2724 / #2754 counters + regions_disjoint (+ cone mask-AND) live
 // in mutation_hold_budget.h (shared with query:mutation-boundary-hold-stats).
@@ -1233,6 +1232,12 @@ void Evaluator::end_lightweight_type_face_journal(MutationCheckpoint& cp) noexce
     cp.type_face_journal.armed = false;
 }
 
+// Issue #5529 / #4346: an empty children_ snapshot is not a pre-image.
+// Passing it to abort_restore_dual_topology wipes the live tree.
+bool checkpoint_skips_child_restore(const Evaluator::MutationCheckpoint& cp) {
+    return cp.children_snapshot.empty() && (cp.heap_slot_only || cp.children_snap_skipped);
+}
+
 void Evaluator::restore_checkpoint_topology_for_persist_reject() noexcept {
     if (!(typed_audit::production_defaults_active() ||
           typed_audit::get_strategy() == typed_audit::AuditStrategy::Full))
@@ -1254,7 +1259,7 @@ void Evaluator::restore_checkpoint_topology_for_persist_reject() noexcept {
     (void)mid_abort_ver;
     BoundaryRollbackStats stats;
     // Issue #4346: an empty children_ snapshot is not a pre-image.
-    if (cp.heap_slot_only && cp.children_snapshot.empty())
+    if (checkpoint_skips_child_restore(cp))
         stats.field_records_rolled = workspace_flat_->rollback_to_size(cp.mutation_log_size);
     else
         stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
@@ -1377,6 +1382,10 @@ void Evaluator::enter_mutation_boundary() {
     // children_ snapshot under concurrent region writers).
     const bool force_lw = force_lightweight_checkpoint_for_next_boundary_;
     force_lightweight_checkpoint_for_next_boundary_ = false;
+    // Issue #5529: set-code arms this so enter does not copy every child
+    // PCV (one atomic refcount per node) or the dirty/type columns.
+    const bool skip_heavy = skip_heavy_checkpoint_for_next_boundary_;
+    skip_heavy_checkpoint_for_next_boundary_ = false;
     const bool lightweight =
         (aura::core::arena_policy::in_render_hotpath() || force_lw) && workspace_flat_ != nullptr;
     // Issue #221: capture the per-node children_ vector. The
@@ -1396,7 +1405,7 @@ void Evaluator::enter_mutation_boundary() {
             workspace_flat_->begin_render_lightweight_checkpoint();
             if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
                 m->mutation_lightweight_total.fetch_add(1, std::memory_order_relaxed);
-        } else if (!heap_slot_enter) {
+        } else if (!heap_slot_enter && !skip_heavy) {
             children_snapshot = workspace_flat_->snapshot_children();
             // Issue #3233: checkpoint snapshot is a live PCV observer.
             aura::ast::pcv_checkpoint_live_enter();
@@ -1427,7 +1436,7 @@ void Evaluator::enter_mutation_boundary() {
     // Issue #4346: a heap slot write does not edit dirty / type columns.
     // Empty snapshots restore as a no-op. children_ stays live; abort
     // rolls the log only (see heap_slot_only at each restore site).
-    if (workspace_flat_ && !lightweight && !heap_slot_enter) {
+    if (workspace_flat_ && !lightweight && !heap_slot_enter && !skip_heavy) {
         cp.dirty_soa_snapshot = workspace_flat_->snapshot_dirty_soa();
         // Issue #4076: production abort restores marker_ and provenance_
         // with macro_dirty_. Soft/Off pays no extra column copy.
@@ -1468,7 +1477,7 @@ void Evaluator::enter_mutation_boundary() {
     // Issue #4310: production/Full copies type columns and the CS
     // high-water with the occurrence baseline. Soft/Off and lightweight
     // skip the copies (type_face_captured stays false).
-    if (!heap_slot_enter && !lightweight &&
+    if (!heap_slot_enter && !lightweight && !skip_heavy &&
         (typed_audit::production_defaults_active() ||
          typed_audit::get_strategy() == typed_audit::AuditStrategy::Full)) {
         if (workspace_flat_)
@@ -1503,6 +1512,8 @@ void Evaluator::enter_mutation_boundary() {
     // the dtor see it. Lightweight checkpoints stay off this path —
     // flush treats lightweight as an AST change.
     cp.heap_slot_only = heap_slot_enter && !lightweight;
+    cp.children_snap_skipped = skip_heavy && !lightweight && !heap_slot_enter;
+    const bool snap_skipped = cp.children_snap_skipped;
     // Issue #4936: the enter restamp below needs these after cp is moved.
     const auto entry_version = cp.version;
     const auto entry_mutation_log_size = cp.mutation_log_size;
@@ -1524,7 +1535,7 @@ void Evaluator::enter_mutation_boundary() {
            !nested_guard_depth_max_.compare_exchange_weak(
                prev_max, depth, std::memory_order_relaxed, std::memory_order_relaxed)) {
     }
-    if (depth == 1 && workspace_flat_ && !lightweight && !heap_slot_enter) {
+    if (depth == 1 && workspace_flat_ && !lightweight && !heap_slot_enter && !snap_skipped) {
         for (aura::ast::NodeId id = 0; id < workspace_flat_->size(); ++id) {
             if (workspace_flat_->is_macro_introduced(id))
                 ++macro_introduced_count_at_entry;
@@ -1792,7 +1803,7 @@ void Evaluator::exit_rollback_failed_dual_topology_(
         // Issue #3897: pass the enter dirty-SoA snapshot so abort
         // does not leave phantom over-dirty cones (#3865 incomplete).
         // Issue #4346: empty children_ snapshot is not a pre-image.
-        if (cp.heap_slot_only && cp.children_snapshot.empty())
+        if (checkpoint_skips_child_restore(cp))
             stats.field_records_rolled = workspace_flat_->rollback_to_size(cp.mutation_log_size);
         else
             stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
@@ -2041,7 +2052,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
     // Issue #4346: collect_existing_stale walks every node even when
     // the mutation log did not grow. A heap-slot write did not stale
     // an If, so that scan is not this guard's work.
-    const bool heap_occ_quiet = cp.heap_slot_only && !cp.lightweight &&
+    const bool heap_occ_quiet = (cp.heap_slot_only || cp.literal_patch_quiet) && !cp.lightweight &&
                                 workspace_flat_->mutation_log_size() <= cp.mutation_log_size;
     if (!nested_boundary && !heap_occ_quiet)
         refresh_occurrence_on_guard_exit(cp.mutation_log_size, nodes_changed);
@@ -2095,17 +2106,12 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
             // Issue #4346: a heap-slot guard did not edit the tree.
             // has_match_info over every node is O(defines) per write.
             const bool heap_slot_quiet_4346 =
-                cp.heap_slot_only && !cp.lightweight &&
+                (cp.heap_slot_only || cp.literal_patch_quiet) && !cp.lightweight &&
                 !(workspace_flat_ && workspace_flat_->mutation_log_size() > cp.mutation_log_size);
-            if (workspace_flat_ && !heap_slot_quiet_4346) {
-                const auto n = match_scan_bound(*workspace_flat_);
-                for (aura::ast::NodeId id = 0; id < n; ++id) {
-                    if (workspace_flat_->has_match_info(id)) {
-                        match_sites = true;
-                        break;
-                    }
-                }
-            }
+            // Issue #5529: match_sites_live_ is the O(1) existence bit the
+            // per-node has_match_info walk used to recompute.
+            if (workspace_flat_ && !heap_slot_quiet_4346)
+                match_sites = workspace_flat_->has_match_sites_live();
             const bool batch_active = cp.bump_suppressed_at_entry ||
                                       (workspace_flat_ && workspace_flat_->atomic_batch_active());
             const bool composite = nested_boundary || batch_active;
@@ -2145,7 +2151,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 // restored children.
                 BoundaryRollbackStats stats;
                 // Issue #4346: empty children_ snapshot is not a pre-image.
-                if (cp.heap_slot_only && cp.children_snapshot.empty())
+                if (checkpoint_skips_child_restore(cp))
                     stats.field_records_rolled =
                         workspace_flat_->rollback_to_size(cp.mutation_log_size);
                 else
@@ -2466,7 +2472,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                         // so invariant force-rollback does not leave
                         // phantom over-dirty cones (#3865 incomplete).
                         // Issue #4346: empty children_ snapshot is not a pre-image.
-                        if (cp.heap_slot_only && cp.children_snapshot.empty())
+                        if (checkpoint_skips_child_restore(cp))
                             stats.field_records_rolled =
                                 workspace_flat_->rollback_to_size(cp.mutation_log_size);
                         else
@@ -2634,7 +2640,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
     // flag-off → zero validate cost (skip counter only).
     // (Also covered as provenance leg of #1614 invariant audit when sampled.)
     if (render_fast_exit_this_boundary_ || !get_guard_reflect_validate_enabled() ||
-        rebind_light_skip_heavy_exit(*this) || cp.heap_slot_only) {
+        rebind_light_skip_heavy_exit(*this) || cp.heap_slot_only || cp.literal_patch_quiet) {
         bump_guard_reflect_validate_skipped(); // #2765 AC4 quiet / opt-out
     } else {
         bump_guard_reflect_validate(); // #2765 Agent counter
@@ -2661,7 +2667,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 // Strict reflect-validate rollback does not leave
                 // phantom over-dirty cones (#3865 incomplete).
                 // Issue #4346: empty children_ snapshot is not a pre-image.
-                if (cp.heap_slot_only && cp.children_snapshot.empty())
+                if (checkpoint_skips_child_restore(cp))
                     stats.field_records_rolled =
                         workspace_flat_->rollback_to_size(cp.mutation_log_size);
                 else
@@ -2832,7 +2838,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
             if (on)
                 aura::ast::pcv_checkpoint_live_exit();
         }
-    } pcv_ckpt_exit{{}, !cp.lightweight && !cp.heap_slot_only};
+    } pcv_ckpt_exit{{}, !cp.lightweight && !cp.heap_slot_only && !cp.children_snap_skipped};
     // Issue #4432: BoundaryExit and phase-4 reemit run after this clear.
     // Capture the session audit mid first. join(0) would publish the
     // process Mutation epoch.
@@ -2968,7 +2974,11 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
         // left defuse_index_ live until outermost. Soft/Off: helper no-ops.
         invalidate_defuse_index_for_nested_();
         const bool wrap_pending = workspace_flat_->auto_restamp_pending();
-        workspace_flat_->restamp_all_node_generations();
+        // Issue #5529: a nested exit whose generation did not move has
+        // nothing to publish. Direct restamp_all_node_generations() still
+        // walks so #2061 AC3 keeps counting every explicit call.
+        if (!cp.literal_patch_quiet && !workspace_flat_->node_gens_already_published())
+            workspace_flat_->restamp_all_node_generations();
         if (wrap_pending) {
             if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
                 m->generation_auto_restamp_on_wrap.fetch_add(1, std::memory_order_relaxed);
@@ -5927,7 +5937,8 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         const auto& stk = ev_->active_mutation_stack();
         if (!stk.empty()) {
             const auto& top = stk.back();
-            if (top.heap_slot_only && !top.lightweight && !top.exit_fence) {
+            if (!top.lightweight && !top.exit_fence &&
+                (top.heap_slot_only || top.literal_patch_quiet)) {
                 auto* ws = ev_->workspace_flat();
                 heap_slot_quiet = !ws || ws->mutation_log_size() <= top.mutation_log_size;
             }

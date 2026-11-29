@@ -933,6 +933,11 @@ void FlatAST::restamp_all_node_generations() {
             }
         }
         restamp_lazy_align_enabled_.store(false, std::memory_order_release);
+        // Issue #5529: live slots now match generation_. A boundary that
+        // does not bump may skip this walk. Incremental and lazy paths
+        // leave some slots behind, so they do not publish.
+        node_gen_published_.store(generation_.load(std::memory_order_relaxed),
+                                  std::memory_order_relaxed);
     }
     // Clear touched window after wrap recovery consume.
     if (wrap_recovery && !restamp_touched_.empty())
@@ -1249,6 +1254,7 @@ void FlatAST::bump_generation() noexcept {
         return;
     }
     generation_.fetch_add(1, std::memory_order_acq_rel);
+    node_gen_published_.store(0, std::memory_order_relaxed);
     if (generation_.load(std::memory_order_acquire) == 0) {
         generation_.store(1, std::memory_order_release);
         // Issue #457: detected a uint16_t wrap-around.
@@ -1328,6 +1334,7 @@ void FlatAST::bump_generation_subtree(NodeId subtree_root) noexcept {
 // --- FlatAST::bump_generation_on_rollback ---
 void FlatAST::bump_generation_on_rollback() {
     generation_.fetch_add(1, std::memory_order_acq_rel);
+    node_gen_published_.store(0, std::memory_order_relaxed);
     if (generation_.load(std::memory_order_acquire) == 0)
         generation_.store(1, std::memory_order_release);
     if (!defer_rollback_restamp_)

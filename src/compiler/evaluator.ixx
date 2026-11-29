@@ -10518,6 +10518,10 @@ private:
     // fine_rollback / heap_slot flags above (a sibling body must not
     // consume this body's arming).
     inline static thread_local bool force_lightweight_checkpoint_for_next_boundary_ = false;
+    // Issue #5529: set-code does not edit the flat it entered on (it
+    // parses a fresh one, or patches one literal). Skip the O(nodes)
+    // children snapshot and column copies for that one boundary.
+    inline static thread_local bool skip_heavy_checkpoint_for_next_boundary_ = false;
     // Issue #2215: set by outermost Guard dtor before exit_mutation_boundary
     // when RenderFastExit applies — skip Full TypedMutationAudit / composite
     // Full recovery on success (failure path never sets this).
@@ -19334,6 +19338,12 @@ public:
         // The slot write does not edit the FlatAST. The dtor skips the
         // O(defines) node scan, closure walk, and Moving densify.
         bool heap_slot_only = false;
+        // Issue #5529: enter did not copy children_. An empty snapshot is
+        // not a pre-image — abort rolls the log only, same as heap_slot.
+        bool children_snap_skipped = false;
+        // Issue #5529: set-code changed one literal on this same flat.
+        // Exit skips the O(nodes) scans and the full restamp.
+        bool literal_patch_quiet = false;
     };
     // Issue #264: snapshot taken at fiber yield while a mutation
     // boundary may be active (per-fiber stack on Fiber).

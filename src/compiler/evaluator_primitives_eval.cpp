@@ -311,6 +311,164 @@ RegSplitParts::run_workspace_typecheck(Evaluator& ev) {
     return st;
 }
 
+namespace {
+
+    bool ident_byte(unsigned char c) noexcept {
+        if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_')
+            return true;
+        switch (c) {
+            case '-':
+            case '?':
+            case '!':
+            case '+':
+            case '*':
+            case '/':
+            case '<':
+            case '>':
+            case '=':
+            case '$':
+            case '%':
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    bool parse_int_token(std::string_view text, std::int64_t& out) noexcept {
+        if (text.empty() || text.size() > 20)
+            return false;
+        std::size_t i = 0;
+        const bool neg = text[0] == '-';
+        if (neg) {
+            ++i;
+            if (i == text.size())
+                return false;
+        }
+        std::uint64_t mag = 0;
+        for (; i < text.size(); ++i) {
+            const unsigned char c = static_cast<unsigned char>(text[i]);
+            if (c < '0' || c > '9')
+                return false;
+            const auto dig = static_cast<std::uint64_t>(c - '0');
+            if (mag > (std::numeric_limits<std::uint64_t>::max() - dig) / 10u)
+                return false;
+            mag = mag * 10u + dig;
+        }
+        if (!neg) {
+            if (mag > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
+                return false;
+            out = static_cast<std::int64_t>(mag);
+            return true;
+        }
+        const auto min_mag =
+            static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) + 1u;
+        if (mag > min_mag)
+            return false;
+        if (mag == min_mag) {
+            out = std::numeric_limits<std::int64_t>::min();
+            return true;
+        }
+        out = -static_cast<std::int64_t>(mag);
+        return true;
+    }
+
+    struct IntSpan {
+        std::size_t at = 0;
+        std::uint32_t line = 1;
+        std::uint32_t col = 1;
+        std::int64_t old_num = 0;
+        std::int64_t new_num = 0;
+    };
+
+    // One integer token changed. `1` versus `10` widens onto the shared
+    // digits (and a shared minus) so the spans are the whole tokens.
+    bool one_int_span(std::string_view old_src, std::string_view neu, IntSpan& out) noexcept {
+        if (old_src.empty() || neu.empty() || old_src == neu)
+            return false;
+        const auto shared = std::min(old_src.size(), neu.size());
+        std::size_t at = 0;
+        while (at < shared && old_src[at] == neu[at])
+            ++at;
+        std::size_t old_end = old_src.size();
+        std::size_t new_end = neu.size();
+        while (old_end > at && new_end > at && old_src[old_end - 1] == neu[new_end - 1]) {
+            --old_end;
+            --new_end;
+        }
+        auto digit = [](unsigned char c) noexcept { return c >= '0' && c <= '9'; };
+        while (at > 0 && digit(static_cast<unsigned char>(old_src[at - 1])))
+            --at;
+        if (at > 0 && old_src[at - 1] == '-')
+            --at;
+        while (old_end < old_src.size() && new_end < neu.size() &&
+               digit(static_cast<unsigned char>(old_src[old_end])) &&
+               digit(static_cast<unsigned char>(neu[new_end])) &&
+               old_src[old_end] == neu[new_end]) {
+            ++old_end;
+            ++new_end;
+        }
+        if (old_end < at || new_end < at)
+            return false;
+        std::int64_t old_num = 0;
+        std::int64_t new_num = 0;
+        if (!parse_int_token(old_src.substr(at, old_end - at), old_num) ||
+            !parse_int_token(neu.substr(at, new_end - at), new_num) || old_num == new_num)
+            return false;
+        if (at > 0 && ident_byte(static_cast<unsigned char>(old_src[at - 1])))
+            return false;
+        std::uint32_t line = 1;
+        std::uint32_t col = 1;
+        for (std::size_t p = 0; p < at; ++p) {
+            if (old_src[p] == '\n') {
+                ++line;
+                col = 1;
+            } else {
+                ++col;
+            }
+        }
+        out.at = at;
+        out.line = line;
+        out.col = col;
+        out.old_num = old_num;
+        out.new_num = new_num;
+        return true;
+    }
+
+    aura::ast::NodeId find_one_literal(const aura::ast::FlatAST& flat, std::uint32_t line,
+                                       std::uint32_t col, std::int64_t old_num) {
+        aura::ast::NodeId found = aura::ast::NULL_NODE;
+        const auto count = flat.size();
+        for (std::size_t raw = 0; raw < count; ++raw) {
+            const auto id = static_cast<aura::ast::NodeId>(raw);
+            // Free slots are line 0. Do not call is_free_slot on this scan.
+            const auto loc_line = flat.line(id);
+            if (loc_line == 0 || loc_line != line || flat.col(id) != col)
+                continue;
+            if (flat.tag(id) != aura::ast::NodeTag::LiteralInt || flat.int_val(id) != old_num)
+                continue;
+            if (found != aura::ast::NULL_NODE)
+                return aura::ast::NULL_NODE;
+            found = id;
+        }
+        return found;
+    }
+
+    aura::ast::NodeId enclosing_define(const aura::ast::FlatAST& flat, aura::ast::NodeId id) {
+        for (int hop = 0; hop < 8; ++hop) {
+            if (id == aura::ast::NULL_NODE || id >= flat.size())
+                return aura::ast::NULL_NODE;
+            if (flat.tag(id) == aura::ast::NodeTag::Define)
+                return id;
+            const auto parent = flat.parent_of(id);
+            if (parent == id || parent == aura::ast::NULL_NODE)
+                return aura::ast::NULL_NODE;
+            id = parent;
+        }
+        return aura::ast::NULL_NODE;
+    }
+
+} // namespace
+
 // Issue #5032: the install phase of (set-code) — fresh pool/flat, parse,
 // publish, dirty-mark and macro registration — peeled out so the
 // registration stays under the 300-line ceiling. Every error path returns
@@ -318,7 +476,11 @@ RegSplitParts::run_workspace_typecheck(Evaluator& ev) {
 std::optional<EvalValue> RegSplitParts::set_code_install_workspace(
     Evaluator& ev, const MakeErrorVal& mev, const std::string& src, bool& ok,
     std::string& set_code_src, const std::function<void()>& destroy_defuse_index,
-    const std::function<void()>& republish_workspace_define_sources) {
+    const std::function<void()>& republish_workspace_define_sources,
+    aura::ast::NodeId& patched_define) {
+    patched_define = aura::ast::NULL_NODE;
+    if (patch_one_int_set_code(ev, src, set_code_src, patched_define))
+        return std::nullopt;
     auto alloc = ev.arena_->allocator();
     // Issue #4322: production required refuses both-null create
     // (#3420), so the Restricted CLI never installed a workspace
@@ -477,6 +639,61 @@ std::optional<EvalValue> RegSplitParts::set_code_install_workspace(
         }
     }
     return std::nullopt;
+}
+
+// Issue #5529: a one-integer edit of the stamped workspace source. set_int
+// does not log and does not bump generation, so the text cache stays valid
+// and the boundary can skip the O(nodes) restamp. Any other edit returns
+// false with the flat unchanged.
+bool RegSplitParts::patch_one_int_set_code(Evaluator& ev, const std::string& src,
+                                           std::string& set_code_src,
+                                           aura::ast::NodeId& patched_define) {
+    patched_define = aura::ast::NULL_NODE;
+    auto* flat = ev.workspace_flat_;
+    auto* pool = ev.workspace_pool_;
+    if (!flat || !pool || !ev.workspace_source_text_valid_ || ev.workspace_source_text_.empty() ||
+        ev.workspace_source_text_generation_ != flat->generation())
+        return false;
+    auto& stack = ev.active_mutation_stack();
+    if (stack.empty())
+        return false;
+    IntSpan span;
+    if (!one_int_span(ev.workspace_source_text_, src, span))
+        return false;
+    const auto literal = find_one_literal(*flat, span.line, span.col, span.old_num);
+    if (literal == aura::ast::NULL_NODE)
+        return false;
+    const auto define = enclosing_define(*flat, literal);
+    if (define == aura::ast::NULL_NODE)
+        return false;
+    const auto sym = flat->sym_id(define);
+    if (sym == aura::ast::INVALID_SYM)
+        return false;
+    const auto name_view = pool->resolve(sym);
+    if (name_view.empty())
+        return false;
+    const std::string name(name_view);
+    const auto previous = flat->int_val(literal);
+    flat->set_int(literal, span.new_num);
+    if (flat->int_val(literal) != span.new_num) {
+        flat->set_int(literal, previous);
+        return false;
+    }
+    flat->mark_dirty(literal);
+    flat->mark_dirty(define);
+    ev.note_workspace_source_text(src);
+    if (ev.update_function_source_fn_) {
+        auto body = aura::ast::unparse_to_string(*flat, *pool, define);
+        if (!body.empty())
+            ev.update_function_source_fn_(name, body);
+    }
+    if (ev.mark_define_dirty_fn_)
+        ev.mark_define_dirty_fn_(name);
+    ev.invalidate_persistent_typechecker();
+    stack.back().literal_patch_quiet = true;
+    set_code_src = src;
+    patched_define = define;
+    return true;
 }
 
 // Issue #5032: the #4598 dirty-focus IR bind of (eval-current) — rebind
@@ -760,13 +977,19 @@ void RegSplitParts::register_set_code_primitive(PrimRegistrar add, Evaluator& ev
                         pending.push_back(child);
                 }
             };
+            // Issue #5529: enter snapshots children before install can see
+            // a one-literal patch. Arm the skip for every set-code. A
+            // rejected admit must not leave it for the next boundary.
+            Evaluator::skip_heavy_checkpoint_for_next_boundary_ = true;
             // Issue #2124: force try_acquire (quota + metrics); no legacy ctor.
             auto guard_r = aura::compiler::Evaluator::MutationBoundaryGuard::try_acquire(
                 ev, /*pending=*/1, &ok);
             if (!guard_r) {
+                Evaluator::skip_heavy_checkpoint_for_next_boundary_ = false;
                 return mev("resource-quota-exceeded", guard_r.error().message);
             }
             std::string set_code_src;
+            aura::ast::NodeId patched_define = aura::ast::NULL_NODE;
             { // MutationBoundaryGuard scope — must end before revive (#3618 CI)
                 auto guard = std::move(*guard_r);
                 if (ev.workspace_read_only_) {
@@ -834,7 +1057,7 @@ void RegSplitParts::register_set_code_primitive(PrimRegistrar add, Evaluator& ev
                 // survive set-code) is worth the small arena growth.
                 auto install_r = RegSplitParts::set_code_install_workspace(
                     ev, mev, ev.string_at(idx), ok, set_code_src, destroy_defuse_index,
-                    republish_workspace_define_sources);
+                    republish_workspace_define_sources, patched_define);
                 if (install_r)
                     return *install_r;
             } // ~MutationBoundaryGuard (may abort-restore empty enter snapshot
@@ -922,7 +1145,17 @@ void RegSplitParts::register_set_code_primitive(PrimRegistrar add, Evaluator& ev
             // Issue #166: the next form in this program calls the defines
             // just installed. Macros are registered above; defines stayed
             // unbound until a separate eval-current, so (f 5) missed f.
-            ev.rebind_workspace_defines_on_switch();
+            // Issue #5529: a one-literal patch kept this flat. Re-eval that
+            // define only. The all-define walk is linear in the workspace.
+            if (patched_define != aura::ast::NULL_NODE && ev.workspace_flat_ &&
+                ev.workspace_pool_ && patched_define < ev.workspace_flat_->size()) {
+                ev.drop_switch_define_snap(ev.workspace_flat_);
+                ev.workspace_flat_->clear_cached_value(patched_define);
+                (void)ev.eval_flat(*ev.workspace_flat_, *ev.workspace_pool_, patched_define,
+                                   ev.top_);
+            } else {
+                ev.rebind_workspace_defines_on_switch();
+            }
             ev.defines_bound_flat_ = ev.workspace_flat_;
             // After rebind so a scan inside the new defines cannot force-drop
             // a stamp we just published (force-drop only rewrites a non-zero
@@ -935,6 +1168,11 @@ void RegSplitParts::register_set_code_primitive(PrimRegistrar add, Evaluator& ev
             // closures. Host stamps would miss that epoch and skip the
             // snapshot again. Ride usable bodies up to the epoch now.
             ev.restamp_usable_closure_bridge_epochs();
+            // Issue #5529: update_shared_tree_root bumps generation after
+            // the install stamp. Refresh once the post-guard work is done
+            // so the next one-literal edit still matches this flat.
+            if (!set_code_src.empty() && ev.workspace_flat_)
+                ev.note_workspace_source_text(std::move(set_code_src));
             return make_bool(true);
         });
 }

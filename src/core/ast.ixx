@@ -2615,6 +2615,11 @@ public:
     // Issue #5476: atomically readable; readers use the stable-address
     // mirror, writes still mark the COW dirty chunk for image capture.
     cow::AtomicTrackedColumn<std::uint16_t> node_gen_;
+    // Issue #5529: generation_ last published by a full restamp. 0 until
+    // that restamp runs. A later boundary whose generation did not move
+    // skips the O(N) walk. Explicit restamp_all_node_generations() still
+    // walks (#2061 AC3 counts every direct call).
+    std::atomic<std::uint16_t> node_gen_published_{0};
     // Issue #261: free-list of recycled NodeId slots. Slots on the
     // free list have node_gen_[id] == 0 (tombstone). add_node()
     // pops from here before bump-appending new slots.
@@ -3888,6 +3893,7 @@ public:
         , next_mutation_id_(other.next_mutation_id_)
         , generation_(other.generation_.load(std::memory_order_acquire))
         , node_gen_(std::move(other.node_gen_))
+        , node_gen_published_(other.node_gen_published_.load(std::memory_order_relaxed))
         , free_list_(std::move(other.free_list_))
         , bump_generation_count_(other.bump_generation_count_.load())
         , is_valid_check_count_(other.is_valid_check_count_.load())
@@ -3943,6 +3949,7 @@ public:
                                  std::memory_order_relaxed);
         summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                              std::memory_order_release);
+        other.node_gen_published_.store(0, std::memory_order_relaxed);
     }
     FlatAST& operator=(FlatAST&& other) noexcept {
         if (this != &other) {
@@ -4000,6 +4007,9 @@ public:
             node_first_mutation_ = std::move(other.node_first_mutation_);
             next_mutation_id_ = other.next_mutation_id_;
             generation_.store(other.generation_.load(std::memory_order_acquire));
+            node_gen_published_.store(other.node_gen_published_.load(std::memory_order_relaxed),
+                                      std::memory_order_relaxed);
+            other.node_gen_published_.store(0, std::memory_order_relaxed);
             bump_generation_count_.store(other.bump_generation_count_.load());
             is_valid_check_count_.store(other.is_valid_check_count_.load());
             stable_ref_invalidations_.store(other.stable_ref_invalidations_.load());
@@ -4126,6 +4136,7 @@ public:
         , next_mutation_id_(other.next_mutation_id_)
         , generation_(other.generation_.load(std::memory_order_acquire))
         , node_gen_(other.node_gen_)
+        , node_gen_published_(other.node_gen_published_.load(std::memory_order_relaxed))
         , free_list_(other.free_list_)
         , bump_generation_count_(other.bump_generation_count_.load())
         , is_valid_check_count_(other.is_valid_check_count_.load())
@@ -4225,6 +4236,8 @@ public:
         narrowing_log_ = other.narrowing_log_;
         next_mutation_id_ = other.next_mutation_id_;
         generation_.store(other.generation_.load(std::memory_order_acquire));
+        node_gen_published_.store(other.node_gen_published_.load(std::memory_order_relaxed),
+                                  std::memory_order_relaxed);
         bump_generation_count_.store(other.bump_generation_count_.load());
         is_valid_check_count_.store(other.is_valid_check_count_.load());
         stable_ref_invalidations_.store(other.stable_ref_invalidations_.load());
@@ -7194,6 +7207,7 @@ public:
                              : generation_.load(std::memory_order_acquire);
         for (NodeId id = 0; id < static_cast<NodeId>(tag_.size()); ++id)
             node_gen_[id] = gen;
+        node_gen_published_.store(gen, std::memory_order_relaxed);
         restamp_lazy_align_enabled_.store(false, std::memory_order_release);
     }
 
@@ -7972,6 +7986,7 @@ public:
         free_list_.clear();
         next_mutation_id_ = 1;
         generation_.store(1, std::memory_order_release);
+        node_gen_published_.store(0, std::memory_order_relaxed);
         match_info_.clear();
         root = NULL_NODE;
         macro_view_seq_4901 = 0; // Issue #4901
@@ -8435,6 +8450,7 @@ public:
             need(2);
             std::memcpy(&gen_bits, &buf[pos], 2);
             ast.generation_.store(gen_bits, std::memory_order_release);
+            ast.node_gen_published_.store(0, std::memory_order_relaxed);
         }
         pos += 2;
         need(2);
@@ -10528,6 +10544,15 @@ public:
     // restamp when called explicitly).
     void restamp_all_node_generations();
 
+    // Issue #5529: true after a full restamp until generation_ changes.
+    // Boundary exits use this to skip the O(N) walk. Direct callers of
+    // restamp_all_node_generations() do not.
+    [[nodiscard]] bool node_gens_already_published() const noexcept {
+        const auto published = node_gen_published_.load(std::memory_order_relaxed);
+        return published != 0 && !auto_restamp_pending_.load(std::memory_order_relaxed) &&
+               published == generation_.load(std::memory_order_relaxed);
+    }
+
     // Issue #3259 / #3327: after over-budget restamp_all degraded to
     // lazy-align only, eager-restamp dirty/touched + parent chain **and**
     // Agent-held QueryResult / last-export StableNodeRef ids, up to
@@ -10897,6 +10922,7 @@ public:
         generation_.fetch_add(1, std::memory_order_acq_rel);
         if (generation_.load(std::memory_order_acquire) == 0)
             generation_.store(1, std::memory_order_release);
+        node_gen_published_.store(0, std::memory_order_relaxed);
         // Note: we don't have a per-batch dirty list (would
         // require tracking all touched nodes in the lockless
         // mutates). The first post-commit structural mutate

@@ -527,13 +527,24 @@ NodeId parse_expr(ParserState& s) {
 }
 
 NodeId parse_number(ParserState& s, Token tok) {
-    if (const auto v = parse_i64_token(tok.text))
-        return s.flat.add_literal(*v);
+    // Issue #5529: the token's line/col must land on the node. A one-integer
+    // edit finds that literal by source position. Dropping the location made
+    // every integer read as 0:0, so the edit could not tell them apart.
+    if (const auto v = parse_i64_token(tok.text)) {
+        auto id = s.flat.add_literal(*v);
+        if (id != NULL_NODE)
+            s.flat.set_loc(id, tok.line, tok.column);
+        return id;
+    }
     // Issue #4462: past int64 is still a number. Store a float so the
     // reader does not drop the token. Values inside int64 stay integers
     // here; eval promotes the ones outside the fixnum domain.
-    if (const auto f = parse_f64_token(tok.text))
-        return s.flat.add_literal_float(*f);
+    if (const auto f = parse_f64_token(tok.text)) {
+        auto id = s.flat.add_literal_float(*f);
+        if (id != NULL_NODE)
+            s.flat.set_loc(id, tok.line, tok.column);
+        return id;
+    }
     return NULL_NODE;
 }
 
