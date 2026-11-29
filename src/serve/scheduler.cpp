@@ -351,19 +351,9 @@ Fiber* Scheduler::spawn(Fiber::Func func, size_t stack_size, bool fifo_start) {
     // call from a join path sees a non-null owner_sched().
     ptr->set_owner_sched(this);
 
-    // Register eventfd with epoll
-#if AURA_HAVE_EPOLL
-    struct epoll_event ee;
-    ee.events = EPOLLIN;
-    ee.data.ptr = ptr;
-    ::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, ptr->eventfd(), &ee);
-#endif
-
-    {
-        ::aura::compiler::lock_order::AuditedMutexLock lock(
-            wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
-        wait_map_[ptr->eventfd()] = ptr;
-    }
+    // Issue #5538: do not register the eventfd here. A fiber that runs to
+    // completion never waits, so it pays no eventfd and no epoll_ctl. The
+    // worker arms EPOLLIN|EPOLLONESHOT when it commits a Waiting park.
 
     // Store fiber for lifetime management (Issue #707: per-scheduler).
     {
@@ -444,19 +434,7 @@ Fiber* Scheduler::spawn_with_affinity(Fiber::Func func, int worker_id, size_t st
         ptr->set_affinity(worker_id);
     }
 
-#if AURA_HAVE_EPOLL
-    struct epoll_event ee;
-    ee.events = EPOLLIN;
-    ee.data.ptr = ptr;
-    ::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, ptr->eventfd(), &ee);
-#endif
-
-    {
-        ::aura::compiler::lock_order::AuditedMutexLock lock(
-            wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
-        wait_map_[ptr->eventfd()] = ptr;
-    }
-
+    // Issue #5538: eventfd registration is deferred to the Waiting park.
     {
         ::aura::compiler::lock_order::AuditedMutexLock lock(
             owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
@@ -649,14 +627,64 @@ void Scheduler::forget_park_deadline(Fiber* fiber) noexcept {
 void Scheduler::register_event_fiber(int eventfd, Fiber* fiber) {
 #if AURA_HAVE_EPOLL
     struct epoll_event ee;
-    ee.events = EPOLLIN;
+    ee.events = EPOLLIN | EPOLLONESHOT;
     ee.data.ptr = fiber;
     ::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, eventfd, &ee);
 #endif
+    if (fiber)
+        fiber->set_epoll_armed(true);
 
     ::aura::compiler::lock_order::AuditedMutexLock lock(
         wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
     wait_map_[eventfd] = fiber;
+}
+
+void Scheduler::note_fiber_waiting(Fiber* fiber) noexcept {
+    if (fiber == nullptr)
+        return;
+    if (!fiber->exchange_waiting_counted(true))
+        waiting_count_.fetch_add(1, std::memory_order_release);
+}
+
+void Scheduler::note_fiber_runnable(Fiber* fiber) noexcept {
+    if (fiber == nullptr)
+        return;
+    if (fiber->exchange_waiting_counted(false)) {
+        auto cur = waiting_count_.load(std::memory_order_relaxed);
+        while (cur > 0 && !waiting_count_.compare_exchange_weak(
+                              cur, cur - 1, std::memory_order_release, std::memory_order_relaxed)) {
+        }
+    }
+}
+
+void Scheduler::arm_waiting_fiber(Fiber* fiber) noexcept {
+#if AURA_HAVE_EPOLL
+    if (fiber == nullptr || epoll_fd_ < 0)
+        return;
+    const int fd = fiber->eventfd();
+    if (fd < 0)
+        return;
+    struct epoll_event ee{};
+    ee.events = EPOLLIN | EPOLLONESHOT;
+    ee.data.ptr = fiber;
+    if (fiber->epoll_armed()) {
+        (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
+        return;
+    }
+    if (::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, fd, &ee) != 0) {
+        if (errno != EEXIST)
+            return;
+        (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
+    }
+    {
+        ::aura::compiler::lock_order::AuditedMutexLock lock(
+            wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
+        wait_map_[fd] = fiber;
+    }
+    fiber->set_epoll_armed(true);
+#else
+    (void)fiber;
+#endif
 }
 
 // ── Issue #4883: offload completion channel ──────────
@@ -732,10 +760,14 @@ void Scheduler::on_fiber_done(Fiber* fiber) {
     // body exits before the hard deadline (the handle is already gone).
     consume_agents_active_oneshot(fiber);
 
-    int evfd = fiber->eventfd();
+    note_fiber_runnable(fiber);
+    // Issue #5538: a fiber that never waited has no eventfd. eventfd()
+    // would create one just to close it.
+    const int evfd = fiber->eventfd_raw();
     if (evfd >= 0) {
 #if AURA_HAVE_EPOLL
-        ::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, evfd, nullptr);
+        if (fiber->epoll_armed())
+            ::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, evfd, nullptr);
 #endif
         ::aura::compiler::lock_order::AuditedMutexLock lock(
             wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
@@ -1087,17 +1119,18 @@ std::size_t Scheduler::reap_orphans_now() noexcept {
         // ~Fiber backstop safe). Safe because mark_reclaimed()
         // above makes any in-flight resume() a no-op (#2468) and
         // nothing reads or writes this fiber's eventfd afterwards.
+        note_fiber_runnable(f);
 #if AURA_HAVE_EPOLL
         {
-            const auto evfd = f->eventfd();
-            if (evfd >= 0)
+            const auto evfd = f->eventfd_raw();
+            if (evfd >= 0 && f->epoll_armed())
                 ::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, evfd, nullptr);
         }
 #endif
         {
             ::aura::compiler::lock_order::AuditedMutexLock wl(
                 wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
-            const auto evfd = f->eventfd();
+            const auto evfd = f->eventfd_raw();
             if (evfd >= 0)
                 wait_map_.erase(evfd);
         }
@@ -1277,22 +1310,11 @@ void Scheduler::on_long_mutation_held(std::uint64_t fiber_id, std::uint64_t dura
 }
 
 bool Scheduler::has_waiting_fibers() const {
-    ::aura::compiler::lock_order::AuditedMutexLock lock(
-        wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
-    // Issue #63723: skip entries whose Fiber* is not currently
-    // owned by this scheduler (defensive — the underlying
-    // corruption that produces such entries is a separate
-    // root-cause investigation; this prevents the worker
-    // from SIGSEGV'ing on a stale entry).
-    for (auto& [evfd, fiber] : wait_map_) {
-        if (!fiber)
-            continue;
-        if (!owned_fibers_end_contains(fiber))
-            continue;
-        if (fiber->state() == FiberState::Waiting)
-            return true;
-    }
-    return false;
+    // Issue #5538: the worker calls this on every empty-queue turn. Walking
+    // wait_map_ (one lock per live fiber via owned_fibers_end_contains) made
+    // an idle session pool scale with the fiber count. The park/enqueue
+    // edges maintain waiting_count_.
+    return waiting_count_.load(std::memory_order_acquire) > 0;
 }
 
 // ── caller_worker_index — OS thread → worker ─────────
@@ -1607,12 +1629,16 @@ void Scheduler::run() {
                 // Issue #3521: skip if already queued / in resume. Stdin
                 // EPOLLET on a CI pipe plus this write used to enqueue the
                 // same Waiting fiber twice → double swapcontext SIGSEGV.
-                // Do NOT drain on this path: level-triggered EPOLLIN must
-                // stay readable so the next epoll_wait fires after the
-                // worker clear_queued()s the park. Draining here ate the
-                // test/host wake while the body was still in its first
-                // resume (stage=1 published before yield(BlockingIO)) and
-                // ubsan-smoke then waited 60s for stage 2.
+                // Do NOT drain on this path. The fiber fd is EPOLLONESHOT
+                // (#5538): delivery already disarmed it, so ignoring the
+                // event does not spin epoll_wait. The counter stays in the
+                // eventfd. The worker re-arms with EPOLL_CTL_MOD when the
+                // fiber next commits a Waiting park, which is what delivers
+                // a write that landed while the body was still queued.
+                // Draining here ate the test/host wake while the body was
+                // still in its first resume (stage=1 published before
+                // yield(BlockingIO)) and ubsan-smoke then waited 60s for
+                // stage 2.
                 if (fiber->is_queued())
                     continue;
 
@@ -1702,6 +1728,11 @@ void Scheduler::run() {
                 // waiting, not done. Without this, three idle ticks abandoned
                 // a sleep longer than the idle window.
                 if (timed_park_armed)
+                    all_idle = false;
+                // Issue #5538: a parked fiber may not be in wait_map_ yet
+                // (the worker arms epoll just after clear_queued). The
+                // waiting count is published first.
+                if (waiting_count_.load(std::memory_order_acquire) > 0)
                     all_idle = false;
                 if (all_idle && !running_.load(std::memory_order_acquire))
                     break;

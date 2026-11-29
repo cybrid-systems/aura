@@ -576,7 +576,14 @@ namespace {
             // Explicit and stay enqueue-wakeable.
             if (f->last_yield_reason() == YieldReason::BlockingIO)
                 continue;
-            if (f->state() != FiberState::Waiting || f->is_queued())
+            // Issue #5538 / #4079: the session publishes Intend before its
+            // second look and parks with no deadline. note_park_handoff_ready
+            // enqueues a fiber that is already Parked, or leaves Owed for
+            // the worker when the fiber is still inside yield (is_queued).
+            // The plain Waiting check covers a park that did not use the
+            // hand-off.
+            const bool handoff = f->note_park_handoff_ready();
+            if (!handoff && (f->state() != FiberState::Waiting || f->is_queued()))
                 continue;
             int wid = 0;
             const int nworkers = std::max(1, sched.num_workers());
@@ -1036,19 +1043,20 @@ namespace {
             if (sl.empty()) {
                 if (stdin_eof_read_5507(&stdin_eof))
                     break;
-                // Issue #4079: same-turn reader push vs park.
+                // Issue #4079 / #5538: second look under the stdin lock, then
+                // park with no deadline. The reader's hand-off either
+                // enqueues a Parked fiber or leaves Owed for the worker, so
+                // a line pushed during yield is not stranded and the session
+                // does not poll at 10 Hz.
                 aura::serve::g_current_fiber->set_state(aura::serve::FiberState::Waiting);
+                aura::serve::g_current_fiber->begin_park_handoff();
                 sl = take_session_line(stdin_lines, nsid);
                 if (sl.empty()) {
-                    // Same stdin hand-off race as the default session
-                    // loop below: bound the park so a wake that lands
-                    // between the second look and the park cannot
-                    // strand the queued request.
-                    aura::serve::g_current_fiber->set_park_deadline_ms(100);
                     aura::serve::Fiber::yield();
-                    aura::serve::g_current_fiber->clear_park_deadline();
+                    aura::serve::g_current_fiber->set_state(aura::serve::FiberState::Running);
                     continue;
                 }
+                aura::serve::g_current_fiber->cancel_park_handoff();
                 aura::serve::g_current_fiber->set_state(aura::serve::FiberState::Running);
             }
             auto c = json_field(sl, "cmd");
@@ -1185,23 +1193,18 @@ namespace {
                 // look, and let the reader's direct enqueue
                 // resume us once the line is actually queued.
                 g_current_fiber->set_state(FiberState::Waiting);
+                g_current_fiber->begin_park_handoff();
                 line = take_session_line(stdin_lines, sid);
                 if (line.empty()) {
-                    // stdin hand-off race: a line pushed between the
-                    // second look above and the park is lost — the
-                    // reader's wake skips a fiber that is still in
-                    // resume (is_queued), so the parked session never
-                    // sees the queued request (ci/p0: the two-fiber
-                    // join request was never answered; any later
-                    // stdin byte woke it and the pending line ran).
-                    // Arm a bounded park deadline: the scheduler
-                    // re-queues an expired timed park, so the loop
-                    // re-checks instead of sleeping forever.
-                    g_current_fiber->set_park_deadline_ms(100);
+                    // Issue #4079 / #5538: the hand-off (see
+                    // wake_waiting_session_fibers) closes the gap where a
+                    // line landed while this fiber was still queued. No
+                    // 100 ms poll.
                     Fiber::yield();
-                    g_current_fiber->clear_park_deadline();
+                    g_current_fiber->set_state(FiberState::Running);
                     continue;
                 }
+                g_current_fiber->cancel_park_handoff();
                 g_current_fiber->set_state(FiberState::Running);
             }
 

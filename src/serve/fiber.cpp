@@ -1254,6 +1254,54 @@ void Fiber::check_gc_safepoint() {
 
 // ── Constructor ───────────────────────────────────────
 
+// Issue #5538: glibc getcontext/swapcontext each issue rt_sigprocmask.
+// Sanitizer builds keep swapcontext so the runtime's fiber hooks run.
+#if defined(__clang__)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define AURA_FIBER_SANITIZER_SWITCH 1
+#endif
+#elif defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define AURA_FIBER_SANITIZER_SWITCH 1
+#endif
+#if defined(__aarch64__) && !defined(AURA_FIBER_SANITIZER_SWITCH)
+#define AURA_FIBER_FAST_SWITCH 1
+// GCC ignores `naked` on this C++ function (-Werror=attributes). The
+// sequence is the ABI of FiberSwitchCtx: x19–x30, sp, then d8–d15.
+extern "C" void aura_fiber_switch(aura::serve::FiberSwitchCtx* from,
+                                  aura::serve::FiberSwitchCtx* to) noexcept;
+__asm__(".text\n"
+        ".global aura_fiber_switch\n"
+        ".type aura_fiber_switch, %function\n"
+        ".balign 4\n"
+        "aura_fiber_switch:\n"
+        "\tstp x19, x20, [x0, #0]\n"
+        "\tstp x21, x22, [x0, #16]\n"
+        "\tstp x23, x24, [x0, #32]\n"
+        "\tstp x25, x26, [x0, #48]\n"
+        "\tstp x27, x28, [x0, #64]\n"
+        "\tstp x29, x30, [x0, #80]\n"
+        "\tmov x9, sp\n"
+        "\tstr x9, [x0, #96]\n"
+        "\tstp d8, d9, [x0, #112]\n"
+        "\tstp d10, d11, [x0, #128]\n"
+        "\tstp d12, d13, [x0, #144]\n"
+        "\tstp d14, d15, [x0, #160]\n"
+        "\tldp x19, x20, [x1, #0]\n"
+        "\tldp x21, x22, [x1, #16]\n"
+        "\tldp x23, x24, [x1, #32]\n"
+        "\tldp x25, x26, [x1, #48]\n"
+        "\tldp x27, x28, [x1, #64]\n"
+        "\tldp x29, x30, [x1, #80]\n"
+        "\tldr x9, [x1, #96]\n"
+        "\tmov sp, x9\n"
+        "\tldp d8, d9, [x1, #112]\n"
+        "\tldp d10, d11, [x1, #128]\n"
+        "\tldp d12, d13, [x1, #144]\n"
+        "\tldp d14, d15, [x1, #160]\n"
+        "\tret\n"
+        ".size aura_fiber_switch, .-aura_fiber_switch\n");
+#endif
+
 namespace {
 
     // Issue #5211: the guard must cover the compiler's stack-clash probe
@@ -1273,6 +1321,78 @@ namespace {
         return page_sz > probe ? page_sz : probe;
     }
 
+    // Issue #5538: reuse the default mapping across spawn→done. The guard
+    // page stays PROT_NONE. No MADV_FREE: that would add a syscall on the
+    // path the lifecycle budget is measured against. Cap bounds RSS when
+    // stacks are returned faster than they are reused.
+    struct PooledStack {
+        void* base = nullptr;
+        std::size_t guard = 0;
+        std::size_t stack_size = 0;
+        int err = 0;
+        bool guard_failed = false;
+    };
+
+    class FiberStackPool {
+    public:
+        static FiberStackPool& instance() {
+            static FiberStackPool pool;
+            return pool;
+        }
+
+        PooledStack acquire(std::size_t stack_size, std::size_t guard) {
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                for (std::size_t i = 0; i < free_.size(); ++i) {
+                    if (free_[i].guard == guard && free_[i].stack_size == stack_size) {
+                        PooledStack got = free_[i];
+                        free_[i] = free_.back();
+                        free_.pop_back();
+                        return got;
+                    }
+                }
+            }
+            PooledStack fresh;
+            fresh.guard = guard;
+            fresh.stack_size = stack_size;
+            const std::size_t alloc = guard + stack_size;
+            void* base =
+                ::mmap(nullptr, alloc, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (base == MAP_FAILED) {
+                fresh.err = errno;
+                return fresh;
+            }
+            if (::mprotect(base, guard, PROT_NONE) != 0) {
+                fresh.err = errno;
+                fresh.guard_failed = true;
+                ::munmap(base, alloc);
+                return fresh;
+            }
+            fresh.base = base;
+            return fresh;
+        }
+
+        void release(void* base, std::size_t guard, std::size_t stack_size) noexcept {
+            if (!base)
+                return;
+            bool drop = false;
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                if (free_.size() >= 64) {
+                    drop = true;
+                } else {
+                    free_.push_back(PooledStack{base, guard, stack_size, 0, false});
+                }
+            }
+            if (drop)
+                ::munmap(base, guard + stack_size);
+        }
+
+    private:
+        std::mutex mu_;
+        std::vector<PooledStack> free_;
+    };
+
 } // namespace
 
 Fiber::Fiber(Func func, size_t stack_size)
@@ -1287,62 +1407,60 @@ Fiber::Fiber(Func func, size_t stack_size)
         assigned_tenant_id_.store(parent == 0 ? kUnsetTenant : parent, std::memory_order_relaxed);
     }
 
-    // 1. Allocate stack via mmap with guard region (Issue #5211)
+    // 1. Stack: pooled mapping when one is free, else mmap + guard (Issue #5211).
+    // The eventfd is not created here. A fiber that never waits pays no
+    // eventfd / epoll_ctl (Issue #5538).
     guard_size_ = fiber_guard_size();
-    const size_t alloc_size = guard_size_ + stack_size_;
-
-    void* base =
-        ::mmap(nullptr, alloc_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (base == MAP_FAILED) {
-        g_fiber_init_aura_result_err.fetch_add(1, std::memory_order_relaxed);
-        throw std::system_error(errno, std::generic_category(), "fiber mmap stack");
-    }
-
-    // Guard at the bottom (catches overflow from below).  A failed mprotect
-    // used to be ignored: the fiber then ran with no guard and overflow
-    // silently rewrote a neighbouring fiber's stack (Issue #5211).
     const bool injected =
         ::aura::config::raw(::aura::config::Key::AURA_TEST_FIBER_MPROTECT_FAIL) != nullptr;
-    if (injected || ::mprotect(base, guard_size_, PROT_NONE) != 0) {
-        const int err = injected ? ENOMEM : errno;
+    if (injected) {
+        const size_t alloc_size = guard_size_ + stack_size_;
+        void* base =
+            ::mmap(nullptr, alloc_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (base == MAP_FAILED) {
+            g_fiber_init_aura_result_err.fetch_add(1, std::memory_order_relaxed);
+            throw std::system_error(errno, std::generic_category(), "fiber mmap stack");
+        }
         ::munmap(base, alloc_size);
         g_fiber_init_aura_result_err.fetch_add(1, std::memory_order_relaxed);
-        throw std::system_error(err, std::generic_category(), "fiber mprotect guard");
+        throw std::system_error(ENOMEM, std::generic_category(), "fiber mprotect guard");
     }
-    stack_ = static_cast<char*>(base) + guard_size_; // usable starts after guard
-
-    // 2. Create eventfd
-#if AURA_HAVE_EVENTFD
-    eventfd_ = ::eventfd(0, EFD_NONBLOCK);
-    if (eventfd_ == -1) {
-        ::munmap(base, alloc_size);
-        g_fiber_init_aura_result_err.fetch_add(1, std::memory_order_relaxed);
-        throw std::system_error(errno, std::generic_category(), "fiber eventfd");
-    }
-#else
-    // macOS: eventfd unavailable; serve-async disabled. fiber can still
-    // be constructed (evaluator registers hooks), but eventfd() == -1
-    // means no wakeup mechanism — spawn will never be called in core mode.
-    eventfd_ = -1;
-#endif
-
-    // 3. Initialize ucontext
-    if (::getcontext(&ctx_) == -1) {
-        ::munmap(base, alloc_size);
-        if (eventfd_ >= 0)
-            ::close(eventfd_);
-        g_fiber_init_aura_result_err.fetch_add(1, std::memory_order_relaxed);
-        throw std::system_error(errno, std::generic_category(), "fiber getcontext");
+    {
+        PooledStack mem = FiberStackPool::instance().acquire(stack_size_, guard_size_);
+        if (!mem.base) {
+            g_fiber_init_aura_result_err.fetch_add(1, std::memory_order_relaxed);
+            const int err = mem.err != 0 ? mem.err : ENOMEM;
+            const char* what = mem.guard_failed ? "fiber mprotect guard" : "fiber mmap stack";
+            throw std::system_error(err, std::generic_category(), what);
+        }
+        stack_ = static_cast<char*>(mem.base) + guard_size_;
     }
 
+    // 2. Entry context. aarch64 uses the register file; other arches (and
+    // sanitizer builds) keep ucontext. makecontext's (int, int) id arguments
+    // are unused — the trampoline reads g_current_fiber.
     ctx_.uc_stack.ss_sp = stack_;
     ctx_.uc_stack.ss_size = stack_size_;
     ctx_.uc_link = nullptr;
-
-    // makecontext needs function pointer with (int, int) signature on all POSIX
+#if defined(AURA_FIBER_FAST_SWITCH)
+    sw_ = {};
+    const auto top = reinterpret_cast<std::uintptr_t>(stack_) + stack_size_;
+    sw_.sp = top & ~std::uintptr_t{15};
+    sw_.x30 = reinterpret_cast<std::uint64_t>(reinterpret_cast<void (*)()>(&trampoline));
+#else
+    if (::getcontext(&ctx_) == -1) {
+        const int err = errno;
+        unmap_stack();
+        g_fiber_init_aura_result_err.fetch_add(1, std::memory_order_relaxed);
+        throw std::system_error(err, std::generic_category(), "fiber getcontext");
+    }
+    ctx_.uc_stack.ss_sp = stack_;
+    ctx_.uc_stack.ss_size = stack_size_;
+    ctx_.uc_link = nullptr;
     uint32_t id_high = static_cast<uint32_t>(id_ >> 32);
     uint32_t id_low = static_cast<uint32_t>(id_ & 0xFFFFFFFF);
     ::makecontext(&ctx_, reinterpret_cast<void (*)()>(&trampoline), 2, id_high, id_low);
+#endif
     // Issue #2726: register Fiber* in the process-wide registry so the
     // cross-fiber force-degrade path can resolve holder fiber_id →
     // Fiber*. Registration happens after id_ is published (atomic id
@@ -1526,9 +1644,74 @@ std::uint64_t Fiber::join_drain_residual_body_retired_total() noexcept {
 // by the Scheduler until ~Scheduler, so the fd must be released at
 // done-time, not dtor-time) and as the ~Fiber backstop.
 void Fiber::close_eventfd() noexcept {
-    if (eventfd_ >= 0) {
-        ::close(eventfd_);
-        eventfd_ = -1;
+    const int fd = eventfd_.exchange(-1, std::memory_order_acq_rel);
+    if (fd >= 0)
+        ::close(fd);
+    epoll_armed_.store(false, std::memory_order_release);
+}
+
+int Fiber::eventfd() const {
+    const int cur = eventfd_.load(std::memory_order_acquire);
+    if (cur >= 0)
+        return cur;
+#if AURA_HAVE_EVENTFD
+    const int fd = ::eventfd(0, EFD_NONBLOCK);
+    if (fd < 0)
+        return -1;
+    int expected = -1;
+    if (eventfd_.compare_exchange_strong(expected, fd, std::memory_order_release,
+                                         std::memory_order_acquire))
+        return fd;
+    ::close(fd);
+    return expected;
+#else
+    return -1;
+#endif
+}
+
+void Fiber::begin_park_handoff() noexcept {
+    park_handoff_.store(1, std::memory_order_release); // Intend
+}
+
+void Fiber::cancel_park_handoff() noexcept {
+    park_handoff_.store(0, std::memory_order_release); // Idle
+}
+
+bool Fiber::note_park_handoff_ready() noexcept {
+    auto s = park_handoff_.load(std::memory_order_acquire);
+    for (;;) {
+        if (s == 2) { // Parked → caller enqueues
+            if (park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
+                                                    std::memory_order_acquire))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → worker requeues
+            if (park_handoff_.compare_exchange_weak(s, 3, std::memory_order_acq_rel,
+                                                    std::memory_order_acquire))
+                return false;
+            continue;
+        }
+        return false;
+    }
+}
+
+bool Fiber::commit_park_handoff() noexcept {
+    auto s = park_handoff_.load(std::memory_order_acquire);
+    for (;;) {
+        if (s == 3) { // Owed → requeue
+            if (park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
+                                                    std::memory_order_acquire))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → fully parked
+            if (park_handoff_.compare_exchange_weak(s, 2, std::memory_order_acq_rel,
+                                                    std::memory_order_acquire))
+                return false;
+            continue;
+        }
+        return false;
     }
 }
 
@@ -1537,7 +1720,7 @@ void Fiber::unmap_stack() noexcept {
         return;
     // stack_ is the usable start. The mmap base is the guard page before it.
     auto* base = static_cast<char*>(stack_) - guard_size_;
-    ::munmap(base, guard_size_ + stack_size_);
+    FiberStackPool::instance().release(base, guard_size_, stack_size_);
     stack_ = nullptr;
     ctx_.uc_stack.ss_sp = nullptr;
     ctx_.uc_stack.ss_size = 0;
@@ -1820,11 +2003,15 @@ void Fiber::resume() {
         pair_roots_ctx_ = aura_pair_roots_ctx_new();
     aura_pair_roots_bind(pair_roots_ctx_);
 
-    // Swap from worker's loop context to fiber's context
+    // Swap from worker's loop context to fiber's context.
+#if defined(AURA_FIBER_FAST_SWITCH)
+    aura_fiber_switch(&wctx->sw, &sw_);
+#else
     if (::swapcontext(&wctx->uctx, &ctx_) == -1) {
         std::fprintf(stderr, "fiber[%lu]: resume swapcontext failed: %s\n", (unsigned long)id_,
                      std::strerror(errno));
     }
+#endif
 
     // Issue #5518: back on the worker — drop the fiber's chain binding.
     aura_pair_roots_bind(nullptr);
@@ -2071,9 +2258,13 @@ void Fiber::yield() {
     // resuming thread (possibly a different one) sees it markable.
     (void)aura_tw_roots_detach();
     // Swap from fiber's context back to worker's loop context
+#if defined(AURA_FIBER_FAST_SWITCH)
+    aura_fiber_switch(&fb->sw_, &wctx->sw);
+#else
     if (::swapcontext(&fb->ctx_, &wctx->uctx) == -1) {
         std::fprintf(stderr, "fiber: yield swapcontext failed: %s\n", std::strerror(errno));
     }
+#endif
     rebind_tls_after_swap(fb, wctx);
 }
 
@@ -2192,9 +2383,13 @@ void Fiber::yield(YieldReason reason) {
     // resuming thread (possibly a different one) sees it markable.
     (void)aura_tw_roots_detach();
     // Swap from fiber's context back to worker's loop context
+#if defined(AURA_FIBER_FAST_SWITCH)
+    aura_fiber_switch(&fb->sw_, &wctx->sw);
+#else
     if (::swapcontext(&fb->ctx_, &wctx->uctx) == -1) {
         std::fprintf(stderr, "fiber: yield swapcontext failed: %s\n", std::strerror(errno));
     }
+#endif
     rebind_tls_after_swap(fb, wctx);
 }
 
@@ -2213,9 +2408,13 @@ void Fiber::yield_completion() {
     // Issue #4713: publish the root segment quiescent for a cross-thread
     // resume; the fiber is done, so the next owner only needs to reclaim it.
     (void)aura_tw_roots_detach();
+#if defined(AURA_FIBER_FAST_SWITCH)
+    aura_fiber_switch(&fb->sw_, &wctx->sw);
+#else
     if (::swapcontext(&fb->ctx_, &wctx->uctx) == -1) {
         std::fprintf(stderr, "fiber: completion swapcontext failed: %s\n", std::strerror(errno));
     }
+#endif
     rebind_tls_after_swap(fb, wctx);
 }
 

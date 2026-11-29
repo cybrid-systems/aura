@@ -332,9 +332,25 @@ struct JoinResult {
     std::uint64_t wait_us = 0; // wall time spent waiting
 };
 
+// Issue #5538: callee-saved register file for the aarch64 fiber switch.
+// glibc swapcontext issues two rt_sigprocmask syscalls per hop. The fast
+// path saves x19–x30, sp, and the AAPCS callee-saved FP lanes (d8–d15)
+// and does not touch the thread signal mask (it is per-thread, not
+// per-fiber). Layout is the ABI of aura_fiber_switch; do not reorder.
+struct alignas(16) FiberSwitchCtx {
+    std::uint64_t x19 = 0, x20 = 0, x21 = 0, x22 = 0;
+    std::uint64_t x23 = 0, x24 = 0, x25 = 0, x26 = 0;
+    std::uint64_t x27 = 0, x28 = 0, x29 = 0, x30 = 0;
+    std::uint64_t sp = 0;
+    std::uint64_t pad = 0; // keep d8 16-byte aligned for stp
+    std::uint64_t d8 = 0, d9 = 0, d10 = 0, d11 = 0;
+    std::uint64_t d12 = 0, d13 = 0, d14 = 0, d15 = 0;
+};
+
 // ── Fiber — stackful coroutine with ucontext ───────────
-// Each fiber has its own stack (mmap'd with guard page)
-// and an eventfd for scheduler wakeup.
+// Each fiber has its own stack (mmap'd with guard page, recycled after
+// Done) and an eventfd for scheduler wakeup. The eventfd is created on
+// the first wait, not at construction.
 class Fiber {
 public:
     using Func = std::function<void()>;
@@ -955,10 +971,33 @@ public:
         park_deadline_gen_.fetch_add(1, std::memory_order_acq_rel);
         park_deadline_ns_.store(0, std::memory_order_release);
     }
+    // Issue #5538 / #4079: session park hand-off. The waiter stores Intend,
+    // rechecks the stdin deque, then yields. The producer either enqueues a
+    // fiber that has already reached Parked, or stores Owed so the worker
+    // requeues a fiber still inside yield. No timed poll.
+    void begin_park_handoff() noexcept;
+    void cancel_park_handoff() noexcept;
+    // True when the caller must enqueue this fiber (it is fully parked).
+    [[nodiscard]] bool note_park_handoff_ready() noexcept;
+    // True when the worker must requeue immediately (a line arrived during yield).
+    [[nodiscard]] bool commit_park_handoff() noexcept;
+    [[nodiscard]] bool epoll_armed() const noexcept {
+        return epoll_armed_.load(std::memory_order_acquire);
+    }
+    void set_epoll_armed(bool on) noexcept { epoll_armed_.store(on, std::memory_order_release); }
+    // Returns the previous value. Scheduler waiting_count_ tracks the edges.
+    bool exchange_waiting_counted(bool now) noexcept {
+        return waiting_counted_.exchange(now, std::memory_order_acq_rel);
+    }
     std::uint64_t park_deadline_generation() const {
         return park_deadline_gen_.load(std::memory_order_acquire);
     }
-    int eventfd() const { return eventfd_; }
+    // Creates the wake eventfd on first use. Completed-fiber teardown must
+    // call eventfd_raw() so a fiber that never waited does not allocate one.
+    int eventfd() const;
+    [[nodiscard]] int eventfd_raw() const noexcept {
+        return eventfd_.load(std::memory_order_acquire);
+    }
     // Issue #4176: close the wake eventfd as soon as the fiber is done.
     // Completed fibers stay owned by the Scheduler (owned_fibers_, per
     // #3905/#2468) until ~Scheduler, and ~Fiber only runs then — without
@@ -1570,13 +1609,18 @@ private:
     std::atomic<std::uint64_t> last_hold_us_{0};
     int affinity_ = -1; // -1 = any worker, [0,N) = pinned to specific worker
     ucontext_t ctx_;
+    FiberSwitchCtx sw_{};
     void* stack_ = nullptr;
     size_t stack_size_ = 0;
     size_t guard_size_ = 0; // Issue #5211: page/arch-sized, used by unmap
     // Issue #4443: 0 idle, 1 unmap in progress, 2 stack and func_ dropped.
     std::atomic<std::uint8_t> done_release_state_{0};
     void unmap_stack() noexcept;
-    int eventfd_ = -1;
+    mutable std::atomic<int> eventfd_{-1};
+    std::atomic<bool> epoll_armed_{false};
+    std::atomic<bool> waiting_counted_{false};
+    // 0 idle, 1 intend, 2 parked, 3 owed. See begin_park_handoff.
+    std::atomic<std::uint8_t> park_handoff_{0};
     Func func_;
 
     static std::atomic<uint64_t> next_id_;
@@ -1968,6 +2012,7 @@ struct WorkerGCState {
 // Fiber::resume() swaps from this context to the fiber.
 struct WorkerContext {
     ucontext_t uctx;                   // worker's dispatch loop context
+    FiberSwitchCtx sw{};               // #5538 fast switch (aarch64)
     WorkerGCState* gc_state = nullptr; // set by worker thread (P2)
 };
 extern thread_local WorkerContext* g_worker_ctx;

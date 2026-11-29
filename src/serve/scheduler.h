@@ -137,7 +137,16 @@ public:
     void on_fiber_done(Fiber* fiber);
 
     // Check if there are any fibers in Waiting state (on epoll).
+    // Issue #5538: O(1) atomic, not a walk of wait_map_.
     bool has_waiting_fibers() const;
+
+    // Issue #5538: park commit / the enqueue that resumes it.
+    void note_fiber_waiting(Fiber* fiber) noexcept;
+    void note_fiber_runnable(Fiber* fiber) noexcept;
+    // EPOLLIN|EPOLLONESHOT. Re-armed on every Waiting park so a write that
+    // arrived while the fiber was queued is delivered once, without the
+    // level-triggered epoll spin.
+    void arm_waiting_fiber(Fiber* fiber) noexcept;
 
     // ── Issue #4854: retire a settled Done fiber ───────────────────
     // owned_fibers_ is the lifetime registry (#3905): a completed fiber
@@ -336,6 +345,9 @@ private:
 
     // IO thread resources
     int epoll_fd_ = -1;
+    // Issue #5538: fibers whose worker has committed a Waiting park and
+    // that have not been enqueued or finished since.
+    std::atomic<std::uint64_t> waiting_count_{0};
     int stdin_fd_ = -1;
 
     // Issue #4883: one completion eventfd for the whole scheduler, plus an

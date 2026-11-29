@@ -253,6 +253,9 @@ void WorkerThread::enqueue(Fiber* fiber) {
     if (!fiber || fiber->is_done())
         return;
 
+    if (auto* sched = fiber->owner_sched())
+        sched->note_fiber_runnable(fiber);
+
     fiber->set_queued();
     pending_.fetch_add(1, std::memory_order_release);
 
@@ -277,10 +280,10 @@ void WorkerThread::enqueue(Fiber* fiber) {
     if (auto* m = worker_metrics_.load(std::memory_order_acquire)) {
         m->local_pushes.fetch_add(1, std::memory_order_relaxed);
     }
-    if (wake_evfd_ >= 0) {
-        uint64_t val = 1;
-        ::write(wake_evfd_, &val, sizeof(val));
-    }
+    // Issue #5538: wake_evfd_ is not in any epoll set. The write on every
+    // enqueue was a syscall the worker only read once, just before park.
+    // wake_cv_ is the real wakeup, and the remote path still holds
+    // wake_mutex_ across notify_one (#4783 / #2573).
     if (g_worker_ctx == &ctx_) {
         wake_cv_.notify_one();
     } else {
@@ -298,6 +301,8 @@ void WorkerThread::enqueue(Fiber* fiber) {
 void WorkerThread::enqueue_fifo(Fiber* fiber) {
     if (!fiber || fiber->is_done())
         return;
+    if (auto* sched = fiber->owner_sched())
+        sched->note_fiber_runnable(fiber);
     fiber->set_queued();
     pending_.fetch_add(1, std::memory_order_release);
     if (g_worker_ctx == &ctx_) {
@@ -309,10 +314,6 @@ void WorkerThread::enqueue_fifo(Fiber* fiber) {
     }
     if (auto* m = worker_metrics_.load(std::memory_order_acquire)) {
         m->local_pushes.fetch_add(1, std::memory_order_relaxed);
-    }
-    if (wake_evfd_ >= 0) {
-        uint64_t val = 1;
-        ::write(wake_evfd_, &val, sizeof(val));
     }
     if (g_worker_ctx == &ctx_) {
         wake_cv_.notify_one();
@@ -330,12 +331,20 @@ void WorkerThread::enqueue_fifo(Fiber* fiber) {
 // double-count here. Returns true if any fiber was absorbed (the caller
 // re-enters its pop loop).
 bool WorkerThread::drain_injections() {
+    // Issue #5538: libstdc++ deque's default constructor allocates. The
+    // empty turn (every Phase 0, and every pop-miss) must not. The flag
+    // is stored release after the staged push, so an acquire load that
+    // sees false cannot have missed a fiber that is already queued.
+    if (!inject_pending_.load(std::memory_order_acquire))
+        return false;
     std::deque<Fiber*> batch;
     std::deque<Fiber*> fifo_batch;
     {
         std::scoped_lock<std::mutex> lock(inject_mutex_);
-        if (inject_queue_.empty() && fifo_inject_.empty())
+        if (inject_queue_.empty() && fifo_inject_.empty()) {
+            inject_pending_.store(false, std::memory_order_release);
             return false;
+        }
         batch.swap(inject_queue_);
         fifo_batch.swap(fifo_inject_);
         inject_pending_.store(false, std::memory_order_release);
@@ -810,11 +819,28 @@ void WorkerThread::run() {
 
             auto fb_state = fiber->state();
             if (fb_state == FiberState::Waiting) {
-                // Yielded for event — leave off queue, epoll will wake
+                // Yielded for event — leave off queue, epoll will wake.
+                // Issue #5538: a session line that arrived while this fiber
+                // was still queued (Intend) is Owed; requeue instead of
+                // parking. Otherwise arm EPOLLONESHOT now that queued_ is
+                // clear, so a pending eventfd counter is delivered once.
                 fiber->clear_queued();
                 pending_.fetch_sub(1, std::memory_order_release);
-                if (my_metrics) {
-                    my_metrics->fibers_waiting.fetch_add(1, std::memory_order_relaxed);
+                if (fiber->commit_park_handoff()) {
+                    fiber->set_queued();
+                    pending_.fetch_add(1, std::memory_order_release);
+                    ready_fifo_.push_back(fiber);
+                    if (my_metrics) {
+                        my_metrics->fibers_yielded.fetch_add(1, std::memory_order_relaxed);
+                    }
+                } else {
+                    if (scheduler_) {
+                        scheduler_->note_fiber_waiting(fiber);
+                        scheduler_->arm_waiting_fiber(fiber);
+                    }
+                    if (my_metrics) {
+                        my_metrics->fibers_waiting.fetch_add(1, std::memory_order_relaxed);
+                    }
                 }
             } else {
                 // Non-Waiting yield: keep scheduling.
@@ -940,16 +966,8 @@ void WorkerThread::run() {
                 my_metrics->record_idle(elapsed);
             }
 
-            // Drain the wake eventfd before sleeping
-            {
-                uint64_t val = 0;
-                if (wake_evfd_ >= 0) {
-                    ::read(wake_evfd_, &val, sizeof(val));
-                }
-                if (val > 0 && my_metrics) {
-                    my_metrics->wake_events.fetch_add(val, std::memory_order_relaxed);
-                }
-            }
+            // Issue #5538: nothing writes wake_evfd_ on enqueue anymore, so
+            // there is no counter to drain before the cv park.
 
             // Issue #3325: park-path poll of the in-body cancel window
             // (scheduler idle already polls #3071). Happy path: one

@@ -1875,6 +1875,7 @@ public:
         if (msg.to_fiber == 0)
             g_mf_mailbox_stats.broadcasts.fetch_add(1, std::memory_order_relaxed);
         // Critical/High go front; others back (stable within band).
+        const std::uint64_t dest = msg.to_fiber;
         if (msg.priority >= MailPriority::High)
             queue_.push_front(std::move(msg));
         else
@@ -1883,14 +1884,15 @@ public:
         // Issue #2378: successful enqueue may close an open defer window
         // (AC3: free when deferred_depth==0 — single relaxed load).
         note_mailbox_push_ok_drain_progress(bp_scope_id_);
-        notify_all_unlocked();
+        // Issue #5538: one message wakes one attacher. Fan-out and close
+        // still wake every attacher (those paths enqueue one message each,
+        // or are shutting the mailbox down).
+        notify_one_unlocked(dest);
         return PushStatus::Ok;
     }
 
-    // Broadcast: enqueue a copy for routing tag to_fiber=0 and wake all attachers.
-    // Still a single queue message; all waiters compete via priority pop.
-    // Semantics: one message, all waiters woken (first recv wins unless fan-out).
-    // For true per-fiber fan-out, use broadcast_fanout.
+    // Broadcast: one queue message (to_fiber=0). One attacher is woken;
+    // the first recv wins. For a message per attacher, use broadcast_fanout.
     // Linear filter runs via push (shared entry-point guarantee, #2010).
     [[nodiscard]] PushStatus broadcast(MailMessage msg) {
         msg.to_fiber = 0;
@@ -2325,6 +2327,52 @@ private:
         return false;
     }
 
+    // One eventfd write. Prefer the addressed attacher, else the next
+    // Waiting attacher, else the next attacher in rotation so the counter
+    // is pending when that fiber parks.
+    void notify_one_unlocked(std::uint64_t to_fiber) {
+        if (scheduler_gone_.load(std::memory_order_relaxed))
+            return;
+        if (attachers_.empty())
+            return;
+        Fiber* chosen = nullptr;
+        if (to_fiber != 0) {
+            for (auto* f : attachers_) {
+                if (f && f->id() == to_fiber) {
+                    chosen = f;
+                    break;
+                }
+            }
+        }
+        if (!chosen) {
+            const std::size_t n = attachers_.size();
+            const std::size_t start = wake_cursor_ % n;
+            for (std::size_t i = 0; i < n; ++i) {
+                Fiber* f = attachers_[(start + i) % n];
+                if (!f)
+                    continue;
+                if (chosen == nullptr)
+                    chosen = f;
+                if (f->state() == FiberState::Waiting) {
+                    chosen = f;
+                    wake_cursor_ = (start + i + 1) % n;
+                    break;
+                }
+            }
+            if (chosen != nullptr && chosen->state() != FiberState::Waiting)
+                wake_cursor_ = (start + 1) % n;
+        }
+        if (!chosen)
+            return;
+        const int evfd = chosen->eventfd();
+        if (evfd >= 0) {
+            const std::uint64_t one = 1;
+            (void)::write(evfd, &one, sizeof(one));
+        }
+        if (chosen->state() == FiberState::Waiting)
+            chosen->set_state(FiberState::Ready);
+    }
+
     void notify_all_unlocked() {
         if (scheduler_gone_.load(std::memory_order_relaxed))
             return; // Scheduler freed its Fibers; attachers_ were detached.
@@ -2376,6 +2424,7 @@ private:
     mutable std::mutex mu_;
     std::deque<MailMessage> queue_;
     std::vector<Fiber*> attachers_;
+    std::size_t wake_cursor_ = 0; // #5538: rotate the single push wake
     std::size_t high_water_ = 1024;
     std::string bp_scope_id_;        // Issue #3566: empty / "-" = process bucket
     std::uint32_t credit_limit_ = 0; // 0 → high_water (#2972)
