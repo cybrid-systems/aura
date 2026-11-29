@@ -108,6 +108,11 @@ struct DocIndex {
     std::vector<SymBinding> bindings;
     std::vector<SymOcc> occs;
     std::vector<Span> comments; // line and block comments
+    // #5545: add_comment used to scan every span already recorded. form_split
+    // records a comment and the reader records it again from inside the form,
+    // so the same begin is seen twice and a 10k-line comment file was O(C²).
+    // The map is begin → index in `comments`.
+    std::unordered_map<std::size_t, std::size_t> comment_at;
     std::vector<SymLink> links;
     // #5351: completion asked "which node is this binding's name" and "is this
     // a top-level define" by scanning nodes/defs for every binding, which is
@@ -117,13 +122,15 @@ struct DocIndex {
 
     static DocIndex build(std::string_view text);
 
-    void add_comment(Span s) {
-        for (auto& c : comments)
-            if (c.begin == s.begin) {
-                c.end = std::max(c.end, s.end);
-                return;
-            }
-        comments.push_back(s);
+    void add_comment(Span span) {
+        const auto found = comment_at.find(span.begin);
+        if (found != comment_at.end()) {
+            Span& prior = comments[found->second];
+            prior.end = std::max(prior.end, span.end);
+            return;
+        }
+        comment_at.emplace(span.begin, comments.size());
+        comments.push_back(span);
     }
 
     int top_def(std::string_view name) const {

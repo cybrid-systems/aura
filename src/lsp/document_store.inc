@@ -10,6 +10,53 @@
 
 namespace lsp_4911 {
 
+// #5545: indexes and disk texts stay bounded. A request touches at most a
+// couple thousand files (workspace_files stops at 2000); the cap is above
+// that so one request does not evict the entries it is about to reuse.
+inline constexpr std::size_t kIndexCacheCap = 4096;
+inline constexpr std::size_t kDiskTextCap = 4096;
+inline constexpr std::size_t kClosureMemoCap = 8192;
+
+// Recency order for the two bounded maps. splice keeps the stored iterators
+// valid, so a hit does not rebuild the side table.
+struct LruKeys {
+    std::list<std::string> order;
+    std::unordered_map<std::string, std::list<std::string>::iterator> at;
+
+    void touch(const std::string& key) {
+        const auto found = at.find(key);
+        if (found != at.end()) {
+            order.splice(order.begin(), order, found->second);
+            return;
+        }
+        order.push_front(key);
+        at.emplace(key, order.begin());
+    }
+
+    void erase(const std::string& key) {
+        const auto found = at.find(key);
+        if (found == at.end())
+            return;
+        order.erase(found->second);
+        at.erase(found);
+    }
+};
+
+// Identity of a file's bytes. An open buffer uses the generation bumped in
+// open(); a disk file uses mtime + size, which is what #5545 caches on.
+struct FileStamp {
+    bool exists = false;
+    bool open = false;
+    std::uint64_t generation = 0;
+    std::filesystem::file_time_type mtime{};
+    std::uintmax_t bytes = 0;
+
+    bool operator==(const FileStamp& other) const {
+        return exists == other.exists && open == other.open && generation == other.generation &&
+               mtime == other.mtime && bytes == other.bytes;
+    }
+};
+
 inline int hex_value(char c) {
     if (c >= '0' && c <= '9')
         return c - '0';
@@ -196,11 +243,16 @@ inline std::optional<std::string> resolve(const std::string& from, const std::st
 struct Document {
     std::string text;
     std::string uri; // the client's spelling, echoed back on publish/definition
+    std::uint64_t generation = 0; // #5545: bumped on every open so caches notice didChange
 };
 
 struct DocumentStore {
     std::unordered_map<std::string, Document> docs; // canonical key → document
     std::string root;                               // workspace/project root ("" = unknown)
+    // #5545: open/close/didChange bump this. The workspace file-list cache
+    // (Server) drops itself when the epoch moves, because a new require in an
+    // open buffer changes the closure without touching a directory mtime.
+    std::uint64_t docs_epoch = 0;
 
     static std::string key_of(std::string_view uri) {
         if (is_untitled_uri(uri))
@@ -214,18 +266,86 @@ struct DocumentStore {
     }
 
     void open(std::string_view uri, std::string text) {
-        Document d{std::move(text), std::string(uri)};
-        docs[key_of(uri)] = std::move(d);
+        const std::string key = key_of(uri);
+        Document doc{std::move(text), std::string(uri), ++docs_epoch};
+        docs.insert_or_assign(key, std::move(doc));
     }
 
-    void close(const std::string& key) { docs.erase(key); }
+    void close(const std::string& key) {
+        docs.erase(key);
+        ++docs_epoch;
+    }
+
+    // Disk identity. Open buffers win over the file; untitled has no bytes.
+    FileStamp stamp_of(const std::string& key) const {
+        FileStamp stamp;
+        if (const Document* doc = find(key)) {
+            stamp.exists = true;
+            stamp.open = true;
+            stamp.generation = doc->generation;
+            return stamp;
+        }
+        if (key.starts_with("untitled:"))
+            return stamp;
+        std::error_code err;
+        const auto mtime = std::filesystem::last_write_time(key, err);
+        if (err)
+            return stamp;
+        const auto bytes = std::filesystem::file_size(key, err);
+        if (err)
+            return stamp;
+        stamp.exists = true;
+        stamp.mtime = mtime;
+        stamp.bytes = bytes;
+        return stamp;
+    }
+
+    struct DiskText {
+        FileStamp stamp;
+        std::string text;
+    };
+
+    // #5545: unopened files were read from disk on every text_of, and index_of
+    // read them again to compare. The second references/rename on a large
+    // tree is a stamp check plus the copy of the text it already holds.
+    mutable std::unordered_map<std::string, DiskText> disk_text_;
+    mutable LruKeys disk_lru_;
+
+    void evict_disk_text(const std::string& keep) const {
+        while (disk_lru_.order.size() > kDiskTextCap) {
+            const std::string& cold = disk_lru_.order.back();
+            if (cold == keep)
+                break;
+            const std::string victim = cold;
+            disk_text_.erase(victim);
+            disk_lru_.erase(victim);
+        }
+    }
 
     std::string text_of(const std::string& key) const {
-        if (const auto* d = find(key))
-            return d->text;
+        if (const auto* doc = find(key))
+            return doc->text;
         if (key.starts_with("untitled:"))
             return {};
-        return read_file(key).value_or("");
+        const FileStamp stamp = stamp_of(key);
+        if (!stamp.exists)
+            return {};
+        const auto cached = disk_text_.find(key);
+        if (cached != disk_text_.end() && cached->second.stamp == stamp) {
+            disk_lru_.touch(key);
+            return cached->second.text;
+        }
+        auto text = read_file(key).value_or("");
+        // A write that landed between the stamp and the read must not be
+        // stored under the old stamp, or the next request would keep it.
+        if (stamp_of(key) == stamp) {
+            if (disk_text_.empty())
+                disk_text_.reserve(kDiskTextCap * 2);
+            disk_text_.insert_or_assign(key, DiskText{stamp, text});
+            disk_lru_.touch(key);
+            evict_disk_text(key);
+        }
+        return text;
     }
 
     // #5351: one DocIndex per document text. definition, hover, references,
@@ -234,14 +354,46 @@ struct DocumentStore {
     // keystroke-sized query. The cache returns the index diagnostics already
     // built and rebuilds it only when the text actually changed; comparing the
     // text costs a memcmp, the build costs milliseconds.
+    // #5545: the map used to keep every file ever indexed. The LRU drops the
+    // cold ones. Open buffers stay: the editor's file is the one a keystroke
+    // will ask for again, and evicting it would rebuild on the next hover.
     mutable std::unordered_map<std::string, DocIndex> index_cache_;
+    mutable LruKeys index_lru_;
+
+    void evict_cached_indexes(const std::string& keep) const {
+        while (index_lru_.order.size() > kIndexCacheCap) {
+            std::string victim;
+            bool have_victim = false;
+            for (auto cursor = index_lru_.order.rbegin(); cursor != index_lru_.order.rend();
+                 ++cursor) {
+                if (*cursor == keep || docs.contains(*cursor))
+                    continue;
+                victim = *cursor;
+                have_victim = true;
+                break;
+            }
+            if (!have_victim)
+                break;
+            index_cache_.erase(victim);
+            index_lru_.erase(victim);
+        }
+    }
 
     const DocIndex& index_of(const std::string& key) const {
+        // reserve once, while nothing holds a reference into the map. A later
+        // rehash would dangle the DocIndex& callers keep across the next call.
+        if (index_cache_.empty())
+            index_cache_.reserve(kIndexCacheCap * 2);
         const std::string text = text_of(key);
         const auto found = index_cache_.find(key);
-        if (found != index_cache_.end() && found->second.text == text)
+        if (found != index_cache_.end() && found->second.text == text) {
+            index_lru_.touch(key);
             return found->second;
-        return index_cache_.insert_or_assign(key, DocIndex::build(text)).first->second;
+        }
+        const auto placed = index_cache_.insert_or_assign(key, DocIndex::build(text));
+        index_lru_.touch(key);
+        evict_cached_indexes(key);
+        return placed.first->second;
     }
 
     // The URI a client should see for this key: the original spelling for an
@@ -272,13 +424,73 @@ struct DocumentStore {
     // Collect `key` and its requires, dependencies first (post-order, each
     // file once): a required module's defines must precede the top-level
     // uses in the requiring file, as at runtime.
+    //
+    // #5545: dependents() calls collect once per workspace file per request.
+    // The walk itself does not change until one of those files does, so the
+    // post-order list is remembered with the stamp of every file in it. A
+    // cycle still terminates (collect_walk's seen set); only the depth-0
+    // result is stored, which is the closure a fresh walk would produce.
+    struct ClosureMemo {
+        std::vector<std::string> order;
+        std::vector<FileStamp> stamps;
+    };
+    mutable std::unordered_map<std::string, ClosureMemo> closure_memo_;
+
+    void collect_walk(const std::string& key, std::vector<std::string>& order,
+                      std::unordered_set<std::string>& seen, int depth) const {
+        if (depth > 32 || !seen.insert(key).second)
+            return;
+        for (auto& required : find_requires(text_of(key)))
+            if (auto resolved = resolve(key, required.spec))
+                collect_walk(*resolved, order, seen, depth + 1);
+        order.push_back(key);
+    }
+
+    bool closure_fresh(const ClosureMemo& memo) const {
+        if (memo.order.size() != memo.stamps.size())
+            return false;
+        for (std::size_t index = 0; index < memo.order.size(); ++index)
+            if (stamp_of(memo.order[index]) != memo.stamps[index])
+                return false;
+        return true;
+    }
+
+    std::vector<std::string> cached_closure(const std::string& key) const {
+        const auto found = closure_memo_.find(key);
+        if (found != closure_memo_.end() && closure_fresh(found->second))
+            return found->second.order;
+        std::vector<std::string> order;
+        std::unordered_set<std::string> seen;
+        collect_walk(key, order, seen, 0);
+        if (closure_memo_.size() >= kClosureMemoCap)
+            closure_memo_.clear();
+        ClosureMemo memo;
+        memo.order = order;
+        memo.stamps.reserve(order.size());
+        for (const auto& file : order)
+            memo.stamps.push_back(stamp_of(file));
+        closure_memo_.insert_or_assign(key, std::move(memo));
+        return order;
+    }
+
     void collect(const std::string& key, std::vector<std::string>& order,
                  std::unordered_set<std::string>& seen, int depth = 0) const {
         if (depth > 32 || !seen.insert(key).second)
             return;
-        for (auto& r : find_requires(text_of(key)))
-            if (auto p = resolve(key, r.spec))
-                collect(*p, order, seen, depth + 1);
+        if (depth == 0) {
+            const std::vector<std::string> closure = cached_closure(key);
+            for (const auto& file : closure) {
+                if (file == key)
+                    continue;
+                if (seen.insert(file).second)
+                    order.push_back(file);
+            }
+            order.push_back(key);
+            return;
+        }
+        for (auto& required : find_requires(text_of(key)))
+            if (auto resolved = resolve(key, required.spec))
+                collect(*resolved, order, seen, depth + 1);
         order.push_back(key);
     }
 };

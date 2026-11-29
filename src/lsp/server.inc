@@ -33,6 +33,18 @@ struct Server {
     std::unordered_set<std::string> pending;   // documents waiting for the debounce
     std::chrono::steady_clock::time_point pending_due;
     int debounce_ms = kDefaultDebounceMs;
+    // #5545: workspace_files() used to readdir the project on every references,
+    // rename and workspace/symbol. The snapshot is the file list plus the
+    // mtime of every directory the walk entered. A new or removed file changes
+    // its parent directory's mtime; an edit of an open buffer bumps docs_epoch
+    // (a require can pull in a file the directory walk does not name).
+    struct WorkspaceSnap {
+        std::uint64_t epoch = 0;
+        std::vector<std::pair<std::string, std::filesystem::file_time_type>> dirs;
+        std::vector<std::string> files;
+        bool filled = false;
+    };
+    mutable WorkspaceSnap workspace_snap_;
     bool initialized = false;
     // #5359: the client declared textDocument/diagnostic in its initialize
     // capabilities, so it pulls. It gets exactly one channel: the pull
@@ -550,9 +562,23 @@ struct Server {
         return "[" + arr + "]";
     }
 
+    bool workspace_snap_fresh() const {
+        if (!workspace_snap_.filled || workspace_snap_.epoch != store.docs_epoch)
+            return false;
+        for (const auto& [dir, mtime] : workspace_snap_.dirs) {
+            std::error_code err;
+            const auto now = std::filesystem::last_write_time(dir, err);
+            if (err || now != mtime)
+                return false;
+        }
+        return true;
+    }
+
     // Files a workspace query looks at: the open documents, their require
     // closure, and the project root's .aura files.
     std::vector<std::string> workspace_files() const {
+        if (workspace_snap_fresh())
+            return workspace_snap_.files;
         std::vector<std::string> out;
         std::unordered_set<std::string> seen;
         std::vector<std::string> open_keys;
@@ -567,32 +593,47 @@ struct Server {
             std::vector<std::string> files;
             std::unordered_set<std::string> closure_seen;
             store.collect(key, files, closure_seen);
-            for (const auto& f : files)
-                if (seen.insert(f).second)
-                    out.push_back(f);
+            for (const auto& file : files)
+                if (seen.insert(file).second)
+                    out.push_back(file);
         }
+        std::vector<std::pair<std::string, std::filesystem::file_time_type>> dirs;
+        auto note_dir = [&](const std::filesystem::path& dir) {
+            std::error_code err;
+            const auto mtime = std::filesystem::last_write_time(dir, err);
+            if (!err)
+                dirs.emplace_back(dir.string(), mtime);
+        };
         if (!store.root.empty()) {
-            std::error_code ec;
+            note_dir(store.root);
+            std::error_code walk_err;
             std::filesystem::recursive_directory_iterator it(
-                store.root, std::filesystem::directory_options::skip_permission_denied, ec);
+                store.root, std::filesystem::directory_options::skip_permission_denied, walk_err);
             const std::filesystem::recursive_directory_iterator end;
-            for (; !ec && it != end && out.size() < 2000; it.increment(ec)) {
-                const auto& p = it->path();
-                std::error_code dir_ec;
-                if (it->is_directory(dir_ec)) {
-                    const std::string name = p.filename().string();
+            for (; !walk_err && it != end && out.size() < 2000; it.increment(walk_err)) {
+                const auto& path = it->path();
+                std::error_code dir_err;
+                if (it->is_directory(dir_err)) {
+                    const std::string name = path.filename().string();
                     if (name == ".git" || name == "build" || name == "node_modules" ||
-                        name == ".cache")
+                        name == ".cache") {
                         it.disable_recursion_pending();
+                        continue;
+                    }
+                    note_dir(path);
                     continue;
                 }
-                if (p.extension() != ".aura")
+                if (path.extension() != ".aura")
                     continue;
-                const std::string key = normalize_path(p.string());
+                const std::string key = normalize_path(path.string());
                 if (seen.insert(key).second)
                     out.push_back(key);
             }
         }
+        workspace_snap_.epoch = store.docs_epoch;
+        workspace_snap_.dirs = std::move(dirs);
+        workspace_snap_.files = out;
+        workspace_snap_.filled = true;
         return out;
     }
 
