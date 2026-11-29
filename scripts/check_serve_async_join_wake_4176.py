@@ -165,7 +165,7 @@ def main() -> int:
         and "Issue #4176" in on_done
         and "void close_eventfd() noexcept;" in fiber_h
         and "void Fiber::close_eventfd() noexcept" in fiber_cpp
-        and "eventfd_ = -1;" in fiber_cpp,
+        and "eventfd_.exchange(-1" in fiber_cpp,
         "on_fiber_done closes the done fiber's wake eventfd; idempotent Fiber::close_eventfd (#4176)",
     )
 
