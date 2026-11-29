@@ -9191,15 +9191,18 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         }
         auto best = closest_match(name, candidates);
         // Issue #79: source location from the offending node.
-        Diagnostic d(ErrorKind::UnboundVariable, "set!: " + std::string(name),
-                     aura::diag::SourceLocation{v.line, v.col, diag_fid_4916(f)}, current_id);
+        Diagnostic d(
+            ErrorKind::UnboundVariable, "set!: " + std::string(name),
+            aura::diag::SourceLocation{f->line(current_id), f->col(current_id), diag_fid_4916(f)},
+            current_id);
         if (!best.empty())
             d.with_suggestion("did you mean '" + best + "'?");
         return FlatStep::ret(std::unexpected(std::move(d)));
     }
-    return FlatStep::ret(std::unexpected(
-        Diagnostic{ErrorKind::UnboundVariable, "set!: " + std::string(name),
-                   aura::diag::SourceLocation{v.line, v.col, diag_fid_4916(f)}, current_id}));
+    return FlatStep::ret(std::unexpected(Diagnostic{
+        ErrorKind::UnboundVariable, "set!: " + std::string(name),
+        aura::diag::SourceLocation{f->line(current_id), f->col(current_id), diag_fid_4916(f)},
+        current_id}));
 
     return FlatStep::fall();
 }
@@ -10366,8 +10369,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     const auto std_hint = stdlib_only_unbound_hint(var_name);
     // Issue #79: source location from the offending node so the
     // error report includes line:col instead of just node[id:N].
-    Diagnostic d(ErrorKind::UnboundVariable, std::move(var_name),
-                 aura::diag::SourceLocation{v.line, v.col, diag_fid_4916(f)}, current_id);
+    Diagnostic d(
+        ErrorKind::UnboundVariable, std::move(var_name),
+        aura::diag::SourceLocation{f->line(current_id), f->col(current_id), diag_fid_4916(f)},
+        current_id);
     if (!std_hint.empty())
         d.with_suggestion(std::string(std_hint));
     else if (!best.empty())
@@ -10806,8 +10811,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (auto msg = take_pending_user_arity()) {
                 if (callee.tag == aura::ast::NodeTag::Variable)
                     prefer_user_arity_call_name(*msg, p->resolve(callee.sym_id));
-                const auto line = v.line == 0 ? 1u : v.line;
-                const auto col = v.col == 0 ? 1u : v.col;
+                const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+                const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
                 // Issue #5308: the IR depth guard parks its message on
                 // the arity channel because the define bridge drops the
                 // diagnostic. It is a stack limit, not an arity mismatch.
@@ -10916,8 +10921,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 // channel is the IR stack limit, not a bad arity.
                 if (callee.tag == aura::ast::NodeTag::Variable)
                     prefer_user_arity_call_name(*msg, p->resolve(callee.sym_id));
-                const auto line = v.line == 0 ? 1u : v.line;
-                const auto col = v.col == 0 ? 1u : v.col;
+                const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+                const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
                 const auto kind = msg->starts_with("recursion depth exceeded")
                                       ? ErrorKind::InternalError
                                       : ErrorKind::ArityMismatch;
@@ -11008,8 +11013,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             std::string arity_name = cl.name;
             if (arity_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
                 arity_name = std::string(p->resolve(callee.sym_id));
-            const auto line = v.line == 0 ? 1u : v.line;
-            const auto col = v.col == 0 ? 1u : v.col;
+            const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+            const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
             return FlatStep::ret(std::unexpected(Diagnostic{
                 ErrorKind::ArityMismatch,
                 user_arity_message(arity_name, cl.params.size(), cl.dotted, provided.size()),
@@ -11382,8 +11387,8 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             // the failing form, not the outermost call. The
             // FIRST producer wins (the innermost form).
             if (is_error(prim_result) && !is_string(prim_result)) {
-                const auto line = v.line == 0 ? 1u : v.line;
-                const auto col = v.col == 0 ? 1u : v.col;
+                const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+                const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
                 // The cause store is THIS evaluator's
                 // (primitives_ writes into error_values_), so
                 // the location table is this one too.
@@ -12133,7 +12138,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
                     Diagnostic d = last.error();
                     if (require_failure_is_diagnostic_ && !d.location.valid()) {
                         d.location = aura::diag::SourceLocation{
-                            v.line == 0 ? 1u : v.line, v.col == 0 ? 1u : v.col, diag_fid_4916(f)};
+                            f->line(current_id) == 0 ? 1u : f->line(current_id),
+                            f->col(current_id) == 0 ? 1u : f->col(current_id), diag_fid_4916(f)};
                         d.node_id = current_id;
                     }
                     return FlatStep::ret(surface(std::move(d)));
@@ -12175,8 +12181,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
                     std::string msg = "require: " + why;
                     if (!mod_path.empty() && msg.find(mod_path) == std::string::npos)
                         msg = "require \"" + mod_path + "\": " + why;
-                    const auto line = v.line == 0 ? 1u : v.line;
-                    const auto col = v.col == 0 ? 1u : v.col;
+                    const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+                    const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
                     // Issue #4918: a module that cannot be
                     // found / loaded is the program's problem,
                     // not an interpreter bug.
@@ -12297,8 +12303,10 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
                 if (aura::core::sandbox::is_sandbox_active()) {
                     if (auto denied = legacy_eval_macro_self_evo_deny(
                             md.stdlib_module,
-                            aura::diag::SourceLocation{v.line == 0 ? 1u : v.line,
-                                                       v.col == 0 ? 1u : v.col, diag_fid_4916(f)}))
+                            aura::diag::SourceLocation{
+                                f->line(current_id) == 0 ? 1u : f->line(current_id),
+                                f->col(current_id) == 0 ? 1u : f->col(current_id),
+                                diag_fid_4916(f)}))
                         return FlatStep::ret(std::unexpected(*denied));
                 }
                 auto memo_result = eval_flat(*f, *p, memo_hit, eval_env);
@@ -12509,7 +12517,8 @@ Evaluator::eval_flat_on_macro_preserved(EvalFlatCursor& cur, const aura::ast::No
         // runtime-shipped and keep working under the production preset.
         if (auto denied = legacy_eval_macro_self_evo_deny(
                 md.stdlib_module,
-                aura::diag::SourceLocation{v.line == 0 ? 1u : v.line, v.col == 0 ? 1u : v.col,
+                aura::diag::SourceLocation{f->line(current_id) == 0 ? 1u : f->line(current_id),
+                                           f->col(current_id) == 0 ? 1u : f->col(current_id),
                                            diag_fid_4916(f)}))
             return FlatStep::ret(std::unexpected(*denied));
         if (is_rest) {
@@ -12610,8 +12619,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_inline_lambda(EvalFlatCursor& cur,
             provided.push_back(std::move(*ar));
         }
         if (user_arity_mismatch(pspan.size(), dotted, provided.size())) {
-            const auto line = v.line == 0 ? 1u : v.line;
-            const auto col = v.col == 0 ? 1u : v.col;
+            const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+            const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
             return FlatStep::ret(std::unexpected(
                 Diagnostic{ErrorKind::ArityMismatch,
                            user_arity_message("lambda", pspan.size(), dotted, provided.size()),
@@ -12712,7 +12721,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_cannot_call(EvalFlatCursor& cur,
         // file runner fall back to a full re-run of every
         // earlier top-level form (side effects ran twice).
         Diagnostic{ErrorKind::TypeError, "cannot call: " + callee_name,
-                   aura::diag::SourceLocation{v.line == 0 ? 1u : v.line, v.col == 0 ? 1u : v.col,
+                   aura::diag::SourceLocation{f->line(current_id) == 0 ? 1u : f->line(current_id),
+                                              f->col(current_id) == 0 ? 1u : f->col(current_id),
                                               diag_fid_4916(f)},
                    current_id}
             .with_suggestion(std::move(suggestion))));
@@ -12737,7 +12747,8 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
     // Issue #5195: stdlib macros are exempt (runtime-shipped body).
     if (auto denied = legacy_eval_macro_self_evo_deny(
             md.stdlib_module,
-            aura::diag::SourceLocation{v.line == 0 ? 1u : v.line, v.col == 0 ? 1u : v.col,
+            aura::diag::SourceLocation{f->line(current_id) == 0 ? 1u : f->line(current_id),
+                                       f->col(current_id) == 0 ? 1u : f->col(current_id),
                                        diag_fid_4916(f)}))
         return FlatStep::ret(std::unexpected(*denied));
     // Convert AST args to data (NOT evaluate — macros receive syntax)
@@ -13137,7 +13148,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     if (v.children.empty())
         return FlatStep::ret(EvalResult(make_void()));
     auto callee_id = v.child(0);
-    auto callee = f->get(callee_id);
+    auto callee = f->get_core(callee_id);
     // Inline lambda (arg evals are recursive; body is tail)
     {
         auto step = eval_flat_on_inline_lambda(cur, v, eval_env, callee);
@@ -13183,8 +13194,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
                 std::string expected = std::to_string(regular_params);
                 if (is_rest)
                     expected += "+";
-                const auto arity_line = v.line == 0 ? 1u : v.line;
-                const auto arity_col = v.col == 0 ? 1u : v.col;
+                const auto arity_line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+                const auto arity_col = f->col(current_id) == 0 ? 1u : f->col(current_id);
                 const bool singular = regular_params == 1 && !is_rest;
                 return FlatStep::ret(std::unexpected(aura::diag::Diagnostic{
                     aura::diag::ErrorKind::ArityMismatch,
@@ -13646,7 +13657,7 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
                 return EvalResult(EvalValue(cached));
         }
     }
-    auto v = f->get(current_id);
+    auto v = f->get_core(current_id);
 
     // Issue #5532: the clean-cache test above already returned. Repeating
     // it on v.tag walked the same columns get() just assembled.
