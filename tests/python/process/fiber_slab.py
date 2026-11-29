@@ -80,7 +80,7 @@ _PROBES = {
 
 # Pre-fix: ~22 KB/iteration (~26 MB over the whole window, ~13 MB over the
 # late one). Post-fix the allocator high-water is well under 1 MB here.
-LIMIT_KB = 4 * 1024       # late window (LATE..ITERS, 600 iterations)
+LIMIT_KB = 4 * 1024  # late window (LATE..ITERS, 600 iterations)
 TOTAL_LIMIT_KB = 16 * 1024  # whole window; a 22 KB/iteration leak is ~26 MB
 
 
