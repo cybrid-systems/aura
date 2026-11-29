@@ -37,24 +37,35 @@
     (if (< d 0) 0 d)))
 
 ; ── Decompose Unix timestamp (UTC) ────────────────────────────
-; Based on algorithm from gmtime(3)
+; Howard Hinnant civil_from_days: one division sequence, not a walk
+; from 1970 (#5544). z is days since 1970-01-01. Month and day are
+; 1-based. Leap days follow the proleptic Gregorian calendar.
+(define (civil-ymd z)
+  (let* ((z2 (+ z 719468))
+         (era (quotient (if (>= z2 0) z2 (- z2 146096)) 146097))
+         (doe (- z2 (* era 146097)))
+         (yoe (quotient (- (+ (- doe (quotient doe 1460)) (quotient doe 36524))
+                           (quotient doe 146096))
+                        365))
+         (y (+ yoe (* era 400)))
+         (doy (- doe (- (+ (* 365 yoe) (quotient yoe 4)) (quotient yoe 100))))
+         (mp (quotient (+ (* 5 doy) 2) 153))
+         (d (+ (- doy (quotient (+ (* 153 mp) 2) 5)) 1))
+         (m (if (< mp 10) (+ mp 3) (- mp 9))))
+    (list (if (<= m 2) (+ y 1) y) m d)))
+
 (define (timestamp->year t)
-  ; 86400 seconds per day
-  (let ((d (quotient t 86400)))
-    ; Adjust epoch from 1970 to 0
-    (letrec ((y 1970) (remaining d)
-             (count (lambda (y d)
-               (let ((days (if (leap-year? y) 366 365)))
-                 (if (< d days) y (count (+ y 1) (- d days)))))))
-      (count y remaining))))
+  (car (civil-ymd (quotient t 86400))))
 
 (define (timestamp->yday t)
-  (let ((d (quotient t 86400)))
-    (letrec ((y 1970) (remaining d)
-             (count (lambda (y d)
-               (let ((days (if (leap-year? y) 366 365)))
-                 (if (< d days) d (count (+ y 1) (- d days)))))))
-      (count y remaining))))
+  (let* ((ymd (civil-ymd (quotient t 86400)))
+         (y (car ymd))
+         (m (car (cdr ymd)))
+         (d (car (cdr (cdr ymd)))))
+    (let loop ((mm 1) (acc 0))
+      (if (>= mm m)
+        (+ acc (- d 1))
+        (loop (+ mm 1) (+ acc (days-in-month y mm)))))))
 
 (define (leap-year? y)
   (and (= (modulo y 4) 0)
@@ -70,22 +81,10 @@
           (if (= m 11) 30 31))))))
 
 (define (timestamp->month t)
-  (let ((y (timestamp->year t))
-        (yd (timestamp->yday t)))
-    (letrec ((m 1) (remaining yd)
-             (walk (lambda (m r)
-               (let ((dm (days-in-month y m)))
-                 (if (< r dm) m (walk (+ m 1) (- r dm)))))))
-      (walk m remaining))))
+  (car (cdr (civil-ymd (quotient t 86400)))))
 
 (define (timestamp->day t)
-  (let ((y (timestamp->year t))
-        (yd (timestamp->yday t)))
-    (letrec ((m 1) (remaining yd)
-             (walk (lambda (m r)
-               (let ((dm (days-in-month y m)))
-                 (if (< r dm) (+ r 1) (walk (+ m 1) (- r dm)))))))
-      (walk m remaining))))
+  (car (cdr (cdr (civil-ymd (quotient t 86400))))))
 
 (define (timestamp->hour t)
   (quotient (modulo t 86400) 3600))
@@ -106,15 +105,22 @@
     (number->string n)))
 
 (define (timestamp->iso-date t)
-  (string-append (number->string (timestamp->year t)) "-"
-    (pad2 (timestamp->month t)) "-"
-    (pad2 (timestamp->day t))))
+  (let ((ymd (civil-ymd (quotient t 86400))))
+    (string-append (number->string (car ymd)) "-"
+      (pad2 (car (cdr ymd))) "-"
+      (pad2 (car (cdr (cdr ymd)))))))
 
 (define (timestamp->iso-datetime t)
-  (string-append (timestamp->iso-date t) "T"
-    (pad2 (timestamp->hour t)) ":"
-    (pad2 (timestamp->minute t)) ":"
-    (pad2 (timestamp->second t)) "Z"))
+  (let* ((sod (modulo t 86400))
+         (ymd (civil-ymd (quotient t 86400)))
+         (hh (quotient sod 3600))
+         (rest (modulo sod 3600)))
+    (string-append (number->string (car ymd)) "-"
+      (pad2 (car (cdr ymd))) "-"
+      (pad2 (car (cdr (cdr ymd)))) "T"
+      (pad2 hh) ":"
+      (pad2 (quotient rest 60)) ":"
+      (pad2 (modulo rest 60)) "Z")))
 
 ; Issue #1910 B1: must use Sun=0..Sat=6 (same as weekday-name / rfc822).
 ; Prior local table started at "Thu" and mislabeled every weekday.

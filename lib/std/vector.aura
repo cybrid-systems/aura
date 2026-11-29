@@ -63,13 +63,18 @@
   (void))
 
 ; (vector-fold kons knil v ...) — kons gets (state elt ...).
+; Issue #5544: one vector is the native foldl over vector->list. The
+; old index loop built a list and an apply on every element.
 (define (vector-fold kons knil v . vs)
-  (let* ((len (min-length v vs)))
-    (let loop ((i 0) (acc knil))
-      (if (>= i len)
-          acc
-          (loop (+ i 1)
-                (apply kons (cons acc (map (lambda (x) (vector-ref x i)) (cons v vs)))))))))
+  (if (null? vs)
+      (foldl kons knil (vector->list v))
+      (let ((len (min-length v vs)))
+        (let loop ((i 0) (acc knil))
+          (if (>= i len)
+              acc
+              (loop (+ i 1)
+                    (apply kons (cons acc (map (lambda (x) (vector-ref x i))
+                                               (cons v vs))))))))))
 
 ; (vector-fold-right kons knil v ...) — right-to-left.
 (define (vector-fold-right kons knil v . vs)

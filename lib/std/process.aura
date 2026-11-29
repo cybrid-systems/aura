@@ -24,11 +24,27 @@
             (r (- j 1))))
         (l (+ i 1))))))
 
+; Single quotes, with ' itself written as '\''. One scan, then one
+; append, unless the name contains a quote.
+(define (shell-quote s)
+  (let ((n (string-length s)))
+    (let loop ((i 0))
+      (if (>= i n)
+        (string-append "'" s "'")
+        (if (= (string-ref s i) 39)
+          (let esc ((j 0) (acc ""))
+            (if (>= j n)
+              (string-append "'" acc "'")
+              (let ((c (string-ref s j)))
+                (esc (+ j 1)
+                     (string-append acc
+                       (if (= c 39) "'\\''" (list->string (list c))))))))
+          (loop (+ i 1)))))))
+
+; Issue #5544: one child. command -v is a shell builtin, so the
+; command-output fork is the only process. The old which wrote a
+; fixed /tmp path and forked again to delete it.
 (define (which program)
-  (let* ((tmp "/tmp/_aura_which")
-         (code (shell (string-append "which " program " > " tmp " 2>/dev/null"))))
-    (if (= code 0)
-      (let ((content (read-file tmp)))
-        (shell (string-append "rm -f " tmp))
-        (if (string? content) (string-trim content) ""))
-      (begin (shell (string-append "rm -f " tmp)) ""))))
+  (let ((out (command-output
+               (string-append "command -v " (shell-quote program) " 2>/dev/null"))))
+    (if (string? out) (string-trim out) "")))
