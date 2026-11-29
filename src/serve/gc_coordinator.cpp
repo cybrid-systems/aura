@@ -6,6 +6,11 @@
 
 import std;
 extern "C" std::size_t aura_drain_retired_hash_tables();
+// Issue #5519 follow-up: fiber-only embed targets link libaura_fiber_rt.a
+// without the compiler runtime's strong definition. Absent that runtime
+// there is no retired-hash registry to drain, so the weak fallback is a
+// no-op instead of an undefined symbol.
+extern "C" __attribute__((weak)) std::size_t aura_drain_retired_hash_tables() { return 0; }
 
 namespace aura::serve {
 
