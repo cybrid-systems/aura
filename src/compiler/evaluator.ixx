@@ -365,18 +365,18 @@ public:
     }
     [[nodiscard]] const std::vector<HotEntry>& hot_entries() const noexcept { return hot_entries_; }
     [[nodiscard]] std::size_t category_meta_count(std::string_view category) const noexcept {
-        std::size_t n = 0;
-        for (const auto& m : meta_)
-            if (m.category == category)
-                ++n;
-        return n;
+        std::size_t count = 0;
+        for (const auto& meta : meta_)
+            if (meta.category == category)
+                ++count;
+        return count;
     }
     [[nodiscard]] std::size_t schema_documented_meta_count() const noexcept {
-        std::size_t n = 0;
-        for (const auto& m : meta_)
-            if (!m.doc.empty() && !m.schema.empty())
-                ++n;
-        return n;
+        std::size_t count = 0;
+        for (const auto& meta : meta_)
+            if (!meta.doc.empty() && !meta.schema.empty())
+                ++count;
+        return count;
     }
     // Count meta with perf_tier=hot (may exceed hot_table until finalize).
     [[nodiscard]] std::size_t hot_meta_count() const noexcept {
@@ -1632,7 +1632,7 @@ private:
         const size_type pg = blk >> kPageBlockBits;
         if (pg >= kRootPages) [[unlikely]]
             return nullptr;
-        Page* page = root_[pg].load(std::memory_order_acquire);
+        const Page* const page = root_[pg].load(std::memory_order_acquire);
         if (page == nullptr) [[unlikely]]
             return nullptr;
         return page->blocks[blk & kPageBlockMask].load(std::memory_order_acquire);
