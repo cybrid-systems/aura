@@ -1535,8 +1535,25 @@ void EnvFrame::bind_with_linear_state(const std::string& n, types::EvalValue v,
         linear_rt::note_state_written(state); // #4683
         bindings_linear_ownership_state_.push_back(state);
     }
-    // Issue #1903: assert dual-path consistency after every bind.
-    ensure_dual_path_consistent();
+    // Issue #5660: O(1) post-bind assertion for the entry just appended.
+    // The full O(n) check remains at frame retirement/reuse and in the
+    // #1903 tests. The bound name is reused, not re-resolved.
+    const bool dual_ok = [&]() noexcept {
+        if (bindings_.size() != bindings_symid_.size() ||
+            bindings_linear_ownership_state_.size() != bindings_symid_.size())
+            return false;
+        const auto last = bindings_.size() - 1;
+        if (bindings_[last].second != bindings_symid_[last].second)
+            return false;
+        return n.empty() || bindings_[last].first == n;
+    }();
+    if (owner_) {
+        owner_->bump_envframe_dual_consistency_asserted();
+        if (dual_ok)
+            owner_->bump_bindings_dual_sync_count();
+        else
+            owner_->bump_envframe_desync_detected();
+    }
 }
 
 void EnvFrame::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v,
@@ -1544,17 +1561,32 @@ void EnvFrame::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue
     bindings_symid_.emplace_back(s, v);
     linear_rt::note_state_written(state); // #4683
     bindings_linear_ownership_state_.push_back(state);
+    std::string_view bound_name;
     if (pool_) {
-        std::string_view sv = pool_->resolve(s);
-        if (!sv.empty())
-            bindings_.emplace_back(std::string(sv), v);
+        bound_name = pool_->resolve(s);
+        if (!bound_name.empty())
+            bindings_.emplace_back(std::string(bound_name), v);
     }
-    // Issue #1903: assert dual-path consistency after every bind_symid.
-    // bind_symid_with_linear_state has an asymmetry: when pool_ is set
-    // but pool_.load(std::memory_order_acquire)->resolve(s) returns empty (e.g. synthetic /
-    // unresolved SymId), the bindings_ array is shorter than bindings_symid_ — a real desync. The
-    // helper bumps envframe_desync_detected_ in that case so observability surfaces it.
-    ensure_dual_path_consistent();
+    // Issue #5660: O(1) check for the entry just appended. bind_symid has
+    // an asymmetry: when pool_ is set but resolve(s) is empty (synthetic /
+    // unresolved SymId), bindings_ stays shorter than bindings_symid_ — a
+    // real desync; this still bumps envframe_desync_detected_.
+    const bool dual_ok = [&]() noexcept {
+        if (bindings_.size() != bindings_symid_.size() ||
+            bindings_linear_ownership_state_.size() != bindings_symid_.size())
+            return false;
+        const auto last = bindings_.size() - 1;
+        if (bindings_[last].second != bindings_symid_[last].second)
+            return false;
+        return bound_name.empty() || bindings_[last].first == bound_name;
+    }();
+    if (owner_) {
+        owner_->bump_envframe_dual_consistency_asserted();
+        if (dual_ok)
+            owner_->bump_bindings_dual_sync_count();
+        else
+            owner_->bump_envframe_desync_detected();
+    }
 }
 
 // Issue #1903: dual-path consistency enforcement. Three checks:
@@ -1902,7 +1934,25 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     // Issue #1903: owner_ back-pointer so ensure_dual_path_consistent()
     // (called below) can route counter bumps through the owning Evaluator.
     fr.set_owner(this);
+    // Issue #5660: this run is a per-closure capture, not a bind. The frame
+    // was filled by direct array copies, so release builds only need the
+    // O(1) length/linear parity here; the full content check (SymId ->
+    // string re-resolve per binding) stays in debug builds and at frame
+    // retire/reuse.
+#ifndef NDEBUG
     ensure_envframe_dual_path_consistency(fr);
+#else
+    {
+        const bool dual_ok =
+            fr.bindings_.size() == fr.bindings_symid_.size() &&
+            fr.bindings_linear_ownership_state_.size() == fr.bindings_symid_.size();
+        bump_envframe_dual_consistency_asserted();
+        if (dual_ok)
+            bump_bindings_dual_sync_count();
+        else
+            bump_envframe_desync_detected();
+    }
+#endif
     // Issue #1384: re-stamp version_ AFTER all assignments so the
     // frame captures defuse_version_ at COMPLETION, not at the
     // moment alloc_env_frame returned. Without this, a defuse
