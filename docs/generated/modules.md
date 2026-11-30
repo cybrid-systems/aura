@@ -2,11 +2,12 @@
 
 # C++ Modules (generated)
 
-**56** `export module` declarations in `src/**/*.ixx`.
+**57** `export module` declarations in `src/**/*.ixx`.
 
 | Module | File |
 |--------|------|
 | `aura.compiler.adt_runtime` | `src/compiler/adt_runtime.ixx` |
+| `aura.compiler.aot_c` | `src/compiler/aot_c_emit.ixx` |
 | `aura.compiler.arity` | `src/compiler/arity.ixx` |
 | `aura.compiler.ast_walkers` | `src/compiler/ast_walkers.ixx` |
 | `aura.compiler.cache` | `src/compiler/cache.ixx` |

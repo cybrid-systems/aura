@@ -1,0 +1,1533 @@
+// Issue #5549: IRModule → one ISO C17 translation unit.
+//
+// Each IRFunction becomes `static aura_v fn_N(aura_v* args, uint32_t argc)`.
+// Blocks are labels and Branch/Jump are goto. Every IROpcode is written
+// out; an opcode outside the 55-wide enum is a located refusal. The same
+// module emits the same bytes (no clocks, no heap addresses).
+
+module;
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+export module aura.compiler.aot_c;
+
+import std;
+import aura.compiler.ir;
+
+namespace aura::compiler {
+
+export class AotCDiagnostic {
+public:
+    void set_path(std::string path) { path_ = std::move(path); }
+    void set_line(std::uint32_t line) noexcept { line_ = line; }
+    void set_column(std::uint32_t column) noexcept { column_ = column; }
+    void set_opcode(std::string opcode) { opcode_ = std::move(opcode); }
+    void set_detail(std::string detail) { detail_ = std::move(detail); }
+
+    [[nodiscard]] std::string format() const {
+        const char* shown = path_.empty() ? "-" : path_.c_str();
+        return std::format("error: {}:{}:{}: cannot emit C: {} ({})", shown, line_, column_,
+                           opcode_, detail_);
+    }
+
+private:
+    std::string path_;
+    std::uint32_t line_ = 1;
+    std::uint32_t column_ = 1;
+    std::string opcode_;
+    std::string detail_;
+};
+
+export class AotCResult {
+public:
+    [[nodiscard]] bool succeeded() const noexcept {
+        return diagnostics_.empty() && !source_.empty();
+    }
+    [[nodiscard]] const std::string& source() const noexcept { return source_; }
+    [[nodiscard]] const std::vector<AotCDiagnostic>& diagnostics() const noexcept {
+        return diagnostics_;
+    }
+    void add(AotCDiagnostic diagnostic) { diagnostics_.push_back(std::move(diagnostic)); }
+    void set_source(std::string source) { source_ = std::move(source); }
+
+private:
+    std::string source_;
+    std::vector<AotCDiagnostic> diagnostics_;
+};
+
+export class AotCRequest {
+public:
+    void set_module(const aura::ir::IRModule* module) noexcept { module_ = module; }
+    void set_origin(std::string_view origin) { origin_ = std::string(origin); }
+    void set_prelude_lines(std::uint32_t lines) noexcept { prelude_lines_ = lines; }
+    void set_prim_names(std::vector<std::string> names) { prim_names_ = std::move(names); }
+
+    [[nodiscard]] const aura::ir::IRModule* module() const noexcept { return module_; }
+    [[nodiscard]] std::string_view origin() const noexcept { return origin_; }
+    [[nodiscard]] std::uint32_t prelude_lines() const noexcept { return prelude_lines_; }
+    [[nodiscard]] const std::vector<std::string>& prim_names() const noexcept {
+        return prim_names_;
+    }
+
+private:
+    const aura::ir::IRModule* module_ = nullptr;
+    std::string origin_;
+    std::uint32_t prelude_lines_ = 0;
+    std::vector<std::string> prim_names_;
+};
+
+namespace {
+
+    class Site {
+    public:
+        void set_path(std::string path) { path_ = std::move(path); }
+        void set_line(std::uint32_t line) noexcept { line_ = line; }
+        void set_column(std::uint32_t column) noexcept { column_ = column; }
+        [[nodiscard]] const std::string& path() const noexcept { return path_; }
+        [[nodiscard]] std::uint32_t line() const noexcept { return line_; }
+        [[nodiscard]] std::uint32_t column() const noexcept { return column_; }
+
+    private:
+        std::string path_;
+        std::uint32_t line_ = 1;
+        std::uint32_t column_ = 1;
+    };
+
+    [[nodiscard]] std::string c_escape(std::string_view text) {
+        std::string out;
+        out.reserve(text.size() + 8);
+        for (const unsigned char byte : text) {
+            switch (byte) {
+                case '\\':
+                    out += R"(\\)";
+                    break;
+                case '"':
+                    out += R"(\")";
+                    break;
+                case '\n':
+                    out += R"(\n)";
+                    break;
+                case '\r':
+                    out += R"(\r)";
+                    break;
+                case '\t':
+                    out += R"(\t)";
+                    break;
+                default:
+                    if (byte < 32 || byte > 126) {
+                        out += std::format("\\{:03o}", static_cast<unsigned>(byte));
+                    } else {
+                        out.push_back(static_cast<char>(byte));
+                    }
+                    break;
+            }
+        }
+        return out;
+    }
+
+    [[nodiscard]] std::string comment_text(std::string_view text) {
+        std::string out;
+        out.reserve(text.size());
+        for (std::size_t idx = 0; idx < text.size(); ++idx) {
+            const auto byte = static_cast<unsigned char>(text[idx]);
+            if (byte == static_cast<unsigned char>('*') && idx + 1 < text.size() &&
+                static_cast<unsigned char>(text[idx + 1]) == static_cast<unsigned char>('/')) {
+                out += "* ";
+                continue;
+            }
+            if (byte < 32 || byte == 127)
+                out.push_back(' ');
+            else
+                out.push_back(static_cast<char>(byte));
+        }
+        return out;
+    }
+
+    // func_and_node packs the function index in the high half and the AST node
+    // in the low half. origin sits between the two integers so they are not
+    // adjacent parameters.
+    [[nodiscard]] Site locate(const aura::ir::IRModule& mod, std::uint64_t func_and_node,
+                              std::string_view origin, std::uint32_t prelude_lines) {
+        const auto func_index = static_cast<std::uint32_t>(func_and_node >> 32u);
+        const auto node = static_cast<std::uint32_t>(func_and_node & 0xffffffffu);
+        Site site;
+        site.set_path(std::string(origin));
+        const aura::ir::ClosureBridgeData::NodeLoc* found = nullptr;
+        const auto scan = [&](const aura::ir::ClosureBridgeData& bridge) {
+            if (found != nullptr || node == 0)
+                return;
+            for (const auto& loc : bridge.node_locs) {
+                if (loc.node == node) {
+                    found = &loc;
+                    return;
+                }
+            }
+        };
+        if (func_index < mod.closure_bridge.size())
+            scan(mod.closure_bridge[func_index]);
+        if (found == nullptr) {
+            for (const auto& bridge : mod.closure_bridge)
+                scan(bridge);
+        }
+        if (found == nullptr)
+            return site;
+        site.set_line(found->line == 0 ? 1u : found->line);
+        site.set_column(found->col == 0 ? 1u : found->col);
+        if (prelude_lines > 0 && site.line() <= prelude_lines) {
+            site.set_path("<prelude>");
+            return site;
+        }
+        if (prelude_lines > 0 && site.line() > prelude_lines)
+            site.set_line(site.line() - prelude_lines);
+        return site;
+    }
+
+    [[nodiscard]] const char* opcode_name(aura::ir::IROpcode opcode) {
+        const auto* info = aura::ir::lookup_opcode(opcode);
+        return info != nullptr ? info->name.data() : "opcode";
+    }
+
+    void refuse(AotCResult& result, const Site& site, std::string op_name,
+                std::string_view detail) {
+        AotCDiagnostic diagnostic;
+        diagnostic.set_path(site.path());
+        diagnostic.set_line(site.line());
+        diagnostic.set_column(site.column());
+        diagnostic.set_opcode(op_name.empty() ? std::string("opcode") : std::move(op_name));
+        diagnostic.set_detail(std::string(detail));
+        result.add(std::move(diagnostic));
+    }
+
+    [[nodiscard]] bool block_exists(const aura::ir::IRFunction& func, std::uint32_t block_id) {
+        for (const auto& block : func.blocks) {
+            if (block.id == block_id)
+                return true;
+        }
+        return false;
+    }
+
+    [[nodiscard]] bool block_ids_unique(const aura::ir::IRFunction& func) {
+        for (std::size_t left = 0; left < func.blocks.size(); ++left) {
+            for (std::size_t right = left + 1; right < func.blocks.size(); ++right) {
+                if (func.blocks[left].id == func.blocks[right].id)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    [[nodiscard]] std::uint32_t slot_span(const aura::ir::IRFunction& func) {
+        std::uint32_t span = func.local_count == 0 ? 1u : func.local_count;
+        const auto note_slot = [&span](std::uint32_t slot) {
+            if (slot < 1000000u && slot + 1 > span)
+                span = slot + 1;
+        };
+        // base is the high half and count is the low half.
+        const auto note_range = [&note_slot](std::uint64_t packed) {
+            const auto base = static_cast<std::uint32_t>(packed >> 32u);
+            const auto count = static_cast<std::uint32_t>(packed & 0xffffffffu);
+            if (count > 100000u)
+                return;
+            for (std::uint32_t step = 0; step < count; ++step) {
+                if (base > 1000000u - step)
+                    break;
+                note_slot(base + step);
+            }
+        };
+        for (const auto& block : func.blocks) {
+            for (const auto& inst : block.instructions) {
+                const auto& ops = inst.operands;
+                using aura::ir::IROpcode;
+                switch (inst.opcode) {
+                    case IROpcode::Nop:
+                    case IROpcode::Jump:
+                    case IROpcode::TryBegin:
+                        break;
+                    case IROpcode::Arg:
+                    case IROpcode::ConstI64:
+                    case IROpcode::ConstF64:
+                    case IROpcode::ConstString:
+                    case IROpcode::ConstBool:
+                    case IROpcode::ConstVoid:
+                    case IROpcode::Primitive:
+                    case IROpcode::NewCell:
+                    case IROpcode::Return:
+                    case IROpcode::TryEnd:
+                    case IROpcode::DropOp:
+                    case IROpcode::ArenaPop:
+                        note_slot(ops[0]);
+                        break;
+                    case IROpcode::Local:
+                    case IROpcode::Not:
+                    case IROpcode::CellGet:
+                    case IROpcode::CellSet:
+                    case IROpcode::Car:
+                    case IROpcode::Cdr:
+                    case IROpcode::Raise:
+                    case IROpcode::IsError:
+                    case IROpcode::LinearWrap:
+                    case IROpcode::MoveOp:
+                    case IROpcode::BorrowOp:
+                    case IROpcode::MutBorrowOp:
+                    case IROpcode::RefCountOp:
+                    case IROpcode::TopCellLoad:
+                        note_slot(ops[0]);
+                        note_slot(ops[1]);
+                        break;
+                    case IROpcode::Add:
+                    case IROpcode::Sub:
+                    case IROpcode::Mul:
+                    case IROpcode::Div:
+                    case IROpcode::Eq:
+                    case IROpcode::Lt:
+                    case IROpcode::Gt:
+                    case IROpcode::Le:
+                    case IROpcode::Ge:
+                    case IROpcode::And:
+                    case IROpcode::Or:
+                    case IROpcode::MakePair:
+                    case IROpcode::CastOp:
+                    case IROpcode::HashRef:
+                    case IROpcode::HashSet:
+                    case IROpcode::HashRemove:
+                        note_slot(ops[0]);
+                        note_slot(ops[1]);
+                        note_slot(ops[2]);
+                        break;
+                    case IROpcode::Branch:
+                        note_slot(ops[0]);
+                        break;
+                    case IROpcode::Call:
+                        note_slot(ops[0]);
+                        note_slot(ops[3]);
+                        note_slot(ops[1]);
+                        note_range((static_cast<std::uint64_t>(ops[1]) << 32u) | ops[2]);
+                        break;
+                    case IROpcode::MakeClosure:
+                        note_slot(ops[0]);
+                        break;
+                    case IROpcode::Capture:
+                    case IROpcode::CaptureRef:
+                        note_slot(ops[0]);
+                        note_slot(ops[2]);
+                        break;
+                    case IROpcode::Apply:
+                        note_slot(ops[0]);
+                        note_slot(ops[2]);
+                        if (ops[0] < 1000000u)
+                            note_slot(ops[0] + 1u);
+                        if (ops[1] > 0 && ops[1] < 100000u && ops[0] < 1000000u)
+                            note_range((static_cast<std::uint64_t>(ops[0] + 1u) << 32u) | ops[1]);
+                        break;
+                    case IROpcode::PrimCall:
+                        note_slot(ops[3]);
+                        note_slot(ops[1]);
+                        note_range((static_cast<std::uint64_t>(ops[1]) << 32u) | ops[2]);
+                        break;
+                    case IROpcode::ArenaPush:
+                    case IROpcode::GuardShape:
+                        note_slot(ops[0]);
+                        note_slot(ops[1]);
+                        break;
+                    case IROpcode::TopCellStore:
+                        note_slot(ops[1]);
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        if (span == 0)
+            span = 1;
+        return span;
+    }
+
+    [[nodiscard]] std::string i64_literal(std::int64_t value) {
+        if (value == std::numeric_limits<std::int64_t>::min())
+            return "(-9223372036854775807LL-1)";
+        return std::format("{}LL", value);
+    }
+
+    void append_stmt(std::string& out, const Site& site, const char* op_name,
+                     std::string_view stmt) {
+        out += "  /* ";
+        const std::string_view shown = site.path().empty() ? std::string_view{"-"} : site.path();
+        out += comment_text(shown);
+        out += std::format(":{}:{} {} */\n  ", site.line(), site.column(),
+                           op_name == nullptr ? "opcode" : op_name);
+        out += stmt;
+        out.push_back('\n');
+    }
+
+    constexpr const char* kPreamble = R"AOTC(
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef int64_t aura_v;
+
+#define AURA_V_FALSE 3LL
+#define AURA_V_TRUE 7LL
+#define AURA_V_VOID 11LL
+#define AURA_V_UNSPEC 15LL
+#define AURA_FIXNUM_MAX ((long long)((1ULL << 62) - 1))
+#define AURA_FIXNUM_MIN (-AURA_FIXNUM_MAX - 1)
+#define AURA_C_IS_FIXNUM(v) ((((long long)(v)) & 1) == 0)
+#define AURA_C_IS_REF(v) ((((long long)(v)) & 3) == 1)
+#define AURA_C_REF(ty, idx) \
+    ((aura_v)((((unsigned long long)(idx)) << 6) | (((unsigned long long)(ty)) << 2) | 1ULL))
+#define AURA_C_REF_TYPE(v) ((unsigned)((((unsigned long long)(v)) >> 2) & 15ULL))
+#define AURA_C_REF_IDX(v) (((unsigned long long)(v)) >> 6)
+#define AURA_C_MAKE_FLOAT(i) ((aura_v)((((unsigned long long)(i)) << 8) | 35ULL))
+#define AURA_C_MAKE_STRING(i) ((aura_v)((((unsigned long long)(i)) << 8) | 39ULL))
+#define AURA_C_MAKE_SYMBOL(i) ((aura_v)((((unsigned long long)(i)) << 8) | 43ULL))
+#define AURA_C_IS_FLOAT(v) ((((long long)(v)) & 255) == 35)
+#define AURA_C_IS_STRING(v) ((((long long)(v)) & 255) == 39)
+#define AURA_C_IS_SYMBOL(v) ((((long long)(v)) & 255) == 43)
+#define AURA_C_PAYLOAD(v) (((unsigned long long)(v)) >> 8)
+#define AURA_C_TY_PAIR 0u
+#define AURA_C_TY_CLOSURE 1u
+#define AURA_C_TY_CELL 2u
+#define AURA_C_TY_VECTOR 3u
+#define AURA_C_TY_HASH 4u
+#define AURA_C_TY_PRIM 5u
+#define AURA_C_TY_ERROR 8u
+#define AURA_C_TY_LINEAR 10u
+#define AURA_C_CAP 4096u
+
+static uint32_t aura_c_depth;
+static int aura_c_hold;
+static volatile uint32_t aura_c_keep;
+
+static aura_v aura_c_pair_car[AURA_C_CAP];
+static aura_v aura_c_pair_cdr[AURA_C_CAP];
+static uint32_t aura_c_pair_n;
+static aura_v aura_c_err_cause[AURA_C_CAP];
+static uint32_t aura_c_err_n;
+static double aura_c_floats[AURA_C_CAP];
+static uint32_t aura_c_float_n;
+static aura_v aura_c_cells[AURA_C_CAP];
+static uint32_t aura_c_cell_n;
+static aura_v aura_c_tops[AURA_C_CAP];
+static aura_v aura_c_linear[AURA_C_CAP];
+static uint32_t aura_c_linear_n;
+
+typedef struct AuraCClos {
+    uint32_t func;
+    uint32_t env_n;
+    aura_v env[32];
+} AuraCClos;
+static AuraCClos aura_c_clos[AURA_C_CAP];
+static uint32_t aura_c_clos_n;
+
+typedef struct AuraCVec {
+    aura_v item[64];
+    uint32_t len;
+} AuraCVec;
+static AuraCVec aura_c_vecs[256];
+static uint32_t aura_c_vec_n;
+
+typedef struct AuraCHash {
+    aura_v key[64];
+    aura_v val[64];
+    uint32_t len;
+} AuraCHash;
+static AuraCHash aura_c_hashes[256];
+static uint32_t aura_c_hash_n;
+
+static int aura_c_truthy(aura_v val) { return val != AURA_V_FALSE; }
+
+static aura_v aura_c_box_f64_val(double val);
+static const char* aura_c_lit_at(unsigned long long idx);
+
+static aura_v aura_c_box_i64(long long num) {
+    if (num > AURA_FIXNUM_MAX || num < AURA_FIXNUM_MIN)
+        return aura_c_box_f64_val((double)num);
+    return (aura_v)((unsigned long long)num << 1);
+}
+
+static long long aura_c_unbox_i64(aura_v val) { return (long long)val >> 1; }
+
+static aura_v aura_c_box_f64_bits(unsigned long long bits) {
+    double val;
+    unsigned long long got;
+    uint32_t idx;
+    memcpy(&val, &bits, sizeof val);
+    for (idx = 0; idx < aura_c_float_n; ++idx) {
+        memcpy(&got, &aura_c_floats[idx], sizeof got);
+        if (got == bits)
+            return AURA_C_MAKE_FLOAT(idx);
+    }
+    if (aura_c_float_n >= AURA_C_CAP)
+        return AURA_V_VOID;
+    aura_c_floats[aura_c_float_n] = val;
+    return AURA_C_MAKE_FLOAT(aura_c_float_n++);
+}
+
+static aura_v aura_c_box_f64_val(double val) {
+    unsigned long long bits = 0;
+    memcpy(&bits, &val, sizeof bits);
+    return aura_c_box_f64_bits(bits);
+}
+
+static double aura_c_float_of(aura_v val) {
+    unsigned long long idx = AURA_C_PAYLOAD(val);
+    if (!AURA_C_IS_FLOAT(val) || idx >= aura_c_float_n)
+        return 0.0;
+    return aura_c_floats[idx];
+}
+
+static int aura_c_as_num(aura_v val, double* out) {
+    if (AURA_C_IS_FIXNUM(val)) {
+        *out = (double)aura_c_unbox_i64(val);
+        return 1;
+    }
+    if (AURA_C_IS_FLOAT(val)) {
+        *out = aura_c_float_of(val);
+        return 1;
+    }
+    return 0;
+}
+
+static aura_v aura_c_make_error(aura_v cause) {
+    if (aura_c_err_n >= AURA_C_CAP)
+        return AURA_V_VOID;
+    aura_c_err_cause[aura_c_err_n] = cause;
+    return AURA_C_REF(AURA_C_TY_ERROR, aura_c_err_n++);
+}
+
+static int aura_c_is_error(aura_v val) {
+    return AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_ERROR;
+}
+
+static aura_v aura_c_error_cause(aura_v val) {
+    unsigned long long idx;
+    if (!aura_c_is_error(val))
+        return val;
+    idx = AURA_C_REF_IDX(val);
+    if (idx >= aura_c_err_n)
+        return AURA_V_VOID;
+    return aura_c_err_cause[idx];
+}
+
+static aura_v aura_c_cons(aura_v car, aura_v cdr) {
+    if (aura_c_pair_n >= AURA_C_CAP)
+        return aura_c_make_error(AURA_V_VOID);
+    aura_c_pair_car[aura_c_pair_n] = car;
+    aura_c_pair_cdr[aura_c_pair_n] = cdr;
+    return AURA_C_REF(AURA_C_TY_PAIR, aura_c_pair_n++);
+}
+
+static aura_v aura_c_car(aura_v val) {
+    unsigned long long idx;
+    if (!(AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR))
+        return aura_c_make_error(val);
+    idx = AURA_C_REF_IDX(val);
+    if (idx >= aura_c_pair_n)
+        return aura_c_make_error(val);
+    return aura_c_pair_car[idx];
+}
+
+static aura_v aura_c_cdr(aura_v val) {
+    unsigned long long idx;
+    if (!(AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR))
+        return aura_c_make_error(val);
+    idx = AURA_C_REF_IDX(val);
+    if (idx >= aura_c_pair_n)
+        return aura_c_make_error(val);
+    return aura_c_pair_cdr[idx];
+}
+
+static aura_v aura_c_make_closure(uint32_t func, uint32_t env_n) {
+    AuraCClos* clos;
+    if (aura_c_clos_n >= AURA_C_CAP)
+        return aura_c_make_error(AURA_V_VOID);
+    clos = &aura_c_clos[aura_c_clos_n];
+    clos->func = func;
+    clos->env_n = env_n > 32u ? 32u : env_n;
+    return AURA_C_REF(AURA_C_TY_CLOSURE, aura_c_clos_n++);
+}
+
+static void aura_c_capture(aura_v clos_v, uint32_t env_idx, aura_v val) {
+    unsigned long long idx;
+    if (!(AURA_C_IS_REF(clos_v) && AURA_C_REF_TYPE(clos_v) == AURA_C_TY_CLOSURE))
+        return;
+    idx = AURA_C_REF_IDX(clos_v);
+    if (idx >= aura_c_clos_n || env_idx >= 32u)
+        return;
+    aura_c_clos[idx].env[env_idx] = val;
+    if (env_idx + 1 > aura_c_clos[idx].env_n)
+        aura_c_clos[idx].env_n = env_idx + 1;
+}
+
+static aura_v aura_c_cell_new(void) {
+    if (aura_c_cell_n >= AURA_C_CAP)
+        return aura_c_make_error(AURA_V_VOID);
+    aura_c_cells[aura_c_cell_n] = AURA_V_VOID;
+    return AURA_C_REF(AURA_C_TY_CELL, aura_c_cell_n++);
+}
+
+static void aura_c_cell_set(aura_v cell, aura_v val) {
+    unsigned long long idx;
+    if (!(AURA_C_IS_REF(cell) && AURA_C_REF_TYPE(cell) == AURA_C_TY_CELL))
+        return;
+    idx = AURA_C_REF_IDX(cell);
+    if (idx < aura_c_cell_n)
+        aura_c_cells[idx] = val;
+}
+
+static aura_v aura_c_cell_get(aura_v cell) {
+    unsigned long long idx;
+    if (!(AURA_C_IS_REF(cell) && AURA_C_REF_TYPE(cell) == AURA_C_TY_CELL))
+        return AURA_V_VOID;
+    idx = AURA_C_REF_IDX(cell);
+    if (idx >= aura_c_cell_n)
+        return AURA_V_VOID;
+    return aura_c_cells[idx];
+}
+
+static aura_v aura_c_top_load(uint32_t idx) {
+    if (idx >= AURA_C_CAP)
+        return AURA_V_VOID;
+    return aura_c_tops[idx];
+}
+
+static void aura_c_top_store(uint32_t idx, aura_v val) {
+    if (idx < AURA_C_CAP)
+        aura_c_tops[idx] = val;
+}
+
+static aura_v aura_c_vec_new(aura_v* base, uint32_t argc) {
+    AuraCVec* vec;
+    uint32_t idx;
+    if (aura_c_vec_n >= 256u)
+        return aura_c_make_error(AURA_V_VOID);
+    vec = &aura_c_vecs[aura_c_vec_n];
+    vec->len = argc > 64u ? 64u : argc;
+    for (idx = 0; idx < vec->len; ++idx)
+        vec->item[idx] = base[idx];
+    return AURA_C_REF(AURA_C_TY_VECTOR, aura_c_vec_n++);
+}
+
+static aura_v aura_c_vec_ref(aura_v vec_v, aura_v idx_v) {
+    unsigned long long vid;
+    long long idx;
+    if (!(AURA_C_IS_REF(vec_v) && AURA_C_REF_TYPE(vec_v) == AURA_C_TY_VECTOR))
+        return aura_c_make_error(vec_v);
+    if (!AURA_C_IS_FIXNUM(idx_v))
+        return aura_c_make_error(idx_v);
+    vid = AURA_C_REF_IDX(vec_v);
+    idx = aura_c_unbox_i64(idx_v);
+    if (vid >= aura_c_vec_n || idx < 0 || (uint32_t)idx >= aura_c_vecs[vid].len)
+        return aura_c_make_error(idx_v);
+    return aura_c_vecs[vid].item[idx];
+}
+
+static aura_v aura_c_vec_set(aura_v vec_v, aura_v idx_v, aura_v val) {
+    unsigned long long vid;
+    long long idx;
+    if (!(AURA_C_IS_REF(vec_v) && AURA_C_REF_TYPE(vec_v) == AURA_C_TY_VECTOR))
+        return aura_c_make_error(vec_v);
+    vid = AURA_C_REF_IDX(vec_v);
+    idx = AURA_C_IS_FIXNUM(idx_v) ? aura_c_unbox_i64(idx_v) : -1;
+    if (vid >= aura_c_vec_n || idx < 0 || (uint32_t)idx >= aura_c_vecs[vid].len)
+        return aura_c_make_error(idx_v);
+    aura_c_vecs[vid].item[idx] = val;
+    return val;
+}
+
+static int aura_c_same(aura_v lhs, aura_v rhs) {
+    const char* ls;
+    const char* rs;
+    if (lhs == rhs)
+        return 1;
+    if (AURA_C_IS_STRING(lhs) && AURA_C_IS_STRING(rhs)) {
+        ls = aura_c_lit_at(AURA_C_PAYLOAD(lhs));
+        rs = aura_c_lit_at(AURA_C_PAYLOAD(rhs));
+        return ls != 0 && rs != 0 && strcmp(ls, rs) == 0;
+    }
+    return 0;
+}
+
+static aura_v aura_c_hash_new(void) {
+    if (aura_c_hash_n >= 256u)
+        return aura_c_make_error(AURA_V_VOID);
+    aura_c_hashes[aura_c_hash_n].len = 0;
+    return AURA_C_REF(AURA_C_TY_HASH, aura_c_hash_n++);
+}
+
+static int aura_c_hash_find(AuraCHash* tab, aura_v key) {
+    uint32_t idx;
+    for (idx = 0; idx < tab->len; ++idx) {
+        if (aura_c_same(tab->key[idx], key))
+            return (int)idx;
+    }
+    return -1;
+}
+
+static aura_v aura_c_hash_ref(aura_v hash_v, aura_v key) {
+    unsigned long long hid;
+    int found;
+    if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
+        return AURA_V_VOID;
+    hid = AURA_C_REF_IDX(hash_v);
+    if (hid >= aura_c_hash_n)
+        return AURA_V_VOID;
+    found = aura_c_hash_find(&aura_c_hashes[hid], key);
+    if (found < 0)
+        return AURA_V_VOID;
+    return aura_c_hashes[hid].val[found];
+}
+
+static aura_v aura_c_hash_set(aura_v hash_v, aura_v pair) {
+    aura_v key = aura_c_car(pair);
+    aura_v val = aura_c_cdr(pair);
+    unsigned long long hid;
+    int found;
+    AuraCHash* tab;
+    if (aura_c_is_error(key))
+        return key;
+    if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
+        return aura_c_make_error(hash_v);
+    hid = AURA_C_REF_IDX(hash_v);
+    if (hid >= aura_c_hash_n)
+        return aura_c_make_error(hash_v);
+    tab = &aura_c_hashes[hid];
+    found = aura_c_hash_find(tab, key);
+    if (found >= 0) {
+        tab->val[found] = val;
+        return hash_v;
+    }
+    if (tab->len >= 64u)
+        return aura_c_make_error(hash_v);
+    tab->key[tab->len] = key;
+    tab->val[tab->len] = val;
+    tab->len++;
+    return hash_v;
+}
+
+static aura_v aura_c_hash_remove(aura_v hash_v, aura_v key) {
+    unsigned long long hid;
+    int found;
+    AuraCHash* tab;
+    uint32_t idx;
+    if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
+        return AURA_V_VOID;
+    hid = AURA_C_REF_IDX(hash_v);
+    if (hid >= aura_c_hash_n)
+        return AURA_V_VOID;
+    tab = &aura_c_hashes[hid];
+    found = aura_c_hash_find(tab, key);
+    if (found < 0)
+        return hash_v;
+    for (idx = (uint32_t)found + 1u; idx < tab->len; ++idx) {
+        tab->key[idx - 1] = tab->key[idx];
+        tab->val[idx - 1] = tab->val[idx];
+    }
+    tab->len--;
+    return hash_v;
+}
+
+static void aura_c_display(aura_v val, int depth);
+
+static void aura_c_display_pair(aura_v val, int depth) {
+    int first = 1;
+    fputc('(', stdout);
+    while (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR && depth > 0) {
+        if (!first)
+            fputc(' ', stdout);
+        first = 0;
+        aura_c_display(aura_c_car(val), depth - 1);
+        val = aura_c_cdr(val);
+    }
+    if (val != AURA_V_VOID && val != AURA_V_UNSPEC) {
+        fputs(" . ", stdout);
+        aura_c_display(val, depth - 1);
+    }
+    fputc(')', stdout);
+}
+
+static void aura_c_display(aura_v val, int depth) {
+    const char* lit;
+    if (depth <= 0) {
+        fputs("...", stdout);
+        return;
+    }
+    if (AURA_C_IS_FIXNUM(val)) {
+        printf("%lld", aura_c_unbox_i64(val));
+        return;
+    }
+    if (val == AURA_V_TRUE) {
+        fputs("#t", stdout);
+        return;
+    }
+    if (val == AURA_V_FALSE) {
+        fputs("#f", stdout);
+        return;
+    }
+    if (val == AURA_V_VOID || val == AURA_V_UNSPEC) {
+        fputs("()", stdout);
+        return;
+    }
+    if (AURA_C_IS_STRING(val) || AURA_C_IS_SYMBOL(val)) {
+        lit = aura_c_lit_at(AURA_C_PAYLOAD(val));
+        if (lit != 0)
+            fputs(lit, stdout);
+        return;
+    }
+    if (AURA_C_IS_FLOAT(val)) {
+        printf("%.17g", aura_c_float_of(val));
+        return;
+    }
+    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR) {
+        aura_c_display_pair(val, depth);
+        return;
+    }
+    if (aura_c_is_error(val)) {
+        fputs("#<error ", stdout);
+        aura_c_display(aura_c_error_cause(val), depth - 1);
+        fputc('>', stdout);
+        return;
+    }
+    fputs("#<value>", stdout);
+}
+
+static aura_v aura_c_newline(void) {
+    fputc('\n', stdout);
+    return AURA_V_VOID;
+}
+
+static aura_v aura_c_add(aura_v lhs, aura_v rhs) {
+    double dl;
+    double dr;
+    long long xl;
+    long long yl;
+    if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
+        return aura_c_make_error(lhs);
+    if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs)) {
+        xl = aura_c_unbox_i64(lhs);
+        yl = aura_c_unbox_i64(rhs);
+        if ((yl > 0 && xl > AURA_FIXNUM_MAX - yl) || (yl < 0 && xl < AURA_FIXNUM_MIN - yl))
+            return aura_c_box_f64_val(dl + dr);
+        return aura_c_box_i64(xl + yl);
+    }
+    return aura_c_box_f64_val(dl + dr);
+}
+
+static aura_v aura_c_sub(aura_v lhs, aura_v rhs) {
+    double dl;
+    double dr;
+    if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
+        return aura_c_make_error(lhs);
+    if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs))
+        return aura_c_box_i64(aura_c_unbox_i64(lhs) - aura_c_unbox_i64(rhs));
+    return aura_c_box_f64_val(dl - dr);
+}
+
+static aura_v aura_c_mul(aura_v lhs, aura_v rhs) {
+    double dl;
+    double dr;
+    long long xl;
+    long long yl;
+    if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
+        return aura_c_make_error(lhs);
+    if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs)) {
+        xl = aura_c_unbox_i64(lhs);
+        yl = aura_c_unbox_i64(rhs);
+        if (xl > 2147483647LL || xl < -2147483647LL || yl > 2147483647LL || yl < -2147483647LL)
+            return aura_c_box_f64_val(dl * dr);
+        return aura_c_box_i64(xl * yl);
+    }
+    return aura_c_box_f64_val(dl * dr);
+}
+
+static aura_v aura_c_div(aura_v lhs, aura_v rhs) {
+    double dl;
+    double dr;
+    long long yl;
+    if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
+        return aura_c_make_error(lhs);
+    if (AURA_C_IS_FIXNUM(rhs)) {
+        yl = aura_c_unbox_i64(rhs);
+        if (yl == 0)
+            return aura_c_make_error(rhs);
+        if (AURA_C_IS_FIXNUM(lhs))
+            return aura_c_box_i64(aura_c_unbox_i64(lhs) / yl);
+    } else if (dr == 0.0) {
+        return aura_c_make_error(rhs);
+    }
+    return aura_c_box_f64_val(dl / dr);
+}
+
+static aura_v aura_c_cmp(aura_v lhs, aura_v rhs, int kind, int numeric) {
+    double dl;
+    double dr;
+    int result = 0;
+    if (numeric || AURA_C_IS_FLOAT(lhs) || AURA_C_IS_FLOAT(rhs)) {
+        if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
+            return aura_c_make_error(AURA_C_IS_FIXNUM(lhs) || AURA_C_IS_FLOAT(lhs) ? rhs : lhs);
+        if (kind == 0)
+            result = dl == dr;
+        else if (kind == 1)
+            result = dl < dr;
+        else if (kind == 2)
+            result = dl > dr;
+        else if (kind == 3)
+            result = dl <= dr;
+        else
+            result = dl >= dr;
+        return result ? AURA_V_TRUE : AURA_V_FALSE;
+    }
+    if (kind == 0)
+        return aura_c_same(lhs, rhs) ? AURA_V_TRUE : AURA_V_FALSE;
+    if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
+        return aura_c_make_error(lhs);
+    if (kind == 1)
+        result = dl < dr;
+    else if (kind == 2)
+        result = dl > dr;
+    else if (kind == 3)
+        result = dl <= dr;
+    else
+        result = dl >= dr;
+    return result ? AURA_V_TRUE : AURA_V_FALSE;
+}
+
+static aura_v aura_c_arg_at(aura_v* base, uint32_t argc, uint32_t idx) {
+    if (base == 0 || idx >= argc)
+        return AURA_V_VOID;
+    return base[idx];
+}
+
+static uint32_t aura_c_length(aura_v val) {
+    uint32_t count = 0;
+    while (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR && count < AURA_C_CAP) {
+        count++;
+        val = aura_c_cdr(val);
+    }
+    return count;
+}
+
+static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
+    aura_v a0 = aura_c_arg_at(base, argc, 0);
+    aura_v a1 = aura_c_arg_at(base, argc, 1);
+    aura_v a2 = aura_c_arg_at(base, argc, 2);
+    if (name == 0)
+        return AURA_V_VOID;
+    if (strcmp(name, "display") == 0 || strcmp(name, "write") == 0) {
+        if (argc > 0)
+            aura_c_display(a0, 32);
+        return AURA_V_VOID;
+    }
+    if (strcmp(name, "newline") == 0)
+        return aura_c_newline();
+    if (strcmp(name, "car") == 0)
+        return aura_c_car(a0);
+    if (strcmp(name, "cdr") == 0)
+        return aura_c_cdr(a0);
+    if (strcmp(name, "cons") == 0)
+        return aura_c_cons(a0, a1);
+    if (strcmp(name, "list") == 0) {
+        aura_v tail = AURA_V_VOID;
+        uint32_t idx = argc;
+        while (idx > 0) {
+            idx--;
+            tail = aura_c_cons(aura_c_arg_at(base, argc, idx), tail);
+        }
+        return tail;
+    }
+    if (strcmp(name, "length") == 0 || strcmp(name, "list-length") == 0)
+        return aura_c_box_i64((long long)aura_c_length(a0));
+    if (strcmp(name, "null?") == 0)
+        return (a0 == AURA_V_VOID || a0 == AURA_V_UNSPEC) ? AURA_V_TRUE : AURA_V_FALSE;
+    if (strcmp(name, "pair?") == 0)
+        return (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_PAIR) ? AURA_V_TRUE
+                                                                            : AURA_V_FALSE;
+    if (strcmp(name, "error?") == 0)
+        return aura_c_is_error(a0) ? AURA_V_TRUE : AURA_V_FALSE;
+    if (strcmp(name, "error") == 0 || strcmp(name, "raise") == 0)
+        return aura_c_make_error(argc > 0 ? a0 : AURA_V_VOID);
+    if (strcmp(name, "not") == 0)
+        return aura_c_truthy(a0) ? AURA_V_FALSE : AURA_V_TRUE;
+    if (strcmp(name, "+") == 0)
+        return aura_c_add(a0, a1);
+    if (strcmp(name, "-") == 0)
+        return argc < 2 ? aura_c_sub(aura_c_box_i64(0), a0) : aura_c_sub(a0, a1);
+    if (strcmp(name, "*") == 0)
+        return aura_c_mul(a0, a1);
+    if (strcmp(name, "/") == 0 || strcmp(name, "quotient") == 0)
+        return aura_c_div(a0, a1);
+    if (strcmp(name, "remainder") == 0) {
+        long long yl;
+        if (!AURA_C_IS_FIXNUM(a0) || !AURA_C_IS_FIXNUM(a1))
+            return aura_c_make_error(a0);
+        yl = aura_c_unbox_i64(a1);
+        if (yl == 0)
+            return aura_c_make_error(a1);
+        return aura_c_box_i64(aura_c_unbox_i64(a0) % yl);
+    }
+    if (strcmp(name, "=") == 0 || strcmp(name, "eq?") == 0 || strcmp(name, "eqv?") == 0 ||
+        strcmp(name, "equal?") == 0)
+        return aura_c_cmp(a0, a1, 0, strcmp(name, "=") == 0);
+    if (strcmp(name, "<") == 0)
+        return aura_c_cmp(a0, a1, 1, 1);
+    if (strcmp(name, ">") == 0)
+        return aura_c_cmp(a0, a1, 2, 1);
+    if (strcmp(name, "<=") == 0)
+        return aura_c_cmp(a0, a1, 3, 1);
+    if (strcmp(name, ">=") == 0)
+        return aura_c_cmp(a0, a1, 4, 1);
+    if (strcmp(name, "vector") == 0)
+        return aura_c_vec_new(base, argc);
+    if (strcmp(name, "vector-ref") == 0)
+        return aura_c_vec_ref(a0, a1);
+    if (strcmp(name, "vector-set!") == 0)
+        return aura_c_vec_set(a0, a1, a2);
+    if (strcmp(name, "vector-length") == 0) {
+        unsigned long long vid;
+        if (!(AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_VECTOR))
+            return aura_c_make_error(a0);
+        vid = AURA_C_REF_IDX(a0);
+        if (vid >= aura_c_vec_n)
+            return aura_c_make_error(a0);
+        return aura_c_box_i64((long long)aura_c_vecs[vid].len);
+    }
+    if (strcmp(name, "vector?") == 0)
+        return (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_VECTOR) ? AURA_V_TRUE
+                                                                              : AURA_V_FALSE;
+    if (strcmp(name, "hash") == 0)
+        return aura_c_hash_new();
+    if (strcmp(name, "hash-ref") == 0)
+        return aura_c_hash_ref(a0, a1);
+    if (strcmp(name, "hash-set!") == 0) {
+        aura_v pair = aura_c_cons(a1, a2);
+        return aura_c_hash_set(a0, pair);
+    }
+    if (strcmp(name, "hash-remove!") == 0)
+        return aura_c_hash_remove(a0, a1);
+    if (strcmp(name, "string-append") == 0 || strcmp(name, "string-length") == 0 ||
+        strcmp(name, "string=?") == 0 || strcmp(name, "string<?") == 0)
+        return AURA_V_VOID;
+    (void)a2;
+    return AURA_V_VOID;
+}
+
+static aura_v aura_c_invoke(uint32_t func, aura_v* user, uint32_t user_n, aura_v* env,
+                            uint32_t env_n);
+static const char* aura_c_prim_at(uint32_t idx);
+static uint32_t aura_c_prim_count(void);
+static aura_v aura_c_call_value(aura_v callee, aura_v* base, uint32_t argc) {
+    unsigned long long idx;
+    if (aura_c_depth >= 1000000u)
+        return aura_c_make_error(AURA_V_VOID);
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_CLOSURE) {
+        idx = AURA_C_REF_IDX(callee);
+        if (idx >= aura_c_clos_n)
+            return aura_c_make_error(callee);
+        return aura_c_invoke(aura_c_clos[idx].func, base, argc, aura_c_clos[idx].env,
+                             aura_c_clos[idx].env_n);
+    }
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_PRIM) {
+        idx = AURA_C_REF_IDX(callee);
+        if (idx < aura_c_prim_count())
+            return aura_c_prim_name(aura_c_prim_at((uint32_t)idx), base, argc);
+        return AURA_V_VOID;
+    }
+    return aura_c_make_error(callee);
+}
+
+static aura_v aura_c_cast(aura_v val, uint32_t tag) {
+    double num;
+    if (tag == 3u)
+        return val;
+    if (tag == 2u)
+        return aura_c_truthy(val) ? AURA_V_TRUE : AURA_V_FALSE;
+    if (tag == 0u) {
+        if (AURA_C_IS_FIXNUM(val))
+            return val;
+        if (aura_c_as_num(val, &num))
+            return aura_c_box_i64((long long)num);
+        return aura_c_box_i64(0);
+    }
+    if (tag == 4u) {
+        if (AURA_C_IS_FLOAT(val))
+            return val;
+        if (aura_c_as_num(val, &num))
+            return aura_c_box_f64_val(num);
+        return aura_c_box_f64_val(0.0);
+    }
+    return val;
+}
+
+static aura_v aura_c_linear_wrap(aura_v inner) {
+    if (aura_c_linear_n >= AURA_C_CAP)
+        return aura_c_make_error(inner);
+    aura_c_linear[aura_c_linear_n] = inner;
+    return AURA_C_REF(AURA_C_TY_LINEAR, aura_c_linear_n++);
+}
+
+static void aura_c_use_runtime(void) {
+    aura_v scratch[4];
+    /* A read keeps the per-function slot sink live for -Wunused-but-set-variable. */
+    (void)aura_c_keep;
+    if (aura_c_hold == 0)
+        return;
+    scratch[0] = aura_c_box_i64(1);
+    scratch[1] = aura_c_box_i64(2);
+    scratch[2] = aura_c_box_f64_bits(0);
+    scratch[3] = aura_c_make_error(scratch[0]);
+    (void)aura_c_truthy(scratch[0]);
+    (void)aura_c_unbox_i64(scratch[0]);
+    (void)aura_c_float_of(scratch[2]);
+    (void)aura_c_is_error(scratch[3]);
+    (void)aura_c_error_cause(scratch[3]);
+    scratch[0] = aura_c_cons(scratch[0], scratch[1]);
+    (void)aura_c_car(scratch[0]);
+    (void)aura_c_cdr(scratch[0]);
+    scratch[0] = aura_c_make_closure(0, 0);
+    aura_c_capture(scratch[0], 0, scratch[1]);
+    scratch[1] = aura_c_cell_new();
+    aura_c_cell_set(scratch[1], scratch[0]);
+    (void)aura_c_cell_get(scratch[1]);
+    aura_c_top_store(0, scratch[0]);
+    (void)aura_c_top_load(0);
+    scratch[0] = aura_c_vec_new(scratch, 1);
+    (void)aura_c_vec_ref(scratch[0], aura_c_box_i64(0));
+    (void)aura_c_vec_set(scratch[0], aura_c_box_i64(0), AURA_V_VOID);
+    scratch[0] = aura_c_hash_new();
+    (void)aura_c_hash_ref(scratch[0], AURA_V_VOID);
+    (void)aura_c_hash_set(scratch[0], aura_c_cons(AURA_V_TRUE, AURA_V_FALSE));
+    (void)aura_c_hash_remove(scratch[0], AURA_V_TRUE);
+    aura_c_display(AURA_V_VOID, 1);
+    (void)aura_c_newline();
+    (void)aura_c_add(scratch[1], scratch[1]);
+    (void)aura_c_sub(scratch[1], scratch[1]);
+    (void)aura_c_mul(scratch[1], scratch[1]);
+    (void)aura_c_div(scratch[1], aura_c_box_i64(1));
+    (void)aura_c_cmp(scratch[1], scratch[1], 0, 1);
+    (void)aura_c_length(AURA_V_VOID);
+    (void)aura_c_prim_name("newline", scratch, 0);
+    (void)aura_c_call_value(AURA_V_VOID, scratch, 0);
+    (void)aura_c_cast(AURA_V_TRUE, 2);
+    (void)aura_c_linear_wrap(AURA_V_VOID);
+    (void)aura_c_lit_at(0);
+}
+)AOTC";
+
+    [[nodiscard]] std::string emit_instruction(const aura::ir::IRInstruction& inst,
+                                               const Site& site, const aura::ir::IRModule& mod,
+                                               AotCResult& result,
+                                               const aura::ir::IRFunction& func) {
+        using aura::ir::IROpcode;
+        const auto& ops = inst.operands;
+        const char* name = opcode_name(inst.opcode);
+        const auto slot = [](std::uint32_t idx) { return std::format("slot[{}]", idx); };
+        std::string stmt;
+        switch (inst.opcode) {
+            case IROpcode::Nop:
+                stmt = "(void)0;";
+                break;
+            case IROpcode::ConstI64: {
+                const auto bits = static_cast<std::uint64_t>(ops[1]) |
+                                  (static_cast<std::uint64_t>(ops[2]) << 32u);
+                stmt = std::format("{} = aura_c_box_i64({});", slot(ops[0]),
+                                   i64_literal(static_cast<std::int64_t>(bits)));
+                break;
+            }
+            case IROpcode::ConstF64: {
+                const auto bits = static_cast<std::uint64_t>(ops[1]) |
+                                  (static_cast<std::uint64_t>(ops[2]) << 32u);
+                stmt = std::format("{} = aura_c_box_f64_bits({}ULL);", slot(ops[0]), bits);
+                break;
+            }
+            case IROpcode::ConstBool:
+                stmt = std::format("{} = {};", slot(ops[0]),
+                                   ops[1] != 0 ? "AURA_V_TRUE" : "AURA_V_FALSE");
+                break;
+            case IROpcode::ConstVoid:
+                stmt = std::format("{} = {};", slot(ops[0]),
+                                   ops[1] == 1 ? "AURA_V_UNSPEC" : "AURA_V_VOID");
+                break;
+            case IROpcode::ConstString:
+                if (ops[2] == 1 || ops[2] == 2)
+                    stmt = std::format("{} = AURA_C_MAKE_SYMBOL({});", slot(ops[0]), ops[1]);
+                else
+                    stmt = std::format("{} = AURA_C_MAKE_STRING({});", slot(ops[0]), ops[1]);
+                break;
+            case IROpcode::Local:
+                if (ops[2] == 1)
+                    stmt = std::format("{} = aura_c_error_cause({});", slot(ops[0]), slot(ops[1]));
+                else
+                    stmt = std::format("{} = {};", slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::Arg:
+                stmt = std::format("{} = (args != 0 && {}u < argc) ? args[{}] : AURA_V_VOID;",
+                                   slot(ops[0]), ops[1], ops[1]);
+                break;
+            case IROpcode::Add:
+                stmt = std::format("{} = aura_c_add({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Sub:
+                stmt = std::format("{} = aura_c_sub({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Mul:
+                stmt = std::format("{} = aura_c_mul({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Div:
+                stmt = std::format("{} = aura_c_div({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Eq:
+                stmt = std::format("{} = aura_c_cmp({}, {}, 0, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]), ops[3] != 0 ? 1 : 0);
+                break;
+            case IROpcode::Lt:
+                stmt = std::format("{} = aura_c_cmp({}, {}, 1, 1);", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Gt:
+                stmt = std::format("{} = aura_c_cmp({}, {}, 2, 1);", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Le:
+                stmt = std::format("{} = aura_c_cmp({}, {}, 3, 1);", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Ge:
+                stmt = std::format("{} = aura_c_cmp({}, {}, 4, 1);", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::And:
+                stmt = std::format("{} = aura_c_truthy({}) ? {} : {};", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]), slot(ops[1]));
+                break;
+            case IROpcode::Or:
+                stmt = std::format("{} = aura_c_truthy({}) ? {} : {};", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[1]), slot(ops[2]));
+                break;
+            case IROpcode::Not:
+                stmt = std::format("{} = aura_c_truthy({}) ? AURA_V_FALSE : AURA_V_TRUE;",
+                                   slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::Branch:
+                if (!block_exists(func, ops[1]) || !block_exists(func, ops[2])) {
+                    refuse(result, site, name, "branch target is not a block");
+                    return {};
+                }
+                stmt = std::format("if (aura_c_is_error({})) return {};\n"
+                                   "  if (aura_c_truthy({})) goto bb_{}; else goto bb_{};",
+                                   slot(ops[0]), slot(ops[0]), slot(ops[0]), ops[1], ops[2]);
+                break;
+            case IROpcode::Jump:
+                if (!block_exists(func, ops[0])) {
+                    refuse(result, site, name, "jump target is not a block");
+                    return {};
+                }
+                stmt = std::format("goto bb_{};", ops[0]);
+                break;
+            case IROpcode::Return:
+                stmt = std::format("return {};", slot(ops[0]));
+                break;
+            case IROpcode::Call:
+                stmt = std::format("{} = aura_c_call_value({}, &{}, {});", slot(ops[3]),
+                                   slot(ops[0]), slot(ops[1]), ops[2]);
+                break;
+            case IROpcode::Apply:
+                stmt = std::format("{} = aura_c_call_value({}, &slot[{}], {});", slot(ops[2]),
+                                   slot(ops[0]), ops[0] + 1, ops[1]);
+                break;
+            case IROpcode::MakeClosure:
+                if (ops[1] >= mod.functions.size()) {
+                    refuse(result, site, name, "closure function id is outside the module");
+                    return {};
+                }
+                stmt =
+                    std::format("{} = aura_c_make_closure({}, {});", slot(ops[0]), ops[1], ops[2]);
+                break;
+            case IROpcode::Capture:
+            case IROpcode::CaptureRef:
+                stmt =
+                    std::format("aura_c_capture({}, {}, {});", slot(ops[0]), ops[1], slot(ops[2]));
+                break;
+            case IROpcode::NewCell:
+                stmt = std::format("{} = aura_c_cell_new();", slot(ops[0]));
+                break;
+            case IROpcode::CellSet:
+                stmt = std::format("aura_c_cell_set({}, {});", slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::CellGet:
+                stmt = std::format("{} = aura_c_cell_get({});", slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::CastOp:
+                stmt = std::format("{} = aura_c_cast({}, {});", slot(ops[0]), slot(ops[1]), ops[2]);
+                break;
+            case IROpcode::Primitive:
+                stmt = std::format("{} = AURA_C_REF(AURA_C_TY_PRIM, {});", slot(ops[0]), ops[1]);
+                break;
+            case IROpcode::PrimCall: {
+                const auto prim = ops[0];
+                const char* pname = "unknown-prim";
+                const auto prim_names = std::span{aura::ir::kPrimNames};
+                if (prim < prim_names.size())
+                    pname = prim_names[prim].data();
+                stmt = std::format("{} = aura_c_prim_name(\"{}\", &{}, {});", slot(ops[3]),
+                                   c_escape(pname), slot(ops[1]), ops[2]);
+                break;
+            }
+            case IROpcode::MakePair:
+                stmt = std::format("{} = aura_c_cons({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::Car:
+                stmt = std::format("{} = aura_c_car({});", slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::Cdr:
+                stmt = std::format("{} = aura_c_cdr({});", slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::Raise:
+                stmt = std::format("if (aura_c_try_sp == 0) return aura_c_make_error({});\n"
+                                   "  aura_c_try_sp--;\n"
+                                   "  {} = {};\n"
+                                   "  switch (aura_c_try_h[aura_c_try_sp]) {{\n",
+                                   slot(ops[1]), slot(ops[0]), slot(ops[1]));
+                for (const auto& block : func.blocks) {
+                    stmt += std::format("    case {}: goto bb_{};\n", block.id, block.id);
+                }
+                stmt += "    default: return aura_c_make_error(AURA_V_VOID);\n  }";
+                break;
+            case IROpcode::IsError:
+                stmt = std::format("{} = aura_c_is_error({}) ? AURA_V_TRUE : AURA_V_FALSE;",
+                                   slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::TryBegin:
+                if (!block_exists(func, ops[0])) {
+                    refuse(result, site, name, "try handler is not a block");
+                    return {};
+                }
+                stmt = std::format("if (aura_c_try_sp < 32u) {{\n"
+                                   "    aura_c_try_h[aura_c_try_sp] = {};\n"
+                                   "    aura_c_try_p[aura_c_try_sp] = {};\n"
+                                   "    aura_c_try_sp++;\n"
+                                   "  }}",
+                                   ops[0], ops[2]);
+                break;
+            case IROpcode::TryEnd:
+                stmt = std::format("if (aura_c_try_sp > 0) aura_c_try_sp--;\n  (void){};",
+                                   slot(ops[0]));
+                break;
+            case IROpcode::HashRef:
+                stmt = std::format("{} = aura_c_hash_ref({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::HashSet:
+                stmt = std::format("{} = aura_c_hash_set({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::HashRemove:
+                stmt = std::format("{} = aura_c_hash_remove({}, {});", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[2]));
+                break;
+            case IROpcode::LinearWrap:
+                stmt = std::format("{} = aura_c_linear_wrap({});", slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::MoveOp:
+                stmt = std::format("{} = {}; {} = aura_c_box_i64(0);", slot(ops[0]), slot(ops[1]),
+                                   slot(ops[1]));
+                break;
+            case IROpcode::BorrowOp:
+            case IROpcode::MutBorrowOp:
+            case IROpcode::RefCountOp:
+                stmt = std::format("{} = {};", slot(ops[0]), slot(ops[1]));
+                break;
+            case IROpcode::DropOp:
+                stmt = std::format("(void){};", slot(ops[0]));
+                break;
+            case IROpcode::ArenaPush:
+                stmt = std::format("{} = aura_c_box_i64(0);", slot(ops[0]));
+                break;
+            case IROpcode::ArenaPop:
+                stmt = std::format("(void){};", slot(ops[0]));
+                break;
+            case IROpcode::GuardShape:
+                // No shape oracle in the C subset: take the generic side. The
+                // following branch reads this boolean.
+                stmt = std::format("{} = AURA_V_FALSE;", slot(ops[0]));
+                break;
+            case IROpcode::TopCellLoad:
+                stmt = std::format("{} = aura_c_top_load({});", slot(ops[0]), ops[1]);
+                break;
+            case IROpcode::TopCellStore:
+                stmt = std::format("aura_c_top_store({}, {});", ops[0], slot(ops[1]));
+                break;
+        }
+        std::string line;
+        append_stmt(line, site, name, stmt);
+        return line;
+    }
+
+    void emit_function(std::string& out, const aura::ir::IRModule& mod, std::string_view origin,
+                       std::uint32_t index, AotCResult& result, std::uint32_t prelude_lines) {
+        const auto& func = mod.functions[index];
+        const auto site_for = [&](std::uint32_t node) {
+            const auto packed = (static_cast<std::uint64_t>(index) << 32u) | node;
+            return locate(mod, packed, origin, prelude_lines);
+        };
+        const auto span = slot_span(func);
+        if (span == 0 || span > 100000u) {
+            refuse(result, site_for(0), "function", "local slot span is outside 1..100000");
+            return;
+        }
+        if (!block_ids_unique(func)) {
+            refuse(result, site_for(0), "function", "block ids are not unique");
+            return;
+        }
+        if (!block_exists(func, func.entry_block) && !func.blocks.empty()) {
+            refuse(result, site_for(0), "function", "entry block is missing");
+            return;
+        }
+        out += std::format("/* function {} {} */\n", index, comment_text(func.name));
+        out += std::format("static aura_v fn_{}(aura_v* args, uint32_t argc) {{\n", index);
+        out += std::format("  aura_v slot[{}];\n", span);
+        out += "  uint32_t aura_c_try_h[32] = {0};\n";
+        out += "  uint32_t aura_c_try_p[32] = {0};\n";
+        out += "  uint32_t aura_c_try_sp = 0;\n";
+        out += "  uint32_t aura_c_i;\n";
+        out += "  (void)argc;\n  (void)args;\n";
+        out += "  for (aura_c_i = 0; aura_c_i < ";
+        out += std::format("{}; ++aura_c_i) slot[aura_c_i] = AURA_V_VOID;\n", span);
+        out += "  aura_c_keep = (uint32_t)slot[0];\n";
+        out += "  aura_c_keep = aura_c_try_h[0];\n";
+        out += "  aura_c_keep = aura_c_try_p[0];\n";
+        out += "  aura_c_keep = aura_c_try_sp;\n";
+        if (!func.blocks.empty())
+            out += std::format("  goto bb_{};\n", func.entry_block);
+        else
+            out += "  return AURA_V_VOID;\n";
+        for (const auto& block : func.blocks) {
+            out += std::format("bb_{}:;\n", block.id);
+            for (const auto& inst : block.instructions) {
+                const auto ordinal = static_cast<std::uint32_t>(inst.opcode);
+                const Site site = site_for(inst.source_ast_node_id);
+                if (ordinal >= aura::ir::kIROpcodeCount) {
+                    refuse(result, site, std::format("opcode-{}", ordinal),
+                           "opcode is outside the 55-wide IROpcode enum");
+                    continue;
+                }
+                out += emit_instruction(inst, site, mod, result, func);
+            }
+        }
+        out += "  return AURA_V_VOID;\n}\n\n";
+    }
+
+} // namespace
+
+export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
+    AotCResult result;
+    if (request.module() == nullptr || request.module()->functions.empty()) {
+        Site site;
+        site.set_path(std::string(request.origin()));
+        refuse(result, site, "module", "no IR function to emit");
+        return result;
+    }
+    const auto& mod = *request.module();
+    std::string body;
+    body.reserve(4096 + mod.functions.size() * 256);
+    body += "/* Generated by aura --emit-c. ISO C17. */\n";
+    body += kPreamble;
+    body += "static const char* aura_c_lits[] = {\n";
+    if (mod.string_pool.empty()) {
+        body += "  \"\"\n";
+    } else {
+        for (const auto& text : mod.string_pool) {
+            body += "  \"";
+            body += c_escape(text);
+            body += "\",\n";
+        }
+    }
+    body += "};\n";
+    body += std::format(
+        "static const uint32_t aura_c_lit_n = {}u;\n",
+        mod.string_pool.empty() ? 0u : static_cast<std::uint32_t>(mod.string_pool.size()));
+    body += "static const char* aura_c_lit_at(unsigned long long idx) {\n";
+    body += "  if (idx >= aura_c_lit_n) return 0;\n  return aura_c_lits[idx];\n}\n";
+    body += "static const char* aura_c_prim_names[] = {\n";
+    if (request.prim_names().empty()) {
+        body += "  \"\"\n";
+    } else {
+        for (const auto& name : request.prim_names()) {
+            body += "  \"";
+            body += c_escape(name);
+            body += "\",\n";
+        }
+    }
+    body += "};\n";
+    body += std::format("static const uint32_t aura_c_prim_n = {}u;\n"
+                        "static uint32_t aura_c_prim_count(void) {{ return aura_c_prim_n; }}\n"
+                        "static const char* aura_c_prim_at(uint32_t idx) {{\n"
+                        "  if (idx >= aura_c_prim_n || aura_c_prim_names[idx] == 0) return 0;\n"
+                        "  return aura_c_prim_names[idx];\n}}\n\n",
+                        static_cast<std::uint32_t>(request.prim_names().size()));
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+        body += std::format("static aura_v fn_{}(aura_v* args, uint32_t argc);\n", index);
+    body += "\nstatic const uint8_t aura_c_fn_var[] = {";
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+        body += std::format("{}{}", index == 0 ? "" : ", ", mod.functions[index].variadic ? 1 : 0);
+    body += "};\nstatic const uint32_t aura_c_fn_arity[] = {";
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+        body += std::format("{}{}", index == 0 ? "" : ", ", mod.functions[index].arg_count);
+    body += "};\nstatic const uint32_t aura_c_fn_n = ";
+    body += std::format("{}u;\n\n", static_cast<std::uint32_t>(mod.functions.size()));
+    body += "typedef aura_v (*AuraCFn)(aura_v*, uint32_t);\n";
+    body +=
+        "static aura_v aura_c_invoke(uint32_t func, aura_v* user, uint32_t user_n, aura_v* env,\n";
+    body += "                            uint32_t env_n) {\n";
+    body += "  aura_v packed[64];\n  uint32_t count = 0;\n  uint32_t idx;\n";
+    body += "  uint32_t named;\n  aura_v rest;\n  AuraCFn target;\n";
+    body += "  if (func >= aura_c_fn_n) return aura_c_make_error(AURA_V_VOID);\n";
+    body += "  for (idx = 0; idx < env_n && count < 64u; ++idx) packed[count++] = env[idx];\n";
+    body += "  if (aura_c_fn_var[func]) {\n";
+    body += "    named = aura_c_fn_arity[func] == 0 ? 0u : aura_c_fn_arity[func] - 1u;\n";
+    body += "    for (idx = 0; idx < named && idx < user_n && count < 64u; ++idx)\n";
+    body += "      packed[count++] = user[idx];\n";
+    body += "    rest = AURA_V_VOID;\n";
+    body += "    idx = user_n;\n";
+    body += "    while (idx > named) {\n";
+    body += "      idx--;\n      rest = aura_c_cons(user[idx], rest);\n    }\n";
+    body += "    if (count < 64u) packed[count++] = rest;\n";
+    body += "  } else {\n";
+    body += "    for (idx = 0; idx < user_n && count < 64u; ++idx) packed[count++] = user[idx];\n";
+    body += "  }\n";
+    body += "  aura_c_depth++;\n";
+    body += "  target = 0;\n";
+    body += "  switch (func) {\n";
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
+        body += std::format("    case {}: target = fn_{}; break;\n", index, index);
+    }
+    body += "    default: break;\n  }\n";
+    body += "  if (target == 0) { aura_c_depth--; return aura_c_make_error(AURA_V_VOID); }\n";
+    body += "  rest = target(packed, count);\n";
+    body += "  aura_c_depth--;\n  return rest;\n}\n\n";
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+        emit_function(body, mod, request.origin(), index, result, request.prelude_lines());
+    const auto entry = mod.entry_function_id < mod.functions.size() ? mod.entry_function_id : 0u;
+    body += "int main(void) {\n";
+    body += "  uint32_t idx;\n";
+    body += "  for (idx = 0; idx < AURA_C_CAP; ++idx) aura_c_tops[idx] = AURA_V_VOID;\n";
+    body += "  aura_c_use_runtime();\n";
+    body += std::format("  (void)fn_{}(0, 0);\n  return 0;\n}}\n", entry);
+    if (!result.diagnostics().empty())
+        return result;
+    result.set_source(std::move(body));
+    return result;
+}
+
+} // namespace aura::compiler

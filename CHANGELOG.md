@@ -5,6 +5,7 @@
 `evo:trial` now deletes its finished child workspace instead of discarding it in place. A discarded child stayed in the `WorkspaceTree` with its fork-base copy of every live define and its COW remap, so every trial grew the process; deleting the layer frees those records and leaves one tombstone. `workspace:discard` also drops the child's fork base. No new syntax. The API is still not stable.
 
 - Fix/Evo (#5662): `evo:trial` switched back to the parent and called `workspace :discard`, which reset the child's flat/pool but left the node and its `merge_base` in the tree. Repeated trials therefore added a define-text map and a layer per trial. The trial now calls `workspace :delete` on both the success and switch-failure paths; `workspace :discard` clears `merge_base` for callers that still use it. The tree-walker sweep also trims the dead tail of the pair arena after a mark, so `(gc-heap)` keeps the `pairs` counter flat across discarded trials instead of ratcheting the high-water mark. Regressions: `evo_trial_rebind.py` asserts the live workspace list stays at one entry after trials; `evo_trial_pair_trim.py` asserts the pair counter does not grow.
+- Compiler/AOT (#5549): `aura --emit-c` writes one C17 translation unit from the IR module. Each function is `fn_N(aura_v* args, uint32_t argc)`; basic blocks are labels and branches are `goto`. All 55 opcodes are emitted, and an unknown opcode is a `file:line:col` refusal. The same input emits the same bytes.
 
 ## 0.3.5
 

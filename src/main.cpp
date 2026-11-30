@@ -63,6 +63,7 @@ import aura.core.type;
 import aura.parser.parser;
 import aura.parser.lexer; // SourceLineOrigin (#5347)
 import aura.compiler.ir;
+import aura.compiler.aot_c;
 import aura.diag;
 import aura.compiler.cache;
 import aura.compiler.value;
@@ -3759,6 +3760,140 @@ static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs
     }
 }
 
+// Issue #5549: the front half matches --emit-binary (lazy std prelude,
+// inlined modules, eval_ir). The back half writes one C17 TU. Forms the
+// LLVM image refuses stay available here; an opcode the emitter cannot
+// translate is a file:line:col error instead.
+static int emit_c_translation(int argc, char** argv) {
+    if (argc < 3) {
+        std::println(std::cerr, "usage: aura --emit-c <src...> <out.c>");
+        std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-c out.c");
+        return 1;
+    }
+    aura::compiler::CompilerService cs;
+    std::string input;
+    std::string out_path;
+    std::string origin = "<stdin>";
+    if (argc > 3) {
+        if (argv[2][0] == '(') {
+            input = argv[2];
+            out_path = argv[3];
+            origin = "<inline>";
+        } else {
+            for (int index = 2; index < argc - 1; ++index) {
+                std::ifstream file(argv[index]);
+                if (!file) {
+                    std::println(std::cerr, "error: cannot open '{}'", argv[index]);
+                    return 1;
+                }
+                input += std::string((std::istreambuf_iterator<char>(file)),
+                                     std::istreambuf_iterator<char>());
+                input += '\n';
+            }
+            out_path = argv[argc - 1];
+            origin = argv[2];
+        }
+    } else {
+        std::ostringstream buf;
+        buf << std::cin.rdbuf();
+        input = buf.str();
+        out_path = argv[2];
+    }
+    if (input.empty()) {
+        std::println(std::cerr, "error: no input");
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return 1;
+    }
+
+    std::string src_path;
+    if (argc == 4 && argv[2][0] != '(')
+        src_path = argv[2];
+    const std::string user_source = input;
+    {
+        std::string prelude = build_lazy_oneshot_std_prelude(input);
+        if (!prelude.empty())
+            input = prelude + input;
+    }
+    inline_emit_module_sources(input);
+
+    const bool user_is_suffix =
+        input.size() >= user_source.size() &&
+        input.compare(input.size() - user_source.size(), user_source.size(), user_source) == 0;
+    std::uint32_t prefix_lines = 0;
+    if (user_is_suffix) {
+        const auto prefix_len = input.size() - user_source.size();
+        const auto prefix_end =
+            input.begin() + static_cast<std::string::difference_type>(prefix_len);
+        prefix_lines = static_cast<std::uint32_t>(std::count(input.begin(), prefix_end, '\n'));
+    }
+    std::uint32_t user_file_id = 0;
+    if (user_is_suffix && !src_path.empty())
+        user_file_id = aura::diag::register_source_file(src_path, user_source);
+
+    // Static macros expand in the host, then eval_ir lowers that program
+    // instead of stopping at the tree-walker fallback.
+    ::setenv("AURA_EMIT_C_LOWER", "1", 1);
+    auto eval_result = cs.eval_ir(input);
+    // eval_ir also runs the module. A program whose result is an error
+    // value or an arity failure still has a lowered module; emit that.
+    // A failure before the module is stored (parse, denied effect) does not.
+    const auto& mod = cs.last_ir_module();
+    if (!mod || mod->functions.empty()) {
+        if (!eval_result) {
+            aura::diag::Diagnostic err = eval_result.error();
+            if (user_is_suffix && err.location.file_id == 0 && err.location.line > prefix_lines) {
+                err.location.line -= prefix_lines;
+                if (user_file_id != 0)
+                    err.location.file_id = user_file_id;
+            }
+            std::println(std::cerr, "error: {}", err.format());
+        } else {
+            std::println(std::cerr, "error: no IR module generated");
+        }
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return 1;
+    }
+
+    std::vector<std::string> prim_names;
+    const auto slot_count = cs.evaluator().primitives().slot_count();
+    prim_names.reserve(slot_count);
+    for (std::size_t slot = 0; slot < slot_count; ++slot)
+        prim_names.push_back(cs.evaluator().primitives().name_for_slot(slot));
+
+    aura::compiler::AotCRequest request;
+    request.set_module(&(*mod));
+    request.set_origin(origin);
+    request.set_prelude_lines(prefix_lines);
+    request.set_prim_names(std::move(prim_names));
+    const auto emitted = aura::compiler::emit_aot_c(request);
+    if (!emitted.succeeded()) {
+        if (emitted.diagnostics().empty())
+            std::println(std::cerr, "error: cannot emit C");
+        for (const auto& diagnostic : emitted.diagnostics())
+            std::println(std::cerr, "{}", diagnostic.format());
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return 1;
+    }
+    {
+        std::ofstream out_file(out_path, std::ios::binary);
+        if (!out_file) {
+            std::println(std::cerr, "error: cannot open '{}' for write", out_path);
+            return 1;
+        }
+        out_file << emitted.source();
+        if (!out_file) {
+            std::println(std::cerr, "error: write to '{}' failed", out_path);
+            ::unlink(out_path.c_str());
+            return 1;
+        }
+    }
+    std::println("emitted C: {}", out_path);
+    return 0;
+}
+
 static int emit_standalone_binary(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string input;
@@ -4111,7 +4246,7 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "  --evo-explain                 explain an evolution step (AURA_OBS=1)");
     std::println(out, "  --inspect [ir|…], --ir, --jit, --jit-session   compiler views");
     std::println(out, "  --env, --env-json             runtime environment report");
-    std::println(out, "  --freeze, --emit-binary, --cache, --cache-open, --write   "
+    std::println(out, "  --freeze, --emit-binary, --emit-c, --cache, --cache-open, --write   "
                       "artifacts");
     std::println(out, "  --serve, --serve-async, --health-server, --strategy, --hot-swap  "
                       "services");
@@ -7084,7 +7219,7 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
 // dropped the other without a word.
 static bool cli_tool_mode_5170(std::string_view a) {
     return a == "--serve" || a == "--inspect" || a == "--typecheck" || a == "--ir" ||
-           a == "--query";
+           a == "--query" || a == "--emit-c";
 }
 
 static bool cli_dispatch_mode_5170(std::string_view a) {
@@ -7093,7 +7228,7 @@ static bool cli_dispatch_mode_5170(std::string_view a) {
            a == "--fmt" || a == "--unparse" || a == "--write" || a == "--cache" ||
            a == "--cache-open" || a == "--strategy" || a == "--hot-swap" || a == "--jit-session" ||
            a == "--jit" || a == "--freeze" || a == "--load" || a == "--emit-binary" ||
-           a == "--env" || a == "--env-json" || a == "--evo-explain";
+           a == "--emit-c" || a == "--env" || a == "--env-json" || a == "--evo-explain";
 }
 
 // 0 = not one of the options that may sit in front of a tool mode.
@@ -7365,6 +7500,9 @@ static int aura_main(int argc, char* argv[]) {
     //   4. Link .o files with runtime.c → standalone binary
     //
     // Falls back to shell wrapper when LLVM is unavailable.
+    if (argc > 1 && std::string_view(argv[1]) == "--emit-c")
+        return emit_c_translation(argc, argv);
+
     if (argc > 2 && std::string_view(argv[1]) == "--emit-binary")
         return emit_standalone_binary(argc, argv);
 

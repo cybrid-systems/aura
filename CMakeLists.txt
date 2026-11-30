@@ -3545,6 +3545,11 @@ aura_issue_test_link_llvm_jit(test_aot_reload_primitive)
 target_link_options(test_aot_reload_primitive PRIVATE -Wl,--export-dynamic)
 add_dependencies(all_test_issue_targets test_aot_reload_primitive)
 
+# Issue #5549: IRModule to one C17 translation unit (--emit-c).
+aura_add_issue_test(test_aot_c_emit)
+add_dependencies(all_test_issue_targets test_aot_c_emit)
+add_dependencies(test_aot_c_emit aura)
+
 
 
 

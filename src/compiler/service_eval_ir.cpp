@@ -83,7 +83,15 @@ namespace aura::compiler {
             if (!has_legacy_macro && aura_hygiene_expand_deny_blocks_eval())
                 return std::unexpected(hygiene_expand_deny_diag_4078(flat_ptr));
         }
-        return evaluator_.eval_flat(*flat_ptr, *pool_ptr, macro_root, evaluator_.top_env());
+        // Issue #5549: --emit-c needs the expanded program as IR. The
+        // walker fallback runs the macro but stores no module. Legacy
+        // defmacro stays on the walker; a static expansion can be lowered.
+        const char* emit_lower = std::getenv("AURA_EMIT_C_LOWER");
+        const bool lower_for_emit =
+            emit_lower != nullptr && emit_lower[0] == '1' && !has_legacy_macro;
+        if (!lower_for_emit)
+            return evaluator_.eval_flat(*flat_ptr, *pool_ptr, macro_root, evaluator_.top_env());
+        flat_ptr->root = macro_root;
     }
 
     // Pre-expand all macros in this expression
