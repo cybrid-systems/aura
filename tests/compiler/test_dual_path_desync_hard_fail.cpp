@@ -32,6 +32,7 @@ import aura.compiler.value;
 
 namespace {
 
+using aura::ast::StringPool;
 using aura::compiler::Closure;
 using aura::compiler::CompilerMetrics;
 using aura::compiler::CompilerService;
@@ -41,6 +42,7 @@ using aura::compiler::Evaluator;
 using aura::compiler::NULL_ENV_ID;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
+using aura::compiler::types::make_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
@@ -220,6 +222,52 @@ static void ac6_check_once_per_snapshot() {
     CHECK(m->dual_path_desync_hard_fail_total.load() == hard0 + 1, "post-inject hard_fail++");
 }
 
+// Issue #5660: the O(1) post-bind assertion still records a real drift.
+// A SymId the pool cannot resolve leaves bindings_ one entry short of
+// bindings_symid_, exactly the asymmetry the old full walk caught.
+static void ac5660_bind_path_drift() {
+    std::println("\n--- #5660: O(1) post-bind drift detection ---");
+    Evaluator ev;
+    StringPool pool;
+    ev.set_workspace_pool(&pool);
+    const EnvId id = ev.alloc_env_frame();
+    CHECK(id != NULL_ENV_ID, "#5660: alloc frame");
+    auto& fr = ev.env_frame_mut(id);
+    fr.pool_ = &pool;
+
+    const auto before = ev.get_envframe_desync_detected();
+    // 0xFFFFFFF0 is not interned: resolve() is empty, so bindings_ stays
+    // shorter than bindings_symid_ (a real desync).
+    fr.bind_symid_with_linear_state(0xFFFFFFF0u, make_int(1), 0);
+    const auto after = ev.get_envframe_desync_detected();
+    CHECK(after == before + 1, "#5660: O(1) check bumps desync on the drifted bind");
+    CHECK(fr.bindings_.empty() && fr.bindings_symid_.size() == 1,
+          "#5660: drift shape is bindings_ short of bindings_symid_");
+
+    // Pin the #5660 perf shape: both bind paths use the O(1) just-bound
+    // check and never call the full O(n) walk.
+    const auto env_src = read_file("src/compiler/evaluator_env.cpp");
+    auto segment = [&](const char* begin_sig, const char* end_sig) {
+        const auto b = env_src.find(begin_sig);
+        if (b == std::string::npos)
+            return std::string{};
+        const auto e = env_src.find(end_sig, b);
+        if (e == std::string::npos || e <= b)
+            return std::string{};
+        return env_src.substr(b, e - b);
+    };
+    const auto bind_name = segment("void EnvFrame::bind_with_linear_state",
+                                   "void EnvFrame::bind_symid_with_linear_state");
+    const auto bind_sym = segment("void EnvFrame::bind_symid_with_linear_state",
+                                  "bool EnvFrame::ensure_dual_path_consistent");
+    CHECK(bind_name.find("Issue #5660") != std::string::npos, "#5660: name bind cites the fix");
+    CHECK(bind_sym.find("Issue #5660") != std::string::npos, "#5660: symid bind cites the fix");
+    CHECK(bind_name.find("\n    ensure_dual_path_consistent();") == std::string::npos,
+          "#5660: name bind has no full dual-path walk");
+    CHECK(bind_sym.find("\n    ensure_dual_path_consistent();") == std::string::npos,
+          "#5660: symid bind has no full dual-path walk");
+}
+
 static void ac5_source() {
     std::println("\n--- AC5: source wiring ---");
     auto env = read_file("src/compiler/evaluator_env.cpp");
@@ -246,6 +294,7 @@ int run_test_dual_path_desync_hard_fail() {
     ac4_query();
     ac5_source();
     ac6_check_once_per_snapshot();
+    ac5660_bind_path_drift();
     Evaluator::reset_envframe_dual_path_desync_mode_for_test();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
