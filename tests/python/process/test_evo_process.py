@@ -18,6 +18,7 @@ PARTS = (
     "evo_moead",
     "evo_trial_rebind",
     "evo_trial_heap",
+    "evo_trial_pair_trim",
     "evo_recursive",
 )
 CASES = (
@@ -125,6 +126,11 @@ CASES = (
         5163,
         "test_preset_dev_child_slot_updates",
         "evo_trial_heap.TrialHeapUpdate.test_preset_dev_child_slot_updates",
+    ),
+    (
+        5662,
+        "test_discarded_trials_trim_the_pair_tail",
+        "evo_trial_pair_trim.TrialPairTrim.test_discarded_trials_trim_the_pair_tail",
     ),
     (
         5052,

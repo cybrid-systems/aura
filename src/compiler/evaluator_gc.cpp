@@ -238,6 +238,40 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
     }
     return pairs_.size();
 }
+
+// Issue #5662: a mark/sweep frees unreachable pair slots onto the reuse
+// freelist but leaves pairs_ at its allocation high-water size. Direct
+// pairs_.push_back call sites (def-use index and friends) bypass the
+// freelist, so a trial loop that keeps minting those temporaries grows the
+// arena even though every sweep proves the tail dead. Trim only the dead
+// tail: ids below it keep their meaning, so no live EvalValue in a tree-
+// walker Env, the top env, a workspace snapshot, or the def-use index needs
+// rewriting. Full compact_pairs() remains serve-only; it remaps ids and only
+// rewrites pairs_/EnvFrames/cells/vector_heap, which is not the CLI root set.
+void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
+                                             std::size_t marked_pairs) {
+    // A slot minted after the mark snapshot is newborn, not garbage. A live
+    // compact remap (serve) also forbids resizing under stale old ids.
+    if (pairs_.size() != marked_pairs || !pair_remap_.empty())
+        return;
+    std::size_t keep = marked_pairs;
+    while (keep > 0 && (keep > seen_pair.size() || seen_pair[keep - 1] == 0))
+        --keep;
+    if (keep == pairs_.size())
+        return;
+    pairs_.resize(keep);
+    if (pair_slot_tenants_.size() > keep)
+        pair_slot_tenants_.resize(keep);
+    if (pair_on_freelist_.size() > keep)
+        pair_on_freelist_.resize(keep);
+    if (pair_workspace_reachable_.size() > keep)
+        pair_workspace_reachable_.resize(keep);
+    std::erase_if(pair_reuse_freelist_, [keep](std::size_t id) { return id >= keep; });
+    // Only pay for the copy when the dead tail left a materially oversized
+    // buffer; a small slack is reused by the next mints in place.
+    if (pairs_.capacity() > keep + keep / 2 + 1024)
+        pairs_.shrink_to_fit();
+}
 // Issue #2001: Evaluator::compact_strings. Mirror of compact_pairs for
 // the string_heap_ arena. Builds string_remap_ (sized to old size,
 // -1 for dead) so MutationRecord / stale string indices can resolve
@@ -2483,6 +2517,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             pair_on_freelist_[i] = 1;
             pair_reuse_freelist_.push_back(i);
         }
+        trim_pair_tail_after_reclaim(seen_pair, n_pairs);
         // Issue #5518 phase 2: reclaim JIT heap pairs. Armed only in root
         // mode, and only when every active native frame is rooted in THIS
         // thread (global count == this thread's root depth); another
@@ -3140,6 +3175,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             pair_on_freelist_[i] = 1;
             pair_reuse_freelist_.push_back(i);
         }
+        trim_pair_tail_after_reclaim(seen_pair, n_pairs);
         // Issue #5518 phase 2: reclaim JIT heap pairs. Armed only in root
         // mode, and only when every active native frame is rooted in THIS
         // thread (global count == this thread's root depth); another

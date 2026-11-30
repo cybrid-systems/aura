@@ -7018,6 +7018,12 @@ public:
     // Issue #1757: return std::size_t (count semantic) matching
     // compact_env_frames — not signed int64_t.
     [[nodiscard]] std::size_t compact_pairs(const std::vector<bool>& live_mask);
+    // Issue #5662: drop the dead tail a mark/sweep left in pairs_ without
+    // remapping live ids. The caller holds alloc_storage_lock_ and passes the
+    // mark snapshot size; a slot minted after that snapshot is newborn and is
+    // never truncated. No-op when a compact remap is live (serve path).
+    void trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
+                                      std::size_t marked_pairs);
     void clear_pair_remap() noexcept { pair_remap_.clear(); }
     // Issue #2001: compact string_heap_ + build string_remap_.
     // `live_mask[i]` is true if string_at(i) is live (keep).
