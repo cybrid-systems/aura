@@ -9955,22 +9955,23 @@ private:
             bucket.pool = pool;
         }
     }
-    void name_res_restore(const aura::ast::FlatAST* flat) {
-        if (flat == nullptr)
-            return;
+    // Issue #5662: a nested scope may outlive the FlatAST whose pointer it
+    // captured (eval of a temporary program). Restore by uid; never
+    // dereference the stale pointer just to re-key the memo.
+    void name_res_restore_uid(std::uint64_t key) {
         auto& store = name_res_store();
-        store.current = flat->name_res_uid();
-        store.current_flat = flat;
+        store.current = key;
+        store.current_flat = nullptr;
         const auto entry = store.by_flat.find(store.current);
         store.current_bucket = entry == store.by_flat.end() ? nullptr : &entry->second;
         if (store.current_bucket != nullptr)
             store.current_bucket->last_use = ++store.clock;
     }
-    [[nodiscard]] const aura::ast::FlatAST* name_res_flat() {
+    [[nodiscard]] std::uint64_t name_res_uid() {
         auto& ctx = eval_ctx();
         if (!ctx.name_res_cache)
-            return nullptr;
-        return static_cast<NameResStore*>(ctx.name_res_cache.get())->current_flat;
+            return 0;
+        return static_cast<NameResStore*>(ctx.name_res_cache.get())->current;
     }
     // 0 unknown, 1 raw value, 2 cell. Flat-scoped, cleared with the name cache.
     // Issue #4717: per-body let-binding kind memo (see name_res_by_node()).

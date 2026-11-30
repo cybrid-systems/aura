@@ -13504,12 +13504,12 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
         current_pool_.store(p, std::memory_order_relaxed);
     // Issue #5342: a nested eval body restores the caller's name-cache
     // bucket when it returns; the callee body's entries stay in their own.
-    const auto* dbg_prev_nr_flat = name_res_flat();
+    const auto dbg_prev_nr_uid = name_res_uid();
     struct NameResScope5342 {
         Evaluator* ev;
-        const aura::ast::FlatAST* prev;
-        ~NameResScope5342() { ev->name_res_restore(prev); }
-    } nr_scope_5342{this, dbg_prev_nr_flat};
+        std::uint64_t prev;
+        ~NameResScope5342() { ev->name_res_restore_uid(prev); }
+    } nr_scope_5342{this, dbg_prev_nr_uid};
     // Issue #3457: SymId intern is pool-local. TCO / nested
     // eval / a fresh CompilerService::eval snippet swap `p`.
     bind_sym_intern_pool(p);
