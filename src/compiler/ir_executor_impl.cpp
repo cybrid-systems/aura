@@ -4048,13 +4048,19 @@ extern "C" int aura_ir_bridge_call_closure(std::uint64_t id, const std::int64_t*
     auto* ip = aura::compiler::IRInterpreter::active_instance();
     if (!ip)
         return 0;
-    std::vector<aura::compiler::types::EvalValue> vargs;
-    vargs.reserve(argc);
-    for (std::uint32_t i = 0; i < argc; ++i)
-        vargs.emplace_back(args[i]);
-    auto res = ip->call_closure_via_dispatch(id, vargs);
-    if (!res)
+    try {
+        std::vector<aura::compiler::types::EvalValue> vargs;
+        vargs.reserve(argc);
+        for (std::uint32_t i = 0; i < argc; ++i)
+            vargs.emplace_back(args[i]);
+        auto res = ip->call_closure_via_dispatch(id, vargs);
+        if (!res)
+            return 0;
+        *out = res->val;
+        return 1;
+    } catch (...) {
+        // The JIT ABI is noexcept: a failing bridge reports 0 instead of
+        // unwinding through generated code.
         return 0;
-    *out = res->val;
-    return 1;
+    }
 }
