@@ -35,9 +35,12 @@
 ;; 2. Garbage is actually freed: 3000 unreachable pairs come back as free slots.
 (define junk (build 3000))
 (set! junk #f)
+(define pairs0 (st "pairs"))
 (define free0 (st "pairs-free"))
 (gc-heap)
-(define freed (- (st "pairs-free") free0))
+; #5662: the sweep may drop a dead tail from pairs_ instead of only
+; pushing those slots onto the reuse freelist. Count both directions.
+(define freed (+ (- pairs0 (st "pairs")) (- (st "pairs-free") free0)))
 (display (list 'freed-pairs freed)) (newline)
 (assert (>= freed 3000) "unreachable pairs are freed by gc-heap")
 (assert (live-ok?) "live values survive a second gc-heap")

@@ -828,8 +828,11 @@ static void ac4613_pair_vector_hash_reclaim() {
         CHECK(grown <= 1024,
               "4613 AC1: the pair heap stays flat across 20k vector->list calls (grew " +
                   std::to_string(grown) + " pairs, want <= 1024)");
-        CHECK(ev.pair_heap_free_slots() > 0,
-              "4613 AC1: the reclaim put the dead pairs on the free list");
+        // Issue #5662: a dead tail may be trimmed from pairs_ instead of
+        // being pushed onto the reuse freelist. Either way the loop keeps
+        // the pair high-water mark flat; assert that reclaim door.
+        CHECK(ev.pair_heap_free_slots() > 0 || ev.pairs_size() <= before + 1024,
+              "4613 AC1: the reclaim kept the dead pairs out of the high-water mark");
     }
 
     // AC2: a list->vector loop keeps the vector heap flat. Pre-fix the
