@@ -219,6 +219,18 @@ selection, operator credit (FRRMAB), irace-lite racing and a multi-seed t-gate.
 *Cost*: a portfolio runs several members, so budget the wall clock explicitly.
 *Safety*: members run through the same trial isolation as everything else.
 
+## Trace and retention bounds (#5662)
+
+The in-process evolution trace is bounded: `AURA_EVO_RING` (default 4096
+records, `0` disables it) and 8 MiB of record text, whichever is reached
+first. `(query "qr:evo-trace")` returns the retained rows; the optional
+`AURA_EVO_LOG` JSONL file is separate spill. Per-define retired closure
+history is bounded at 4096 publications per define. `(stats:get
+"gc-heap-stats")` exposes `evo-ring-capacity`, `evo-ring-lines`,
+`evo-ring-bytes`, and `evo-ring-dropped`; `name-res-buckets` /
+`name-res-bytes` expose the capped per-flat name memo. A soak that sees
+`evo-ring-lines` reach 4096 is at the documented bound, not a leak.
+
 ## Projects
 
 ```

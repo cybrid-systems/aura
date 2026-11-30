@@ -15,6 +15,7 @@ module;
 #include "core/densify_consistency_report.h" // Issue #2935 recovery counters
 #include "compiler/typed_mutation_audit.h"   // Issue #4449: production_defaults_active gate
 #include "compiler/ir_inflight_roots.hh"     // Issue #4816: (gc-heap) sweeps via the IR driver
+#include "compiler/evo_log_4910.hh"          // #5662 P1-2: bounded evo trace stats
 #include <limits>
 #include <vector>
 #include <cstdio>
@@ -535,6 +536,12 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             {"vectors-free", u(ev.vector_heap_free_slots())},
             {"strings-live", u(ev.string_heap_live_size())},
             {"strings-free", u(ev.string_heap_free_slots())},
+            {"name-res-buckets", u(ev.name_res_bucket_count())},
+            {"name-res-bytes", u(ev.name_res_account_bytes())},
+            {"evo-ring-capacity", u(aura::evo::trace_stats().capacity)},
+            {"evo-ring-lines", u(aura::evo::trace_stats().lines)},
+            {"evo-ring-bytes", u(aura::evo::trace_stats().bytes)},
+            {"evo-ring-dropped", u(aura::evo::trace_stats().dropped)},
             // Issue #4891: closure owner stamps (0 off the prod face).
             {"closure-tenant-stamps", u(ev.closure_tenant_stamp_count())},
         };
@@ -1552,7 +1559,8 @@ namespace {
         append_sub(out, "runtime_cells", cell_cap, cell_used, 0, 0, ev.cells().size(), false);
         append_sub(out, "string_heap", string_bytes, string_bytes, 0, 0, string_live, false);
         append_sub(out, "fiber_nursery", fiber_b, fiber_b, 0, 0, fiber_live, false);
-        append_sub(out, "name_res_by_node", name_bytes, name_bytes, 0, 0, 0, false);
+        append_sub(out, "name_res_by_node", name_bytes, name_bytes, 0, 0,
+                   ev.name_res_bucket_count(), false);
         out += "}}";
         return out;
     }

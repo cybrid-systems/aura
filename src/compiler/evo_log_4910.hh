@@ -338,6 +338,21 @@ struct TraceView {
     std::string run;
 };
 
+// Issue #5662 P1-2: the ring's bounded size is part of its contract; expose
+// the live numbers so a soak can tell "filling to the bound" from a leak.
+struct TraceStats {
+    std::size_t capacity = 0;
+    std::size_t lines = 0;
+    std::size_t bytes = 0;
+    std::uint64_t dropped = 0;
+};
+
+inline TraceStats trace_stats() {
+    auto& s = log_state();
+    std::scoped_lock lk(s.mu);
+    return TraceStats{ring_capacity(), s.ring.size(), s.ring_bytes, s.ring_dropped};
+}
+
 inline TraceView trace_snapshot() {
     auto& s = log_state();
     std::scoped_lock lk(s.mu);

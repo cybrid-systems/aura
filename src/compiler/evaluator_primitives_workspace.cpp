@@ -1074,6 +1074,7 @@ void RegSplitParts::register_workspace_delete_primitives(
                     continue;
                 auto& n = wt->nodes_[i];
                 if (n.has_own_flat && n.flat && n.flat != n.parent_flat_) {
+                    ev.drop_name_res_bucket(n.flat); // #5662: memo dies with the flat
                     RegSplitParts::workspace_detach_frames_from_pool(ev, n.pool);
                     // Issue #4378: expire closures holding this flat BEFORE
                     // delete_child frees it (heap-use-after-free in the
@@ -1323,6 +1324,7 @@ void RegSplitParts::register_workspace_discard_primitives(
                 // Issue #4378: expire closures holding the doomed flat before
                 // the delete (heap-use-after-free in the expire walk).
                 (void)ev.expire_closures_with_flat(ws.flat);
+                ev.drop_name_res_bucket(ws.flat); // #5662: memo dies with the flat
                 std::unique_ptr<aura::ast::FlatAST>{ws.flat}.reset();
                 std::unique_ptr<aura::ast::StringPool>{ws.pool}.reset();
                 ws.flat = ws.parent_flat_;

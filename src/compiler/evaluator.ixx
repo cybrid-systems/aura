@@ -9843,13 +9843,19 @@ private:
         struct Bucket {
             const aura::ast::StringPool* pool = nullptr;
             std::vector<NameResEntry> entries;
+            std::uint64_t last_use = 0;
         };
-        std::unordered_map<const aura::ast::FlatAST*, Bucket> by_flat;
-        const aura::ast::FlatAST* current = nullptr;
+        // Issue #5662: key by the flat's monotonic uid, not its address. A
+        // freed COW child's address can be reused by the next clone; the old
+        // bucket then looked like a live cache and its capacity survived.
+        std::unordered_map<std::uint64_t, Bucket> by_flat;
+        std::uint64_t current = 0;
+        const aura::ast::FlatAST* current_flat = nullptr;
         // Issue #5532: the host thread re-reads one flat's bucket on every
         // slow Call. The pointer is refreshed whenever by_flat may rehash
         // (enter / clear). A bare lookup no longer hashes the flat address.
         Bucket* current_bucket = nullptr;
+        std::uint64_t clock = 0;
     };
     NameResStore& name_res_store() {
         auto& c = eval_ctx();
@@ -9881,16 +9887,67 @@ public:
             bytes += entry.second.entries.capacity() * sizeof(NameResEntry);
         return bytes;
     }
+    [[nodiscard]] std::size_t name_res_bucket_count() {
+        const auto& ctx = eval_ctx();
+        if (!ctx.name_res_cache)
+            return 0;
+        return static_cast<NameResStore*>(ctx.name_res_cache.get())->by_flat.size();
+    }
+    // Issue #5662: drop a flat's memo before the flat is freed. The byte cap
+    // below is the backstop for flat owners this evaluator cannot name.
+    void drop_name_res_bucket(const aura::ast::FlatAST* flat) {
+        if (flat == nullptr)
+            return;
+        auto& store = name_res_store();
+        const auto key = flat->name_res_uid();
+        if (store.current == key) {
+            store.current_bucket = nullptr;
+            store.current = 0;
+            store.current_flat = nullptr;
+        }
+        store.by_flat.erase(key);
+    }
 
 private:
+    static constexpr std::size_t kNameResMaxBuckets = 64;
+    static constexpr std::size_t kNameResMaxBytes = 8u << 20;
+    void name_res_evict_if_needed(NameResStore& store) {
+        std::size_t bytes = 0;
+        for (const auto& entry : store.by_flat)
+            bytes += entry.second.entries.capacity() * sizeof(NameResEntry);
+        while (store.by_flat.size() >= kNameResMaxBuckets || bytes > kNameResMaxBytes) {
+            auto victim = store.by_flat.end();
+            std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
+            for (auto it = store.by_flat.begin(); it != store.by_flat.end(); ++it) {
+                if (&it->second == store.current_bucket)
+                    continue;
+                if (it->second.last_use < oldest) {
+                    oldest = it->second.last_use;
+                    victim = it;
+                }
+            }
+            if (victim == store.by_flat.end())
+                break;
+            bytes -= victim->second.entries.capacity() * sizeof(NameResEntry);
+            store.by_flat.erase(victim);
+        }
+    }
     // Bind a new executing flat: its bucket is reused as-is when the pool did
     // not change, and dropped only when this flat was re-keyed.
     void name_res_enter(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool) {
         if (flat == nullptr)
             return;
         auto& store = name_res_store();
-        store.current = flat;
-        auto& bucket = store.by_flat[flat];
+        const auto key = flat->name_res_uid();
+        store.current = key;
+        store.current_flat = flat;
+        auto it = store.by_flat.find(key);
+        if (it == store.by_flat.end()) {
+            name_res_evict_if_needed(store);
+            it = store.by_flat.emplace(key, NameResStore::Bucket{}).first;
+        }
+        auto& bucket = it->second;
+        bucket.last_use = ++store.clock;
         // Issue #5532: address after the insert, which may have rehashed.
         store.current_bucket = &bucket;
         if (bucket.pool != pool) {
@@ -9902,15 +9959,18 @@ private:
         if (flat == nullptr)
             return;
         auto& store = name_res_store();
-        store.current = flat;
-        const auto entry = store.by_flat.find(flat);
+        store.current = flat->name_res_uid();
+        store.current_flat = flat;
+        const auto entry = store.by_flat.find(store.current);
         store.current_bucket = entry == store.by_flat.end() ? nullptr : &entry->second;
+        if (store.current_bucket != nullptr)
+            store.current_bucket->last_use = ++store.clock;
     }
     [[nodiscard]] const aura::ast::FlatAST* name_res_flat() {
         auto& ctx = eval_ctx();
         if (!ctx.name_res_cache)
             return nullptr;
-        return static_cast<NameResStore*>(ctx.name_res_cache.get())->current;
+        return static_cast<NameResStore*>(ctx.name_res_cache.get())->current_flat;
     }
     // 0 unknown, 1 raw value, 2 cell. Flat-scoped, cleared with the name cache.
     // Issue #4717: per-body let-binding kind memo (see name_res_by_node()).
@@ -9929,7 +9989,8 @@ private:
         auto& store = name_res_store();
         store.current_bucket = nullptr;
         store.by_flat.clear();
-        store.current = nullptr;
+        store.current = 0;
+        store.current_flat = nullptr;
         let_bind_kind().clear();
     }
     [[nodiscard]] std::optional<EvalResult> try_eval_flat_hot(aura::ast::FlatAST& flat,
@@ -21749,6 +21810,9 @@ inline bool WorkspaceTree::ensure_local_flat(std::uint32_t idx) {
         auto new_flat = std::make_unique<ast::FlatAST>();
         auto new_pool = std::make_unique<ast::StringPool>();
         *new_flat = *n.parent_flat_;
+        // Issue #5662: the COW clone is a distinct flat; do not let it share
+        // the parent's name-resolution memo bucket (node ids are local).
+        new_flat->assign_fresh_name_res_uid();
         *new_pool = *n.parent_pool_;
         n.flat = new_flat.release();
         n.pool = new_pool.release();

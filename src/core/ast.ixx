@@ -1365,6 +1365,16 @@ private:
     X(free_list_)
 // clang-format on
 
+// Issue #5662: a stable identity for the per-flat name-resolution memo.
+// The memo used the FlatAST address as its key; a freed child flat's address
+// can be reused by the next COW clone, which made the old bucket look like a
+// cache hit. The uid is assigned once per flat and refreshed when a COW clone
+// copies its parent.
+inline std::uint64_t next_flat_name_res_uid() noexcept {
+    static std::atomic<std::uint64_t> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
+
 export class FlatAST {
     // ── Issue #2413 / #2488 — concurrent access contract (read this) ───
     //
@@ -2625,6 +2635,7 @@ public:
     // (unit flats, Soft). Rebirth restarts generation_/wrap/cow, so
     // is_valid compares this against the ref's install_id_at_capture.
     std::uint32_t install_id_ = 0;
+    std::uint64_t name_res_uid_ = next_flat_name_res_uid();
     // Issue #5476: atomically readable; readers use the stable-address
     // mirror, writes still mark the COW dirty chunk for image capture.
     cow::AtomicTrackedColumn<std::uint16_t> node_gen_;
@@ -10721,6 +10732,8 @@ public:
         install_id_ = id;
     }
     [[nodiscard]] std::uint32_t install_id() const noexcept { return install_id_; }
+    [[nodiscard]] std::uint64_t name_res_uid() const noexcept { return name_res_uid_; }
+    void assign_fresh_name_res_uid() noexcept { name_res_uid_ = next_flat_name_res_uid(); }
 
     [[nodiscard]] std::uint32_t wrap_epoch() const noexcept {
         return wrap_epoch_.load(std::memory_order_relaxed);
