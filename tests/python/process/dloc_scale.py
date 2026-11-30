@@ -81,9 +81,12 @@ class TestDefineScale(unittest.TestCase):
         self.assertEqual(large.returncode, 0, large.stderr)
         self.assertEqual(small.stdout.strip(), f"0 {small_n // 2} {small_n - 1}")
         self.assertEqual(large.stdout.strip(), f"0 {large_n // 2} {large_n - 1}")
-        # 2.5× names. Quadratic was ~4.8×. Linear stays under 3×.
+        # 2.5× names. Quadratic was ~4.8×. Linear is ~2.5-3.2× on shared
+        # runners (arm64 CI saw 3.15× from one noisy window); allow 4× so a
+        # slow runner does not fail the gate while the quadratic shape stays
+        # rejected. Issue #5639.
         self.assertGreater(t_small, 0.0)
-        self.assertLessEqual(t_large / t_small, 3.0, f"walls {t_small:.3f}s -> {t_large:.3f}s")
+        self.assertLessEqual(t_large / t_small, 4.0, f"walls {t_small:.3f}s -> {t_large:.3f}s")
 
     def test_file_face_matches_load_within_five(self) -> None:
         n = 5000
