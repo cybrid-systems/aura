@@ -288,6 +288,95 @@ static void ac5659_let_bind_scan() {
     CHECK(flat.scan_let_bind_kind(open, name) == 2, "#5659: unshadowed capture needs a cell");
     const auto nested = flat.add_let(name, lit, set_same);
     CHECK(flat.scan_let_bind_kind(nested, name) == 1, "#5659: same-name let walks the init only");
+
+    // Issue #5659: the decision is cached on the FlatAST, keyed by a write
+    // ticket, so it survives an outermost eval. A Define-scoped Let is the
+    // only shape that may cache 1.
+    {
+        constexpr aura::ast::SymId x = 31;
+        FlatAST f;
+        const auto v = f.add_variable(x);
+        const auto let = f.add_let(x, f.add_literal(0), v);
+        const auto def = f.add_define(32, let);
+        f.root = def;
+        CHECK(f.let_bind_kind_cached(let) == 0, "#5659: cell starts unknown");
+        CHECK(f.let_bind_kind(let, v, x) == 1, "#5659: define-scoped Let caches a raw bind");
+        CHECK(f.let_bind_kind_cached(let) == 1, "#5659: the raw bind is published in the cell");
+        CHECK(f.let_bind_kind(let, v, x) == 1, "#5659: repeat read stays raw");
+        const auto set = f.add_set(x, f.add_literal(0));
+        f.set_child(let, 1, set);
+        CHECK(f.let_bind_kind_cached(let) == 0, "#5659: the structural write retires the cell");
+        CHECK(f.let_bind_kind(let, set, x) == 2,
+              "#5659: structural set! invalidates the cached raw bind");
+        f.set_child(let, 1, v);
+        CHECK(f.let_bind_kind(let, v, x) == 1,
+              "#5659: removing the set! re-derives the raw bind after invalidation");
+    }
+    // A content write that does not bump generation_ must still invalidate:
+    // mark_dirty_upward is the content-write anchor (note_subtree_content_write).
+    {
+        constexpr aura::ast::SymId x = 41;
+        constexpr aura::ast::SymId y = 42;
+        FlatAST f;
+        const auto vy = f.add_variable(y);
+        const auto lam = f.add_lambda(std::span<const aura::ast::SymId>{}, vy);
+        const auto let = f.add_let(x, f.add_literal(0), lam);
+        const auto def = f.add_define(43, let);
+        f.root = def;
+        CHECK(f.let_bind_kind(let, lam, x) == 1,
+              "#5659: a lambda of another name stays a raw bind");
+        // Content-only edit: the captured variable is renamed to x through
+        // the raw column (the rename path's shape). set_sym would bump the
+        // ticket itself, so write the reference to prove the
+        // note_subtree_content_write bump alone retires the cell.
+        f.sym_id(vy) = x;
+        f.mark_dirty_upward(vy);
+        CHECK(f.let_bind_kind(let, lam, x) == 2,
+              "#5659: content write invalidates and the capture needs a cell");
+    }
+    // A same-name inner Let shadows the outer binding for set!/captures in
+    // its body: the inner needs a cell, the outer stays raw. This is the
+    // parity case that a flat per-name memo would get wrong.
+    {
+        constexpr aura::ast::SymId x = 71;
+        FlatAST f;
+        const auto lit = f.add_literal(0);
+        const auto set = f.add_set(x, lit);
+        const auto inner = f.add_let(x, lit, set);
+        const auto outer = f.add_let(x, lit, inner);
+        const auto def = f.add_define(72, outer);
+        f.root = def;
+        CHECK(f.let_bind_kind(inner, set, x) == 2, "#5659: inner same-name Let needs a cell");
+        CHECK(f.let_bind_kind(outer, inner, x) == 1,
+              "#5659: inner same-name Let shadows the outer set!");
+    }
+    // No enclosing Define: a content write has no Define version to bump,
+    // so 1 must never be cached; the answer is the safe cell.
+    {
+        constexpr aura::ast::SymId x = 51;
+        FlatAST f;
+        const auto v = f.add_variable(x);
+        const auto let = f.add_let(x, f.add_literal(0), v);
+        f.root = let;
+        CHECK(f.let_bind_kind(let, v, x) == 2, "#5659: no-Define Let never caches a raw bind");
+    }
+    // Atomic batch: per-op generation bumps are suppressed, but the batch
+    // write still invalidates through the commit/rollback ticket bump.
+    {
+        constexpr aura::ast::SymId x = 61;
+        FlatAST f;
+        const auto v = f.add_variable(x);
+        const auto let = f.add_let(x, f.add_literal(0), v);
+        const auto def = f.add_define(62, let);
+        f.root = def;
+        CHECK(f.let_bind_kind(let, v, x) == 1, "#5659: batch premise raw bind");
+        const auto set = f.add_set(x, f.add_literal(0));
+        f.begin_atomic_batch();
+        f.set_child(let, 1, set);
+        f.commit_atomic_batch();
+        CHECK(f.let_bind_kind(let, set, x) == 2,
+              "#5659: batch commit invalidates the cached raw bind");
+    }
 }
 
 // Issue #4312: two readers rebuild dense columns once; equal-length

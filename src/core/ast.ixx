@@ -1925,6 +1925,9 @@ public:
                 mint_define_ver(id);
             else
                 clear_define_ver(id);
+            // Issue #5659: the slot may have carried another Let's kind.
+            if (id < let_bind_cells_.size())
+                let_bind_cells_[id] = 0;
             return id;
         }
         auto id = static_cast<NodeId>(tag_.size());
@@ -2037,6 +2040,8 @@ public:
         // staleness column. New nodes start fresh
         // (0 = not stale).
         occ_stale_.push_back(0);
+        // Issue #5659: one cache cell per node; 0 = unknown.
+        let_bind_cells_.push_back(0);
         // value cache initialized lazily (not in arena — module-level vector)
         if (id >= static_cast<NodeId>(value_cache_.size()))
             value_cache_.resize(id + 1, kNotCached);
@@ -2601,6 +2606,14 @@ public:
     // 0 = fresh.
     // Issue #2440: mutable + atomic_ref; resize under dirty_column_mtx_.
     mutable std::pmr::vector<std::uint8_t> occ_stale_;
+    // Issue #5659: per-Let bind-kind cache. 0 = unknown, 1 = bind the value
+    // directly, 2 = bind a cell. The cell packs the kind in the low two bits
+    // and let_bind_ticket_ in the upper bits. A content or structural write
+    // bumps the ticket, so every cell minted before it reads as unknown.
+    // Lets with no enclosing Define are never cached as 1 (their content
+    // writes do not reach mint_define_ver); they read as 2.
+    mutable std::vector<std::uint64_t> let_bind_cells_;
+    mutable std::atomic<std::uint64_t> let_bind_ticket_{0};
     std::uint64_t next_mutation_id_ = 1;
     // Issue #4717: publish_layout_stamp / is_valid read the generation from
     // another body while a rollback bumps it. Same copyable-atomic treatment
@@ -3890,6 +3903,7 @@ public:
         , last_seen_epoch_(std::move(other.last_seen_epoch_))
         // Issue #339: per-node occurrence-staleness column.
         , occ_stale_(std::move(other.occ_stale_))
+        , let_bind_cells_(std::move(other.let_bind_cells_))
         , next_mutation_id_(other.next_mutation_id_)
         , generation_(other.generation_.load(std::memory_order_acquire))
         , node_gen_(std::move(other.node_gen_))
@@ -3938,6 +3952,8 @@ public:
         , root(other.root)
         , bump_generation_suppressed_(other.bump_generation_suppressed_)
         , atomic_batch_bumps_saved_(other.atomic_batch_bumps_saved_) {
+        let_bind_ticket_.store(other.let_bind_ticket_.load(std::memory_order_acquire),
+                               std::memory_order_release);
         // Issue #4598: the columns moved wholesale — mirror the counts and
         // the summary bit-set (the destination previously kept its own
         // stale value across the wholesale assign).
@@ -4005,6 +4021,9 @@ public:
             // Issue #2457: transfer COW narrowing log on move-assign.
             narrowing_log_ = std::move(other.narrowing_log_);
             node_first_mutation_ = std::move(other.node_first_mutation_);
+            let_bind_cells_ = std::move(other.let_bind_cells_);
+            let_bind_ticket_.store(other.let_bind_ticket_.load(std::memory_order_acquire),
+                                   std::memory_order_release);
             next_mutation_id_ = other.next_mutation_id_;
             generation_.store(other.generation_.load(std::memory_order_acquire));
             node_gen_published_.store(other.node_gen_published_.load(std::memory_order_relaxed),
@@ -4133,6 +4152,7 @@ public:
         // the class; init-list order must match the
         // declaration order to silence -Wreorder.)
         , occ_stale_(other.occ_stale_)
+        , let_bind_cells_(other.let_bind_cells_)
         , next_mutation_id_(other.next_mutation_id_)
         , generation_(other.generation_.load(std::memory_order_acquire))
         , node_gen_(other.node_gen_)
@@ -4181,6 +4201,8 @@ public:
         , root(other.root)
         , bump_generation_suppressed_(other.bump_generation_suppressed_)
         , atomic_batch_bumps_saved_(other.atomic_batch_bumps_saved_) {
+        let_bind_ticket_.store(other.let_bind_ticket_.load(std::memory_order_acquire),
+                               std::memory_order_release);
         // Issue #4598: the columns were copied wholesale — mirror the counts
         // and the summary bit-set.
         linear_ops_live_.store(other.linear_ops_live_.load(std::memory_order_relaxed),
@@ -4284,6 +4306,10 @@ public:
                              std::memory_order_release);
     }
     void finish_wholesale_assign_() {
+        // Issue #5659: a wholesale assign/restore replaces every NodeId's
+        // content; the cache is derived state, so start it empty.
+        let_bind_cells_.assign(size(), 0);
+        bump_let_bind_ticket();
         children_retired_.clear();
         // Issue #3402: dest keeps its own runtime_resource_. Never
         // copy pmr dense columns that alias another arena; rebuild
@@ -5668,6 +5694,266 @@ public:
         return walk(load_core);
     }
 
+    // Issue #5659: any write that can change a Let's direct-bind decision
+    // bumps the ticket; every cached cell from before reads as unknown.
+    void bump_let_bind_ticket() noexcept {
+        let_bind_ticket_.fetch_add(1, std::memory_order_acq_rel);
+    }
+
+    // Issue #5659: 0 = unknown, 1 = bind value, 2 = bind cell. A cell is
+    // valid only while its ticket matches the flat's current ticket.
+    [[nodiscard]] std::uint8_t let_bind_kind_cached(NodeId node_id) const noexcept {
+        if (node_id == NULL_NODE || node_id >= size() || node_id >= let_bind_cells_.size())
+            return 0;
+        const auto ticket = let_bind_ticket_.load(std::memory_order_acquire);
+        const auto cell = std::atomic_ref<std::uint64_t>(
+                              const_cast<std::uint64_t&>(std::as_const(let_bind_cells_)[node_id]))
+                              .load(std::memory_order_acquire);
+        if ((cell >> 2) != ticket)
+            return 0;
+        return static_cast<std::uint8_t>(cell & 0x3u);
+    }
+
+    // Issue #5659: evaluate the Let at let_id. Unknown cells are filled by
+    // one bottom-up pass over the flat, so a chain of k Lets costs O(n),
+    // not O(k*n). A Let with no enclosing Define is never cached as 1:
+    // content writes there no longer mint a Define version, so the only
+    // sound answer without a parent-chain invalidation is the cell (2).
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] std::uint8_t let_bind_kind(NodeId let_id, NodeId body, SymId name) {
+        if (const auto cached = let_bind_kind_cached(let_id); cached != 0)
+            return cached;
+        if (refresh_let_bind_kinds()) {
+            if (const auto again = let_bind_kind_cached(let_id); again != 0)
+                return again;
+        }
+        return scan_let_bind_kind(body, name);
+    }
+
+    // Issue #5659: one post-order walk fills every Let it reaches. A binder
+    // stack resolves each set!/captured Variable to the innermost Let so
+    // shadowing matches scan_let_bind_kind. Results publish only after the
+    // seqlock epoch and the ticket both stayed put; a torn pass leaves the
+    // cache untouched and the caller falls back to the single-Let scan.
+    [[nodiscard]] bool refresh_let_bind_kinds() {
+        const std::size_t node_count = size();
+        if (node_count == 0 || node_count > let_bind_cells_.size())
+            return false;
+        const auto ticket0 = let_bind_ticket_.load(std::memory_order_acquire);
+        const auto epoch0 = soa_write_epoch_.load(std::memory_order_acquire);
+        if ((epoch0 & 1u) != 0u)
+            return false;
+
+        struct PendingLet {
+            NodeId node_id = NULL_NODE;
+            bool found = false;
+            bool under_define = false;
+        };
+        struct Binder {
+            SymId sym = INVALID_SYM;
+            std::uint32_t pending = 0xFFFFFFFFu;
+        };
+        enum class EventKind : std::uint8_t {
+            Enter,
+            FinalizeLet,
+            PushBinder,
+            PopBinder,
+            EnterLambda,
+            ExitLambda,
+            EnterDefine,
+            ExitDefine,
+        };
+        struct Event {
+            EventKind kind = EventKind::Enter;
+            NodeId node = NULL_NODE;
+            SymId sym = INVALID_SYM;
+            std::uint32_t idx = 0;
+        };
+        std::vector<PendingLet> pending;
+        std::vector<Binder> binders;
+        std::unordered_map<SymId, std::vector<std::uint32_t>> by_sym;
+        std::vector<std::pair<NodeId, std::uint8_t>> results;
+        std::vector<Event> events;
+        pending.reserve(64);
+        binders.reserve(64);
+        events.reserve(256);
+        results.reserve(64);
+
+        const auto push_children = [&](const NodeView& view) {
+            for (std::size_t child_index = view.children.size(); child_index > 0; --child_index)
+                events.push_back(Event{EventKind::Enter, view.child(static_cast<std::uint32_t>(child_index - 1))});
+        };
+        if (root != NULL_NODE && root < node_count)
+            events.push_back(Event{EventKind::Enter, root});
+        for (NodeId node_id = 0; node_id < node_count; ++node_id) {
+            if (node_id == root)
+                continue;
+            if (node_id >= parent_.size() || parent_[node_id] != NULL_NODE)
+                continue;
+            if (node_id < node_gen_.size() && node_gen_[node_id] == 0)
+                continue;
+            events.push_back(Event{EventKind::Enter, node_id});
+        }
+        if (events.empty())
+            return false;
+
+        const auto mark = [&](SymId sym) {
+            const auto found_binder = by_sym.find(sym);
+            if (found_binder == by_sym.end() || found_binder->second.empty())
+                return;
+            const auto binder_idx = found_binder->second.back();
+            if (binder_idx >= binders.size())
+                return;
+            const auto pending_index = binders[binder_idx].pending;
+            if (pending_index != 0xFFFFFFFFu && pending_index < pending.size())
+                pending[pending_index].found = true;
+        };
+
+        constexpr std::size_t kStepCap = 1000000;
+        std::size_t steps = 0;
+        std::uint32_t define_depth = 0;
+        std::uint32_t lambda_depth = 0;
+        bool aborted = false;
+        while (!events.empty() && !aborted) {
+            const auto event = events.back();
+            events.pop_back();
+            switch (event.kind) {
+            case EventKind::FinalizeLet:
+                if (!pending.empty()) {
+                    const auto pending_let = pending.back();
+                    const auto kind = pending_let.found ? std::uint8_t{2}
+                                              : (pending_let.under_define ? std::uint8_t{1}
+                                                                : std::uint8_t{2});
+                    results.emplace_back(pending_let.node_id, kind);
+                    pending.pop_back();
+                }
+                break;
+            case EventKind::PushBinder:
+                by_sym[event.sym].push_back(static_cast<std::uint32_t>(binders.size()));
+                binders.push_back(Binder{event.sym, event.idx});
+                break;
+            case EventKind::PopBinder:
+                if (!binders.empty()) {
+                    const auto binder = binders.back();
+                    const auto found_binder = by_sym.find(binder.sym);
+                    if (found_binder != by_sym.end() && !found_binder->second.empty())
+                        found_binder->second.pop_back();
+                    binders.pop_back();
+                }
+                break;
+            case EventKind::EnterLambda:
+                ++lambda_depth;
+                break;
+            case EventKind::ExitLambda:
+                for (std::uint32_t pop_index = 0; pop_index < event.idx; ++pop_index) {
+                    if (binders.empty())
+                        break;
+                    const auto binder = binders.back();
+                    const auto found_binder = by_sym.find(binder.sym);
+                    if (found_binder != by_sym.end() && !found_binder->second.empty())
+                        found_binder->second.pop_back();
+                    binders.pop_back();
+                }
+                if (lambda_depth > 0)
+                    --lambda_depth;
+                break;
+            case EventKind::EnterDefine:
+                ++define_depth;
+                break;
+            case EventKind::ExitDefine:
+                if (define_depth > 0)
+                    --define_depth;
+                break;
+            case EventKind::Enter: {
+                if (++steps > kStepCap) {
+                    aborted = true;
+                    break;
+                }
+                if (event.node == NULL_NODE || event.node >= node_count)
+                    break;
+                if (event.node < node_gen_.size() && node_gen_[event.node] == 0)
+                    break;
+                const auto view = get_core(event.node);
+                switch (view.tag) {
+                case NodeTag::Define:
+                    events.push_back(Event{EventKind::ExitDefine});
+                    push_children(view);
+                    events.push_back(Event{EventKind::EnterDefine});
+                    break;
+                case NodeTag::Lambda: {
+                    events.push_back(Event{EventKind::ExitLambda, NULL_NODE, INVALID_SYM,
+                                           static_cast<std::uint32_t>(view.params.size())});
+                    push_children(view);
+                    for (std::size_t param_index = view.params.size(); param_index > 0; --param_index)
+                        events.push_back(Event{EventKind::PushBinder, NULL_NODE, view.params[param_index - 1],
+                                               0xFFFFFFFFu});
+                    events.push_back(Event{EventKind::EnterLambda});
+                    break;
+                }
+                case NodeTag::Let: {
+                    if (view.sym_id == INVALID_SYM) {
+                        push_children(view);
+                        break;
+                    }
+                    pending.push_back(PendingLet{event.node, false, define_depth > 0});
+                    const auto pidx = static_cast<std::uint32_t>(pending.size() - 1);
+                    events.push_back(Event{EventKind::FinalizeLet});
+                    events.push_back(Event{EventKind::PopBinder});
+                    if (view.children.size() > 1)
+                        events.push_back(Event{EventKind::Enter, view.child(1)});
+                    events.push_back(Event{EventKind::PushBinder, NULL_NODE, view.sym_id, pidx});
+                    if (!view.children.empty())
+                        events.push_back(Event{EventKind::Enter, view.child(0)});
+                    break;
+                }
+                case NodeTag::LetRec: {
+                    if (view.sym_id == INVALID_SYM) {
+                        push_children(view);
+                        break;
+                    }
+                    events.push_back(Event{EventKind::PopBinder});
+                    if (view.children.size() > 1)
+                        events.push_back(Event{EventKind::Enter, view.child(1)});
+                    events.push_back(Event{EventKind::PushBinder, NULL_NODE, view.sym_id, 0xFFFFFFFFu});
+                    if (!view.children.empty())
+                        events.push_back(Event{EventKind::Enter, view.child(0)});
+                    break;
+                }
+                case NodeTag::Set:
+                    mark(view.sym_id);
+                    push_children(view);
+                    break;
+                case NodeTag::Variable:
+                    if (lambda_depth > 0)
+                        mark(view.sym_id);
+                    push_children(view);
+                    break;
+                default:
+                    push_children(view);
+                    break;
+                }
+                break;
+            }
+            }
+        }
+        if (aborted) {
+            for (const auto& pending_let : pending)
+                results.emplace_back(pending_let.node_id, std::uint8_t{2});
+        }
+        if (soa_write_epoch_.load(std::memory_order_acquire) != epoch0 ||
+            let_bind_ticket_.load(std::memory_order_acquire) != ticket0)
+            return false;
+        for (const auto& [node_id, kind] : results) {
+            if (node_id == NULL_NODE || node_id >= node_count || node_id >= let_bind_cells_.size())
+                continue;
+            const auto cell = (ticket0 << 2) | static_cast<std::uint64_t>(kind);
+            std::atomic_ref<std::uint64_t>(
+                const_cast<std::uint64_t&>(std::as_const(let_bind_cells_)[node_id]))
+                .store(cell, std::memory_order_release);
+        }
+        return true;
+    }
+
     // ── Location ──────────────────────────────────────────────
     void set_loc(NodeId id, std::uint32_t line, std::uint32_t col) pre(id < line_.size())
         pre(id < col_.size()) {
@@ -5691,6 +5977,8 @@ public:
     // sites; every live tag transition must go through here so the
     // boundary-exit counter stays exact.
     void set_tag_live_adjusted(NodeId id, NodeTag tag) {
+        // Issue #5659: a tag change can turn a node into/out of a Let.
+        bump_let_bind_ticket();
         const bool was_linear = id < tag_.size() && is_linear_op_tag(tag_[id]) &&
                                 id < node_gen_.size() && node_gen_[id] != 0;
         tag_[id] = tag;
@@ -6834,6 +7122,8 @@ public:
     void restore_parent_link(NodeId child, NodeId parent) {
         if (child == NULL_NODE || parent == NULL_NODE)
             return;
+        // Issue #5659: a Link repair can move a node between Defines.
+        bump_let_bind_ticket();
         std::unique_lock<std::shared_mutex> lock(structural_mtx_.get());
         if (parent_.size() < size())
             parent_.resize(size(), NULL_NODE);
@@ -7954,6 +8244,9 @@ public:
         node_compact_total_.fetch_add(reclaimed, std::memory_order_relaxed);
         // Issue #4598: columns + node_gen_ were rebuilt wholesale.
         recompute_live_counters_();
+        // Issue #5659: every NodeId moved; drop the per-Let cache.
+        let_bind_cells_.assign(size(), 0);
+        bump_let_bind_ticket();
         return reclaimed;
     }
 
@@ -8114,6 +8407,9 @@ public:
         generation_.store(1, std::memory_order_release);
         node_gen_published_.store(0, std::memory_order_relaxed);
         match_info_.clear();
+        // Issue #5659: no nodes, no cached Let kinds.
+        let_bind_cells_.clear();
+        bump_let_bind_ticket();
         root = NULL_NODE;
         macro_view_seq_4901 = 0; // Issue #4901
     }
@@ -8630,6 +8926,9 @@ public:
         // fresh object.
         ast.summary_recompute();
         ast.recompute_live_counters_();
+        // Issue #5659: wire-restored nodes have no cached Let kinds.
+        ast.let_bind_cells_.assign(ast.size(), 0);
+        ast.bump_let_bind_ticket();
         return ast;
     }
 
@@ -9655,6 +9954,9 @@ public:
         schema_cache_.resize(keep_size);
         error_kind_.resize(keep_size);
         occ_stale_.resize(keep_size);
+        // Issue #5659: the tail's cache cells go with the tail.
+        let_bind_cells_.resize(keep_size, 0);
+        bump_let_bind_ticket();
         // value_cache_ grows lazily (add_node resize(id + 1)); shrink the
         // tail when larger — extra kNotCached slots are harmless either way.
         if (value_cache_.size() > keep_size)
@@ -11042,6 +11344,8 @@ public:
     // all batched nodes dirty, releases the suppression.
     void commit_atomic_batch() noexcept {
         bump_generation_suppressed_ = false;
+        // Issue #5659: one batch commit is one write for the Let cache.
+        bump_let_bind_ticket();
         // Discard metadata snapshot (committed state keeps live columns).
         atomic_batch_meta_snap_valid_ = false;
         atomic_batch_meta_snap_ = MetadataColumnsSnapshot{};
@@ -11089,6 +11393,8 @@ public:
     // at begin_atomic_batch so MacroIntroduced protection is not lost.
     void rollback_atomic_batch() noexcept {
         bump_generation_suppressed_ = false;
+        // Issue #5659: reverted content must not keep kinds cached mid-batch.
+        bump_let_bind_ticket();
         // No generation bump. The lockless helper's own
         // rollback_since() has already reverted the
         // mutation_log_ entries; readers holding the
@@ -11873,7 +12179,11 @@ public:
         int_val_[id] = val;
     }
     void set_float(NodeId id, double val) pre(id < float_val_.size()) { float_val_[id] = val; }
-    void set_sym(NodeId id, SymId val) pre(id < sym_id_.size()) { sym_id_[id] = val; }
+    void set_sym(NodeId id, SymId val) pre(id < sym_id_.size()) {
+        // Issue #5659: a symbol rewrite can change set!/capture resolution.
+        bump_let_bind_ticket();
+        sym_id_[id] = val;
+    }
 
     // Capability require count for DefineModule nodes
     std::uint32_t cap_require_count(NodeId id) const {
@@ -11906,6 +12216,8 @@ public:
     std::size_t rename_param(NodeId id, SymId oldsym, SymId newsym, Callback next_idx) {
         if (id >= param_count_.size() || id >= param_begin_.size())
             return 0;
+        // Issue #5659: a lambda param rename changes capture shadowing.
+        bump_let_bind_ticket();
         std::size_t n = 0;
         for (std::uint32_t i = 0; i < param_count_[id] + cap_require_count_[id]; ++i) {
             if (param_data_[param_begin_[id] + i] == oldsym) {

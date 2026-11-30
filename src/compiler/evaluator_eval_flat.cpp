@@ -6082,25 +6082,11 @@ namespace {
 
 std::uint8_t Evaluator::let_bind_kind_cached(aura::ast::FlatAST& flat, aura::ast::NodeId id,
                                              aura::ast::SymId name, aura::ast::NodeId body) {
-    // Issue #5659: the per-node get_core walk was assemble_nodeview_core.
-    // FlatAST::scan_let_bind_kind reads only the columns the DFS uses, under
-    // one seqlock. The #4745 clear at each outermost eval is unchanged, so
-    // a tick that re-enters eval still walks; it just decodes less per node.
-    const auto kind_of = [&]() { return flat.scan_let_bind_kind(body, name); };
-    // Issue #4599 / #4717: this memo lives in the running body's Context
-    // (let_bind_kind()), and bind_float_intern_flat clears it when the
-    // body switches flats. A fiber's walk is therefore as safe to memoize
-    // as the host's; the old host-only guard made every game tick re-walk
-    // the same let body (profile: let_body_bind_kind 5.2% + its
-    // assemble_nodeview callers).
-    const auto uid = static_cast<std::uint32_t>(id);
-    if (uid < let_bind_kind().size() && let_bind_kind()[uid] != 0)
-        return let_bind_kind()[uid];
-    const auto k = kind_of();
-    if (let_bind_kind().size() <= uid)
-        let_bind_kind().resize(static_cast<std::size_t>(uid) + 1, 0);
-    let_bind_kind()[uid] = k;
-    return k;
+    // Issue #5659: the decision lives on the FlatAST, keyed by the flat's
+    // write ticket, so it survives the #4745 outermost-eval clear. The
+    // first unknown Let runs one bottom-up pass for the whole flat; later
+    // ticks read the cached cell. A no-Define Let reads as 2 (cell).
+    return flat.let_bind_kind(id, body, name);
 }
 
 void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym, const Env& env,

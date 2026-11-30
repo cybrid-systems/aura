@@ -36,6 +36,8 @@ bool apply_patches(FlatAST& ast, std::span<const Patch> patches) {
                 ast.int_val(p.node) = static_cast<std::int64_t>(p.new_value);
                 break;
             case 2:
+                // Issue #5659: a symbol patch can change set!/capture resolution.
+                ast.bump_let_bind_ticket();
                 ast.sym_id(p.node) = static_cast<SymId>(p.new_value);
                 break;
             default:
@@ -1217,6 +1219,10 @@ void FlatAST::restamp_node_generation(NodeId id) noexcept {
 // generation_ bump or subtree node_gen_ restamp (both O(subtree) — too
 // hot per dirty mark). The restore stamp diff reads these cells.
 void FlatAST::note_subtree_content_write(NodeId node) noexcept {
+    // Issue #5659: this is the content-write anchor for the Let cache too.
+    // A Let with no enclosing Define is never cached as 1, so a no-Define
+    // tree still falls back to the scan instead of trusting this bump.
+    bump_let_bind_ticket();
     if (node == NULL_NODE || node >= size())
         return;
     const auto top = top_define_of(node);
@@ -1245,6 +1251,9 @@ void FlatAST::note_subtree_content_write(NodeId node) noexcept {
 
 // --- FlatAST::bump_generation ---
 void FlatAST::bump_generation() noexcept {
+    // Issue #5659: every structural write invalidates cached Let kinds,
+    // including the per-op bumps a suppressed atomic batch would skip.
+    bump_let_bind_ticket();
     if (bump_generation_suppressed_) {
         // Issue #250: inside an atomic batch, individual
         // structural mutations (set_child / insert_child /
@@ -1333,6 +1342,8 @@ void FlatAST::bump_generation_subtree(NodeId subtree_root) noexcept {
 
 // --- FlatAST::bump_generation_on_rollback ---
 void FlatAST::bump_generation_on_rollback() {
+    // Issue #5659: a rollback is a content write for the Let cache.
+    bump_let_bind_ticket();
     generation_.fetch_add(1, std::memory_order_acq_rel);
     node_gen_published_.store(0, std::memory_order_relaxed);
     if (generation_.load(std::memory_order_acquire) == 0)
@@ -1505,6 +1516,9 @@ void FlatAST::mark_dirty_columnar(const NodeId id, std::uint8_t reasons, std::ui
 void FlatAST::mark_dirty_upward_masked(const NodeId id, std::uint8_t reasons,
                                        const std::uint8_t* mask, std::size_t mask_n,
                                        std::uint8_t ppa_reasons) {
+    // Issue #5659: the masked variant is a content-write path too; retire
+    // cached Let kinds before marking.
+    bump_let_bind_ticket();
     mark_dirty_upward_call_count_.fetch_add(1, std::memory_order_relaxed);
     if (mask == nullptr || mask_n == 0) {
         // No mask → columnar fixed-point cascade (same as default upward).
@@ -1584,6 +1598,9 @@ std::size_t FlatAST::scan_dirty_columns(std::uint8_t reason_mask) const noexcept
 void FlatAST::mark_dirty_upward_fast(const NodeId id, std::uint8_t reasons,
                                      std::uint8_t ppa_reasons, int max_depth,
                                      bool stop_at_boundary) {
+    // Issue #5659: the fast variant skips note_subtree_content_write; it
+    // still has to retire cached Let kinds.
+    bump_let_bind_ticket();
     mark_dirty_upward_call_count_.fetch_add(1, std::memory_order_relaxed);
     std::uint64_t touched = 0;
     std::uint64_t fixed_point_hits = 0;
@@ -1672,6 +1689,8 @@ void FlatAST::mark_dirty_upward_fast(const NodeId id, std::uint8_t reasons,
 // --- FlatAST::mark_dirty_upward_until ---
 void FlatAST::mark_dirty_upward_until(NodeId id, std::uint8_t reasons, NodeId stop_at,
                                       std::uint8_t ppa_reasons) {
+    // Issue #5659: the until-stop variant is a structural mutation path.
+    bump_let_bind_ticket();
     mark_dirty_upward_call_count_.fetch_add(1, std::memory_order_relaxed);
     std::uint64_t touched = 0;
     auto cur = id;
