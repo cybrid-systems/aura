@@ -7,6 +7,7 @@ module;
 #include "security_capabilities.h"
 #include "typed_mutation_audit.h" // Issue #4435: production_defaults_active
 #include "core/ownership.hh"      // #4936 immortal<T>
+#include "core/address_bits.hh"   // #5662: densify slot addresses
 
 module aura.compiler.evaluator;
 
@@ -1084,6 +1085,9 @@ void RegSplitParts::register_workspace_delete_primitives(
             }
             if (!wt->delete_child(idx))
                 return make_bool(false);
+            // Issue #5662 P1-1: trim only trailing tombstones after every
+            // descendant has been tombstoned; live workspace ids stay put.
+            (void)ev.trim_workspace_tree_dead_tail();
             if (need_rebind) {
                 wt->set_active(0);
                 auto* ws = wt->active();
@@ -1818,3 +1822,38 @@ void RegSplitParts::register_workspace_dispatch_primitive(PrimRegistrar add, Eva
 
 
 } // namespace aura::compiler::primitives_detail
+
+namespace aura::compiler {
+
+std::size_t Evaluator::workspace_tree_node_count() const noexcept {
+    return workspace_tree_ ? static_cast<WorkspaceTree*>(workspace_tree_)->size() : 0;
+}
+
+std::size_t Evaluator::trim_workspace_tree_dead_tail() {
+    if (!workspace_tree_)
+        return 0;
+    auto* tree = static_cast<WorkspaceTree*>(workspace_tree_);
+    std::size_t trimmed = 0;
+    auto forget = [this](void** address) {
+        if (arena_group_)
+            arena_group_->forget_external_root_slot_all(address);
+        if (arena_)
+            arena_->forget_external_root_slot_for_densify(address);
+        if (temp_arena_ && temp_arena_ != arena_)
+            temp_arena_->forget_external_root_slot_for_densify(address);
+    };
+    while (tree->size() > 1 && tree->is_tombstone(static_cast<std::uint32_t>(tree->size() - 1))) {
+        auto& node = tree->nodes_.back();
+        forget(aura::core::moving_pointer_slot(node.flat));
+        forget(aura::core::moving_pointer_slot(node.pool));
+        forget(aura::core::moving_pointer_slot(node.parent_flat_));
+        forget(aura::core::moving_pointer_slot(node.parent_pool_));
+        tree->nodes_.pop_back();
+        ++trimmed;
+    }
+    if (tree->nodes_.capacity() > tree->nodes_.size() * 2 + 8)
+        tree->nodes_.shrink_to_fit();
+    return trimmed;
+}
+
+} // namespace aura::compiler

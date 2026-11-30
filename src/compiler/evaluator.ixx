@@ -9908,6 +9908,13 @@ public:
         store.by_flat.erase(key);
     }
 
+    // Issue #5662 P1-1 / P0-2: pop only trailing WorkspaceTree tombstones.
+    // Their densify root slots are forgotten before the node storage dies;
+    // every live workspace id keeps its index. Returns the number trimmed.
+    [[nodiscard]] std::size_t trim_workspace_tree_dead_tail();
+    [[nodiscard]] std::size_t workspace_tree_node_count() const noexcept;
+    [[nodiscard]] std::size_t densify_external_root_slot_count() const noexcept;
+
 private:
     static constexpr std::size_t kNameResMaxBuckets = 64;
     static constexpr std::size_t kNameResMaxBytes = 8u << 20;

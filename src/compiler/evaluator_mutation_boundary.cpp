@@ -8931,6 +8931,10 @@ Evaluator::transaction_guard_host_for_region(Evaluator& ev, std::uint64_t region
 // inventory (stack/temp EnvFrame/Closure/JIT/FFI live ptrs that cannot
 // be lasting void** slots). RootRemapPass + slot + pin stay the only
 // remap mechanisms (no second registry).
+std::size_t Evaluator::densify_external_root_slot_count() const noexcept {
+    return arena_ ? arena_->external_root_slots_for_densify_count() : 0;
+}
+
 std::size_t Evaluator::register_known_moving_densify_root_slots() noexcept {
     // Serialize vs set_flat_pool / set_current_* (densify reads *slot).
     std::scoped_lock<std::mutex> mutate_targets_lock(mutate_target_mu_);

@@ -538,6 +538,8 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             {"strings-free", u(ev.string_heap_free_slots())},
             {"name-res-buckets", u(ev.name_res_bucket_count())},
             {"name-res-bytes", u(ev.name_res_account_bytes())},
+            {"workspace-tree-nodes", u(ev.workspace_tree_node_count())},
+            {"densify-external-root-slots", u(ev.densify_external_root_slot_count())},
             {"evo-ring-capacity", u(aura::evo::trace_stats().capacity)},
             {"evo-ring-lines", u(aura::evo::trace_stats().lines)},
             {"evo-ring-bytes", u(aura::evo::trace_stats().bytes)},

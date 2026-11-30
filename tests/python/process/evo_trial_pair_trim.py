@@ -47,6 +47,8 @@ PROG = """
   (hash-ref (stats:get "gc-heap-stats") "name-res-buckets" -1))
 (define (name-res-bytes)
   (hash-ref (stats:get "gc-heap-stats") "name-res-bytes" -1))
+(define (workspace-tree-nodes)
+  (hash-ref (stats:get "gc-heap-stats") "workspace-tree-nodes" -1))
 (work 16)
 (gc-heap)
 (define p0 (pairs))
@@ -54,7 +56,8 @@ PROG = """
 (gc-heap)
 (define p1 (pairs))
 (display (list 'PAIRS p0 p1 'NR-BUCKETS (name-res-buckets)
-               'NR-BYTES (name-res-bytes))) (newline)
+               'NR-BYTES (name-res-bytes) 'WS-NODES (workspace-tree-nodes)))
+(newline)
 (display (list 'KEEP keep 'SCORE (score 5) 'WS (workspace :current))) (newline)
 """
 
@@ -82,16 +85,21 @@ class TrialPairTrim(unittest.TestCase):
             )
             blob = r.stdout + r.stderr
             self.assertEqual(r.returncode, 0, blob)
-            m = re.search(r"PAIRS (\d+) (\d+) NR-BUCKETS (\d+) NR-BYTES (\d+)", blob)
+            m = re.search(
+                r"PAIRS (\d+) (\d+) NR-BUCKETS (\d+) NR-BYTES (\d+) WS-NODES (\d+)",
+                blob,
+            )
             self.assertIsNotNone(m, blob)
             p0, p1 = int(m.group(1)), int(m.group(2))
             nr_buckets, nr_bytes = int(m.group(3)), int(m.group(4))
+            ws_nodes = int(m.group(5))
             # Broken behavior grows by ~16 slots/trial; allow a small live
             # drift from trial-produced values and hash bookkeeping.
             self.assertLessEqual(p1, p0 + 32, f"pair arena grew: {p0} -> {p1}\n{blob}")
             # #5662 P0-1: the per-flat name memo is capped by count and bytes.
             self.assertLessEqual(nr_buckets, 64, f"name-res buckets: {nr_buckets}\n{blob}")
             self.assertLessEqual(nr_bytes, 8 * 1024 * 1024, f"name-res bytes: {nr_bytes}\n{blob}")
+            self.assertLessEqual(ws_nodes, 8, f"workspace-tree nodes: {ws_nodes}\n{blob}")
             self.assertIn("KEEP (1 2 3) SCORE 10 WS 0", r.stdout, blob)
 
 

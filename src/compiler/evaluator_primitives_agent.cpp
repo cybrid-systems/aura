@@ -362,6 +362,7 @@ namespace {
             ev_.set_workspace_flat(saved_flat_);
             ev_.set_workspace_pool(saved_pool_);
             tree_.delete_child(ws_id_);
+            (void)ev_.trim_workspace_tree_dead_tail();
             valid_ = false;
         }
 
