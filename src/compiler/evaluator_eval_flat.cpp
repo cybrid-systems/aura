@@ -6104,7 +6104,11 @@ namespace {
             stack.pop_back();
             if (fr.id == aura::ast::NULL_NODE || fr.id >= f.size())
                 continue;
-            const auto v = f.get(fr.id);
+            // Issue #5659: tag / sym_id / params / children only. line, col,
+            // name and type_id stay on get() and on line()/col() for
+            // diagnostics. The #4745 clear at each outermost eval still
+            // drops this memo, so a tick that re-enters eval walks again.
+            const auto v = f.get_core(fr.id);
             if (v.tag == aura::ast::NodeTag::Set && v.sym_id == name)
                 return 2;
             if (v.tag == aura::ast::NodeTag::Lambda) {
@@ -7202,7 +7206,7 @@ namespace {
                 return Num5302{NumKind5302::Int, k, 0.0, {}};
             }
             if (tag == aura::ast::NodeTag::LiteralFloat)
-                return Num5302{NumKind5302::Float, 0, flat.get(node).float_value, {}};
+                return Num5302{NumKind5302::Float, 0, flat.get_core(node).float_value, {}};
             if (tag == aura::ast::NodeTag::Variable) {
                 const auto sym = flat.sym_id(node);
                 const int p = param_index_5066(params, sym);
@@ -7373,7 +7377,7 @@ namespace {
             return false;
         if (flat.tag(node) == aura::ast::NodeTag::LiteralFloat) {
             is_float = true;
-            d = flat.get(node).float_value;
+            d = flat.get_core(node).float_value;
             return true;
         }
         if (flat.tag(node) != aura::ast::NodeTag::LiteralInt)
@@ -7948,7 +7952,7 @@ namespace {
         VecScope5304 vec_scope(vec_store.data(), nvec);
         const auto folds = fold_span();
         const std::int64_t result_k = result_lit ? flat.int_val(result_node) : 0;
-        const double result_d = result_float_lit ? flat.get(result_node).float_value : 0.0;
+        const double result_d = result_float_lit ? flat.get_core(result_node).float_value : 0.0;
         const auto result_sym = result_param >= 0 ? params[static_cast<std::size_t>(result_param)]
                                                   : aura::ast::INVALID_SYM;
         // #5302: a live float (param, literal, or capture) stays raw for the
@@ -8270,7 +8274,7 @@ Evaluator::literal_nullary_closure_value(std::uint64_t closure_id) const {
             return std::nullopt;
     }
     if (f->tag(body) == aura::ast::NodeTag::LiteralFloat)
-        return make_float(f->get(body).float_value);
+        return make_float(f->get_core(body).float_value);
     if (f->tag(body) != aura::ast::NodeTag::LiteralInt)
         return std::nullopt;
     const auto mark = f->marker(body);
@@ -8774,7 +8778,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_linear_move(EvalFlatCursor& cur,
     if (!result) [[unlikely]]
         return FlatStep::ret(result);
     if (inner != aura::ast::NULL_NODE && inner < f->size() &&
-        f->get(inner).tag == aura::ast::NodeTag::Variable) {
+        f->get_core(inner).tag == aura::ast::NodeTag::Variable) {
         (void)mark_linear_binding_moved(const_cast<Env&>(eval_env), f->get(inner).sym_id);
     }
     return FlatStep::ret(result);
@@ -8810,7 +8814,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
         auto collect_vars = [&](this const auto& self, aura::ast::NodeId nid) -> void {
             if (nid == aura::ast::NULL_NODE || nid >= f->size())
                 return;
-            auto nv = f->get(nid);
+            auto nv = f->get_core(nid);
             if (nv.tag == aura::ast::NodeTag::Variable && nv.sym_id != aura::ast::INVALID_SYM) {
                 used_vars.insert(std::string(p->resolve(nv.sym_id)));
             }
@@ -8931,7 +8935,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_quote(EvalFlatCursor& cur, const aur
     // (parser uses 0 as the empty-list sentinel). Map that to void so
     // (equal? 0 '()) / (eq? 0 '()) can distinguish fixnum 0 from nil.
     {
-        auto qv = f->get(v.child(0));
+        auto qv = f->get_core(v.child(0));
         if (qv.tag == aura::ast::NodeTag::LiteralInt && qv.int_value == 0 &&
             qv.marker != aura::ast::SyntaxMarker::BoolLiteral)
             return FlatStep::ret(EvalResult(make_void()));
@@ -9226,7 +9230,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_export(EvalFlatCursor& cur,
         current_export_set_ = std::make_unique<std::unordered_set<std::string>>();
     }
     for (auto cid : v.children) {
-        auto cv = f->get(cid);
+        auto cv = f->get_core(cid);
         if (cv.tag == aura::ast::NodeTag::Variable) {
             current_export_set_->insert(std::string(p->resolve(cv.sym_id)));
         }
@@ -9275,7 +9279,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
     node_source = [&](aura::ast::NodeId nid) -> std::string {
         if (nid >= f->size() || nid == aura::ast::NULL_NODE)
             return "";
-        auto nv = f->get(nid);
+        auto nv = f->get_core(nid);
         switch (nv.tag) {
             case aura::ast::NodeTag::LiteralInt:
                 return std::to_string(nv.int_value);
@@ -9305,7 +9309,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
             case aura::ast::NodeTag::Define: {
                 std::string s = "(define";
                 if (!nv.children.empty()) {
-                    auto val_nv = f->get(nv.child(0));
+                    auto val_nv = f->get_core(nv.child(0));
                     if (val_nv.tag == aura::ast::NodeTag::Lambda) {
                         // Shorthand: (define (name params...) body...)
                         s += " (" + std::string(p->resolve(nv.sym_id));
@@ -9326,7 +9330,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
             case aura::ast::NodeTag::Export: {
                 std::string s = "(export";
                 for (auto eid : nv.children) {
-                    auto ev = f->get(eid);
+                    auto ev = f->get_core(eid);
                     if (ev.tag == aura::ast::NodeTag::Variable)
                         s += " " + std::string(p->resolve(ev.sym_id));
                 }
@@ -9361,9 +9365,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
     // Scan body for `:require` directives
     // Format: ((:require FileRead FileWrite) ...) or ((:require FileRead) ...)
     for (auto cid : v.children) {
-        auto cv = f->get(cid);
+        auto cv = f->get_core(cid);
         if (cv.tag == aura::ast::NodeTag::Call && cv.children.size() > 0) {
-            auto callee_node = f->get(cv.child(0));
+            auto callee_node = f->get_core(cv.child(0));
             if (callee_node.tag == aura::ast::NodeTag::Variable ||
                 callee_node.tag == aura::ast::NodeTag::Quote) {
                 aura::ast::SymId sym = (callee_node.tag == aura::ast::NodeTag::Variable)
@@ -9375,7 +9379,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
                 if (callee_name == ":require" || callee_name == ":require-all") {
                     // Extract required capability names from remaining children
                     for (std::size_t ai = 1; ai < cv.children.size(); ++ai) {
-                        auto arg_node = f->get(cv.child(ai));
+                        auto arg_node = f->get_core(cv.child(ai));
                         if (arg_node.tag == aura::ast::NodeTag::Variable) {
                             auto cap_name = std::string(p->resolve(arg_node.sym_id));
                             // Skip duplicates
@@ -9497,7 +9501,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
     // leave `name` bound to void — later forms read `()` or
     // a stale alias, and multi-define chains looked wiped.
     const bool rhs_is_lambda = val_id != aura::ast::NULL_NODE && val_id < f->size() &&
-                               f->get(val_id).tag == aura::ast::NodeTag::Lambda;
+                               f->get_core(val_id).tag == aura::ast::NodeTag::Lambda;
 
     if (!rhs_is_lambda) {
         // Eval first; bind only on success.
@@ -9600,22 +9604,22 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
     for (auto cid : v.children) {
         if (cid >= f->size())
             continue;
-        auto cv = f->get(cid);
+        auto cv = f->get_core(cid);
         if (cv.tag != aura::ast::NodeTag::Quote || cv.children.empty())
             continue;
         auto quoted = cv.child(0);
         if (quoted >= f->size())
             continue;
-        auto qv = f->get(quoted);
+        auto qv = f->get_core(quoted);
         // Constructor data is now (cons 'ctor-name (cons 'ft1 (cons 'ft2 ...)))
         // Extract the constructor name from the head of the list
         std::string ctor_name;
         aura::ast::NodeId current = quoted;
-        auto cur_v = f->get(current);
+        auto cur_v = f->get_core(current);
         if (cur_v.tag == aura::ast::NodeTag::Pair) {
             auto car_id = cur_v.child(0);
             if (car_id < f->size()) {
-                auto car_v = f->get(car_id);
+                auto car_v = f->get_core(car_id);
                 if (car_v.tag == aura::ast::NodeTag::Variable)
                     ctor_name = std::string(p->resolve(car_v.sym_id));
             }
@@ -9632,11 +9636,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
         int field_count = 0;
         {
             aura::ast::NodeId fields_node = quoted;
-            auto fv = f->get(fields_node);
+            auto fv = f->get_core(fields_node);
             if (fv.tag == aura::ast::NodeTag::Pair && fv.children.size() >= 2)
                 fields_node = fv.child(1);
             while (fields_node < f->size()) {
-                auto fnv = f->get(fields_node);
+                auto fnv = f->get_core(fields_node);
                 if (fnv.tag != aura::ast::NodeTag::Pair || fnv.children.empty())
                     break;
                 field_count++;
@@ -9883,7 +9887,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
         // copied into EnvFrame by alloc_env_frame_from_env (closure capture).
         std::uint8_t lin_state = linear_rt::Untracked;
         if (val_id != aura::ast::NULL_NODE && val_id < f->size() &&
-            f->get(val_id).tag == aura::ast::NodeTag::Linear) {
+            f->get_core(val_id).tag == aura::ast::NodeTag::Linear) {
             lin_state = linear_rt::Owned;
         }
         // Issue #4599: an uncaptured non-set! let binds the value.
@@ -10521,7 +10525,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
     auto& tco = cur.tco;
     if (is_string(*fn) && as_string_idx(*fn) < string_heap_.size() &&
         string_at(as_string_idx(*fn)) == "%functor") {
-        auto callee_v = f->get(v.child(0));
+        auto callee_v = f->get_core(v.child(0));
         if (callee_v.tag == aura::ast::NodeTag::Variable) {
             auto tpl_name = std::string(p->resolve(callee_v.sym_id));
             auto tpl_it = module_templates_.find(tpl_name);
@@ -10529,7 +10533,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                 // 构建缓存 key: "template|arg1|arg2|..."
                 std::string cache_key = tpl_name;
                 for (std::size_t ki = 1; ki < v.children.size(); ++ki) {
-                    auto kv = f->get(v.child(ki));
+                    auto kv = f->get_core(v.child(ki));
                     cache_key += "|";
                     if (kv.tag == aura::ast::NodeTag::Variable)
                         cache_key += std::string(p->resolve(kv.sym_id));
@@ -10551,7 +10555,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
 
                 // 绑定类型参数到环境（按原始参数名）
                 for (std::size_t ai = 1; ai < v.children.size(); ++ai) {
-                    auto arg_v = f->get(v.child(ai));
+                    auto arg_v = f->get_core(v.child(ai));
                     std::string pname = (ai - 1 < param_names.size())
                                             ? param_names[ai - 1]
                                             : (":T" + std::to_string(ai - 1));
@@ -10575,7 +10579,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                     // Capability params are stored at the end of param_names
                     std::string provided_caps_str;
                     for (std::size_t ai = 1; ai < v.children.size(); ++ai) {
-                        auto arg_v = f->get(v.child(ai));
+                        auto arg_v = f->get_core(v.child(ai));
                         std::string pname =
                             (ai - 1 < param_names.size()) ? param_names[ai - 1] : "";
                         // Check if this param is a cap param
@@ -10637,7 +10641,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                     auto body_pr = aura::parser::parse_to_flat(wrapped, body_flat, body_pool);
                     if (body_pr.success && body_pr.root != aura::ast::NULL_NODE) {
                         body_flat.root = body_pr.root;
-                        auto body_v = body_flat.get(body_flat.root);
+                        auto body_v = body_flat.get_core(body_flat.root);
                         if (body_v.tag == aura::ast::NodeTag::Begin) {
                             for (auto nid : body_v.children) {
                                 auto br = eval_flat(body_flat, body_pool, nid, mod_env);
@@ -10665,16 +10669,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                     auto scan_pr = aura::parser::parse_to_flat(scan_wrapped, scan_flat, scan_pool);
                     if (scan_pr.success && scan_pr.root != aura::ast::NULL_NODE) {
                         scan_flat.root = scan_pr.root;
-                        auto scan_v = scan_flat.get(scan_flat.root);
+                        auto scan_v = scan_flat.get_core(scan_flat.root);
                         auto scan_children =
                             (scan_v.tag == aura::ast::NodeTag::Begin)
                                 ? scan_v.children
                                 : std::span<const aura::ast::NodeId>(&scan_flat.root, 1);
                         for (auto nid : scan_children) {
-                            auto nv = scan_flat.get(nid);
+                            auto nv = scan_flat.get_core(nid);
                             if (nv.tag == aura::ast::NodeTag::Export) {
                                 for (auto eid : nv.children) {
-                                    auto ev = scan_flat.get(eid);
+                                    auto ev = scan_flat.get_core(eid);
                                     if (ev.tag == aura::ast::NodeTag::Variable)
                                         export_names.push_back(
                                             std::string(scan_pool.resolve(ev.sym_id)));
@@ -10713,7 +10717,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_functor(EvalFlatCursor& cur,
                             bool found = false;
                             std::string type_str = "Any|Any";
                             for (aura::ast::NodeId nid = 0; nid < tc_flat.size(); ++nid) {
-                                auto nv = tc_flat.get(nid);
+                                auto nv = tc_flat.get_core(nid);
                                 if (nv.tag == aura::ast::NodeTag::Define &&
                                     nv.sym_id != aura::ast::INVALID_SYM &&
                                     std::string(tc_pool.resolve(nv.sym_id)) == en &&
@@ -11585,9 +11589,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura:
         }
         for (std::size_t ci = 2; ci < v.children.size(); ++ci) {
             auto catch_id = v.child(ci);
-            auto cv = f->get(catch_id);
+            auto cv = f->get_core(catch_id);
             if (cv.tag == aura::ast::NodeTag::Call) {
-                auto catch_fn = f->get(cv.child(0));
+                auto catch_fn = f->get_core(cv.child(0));
                 if (catch_fn.tag == aura::ast::NodeTag::Variable &&
                     std::string(p->resolve(catch_fn.sym_id)) == "catch") {
                     // Issue #4594: (catch EXPR) has no binder. Evaluate
@@ -11601,11 +11605,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura:
                     // Also accept (catch var handler) bare Variable binding.
                     if (cv.children.size() < 3)
                         return FlatStep::cont();
-                    auto var_form = f->get(cv.child(1));
+                    auto var_form = f->get_core(cv.child(1));
                     std::string var_name;
                     if (var_form.tag == aura::ast::NodeTag::Call && var_form.children.size() >= 1) {
                         // (var) form — Call with Variable callee
-                        auto var_node = f->get(var_form.child(0));
+                        auto var_node = f->get_core(var_form.child(0));
                         if (var_node.tag == aura::ast::NodeTag::Variable)
                             var_name = std::string(p->resolve(var_node.sym_id));
                     } else if (var_form.tag == aura::ast::NodeTag::Variable) {
@@ -11651,8 +11655,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aur
     if (cname == "while" && v.children.size() >= 3) {
         // Check if args are Lambda nodes (EDSL while with closures)
         // In that case, fall through to primitive dispatch instead
-        auto c1_node = v.child(1) < f->size() ? f->get(v.child(1)) : v;
-        auto c2_node = v.child(2) < f->size() ? f->get(v.child(2)) : v;
+        auto c1_node = v.child(1) < f->size() ? f->get_core(v.child(1)) : v;
+        auto c2_node = v.child(2) < f->size() ? f->get_core(v.child(2)) : v;
         if (c1_node.tag != aura::ast::NodeTag::Lambda &&
             c2_node.tag != aura::ast::NodeTag::Lambda) {
             // Issue #2571: education-mode warning — agents copy
@@ -11668,7 +11672,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aur
                         [&](aura::ast::NodeId nid) -> bool {
                         if (nid == aura::ast::NULL_NODE || nid >= f->size())
                             return false;
-                        auto nv = f->get(nid);
+                        auto nv = f->get_core(nid);
                         if (nv.tag == aura::ast::NodeTag::Define)
                             return true;
                         for (auto c : nv.children)
@@ -11882,10 +11886,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_with_arena(EvalFlatCursor& cur,
         // body. (with-arena (cons 7 8)) must run the cons; (with-arena () ...)
         // keeps the default size.
         if (v.children.size() >= 2) {
-            auto first_v = f->get(v.child(1));
+            auto first_v = f->get_core(v.child(1));
             bool size_spec = first_v.tag == ast::NodeTag::LiteralInt && first_v.int_value > 0;
             if (first_v.tag == ast::NodeTag::Call && first_v.children.size() == 1) {
-                auto inner = f->get(first_v.child(0));
+                auto inner = f->get_core(first_v.child(0));
                 size_spec = inner.tag == ast::NodeTag::LiteralInt && inner.int_value > 0;
             }
             if (size_spec)
@@ -12037,7 +12041,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
             std::vector<std::string> mod_names;
             bool use_prefix = true;
             for (std::size_t ci = 1; ci < v.children.size(); ++ci) {
-                auto arg_v = f->get(v.child(ci));
+                auto arg_v = f->get_core(v.child(ci));
                 if (arg_v.tag == aura::ast::NodeTag::Variable) {
                     auto arg_name = std::string(p->resolve(arg_v.sym_id));
                     if (arg_name == "all:") {
@@ -12764,7 +12768,7 @@ Evaluator::eval_flat_on_macro_legacy(EvalFlatCursor& cur, const aura::ast::NodeV
     // Issue #4775: see LegacyMacroFrame4775.
     auto legacy_macro_arg_4775 = [&](aura::ast::NodeId arg) -> EvalValue {
         if (!t_legacy_macro_frames_4775.empty()) {
-            auto an = f->get(arg);
+            auto an = f->get_core(arg);
             if (an.tag == aura::ast::NodeTag::Variable) {
                 const auto& fr = t_legacy_macro_frames_4775.back();
                 auto nm = std::string(p->resolve(an.sym_id));
@@ -12953,7 +12957,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
             return true;
         if (nv.tag != aura::ast::NodeTag::Call || nv.children.empty())
             return false;
-        auto head = f->get(nv.child(0));
+        auto head = f->get_core(nv.child(0));
         if (head.tag != aura::ast::NodeTag::Variable)
             return false;
         auto hn = p->resolve(head.sym_id);
@@ -12994,7 +12998,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
             letrec_defs.push_back({std::string(p->resolve(f->sym_id(cid))),
                                    dch.empty() ? aura::ast::NULL_NODE : dch[0]});
             letrec_idx.push_back(i);
-        } else if (!is_module_prologue(f->get(cid))) {
+        } else if (!is_module_prologue(f->get_core(cid))) {
             // Real body expr (not export/require/import).
             saw_non_define = true;
         }
@@ -13031,7 +13035,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
                 letrec_defs.push_back({std::string(p->resolve(f->sym_id(cid))),
                                        dch.empty() ? aura::ast::NULL_NODE : dch[0]});
                 letrec_idx.push_back(ci);
-            } else if (!is_module_prologue(f->get(cid))) {
+            } else if (!is_module_prologue(f->get_core(cid))) {
                 saw_non_define = true;
             }
         }
@@ -13057,13 +13061,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
         auto phase0_resolve_miss = [&](aura::ast::NodeId cid, const EvalResult& r) -> bool {
             if (r && !(is_error(*r) && !is_string(*r)))
                 return false;
-            const auto nv = f->get(cid);
+            const auto nv = f->get_core(cid);
             if (nv.tag != aura::ast::NodeTag::Call)
                 return false;
             const std::string& why = r ? last_module_load_failure_ : r.error().message;
             constexpr std::string_view kMiss = "cannot resolve '";
             for (std::size_t ci = 1; ci < nv.children.size(); ++ci) {
-                auto av = f->get(nv.child(ci));
+                auto av = f->get_core(nv.child(ci));
                 if (av.tag != aura::ast::NodeTag::LiteralString &&
                     av.tag != aura::ast::NodeTag::Variable)
                     continue;
@@ -13082,7 +13086,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
             const auto ctag = f->tag(cid);
             if (ctag != aura::ast::NodeTag::Export && ctag != aura::ast::NodeTag::Call)
                 continue;
-            if (!is_module_prologue(f->get(cid)))
+            if (!is_module_prologue(f->get_core(cid)))
                 continue;
             last_module_load_failure_.clear();
             auto raw = eval_flat(*f, *p, cid, eval_env);
@@ -13725,7 +13729,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             return true;
         if (nv.tag != aura::ast::NodeTag::Call || nv.children.empty())
             return false;
-        auto head = f->get(nv.child(0));
+        auto head = f->get_core(nv.child(0));
         if (head.tag != aura::ast::NodeTag::Variable)
             return false;
         auto hn = p->resolve(head.sym_id);
@@ -13962,7 +13966,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             continue;
         if (f->tag(cid) == aura::ast::NodeTag::Define)
             continue;
-        if (is_module_prologue(f->get(cid))) {
+        if (is_module_prologue(f->get_core(cid))) {
             // #2766 Phase 0 already ran it, unless it was
             // deferred (#4818): run it here, in order.
             if (auto dr = run_deferred_before(i + 1); !dr || (is_error(*dr) && !is_string(*dr)))

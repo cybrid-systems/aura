@@ -232,6 +232,36 @@ static void ac6_lagging_column_fail_closed() {
     CHECK(v.children.empty(), "AC6: uncovered id -> empty children (no OOB read)");
     // A covered id still returns the real node (guard is not a global reject).
     CHECK(victim.get(0).tag == NodeTag::LiteralInt, "AC6: covered id still reads LiteralInt");
+
+    // Issue #5659: get_core is the eval hot path. It must fail closed on
+    // the same lagging children_ column. tag_ + marker_ do not cover it:
+    // this wire image leaves children_ short while the other columns,
+    // including marker_, stay at kN.
+    const auto core_pos = src.find("NodeView assemble_nodeview_core(NodeId node) const {");
+    CHECK(core_pos != std::string::npos, "AC6: assemble_nodeview_core found");
+    // Under the #3480 window budget (1500). The seven bounds are the first
+    // statement of assemble_nodeview_core.
+    const auto core_body = src.substr(core_pos, 800);
+    CHECK(core_body.find("node >= tag_.size()") != std::string::npos, "AC6: get_core bounds tag_");
+    CHECK(core_body.find("node >= int_val_.size()") != std::string::npos,
+          "AC6: get_core bounds int_val_");
+    CHECK(core_body.find("node >= float_val_.size()") != std::string::npos,
+          "AC6: get_core bounds float_val_");
+    CHECK(core_body.find("node >= sym_id_.size()") != std::string::npos,
+          "AC6: get_core bounds sym_id_");
+    CHECK(core_body.find("node >= children_.size()") != std::string::npos,
+          "AC6: get_core bounds children_ (fail-closed)");
+    CHECK(core_body.find("node >= param_begin_.size()") != std::string::npos,
+          "AC6: get_core bounds param_begin_");
+    CHECK(core_body.find("node >= param_count_.size()") != std::string::npos,
+          "AC6: get_core bounds param_count_");
+    const auto core = victim.get_core(uncovered);
+    CHECK(core.id == uncovered, "AC6: get_core uncovered id returns the same id");
+    CHECK(core.tag == static_cast<NodeTag>(0), "AC6: get_core uncovered id -> default tag");
+    CHECK(core.children.empty(), "AC6: get_core uncovered id -> empty children (no OOB read)");
+    CHECK(core.params.empty(), "AC6: get_core uncovered id -> empty params");
+    CHECK(victim.get_core(0).tag == NodeTag::LiteralInt,
+          "AC6: get_core covered id still reads LiteralInt");
 }
 
 // Issue #4312: two readers rebuild dense columns once; equal-length

@@ -5490,6 +5490,15 @@ public:
     // line()/col() — diagnostics read those, the bench raw path does not.
     // Same seqlock window as get(). Placed after assemble_nodeview so the
     // #3868 reader slice (get() through assemble_nodeview) is unchanged.
+    //
+    // Issue #5659: the seven column bounds stay. add_node pushes tag_
+    // before children_ and the param columns, and truncate_to shrinks
+    // tag_ first, but a column can lag on its own — deserialize sizes
+    // children_ from num_nodes while tag_ and marker_ keep their own
+    // counts (#3868 AC6). Guarding only tag_ and marker_ would then
+    // index children_[node]. A later column's size is also not a
+    // stand-in for an earlier one: aarch64 can make that store visible
+    // first. Bound every column this view indexes.
     NodeView assemble_nodeview_core(NodeId node) const {
         if (node >= tag_.size() || node >= int_val_.size() || node >= float_val_.size() ||
             node >= sym_id_.size() || node >= children_.size() || node >= param_begin_.size() ||
