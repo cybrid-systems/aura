@@ -232,6 +232,62 @@ static void ac6_lagging_column_fail_closed() {
     CHECK(v.children.empty(), "AC6: uncovered id -> empty children (no OOB read)");
     // A covered id still returns the real node (guard is not a global reject).
     CHECK(victim.get(0).tag == NodeTag::LiteralInt, "AC6: covered id still reads LiteralInt");
+
+    // Issue #5659: get_core is the eval hot path. It must fail closed on
+    // the same lagging children_ column. tag_ + marker_ do not cover it:
+    // this wire image leaves children_ short while the other columns,
+    // including marker_, stay at kN.
+    const auto core_pos = src.find("NodeView assemble_nodeview_core(NodeId node) const {");
+    CHECK(core_pos != std::string::npos, "AC6: assemble_nodeview_core found");
+    // Under the #3480 window budget (1500). The seven bounds are the first
+    // statement of assemble_nodeview_core.
+    const auto core_body = src.substr(core_pos, 800);
+    CHECK(core_body.find("node >= tag_.size()") != std::string::npos, "AC6: get_core bounds tag_");
+    CHECK(core_body.find("node >= int_val_.size()") != std::string::npos,
+          "AC6: get_core bounds int_val_");
+    CHECK(core_body.find("node >= float_val_.size()") != std::string::npos,
+          "AC6: get_core bounds float_val_");
+    CHECK(core_body.find("node >= sym_id_.size()") != std::string::npos,
+          "AC6: get_core bounds sym_id_");
+    CHECK(core_body.find("node >= children_.size()") != std::string::npos,
+          "AC6: get_core bounds children_ (fail-closed)");
+    CHECK(core_body.find("node >= param_begin_.size()") != std::string::npos,
+          "AC6: get_core bounds param_begin_");
+    CHECK(core_body.find("node >= param_count_.size()") != std::string::npos,
+          "AC6: get_core bounds param_count_");
+    const auto core = victim.get_core(uncovered);
+    CHECK(core.id == uncovered, "AC6: get_core uncovered id returns the same id");
+    CHECK(core.tag == static_cast<NodeTag>(0), "AC6: get_core uncovered id -> default tag");
+    CHECK(core.children.empty(), "AC6: get_core uncovered id -> empty children (no OOB read)");
+    CHECK(core.params.empty(), "AC6: get_core uncovered id -> empty params");
+    CHECK(victim.get_core(0).tag == NodeTag::LiteralInt,
+          "AC6: get_core covered id still reads LiteralInt");
+    CHECK(victim.scan_let_bind_kind(uncovered, 1) == 1,
+          "AC6: bind scan of uncovered id fail-closes (no OOB)");
+    CHECK(victim.scan_let_bind_kind(0, 1) == 1, "AC6: bind scan of a covered literal is raw");
+}
+
+// Issue #5659: the let-body DFS no longer goes through get_core. Same answers
+// as the old walk: set! and an unshadowed capture need a cell; a shadowing
+// lambda and a same-name nested let do not.
+static void ac5659_let_bind_scan() {
+    std::println("\n--- #5659: let-bind scan ---");
+    FlatAST flat;
+    constexpr aura::ast::SymId name = 7;
+    const auto lit = flat.add_literal(1);
+    CHECK(flat.scan_let_bind_kind(lit, name) == 1, "#5659: literal body is a raw bind");
+    const auto set_same = flat.add_set(name, lit);
+    CHECK(flat.scan_let_bind_kind(set_same, name) == 2, "#5659: set! of the name needs a cell");
+    const auto set_other = flat.add_set(static_cast<aura::ast::SymId>(name + 1), lit);
+    CHECK(flat.scan_let_bind_kind(set_other, name) == 1, "#5659: set! of another name stays raw");
+    const aura::ast::SymId shadow_params[] = {name};
+    const auto shadowed = flat.add_lambda(shadow_params, set_same);
+    CHECK(flat.scan_let_bind_kind(shadowed, name) == 1, "#5659: lambda param shadows the set!");
+    const auto use = flat.add_variable(name);
+    const auto open = flat.add_lambda(std::span<const aura::ast::SymId>{}, use);
+    CHECK(flat.scan_let_bind_kind(open, name) == 2, "#5659: unshadowed capture needs a cell");
+    const auto nested = flat.add_let(name, lit, set_same);
+    CHECK(flat.scan_let_bind_kind(nested, name) == 1, "#5659: same-name let walks the init only");
 }
 
 // Issue #4312: two readers rebuild dense columns once; equal-length
@@ -459,6 +515,7 @@ int run_test_flatast_soa_read_guard() {
     ac4_hotpath_get();
     ac5_gate();
     ac6_lagging_column_fail_closed();
+    ac5659_let_bind_scan();
     ac7_children_columnar_single_flight();
     ac8_sampled_hotpath_hits();
     std::println("\n=== #2488 summary: {} passed, {} failed ===", g_passed, g_failed);
