@@ -198,7 +198,7 @@ int run_test_type_dirty_txn_order() {
         const auto tci = read_file("src/compiler/type_checker_impl.cpp");
         const auto etc = read_file("src/compiler/evaluator_typecheck.cpp");
         CHECK(tch.find("extra_recs") != std::string::npos, "3686: dirty-txn extra_recs");
-        CHECK(tci.find("affected_subtree_from_mutation(flat, extra)") != std::string::npos,
+        CHECK(tci.find("affected_subtree_from_mutation(st.flat, extra)") != std::string::npos,
               "3686: per-record affected union");
         CHECK(etc.find("production_hard_face_active()") != std::string::npos,
               "3686: Production/Full gate at post-mutate");

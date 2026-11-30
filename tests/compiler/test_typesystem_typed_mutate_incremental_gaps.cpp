@@ -163,7 +163,7 @@ static void ac3686_post_mutate_union_seed() {
     CHECK(etc.find("Issue #3686") != std::string::npos, "3686: typecheck cite");
     CHECK(etc.find("production_hard_face_active()") != std::string::npos,
           "3686: Production/Full gate");
-    CHECK(impl.find("affected_subtree_from_mutation(flat, extra)") != std::string::npos,
+    CHECK(impl.find("affected_subtree_from_mutation(st.flat, extra)") != std::string::npos,
           "3686: per-record affected union");
     CHECK(etc.find("schema-3686") == std::string::npos, "3686: no new query key");
     CHECK(read_file("tests/compiler/test_issue_3686.cpp").empty(), "3686: no invent test_issue_N");
