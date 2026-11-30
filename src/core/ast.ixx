@@ -5573,7 +5573,7 @@ public:
             std::span<const NodeId> children{};
             std::span<const SymId> params{};
         };
-        auto walk = [&](const auto& load) -> std::uint8_t {
+        const auto walk = [&](const auto& load) -> std::uint8_t {
             std::vector<Frame> stack;
             if (body != NULL_NODE)
                 stack.push_back(Frame{body, false});
@@ -5618,7 +5618,7 @@ public:
             }
             return 1;
         };
-        auto load_fast = [&](NodeId node) -> Shape {
+        const auto load_fast = [&](NodeId node) -> Shape {
             Shape shape;
             if (node >= tag_.size() || node >= sym_id_.size() || node >= children_.size())
                 return shape;
@@ -5643,7 +5643,7 @@ public:
             }
             return shape;
         };
-        auto load_core = [&](NodeId node) -> Shape {
+        const auto load_core = [&](NodeId node) -> Shape {
             const auto view = get_core(node);
             Shape shape;
             shape.live = true;
