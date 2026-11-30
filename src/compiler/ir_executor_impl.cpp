@@ -80,6 +80,13 @@ extern "C" void aura_ir_drain_end() noexcept;
 
 namespace aura::compiler {
 
+// Issue #5662 CI residual: the empty-env closure memo is shared by every
+// fiber that runs the same IRDefineEnvBinding. MakeClosure find/insert and
+// the reclaim walk must not race a rehash (SIGSEGV in unordered_map::find).
+namespace {
+    std::mutex g_empty_env_closure_mu;
+}
+
 using namespace aura::ir;
 using namespace aura::diag;
 // Issue #918 Phase 1
@@ -2714,6 +2721,7 @@ namespace {
                 // Issue #4357: reuse an empty-env closure of this function.
                 // Capturing MakeClosure (ops[2] > 0) still allocates.
                 if (ops[2] == 0) {
+                    std::scoped_lock lk(g_empty_env_closure_mu);
                     auto reused = st.empty_env_closure_by_func.find(ops[1]);
                     if (reused != st.empty_env_closure_by_func.end()) {
                         locals[ops[0]] = make_closure(reused->second);
@@ -2784,9 +2792,10 @@ namespace {
                 // runtime-mint dispatch fallback (see owns_runtime_mint).
                 if (st.in_runtime_call)
                     st.runtime_minted_ids.insert(id);
-                if (ops[2] == 0)
+                if (ops[2] == 0) {
+                    std::scoped_lock lk(g_empty_env_closure_mu);
                     st.empty_env_closure_by_func[ops[1]] = id;
-                else
+                } else
                     ++st.allocs_since_reclaim; // #4459: capturing closure, not #4357 reuse
                 locals[ops[0]] = make_closure(id);
                 break;
@@ -3909,7 +3918,11 @@ bool IRInterpreter::reclaim_unreachable_now() {
     } guard(reclaiming_);
 
     std::vector<EvalValue> roots;
-    std::size_t nroots = empty_env_closure_by_func_.size();
+    std::size_t nroots = 0;
+    {
+        std::scoped_lock lk(g_empty_env_closure_mu);
+        nroots = empty_env_closure_by_func_.size();
+    }
     for (const auto& fr : call_stack_)
         nroots += fr.locals.size() + fr.args.size();
     for (const auto& le : linear_heap_) {
@@ -3925,8 +3938,11 @@ bool IRInterpreter::reclaim_unreachable_now() {
         if (le.live)
             roots.push_back(le.value);
     }
-    for (const auto& entry : empty_env_closure_by_func_)
-        roots.push_back(make_closure(entry.second));
+    {
+        std::scoped_lock lk(g_empty_env_closure_mu);
+        for (const auto& entry : empty_env_closure_by_func_)
+            roots.push_back(make_closure(entry.second));
+    }
     // Issue #4608: the const string caches hold string indices into
     // the evaluator's string heap. They are roots: a cached index must
     // never be released under the cache.
@@ -3992,11 +4008,15 @@ bool IRInterpreter::reclaim_unreachable_now() {
         runtime_minted_ids_.erase(it->first);
         it = runtime_closures_.erase(it);
     }
-    for (auto it = empty_env_closure_by_func_.begin(); it != empty_env_closure_by_func_.end();) {
-        if (runtime_closures_.contains(it->second))
-            ++it;
-        else
-            it = empty_env_closure_by_func_.erase(it);
+    {
+        std::scoped_lock lk(g_empty_env_closure_mu);
+        for (auto it = empty_env_closure_by_func_.begin();
+             it != empty_env_closure_by_func_.end();) {
+            if (runtime_closures_.contains(it->second))
+                ++it;
+            else
+                it = empty_env_closure_by_func_.erase(it);
+        }
     }
     if (live_cells.size() == cell_heap_.size()) {
         for (std::size_t i = 1; i < cell_heap_.size() && i < next_cell_id_; ++i) {
