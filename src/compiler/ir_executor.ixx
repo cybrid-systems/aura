@@ -205,14 +205,12 @@ public:
     // --evo-explain and AuraQuery.
     void set_metrics(CompilerMetrics* m) { context_.metrics = m; }
 
-    // Issue #4715: a persistent define binding owns the execution mutex that
-    // serializes this interpreter across fiber threads. The JIT deopt host
-    // and the closure bridge reach the interpreter without the service's
-    // binding handle; they take the same lock so two fibers cannot run
-    // run_function() on one interpreter and rehash
-    // empty_env_closure_by_func_ under each other. Null for stack-local
-    // interpreters (single-threaded).
-    void set_exec_mutex(std::recursive_mutex* mtx) noexcept { exec_mtx_ = mtx; }
+    // Issue #4715: the JIT closure bridge reaches an interpreter through
+    // active_instance() without the service's binding handle. Route a
+    // foreign id through the context dispatcher (the service), which pins
+    // the binding and takes its park-aware execution lock; fall back to the
+    // local runtime closures when the dispatcher does not own the id.
+    EvalResult call_closure_via_dispatch(std::uint64_t closure_id, std::span<const EvalValue> args);
 
     // Execute the top-level function and return result
     EvalResult execute();
@@ -485,8 +483,6 @@ private:
         bool live = false;
     };
     std::uint64_t next_linear_id_ = 1;
-    // Issue #4715: owner binding execution mutex (see set_exec_mutex).
-    std::recursive_mutex* exec_mtx_ = nullptr;
     std::vector<LinearEntry> linear_heap_;
 
     // Issue #4608: the IR keeps NO index-parallel copy of the string
