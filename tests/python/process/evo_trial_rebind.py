@@ -72,6 +72,7 @@ PROG = """
 (eval-current)
 (show "SET-SCORE" (score 5))
 (show "SET-WS" (workspace :current))
+(show "WS-LIST" (length (workspace :list)))
 """
 
 
@@ -122,6 +123,7 @@ class TrialParentRebind(unittest.TestCase):
                 "AFTER-SET #t",
                 "SET-SCORE 40",
                 "SET-WS 0",
+                "WS-LIST 1",
             ):
                 self.assertIn(line, r.stdout, blob)
 

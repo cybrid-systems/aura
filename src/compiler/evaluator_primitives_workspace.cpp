@@ -1331,6 +1331,11 @@ void RegSplitParts::register_workspace_discard_primitives(
                 ws.generation = 0;
                 ws.cow_epoch = 0;
                 ws.remap = aura::ast::mutation::NodeIdRemapTable{};
+                // Issue #5662: the child's fork base is a full copy of the
+                // parent define texts. A discarded child has no local
+                // changes left to merge, so keeping the map only grows the
+                // workspace tree by one define-text map per discarded trial.
+                ws.merge_base.reset();
                 // If we just discarded the active workspace, sync pointers
                 if (idx == tree->active_idx()) {
                     ev.workspace_flat_ = ws.flat;

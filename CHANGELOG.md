@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6
+
+`evo:trial` now deletes its finished child workspace instead of discarding it in place. A discarded child stayed in the `WorkspaceTree` with its fork-base copy of every live define and its COW remap, so every trial grew the process; deleting the layer frees those records and leaves one tombstone. `workspace:discard` also drops the child's fork base. No new syntax. The API is still not stable.
+
+- Fix/Evo (#5662): `evo:trial` switched back to the parent and called `workspace :discard`, which reset the child's flat/pool but left the node and its `merge_base` in the tree. Repeated trials therefore added a define-text map and a layer per trial. The trial now calls `workspace :delete` on both the success and switch-failure paths; `workspace :discard` clears `merge_base` for callers that still use it. Regression: `evo_trial_rebind.py` asserts the live workspace list stays at one entry after trials.
+
 ## 0.3.5
 
 Republished 2026-11-30 with the runtime fix below.

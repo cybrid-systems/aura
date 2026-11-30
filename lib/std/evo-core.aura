@@ -993,7 +993,7 @@
                            "isolation-unavailable: workspace:create refused")
       (if (not (workspace :switch child))
           (begin
-            (workspace :discard child)
+            (workspace :delete child)
             (evo-trial-refused cand o root before
                                "isolation-unavailable: workspace:switch refused"))
     (let* ((t0 (monotonic-ms))
@@ -1010,7 +1010,7 @@
            (t1 (monotonic-ms))
            (child-fp (evo:source-fingerprint)))
       (workspace :switch root)
-      (workspace :discard child)
+      (workspace :delete child)
       (let* ((after (evo:source-fingerprint))
              (dur (- t1 t0))
              (caught (evo-caught? res))
