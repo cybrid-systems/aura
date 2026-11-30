@@ -6080,70 +6080,13 @@ namespace {
 
 } // namespace
 
-namespace {
-
-    // Issue #4599: 1 = bind the raw value, 2 = the body set!s or captures the
-    // name (or the walk gave up). Init is not walked: a set! there names an
-    // outer binding. A nested let/letrec of the same name walks its init and
-    // skips its body.
-    std::uint8_t let_body_bind_kind(aura::ast::FlatAST& f, aura::ast::NodeId body,
-                                    aura::ast::SymId name) {
-        struct Frame {
-            aura::ast::NodeId id;
-            bool in_lambda;
-        };
-        std::vector<Frame> stack;
-        if (body != aura::ast::NULL_NODE)
-            stack.push_back(Frame{body, false});
-        constexpr std::size_t kCap = 100000;
-        std::size_t steps = 0;
-        while (!stack.empty()) {
-            if (++steps > kCap)
-                return 2;
-            const auto fr = stack.back();
-            stack.pop_back();
-            if (fr.id == aura::ast::NULL_NODE || fr.id >= f.size())
-                continue;
-            // Issue #5659: tag / sym_id / params / children only. line, col,
-            // name and type_id stay on get() and on line()/col() for
-            // diagnostics. The #4745 clear at each outermost eval still
-            // drops this memo, so a tick that re-enters eval walks again.
-            const auto v = f.get_core(fr.id);
-            if (v.tag == aura::ast::NodeTag::Set && v.sym_id == name)
-                return 2;
-            if (v.tag == aura::ast::NodeTag::Lambda) {
-                bool shadows = false;
-                for (const auto s : v.params) {
-                    if (s == name) {
-                        shadows = true;
-                        break;
-                    }
-                }
-                if (shadows)
-                    continue;
-                for (const auto c : v.children)
-                    stack.push_back(Frame{c, true});
-                continue;
-            }
-            if ((v.tag == aura::ast::NodeTag::Let || v.tag == aura::ast::NodeTag::LetRec) &&
-                v.sym_id == name) {
-                if (!v.children.empty())
-                    stack.push_back(Frame{v.child(0), fr.in_lambda});
-                continue;
-            }
-            if (fr.in_lambda && v.tag == aura::ast::NodeTag::Variable && v.sym_id == name)
-                return 2;
-            for (const auto c : v.children)
-                stack.push_back(Frame{c, fr.in_lambda});
-        }
-        return 1;
-    }
-
-} // namespace
-
 std::uint8_t Evaluator::let_bind_kind_cached(aura::ast::FlatAST& flat, aura::ast::NodeId id,
                                              aura::ast::SymId name, aura::ast::NodeId body) {
-    const auto kind_of = [&]() { return let_body_bind_kind(flat, body, name); };
+    // Issue #5659: the per-node get_core walk was assemble_nodeview_core.
+    // FlatAST::scan_let_bind_kind reads only the columns the DFS uses, under
+    // one seqlock. The #4745 clear at each outermost eval is unchanged, so
+    // a tick that re-enters eval still walks; it just decodes less per node.
+    const auto kind_of = [&]() { return flat.scan_let_bind_kind(body, name); };
     // Issue #4599 / #4717: this memo lives in the running body's Context
     // (let_bind_kind()), and bind_float_intern_flat clears it when the
     // body switches flats. A fiber's walk is therefore as safe to memoize

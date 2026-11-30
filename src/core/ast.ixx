@@ -5551,6 +5551,123 @@ public:
         return get_soa_safe(id);
     }
 
+    // Issue #5659: let-body bind scan. The live tick walks every node of a
+    // let body on each outermost eval (#4745 still clears that memo). The
+    // walk reads tag / sym_id / children, and params only for a lambda.
+    // One seqlock covers the whole walk; a torn epoch falls back to
+    // get_core. A short column skips that node (fail-closed, same default
+    // as get_core: no tag, no children). int/float/marker are not indexed.
+    // The seven get_core guards stay: those views still read int and float,
+    // and a deserialized column can be short on its own (#3868 AC6).
+    // NodeId and SymId are both uint32_t; the pair is the call contract.
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] std::uint8_t scan_let_bind_kind(NodeId body, SymId name) const {
+        struct Frame {
+            NodeId node = NULL_NODE;
+            bool in_lambda = false;
+        };
+        struct Shape {
+            bool live = false;
+            NodeTag tag = NodeTag::LiteralInt;
+            SymId sym = INVALID_SYM;
+            std::span<const NodeId> children{};
+            std::span<const SymId> params{};
+        };
+        auto walk = [&](const auto& load) -> std::uint8_t {
+            std::vector<Frame> stack;
+            if (body != NULL_NODE)
+                stack.push_back(Frame{body, false});
+            constexpr std::size_t kStepCap = 100000;
+            std::size_t steps = 0;
+            while (!stack.empty()) {
+                if (++steps > kStepCap)
+                    return 2;
+                const auto frame = stack.back();
+                stack.pop_back();
+                if (frame.node == NULL_NODE || frame.node >= size())
+                    continue;
+                const auto shape = load(frame.node);
+                if (!shape.live)
+                    continue;
+                if (shape.tag == NodeTag::Set && shape.sym == name)
+                    return 2;
+                if (shape.tag == NodeTag::Lambda) {
+                    bool shadows = false;
+                    for (const auto param : shape.params) {
+                        if (param == name) {
+                            shadows = true;
+                            break;
+                        }
+                    }
+                    if (shadows)
+                        continue;
+                    for (const auto child : shape.children)
+                        stack.push_back(Frame{child, true});
+                    continue;
+                }
+                if ((shape.tag == NodeTag::Let || shape.tag == NodeTag::LetRec) &&
+                    shape.sym == name) {
+                    if (!shape.children.empty())
+                        stack.push_back(Frame{shape.children.front(), frame.in_lambda});
+                    continue;
+                }
+                if (frame.in_lambda && shape.tag == NodeTag::Variable && shape.sym == name)
+                    return 2;
+                for (const auto child : shape.children)
+                    stack.push_back(Frame{child, frame.in_lambda});
+            }
+            return 1;
+        };
+        auto load_fast = [&](NodeId node) -> Shape {
+            Shape shape;
+            if (node >= tag_.size() || node >= sym_id_.size() || node >= children_.size())
+                return shape;
+            shape.live = true;
+            shape.tag = tag_[node];
+            shape.sym = sym_id_[node];
+            const auto& child_nodes = children_[node];
+            shape.children = std::span<const NodeId>(child_nodes.data(), child_nodes.size());
+            if (shape.tag == NodeTag::Lambda) {
+                if (node >= param_begin_.size() || node >= param_count_.size())
+                    return {};
+                const auto begin = param_begin_[node];
+                const auto count = param_count_[node];
+                if (count == 0)
+                    return shape;
+                const auto arena = std::span<const SymId>(param_data_.data(), param_data_.size());
+                if (static_cast<std::size_t>(begin) > arena.size() ||
+                    static_cast<std::size_t>(count) >
+                        arena.size() - static_cast<std::size_t>(begin))
+                    return {};
+                shape.params = arena.subspan(begin, count);
+            }
+            return shape;
+        };
+        auto load_core = [&](NodeId node) -> Shape {
+            const auto view = get_core(node);
+            Shape shape;
+            shape.live = true;
+            shape.tag = view.tag;
+            shape.sym = view.sym_id;
+            shape.children = view.children;
+            shape.params = view.params;
+            return shape;
+        };
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            const auto epoch_before = soa_write_epoch_.load(std::memory_order_acquire);
+            if ((epoch_before & 1u) != 0u) {
+                soa_get_torn_retry_total_.fetch_add(1, std::memory_order_relaxed);
+                continue;
+            }
+            const auto kind = walk(load_fast);
+            const auto epoch_after = soa_write_epoch_.load(std::memory_order_acquire);
+            if (epoch_before == epoch_after)
+                return kind;
+            soa_get_torn_retry_total_.fetch_add(1, std::memory_order_relaxed);
+        }
+        return walk(load_core);
+    }
+
     // ── Location ──────────────────────────────────────────────
     void set_loc(NodeId id, std::uint32_t line, std::uint32_t col) pre(id < line_.size())
         pre(id < col_.size()) {
