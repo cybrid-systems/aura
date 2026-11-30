@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
@@ -650,10 +651,19 @@ def main() -> int:
             print("Generated docs are stale:", ", ".join(stale), file=sys.stderr)
             print("Run: python3 scripts/tools/gen_docs.py", file=sys.stderr)
             return 1
-        print("Generated docs OK")
-        return 0
+    else:
+        print(f"Generated {len(outputs)} files under docs/generated/")
 
-    print(f"Generated {len(outputs)} files under docs/generated/")
+    # Issue #5552: the AOT-C coverage table is part of docs/generated.
+    coverage = ROOT / "scripts" / "coverage" / "checks" / "gen_aot_c_coverage.py"
+    cov_args = [sys.executable, str(coverage)]
+    if args.check:
+        cov_args.append("--check")
+    completed = subprocess.run(cov_args, cwd=ROOT)
+    if completed.returncode != 0:
+        return completed.returncode
+    if args.check:
+        print("Generated docs OK")
     return 0
 
 

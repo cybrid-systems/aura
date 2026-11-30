@@ -44,11 +44,18 @@ def cmd_docs(*, check: bool | None = None):
     if check:
         args.append("--check")
     r = run(args, cwd=ROOT)
-    if r == 0:
-        ok("docs OK" if check else "docs generated")
-    else:
+    if r != 0:
         fail("docs stale — run ./build.py docs" if check else "docs generation failed")
-    return r
+        return r
+    # Issue #5552: a new primitive with no coverage class fails here.
+    ut = ROOT / "tests" / "python" / "test_aot_c_coverage.py"
+    if ut.exists():
+        r2 = subprocess.run([sys.executable, str(ut)], cwd=ROOT)
+        if r2.returncode != 0:
+            fail("aot-c coverage unit tests failed")
+            return 1
+    ok("docs OK" if check else "docs generated")
+    return 0
 
 
 def cmd_cli_templates(*, check: bool | None = None):

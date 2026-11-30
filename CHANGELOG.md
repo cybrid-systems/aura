@@ -9,6 +9,7 @@
 - Fix/Runtime (#5662): `workspace :delete` now trims only the trailing `WorkspaceTree` tombstones, after forgetting their densify root slots; every live workspace id keeps its index. `gc-heap-stats` exposes `workspace-tree-nodes` and `densify-external-root-slots`. An 800-trial probe keeps both flat (`workspace-tree-nodes=1`, `densify-external-root-slots=799`).
 - Compiler/AOT (#5549): `aura --emit-c` writes one C17 translation unit from the IR module. Each function is `fn_N(aura_v* args, uint32_t argc)`; basic blocks are labels and branches are `goto`. All 55 opcodes are emitted, and an unknown opcode is a `file:line:col` refusal. The same input emits the same bytes.
 - Test/AOT (#5550): `python3 tests/python/process/xmode_corpus.py --three-way` compares the interpreter, `--ir`, and the C image from `--emit-c` on the cross-mode corpus plus a standalone subset. A located compile refusal counts as rejected. An unlisted stdout, exit code, or error location fails the gate and prints a diff. A C image whose `+` was rewritten as subtraction fails that check and prints a diff.
+- Compiler/AOT (#5552): `docs/generated/aot-c-coverage.json` classifies every name in `primitive-inventory.json` as `native`, `reject-nontarget`, or `todo` with a batch. `./build.py docs` regenerates it. A primitive with no rule, a stale table, or a `native` row whose diff program does not call it fails that check. `gen_aot_c_coverage.py --progress` prints the counts by class, batch, non-target category, and inventory category.
 
 ## 0.3.5
 

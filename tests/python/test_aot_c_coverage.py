@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""#5552: the AOT-C coverage table matches the primitive inventory.
+
+A name with no rule is unclassified, which is what makes a new primitive
+fail the generator instead of landing as a silent default.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "coverage" / "checks" / "gen_aot_c_coverage.py"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("gen_aot_c_coverage", SCRIPT)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class AotCCoverage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+        cls.inventory = cls.mod.load_inventory()
+        cls.document, cls.missing = cls.mod.build(cls.inventory)
+
+    def test_every_inventory_name_is_classified(self):
+        self.assertEqual(self.missing, [])
+        self.assertEqual(self.document["count"], len(self.inventory["names"]))
+        self.assertEqual(self.document["count"], 501)
+
+    def test_categories_match_the_inventory_header(self):
+        self.assertEqual(
+            self.document["inventory_categories"],
+            {
+                "compile": 2,
+                "engine": 8,
+                "mutate": 4,
+                "other": 431,
+                "query": 37,
+                "stats-like": 0,
+                "workspace": 19,
+            },
+        )
+        self.assertEqual(
+            self.document["classified_categories"],
+            self.document["inventory_categories"],
+        )
+        self.assertEqual(self.mod.alignment_problems(self.inventory, self.document), [])
+
+    def test_native_rows_name_a_diff_program(self):
+        self.assertEqual(self.mod.diff_problems(self.document), [])
+        native = [row for row in self.document["entries"] if row["class"] == "native"]
+        self.assertGreater(len(native), 0)
+
+    def test_new_primitive_has_no_class(self):
+        self.assertIsNone(self.mod.classify("brand-new-prim"))
+
+    def test_progress_covers_batches_and_categories(self):
+        progress = self.document["progress"]
+        self.assertEqual(sum(progress["by_class"].values()), 501)
+        self.assertEqual(
+            set(progress["by_nontarget"]),
+            set(self.mod.NON_TARGET_CATEGORIES),
+        )
+        for batch in ("B1", "B2", "B3", "B4", "B5", "B6"):
+            self.assertIn(batch, progress["by_batch"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,2598 @@
+{
+  "schema": 1,
+  "source": "docs/generated/primitive-inventory.json",
+  "count": 501,
+  "inventory_categories": {
+    "compile": 2,
+    "engine": 8,
+    "mutate": 4,
+    "other": 431,
+    "query": 37,
+    "stats-like": 0,
+    "workspace": 19
+  },
+  "classified_categories": {
+    "compile": 2,
+    "engine": 8,
+    "mutate": 4,
+    "other": 431,
+    "query": 37,
+    "stats-like": 0,
+    "workspace": 19
+  },
+  "progress": {
+    "by_class": {
+      "native": 20,
+      "reject-nontarget": 145,
+      "todo": 336
+    },
+    "by_batch": {
+      "B1": 35,
+      "B2": 29,
+      "B3": 27,
+      "B4": 32,
+      "B5": 14,
+      "B6": 1,
+      "E1": 18,
+      "host": 180
+    },
+    "by_nontarget": {
+      "agent": 5,
+      "bus": 5,
+      "channel": 5,
+      "eval": 3,
+      "evo": 4,
+      "fiber": 15,
+      "llm": 0,
+      "mutate": 13,
+      "offload": 5,
+      "orch": 29,
+      "query": 38,
+      "workspace": 23
+    },
+    "by_inventory_category": {
+      "compile": {
+        "native": 0,
+        "reject-nontarget": 0,
+        "todo": 2
+      },
+      "engine": {
+        "native": 0,
+        "reject-nontarget": 0,
+        "todo": 8
+      },
+      "mutate": {
+        "native": 0,
+        "reject-nontarget": 4,
+        "todo": 0
+      },
+      "other": {
+        "native": 20,
+        "reject-nontarget": 85,
+        "todo": 326
+      },
+      "query": {
+        "native": 0,
+        "reject-nontarget": 37,
+        "todo": 0
+      },
+      "stats-like": {
+        "native": 0,
+        "reject-nontarget": 0,
+        "todo": 0
+      },
+      "workspace": {
+        "native": 0,
+        "reject-nontarget": 19,
+        "todo": 0
+      }
+    }
+  },
+  "entries": [
+    {
+      "name": "%base64-decode",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "%base64-encode",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "%hex-decode",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "%hex-encode",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "*allow-macro-inline*",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "_agent:list",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "_agent:spawn",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "abs",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "acos",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "agent:recover-from-error",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "agent:running?",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "agent:tick",
+      "class": "reject-nontarget",
+      "category": "agent"
+    },
+    {
+      "name": "aot:reload",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "aot:set-module-version",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "aot:set-region-mask",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "api-reference",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "append",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "apply",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "apply-fix",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "arena-offset",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "arena:compact",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "arena:compact-with-policy",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "arena:request-defrag",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "arena:set-auto-compact-threshold",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "asin",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "assert",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "assv",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "ast:compact-nodes",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:diff",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:generation",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:recycle-nodes",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:ref-deserialize",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:ref-get",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:ref-mutation-id",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:ref-serialize",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:ref-valid?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:ref-workspace-id",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:restore",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:snapshot",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:snapshot-fail-reason",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:stable-ref",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:validate-nodes",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:validate-ownership",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ast:validate-post-restore",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "atan",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "atomic:add!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "atomic:counter",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "atomic:counter-value",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "atomic:hash-update!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "atomic:update!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "aura-executable-path",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "auto-rollback-on-panic",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "boolean?",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "broadcast",
+      "class": "reject-nontarget",
+      "category": "bus"
+    },
+    {
+      "name": "bytes->f64vector",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "bytes-i32-ref",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "caaar",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "caadr",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "caar",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cadar",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "caddr",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cadr",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "capability-stack",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "capability?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "car",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cdaar",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cdadr",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cdar",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cddar",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cdddr",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cddr",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "cdr",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "ceil",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "ceiling",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "channel:close",
+      "class": "reject-nontarget",
+      "category": "channel"
+    },
+    {
+      "name": "channel:create",
+      "class": "reject-nontarget",
+      "category": "channel"
+    },
+    {
+      "name": "channel:recv",
+      "class": "reject-nontarget",
+      "category": "channel"
+    },
+    {
+      "name": "channel:send",
+      "class": "reject-nontarget",
+      "category": "channel"
+    },
+    {
+      "name": "channel:try-recv",
+      "class": "reject-nontarget",
+      "category": "channel"
+    },
+    {
+      "name": "char->integer",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char-alphabetic?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char-downcase",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char-numeric?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char-ready?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char-upcase",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char-whitespace?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char<?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char=?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "char?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "check",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "check-capability",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "check-module-signature",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "check-preconditions",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "check-success",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "check=",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "closure:free!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "compile:relower-strategy",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "compile:snapshot",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "cons",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cos",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "current-time",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "current-time-ms",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "datum->string",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "declare-type",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "define-linear",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "define-lookup",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "define-strategy",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "deserialize-workspace",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "diagnose",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "dirty:ppa-reasons",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "dirty:reasons",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "display",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "drop",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "edsl:define-struct",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "engine:metrics",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "engine:surface",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "eof-object?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "equal?",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "eqv?",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "error",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "error?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "eval",
+      "class": "reject-nontarget",
+      "category": "eval"
+    },
+    {
+      "name": "eval-expr",
+      "class": "reject-nontarget",
+      "category": "eval"
+    },
+    {
+      "name": "eval:async",
+      "class": "reject-nontarget",
+      "category": "eval"
+    },
+    {
+      "name": "evaluator:compact-env-frames",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "evo:log-path",
+      "class": "reject-nontarget",
+      "category": "evo"
+    },
+    {
+      "name": "evo:record!",
+      "class": "reject-nontarget",
+      "category": "evo"
+    },
+    {
+      "name": "evolve-strategy",
+      "class": "reject-nontarget",
+      "category": "evo"
+    },
+    {
+      "name": "exact",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "exact->inexact",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "exact?",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "exit",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "exp",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "f32-bytes->f64vector",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-dot",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-ewma!",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-length",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-max-index",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-ref",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-set!",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-sub!",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "f64vector-sum",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "fiber:cancel",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:join",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-begin",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-commit",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-conflict",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-define",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-get",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-has",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-pending",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-report",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-rollback",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:overlay-set!",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:spawn",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:spawn-backend",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "fiber:yield",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "filter",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "float?",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "floor",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "foldl",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "for-each",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "format",
+      "class": "todo",
+      "batch": "B6"
+    },
+    {
+      "name": "gc",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "gc-freeze",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "gc-heap",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "gc-heap-reset!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "gc-module",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "gc-temp",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "gcd",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "generate-type-sigs",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "gensym",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "get-inferred-type",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "get-memory-policy",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "getenv",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "hash",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "hash->alist",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hash-copy",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hash-has-key?",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hash-keys",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hash-length",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hash-ref",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "hash-remove!",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hash-set!",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "hash-values",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hash?",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "hot-swap:fn",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "hygiene:allow-macro-mutate?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "hygiene:protected?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "hygiene:set-allow-macro-mutate!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ihash-count",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "ihash-has-key?",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "ihash-keys",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "ihash-ref",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "ihash-remove",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "ihash-set",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "immutable-hash",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "immutable-hash?",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "import",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "inexact",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "inexact->exact",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "inexact?",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "integer->char",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "integer?",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "intend",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "intend-analytics",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "intend-history",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "ir-cache-v2:dependents",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "ir-cache-v2:dirty?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "jit:deopt-fn?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "jit:exception-fibers-clear",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "json-encode",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "json-get-string",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "json-parse",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "keyword->string",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "keyword?",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "lcm",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "length",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "list",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "list->string",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "list->vector",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "list-ref",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "list-sort",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "list?",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "load",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "load-module",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "log",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "log10",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "m4-borrow",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "m4-move",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "m4-return!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "make-directory",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "make-f64vector",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "make-vector",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "map",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "max",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "member",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "memory-pressure",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "memv",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "min",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "mod",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "module-get",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "module-keys",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "module?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "modulo",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "monotonic-ms",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "mutate",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutate: here — sole_guard / #3192 / #3828 gates fail it.\n    // Issue #2881 lineage: canonical NodeId-only residual-coverage example\n    // now lives with the add_mutate registration (still cites #2881 there).\n    (void)add;\n    (void)ev;\n}\n\n// Issue #909 compile part 35 (orig 2736-2875)\nvoid CompilePrims::register_compile_p35(PrimRegistrar add, Evaluator& ev) {}\n\n// Issue #909 compile part 36 (orig 2876-2965)\nvoid CompilePrims::register_compile_p36(PrimRegistrar add, Evaluator& ev) {\n\n    // Issue #318: (verify:coverage-holes [report-text]) —\n    // return a list of NodeIds that have\n    // kCoverageFeedbackDirty set (i.e. nodes whose coverpoint\n    // / covergroup simulation reports flagged as uncovered).\n    //\n    // Args:\n    //   report-text — optional string in the same format as\n    //                  (verify:parse-coverage-feedback)\n    //                  (newline-separated NodeIds). When\n    //                  provided, the primitive first marks the\n    //                  listed nodes dirty (same effect as the\n    //                  parse primitive) then returns the\n    //                  combined coverage-dirty list. When\n    //                  omitted, the primitive just returns\n    //                  whatever's already dirty.\n    //\n    // Returns: a pair-list of NodeIds (newest-first so the\n    //   caller can iterate left-to-right via (car / cdr) and\n    //   stop early if desired).\n    //\n    // Composes with (query :where :node-type ",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutate:check",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutate:set-agent-fingerprint",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutate:validate-reflected",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutation-lightweight-commit",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutation-lightweight-rollback",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutation-log-compact",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutation-log:diff",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "mutation-log:summary",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "my-id",
+      "class": "reject-nontarget",
+      "category": "bus"
+    },
+    {
+      "name": "newline",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "null?",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "number->string",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "number?",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "offload:await",
+      "class": "reject-nontarget",
+      "category": "offload"
+    },
+    {
+      "name": "offload:cancel",
+      "class": "reject-nontarget",
+      "category": "offload"
+    },
+    {
+      "name": "offload:poll",
+      "class": "reject-nontarget",
+      "category": "offload"
+    },
+    {
+      "name": "offload:snapshot",
+      "class": "reject-nontarget",
+      "category": "offload"
+    },
+    {
+      "name": "offload:submit",
+      "class": "reject-nontarget",
+      "category": "offload"
+    },
+    {
+      "name": "orch:agent-ask",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-directory",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-export-via-token",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-import-via-token",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-join",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-poll",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-recv",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-reply",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-send",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-touch",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:agent-wait-reclaimed",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:compose-workflow",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:join-via-token",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:parallel-intend",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:reset-metrics",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:run-workflow",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:scope-cancel-all",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:scope-child",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:scope-join-all",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:scope-resolve",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:scope-spawn",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:scope-sweep-reclaimed-pending",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:scope-watch",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:supervise-batch",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orchestration:tune-gc-frequency",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "pair?",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "panic-auto-rollback?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "panic-checkpoint",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "panic-restore",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "panic-safe-source",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "parallel-intend",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "pin-stable-refs",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "pin-table-size",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "pow",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "prim-cold-dispatch-fallback",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "prim-hot-dispatch-hits",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "primitive:describe",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "primitive:generate-skeleton",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "primitive:validate-new",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "primitives:alias",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "primitives:contract-probe",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "procedure?",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "query",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query-annotate-functions",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query-expected-type",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query-type-of",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:as-stable-ref",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:by-marker",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:calls",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:calls-by-marker",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:code",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:defines",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:defines-by-marker",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:dirty-impact",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:dirty-nodes",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:dirty-subtree",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:effects",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:ensure-ref",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:filter",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:last-mutation-provenance",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:module-exports",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:mutation-impact",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:mutations-since",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:node-marker",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:node-provenance",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:node-type",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:node-types",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:pattern",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:provenance-of",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:provenance-of*",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:reaches",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:ref-valid?",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:result-fresh?",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:result-matches",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:root",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:schema",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:stable-ref",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:stable-ref-provenance",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:type-feedback",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "query:where",
+      "class": "reject-nontarget",
+      "category": "query"
+    },
+    {
+      "name": "quotient",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "raise",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "read",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "read-all-from-string",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "read-byte",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "read-file",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "read-from-string",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "read-line",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "recv",
+      "class": "reject-nontarget",
+      "category": "bus"
+    },
+    {
+      "name": "reflect-members",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "reflect-module-exports",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "reflect-type",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "reflect:provenance-blame",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "reflect:validate-edsl",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "reflect:validate-macro-body",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "regex-find",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "regex-match?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "regex-replace",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "regex-split",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "register-predicate!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "register-strategy!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "remainder",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "reply",
+      "class": "reject-nontarget",
+      "category": "bus"
+    },
+    {
+      "name": "resource:quota-check",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "resource:quota-set",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "reverse",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "rollback",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "rollback-since",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "round",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "run-tests",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "runtime:self-heal-on-drift",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "scheduler:pin",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:check-effect",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:check-tenant-isolation",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:grant-capability!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:grant-cross-tenant!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:grant-effect!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:set-audit-persist-dir!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:set-effect-sandbox-mode!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:set-sandbox-mode!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "security:set-tenant-principal!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "selfevo:audit-bump",
+      "class": "reject-nontarget",
+      "category": "evo"
+    },
+    {
+      "name": "send",
+      "class": "reject-nontarget",
+      "category": "bus"
+    },
+    {
+      "name": "serialize-workspace",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "session-active?",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "session:create",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "set-car!",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "set-cdr!",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "set-memory-policy",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "sin",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "sqrt",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "stats:count",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "stats:deopt-count",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "stats:dirty-count",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "stats:get",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "stats:list",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "stats:prefix",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "stdlib:audit-bump",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "strategy-field",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "strategy-inspect",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "strategy-set-field!",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "strategy:active",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "strategy:escalate",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "strategy:report-success",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "strategy:set-strategy",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "string->list",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string->number",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "string-append",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-byte-length",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-copy",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-fill!",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-hash",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-index",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-join",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-length",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string-pool:compact",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "string-ref",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string<=?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string<?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string=?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string>=?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string>?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "string?",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "substring",
+      "class": "todo",
+      "batch": "B3"
+    },
+    {
+      "name": "suggest-annotation-at",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "symbol-append",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "symbol?",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "syntax-marker",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "syntax:get-provenance",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "syntax:propagate-marker",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "syntax:set-marker",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "syntax:set-provenance",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "synthesize:define",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "synthesize:fill",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "synthesize:optimize",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "synthesize:register-template",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "take",
+      "class": "todo",
+      "batch": "B2"
+    },
+    {
+      "name": "tan",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "trunc",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "truncate",
+      "class": "todo",
+      "batch": "B1"
+    },
+    {
+      "name": "type-of",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "type-registry-compact",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "type:set-gradual-permissiveness",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "type:set-typecheck-metrics-tier",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "type?",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "typecheck-current",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "typecheck-incremental",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "typecheck-status",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "typed-mutate-atomic",
+      "class": "reject-nontarget",
+      "category": "mutate"
+    },
+    {
+      "name": "unpin-stable-refs",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "use",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "vector",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "vector->list",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "vector-copy",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "vector-fill!",
+      "class": "todo",
+      "batch": "B4"
+    },
+    {
+      "name": "vector-length",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "vector-ref",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "vector-set!",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "vector?",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "verify:assertion-failed",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "verify:coverage-holes",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "verify:parse-assert-failure",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "verify:parse-coverage-feedback",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "verify:parse-formal-cex",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "verify:report-coverage",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "verify:suggest-constraint-refine",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "void",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "void?",
+      "class": "todo",
+      "batch": "B5"
+    },
+    {
+      "name": "while",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "with-capability",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "with-pinned",
+      "class": "todo",
+      "batch": "host"
+    },
+    {
+      "name": "workspace",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace-persist-format-version",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace-persist-info",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace-state",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:can-write?",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:concurrent-mutation-policy",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:conflicts-with",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:delete",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:discard",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:find-define",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:memory-limit",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:memory-used",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:merge-3way",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:resolve-stable-ref",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:rollback-latest",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:rollback-to",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:set-concurrent-mutation-policy",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:set-memory-limit",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:snapshot",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "workspace:sync-from",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "write",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "write-file",
+      "class": "todo",
+      "batch": "E1"
+    },
+    {
+      "name": "ws:try-mutation",
+      "class": "reject-nontarget",
+      "category": "workspace"
+    },
+    {
+      "name": "…",
+      "class": "todo",
+      "batch": "host"
+    }
+  ]
+}
