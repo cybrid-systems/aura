@@ -6,6 +6,7 @@
 
 - Fix/Evo (#5662): `evo:trial` switched back to the parent and called `workspace :discard`, which reset the child's flat/pool but left the node and its `merge_base` in the tree. Repeated trials therefore added a define-text map and a layer per trial. The trial now calls `workspace :delete` on both the success and switch-failure paths; `workspace :discard` clears `merge_base` for callers that still use it. The tree-walker sweep also trims the dead tail of the pair arena after a mark, so `(gc-heap)` keeps the `pairs` counter flat across discarded trials instead of ratcheting the high-water mark. Regressions: `evo_trial_rebind.py` asserts the live workspace list stays at one entry after trials; `evo_trial_pair_trim.py` asserts the pair counter does not grow.
 - Compiler/AOT (#5549): `aura --emit-c` writes one C17 translation unit from the IR module. Each function is `fn_N(aura_v* args, uint32_t argc)`; basic blocks are labels and branches are `goto`. All 55 opcodes are emitted, and an unknown opcode is a `file:line:col` refusal. The same input emits the same bytes.
+- Test/AOT (#5550): `python3 tests/python/process/xmode_corpus.py --three-way` compares the interpreter, `--ir`, and the C image from `--emit-c` on the cross-mode corpus plus a standalone subset. A located compile refusal counts as rejected. An unlisted stdout, exit code, or error location fails the gate and prints a diff. A C image whose `+` was rewritten as subtraction fails that check and prints a diff.
 
 ## 0.3.5
 

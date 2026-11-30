@@ -1,0 +1,3 @@
+;; #5547: LLVM --emit-binary refuses sqrt. --emit-c still lowers it.
+(display (sqrt 16.0))
+(newline)

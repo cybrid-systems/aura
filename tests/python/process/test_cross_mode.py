@@ -39,6 +39,21 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_evolve_strategy_summary_every_face",
     ),
     (
+        5550,
+        "test_three_way_aot_c",
+        "xmode_corpus.CrossModeConsistency.test_three_way_aot_c",
+    ),
+    (
+        5550,
+        "test_three_way_injected_add_is_red",
+        "xmode_corpus.CrossModeConsistency.test_three_way_injected_add_is_red",
+    ),
+    (
+        5550,
+        "test_located_refusal_is_not_a_diff",
+        "xmode_corpus.CrossModeConsistency.test_located_refusal_is_not_a_diff",
+    ),
+    (
         4865,
         "test_fiber_set_and_channel_visible",
         "xmode_force_soa.TestForceSoaCells4865.test_fiber_set_and_channel_visible",

@@ -8,8 +8,15 @@
 #
 #   <program.aura> <face> <field> <reason...>
 #
-# face  = default|strict0|force-soa followed by /direct or /load, or * for any
+# face  = default|strict0|force-soa followed by /direct or /load,
+#         or ir, or aot-c, or * for any
 # field = stdout|rc|loc|*
+#
+# The three-way gate (xmode_corpus.py --three-way, #5550) compares
+# default/direct against ir (--ir) and aot-c (--emit-c, cc, run).
+# A compile-time refusal with file:line:col is "rejected", not a diff.
+# An allowlisted field is not a failure. Only an unlisted output
+# difference fails the gate.
 #
 # Sandbox denials are not part of this gate: the corpus runs with
 # AURA_SANDBOX=off, and the sandbox faces are compared by the starter-kit
@@ -20,3 +27,38 @@
 # the failing expression in the body. The rc and stdout still match.
 i4899f_*.aura force-soa/* loc IR call-site location (#4909 follow-up)
 i4904_workflow_in_user_fn_statement.aura force-soa/load loc IR call-site location (#4909 follow-up)
+
+# Three-way gate (#5550). Measured against default/direct on this host.
+# --ir does not report the tree-walker statement-position error, and its
+# stdout differs with it. The C image prints the walker's stdout but
+# returns 0 (#5556).
+i4899*.aura ir * statement-position error stays on the tree walker (#4899)
+i4899*.aura aot-c rc C image does not fail the statement-position error (#5556)
+i4899*.aura aot-c loc C image does not fail the statement-position error (#5556)
+
+# parallel-intend / workflow / evo values are host effects. The C image
+# lowers them to void or prints nothing. evo's digest also differs on --ir.
+i4904_parallel_intend_in_user_fn.aura aot-c stdout parallel-intend lowers to void (#5557)
+i4904_parallel_intend_value_define.aura aot-c stdout parallel-intend lowers to void (#5557)
+i4904_workflow_in_user_fn.aura aot-c stdout workflow value lowers to void (#5557)
+i4904_workflow_value_define.aura aot-c stdout workflow value lowers to void (#5557)
+i4939_evo_core.aura ir stdout evo trial digest is host state
+i4939_evo_core.aura aot-c stdout evo trial digest is host state
+
+# The arity error is raised after the module is stored. --emit-c still
+# writes the C, and the C image does not repeat the check (#5555).
+i5437_fixed_arity_closure_arg.aura aot-c rc runtime arity check is not in the C image (#5555)
+i5437_fixed_arity_closure_arg.aura aot-c loc runtime arity check is not in the C image (#5555)
+i5437_variadic_closure_arity.aura aot-c rc runtime arity check is not in the C image (#5555)
+i5437_variadic_closure_arity.aura aot-c loc runtime arity check is not in the C image (#5555)
+
+# A value the program never displayed is printed by the interpreter and
+# not by the C main. A whole-number float prints without the trailing .0.
+basic_add.aura aot-c stdout C main does not print an undisplayed value
+int_float_arith_4501.aura aot-c stdout whole-number floats print as fixnums
+
+# #5547 forms the LLVM backend refuses. --emit-c still lowers them (#5551).
+sqrt_display.aura aot-c stdout sqrt lowers to void (#5551)
+eval_display.aura aot-c stdout eval lowers to void (#5551)
+overflow_mul.aura aot-c stdout fixnum overflow prints as a float (#5558)
+overflow_mul.aura aot-c rc fixnum overflow is a type error in the interpreter (#5558)

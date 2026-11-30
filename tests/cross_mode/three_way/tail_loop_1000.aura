@@ -1,0 +1,6 @@
+;; #5546 shape, bounded so the default CI job can run it. The 50000 and
+;; 1000000 depths stay in test_aot_deep_tail_no_sigsegv until #5555.
+(define (loop i acc)
+  (if (= i 0) acc (loop (- i 1) (+ acc 1))))
+(display (loop 1000 0))
+(newline)

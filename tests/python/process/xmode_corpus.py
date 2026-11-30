@@ -11,6 +11,10 @@ The corpus holds the minimal repros of #4899 #4901 #4903 #4904 (the mode
 splits found by the starter kits). Set AURA_STARTER_KITS=<aura-starter-kits
 checkout> to also run kits/evolve-strategy (KIT_STEPS, default 20) and compare
 its summary.json across the same faces.
+
+`python3 tests/python/process/xmode_corpus.py --three-way` (#5550) also
+compares default/direct with `--ir` and with `--emit-c` compiled by cc.
+A located compile refusal is rejected, not a failure.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -66,16 +71,22 @@ def _env(strict: str | None) -> dict[str, str]:
 
 
 def _run(path: Path, strict: str | None, mode: str) -> dict[str, str]:
-    argv = [str(AURA_BIN)] + (["--load"] if mode == "load" else []) + [str(path)]
+    if mode == "load":
+        argv = [str(AURA_BIN), "--load", str(path)]
+    elif mode == "ir":
+        argv = [str(AURA_BIN), "--ir", str(path)]
+    else:
+        argv = [str(AURA_BIN), str(path)]
     p = subprocess.run(
         argv, capture_output=True, text=True, env=_env(strict), timeout=120, stdin=subprocess.DEVNULL, cwd=path.parent
     )
-    m = LOC.search(p.stderr)
+    m = LOC.search(p.stderr or "")
     return {
-        "stdout": p.stdout,
+        "stdout": p.stdout or "",
         "rc": str(p.returncode),
         "loc": f"{m.group(1)}:{m.group(2)}" if m else "-",
-        "stderr": p.stderr,
+        "stderr": p.stderr or "",
+        "status": "ran",
     }
 
 
@@ -87,6 +98,131 @@ def _diff(prog: str, face: str, field: str, base: str, got: str) -> str:
         tofile=f"{prog} {face} {field}",
     )
     return "".join(d) or f"{field}: {base!r} != {got!r}\n"
+
+
+# Issue #5550: interpreter / --ir / AOT-C. A located compile refusal is
+# "rejected". An allowlisted field is not a failure. Anything else that
+# disagrees with default/direct is a diff.
+THREE_EXTRA = (
+    ROOT / "tests" / "fixtures" / "basic_add.aura",
+    ROOT / "tests" / "regression" / "if_no_else.aura",
+    ROOT / "tests" / "regression" / "div_zero_ub.aura",
+    ROOT / "tests" / "suite" / "int_float_arith_4501.aura",
+)
+THREE_FIELDS = ("stdout", "rc", "loc")
+
+
+def _three_programs() -> list[Path]:
+    found = sorted(CORPUS.glob("*.aura"))
+    found += sorted((CORPUS / "three_way").glob("*.aura"))
+    found += [path for path in THREE_EXTRA if path.is_file()]
+    return found
+
+
+def _cc_bin() -> str:
+    return os.environ.get("AURA_CC") or shutil.which("cc") or shutil.which("gcc") or "cc"
+
+
+def _run_aot_c(path: Path) -> dict[str, str]:
+    """Compile one program with --emit-c and run the linked image."""
+    with tempfile.TemporaryDirectory(prefix="aura-aot-c-") as td:
+        out_c = str(Path(td) / "out.c")
+        out_b = str(Path(td) / "out")
+        emitted = subprocess.run(
+            [str(AURA_BIN), "--emit-c", str(path), out_c],
+            capture_output=True,
+            text=True,
+            env=_env(None),
+            timeout=120,
+            stdin=subprocess.DEVNULL,
+            cwd=path.parent,
+        )
+        err = emitted.stderr or ""
+        if emitted.returncode != 0 or not Path(out_c).is_file():
+            match = LOC.search(err)
+            return {
+                "stdout": "",
+                "rc": "-",
+                "loc": f"{match.group(1)}:{match.group(2)}" if match else "-",
+                "stderr": err,
+                "status": "rejected" if match else "unlocated",
+            }
+        compiled = subprocess.run(
+            [_cc_bin(), "-std=c17", "-pedantic", "-Wall", "-Werror", out_c, "-o", out_b],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if compiled.returncode != 0:
+            return {
+                "stdout": "",
+                "rc": "-",
+                "loc": "-",
+                "stderr": (compiled.stderr or "")[-800:],
+                "status": "cc-fail",
+            }
+        ran = subprocess.run([out_b], capture_output=True, text=True, env=_env(None), timeout=60)
+        match = LOC.search(ran.stderr or "")
+        return {
+            "stdout": ran.stdout or "",
+            "rc": str(ran.returncode),
+            "loc": f"{match.group(1)}:{match.group(2)}" if match else "-",
+            "stderr": ran.stderr or "",
+            "status": "ran",
+        }
+
+
+def _judge(prog: str, face: str, base: dict[str, str], got: dict[str, str], allow) -> tuple[str, str]:
+    """Classify one face against the interpreter. Returns status, detail."""
+    if got.get("status") == "rejected" and got.get("loc", "-") != "-":
+        return "rejected", got["loc"]
+    if got.get("status") != "ran":
+        detail = got.get("status", "missing") + "\n" + (got.get("stderr") or "")[-600:]
+        return "diff", detail
+    parts = []
+    covered = []
+    for field in THREE_FIELDS:
+        if got[field] == base[field]:
+            continue
+        if _allowed(allow, prog, face, field):
+            covered.append(field)
+            continue
+        parts.append(_diff(prog, face, field, base[field], got[field]) + (got.get("stderr") or "")[-400:])
+    if parts:
+        return "diff", "".join(parts)
+    if covered:
+        return "allow", ",".join(covered)
+    return "same", ""
+
+
+def three_way_report(programs: list[Path] | None = None) -> tuple[list[str], list[str]]:
+    """Run interpreter / --ir / AOT-C. Returns report lines and diff texts."""
+    allow = _allowlist()
+    lines: list[str] = []
+    failures: list[str] = []
+    counts = {"same": 0, "rejected": 0, "allow": 0, "diff": 0}
+    for prog in programs if programs is not None else _three_programs():
+        base = _run(prog, None, "direct")
+        faces = {"ir": _run(prog, None, "ir"), "aot-c": _run_aot_c(prog)}
+        worst = "same"
+        rank = {"same": 0, "allow": 1, "rejected": 2, "diff": 3}
+        notes: list[str] = []
+        for face, got in faces.items():
+            status, detail = _judge(prog.name, face, base, got, allow)
+            if rank[status] > rank[worst]:
+                worst = status
+            if status == "diff":
+                failures.append(f"{prog.name} {face}\n{detail}")
+                notes.append(face)
+            elif status == "rejected":
+                notes.append(f"{face} rejected {detail}")
+            elif status == "allow":
+                notes.append(f"{face}:{detail}")
+        counts[worst] += 1
+        suffix = (" " + " ".join(notes)) if notes else ""
+        lines.append(f"{worst} {prog.name}{suffix}")
+    lines.append("three-way: {same} same, {rejected} rejected, {allow} allow, {diff} diff".format(**counts))
+    return lines, failures
 
 
 class CrossModeConsistency(unittest.TestCase):
@@ -104,6 +240,73 @@ class CrossModeConsistency(unittest.TestCase):
                     if r[field] != base[field] and not _allowed(allow, prog.name, face, field):
                         failures.append(_diff(prog.name, face, field, base[field], r[field]) + r["stderr"][-600:])
         self.assertEqual(failures, [], "\n".join(failures))
+
+    def test_three_way_aot_c(self) -> None:
+        lines, failures = three_way_report()
+        print("\n".join(lines))
+        self.assertGreater(len(lines), 2)
+        self.assertEqual(failures, [], "\n".join(failures))
+
+    def test_three_way_injected_add_is_red(self) -> None:
+        # Mistranslate + as subtraction in the generated C. The gate must
+        # report a diff; this program is not on the allowlist.
+        with tempfile.TemporaryDirectory(prefix="aura-inject-") as td:
+            src = Path(td) / "injected_add.aura"
+            # Parameters keep the add in the C. A literal (+ 1 2) is folded
+            # to 3 before emit, so rewriting aura_c_add would not fire.
+            src.write_text("(define (add a b) (+ a b))\n(display (add 1 2))\n(newline)\n")
+            out_c = Path(td) / "out.c"
+            out_b = Path(td) / "out"
+            emitted = subprocess.run(
+                [str(AURA_BIN), "--emit-c", str(src), str(out_c)],
+                capture_output=True,
+                text=True,
+                env=_env(None),
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+            )
+            self.assertEqual(emitted.returncode, 0, emitted.stderr[-400:])
+            text = out_c.read_text()
+            self.assertIn("= aura_c_add(", text)
+            out_c.write_text(text.replace("= aura_c_add(", "= aura_c_sub(", 1))
+            compiled = subprocess.run(
+                [_cc_bin(), "-std=c17", "-pedantic", "-Wall", "-Werror", str(out_c), "-o", str(out_b)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stderr[-400:])
+            ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=30)
+            base = {"stdout": "3\n", "rc": "0", "loc": "-", "stderr": "", "status": "ran"}
+            got = {
+                "stdout": ran.stdout or "",
+                "rc": str(ran.returncode),
+                "loc": "-",
+                "stderr": ran.stderr or "",
+                "status": "ran",
+            }
+            status, detail = _judge("injected_add.aura", "aot-c", base, got, _allowlist())
+            self.assertEqual(status, "diff", detail)
+            self.assertIn("-", detail)
+            self.assertTrue("3" in detail and "-1" in detail, detail)
+
+    def test_located_refusal_is_not_a_diff(self) -> None:
+        base = {"stdout": "3\n", "rc": "0", "loc": "-", "stderr": "", "status": "ran"}
+        refused = {
+            "stdout": "",
+            "rc": "-",
+            "loc": "1:11",
+            "stderr": "error: sample.aura:1:11: cannot emit C: sqrt (unsupported)",
+            "status": "rejected",
+        }
+        status, detail = _judge("sample.aura", "aot-c", base, refused, [])
+        self.assertEqual(status, "rejected")
+        self.assertEqual(detail, "1:11")
+        bare = dict(refused)
+        bare["loc"] = "-"
+        bare["status"] = "unlocated"
+        status, detail = _judge("sample.aura", "aot-c", base, bare, [])
+        self.assertEqual(status, "diff")
 
     @unittest.skipUnless(os.environ.get("AURA_STARTER_KITS"), "set AURA_STARTER_KITS to run the kit leg")
     def test_evolve_strategy_summary_every_face(self) -> None:
@@ -125,4 +328,10 @@ class CrossModeConsistency(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if "--three-way" in sys.argv:
+        report, failed = three_way_report()
+        print("\n".join(report))
+        if failed:
+            print("\n".join(failed))
+        sys.exit(1 if failed else 0)
     unittest.main()
