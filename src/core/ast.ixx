@@ -2612,8 +2612,8 @@ public:
     // bumps the ticket, so every cell minted before it reads as unknown.
     // Lets with no enclosing Define are never cached as 1 (their content
     // writes do not reach mint_define_ver); they read as 2.
-    mutable std::vector<std::uint64_t> let_bind_cells_;
-    mutable std::atomic<std::uint64_t> let_bind_ticket_{0};
+    std::vector<std::uint64_t> let_bind_cells_;
+    std::atomic<std::uint64_t> let_bind_ticket_{0};
     std::uint64_t next_mutation_id_ = 1;
     // Issue #4717: publish_layout_stamp / is_valid read the generation from
     // another body while a rollback bumps it. Same copyable-atomic treatment
@@ -5702,12 +5702,11 @@ public:
 
     // Issue #5659: 0 = unknown, 1 = bind value, 2 = bind cell. A cell is
     // valid only while its ticket matches the flat's current ticket.
-    [[nodiscard]] std::uint8_t let_bind_kind_cached(NodeId node_id) const noexcept {
+    [[nodiscard]] std::uint8_t let_bind_kind_cached(NodeId node_id) noexcept {
         if (node_id == NULL_NODE || node_id >= size() || node_id >= let_bind_cells_.size())
             return 0;
         const auto ticket = let_bind_ticket_.load(std::memory_order_acquire);
-        const auto cell = std::atomic_ref<std::uint64_t>(
-                              const_cast<std::uint64_t&>(std::as_const(let_bind_cells_)[node_id]))
+        const auto cell = std::atomic_ref<std::uint64_t>(let_bind_cells_[node_id])
                               .load(std::memory_order_acquire);
         if ((cell >> 2) != ticket)
             return 0;
@@ -5781,7 +5780,8 @@ public:
 
         const auto push_children = [&](const NodeView& view) {
             for (std::size_t child_index = view.children.size(); child_index > 0; --child_index)
-                events.push_back(Event{EventKind::Enter, view.child(static_cast<std::uint32_t>(child_index - 1))});
+                events.push_back(Event{EventKind::Enter,
+                                       view.child(static_cast<std::uint32_t>(child_index - 1))});
         };
         if (root != NULL_NODE && root < node_count)
             events.push_back(Event{EventKind::Enter, root});
@@ -5818,122 +5818,126 @@ public:
             const auto event = events.back();
             events.pop_back();
             switch (event.kind) {
-            case EventKind::FinalizeLet:
-                if (!pending.empty()) {
-                    const auto pending_let = pending.back();
-                    const auto kind = pending_let.found ? std::uint8_t{2}
-                                              : (pending_let.under_define ? std::uint8_t{1}
-                                                                : std::uint8_t{2});
-                    results.emplace_back(pending_let.node_id, kind);
-                    pending.pop_back();
-                }
-                break;
-            case EventKind::PushBinder:
-                by_sym[event.sym].push_back(static_cast<std::uint32_t>(binders.size()));
-                binders.push_back(Binder{event.sym, event.idx});
-                break;
-            case EventKind::PopBinder:
-                if (!binders.empty()) {
-                    const auto binder = binders.back();
-                    const auto found_binder = by_sym.find(binder.sym);
-                    if (found_binder != by_sym.end() && !found_binder->second.empty())
-                        found_binder->second.pop_back();
-                    binders.pop_back();
-                }
-                break;
-            case EventKind::EnterLambda:
-                ++lambda_depth;
-                break;
-            case EventKind::ExitLambda:
-                for (std::uint32_t pop_index = 0; pop_index < event.idx; ++pop_index) {
-                    if (binders.empty())
-                        break;
-                    const auto binder = binders.back();
-                    const auto found_binder = by_sym.find(binder.sym);
-                    if (found_binder != by_sym.end() && !found_binder->second.empty())
-                        found_binder->second.pop_back();
-                    binders.pop_back();
-                }
-                if (lambda_depth > 0)
-                    --lambda_depth;
-                break;
-            case EventKind::EnterDefine:
-                ++define_depth;
-                break;
-            case EventKind::ExitDefine:
-                if (define_depth > 0)
-                    --define_depth;
-                break;
-            case EventKind::Enter: {
-                if (++steps > kStepCap) {
-                    aborted = true;
-                    break;
-                }
-                if (event.node == NULL_NODE || event.node >= node_count)
-                    break;
-                if (event.node < node_gen_.size() && node_gen_[event.node] == 0)
-                    break;
-                const auto view = get_core(event.node);
-                switch (view.tag) {
-                case NodeTag::Define:
-                    events.push_back(Event{EventKind::ExitDefine});
-                    push_children(view);
-                    events.push_back(Event{EventKind::EnterDefine});
-                    break;
-                case NodeTag::Lambda: {
-                    events.push_back(Event{EventKind::ExitLambda, NULL_NODE, INVALID_SYM,
-                                           static_cast<std::uint32_t>(view.params.size())});
-                    push_children(view);
-                    for (std::size_t param_index = view.params.size(); param_index > 0; --param_index)
-                        events.push_back(Event{EventKind::PushBinder, NULL_NODE, view.params[param_index - 1],
-                                               0xFFFFFFFFu});
-                    events.push_back(Event{EventKind::EnterLambda});
-                    break;
-                }
-                case NodeTag::Let: {
-                    if (view.sym_id == INVALID_SYM) {
-                        push_children(view);
-                        break;
+                case EventKind::FinalizeLet:
+                    if (!pending.empty()) {
+                        const auto pending_let = pending.back();
+                        const auto kind =
+                            pending_let.found
+                                ? std::uint8_t{2}
+                                : (pending_let.under_define ? std::uint8_t{1} : std::uint8_t{2});
+                        results.emplace_back(pending_let.node_id, kind);
+                        pending.pop_back();
                     }
-                    pending.push_back(PendingLet{event.node, false, define_depth > 0});
-                    const auto pidx = static_cast<std::uint32_t>(pending.size() - 1);
-                    events.push_back(Event{EventKind::FinalizeLet});
-                    events.push_back(Event{EventKind::PopBinder});
-                    if (view.children.size() > 1)
-                        events.push_back(Event{EventKind::Enter, view.child(1)});
-                    events.push_back(Event{EventKind::PushBinder, NULL_NODE, view.sym_id, pidx});
-                    if (!view.children.empty())
-                        events.push_back(Event{EventKind::Enter, view.child(0)});
                     break;
-                }
-                case NodeTag::LetRec: {
-                    if (view.sym_id == INVALID_SYM) {
-                        push_children(view);
-                        break;
+                case EventKind::PushBinder:
+                    by_sym[event.sym].push_back(static_cast<std::uint32_t>(binders.size()));
+                    binders.push_back(Binder{event.sym, event.idx});
+                    break;
+                case EventKind::PopBinder:
+                    if (!binders.empty()) {
+                        const auto binder = binders.back();
+                        const auto found_binder = by_sym.find(binder.sym);
+                        if (found_binder != by_sym.end() && !found_binder->second.empty())
+                            found_binder->second.pop_back();
+                        binders.pop_back();
                     }
-                    events.push_back(Event{EventKind::PopBinder});
-                    if (view.children.size() > 1)
-                        events.push_back(Event{EventKind::Enter, view.child(1)});
-                    events.push_back(Event{EventKind::PushBinder, NULL_NODE, view.sym_id, 0xFFFFFFFFu});
-                    if (!view.children.empty())
-                        events.push_back(Event{EventKind::Enter, view.child(0)});
                     break;
-                }
-                case NodeTag::Set:
-                    mark(view.sym_id);
-                    push_children(view);
+                case EventKind::EnterLambda:
+                    ++lambda_depth;
                     break;
-                case NodeTag::Variable:
+                case EventKind::ExitLambda:
+                    for (std::uint32_t pop_index = 0; pop_index < event.idx; ++pop_index) {
+                        if (binders.empty())
+                            break;
+                        const auto binder = binders.back();
+                        const auto found_binder = by_sym.find(binder.sym);
+                        if (found_binder != by_sym.end() && !found_binder->second.empty())
+                            found_binder->second.pop_back();
+                        binders.pop_back();
+                    }
                     if (lambda_depth > 0)
-                        mark(view.sym_id);
-                    push_children(view);
+                        --lambda_depth;
                     break;
-                default:
-                    push_children(view);
+                case EventKind::EnterDefine:
+                    ++define_depth;
+                    break;
+                case EventKind::ExitDefine:
+                    if (define_depth > 0)
+                        --define_depth;
+                    break;
+                case EventKind::Enter: {
+                    if (++steps > kStepCap) {
+                        aborted = true;
+                        break;
+                    }
+                    if (event.node == NULL_NODE || event.node >= node_count)
+                        break;
+                    if (event.node < node_gen_.size() && node_gen_[event.node] == 0)
+                        break;
+                    const auto view = get_core(event.node);
+                    switch (view.tag) {
+                        case NodeTag::Define:
+                            events.push_back(Event{EventKind::ExitDefine});
+                            push_children(view);
+                            events.push_back(Event{EventKind::EnterDefine});
+                            break;
+                        case NodeTag::Lambda: {
+                            events.push_back(Event{EventKind::ExitLambda, NULL_NODE, INVALID_SYM,
+                                                   static_cast<std::uint32_t>(view.params.size())});
+                            push_children(view);
+                            for (std::size_t param_index = view.params.size(); param_index > 0;
+                                 --param_index)
+                                events.push_back(Event{EventKind::PushBinder, NULL_NODE,
+                                                       view.params[param_index - 1], 0xFFFFFFFFu});
+                            events.push_back(Event{EventKind::EnterLambda});
+                            break;
+                        }
+                        case NodeTag::Let: {
+                            if (view.sym_id == INVALID_SYM) {
+                                push_children(view);
+                                break;
+                            }
+                            pending.push_back(PendingLet{event.node, false, define_depth > 0});
+                            const auto pidx = static_cast<std::uint32_t>(pending.size() - 1);
+                            events.push_back(Event{EventKind::FinalizeLet});
+                            events.push_back(Event{EventKind::PopBinder});
+                            if (view.children.size() > 1)
+                                events.push_back(Event{EventKind::Enter, view.child(1)});
+                            events.push_back(
+                                Event{EventKind::PushBinder, NULL_NODE, view.sym_id, pidx});
+                            if (!view.children.empty())
+                                events.push_back(Event{EventKind::Enter, view.child(0)});
+                            break;
+                        }
+                        case NodeTag::LetRec: {
+                            if (view.sym_id == INVALID_SYM) {
+                                push_children(view);
+                                break;
+                            }
+                            events.push_back(Event{EventKind::PopBinder});
+                            if (view.children.size() > 1)
+                                events.push_back(Event{EventKind::Enter, view.child(1)});
+                            events.push_back(
+                                Event{EventKind::PushBinder, NULL_NODE, view.sym_id, 0xFFFFFFFFu});
+                            if (!view.children.empty())
+                                events.push_back(Event{EventKind::Enter, view.child(0)});
+                            break;
+                        }
+                        case NodeTag::Set:
+                            mark(view.sym_id);
+                            push_children(view);
+                            break;
+                        case NodeTag::Variable:
+                            if (lambda_depth > 0)
+                                mark(view.sym_id);
+                            push_children(view);
+                            break;
+                        default:
+                            push_children(view);
+                            break;
+                    }
                     break;
                 }
-                break;
-            }
             }
         }
         if (aborted) {
@@ -5947,8 +5951,7 @@ public:
             if (node_id == NULL_NODE || node_id >= node_count || node_id >= let_bind_cells_.size())
                 continue;
             const auto cell = (ticket0 << 2) | static_cast<std::uint64_t>(kind);
-            std::atomic_ref<std::uint64_t>(
-                const_cast<std::uint64_t&>(std::as_const(let_bind_cells_)[node_id]))
+            std::atomic_ref<std::uint64_t>(let_bind_cells_[node_id])
                 .store(cell, std::memory_order_release);
         }
         return true;
