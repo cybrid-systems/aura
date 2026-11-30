@@ -9925,12 +9925,13 @@ private:
         while (store.by_flat.size() >= kNameResMaxBuckets || bytes > kNameResMaxBytes) {
             auto victim = store.by_flat.end();
             std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
-            for (auto it = store.by_flat.begin(); it != store.by_flat.end(); ++it) {
-                if (&it->second == store.current_bucket)
+            for (auto bucket_it = store.by_flat.begin(); bucket_it != store.by_flat.end();
+                 ++bucket_it) {
+                if (&bucket_it->second == store.current_bucket)
                     continue;
-                if (it->second.last_use < oldest) {
-                    oldest = it->second.last_use;
-                    victim = it;
+                if (bucket_it->second.last_use < oldest) {
+                    oldest = bucket_it->second.last_use;
+                    victim = bucket_it;
                 }
             }
             if (victim == store.by_flat.end())
@@ -9948,12 +9949,12 @@ private:
         const auto key = flat->name_res_uid();
         store.current = key;
         store.current_flat = flat;
-        auto it = store.by_flat.find(key);
-        if (it == store.by_flat.end()) {
+        auto bucket_it = store.by_flat.find(key);
+        if (bucket_it == store.by_flat.end()) {
             name_res_evict_if_needed(store);
-            it = store.by_flat.emplace(key, NameResStore::Bucket{}).first;
+            bucket_it = store.by_flat.emplace(key, NameResStore::Bucket{}).first;
         }
-        auto& bucket = it->second;
+        auto& bucket = bucket_it->second;
         bucket.last_use = ++store.clock;
         // Issue #5532: address after the insert, which may have rehashed.
         store.current_bucket = &bucket;
@@ -11364,16 +11365,17 @@ public:
         for (auto& shard : closures_shards_) {
             std::shared_lock<std::shared_mutex> lk(shard.mu);
             alive.reserve(alive.size() + shard.map.size());
-            for (const auto& [id, _] : shard.map)
-                alive.insert(id);
+            for (const auto& [closure_id, _] : shard.map)
+                alive.insert(closure_id);
         }
         std::scoped_lock<std::mutex> lk(closure_slot_tenants_mu_);
         std::size_t removed = 0;
-        for (auto it = closure_slot_tenants_.begin(); it != closure_slot_tenants_.end();) {
-            if (alive.contains(it->first)) {
-                ++it;
+        for (auto stamp_it = closure_slot_tenants_.begin();
+             stamp_it != closure_slot_tenants_.end();) {
+            if (alive.contains(stamp_it->first)) {
+                ++stamp_it;
             } else {
-                it = closure_slot_tenants_.erase(it);
+                stamp_it = closure_slot_tenants_.erase(stamp_it);
                 ++removed;
             }
         }

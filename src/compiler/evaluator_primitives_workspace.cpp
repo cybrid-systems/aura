@@ -1832,9 +1832,9 @@ std::size_t Evaluator::workspace_tree_node_count() const noexcept {
 std::size_t Evaluator::trim_workspace_tree_dead_tail() {
     if (!workspace_tree_)
         return 0;
-    auto* tree = static_cast<WorkspaceTree*>(workspace_tree_);
+    auto* const tree = static_cast<WorkspaceTree*>(workspace_tree_);
     std::size_t trimmed = 0;
-    auto forget = [this](void** address) {
+    const auto forget = [this](void** address) {
         if (arena_group_)
             arena_group_->forget_external_root_slot_all(address);
         if (arena_)
