@@ -3062,6 +3062,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             }
         }
     }
+    // Issue #5662 P1-3: drop owner stamps whose closure left the map through
+    // a path that did not carry the SweptClosureStamps batch.
+    (void)prune_closure_tenant_stamps();
 
     std::vector<EnvId> dead_snaps;
     {

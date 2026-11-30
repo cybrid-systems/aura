@@ -11353,6 +11353,32 @@ public:
         std::scoped_lock<std::mutex> lk(closure_slot_tenants_mu_);
         closure_slot_tenants_.erase(id);
     }
+    // Issue #5662 P1-3: backstop for a stamp whose closure left the map
+    // through a path that did not go through erase_active_closure /
+    // SweptClosureStamps. Collect live ids under the shard locks, release
+    // them, then prune the stamp map under its own mutex.
+    std::size_t prune_closure_tenant_stamps() {
+        if (closure_tenant_stamp_count() == 0)
+            return 0;
+        std::unordered_set<ClosureId> alive;
+        for (auto& shard : closures_shards_) {
+            std::shared_lock<std::shared_mutex> lk(shard.mu);
+            alive.reserve(alive.size() + shard.map.size());
+            for (const auto& [id, _] : shard.map)
+                alive.insert(id);
+        }
+        std::scoped_lock<std::mutex> lk(closure_slot_tenants_mu_);
+        std::size_t removed = 0;
+        for (auto it = closure_slot_tenants_.begin(); it != closure_slot_tenants_.end();) {
+            if (alive.contains(it->first)) {
+                ++it;
+            } else {
+                it = closure_slot_tenants_.erase(it);
+                ++removed;
+            }
+        }
+        return removed;
+    }
     // Issue #4891: collects the ids a GC sweep erases and drops their owner
     // stamps on scope exit, i.e. after the sweep's shard locks are released.
     // Collects nothing when no stamp exists (the non-prod face).
