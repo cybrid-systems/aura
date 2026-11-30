@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6
+
+The 0.3.5 follow-up. A JIT deopt resume or closure-bridge call could enter a persistent define's interpreter without that binding's execution mutex while a sibling fiber was already running it; the two could rehash `empty_env_closure_by_func_` under each other and crash in `unordered_map::find`. `call_closure`, `execute_function` and `resume_deopt_frame` now take the owner binding's execution mutex, so the service dispatch and the direct JIT entries serialize on the same lock. No new syntax. The API is still not stable.
+
+- Fix/Runtime (#4715): the JIT bridge and the frame-deopt host reach `IRInterpreter` through `active_instance()` without the service's binding handle. The interpreter now publishes its owner binding's `exec_mtx` (`set_exec_mutex`), and `call_closure` / `execute_function` / `resume_deopt_frame` acquire it if set. This closes the second entry path into `run_function` that bypassed `run_pinned_ir_closure_`'s `ExecRunLock4765`; the pending-closure-4715 stress (eight fibers across four `set-code`/`eval-current` replacements) no longer corrupts the interpreter cache.
+
 ## 0.3.5
 
 The post-0.3.4 hardening and performance batch. JIT pair reclamation lands with per-fiber roots and the OSR handoff; the live eval hot path moves to the core node view and caches each Let's direct-bind kind on the FlatAST; the dual-path bind assertion becomes O(1); and the offload await, hash-table reclaim, capture-index, typecheck and metrics snapshots lose their fixed per-call costs. `--ir` gains runtime requires and the preset/grant parser, AOT refuses unsupported forms instead of emitting wrong values, and the bus, parser, LSP and persistence readers get the token, recursion and wire bounds from the same window. No new syntax. The API is still not stable.

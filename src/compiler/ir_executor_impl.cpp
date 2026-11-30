@@ -1119,6 +1119,12 @@ static std::optional<Diagnostic> take_ir_apply_arity(const IRInstruction* instr,
 }
 
 EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const EvalValue> args) {
+    // Issue #4715: direct entries (the JIT closure bridge) do not go through
+    // run_pinned_ir_closure_'s ExecRunLock4765. Take the owner binding's
+    // execution mutex here too; recursive for the service's own call.
+    std::unique_lock<std::recursive_mutex> exec_lock;
+    if (exec_mtx_ != nullptr)
+        exec_lock = std::unique_lock<std::recursive_mutex>(*exec_mtx_);
     // Issue #4450: mints made while executing a CALL are runtime escapes
     // (register in runtime_minted_ids_); mints made during define-binding
     // execute() stay out of that set so the service's dispatch fallback
@@ -1266,6 +1272,9 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
 
 EvalResult IRInterpreter::execute_function(const IRFunction& func,
                                            std::span<const EvalValue> args) {
+    std::unique_lock<std::recursive_mutex> exec_lock;
+    if (exec_mtx_ != nullptr)
+        exec_lock = std::unique_lock<std::recursive_mutex>(*exec_mtx_);
     if (auto blocked = ir_typed_entry_blocked_result(context_.metrics))
         return *blocked;
     // Issue #4620: frame locals are the function's own slots.
@@ -1285,6 +1294,13 @@ EvalResult IRInterpreter::execute_function(const IRFunction& func,
 EvalResult IRInterpreter::resume_deopt_frame(const IRFunction& func, std::uint32_t block,
                                              std::size_t instr, std::vector<EvalValue> locals,
                                              std::span<const EvalValue> args) {
+    // Issue #4715: the JIT deopt host resumes on active_instance() without
+    // the service's binding handle. Serialize with the same owner mutex so a
+    // deopt resume cannot rehash the interpreter state under a sibling
+    // fiber's call_closure.
+    std::unique_lock<std::recursive_mutex> exec_lock;
+    if (exec_mtx_ != nullptr)
+        exec_lock = std::unique_lock<std::recursive_mutex>(*exec_mtx_);
     if (auto blocked = ir_typed_entry_blocked_result(context_.metrics))
         return *blocked;
     if (func.blocks.empty())

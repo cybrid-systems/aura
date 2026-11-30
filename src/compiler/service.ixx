@@ -6893,6 +6893,7 @@ public:
             std::move(ir_mod), evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
         binding->interpreter =
             std::make_unique<aura::compiler::IRInterpreter>(binding->module, binding->context);
+        binding->interpreter->set_exec_mutex(&binding->exec_mtx); // #4715 direct JIT entries
         // Issue #4715 residual: let the interpreter hand a foreign closure id
         // (another binding's publication / runtime mint) to the dispatcher.
         binding->context.dispatch_closure_fn =
@@ -7154,6 +7155,7 @@ public:
             ir_mod, evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
         binding->interpreter =
             std::make_unique<aura::compiler::IRInterpreter>(binding->module, binding->context);
+        binding->interpreter->set_exec_mutex(&binding->exec_mtx); // #4715 direct JIT entries
         // Issue #4715 residual: cross-binding closure dispatch (see the value
         // define site above).
         binding->context.dispatch_closure_fn =
