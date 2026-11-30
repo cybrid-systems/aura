@@ -4059,8 +4059,8 @@ extern "C" int aura_ir_bridge_call_closure(std::uint64_t id, const std::int64_t*
         *out = res->val;
         return 1;
     } catch (...) {
-        // The JIT ABI is noexcept: a failing bridge reports 0 instead of
-        // unwinding through generated code.
+        // [SILENCE-PRIM-#4936] the JIT ABI is noexcept: report failure as 0
+        // instead of unwinding through generated code.
         return 0;
     }
 }
