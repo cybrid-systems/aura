@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-01 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-02 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 964 | Preferred destination suites |
-| **Total scanned** | **964** | |
+| `tests/core/test_*.cpp` | 965 | Preferred destination suites |
+| **Total scanned** | **965** | |
 
 ### Related artifacts
 
@@ -41,7 +41,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 33 | 33 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 90 | 90 | P2 — link-profile heavy; migrate AC smoke first |
-| `shape_soa` | Shape / SoA / column layout | 0 | 0 | 56 | 56 | P2 — small-medium; soa_batch precedent |
+| `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 135 | 135 | P2 — often thin schema probes; collapse into obs matrix |
 | `uncategorized` | Uncategorized / mixed | 0 | 0 | 88 | 88 | P3 — review case-by-case |
 
@@ -1012,6 +1012,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_should_audit_sampled_default.cpp`
 - `tests/compiler/test_side_effect_inherit.cpp`
 - `tests/compiler/test_side_effect_security_gate_hardfail.cpp`
+- `tests/compiler/test_slot_type_column.cpp`
 - `tests/compiler/test_soa_ban_residual_aos_bridge.cpp`
 - `tests/core/test_soa_batch.cpp`
 - `tests/compiler/test_soa_cascade_instr_dirty_sync.cpp`
@@ -1925,13 +1926,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workload_adaptive_relower.cpp` (—) [domain_suite, theme_compiler] — AC1: default base=8 compatible with #2032 (no forced signals)
 - `tests/compiler/test_write_string_escape.cpp` (—) [domain_suite, theme_compiler] — AC1: (write "a\"b") → "a\"b" under default JIT path
 
-### `shape_soa` — Shape / SoA / column layout (56)
+### `shape_soa` — Shape / SoA / column layout (57)
 
 **Target:** tests/core/test_soa_batch.cpp (no move needed)
 
 **Priority:** P2 — small-medium; soa_batch precedent
 
-#### domain/ (56)
+#### domain/ (57)
 
 - `tests/compiler/test_alloc_block_seal_last.cpp` (—) [domain_suite, theme_compiler] — AC1: finalize_last_blocks / finalize_soa_module / #2820 cites
 - `tests/compiler/test_apply_closure_envframe_soa.cpp` (—) [large, domain_suite, theme_compiler] — Issue #1365/#1475/#1511/#1626/#1632/#1660 (#1978 renamed): issue# moved from filename to header.
@@ -1974,6 +1975,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_shape_soa_unit_batch.cpp` (—) [large, batch_driver, domain_suite, theme_compiler] — test_shape_soa_unit_batch.cpp — Wave 36+ (#1957) shape_soa theme
 - `tests/compiler/test_shape_storm_adaptive.cpp` (—) [domain_suite, theme_compiler] — AC1: Compact-only sequences do not alone drive process-global storm
 - `tests/compiler/test_shapeprofiler_stability_deopt_jit_mutate.cpp` (—) [domain_suite, theme_compiler] — test_shapeprofiler_stability_deopt_jit_mutate.cpp — Issue #605:
+- `tests/compiler/test_slot_type_column.cpp` (—) [domain_suite, theme_compiler] — test_slot_type_column.cpp — Issue #5567 (M0 of the v0.3.7
 - `tests/compiler/test_soa_ban_residual_aos_bridge.cpp` (—) [domain_suite, theme_compiler] — AC1: production SoA-only forbids to_aos_view without allow
 - `tests/core/test_soa_batch.cpp` (—) [large, batch_driver, domain_suite, theme_core] — test_soa_batch.cpp
 - `tests/core/test_soa_column_atomic.cpp` (—) [domain_suite, theme_core] — AC1: concurrent reader + writer does not tear (epoch / stale / dirty)

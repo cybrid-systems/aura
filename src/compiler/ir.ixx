@@ -581,6 +581,22 @@ export struct IRFunction {
     // optimizations — e.g., a non-escaping pair can be
     // arena-allocated instead of heap-allocated.
     std::vector<std::uint8_t> escape_map;
+    // Issue #5567: stable per-slot static type column, shared by the
+    // JIT and the AOT-C backend. Size = local_count. 0 = Dynamic /
+    // not proven. Non-zero values are TypeRegistry type indices
+    // proven by annotations, inference, occurrence typing, or a
+    // contract invariant. The pass recomputes it from the
+    // instruction type_id column after propagation; a slot written
+    // with two different proven types is reset to Dynamic.
+    std::vector<std::uint32_t> slot_types;
+
+    // Issue #5567: query helpers for the two per-slot columns.
+    [[nodiscard]] std::uint32_t slot_type_id(std::uint32_t slot) const noexcept {
+        return slot < slot_types.size() ? slot_types[slot] : 0u;
+    }
+    [[nodiscard]] bool slot_escapes(std::uint32_t slot) const noexcept {
+        return slot < escape_map.size() && escape_map[slot] != 0;
+    }
 };
 
 // Closure bridge data: original tree-walker info for IR closures.

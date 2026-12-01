@@ -48,6 +48,9 @@ struct IRFunction {
     std::uint32_t specialized_for = 0;
     std::uint32_t generic_id = 0xFFFFFFFF;
     std::vector<std::uint8_t> escape_map;
+    // Issue #5567: per-slot static type column (mirror of the real
+    // IRFunction member; layout pinned by ir_module_layout.hh).
+    std::vector<std::uint32_t> slot_types;
 };
 
 // 16-byte stand-in for std::shared_ptr (ptr + control block). The views are

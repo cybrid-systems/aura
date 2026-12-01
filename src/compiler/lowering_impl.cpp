@@ -180,19 +180,33 @@ static bool can_elide_coercion_cast(std::uint32_t target_type_id, std::uint32_t 
     return false;
 }
 
-// Issue #4426: TypeAnnotation name "Float". synthesize stamps the node
-// with the inner type, so Int and Float ids match and no CastOp is
-// emitted. Tag 4 is the conversion; tag 3 stays the Dynamic passthrough.
-static std::optional<aura::core::TypeId>
-float_annotation_type(const aura::ast::StringPool& pool, aura::ast::NodeView ann,
-                      const aura::core::TypeRegistry* reg) {
+// Issue #5567: resolve a TypeAnnotation node's named type through the
+// registry. Returns nullopt for holes, unknown names, or Dynamic. This
+// is the same lookup shape of #4426's Float helper, generalized so the
+// slot-type column can record Int/Bool/String/record parameter
+// annotations as static assumptions for the JIT and AOT-C.
+static std::optional<aura::core::TypeId> annotation_type(const aura::ast::StringPool& pool,
+                                                         aura::ast::NodeView ann,
+                                                         const aura::core::TypeRegistry* reg) {
     if (!reg || ann.tag != NodeTag::TypeAnnotation || ann.sym_id == INVALID_SYM)
         return std::nullopt;
     auto tname = pool.resolve(ann.sym_id);
     if (tname.empty() || tname == ":?" || tname == "_")
         return std::nullopt;
     auto named = reg->lookup_type(std::string(tname));
-    if (!named.valid() || reg->tag_of(named) != aura::core::TypeTag::FLOAT)
+    if (!named.valid() || reg->tag_of(named) == aura::core::TypeTag::DYNAMIC)
+        return std::nullopt;
+    return named;
+}
+
+// Issue #4426: TypeAnnotation name "Float". synthesize stamps the node
+// with the inner type, so Int and Float ids match and no CastOp is
+// emitted. Tag 4 is the conversion; tag 3 stays the Dynamic passthrough.
+static std::optional<aura::core::TypeId>
+float_annotation_type(const aura::ast::StringPool& pool, aura::ast::NodeView ann,
+                      const aura::core::TypeRegistry* reg) {
+    auto named = annotation_type(pool, ann, reg);
+    if (!named || reg->tag_of(*named) != aura::core::TypeTag::FLOAT)
         return std::nullopt;
     return named;
 }
@@ -1009,13 +1023,20 @@ static std::uint32_t lower_flat_lambda(
         auto slot = state.alloc_local();
         state.emit(IROpcode::Arg, slot, static_cast<std::uint32_t>(free_vars.size() + i));
         state.scopes.back()[param_names[i]] = Binding{BindingKind::Local, slot};
-        // Issue #4426: a Float parameter converts at entry. The
-        // call's FlatAST does not carry the callee param type, so
-        // the call-arg CastOp is skipped. Tag 4 is not Dynamic.
+        // Issue #5567: a resolvable parameter annotation is a static
+        // assumption for the slot. Consuming backends (JIT entry guard,
+        // AOT-C) must guard or fall back before trusting it.
         if (i < v.param_annotations.size() && v.param_annotations[i] != NULL_NODE &&
             state.type_reg) {
             auto ann = flat.get(v.param_annotations[i]);
-            if (auto named = float_annotation_type(pool, ann, state.type_reg)) {
+            auto named = annotation_type(pool, ann, state.type_reg);
+            if (!named)
+                continue;
+            const auto tag = state.type_reg->tag_of(*named);
+            if (tag == aura::core::TypeTag::FLOAT) {
+                // Issue #4426: a Float parameter converts at entry. The
+                // call's FlatAST does not carry the callee param type, so
+                // the call-arg CastOp is skipped. Tag 4 is not Dynamic.
                 const auto cast_tag = type_tag_for_coercion(*named, state.type_reg);
                 if (cast_tag == 4) {
                     auto cast_slot = state.alloc_local();
@@ -1024,6 +1045,23 @@ static std::uint32_t lower_flat_lambda(
                     stamp_last_castop_typed_meta(state, /*src=*/0, named->index, 0, cast_tag);
                     state.scopes.back()[param_names[i]] = Binding{BindingKind::Local, cast_slot};
                 }
+                continue;
+            }
+            // Int/Bool/String/pair/record/... annotations carry a static
+            // type with no entry conversion; stamp the Arg result slot so
+            // the slot-type column exposes it. DYNAMIC and non-value
+            // annotations stay unstamped.
+            const bool value_type =
+                tag == aura::core::TypeTag::INT || tag == aura::core::TypeTag::BOOL ||
+                tag == aura::core::TypeTag::STRING || tag == aura::core::TypeTag::PAIR ||
+                tag == aura::core::TypeTag::VECTOR || tag == aura::core::TypeTag::CLOSURE ||
+                tag == aura::core::TypeTag::FUNC || tag == aura::core::TypeTag::RECORD ||
+                tag == aura::core::TypeTag::VARIANT || tag == aura::core::TypeTag::LINEAR ||
+                tag == aura::core::TypeTag::HASH;
+            if (value_type && state.cur_func && state.cur_block < state.cur_func->blocks.size()) {
+                auto& insns = state.cur_func->blocks[state.cur_block].instructions;
+                if (!insns.empty() && insns.back().opcode == IROpcode::Arg)
+                    insns.back().type_id = named->index;
             }
         }
     }

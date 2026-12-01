@@ -2908,6 +2908,62 @@ private:
 // only uses pre-cached int_type/bool_type/string_type indices when
 // reg_ is non-null, plus type_ids already stamped by lowering /
 // TypeSpecializationWrap.
+
+// Issue #5567: compute the stable per-slot static type column from the
+// instruction type_id column. A slot written with two different proven
+// types is Dynamic (0): the column never guesses. Slots are only
+// stamped by instructions where operands[0] is the result slot (the
+// kOpcodeInfo has_result_slot contract); Call/Apply/PrimCall carry
+// their result elsewhere and are deliberately skipped.
+export void compute_slot_types(aura::ir::IRFunction& func) {
+    func.slot_types.assign(func.local_count, 0);
+    if (func.local_count == 0)
+        return;
+    std::vector<std::uint8_t> conflict(func.local_count, 0);
+    for (const auto& block : func.blocks) {
+        for (const auto& instr : block.instructions) {
+            if (instr.type_id == 0)
+                continue;
+            const auto* info = aura::ir::lookup_opcode(instr.opcode);
+            if (info == nullptr || !info->has_result_slot)
+                continue;
+            const auto slot = instr.operands[0];
+            if (slot >= func.local_count || conflict[slot] != 0)
+                continue;
+            auto& current = func.slot_types[slot];
+            if (current == 0) {
+                current = instr.type_id;
+            } else if (current != instr.type_id) {
+                current = 0;
+                conflict[slot] = 1;
+            }
+        }
+    }
+}
+
+// Issue #5567: stable debug output for the slot type / escape columns.
+// One line per slot; 0 prints as Dynamic. This is the query surface
+// used by the M0 fixtures and by downstream specialization tests.
+export std::string dump_slot_types(const aura::ir::IRFunction& func,
+                                   const aura::core::TypeRegistry* reg = nullptr) {
+    std::string out = std::format("function {} slots={}\n", func.name, func.local_count);
+    for (std::uint32_t slot = 0; slot < func.local_count; ++slot) {
+        const auto tid = func.slot_type_id(slot);
+        std::string type_name = "Dynamic";
+        if (tid != 0) {
+            type_name = std::format("Type#{}", tid);
+            if (reg != nullptr) {
+                auto name = reg->name_of(aura::core::TypeId{tid, reg->generation()});
+                if (!name.empty())
+                    type_name = std::string(name);
+            }
+        }
+        out += std::format("slot {}: {} escaped={}\n", slot, type_name,
+                           func.slot_escapes(slot) ? 1 : 0);
+    }
+    return out;
+}
+
 export class TypePropagationPass {
 public:
     explicit TypePropagationPass(const aura::core::TypeRegistry* reg = nullptr)
@@ -2943,6 +2999,9 @@ public:
                 continue;
             run_on_block(func.blocks[bi]);
         }
+        // Issue #5567: materialize the per-slot static type column after
+        // the instruction columns have reached their fixpoint.
+        compute_slot_types(func);
     }
     void run(aura::ir::BasicBlock& block) { run_on_block(block); }
 
