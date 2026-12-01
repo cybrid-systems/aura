@@ -1460,7 +1460,7 @@ const std::vector<std::string>* TypeRegistry::get_adt_constructors(TypeId type_i
 // Issue #78: TypeRegistry unbounded memory growth.
 // compact() reclaims all non-predefined entries, bumps the generation
 // counter (invalidating all TypeIds from prior generations), and
-// re-registers the 9 predefined types so int_type() / string_type()
+// re-registers the 10 predefined types so int_type() / string_type()
 // etc. continue to work. After this call, any TypeId with
 // `generation < generation()` is stale.
 std::uint32_t TypeRegistry::compact() {
@@ -1496,7 +1496,7 @@ std::uint32_t TypeRegistry::compact() {
     reusable_prefix_ = 0;
     reusable_prefix_cp_ = {};
     canonical_bound_vars_.clear();
-    // Re-register the 9 predefined types so the basic lookups work.
+    // Re-register the 10 predefined types so the basic lookups work.
     // Each new TypeId carries the bumped generation.
     register_type(TypeTag::DYNAMIC, "Any");
     register_type(TypeTag::INT, "Int");

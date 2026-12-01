@@ -5,6 +5,7 @@
 // stale reclaim epoch must refuse instead of reclaiming newer entries.
 // Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
 // across repeated offload cycles, and never bumps the generation (#5633).
+// Issue #5665: kPredefinedCount must match the 10 constructor registrations.
 
 #include "test_harness.hpp"
 
@@ -115,6 +116,21 @@ void overlay_scratch_registry() {
     CHECK(overlay.contains(scratch.index), "entry before the checkpoint survives");
 }
 
+// Issue #5665: the constructor registers 10 predefined types (Any, Int,
+// Bool, String, Void, Type, Vector, Float, Pair, Hash). kPredefinedCount
+// must match, or stats:get reports Hash as a user type.
+void predefined_count_matches_constructor() {
+    CHECK(TypeRegistry::kPredefinedCount == 10, "5665: predefined count is 10");
+    TypeRegistry reg;
+    CHECK(reg.size() == TypeRegistry::kPredefinedCount,
+          "5665: fresh registry size is the predefined count");
+    CHECK(reg.lookup_type("Hash").valid(), "5665: Hash is predefined");
+    reg.compact();
+    CHECK(reg.size() == TypeRegistry::kPredefinedCount,
+          "5665: compact restores the predefined count");
+    CHECK(reg.lookup_type("Hash").valid(), "5665: Hash survives compact");
+}
+
 void arena_mark_rewind() {
     TypeEntryArena arena;
     struct Probe {
@@ -138,6 +154,7 @@ int main() {
     compact_refuses_old_checkpoint();
     overlay_scratch_registry();
     reusable_prefix_reclaims();
+    predefined_count_matches_constructor();
     arena_mark_rewind();
     std::println("test_type_registry_checkpoint: {} passed, {} failed", aura::test::g_passed,
                  aura::test::g_failed);

@@ -330,7 +330,7 @@ public:
     // Number of entries at construction (the predefined types that
     // survive every compact() call). Used to distinguish "user types"
     // from "always-present" types in tests / diagnostics.
-    static constexpr size_t kPredefinedCount = 9;
+    static constexpr size_t kPredefinedCount = 10;
 
     // Lookup type by name (returns invalid TypeId if not found)
     TypeId lookup_type(std::string_view name) const;

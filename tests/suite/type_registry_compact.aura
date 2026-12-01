@@ -11,12 +11,12 @@
 
 (require "std/test" all:)
 
-; ── 1. Default stats after a fresh system: 9 predefined + a few stdlib
+; ── 1. Default stats after a fresh system: 10 predefined + a few stdlib
 ; types registered by the test's own compilation. The important
 ; invariant is that generation starts at 1.
 (define s0 (stats:get "type-registry-stats"))
 (check= #t (>= (hash-ref s0 "generation") 1))
-(check= 9 (hash-ref s0 "predefined-count"))
+(check= 10 (hash-ref s0 "predefined-count"))
 (check= #t (>= (hash-ref s0 "user-types") 0))
 (check= #t (= (hash-ref s0 "size")
                 (+ (hash-ref s0 "predefined-count")
@@ -34,7 +34,7 @@
 (check= #t (> user1 0))   ; some user types got registered
 
 ; ── 3. Compact reclaims user types and bumps generation. The
-; size-after must equal predefined-count (9) plus whatever the
+; size-after must equal predefined-count (10) plus whatever the
 ; test itself registered for the (type-registry-compact) call site.
 ; Crucially, the generation is bumped (so any TypeId from the
 ; prior generation is stale).
@@ -42,7 +42,7 @@
 ; kept, so the count can be 0 here. The contract is the generation move
 ; (every TypeId from the prior generation becomes stale).
 (check= #t (>= (type-registry-compact) 0))
-(check= #t (= (hash-ref s0 "size") (+ 9 (hash-ref s0 "user-types"))))   ; initial size formula
+(check= #t (= (hash-ref s0 "size") (+ 10 (hash-ref s0 "user-types"))))   ; initial size formula
 (define s2 (stats:get "type-registry-stats"))
 (define gen2 (hash-ref s2 "generation"))
 (check= #t (> gen2 gen1))   ; generation bumped (stale TypeIds invalidated)
@@ -50,8 +50,8 @@
 ; ── 4. After compact, the predefined types still work — int_type()
 ; can be re-registered by other code paths without crashing.
 (define s3 (stats:get "type-registry-stats"))
-(check= 9 (hash-ref s3 "predefined-count"))   ; still 9 predefined
-;; The 9 predefined TypeIds themselves are now from gen2 (not gen1).
+(check= 10 (hash-ref s3 "predefined-count"))  ; still 10 predefined
+;; The 10 predefined TypeIds themselves are now from gen2 (not gen1).
 ;; Verify the registry is still functional: register a fresh user type
 ; and confirm it lands at the current generation.
 (define s4 (stats:get "type-registry-stats"))
