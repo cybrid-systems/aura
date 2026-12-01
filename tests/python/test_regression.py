@@ -4268,7 +4268,7 @@ def _aot_emit_and_run(code, tag, timeout=300):
 def test_aot_multi_call_site_4640():
     """Issue #4640: the AOT image must keep EVERY call site of a function.
 
-    The AOT image runs against lib/runtime.c, whose pair encoding is
+    The old LLVM image linked lib/runtime.c, whose pair encoding is
     (pair_id << 2) | 1 -- NOT the evaluator's ref layout, where bits
     2-5 of a value carry the RefType. The evaluator's error test
     ((v & 0x3F) == 0x21) therefore misfired on a pair whose id is
@@ -4400,9 +4400,10 @@ def test_aot_deep_tail_no_sigsegv():
 def test_aot_unimplemented_emit_5547():
     """--emit-binary must not ship a binary that prints the wrong value.
 
-    A form the image cannot implement fails emit with the user's
-    file:line:col and that name, and leaves no binary. Number-key
-    assoc matches the interpreter. A fixnum multiply outside
+    #5562 uses the C backend, so a form the image cannot implement
+    fails with the same located `cannot emit C` line as --emit-c and
+    leaves no binary. A form the image implements matches the
+    interpreter. Number-key assoc matches. A fixnum multiply outside
     [-2^62, 2^62-1] matches the interpreter's type error.
     """
     env = os.environ.copy()
@@ -4431,19 +4432,8 @@ def test_aot_unimplemented_emit_5547():
         )
 
     refuse = [
-        ("sqrt", "(display (sqrt 16.0))\n", "sqrt", 1, 11, None),
-        ("inexact", "(display (exact->inexact 1))\n", "exact->inexact", 1, 11, None),
         ("upcase", '(display (string-upcase "ab"))\n', "string-upcase", 1, 11, None),
-        ("try", '(display (try (error "boom") (catch e "caught")))\n', "try", 1, 11, None),
         ("eval", "(display (eval '(+ 1 2)))\n", "eval", 1, 11, None),
-        (
-            "vector",
-            "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n",
-            "make-vector",
-            1,
-            12,
-            None,
-        ),
         ("getenv", '(display (getenv "HOME"))\n', "getenv", 1, 11, None),
         ("read", '(display (read-file "/etc/hostname"))\n', "read-file", 1, 11, None),
         (
@@ -4453,16 +4443,6 @@ def test_aot_unimplemented_emit_5547():
             1,
             11,
             nowrite,
-        ),
-        ("exists", '(display (file-exists? "/etc/passwd"))\n', "file-exists?", 1, 11, None),
-        ("sort", "(display (sort (list 3 1 2) <))\n", "sort", 1, 11, None),
-        (
-            "hash",
-            '(define h (make-hash)) (hash-set! h "a" 1) (display (hash-ref h "a"))\n',
-            "make-hash",
-            1,
-            12,
-            None,
         ),
     ]
     for tag, code, name, line, col, side_effect in refuse:
@@ -4479,7 +4459,7 @@ def test_aot_unimplemented_emit_5547():
         err = emit.stderr or ""
         located = f":{line}:{col}:"
         assert emit.returncode != 0, f"{tag}: emit rc={emit.returncode} err={err[-400:]!r}"
-        assert f"cannot AOT-compile: {name} " in err, f"{tag}: {err[-400:]!r}"
+        assert f"cannot emit C: {name} " in err, f"{tag}: {err[-400:]!r}"
         assert path in err, f"{tag}: diagnostic has no filename: {err[-400:]!r}"
         assert located in err, f"{tag}: wanted {located} in {err[-400:]!r}"
         assert not os.path.exists(out_path), f"{tag}: refused emit still wrote {out_path}"
@@ -4516,6 +4496,45 @@ def test_aot_unimplemented_emit_5547():
         assert interp.stderr == want_err, f"{tag}: interpreter err {interp.stderr!r}"
         assert binary.stderr == want_err, f"{tag}: binary err {binary.stderr!r}"
 
+    exists = '(display (file-exists? "/etc/passwd"))\n'
+    with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
+        f.write(exists)
+        exists_path = f.name
+    exists_out = "/tmp/aura-aot-5547-exists"
+    if os.path.exists(exists_out):
+        os.remove(exists_out)
+    try:
+        exists_emit = run_emit(exists_path, exists_out)
+    finally:
+        os.unlink(exists_path)
+    assert exists_emit.returncode != 0, f"exists: emit rc={exists_emit.returncode}"
+    assert "unbound variable: file-exists?" in (exists_emit.stderr or ""), exists_emit.stderr
+    assert not os.path.exists(exists_out), "exists: unbound name still wrote a binary"
+
+    match_row("sqrt", "(display (sqrt 16.0))\n", 0, "4.0", "")
+    match_row("inexact", "(display (exact->inexact 1))\n", 0, "1.0", "")
+    match_row(
+        "try",
+        '(display (try (error "boom") (catch e "caught")))\n',
+        0,
+        "caught",
+        "",
+    )
+    match_row(
+        "vector",
+        "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n",
+        0,
+        "5",
+        "",
+    )
+    match_row("sort", "(display (sort (list 3 1 2) <))\n", 0, "(1 2 3)", "")
+    match_row(
+        "hash",
+        '(define h (make-hash)) (hash-set! h "a" 1) (display (hash-ref h "a"))\n',
+        0,
+        "1",
+        "",
+    )
     match_row("small-mul", "(display (+ 1 (* 2 3)))\n", 0, "7", "")
     match_row(
         "assoc",

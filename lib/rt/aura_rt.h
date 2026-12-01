@@ -17,6 +17,8 @@
 
 #include "../aura_value_abi.h"
 
+_Static_assert(AURA_VALUE_ABI == 4, "libaura_rt is written for value ABI 4");
+
 void aura_rt_gc_safepoint(void);
 void aura_rt_note_tail(void);
 void aura_rt_error_boundary(void);

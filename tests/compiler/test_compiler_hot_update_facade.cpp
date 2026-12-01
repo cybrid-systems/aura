@@ -1657,10 +1657,10 @@ static void ac4405_func_id_only_leaves_native() {
           "4405: note binds the func_id without writing the name map");
     CHECK(rt.find("aura_jit_reload_staging_bind_unnamed_defines_locked") != std::string::npos,
           "4405: unnamed commit binds aot_fn_version_names");
-    const auto reg_call = br.find("aura_register_fn(%u, (int64_t)%s)");
-    const auto note_call = br.find("aura_note_ir_func_define(%u,");
-    CHECK(reg_call != std::string::npos && note_call != std::string::npos && note_call > reg_call,
-          "4405: registration C notes the define after the 2-arg register");
+    CHECK(br.find("aura_register_fn(%u, (int64_t)%s)") == std::string::npos,
+          "4405: LLVM registration emitter is gone (#5562)");
+    CHECK(br.find("aura_note_ir_func_define(%u,") == std::string::npos,
+          "4405: LLVM registration emitter does not note defines");
     CHECK(br.find("aura_jit_reload_staging_bind_unnamed_defines_locked(version_names, "
                   "version_names_len)") != std::string::npos,
           "4405: reload commit binds unnamed rows before publish");

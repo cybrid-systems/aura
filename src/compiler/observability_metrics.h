@@ -5395,7 +5395,7 @@ struct CompilerMetrics {
     // existing #544 / #323 / #287).
     // These are scaffolding for the future AC1 + AC2 + AC3
     // enforcement work — the bumps happen when
-    // mangle_aot_name / generate_registration_c add optional
+    // mangle_aot_name / reemit add optional
     // region/agent_id prefix to mangled name + reload
     // success iterates func_table rebinding matching
     // version/region with refcounts (#590 AC1), when
@@ -5438,7 +5438,7 @@ struct CompilerMetrics {
     //     where both env_frame_version AND linear_state were
     //     literal 0 AND force flag was off. Stays 0 on the
     //     wired Evaluator emit path (AC3); non-zero means a
-    //     host is calling aura_emit_native_file / reemit
+    //     host is calling reemit
     //     without threading live values — defuse-only stale
     //     detection cannot catch captured-env drift.
     std::atomic<std::uint64_t> aot_emit_env_linear_stamped_total{0};

@@ -287,6 +287,8 @@ def cmd_aot_env_linear_stamp():
             fail("test_aot_env_linear_stamp_gate unit tests failed")
             return 1
     # Built-in self-test (bridge TU has no bare (0,0)).
+    # #5562 removed the standalone LLVM registration emitter. Reemit
+    # still has to thread live env/linear; this scan is that check.
     r_st = subprocess.run(
         [sys.executable, str(script), "--self-test"],
         cwd=ROOT,

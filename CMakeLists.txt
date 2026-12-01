@@ -808,8 +808,8 @@ target_sources(test_concurrent PRIVATE
     src/compiler/runtime_ssot.cpp # g_pair_slots / g_use_arena / g_hash_tables SSOT
     src/compiler/aura_jit_bridge.cpp
     src/compiler/hot_update_registry.cpp # Issue #1956
-    # aura_jit.cpp defines emit_native_object (called from
-    # aura_jit_bridge.cpp's aot_flat_functions_to_binary).
+    # aura_jit.cpp is the JIT translation unit. Standalone
+    # --emit-binary does not call it (#5562).
     # contract_handler.cpp provides the global
     # __tu_has_violation symbol for C++26 contract checks
     # (aura_jit.cpp is built with -fcontracts).
@@ -1133,7 +1133,7 @@ endif()
 #
 # Prefer aura_issue_test_link_light() (default for non-JIT issue tests).
 # Keep aura_issue_test_link_llvm_jit() only for targets that exercise real
-# OrcJIT / emit_native_object / SpecJIT paths (see
+# OrcJIT / SpecJIT paths (see
 # cmake/issue_tests_need_full_llvm.txt or tests/README.md · link profiles).
 # P2: SHARED — one light ABI .so for all non-JIT issue tests.
 add_library(aura_jit_light_test_objects SHARED

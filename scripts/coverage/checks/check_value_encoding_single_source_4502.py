@@ -44,7 +44,8 @@ def main():
     musts = {
         "src/compiler/value_tags.h": ["aura_value_abi.h", "kValueEncodingAbi = AURA_VALUE_ABI"],
         "lib/runtime.c": ['#include "aura_value_abi.h"', "_Static_assert(AURA_VALUE_ABI =="],
-        "src/main.cpp": ["aura_value_abi.h", "AURA_ABI_STR(AURA_VALUE_ABI)"],
+        "src/main.cpp": ["aura_value_abi.h"],
+        "lib/rt/aura_rt.h": ['#include "../aura_value_abi.h"', "_Static_assert(AURA_VALUE_ABI =="],
         "scripts/tools/release.sh": ["aura_value_abi.h"],
     }
     for rel, needles in musts.items():

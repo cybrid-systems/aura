@@ -50,9 +50,9 @@ namespace aura_jit_run_aot_hot_update_inc_1640 {
 //        env_frame_version drift check (aot_env_frame_version
 //        dlsym lookup + drift detection + graceful fallback) +
 //        2 metric bumps + rollback_close on drift.
-//   AC6: generate_registration_c in aura_jit_bridge.cpp emits
-//        aot_env_frame_version + threads env_frame_version +
-//        linear_state through mangle_aot_name.
+//   AC6: the LLVM registration emitter is gone (#5562). Reload still
+//        reads aot_env_frame_version, and reemit still resolves the
+//        live env_frame_version.
 //   AC7: cross-layer regression — CompilerService can be constructed
 //        and a basic (set-code) + (eval-current) round-trip still works
 //        after the wire-up.
@@ -168,18 +168,18 @@ namespace aura_1640_detail {
     }
 
     bool check_generate_registration_ac6() {
-        std::println("\n--- AC6: generate_registration_c emits aot_env_frame_version ---");
+        std::println("\n--- AC6: LLVM registration emitter is gone; reload still stamps ---");
         std::string bridge = read_file("src/compiler/aura_jit_bridge.cpp");
-        bool emits = contains(bridge, "Issue #1640: AOT env_frame_version (captured-env drift)") &&
-                     contains(bridge, "const unsigned long long aot_env_frame_version = %llull;") &&
-                     contains(bridge, "emit_env_frame_version") &&
-                     contains(bridge, "fn_linear_state") &&
-                     contains(bridge, "linear_ownership_state");
-        if (!emits) {
-            std::println("FAIL: generate_registration_c does not emit aot_env_frame_version");
+        bool gone = !contains(bridge, "generate_registration_c") &&
+                    !contains(bridge, "aura_emit_native_file") &&
+                    !contains(bridge, "aot_flat_functions_to_binary");
+        bool stamp = contains(bridge, "aot_env_frame_version") &&
+                     contains(bridge, "aot_resolve_emit_env_frame_version");
+        if (!gone || !stamp) {
+            std::println("FAIL: LLVM registration emitter remains, or the live stamp is gone");
             return false;
         }
-        std::println("OK: generate_registration_c emits aot_env_frame_version + mangle threading");
+        std::println("OK: LLVM registration emitter is gone; reload still reads the stamp");
         return true;
     }
 

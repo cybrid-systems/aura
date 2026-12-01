@@ -153,7 +153,7 @@ inline void aot_set_force_env_linear_suffix(bool v) noexcept {
 // match a stale reload target. Defaults preserve the prior 3-arg
 // signature (env_frame_version=0 + linear_state=0 produce the
 // same suffix as before); callers that have live env frames must
-// thread both values through `generate_registration_c`.
+// thread both values through reemit.
 //
 // Issue #2015: parse side now extracts `_eN_lN` as well as `_vN`
 // so probe / stale-check paths can detect captured-env and
@@ -166,8 +166,7 @@ inline void aot_set_force_env_linear_suffix(bool v) noexcept {
 // and linear_state are 0 (the pre-#2091 legacy shape) so
 // back-compat with callers that explicitly want the bare
 // `_vN` form is preserved. The wired host paths
-// (aura_jit_bridge.cpp::generate_registration_c + reemit
-// success) now thread live env/linear values; the metric
+// (reemit success) now thread live env/linear values; the metric
 // `aot_emit_env_linear_stamped_total` reflects how often the
 // stamp actually fired vs the `default_zero` counter (which
 // detects miswired hosts).
@@ -246,7 +245,7 @@ inline std::string mangle_aot_name(std::string_view original, std::uint32_t disa
     // Issue #2091 / #2129: emit `_eN_lN` whenever either stamp is non-zero
     // OR the process-wide force flag is on. Production hosts that track
     // linear (publish fingerprint / ownership epoch) always thread non-zero
-    // linear_state into this call via generate_registration_c / JIT emit.
+    // linear_state into this call via reemit / JIT emit.
     const bool want_env_linear =
         (env_frame_version != 0) || (linear_state != 0) || aot_force_env_linear_suffix();
     if (want_env_linear) {

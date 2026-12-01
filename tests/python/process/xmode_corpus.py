@@ -809,7 +809,7 @@ class CrossModeConsistency(unittest.TestCase):
             assert_unimplemented(
                 emit_b,
                 "read emit-binary",
-                "cannot AOT-compile: read-file (no native implementation)",
+                "cannot emit C: read-file (no native implementation)",
                 ":1:11:",
             )
             self.assertFalse(out_c.exists())
@@ -823,7 +823,7 @@ class CrossModeConsistency(unittest.TestCase):
             assert_unimplemented(
                 emit_b,
                 "env emit-binary",
-                "cannot AOT-compile: getenv (no native implementation)",
+                "cannot emit C: getenv (no native implementation)",
                 ":1:11:",
             )
             self.assertFalse(out_c.exists())
@@ -848,7 +848,7 @@ class CrossModeConsistency(unittest.TestCase):
                 ("--emit-c", "cannot emit C: write-file (no native implementation)", root / "dev.c"),
                 (
                     "--emit-binary",
-                    "cannot AOT-compile: write-file (no native implementation)",
+                    "cannot emit C: write-file (no native implementation)",
                     root / "dev.bin",
                 ),
             ):
@@ -1103,6 +1103,68 @@ class CrossModeConsistency(unittest.TestCase):
         base = summaries["default/direct"]
         for face, sm in summaries.items():
             self.assertEqual(sm, base, f"{face}: summary.json differs")
+
+    def test_emit_binary_links_c_backend(self) -> None:
+        """#5562: --emit-binary is emit-c plus cc plus libaura_rt."""
+        banned = (
+            "aura_emit_native_file",
+            "aot_flat_functions_to_binary",
+            "emit_native_object_llvm",
+            "generate_registration_c",
+        )
+        sources = [
+            ROOT / "src" / "main.cpp",
+            ROOT / "src" / "compiler" / "aura_jit_bridge.cpp",
+            ROOT / "src" / "compiler" / "aura_jit.cpp",
+            ROOT / "src" / "compiler" / "aura_jit.h",
+        ]
+        for path in sources:
+            text = path.read_text()
+            for name in banned:
+                self.assertNotIn(name, text, f"{path.name} still has {name}")
+        main = (ROOT / "src" / "main.cpp").read_text()
+        self.assertNotIn("shell wrapper", main)
+        self.assertIn("aura_link_emitted_c", (ROOT / "src" / "compiler" / "aura_jit_bridge.cpp").read_text())
+        runtime = (ROOT / "lib" / "runtime.c").read_text()
+        self.assertIn("int64_t buf[256]", runtime)
+        self.assertIn("Issue #5517", runtime)
+        env = _env(None)
+        env["AURA_STDLIB_DIR"] = str(ROOT / "lib" / "std")
+        env["AURA_RUNTIME_DIR"] = str(ROOT / "lib")
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["XDG_RUNTIME_DIR"] = "/tmp"
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "inc.aura"
+            src.write_text("(define (inc n) (+ n 1))\n(display (inc 41))\n(newline)\n")
+            native = Path(td) / "inc"
+            emitted = subprocess.run(
+                [str(AURA_BIN), "--emit-binary", str(src), str(native)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=180,
+                stdin=subprocess.DEVNULL,
+                cwd=ROOT,
+            )
+            self.assertEqual(emitted.returncode, 0, emitted.stderr[-800:])
+            self.assertIn("emitted binary:", emitted.stdout)
+            self.assertFalse(Path(str(native) + ".c").exists())
+            info = subprocess.run(["readelf", "-h", str(native)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(info.returncode, 0, info.stderr[-200:])
+            self.assertIn("DYN", info.stdout)
+            ran = subprocess.run([str(native)], capture_output=True, text=True, timeout=30)
+            interp = subprocess.run(
+                [str(AURA_BIN), str(src)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+                stdin=subprocess.DEVNULL,
+            )
+            self.assertEqual(interp.returncode, 0, interp.stderr[-400:])
+            self.assertEqual(ran.returncode, interp.returncode, ran.stderr[-300:])
+            self.assertEqual(ran.stdout, interp.stdout)
+            self.assertEqual(ran.stdout, "42\n")
 
     def test_aot_three_way_fuzz_stays_on_native_primitives(self) -> None:
         import random

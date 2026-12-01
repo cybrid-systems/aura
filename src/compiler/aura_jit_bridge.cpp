@@ -1,5 +1,5 @@
-// aura_jit_bridge.cpp — C-linkage bridge for AOT native compilation
-// Routes compilation requests to the LLVM-based emit backend in aura_jit.cpp.
+// aura_jit_bridge.cpp — C-linkage bridge for hot update, reload, and
+// the --emit-binary link. #5562 links the C backend with libaura_rt.
 //
 // Hot-Update MVP scope (Issue #1943): the single-define re-emit path
 // triggered by (compile:relower-strategy) on a single-workspace function
@@ -28,6 +28,8 @@
 #include <cerrno>  // Issue #2982: dlopen errno class
 #include <cstdlib> // Issue #2165: getenv AURA_AOT_RELOAD_AUTO_RETRY
 #include <cstring>
+#include <algorithm>
+#include <filesystem>
 #include <sys/stat.h> // Issue #2095: private reemit directory
 #include <stdlib.h>   // mkdtemp
 #include <poll.h>
@@ -64,31 +66,14 @@ struct FlatFunctionHolder {
 // the AOT bridge receives an already-converted FlatFunction array.
 // For the C-linkage bridge, we accept a FlatFunction array directly.
 
-// ── Global: primitive registration C code ───────────────────────
-// Set by aura_set_prim_registration() before aura_emit_native_file().
-// This C code is compiled and linked into the AOT binary to enable
-// primitive dispatch for OpPrimitive + OpCall closures.
-static std::string g_prim_reg_c_code;
-
-// ── Global: string pool for OpConstString ───────────────────────
-// Set by aura_set_string_pool() before aura_emit_native_file().
-static std::vector<std::string> g_string_pool;
-
 // ── Global: current defuse_version at emit time ────────────────
-// Issue #243: the AOT bridge now records the defuse_version_
-// of the Evaluator that triggered the AOT emission. This value
-// flows into mangle_aot_name (so the .o file's symbols carry
-// the version) and into the emitted registration .c (so the
-// registration table records which version it belongs to).
-// Set by aura_set_aot_defuse_version() before
-// aura_emit_native_file(); defaults to 0 (the "unversioned"
-// baseline that pre-#243 callers expect).
+// Issue #243: the AOT bridge records the Evaluator's defuse_version
+// for reemit and mangle. Defaults to 0 (the unversioned baseline
+// that pre-#243 callers expect).
 static std::uint64_t g_aot_defuse_version = 0;
 
-// C-linkage setter for g_aot_defuse_version. Called from
-// aura_jit.cpp's emit_native_object_llvm (or wherever the
-// Evaluator's current defuse_version_ is known). Default 0
-// preserves the pre-#243 behavior.
+// C-linkage setter for g_aot_defuse_version. Default 0 preserves
+// the pre-#243 behavior.
 extern "C" void aura_set_aot_defuse_version(std::uint64_t v) {
     g_aot_defuse_version = v;
 }
@@ -669,9 +654,9 @@ static std::uint64_t g_aot_emit_env_frame_version = 0;
 // Issue #2091: live mirrors that follow the current Evaluator's
 // env_generation_ + linear-ownership fingerprint. The Evaluator
 // bumps these whenever the underlying counter changes so that
-// every emit / reemit / registration site reads the **current**
-// values instead of relying on a hand-set global. generate_registration_c
-// + aura_reemit_aot_for_dirty both prefer the live values when the
+// every reemit site reads the **current**
+// values instead of relying on a hand-set global. aura_reemit_aot_for_dirty
+// prefers the live values when the
 // host hasn't explicitly set `g_aot_emit_env_frame_version` (max
 // wins; wired hosts always produce a non-zero stamp).
 //
@@ -733,10 +718,8 @@ static std::uint64_t aot_resolve_emit_env_frame_version() noexcept {
     return host > live ? host : live;
 }
 
-// Issue #2091: same, for the linear_state fingerprint. Per-function
-// overrides win (functions[i].linear_ownership_state) when the emit
-// path is the per-function FlatFunction loop in
-// generate_registration_c; the fingerprint is the module-level max.
+// Issue #2091: same, for the linear_state fingerprint. The
+// fingerprint is the module-level max.
 static std::uint8_t aot_resolve_emit_linear_state_fingerprint() noexcept {
     return aura_get_aot_live_linear_state_fingerprint();
 }
@@ -4843,7 +4826,7 @@ extern "C" bool aura_aot_fn_version_is_stale_ex(void* dl_handle, const char* ori
     // Issue #2015: captured-env / linear ownership drift from module symbols.
     if (dl_handle && (expected_env_frame != 0 || expected_linear != 0)) {
         auto* bin_env = static_cast<std::uint64_t*>(::dlsym(dl_handle, "aot_env_frame_version"));
-        // Emitted as unsigned long long in generate_registration_c when present.
+        // Present when the loaded image exported the symbol.
         auto* bin_lin64 = static_cast<std::uint64_t*>(::dlsym(dl_handle, "aot_linear_state"));
         const std::uint64_t got_env = bin_env ? *bin_env : 0;
         const std::uint8_t got_lin =
@@ -5845,328 +5828,6 @@ extern "C" std::uint64_t aura_jit_fallback_to_interpreter(int64_t* args, uint32_
     return kVoidSentinel;
 }
 
-// ── aura_emit_native: AOT compile a set of FlatFunctions to native binary ──
-// Takes an array of FlatFunction + runtime.c path + output binary path.
-// 1. Compiles each FlatFunction to a .o file via LLVM IR + llc
-// 2. Links all .o files with runtime.c into the final binary
-// Returns true on success.
-
-// ── Generator: closure registration C file ──────────────────────────
-// Generates a .c file that registers all compiled function pointers
-// with the runtime's func_table before main() runs.
-// Each LLVM-compiled function is an ELF symbol; the runtime needs
-// aura_register_fn(func_id, fn_ptr) to associate them by IR func_id
-// so that aura_alloc_closure(func_id) can set the correct function ptr.
-//
-// func_ids array: parallel to functions[], holds the IR func_id for each.
-
-// mangle_aot_name is defined in aot_mangle.h (extracted in
-// Issue #136 so tests can verify the behavior without pulling
-// in the full AOT pipeline).
-
-static bool generate_registration_c(const aura::jit::FlatFunction* functions,
-                                    const uint32_t* func_ids, unsigned int num_functions,
-                                    const std::string& reg_c_path) {
-    ::aura::core::unique_file f = ::aura::core::open_file(reg_c_path.c_str(), "w");
-    if (!f)
-        return false;
-
-    fprintf(f.get(), "// Auto-generated closure registration for AOT binary\n");
-    fprintf(f.get(), "#include <stdint.h>\n");
-    fprintf(f.get(), "#include <stddef.h>\n");
-    fprintf(f.get(), "\n");
-    fprintf(f.get(), "// Runtime: register function by func_id for closure dispatch\n");
-    fprintf(f.get(), "void aura_register_fn(int64_t func_id, int64_t fn_ptr);\n");
-    // Issue #4405: 2-arg aura_register_fn does not take the define name.
-    // The host strong symbol (weak no-op in runtime.c) binds this IR
-    // func_id to the define so a later owner-scoped drop can retire it.
-    fprintf(f.get(), "void aura_note_ir_func_define(int64_t func_id, const char* name);\n");
-    fprintf(f.get(), "\n");
-
-    // Compute mangled (identity) + link names once.
-    //
-    // Issue #243: mangle_aot_name takes defuse_version (3rd arg).
-    // Issue #1369: mangle always includes `_vN` (including `_v0`).
-    // Link names use aot_link_name so `__top__` stays the exact
-    // symbol runtime.c main() calls, while non-entry functions
-    // carry the versioned mangle identity in the ELF.
-    std::vector<std::string> mangled_names(num_functions);
-    std::vector<std::string> link_names(num_functions);
-    const std::uint64_t emit_version = g_aot_defuse_version;
-    // Issue #1640: env_frame_version at emit time stamps the captured-
-    // env drift detection surface (paired with mangle_aot_name's new
-    // env_frame_version + linear_state params). Stamped as a single
-    // global so the runtime can dlsym it during reload and refuse
-    // the binary if the host's current env_frame_version has drifted
-    // ahead. Defaults to 0 (no stamped env) for backwards compat
-    // with pre-#1640 binaries — the runtime's drift check treats 0
-    // as "no stamp, skip drift detection".
-    //
-    // Issue #2091: prefer the live Evaluator mirror via
-    // aot_resolve_emit_env_frame_version() (max of explicit host
-    // global + live atomic). Wired hosts always produce a
-    // non-zero stamp here so captured-env drift is observable.
-    aot_seed_force_env_linear_suffix_from_env();
-    const std::uint64_t emit_env_frame_version = aot_resolve_emit_env_frame_version();
-    // Issue #2091: module-level linear_state fingerprint = max of
-    // per-fn linear_ownership_state + the live Evaluator fingerprint.
-    // This is the same max computation that used to live inline below
-    // for the `aot_linear_state` symbol; lifted so mangle / link
-    // names can stamp the same value (pre-#2091 link names were
-    // defuse-only — captured-linear drift was invisible).
-    std::uint8_t max_lin = aot_resolve_emit_linear_state_fingerprint();
-    for (unsigned int i = 0; i < num_functions; ++i) {
-        const std::uint8_t ls =
-            static_cast<std::uint8_t>(functions[i].linear_ownership_state & 0xFFu);
-        if (ls > max_lin)
-            max_lin = ls;
-    }
-    const std::uint8_t emit_linear_state = max_lin;
-    for (unsigned int i = 0; i < num_functions; ++i) {
-        // Issue #1640: thread env_frame_version + linear_state
-        // through the mangle so the resulting symbol carries the
-        // extra versioning context. linear_state is read from the
-        // function's runtime-linear-ownership metadata (0 = Untracked
-        // when the function does not capture linear bindings).
-        //
-        // Issue #2091: per-function linear_state wins over the
-        // module-level max when it's higher (a single tracked-linear
-        // closure in the module still stamps the symbol). The env
-        // stamp is module-global — same value for every fn in the
-        // emit batch.
-        const std::uint8_t fn_linear_state =
-            static_cast<std::uint8_t>(functions[i].linear_ownership_state & 0xFFu);
-        const std::uint8_t fn_lin_for_mangle =
-            fn_linear_state > emit_linear_state ? fn_linear_state : emit_linear_state;
-        mangled_names[i] = aura::compiler::mangle_aot_name(
-            functions[i].name, i, emit_version, emit_env_frame_version, fn_lin_for_mangle);
-        // Issue #2091: link names now carry env_frame_version +
-        // linear_state too (pre-#2091 was defuse-only). The
-        // signature change is additive — the existing 3-arg
-        // overload defaults to (0, 0) which preserves the legacy
-        // shape when no host wiring exists.
-        link_names[i] = aura::compiler::aot_link_name(functions[i].name, i, emit_version,
-                                                      emit_env_frame_version, fn_lin_for_mangle);
-    }
-    // Issue #2091: stamp accounting. Wired hosts bump `stamped`;
-    // miswired hosts (literal 0,0 + force off) bump
-    // `default_zero` so the Agent dashboard can detect drift.
-    aot_bump_env_linear_stamp_metric(emit_env_frame_version, emit_linear_state);
-    // Issue #136: detect collisions on mangled identity (versioned).
-    std::unordered_set<std::string> seen;
-    for (unsigned i = 0; i < num_functions; ++i) {
-        if (!seen.insert(mangled_names[i]).second) {
-            fprintf(stderr,
-                    "AOT warning: mangled name collision for '%s' (both %s) "
-                    "[emit_version=%llu]\n",
-                    functions[i].name, mangled_names[i].c_str(),
-                    static_cast<unsigned long long>(emit_version));
-        }
-    }
-    // Issue #243 Phase 3: emit an AOT version symbol that the
-    // runtime can read. The registration .c defines a
-    // `const unsigned long long aot_emit_version` that the
-    // runtime can use to detect a stale AOT binary (if the
-    // runtime's current defuse_version_ > aot_emit_version,
-    // the binary is from a pre-mutation epoch and should be
-    // treated as stale). The symbol is a plain definition
-    // (no `extern` initializer) to avoid the
-    // "initialized and declared 'extern'" warning.
-    fprintf(f.get(), "\n// Issue #243: AOT emit version (for staleness detection)\n");
-    fprintf(f.get(), "const unsigned long long aot_emit_version = %llull;\n",
-            static_cast<unsigned long long>(emit_version));
-
-    // Issue #1369: per-function version probes (entry + table).
-    // aot_top_fn_version always present so `__top__` has version
-    // info even though its ELF link name stays unversioned.
-    fprintf(f.get(), "\n// Issue #1369: per-function AOT versions\n");
-    fprintf(f.get(), "const unsigned long long aot_top_fn_version = %llull;\n",
-            static_cast<unsigned long long>(emit_version));
-    fprintf(f.get(), "const unsigned aot_fn_versions_len = %u;\n", num_functions);
-    fprintf(f.get(), "const unsigned long long aot_fn_versions[] = {\n");
-    for (unsigned int i = 0; i < num_functions; ++i) {
-        fprintf(f.get(), "    %llull%s\n", static_cast<unsigned long long>(emit_version),
-                (i + 1 < num_functions) ? "," : "");
-    }
-    fprintf(f.get(), "};\n");
-    // Parallel original names (NUL-terminated string table for probe).
-    fprintf(f.get(), "const char* const aot_fn_version_names[] = {\n");
-    for (unsigned int i = 0; i < num_functions; ++i) {
-        // Escape is unnecessary for Aura fn names used in AOT (identifiers).
-        fprintf(f.get(), "    \"%s\"%s\n", functions[i].name, (i + 1 < num_functions) ? "," : "");
-    }
-    fprintf(f.get(), "};\n");
-
-    // Issue #708: region mask for multi-agent hot-reload isolation.
-    fprintf(f.get(), "\n// Issue #708: AOT region mask (multi-agent isolation)\n");
-    fprintf(f.get(), "const unsigned long long aot_region_mask = %llull;\n",
-            static_cast<unsigned long long>(g_aot_emit_region_mask));
-
-    // Issue #1640: AOT env_frame_version stamp (for captured-env
-    // drift detection on reload). Defaults to 0 when the emit
-    // did not capture a specific env_frame_version (paired with
-    // the binary's mangle suffix `_e<N>_l<N>`).
-    fprintf(f.get(), "\n// Issue #1640: AOT env_frame_version (captured-env drift)\n");
-    fprintf(f.get(), "const unsigned long long aot_env_frame_version = %llull;\n",
-            static_cast<unsigned long long>(emit_env_frame_version));
-    // Issue #2015: module-level linear ownership stamp for probe/stale
-    // (paired with mangle `_lN` and aura_aot_fn_version_is_stale_ex).
-    // Use max per-fn linear_ownership_state so any tracked linear in
-    // the module is visible to dlsym-based drift checks.
-    {
-        std::uint8_t max_lin = 0;
-        for (unsigned int i = 0; i < num_functions; ++i) {
-            const std::uint8_t ls =
-                static_cast<std::uint8_t>(functions[i].linear_ownership_state & 0xFFu);
-            if (ls > max_lin)
-                max_lin = ls;
-        }
-        fprintf(f.get(), "// Issue #2015: AOT linear_state (ownership drift)\n");
-        fprintf(f.get(), "const unsigned long long aot_linear_state = %llull;\n",
-                static_cast<unsigned long long>(max_lin));
-    }
-
-    // Issue #287: AOT module version (hot-reload / multi-agent).
-    // The host sets default-state module_version before
-    // `aura_emit_native_file` to identify a specific build.
-    // The registration .c forwards it to the runtime via
-    // `aura_set_module_version(v)` so the runtime can track
-    // which module is loaded (vs. which mutation epoch it
-    // was built against, which is `aot_emit_version`).
-    fprintf(f.get(), "\n// Issue #287: AOT module version (hot-reload / multi-agent)\n");
-    fprintf(f.get(), "void aura_set_module_version(unsigned long long v);\n");
-
-    // Generate extern declarations (link names — __top__ unversioned)
-    for (unsigned int i = 0; i < num_functions; ++i) {
-        fprintf(f.get(), "extern int64_t %s(int64_t*, uint32_t);\n", link_names[i].c_str());
-    }
-
-    fprintf(f.get(), "\n// Constructor — runs before main()\n");
-    fprintf(f.get(), "__attribute__((constructor)) void aura_aot_register_fns(void) {\n");
-
-    // Issue #287: announce the module version to the runtime
-    // FIRST, before any aura_register_fn calls, so the runtime's
-    // func_table version stamp reflects the current module when
-    // each registration happens. The runtime can then refuse to
-    // register a function for a stale module (defensive — the
-    // check itself is a follow-up to #287).
-    fprintf(f.get(), "    aura_set_module_version(%llull);\n",
-            static_cast<unsigned long long>(g_aot_module_version_default()));
-
-    for (unsigned int i = 0; i < num_functions; ++i) {
-        fprintf(f.get(), "    aura_register_fn(%u, (int64_t)%s);\n", func_ids[i],
-                link_names[i].c_str());
-        fprintf(f.get(), "    aura_note_ir_func_define(%u, \"%s\");\n", func_ids[i],
-                functions[i].name);
-    }
-
-    fprintf(f.get(), "}\n");
-    return true;
-}
-
-// ── Issue #237 v4: robust runtime.c discovery ───────────────
-//
-// Why this exists
-// ────────────────
-// The pre-#237-v4 implementation tried only two relative
-// paths from the current working directory:
-//   - "lib/runtime.c"          (relative to CWD)
-//   - "../lib/runtime.c"       (sibling dir)
-// plus an AURA_RUNTIME_DIR env override. On a typical dev
-// machine this works because the user runs `aura` from the
-// build dir which is a sibling of the source repo's `lib/`.
-//
-// On CI x86_64, however, the test binary runs from a
-// different working directory than the aura binary (the
-// test_executor and aura live in different places in the
-// CI checkout). The CWD-based lookup fails, the AOT
-// pipeline returns false, and `aura --emit-binary`
-// consequently fails (see test_issue_237's CI failure
-// pattern: 1 passed + 4 failed).
-//
-// The robust fix
-// ───────────────
-// Try a list of candidate paths in order, where the list
-// is built from runtime-environment signals rather than
-// hard-coded relative paths. The candidate list, in order:
-//
-//   1. AURA_RUNTIME_DIR env var (explicit override).
-//   2. The directory containing the aura binary itself
-//      (resolved via readlink("/proc/self/exe") on Linux).
-//      From there, walk up looking for `lib/runtime.c` in
-//      any parent directory. This handles these layouts:
-//        build/aura + ../../aura/lib/runtime.c (typical dev)
-//        build/aura + ../../../lib/runtime.c    (CI build tree)
-//        install/bin/aura + ../lib/runtime.c   (install layout)
-//   3. Fall back to the legacy CWD-relative paths
-//      ("lib/runtime.c" and "../lib/runtime.c") for
-//      backwards compat with existing test scripts.
-//
-// Returns the first path that fopens successfully, or
-// empty string if nothing worked (caller then returns
-// false to surface a clear "AOT: cannot find runtime.c"
-// error instead of silently failing later in cc).
-static std::string find_runtime_c() {
-    // (1) AURA_RUNTIME_DIR env override
-    if (auto* env = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR)) {
-        std::string p = std::string(env) + "/runtime.c";
-        if (::aura::core::open_file(p.c_str(), "r")) {
-            return p;
-        }
-    }
-
-    // (2) Walk up from the aura binary's directory looking
-    //     for `lib/runtime.c` in each parent. This is the
-    //     robust CI-friendly path.
-    char exe_path[4096] = {0};
-    ssize_t n = ::readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
-    if (n > 0) {
-        exe_path[n] = '\0';
-        // exe_path is the full path to the running binary.
-        // Walk up the directory tree from there, looking
-        // for `lib/runtime.c` at each level.
-        std::string cur = exe_path;
-        // Strip the basename to get the directory.
-        auto slash = cur.find_last_of('/');
-        if (slash != std::string::npos) {
-            cur = cur.substr(0, slash);
-        }
-        // Walk up to 8 levels (handles build/build_type/bin/
-        // and source/repo layouts).
-        for (int i = 0; i < 8; ++i) {
-            std::string candidate = cur + "/lib/runtime.c";
-            if (::aura::core::open_file(candidate.c_str(), "r")) {
-                return candidate;
-            }
-            // Go up one level.
-            slash = cur.find_last_of('/');
-            if (slash == std::string::npos || slash == 0)
-                break;
-            cur = cur.substr(0, slash);
-        }
-    }
-
-    // (3) Legacy CWD-relative fallbacks (dev-machine layout).
-    for (const char* rel : {"lib/runtime.c", "../lib/runtime.c"}) {
-        if (::aura::core::open_file(rel, "r")) {
-            return rel;
-        }
-    }
-
-    // (4) Issue #360: install-path fallbacks. A packaged aura
-    //     installs runtime.c under /usr/local/share/aura/ or
-    //     /usr/share/aura/. This lets `make install` produce
-    //     a working AOT path without requiring AURA_RUNTIME_DIR
-    //     or a source-tree layout.
-    for (const char* rel : {"/usr/local/share/aura/runtime.c", "/usr/share/aura/runtime.c",
-                            "/opt/aura/share/runtime.c"}) {
-        if (::aura::core::open_file(rel, "r")) {
-            return rel;
-        }
-    }
-
-    return ""; // not found
-}
 
 // #5214: $CC and the pic-flag string are whitespace-separated argv
 // prefixes, not shell commands. A token such as "gcc;id" is one argv
@@ -6191,22 +5852,6 @@ static void append_ws_argv(std::string_view text, std::vector<std::string>& out)
 // Defined after the probe. Empty when no compiler resolves.
 static std::vector<std::string> cc_argv_prefix();
 
-struct AotCompileIns {
-    std::string_view pic_flags;
-    std::string_view src_path;
-    std::string_view obj_path;
-};
-
-static std::vector<std::string> compile_argv(const std::vector<std::string>& cc_prefix,
-                                             AotCompileIns ins) {
-    std::vector<std::string> argv = cc_prefix;
-    argv.emplace_back("-c");
-    append_ws_argv(ins.pic_flags, argv);
-    argv.emplace_back(ins.src_path);
-    argv.emplace_back("-o");
-    argv.emplace_back(ins.obj_path);
-    return argv;
-}
 
 // Run argv with no shell. The child's stderr is inherited, so gcc/clang
 // diagnostics still reach the caller. `quiet` sends both streams to
@@ -6288,114 +5933,6 @@ struct ExecPipes {
     }
 };
 
-struct AuraEvalRequest {
-    std::string_view executable;
-    std::string_view source_text;
-};
-
-// `echo <src> | aura | head -1` without a shell. The source is written to
-// the child's stdin; stdout is kept through the first newline.
-static std::string first_stdout_line(AuraEvalRequest request) {
-    if (request.executable.empty())
-        return {};
-    ExecPipes in_pipe;
-    ExecPipes out_pipe;
-    if (!in_pipe.open() || !out_pipe.open())
-        return {};
-    std::vector<char> exe_storage(request.executable.begin(), request.executable.end());
-    exe_storage.push_back('\0');
-    std::vector<char*> child_argv;
-    child_argv.push_back(exe_storage.data());
-    child_argv.push_back(nullptr);
-    const pid_t pid = ::fork();
-    if (pid < 0)
-        return {};
-    if (pid == 0) {
-        if (::dup2(in_pipe.read_fd, STDIN_FILENO) < 0 ||
-            ::dup2(out_pipe.write_fd, STDOUT_FILENO) < 0)
-            ::_exit(127);
-        const int child_fds[] = {in_pipe.read_fd, in_pipe.write_fd, out_pipe.read_fd,
-                                 out_pipe.write_fd};
-        for (const int child_fd : child_fds) {
-            if (child_fd > STDERR_FILENO)
-                ::close(child_fd);
-        }
-        ::execvp(child_argv[0], child_argv.data());
-        ::_exit(127);
-    }
-    in_pipe.close_read();
-    out_pipe.close_write();
-    std::string payload(request.source_text);
-    if (payload.empty() || payload.back() != '\n')
-        payload.push_back('\n');
-    std::string_view pending(payload);
-    std::string gathered;
-    bool input_open = true;
-    bool output_open = true;
-    while (output_open && gathered.find('\n') == std::string::npos) {
-        std::array<pollfd, 2> slots{};
-        nfds_t slot_count = 0;
-        int input_slot = -1;
-        if (input_open) {
-            slots[slot_count].fd = in_pipe.write_fd;
-            slots[slot_count].events = POLLOUT;
-            input_slot = static_cast<int>(slot_count);
-            ++slot_count;
-        }
-        slots[slot_count].fd = out_pipe.read_fd;
-        slots[slot_count].events = POLLIN;
-        const int output_slot = static_cast<int>(slot_count);
-        ++slot_count;
-        const int polled = ::poll(slots.data(), slot_count, -1);
-        if (polled < 0) {
-            if (errno == EINTR)
-                continue;
-            break;
-        }
-        const short output_events = slots[static_cast<std::size_t>(output_slot)].revents;
-        if ((output_events & (POLLIN | POLLHUP | POLLERR)) != 0) {
-            std::array<char, 4096> buf{};
-            const ssize_t got = ::read(out_pipe.read_fd, buf.data(), buf.size());
-            if (got > 0)
-                gathered.append(buf.data(), static_cast<std::size_t>(got));
-            else if (got == 0 || errno != EINTR)
-                output_open = false;
-        }
-        if (input_open && input_slot >= 0) {
-            const short input_events = slots[static_cast<std::size_t>(input_slot)].revents;
-            if ((input_events & (POLLOUT | POLLERR | POLLHUP)) != 0) {
-                const bool input_fail = (input_events & (POLLERR | POLLHUP)) != 0;
-                if (pending.empty() || input_fail) {
-                    in_pipe.close_write();
-                    input_open = false;
-                } else {
-                    const ssize_t wrote = ::write(in_pipe.write_fd, pending.data(), pending.size());
-                    if (wrote > 0)
-                        pending.remove_prefix(static_cast<std::size_t>(wrote));
-                    else if (wrote < 0 && errno != EINTR) {
-                        in_pipe.close_write();
-                        input_open = false;
-                    }
-                    if (pending.empty()) {
-                        in_pipe.close_write();
-                        input_open = false;
-                    }
-                }
-            }
-        }
-    }
-    in_pipe.close_write();
-    out_pipe.close_read();
-    int status = 0;
-    pid_t waited = -1;
-    do {
-        waited = ::waitpid(pid, &status, 0);
-    } while (waited < 0 && errno == EINTR);
-    const auto newline = gathered.find('\n');
-    if (newline != std::string::npos)
-        gathered.resize(newline + 1);
-    return gathered;
-}
 
 // Capture the child's stdout and stderr on one pipe. Compilers write
 // --version to either stream. The text is capped so a noisy driver
@@ -6654,163 +6191,101 @@ static std::vector<std::string> cc_argv_prefix() {
     return aura_cc_probe().argv;
 }
 
-// #5559: runtime objects are PIC on every arch. The link is a PIE
-// (the driver's default). -fno-pie was paired with LLVM Reloc::Static.
-static const char* get_aot_pic_flag() {
-    return "-fPIC";
+// #5562: directory that contains libaura_rt (aura_rt.h and the .c
+// files). AURA_RUNTIME_DIR points at lib/, which holds rt/. The walk
+// from /proc/self/exe covers build/aura and an installed layout that
+// still has lib/rt next to the source tree. CWD lib/rt is last.
+static bool rt_header_here(const std::string& dir) {
+    const std::string header = dir + "/aura_rt.h";
+    return static_cast<bool>(::aura::core::open_file(header.c_str(), "r"));
 }
 
-static bool aot_flat_functions_to_binary(const aura::jit::FlatFunction* functions,
-                                         unsigned int num_functions, const std::string& out_path,
-                                         const std::string& runtime_c_path) {
-    if (num_functions == 0)
-        return false;
-
-    std::vector<std::string> obj_files;
-
-    // Issue #243 Phase 3: AOT observability — emit a clear
-    // start banner so CI logs can see that the pipeline
-    // entered with the expected function count and version.
-    // The version is captured from g_aot_defuse_version so
-    // the banner also documents the AOT emit epoch.
-    fprintf(stderr,
-            "AOT: starting native emit: %u function(s), "
-            "out=%s, defuse_version=%llu\n",
-            num_functions, out_path.c_str(), static_cast<unsigned long long>(g_aot_defuse_version));
-
-    // Step 1: Compile each FlatFunction to .o via LLVM IR + llc
-    for (unsigned int i = 0; i < num_functions; ++i) {
-        std::string obj_path = out_path + ".func" + std::to_string(i) + ".o";
-        // Issue #243 Phase 3: log per-function progress so
-        // a CI failure can pinpoint WHICH function's emit
-        // call (out of N) is the culprit. Previously the
-        // error was emitted at this point with no surrounding
-        // context, which made it hard to correlate with the
-        // input.
-        fprintf(stderr, "AOT: [%u/%u] emitting '%s' (region=%d) -> %s\n", i + 1, num_functions,
-                functions[i].name, static_cast<int>(functions[i].region), obj_path.c_str());
-        bool ok = aura::jit::emit_native_object(functions[i], obj_path,
-                                                g_string_pool.empty() ? nullptr : &g_string_pool);
-        if (!ok) {
-            // Issue #243 Phase 3: include the function name,
-            // index, total count, and the current defuse_version_
-            // in the error so CI logs can immediately tell
-            // (a) which function failed, (b) how many other
-            // functions were in the batch, and (c) which
-            // emit epoch this batch belonged to.
-            fprintf(stderr,
-                    "AOT: failed to compile function '%s' "
-                    "[index=%u/%u, defuse_version=%llu]. "
-                    "See LLVM/emit_native_object output above.\n",
-                    functions[i].name, i, num_functions,
-                    static_cast<unsigned long long>(g_aot_defuse_version));
-            for (auto& p : obj_files)
-                std::remove(p.c_str());
-            return false;
-        }
-        obj_files.push_back(obj_path);
+static std::string find_libaura_rt_dir() {
+    if (const char* env = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR)) {
+        const std::string base(env);
+        if (rt_header_here(base + "/rt"))
+            return base + "/rt";
+        if (rt_header_here(base))
+            return base;
     }
-
-    // Step 2: Compile runtime.c (contains main(), bump allocator, closures,
-    //          cells, pairs, I/O, strings — the complete standalone runtime)
-    // #5559: one compiler from the probe ($CC, then cc, gcc, clang).
-    // #5214: $CC stays a whitespace-separated argv prefix, not a shell.
-    // A failed compile is not retried with a different driver.
-    const std::vector<std::string> cc_prefix = cc_argv_prefix();
-    const std::string cc_display = cc_prefix.empty() ? std::string("not found") : cc_prefix.front();
-    // #5559: -fPIC. The link is a PIE; -fno-pie and -no-pie are not passed.
-    std::string pic_flag = get_aot_pic_flag();
-    std::string runtime_o = out_path + ".runtime.o";
-    {
-        // Issue #237: the compiler's stderr is inherited, so the actual
-        // gcc/clang error reaches the caller. Each path is one argv slot.
-        int rc =
-            run_argv(compile_argv(cc_prefix, AotCompileIns{pic_flag, runtime_c_path, runtime_o}));
-        if (rc != 0) {
-            fprintf(
-                stderr,
-                "AOT: cannot compile runtime '%s' (cc=%s). Check above for the gcc/clang error.\n",
-                runtime_c_path.c_str(), cc_display.c_str());
-            for (auto& p : obj_files)
-                std::remove(p.c_str());
-            return false;
-        }
-        obj_files.push_back(runtime_o);
-    }
-
-    // Step 3: Generate and compile closure registration .c
-    // Uses array index as func_id (matches IR module function order).
-    // Functions are in IR module order: [entry, lambda_0, lambda_1, ...]
-    // OpMakeClosure(func_id=N) references the N-th function.
-    std::vector<uint32_t> func_ids(num_functions);
-    for (unsigned int i = 0; i < num_functions; ++i)
-        func_ids[i] = i;
-
-    std::string reg_c_path = out_path + "._reg.c";
-    std::string reg_o_path = out_path + "._reg.o";
-    if (generate_registration_c(functions, func_ids.data(), num_functions, reg_c_path)) {
-        // Issue #237: surface the actual cc/clang error instead of
-        // swallowing it. CI x86_64 was failing silently here.
-        int rc = run_argv(compile_argv(cc_prefix, AotCompileIns{pic_flag, reg_c_path, reg_o_path}));
-        if (rc == 0) {
-            obj_files.push_back(reg_o_path);
-        } else {
-            fprintf(stderr, "AOT: cannot compile _reg.c (cc=%s). Check above.\n",
-                    cc_display.c_str());
-        }
-        std::remove(reg_c_path.c_str());
-    }
-
-    // Step 4: Compile primitive registration .c (set by aura_set_prim_registration)
-    // This registers evaluator primitives at their correct slot numbers so that
-    // OpPrimitive + OpCall can dispatch primitives as closures.
-    if (!g_prim_reg_c_code.empty()) {
-        std::string prim_reg_path = out_path + "._prim.c";
-        std::string prim_reg_o = out_path + "._prim.o";
-        ::aura::core::unique_file f = ::aura::core::open_file(prim_reg_path.c_str(), "w");
-        if (f) {
-            std::fputs(g_prim_reg_c_code.c_str(), f.get());
-            f.reset();
-            int rc = run_argv(
-                compile_argv(cc_prefix, AotCompileIns{pic_flag, prim_reg_path, prim_reg_o}));
-            if (rc == 0)
-                obj_files.push_back(prim_reg_o);
-            std::remove(prim_reg_path.c_str());
+    char exe_path[4096] = {0};
+    const ssize_t n = ::readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
+    if (n > 0) {
+        exe_path[n] = '\0';
+        std::string cur = exe_path;
+        auto slash = cur.find_last_of('/');
+        if (slash != std::string::npos)
+            cur = cur.substr(0, slash);
+        for (int i = 0; i < 8 && !cur.empty(); ++i) {
+            if (rt_header_here(cur + "/lib/rt"))
+                return cur + "/lib/rt";
+            slash = cur.find_last_of('/');
+            if (slash == std::string::npos || slash == 0)
+                break;
+            cur = cur.substr(0, slash);
         }
     }
-
-    // Step 5: Link all .o files into a PIE. #5559 dropped -no-pie: the
-    // objects are -fPIC and the TargetMachine uses Reloc::PIC_. #5214:
-    // each object and the output path is one argv element. #5210 covers
-    // the aura binary, not products emitted here.
-    std::vector<std::string> link_argv = cc_prefix;
-    for (const auto& obj_path : obj_files)
-        link_argv.push_back(obj_path);
-    link_argv.emplace_back("-o");
-    link_argv.push_back(out_path);
-    link_argv.emplace_back("-lm");
-    int rc = run_argv(link_argv);
-
-    // Cleanup temp .o files
-    for (auto& p : obj_files)
-        std::remove(p.c_str());
-
-    if (rc == 0) {
-        fprintf(stderr, "AOT: emitted native binary: %s (defuse_version=%llu, %u function(s))\n",
-                out_path.c_str(), static_cast<unsigned long long>(g_aot_defuse_version),
-                num_functions);
-        return true;
+    for (const char* rel : {"lib/rt", "../lib/rt"}) {
+        if (rt_header_here(rel))
+            return rel;
     }
+    return {};
+}
 
-    // The previous misleading "symbols missing" message is replaced
-    // with the actual link error (which now reaches stderr thanks to
-    // the 2>&1 + removed 2>/dev/null above). Print a clear banner so
-    // the CI test runner can see what really failed.
-    fprintf(stderr,
-            "AOT: link failed (rc=%d) — see the compiler output above. "
-            "Common causes: the C compiler failed, missing runtime symbols.\n",
-            rc);
-    return false;
+static std::vector<std::string> rt_source_files(const std::string& dir) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    const std::filesystem::directory_iterator end;
+    for (std::filesystem::directory_iterator it(dir, ec); !ec && it != end; it.increment(ec)) {
+        std::error_code file_ec;
+        if (!it->is_regular_file(file_ec) || file_ec)
+            continue;
+        const std::string name = it->path().filename().string();
+        if (name.size() > 2 && name.ends_with(".c"))
+            out.push_back(it->path().string());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// Link one --emit-c translation unit with libaura_rt. The argv matches
+// the three-way harness default (no AURA_C_FLAGS): the probe compiler,
+// C17, pedantic, PIC, the emitted file, every lib/rt/*.c, and libm.
+// cc's stderr is inherited. There is no shell script and no printf
+// fallback. Returns 0 on success.
+extern "C" int aura_link_emitted_c(const char* c_path, const char* out_path) {
+    if (c_path == nullptr || out_path == nullptr || c_path[0] == '\0' || out_path[0] == '\0')
+        return 1;
+    if (!aura_cc_probe().found) {
+        std::fprintf(stderr, "%s\n", aura_cc_missing_message());
+        return 1;
+    }
+    const std::string rt_dir = find_libaura_rt_dir();
+    const std::vector<std::string> sources =
+        rt_dir.empty() ? std::vector<std::string>{} : rt_source_files(rt_dir);
+    if (rt_dir.empty() || sources.empty()) {
+        std::fprintf(stderr, "error: cannot find lib/rt (libaura_rt)\n");
+        return 1;
+    }
+    std::vector<std::string> argv = cc_argv_prefix();
+    argv.emplace_back("-std=c17");
+    argv.emplace_back("-pedantic");
+    argv.emplace_back("-Wall");
+    argv.emplace_back("-Werror");
+    argv.emplace_back("-fPIC");
+    argv.emplace_back("-I");
+    argv.push_back(rt_dir);
+    argv.emplace_back(c_path);
+    for (const auto& src : sources)
+        argv.push_back(src);
+    argv.emplace_back("-lm");
+    argv.emplace_back("-o");
+    argv.emplace_back(out_path);
+    if (run_argv(argv) != 0) {
+        std::fprintf(stderr, "error: cc failed while linking '%s'\n", out_path);
+        return 1;
+    }
+    return 0;
 }
 
 
@@ -7240,223 +6715,6 @@ extern "C" bool aura_emit_object_file(const void* mod, const char* path) {
     return false;
 }
 
-extern "C" void aura_set_prim_registration(const char* c_code) {
-    if (c_code)
-        g_prim_reg_c_code = c_code;
-    else
-        g_prim_reg_c_code.clear();
-}
-
-extern "C" void aura_set_string_pool(const char** strings, unsigned int count) {
-    g_string_pool.clear();
-    g_string_pool.reserve(count);
-    for (unsigned int i = 0; i < count; ++i) {
-        if (strings && strings[i])
-            g_string_pool.push_back(strings[i]);
-        else
-            g_string_pool.emplace_back();
-    }
-}
-
-// ── aura_emit_native_file: C-linkage entry point for AOT compilation ──
-//
-// Parameters:
-//   source        - The Aura source code string
-//   out_path      - Path for the output native binary
-//   functions     - Opaque pointer to an array of FlatFunction structs
-//   num_functions - Number of functions in the array
-//
-// Returns true on successful native binary emission.
-//
-extern "C" bool aura_emit_native_file(const char* source, const char* out_path,
-                                      const void* functions, unsigned int num_functions) {
-    if (!out_path || !source)
-        return false;
-    // #5559: fail before LLVM object emit when no compiler resolved.
-    // The CLI returns first, so this line is for other callers.
-    if (!aura_cc_probe().found) {
-        std::fprintf(stderr, "%s\n", aura_cc_missing_message());
-        return false;
-    }
-
-    // If functions were provided, use the LLVM AOT pipeline
-    if (functions && num_functions > 0) {
-        auto* flat_fns = static_cast<const aura::jit::FlatFunction*>(functions);
-
-        // Issue #151 Phase 2: filter FlatFunction[] by region
-        // before passing to the AOT pipeline. Evolution-
-        // regioned functions (region=2) are dynamic — they
-        // mutate their own or others' definitions, so the
-        // AOT path's persistent cache would be invalidated
-        // too often. The JIT path is the right tier for
-        // them. Build a filtered std::vector<FlatFunction>
-        // (the AOT pipeline takes a contiguous array, not a
-        // vector; the data is small enough to copy in place).
-        // Performance (1) and Default (0) go through AOT;
-        // Evolution (2) is excluded.
-        std::vector<aura::jit::FlatFunction> aot_fns;
-        aot_fns.reserve(num_functions);
-        for (unsigned int i = 0; i < num_functions; ++i) {
-            if (flat_fns[i].region != 2 /*Evolution*/) {
-                aot_fns.push_back(flat_fns[i]);
-            }
-        }
-
-        // Find runtime.c path (contains main(), closures, cells, pairs, I/O)
-        // Issue #237 v4: use the robust find_runtime_c() helper that
-        // tries (1) AURA_RUNTIME_DIR, (2) walks up from the aura binary's
-        // directory, and (3) falls back to legacy CWD-relative paths.
-        // The pre-v4 inline lookup only tried CWD-relative paths and
-        // was the root cause of the CI x86_64 test_issue_237 failure
-        // (aura binary and test binary had different CWDs in CI).
-        std::string runtime_c = find_runtime_c();
-        if (runtime_c.empty()) {
-            fprintf(stderr,
-                    "AOT: cannot find lib/runtime.c. Tried:\n"
-                    "  - $AURA_RUNTIME_DIR/runtime.c\n"
-                    "  - <aura-binary-dir>/lib/runtime.c and 7 ancestor dirs\n"
-                    "  - lib/runtime.c (CWD)\n"
-                    "  - ../lib/runtime.c (CWD)\n"
-                    "Set AURA_RUNTIME_DIR or run aura from a directory where lib/ exists.\n");
-            return false;
-        }
-        fprintf(stderr, "AOT: using runtime.c at %s\n", runtime_c.c_str());
-
-        bool ok =
-            aot_flat_functions_to_binary(aot_fns.data(), static_cast<unsigned int>(aot_fns.size()),
-                                         std::string(out_path), runtime_c);
-        if (ok) {
-            // Issue #151 Phase 2: report the tier-dispatch
-            // result. aot_fns.size() is what was AOT-emitted
-            // (Performance + Default). num_functions is the
-            // total (including the Evolution functions that
-            // were filtered out and will go through the JIT
-            // path).
-            std::println(std::cerr,
-                         "AOT tier dispatch: {} function(s) AOT-emitted, "
-                         "{} function(s) skipped (Evolution -> JIT)",
-                         aot_fns.size(), num_functions - aot_fns.size());
-            return true;
-        }
-
-        fprintf(stderr, "AOT: LLVM pipeline failed, falling back to shell wrapper\n");
-        // Issue #62 Iter 2: structured JSON log of the AOT fallback
-        // event (gated by AURA_OBS_LOG=1).
-        if (const char* e = ::aura::config::raw(::aura::config::Key::AURA_OBS_LOG);
-            e && (e[0] == '1' || e[0] == 't' || e[0] == 'T')) {
-            std::fprintf(stderr,
-                         "{\"event\":\"aot_fallback\",\"fields\":{"
-                         "\"reason\":\"llvm_pipeline_failed\",\"num_functions\":%u}}\n",
-                         num_functions);
-        }
-    }
-
-    // Fallback: re-eval source via this aura process and bake the
-    // printed result into a tiny C main. Prefer /proc/self/exe so
-    // asan-verify (AURA=build_asan/aura, no ./build/aura) works.
-    // Never invent "()" on empty eval — that silently green-washed
-    // emit:move-int / emit:linear under ASAN when the LLVM link
-    // failed on missing linear-epoch symbols.
-    std::string src(source);
-    std::array<char, 4096> exe_buf{};
-    std::string aura_exe = "./build/aura";
-    {
-        ssize_t n = ::readlink("/proc/self/exe", exe_buf.data(), exe_buf.size() - 1);
-        if (n > 0) {
-            exe_buf[static_cast<std::size_t>(n)] = '\0';
-            aura_exe.assign(exe_buf.data(), static_cast<std::size_t>(n));
-        }
-    }
-    // Pipe the source to this aura binary and keep the first stdout line
-    // (`echo | aura | head -1`, with no shell). Empty eval still refuses
-    // to emit a silent () binary.
-    std::string result = first_stdout_line(AuraEvalRequest{aura_exe, src});
-    // Trim whitespace
-    while (!result.empty() && (result.back() == '\n' || result.back() == '\r' ||
-                               result.back() == ' ' || result.back() == '\t'))
-        result.pop_back();
-    if (result.empty()) {
-        std::println(std::cerr,
-                     "AOT: fallback eval produced empty output (aura_exe={}). "
-                     "Not emitting a silent () binary.",
-                     aura_exe);
-        return false;
-    }
-    // Escape for C string literal (issue #1997 / B-002).
-    // All C0 control chars must be escaped -- '\0' in particular would
-    // prematurely terminate the generated "..." literal and corrupt the
-    // rest of the emitted C source.
-    std::string escaped;
-    for (char c : result) {
-        switch (c) {
-            case '\\':
-                escaped += "\\\\";
-                break;
-            case '"':
-                escaped += "\\\"";
-                break;
-            case '\n':
-                escaped += "\\n";
-                break;
-            case '\t':
-                escaped += "\\t";
-                break;
-            case '\r':
-                escaped += "\\r";
-                break;
-            case '\0':
-                escaped += "\\0";
-                break;
-            case '\a':
-                escaped += "\\a";
-                break;
-            case '\b':
-                escaped += "\\b";
-                break;
-            case '\f':
-                escaped += "\\f";
-                break;
-            case '\v':
-                escaped += "\\v";
-                break;
-            default:
-                escaped.push_back(c);
-                break;
-        }
-    }
-
-    // Write C source
-    std::string c_path = std::string(out_path) + ".c";
-    std::ofstream of(c_path);
-    if (!of)
-        return false;
-
-    of << "#include <stdio.h>\n"
-       << "#include <stdint.h>\n"
-       << "int main(int argc, char** argv) {\n"
-       << "    (void)argc; (void)argv;\n"
-       << std::format(R"(    printf("%s\n", "{}");)", escaped) << "    return 0;\n"
-       << "}\n";
-
-    std::string out_binary(out_path);
-    // #5559: PIC link, one compiler, no -no-pie. #5214: the output path
-    // is one argv element.
-    std::vector<std::string> link_argv = cc_argv_prefix();
-    link_argv.push_back(c_path);
-    link_argv.emplace_back("-o");
-    link_argv.push_back(out_binary);
-    int rc = run_argv(link_argv);
-
-    std::remove(c_path.c_str());
-
-    if (rc == 0) {
-        fprintf(stderr, "emitted native: %s\n", out_binary.c_str());
-        return true;
-    }
-
-    fprintf(stderr, "compile failed\n");
-    return false;
-}
 
 // Issue #2601: exhausted min-dirty retry closed loop driver.
 // Defined here (not in hot_update_registry.cpp) because it needs

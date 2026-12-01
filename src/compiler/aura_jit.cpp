@@ -5579,185 +5579,6 @@ int64_t aura_arena_offset();
 
 // C standard library functions (declared in <cstdio>, registered as JIT symbols)
 
-// ── AOT native compilation ──────────────────────────────────────
-// Compile a FlatFunction to LLVM IR → .ll → llc → .o
-static int aot_func_counter = 0;
-static bool emit_native_object_llvm(const FlatFunction& fn, const std::string& out_obj_path,
-                                    const std::vector<std::string>* string_pool) {
-    llvm::LLVMContext local_ctx;
-    int my_id = __sync_fetch_and_add(&aot_func_counter, 1);
-    auto mod = std::make_unique<llvm::Module>(
-        std::string(fn.name) + "_" + std::to_string(my_id) + "_aot", local_ctx);
-
-    LLVMBuilder builder{local_ctx};
-    if (string_pool)
-        builder.string_pool = string_pool;
-    builder.aot_mode = true;
-    builder.mod = mod.get();
-    // Issue #170 Phase 1 / item #1: AOT path has no per-call
-    // metrics pointer (it doesn't go through AuraJIT's
-    // compile()). The default branch still increments via the
-    // builder->metrics pointer, which is null here — so the
-    // unhandled counter is a no-op in AOT mode. Acceptable
-    // for now (AOT is for benchmarking/AOT experiments, not
-    // production); the public AOT API in f432d4b has its own
-    // observability (compile_to_llvm_ir) for inspection.
-    builder.declare_runtime();
-
-    // Build function with unique name (counter disambiguates __lambda__ duplicates).
-    // Issue #1369: non-__top__ symbols use mangle_aot_name (always `_vN`) so
-    // registration .c link names match the LLVM object. `__top__` stays the
-    // exact symbol runtime.c main() calls (version lives in aot_top_fn_version).
-    //
-    // Issue #2091: thread live env_frame_version + linear_state into the
-    // mangle. Pre-#2091 this site passed only defuse — captured-env /
-    // captured-linear drift after emit was invisible to the LLVM-side
-    // symbol (and therefore to dlopen-based reload probes). The
-    // registration .c emits matching link names via aot_link_name
-    // (also updated to accept env/linear), so the symbols stay
-    // symmetric. fn.linear_ownership_state wins over the global
-    // fingerprint for the per-function mangle (same logic as
-    // generate_registration_c).
-    std::string fn_name = fn.name;
-    const std::uint64_t emit_ver = aura_get_aot_defuse_version();
-    const std::uint64_t emit_env_v = aura_get_aot_live_env_frame_version();
-    const std::uint8_t emit_lin_fingerprint = aura_get_aot_live_linear_state_fingerprint();
-    const std::uint8_t fn_lin = static_cast<std::uint8_t>(fn.linear_ownership_state & 0xFFu);
-    const std::uint8_t emit_lin = fn_lin > emit_lin_fingerprint ? fn_lin : emit_lin_fingerprint;
-    auto unique_name =
-        (fn_name == "__top__")
-            ? fn_name
-            : aura::compiler::mangle_aot_name(fn_name, static_cast<std::uint32_t>(my_id), emit_ver,
-                                              emit_env_v, emit_lin);
-    auto ptr_i64 = llvm::PointerType::getUnqual(local_ctx);
-    auto i32_ty = llvm::Type::getInt32Ty(local_ctx);
-    auto ret_ty = llvm::Type::getInt64Ty(local_ctx);
-    auto fn_type = llvm::FunctionType::get(ret_ty, {ptr_i64, i32_ty}, false);
-    builder.func =
-        llvm::Function::Create(fn_type, llvm::Function::ExternalLinkage, unique_name, mod.get());
-    auto arg_it = builder.func->arg_begin();
-    arg_it->setName("locals_ptr");
-    ++arg_it;
-    arg_it->setName("argc");
-
-    // Create blocks
-    for (uint32_t i = 0; i < fn.num_blocks; ++i)
-        builder.block_map[fn.blocks[i].id] = llvm::BasicBlock::Create(local_ctx, "", builder.func);
-
-    // Alloc locals in entry
-    auto irb_owner = std::make_unique<llvm::IRBuilder<>>(local_ctx);
-    builder.irb = irb_owner.get();
-    builder.irb->SetInsertPoint(builder.block_map[fn.entry_block]);
-    for (uint32_t i = 0; i < fn.local_count; ++i)
-        builder.llvm_locals.push_back(builder.irb->CreateAlloca(llvm::Type::getInt64Ty(local_ctx)));
-
-    // Issue #4522: raw-double shadow slots for kJitShapeFloat locals —
-    // same unboxed-accumulator lowering as the JIT path. builder.shape_map
-    // deliberately stays unset here so inst_shape-based L1/L2 fallbacks
-    // are unchanged; the float-local intercepts key off flocals alone.
-    builder.flocals.assign(fn.local_count, nullptr);
-    builder.funboxed.assign(fn.local_count, nullptr);
-    if (fn.shape_map && fn.source_marker != 1) {
-        auto* i8_zero = llvm::ConstantInt::get(llvm::Type::getInt8Ty(local_ctx), 0);
-        for (uint32_t i = 0; i < fn.local_count; ++i) {
-            if (fn.shape_map[i] != kJitShapeFloat)
-                continue;
-            builder.flocals[i] = builder.irb->CreateAlloca(llvm::Type::getDoubleTy(local_ctx));
-            builder.funboxed[i] = builder.irb->CreateAlloca(llvm::Type::getInt8Ty(local_ctx));
-            builder.irb->CreateStore(i8_zero, builder.funboxed[i]);
-        }
-    }
-    // Issue #4570: scalar-replace function-local cells (same as the JIT path).
-    builder.setup_l1_slots(fn);
-
-    // Lower each block
-    for (uint32_t bi = 0; bi < fn.num_blocks; ++bi) {
-        auto& fb = fn.blocks[bi];
-        builder.irb->SetInsertPoint(builder.block_map[fb.id]);
-        for (uint32_t ii = 0; ii < fb.num_instructions; ++ii) {
-            builder.next_inst = ii + 1 < fb.num_instructions ? &fb.instructions[ii + 1] : nullptr;
-            builder.consumed_next = false;
-            if (!builder.lower(fb.instructions[ii], fb.id, fn)) {
-                return false; // irb_owner frees the builder
-            }
-            if (builder.consumed_next)
-                ++ii; // #4570: fused compare+branch lowered both
-        }
-    }
-    irb_owner.reset();
-    builder.irb = nullptr;
-
-    // Run LLVM optimization passes
-    {
-        llvm::PassBuilder pb;
-        llvm::LoopAnalysisManager lam;
-        llvm::FunctionAnalysisManager fam;
-        llvm::CGSCCAnalysisManager cgam;
-        llvm::ModuleAnalysisManager mam;
-
-        pb.registerModuleAnalyses(mam);
-        pb.registerCGSCCAnalyses(cgam);
-        pb.registerFunctionAnalyses(fam);
-        pb.registerLoopAnalyses(lam);
-        pb.crossRegisterProxies(lam, fam, cgam, mam);
-
-        auto opt_level = fn.region == 1 ? llvm::OptimizationLevel::O3 : llvm::OptimizationLevel::O2;
-        auto mpm = pb.buildPerModuleDefaultPipeline(opt_level);
-        mpm.run(*mod, mam);
-    }
-
-    if (llvm::verifyModule(*mod, &llvm::errs())) {
-        fprintf(stderr, "AOT: verification failed for '%s'\n", fn.name);
-        return false;
-    }
-
-    // ── Emit .o directly via LLVM TargetMachine (no llc dependency) ──
-    static std::once_flag aot_target_init;
-    std::call_once(aot_target_init, []() {
-        llvm::InitializeNativeTarget();
-        llvm::InitializeNativeTargetAsmPrinter();
-    });
-
-    auto triple_str = llvm::sys::getDefaultTargetTriple();
-    llvm::Triple triple(triple_str);
-    std::string err;
-    // LLVM 22 deprecation fix: lookupTarget(StringRef) → lookupTarget(Triple)
-    const auto* target = llvm::TargetRegistry::lookupTarget(triple, err);
-    if (!target) {
-        fprintf(stderr, "AOT: cannot find target %s: %s\n", triple_str.c_str(), err.c_str());
-        return false;
-    }
-
-    auto tm = std::unique_ptr<llvm::TargetMachine>(target->createTargetMachine(
-        triple, "generic", {}, {},
-        // #5559: PIC relocations. Runtime objects are -fPIC and the link
-        // is a PIE. Reloc::Static emitted R_X86_64_32S, which a PIE rejects.
-        llvm::Reloc::PIC_));
-    if (!tm) {
-        fprintf(stderr, "AOT: cannot create TargetMachine for %s\n",
-                std::string(triple.str()).c_str());
-        return false;
-    }
-
-    mod->setDataLayout(tm->createDataLayout());
-
-    std::error_code ec;
-    llvm::raw_fd_ostream dest(out_obj_path, ec, llvm::sys::fs::OF_None);
-    if (ec) {
-        fprintf(stderr, "AOT: cannot open %s: %s\n", out_obj_path.c_str(), ec.message().c_str());
-        return false;
-    }
-
-    llvm::legacy::PassManager cgpm;
-    if (tm->addPassesToEmitFile(cgpm, dest, nullptr, llvm::CodeGenFileType::ObjectFile)) {
-        fprintf(stderr, "AOT: TargetMachine cannot emit object file for '%s'\n", fn.name);
-        return false;
-    }
-    cgpm.run(*mod);
-    dest.flush();
-    return true;
-}
-
 struct AuraJIT::Impl {
     std::unique_ptr<llvm::orc::LLJIT> jit;
     llvm::orc::JITDylib* main_dylib = nullptr;
@@ -7828,19 +7649,13 @@ std::size_t AuraJIT::clear_deopt_pending_keep_native(const char* name,
     return cleared;
 }
 
-// ── Public AOT API ──────────────────────────────────────────────
-
-bool emit_native_object(const FlatFunction& fn, const std::string& out_obj_path,
-                        const std::vector<std::string>* string_pool) {
-    return emit_native_object_llvm(fn, out_obj_path, string_pool);
-}
 
 bool emit_object(const std::string& ir_dump, const std::string& out_path) {
     // Issue #2477: deprecated misleading success path removed.
     // Previously wrote out_path+".ir" and returned true — callers
     // expecting a native .o at out_path would silently break.
-    // Fail closed: return false + stderr so callers migrate to
-    // emit_native_object (supported AOT entry).
+    // Fail closed: return false + stderr. The stderr sentence is the
+    // #2477 contract. The LLVM object emitter it names is gone (#5562).
     (void)ir_dump;
     (void)out_path;
     std::fprintf(stderr, "emit_object: deprecated, use emit_native_object instead\n");
@@ -7848,7 +7663,7 @@ bool emit_object(const std::string& ir_dump, const std::string& out_path) {
 }
 
 bool emit_object_module(void* /*ir_module*/, const std::string& out_path) {
-    // Deprecated: use emit_native_object instead.
+    // Deprecated placeholder. Writes out_path+".ir" and returns true.
     if (auto f = ::aura::core::open_file((out_path + ".ir").c_str(), "w")) {
         std::fprintf(f.get(), "emit_object_module: deprecated placeholder\n");
         return true;
@@ -8024,12 +7839,6 @@ char* AuraJIT::Metrics::format(char* buf, std::size_t buf_size) const noexcept {
 }
 
 
-// ── AOT native compilation (stubs, LLVM unavailable) ────────────
-
-bool emit_native_object(const FlatFunction&, const std::string&, const std::vector<std::string>*) {
-    return false;
-}
-
 bool emit_object(const std::string& ir_dump, const std::string& out_path) {
     // Issue #2477: same fail-closed deprecation as LLVM build.
     (void)ir_dump;
@@ -8039,7 +7848,7 @@ bool emit_object(const std::string& ir_dump, const std::string& out_path) {
 }
 
 bool emit_object_module(void* /*ir_module*/, const std::string& out_path) {
-    // Deprecated: use emit_native_object instead.
+    // Deprecated placeholder. Writes out_path+".ir" and returns true.
     if (auto f = ::aura::core::open_file((out_path + ".ir").c_str(), "w")) {
         std::fprintf(f.get(), "emit_object_module: deprecated placeholder (no LLVM)\n");
         return true;

@@ -4,8 +4,10 @@
 //
 //   AC1: emit_object returns false
 //   AC2: does not create out_path or out_path+".ir"
-//   AC3: source/docs cite deprecation + emit_native_object
-//   AC4: no non-test production callers of emit_object
+//   AC3: source cites the deprecation sentence; the header does not
+//        declare the removed LLVM object emitter (#5562)
+//   AC4: no production callers of emit_object, and the bridge does not
+//        call the removed LLVM object emitter
 //   AC5: gate wiring
 
 #include "test_harness.hpp"
@@ -84,28 +86,22 @@ static void ac3_source_cite() {
     }
     CHECK(hdr.find("2477") != std::string::npos || hdr.find("Deprecated") != std::string::npos,
           "AC3: header documents deprecation");
-    CHECK(hdr.find("emit_native_object") != std::string::npos, "AC3: header points to native API");
+    CHECK(hdr.find("bool emit_native_object") == std::string::npos,
+          "AC3: header does not declare the removed LLVM emitter");
 }
 
 static void ac4_no_production_callers() {
     std::println("\n--- #2477 AC4: no production emit_object callers ---");
-    // Grep-style: scan known call sites in source tree via reading key files.
-    // Production should use emit_native_object only.
     auto bridge = read_file("src/compiler/aura_jit_bridge.cpp");
     auto main_cpp = read_file("src/main.cpp");
-    // Must not call aura::jit::emit_object( in bridge/main
-    CHECK(bridge.find("emit_object(") == std::string::npos ||
-              bridge.find("emit_native_object") != std::string::npos,
-          "AC4: bridge uses native path");
-    // Harder: bridge should not call emit_object without native prefix
-    // Scan for "jit::emit_object" or "aura::jit::emit_object"
     CHECK(bridge.find("jit::emit_object(") == std::string::npos,
           "AC4: no jit::emit_object in bridge");
     CHECK(main_cpp.find("jit::emit_object(") == std::string::npos,
           "AC4: no jit::emit_object in main");
-    // Supported path present
-    CHECK(bridge.find("emit_native_object") != std::string::npos,
-          "AC4: bridge has emit_native_object");
+    CHECK(bridge.find("emit_native_object") == std::string::npos,
+          "AC4: bridge does not call the removed LLVM emitter");
+    CHECK(bridge.find("aura_emit_native_file") == std::string::npos,
+          "AC4: bridge does not keep the LLVM AOT entry");
 }
 
 static void ac5_gate() {

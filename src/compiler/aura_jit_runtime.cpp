@@ -5181,8 +5181,8 @@ static void note_jit_slot_installed_for_define_locked(int64_t slot, const char* 
 
 // Issue #4405: caller holds the workspace write lock. Fill define_name on
 // unnamed staged rows from the loaded module's aot_fn_version_names[],
-// which is parallel to IR func_id (generate_registration_c uses the index
-// as func_id). A row that aura_note_ir_func_define already named is left
+// which is parallel to IR func_id (the index is the func_id). A row that
+// aura_note_ir_func_define already named is left
 // alone. Does not write g_jit_fns_by_name and does not bump epochs.
 void aura_jit_reload_staging_bind_unnamed_defines_locked(const char* const* names, unsigned len) {
     if (names == nullptr || len == 0)

@@ -314,9 +314,10 @@ def main() -> int:
         # Minimal sanity: scan the bridge TU for the wired calls.
         path = SRC_DIR / "aura_jit_bridge.cpp"
         findings = scan_file(path)
-        # aura_jit_bridge.cpp's generate_registration_c uses live values
-        # (aot_resolve_emit_env_frame_version + emit_linear_state) — no
-        # literal 0,0 calls in production paths.
+        # aura_jit_bridge.cpp's reemit path uses live values
+        # (aot_resolve_emit_env_frame_version + the linear fingerprint).
+        # The standalone LLVM registration emitter is gone (#5562).
+        # No literal 0,0 calls in production paths.
         zero_zero = [f for f in findings if f[2] == "0" and f[3] == "0"]
         if zero_zero:
             print(f"SELF-TEST FAIL: literal (0,0) found in {path}: {zero_zero}")

@@ -8,7 +8,7 @@
 //         defuse strictly greater.
 //   AC3 — pure — two successive calls without mutate return identical
 //         values; no metric side effects required.
-//   AC4 — matches live values used by `generate_registration_c` /
+//   AC4 — matches live values used by reemit /
 //         reemit success path.
 //   AC5 — source-cite (wired sentinel + schema lineage).
 //
@@ -90,7 +90,7 @@ int run_test_aot_version_triple() {
     CHECK(bridge_a == bridge_b, "2306.9: pure — bridge unchanged across 2 calls");
     CHECK(table_a == table_b, "2306.10: pure — table-epoch unchanged across 2 calls");
 
-    // AC4: matches live values used by `generate_registration_c` / reemit
+    // AC4: matches live values used by reemit
     // success path. The 5 readers are exactly the ones invoked at
     // aura_jit_runtime.cpp:1090-1092 (bridge / defuse / env_gen
     // trio) + the linear fingerprint stamp at line 1191. Source-cited:

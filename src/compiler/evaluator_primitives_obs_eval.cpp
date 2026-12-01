@@ -2568,16 +2568,15 @@ void ObservabilityPrims::register_eval_p20(PrimRegistrar add, Evaluator& ev) {
     // linear / bridge / table-epoch) so Agents can plan a reemit/reload
     // without stitching 4+ separate query surfaces (query:aot-reload-stats,
     // query:aot-hot-reload-stats, query:aot-checkpoint-version-stats, ...).
-    // Mirrors the values stamped by `generate_registration_c` / reemit
-    // success path (parity with #2168 stamp coverage).
+    // Mirrors the values stamped by reemit
+    // (parity with #2168 stamp coverage).
     //
     // AC1: returns all 5 stamps + schema/issue/wired sentinels.
     // AC2: mutate that bumps defuse → subsequent query shows
     //      defuse strictly greater.
     // AC3: pure — two successive calls without mutate return identical
     //      values; no metric side effects required.
-    // AC4: matches live values used by `generate_registration_c` /
-    //      reemit success path.
+    // AC4: matches live values used by the reemit success path.
     // AC5: schema-2306 lineage sentinels + issue-2306 wired sentinel
     //      (mirrors the existing schema/issue/wired pattern).
     //
@@ -3886,14 +3885,14 @@ void ObservabilityPrims::register_eval_p29(PrimRegistrar add, Evaluator& ev) {
     // hot-update isolation focused primitive.
     //
     // The remaining #590 AC1 (mangle_aot_name +
-    // generate_registration_c add region/agent_id prefix +
+    // reemit add region/agent_id prefix +
     // reload success iterate func_table rebind matching
     // version/region with refcounts) + AC2 ((aot:reload-
     // with-region path version region) primitive wire-up) +
     // AC3 (closure dispatch version check on func_id
     // lookup; on mismatch force deopt or error with metric)
     // work is invasive C++ on aura_jit_bridge.cpp +
-    // mangle_aot_name + generate_registration_c + closure
+    // mangle_aot_name + reemit + closure
     // dispatch path + needs the multi-agent region matrix +
     // 1000+ reload cycles + concurrent mutate/eval + TSan
     // coverage from the issue body — separate follow-ups.

@@ -73,15 +73,14 @@ unsigned long long aura_get_aot_defuse_version(void) {
     return g_aot_defuse_version;
 }
 
-// ── Standalone-AOT stubs for Linear* dual-epoch fence (#1535) ──
-// LLVM AOT lowering of MoveOp / LinearWrap / BorrowOp / DropOp emits
-// calls to these host/JIT symbols. Standalone --emit-binary only
-// links lib/runtime.c + the generated .o files, so without weak stubs
-// here the link fails (undefined reference), and the C-printf
-// fallback hardcodes ./build/aura (missing under asan-verify) →
-// empty eval → binary that prints "()".
+// ── Host/JIT symbols kept for the runtime-c harness (#1535) ──
+// These used to satisfy LLVM .o files linked by --emit-binary.
+// #5562 links lib/rt instead, so this file is not on that path.
+// The weak definitions stay: the runtime-c harness still compiles
+// this file, and a host strong definition overrides them. #5517's
+// apply path below passes the real 256-slot buffer.
 //
-// Standalone AOT is single-threaded with no host mutation epoch, so:
+// A runtime-c image is single-threaded with no host mutation epoch, so:
 //   - epoch acquire is a no-op
 //   - safety check always reports safe (return 0)
 //   - deopt_inc is a no-op (no JIT deopt counter)

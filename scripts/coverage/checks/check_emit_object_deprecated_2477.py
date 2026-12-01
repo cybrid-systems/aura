@@ -75,11 +75,12 @@ def main() -> int:
 
     must("2477", "AC3", hdr)
     must("Deprecated", "AC3", hdr)
-    must("emit_native_object", "AC3", hdr)
+    must_not("bool emit_native_object", "AC3", hdr)
 
     must_not("jit::emit_object(", "AC4", bridge)
     must_not("jit::emit_object(", "AC4", main_cpp)
-    must("emit_native_object", "AC4", bridge)
+    must_not("emit_native_object", "AC4", bridge)
+    must_not("aura_emit_native_file", "AC4", bridge)
 
     must("check_emit_object_deprecated_2477", "gate", wired_text)
     must("check_emit_object_deprecated_2477.py", "gate", wired_text)

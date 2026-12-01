@@ -237,7 +237,7 @@ int main() {
         const auto live_lin = aura_get_aot_live_linear_state_fingerprint();
         CHECK(live_env == 5, "live env getter roundtrip");
         CHECK(live_lin == 1, "live linear getter roundtrip");
-        // The metric bump happens inside generate_registration_c; we
+        // The metric bump happens on the reemit path; we
         // exercise the public C-linkage setter/getter pair here to
         // confirm the wired path can drive live values (the actual
         // metric bump is covered by the registration .c emit on a
@@ -254,7 +254,7 @@ int main() {
         const auto dz1 = metrics.aot_emit_env_linear_default_zero_total.load();
         const auto st1 = metrics.aot_emit_env_linear_stamped_total.load();
         // The aot_mangle.h mangle itself doesn't bump the metric —
-        // only the production emit path (generate_registration_c /
+        // only the production emit path (reemit /
         // reemit) does. We simulate the metric increment here via
         // a follow-up emit-style call: re-call mangle to confirm the
         // shape, and verify the metric bump is independent (the

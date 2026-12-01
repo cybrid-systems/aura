@@ -447,15 +447,8 @@ private:
     bool strict_consistency_mode_ = true;
 };
 
-/// Compile a FlatFunction to a native object file via LLVM IR + llc.
-/// string_pool provides content for OpConstString instructions.
-/// Returns true on success. On success: out_obj_path contains the .o file.
-bool emit_native_object(const FlatFunction& fn, const std::string& out_obj_path,
-                        const std::vector<std::string>* string_pool = nullptr);
-
 /// Deprecated (Issue #2477): always returns false and logs to stderr.
 /// Previously wrote out_path+".ir" while returning true (misleading success).
-/// Use emit_native_object for native .o emission.
 bool emit_object(const std::string& ir_dump, const std::string& out_path);
 
 /// Emit object file from an already-compiled IRModule.

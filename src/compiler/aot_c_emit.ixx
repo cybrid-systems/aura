@@ -1469,14 +1469,49 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
         return aura_c_error_args(base, argc);
     if (strcmp(name, "not") == 0)
         return aura_c_truthy(a0) ? AURA_V_FALSE : AURA_V_TRUE;
-    if (strcmp(name, "+") == 0)
-        return aura_c_add(a0, a1);
-    if (strcmp(name, "-") == 0)
-        return argc < 2 ? aura_c_sub(aura_c_box_i64(0), a0) : aura_c_sub(a0, a1);
-    if (strcmp(name, "*") == 0)
-        return aura_c_mul(a0, a1);
-    if (strcmp(name, "/") == 0)
-        return aura_c_div(a0, a1);
+    /* apply and other dynamic calls pass the whole argc. A direct
+     * (+ a b c) is already nested in the IR, so argc <= 2 stays the
+     * binary operator. Past that, fold left and stop on an error. */
+    if (strcmp(name, "+") == 0) {
+        aura_v acc = aura_c_add(a0, a1);
+        uint32_t i;
+        for (i = 2; i < argc; ++i) {
+            if (aura_c_is_error(acc))
+                return acc;
+            acc = aura_c_add(acc, aura_c_arg_at(base, argc, i));
+        }
+        return acc;
+    }
+    if (strcmp(name, "-") == 0) {
+        aura_v acc = argc < 2 ? aura_c_sub(aura_c_box_i64(0), a0) : aura_c_sub(a0, a1);
+        uint32_t i;
+        for (i = 2; i < argc; ++i) {
+            if (aura_c_is_error(acc))
+                return acc;
+            acc = aura_c_sub(acc, aura_c_arg_at(base, argc, i));
+        }
+        return acc;
+    }
+    if (strcmp(name, "*") == 0) {
+        aura_v acc = aura_c_mul(a0, a1);
+        uint32_t i;
+        for (i = 2; i < argc; ++i) {
+            if (aura_c_is_error(acc))
+                return acc;
+            acc = aura_c_mul(acc, aura_c_arg_at(base, argc, i));
+        }
+        return acc;
+    }
+    if (strcmp(name, "/") == 0) {
+        aura_v acc = aura_c_div(a0, a1);
+        uint32_t i;
+        for (i = 2; i < argc; ++i) {
+            if (aura_c_is_error(acc))
+                return acc;
+            acc = aura_c_div(acc, aura_c_arg_at(base, argc, i));
+        }
+        return acc;
+    }
     if (strcmp(name, "quotient") == 0)
         return aura_c_quotient(a0, a1);
     if (strcmp(name, "remainder") == 0) {

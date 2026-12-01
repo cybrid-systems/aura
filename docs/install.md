@@ -115,8 +115,11 @@ CC=aarch64-linux-gnu-gcc aura --emit-binary prog.aura prog
 ```
 
 That command is the interface. A cross link was not measured on this host.
-Generated objects are built with `-fPIC` and linked as a position-independent
-executable. Aura does not pass `-no-pie`.
+`--emit-binary` writes one C17 translation unit and links it with `lib/rt`
+(libaura_rt) using the same flags as the three-way harness: `-std=c17
+-pedantic -Wall -Werror -fPIC` and `-lm`. It does not call LLVM and it does
+not link `lib/runtime.c`. Generated code is built with `-fPIC` and linked as
+a position-independent executable. Aura does not pass `-no-pie`.
 
 ## Editor
 

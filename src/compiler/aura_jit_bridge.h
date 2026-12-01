@@ -658,14 +658,14 @@ extern "C" std::uint64_t aura_production_dirty_ring_depth(void);
 inline constexpr std::uint64_t kStormClearDirtyRingBudget = 8;
 extern "C" void aura_production_dirty_ring_trim_to(std::uint64_t keep);
 
-// Issue #1952 / #1930: actual LLVM re-emit callback. The host
+// Issue #1952 / #1930: host re-emit callback. The host
 // (Evaluator / CompilerService) wires a function that takes the dirty
 // FlatFunction name + region, looks up via ir_cache_v2_ or
-// relower_define_function_minimal, calls emit_native_object_incremental
-// (or emit_native_object for #1943 MVP), and returns true on success.
+// relower_define_function_minimal, and returns true on success.
 // On true, aura_reemit_aot_for_dirty bumps success metrics and
 // get_or_preserve_stable_func_id for the name. Returns false to skip
-// that candidate without advancing table epoch.
+// that candidate without advancing table epoch. Standalone
+// --emit-binary does not use this callback (#5562).
 //
 // userdata is the opaque pointer the host passed to the setter
 // (typically the CompilerService*).
