@@ -8,7 +8,8 @@
 // rebind stale Define + refactor/extract parent + remove-node all parents +
 // remove-node parent index + replace-pattern stale-parent + replace-subtree
 // stale-parent + set-body exception safety + set-body stale ids +
-// splice stale-parent + sv Guard + wrap stale-parent) into one batch driver.
+// splice stale-parent + sv Guard + wrap stale-parent + #5664 replace-type
+// registry ids) into one batch driver.
 //
 // NOTE: test_mutate_cross_thread_migration.cpp NOT included — registered
 // in cmake/AuraDomainTests.cmake:694-696 with add_dependencies(...) default-build
@@ -41,6 +42,7 @@ import std;
 import aura.core.arena;
 import aura.core.ast;
 import aura.core.mutators;
+import aura.core.type;
 import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
@@ -1718,6 +1720,61 @@ static void run_5472_mutate_before_workspace() {
     CHECK(!is_held(Level::Workspace), "5472: workspace lock released after the pin");
 }
 
+// ── Issue #5664 — mutate:replace-type resolves registry ids ──
+// The old hardcoded table wrote Float as 2 (Bool) and Bool as 4 (Void).
+static void run_5664_replace_type_ids() {
+    std::println("\n--- Issue #5664: replace-type uses registry ids ---");
+    CompilerService cs;
+    CHECK(cs.eval("(set-code \"(define base (+ 10 5))\")").has_value(), "5664: set-code");
+    CHECK(cs.eval("(eval-current)").has_value(), "5664: eval");
+    auto* ws = cs.evaluator().workspace_flat();
+    CHECK(ws != nullptr, "5664: workspace");
+    if (!ws)
+        return;
+    auto& treg = *static_cast<aura::core::TypeRegistry*>(cs.evaluator().ensure_type_registry());
+    auto lit = find_literal_int_4689(*ws, 10);
+    CHECK(lit != NULL_NODE, "5664: literal 10");
+    if (lit == NULL_NODE)
+        return;
+
+    const auto float_id = treg.lookup_type("Float");
+    const auto bool_id = treg.lookup_type("Bool");
+    CHECK(float_id.valid() && float_id.index == 7, "5664: registry Float is 7");
+    CHECK(bool_id.valid() && bool_id.index == 2, "5664: registry Bool is 2");
+
+    // The active type column is re-derived by the outermost post-mutate
+    // typecheck (#3658), so the durable id assertion is the mutation record:
+    // the old table recorded Float as 2 and Bool as 4 there.
+    auto rf = cs.eval(std::format("(mutate :replace-type {} \"Float\")", lit));
+    CHECK(rf && merr_kind_4689(cs, *rf).empty(), "5664: Float accepted");
+    ws = cs.evaluator().workspace_flat();
+    CHECK(ws != nullptr, "5664: workspace after Float");
+    if (ws && !ws->mutation_log_view().empty()) {
+        const auto& rec = ws->mutation_log_view().back();
+        CHECK(rec.target_node == lit, "5664: Float targets the node");
+        CHECK(rec.new_value == float_id.index, "5664: Float record is 7, not 2");
+        CHECK(rec.new_type_str == "Float", "5664: Float record name");
+    }
+
+    auto rb = cs.eval(std::format("(mutate :replace-type {} \"Bool\")", lit));
+    CHECK(rb && merr_kind_4689(cs, *rb).empty(), "5664: Bool accepted");
+    ws = cs.evaluator().workspace_flat();
+    CHECK(ws != nullptr, "5664: workspace after Bool");
+    if (ws && !ws->mutation_log_view().empty()) {
+        const auto& rec = ws->mutation_log_view().back();
+        CHECK(rec.target_node == lit, "5664: Bool targets the node");
+        CHECK(rec.new_value == bool_id.index, "5664: Bool record is 2, not 4");
+        CHECK(rec.new_type_str == "Bool", "5664: Bool record name");
+    }
+
+    const auto log_before = ws ? ws->mutation_log_view().size() : 0;
+    auto ru = cs.eval(std::format("(mutate :replace-type {} \"NoSuchType\")", lit));
+    CHECK(ru && merr_kind_4689(cs, *ru) == "bad-arg", "5664: unknown name is bad-arg");
+    ws = cs.evaluator().workspace_flat();
+    CHECK(ws && ws->mutation_log_view().size() == log_before,
+          "5664: unknown name writes no mutation");
+}
+
 } // namespace aura_mutate_batch
 
 int main() {
@@ -1752,6 +1809,7 @@ int main() {
     run_1700_wrap();
     run_4689_rollback_since_id();
     run_5472_mutate_before_workspace();
+    run_5664_replace_type_ids();
     std::println("\n=== Mutate batch: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

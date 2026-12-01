@@ -1509,21 +1509,21 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
                    auto old_val = static_cast<std::uint64_t>(old_tid);
                    auto new_val = static_cast<std::uint64_t>(ev.string_heap_.size()); // placeholder
 
-                   // Simple type ID mapping based on well-known type names
+                   // Issue #5664: resolve the name through the registry instead
+                   // of a second hardcoded id table (Float/Bool used to swap
+                   // with Bool/Void). "Dyn"/"Dynamic" stay aliases of Any;
+                   // any other unknown name is a bad-arg, not a silent Any.
                    auto type_str = ev.string_at(type_idx);
-                   std::uint32_t new_tid = 0;
-                   if (type_str == "Int")
-                       new_tid = 1;
-                   else if (type_str == "Float")
-                       new_tid = 2;
-                   else if (type_str == "String")
-                       new_tid = 3;
-                   else if (type_str == "Bool")
-                       new_tid = 4;
-                   else if (type_str == "Dyn" || type_str == "Any")
-                       new_tid = 0;
-                   else
-                       new_tid = 0; // unknown → Dyn
+                   auto* treg = static_cast<aura::core::TypeRegistry*>(ev.ensure_type_registry());
+                   auto new_type = treg->lookup_type(type_str);
+                   if (!new_type.valid() && (type_str == "Dyn" || type_str == "Dynamic"))
+                       new_type = treg->lookup_type("Any");
+                   if (!new_type.valid()) {
+                       ok = false;
+                       return ev.make_merr("bad-arg",
+                                           "unknown type name: " + std::string(type_str));
+                   }
+                   const std::uint32_t new_tid = new_type.index;
 
                    auto mid = flat.add_mutation_with_rollback(
                        node, "replace-type", old_type_str, ev.string_at(type_idx),
