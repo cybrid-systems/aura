@@ -88,6 +88,328 @@
       }
     }
   },
+  "prefix_rules": [
+    {
+      "class": "reject-nontarget",
+      "category": "eval",
+      "prefix": "eval-"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "eval",
+      "prefix": "eval:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "mutate",
+      "prefix": "mutate:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "mutate",
+      "prefix": "mutate-"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "mutate",
+      "prefix": "mutation-"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "mutate",
+      "prefix": "mutation-log:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "fiber",
+      "prefix": "fiber:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "channel",
+      "prefix": "channel:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "offload",
+      "prefix": "offload:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "orch",
+      "prefix": "orch:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "orch",
+      "prefix": "orchestration:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "agent",
+      "prefix": "agent:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "agent",
+      "prefix": "_agent:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "bus",
+      "prefix": "bus:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "bus",
+      "prefix": "bus-"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "evo",
+      "prefix": "evo:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "evo",
+      "prefix": "selfevo:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "llm",
+      "prefix": "llm:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "llm",
+      "prefix": "llm-"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "workspace",
+      "prefix": "workspace"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "workspace",
+      "prefix": "ws:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "query",
+      "prefix": "query:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "query",
+      "prefix": "query-"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "string-pool:"
+    },
+    {
+      "class": "todo",
+      "batch": "B3",
+      "prefix": "string"
+    },
+    {
+      "class": "todo",
+      "batch": "B3",
+      "prefix": "char"
+    },
+    {
+      "class": "todo",
+      "batch": "B3",
+      "prefix": "substring"
+    },
+    {
+      "class": "todo",
+      "batch": "B4",
+      "prefix": "vector"
+    },
+    {
+      "class": "todo",
+      "batch": "B4",
+      "prefix": "hash"
+    },
+    {
+      "class": "todo",
+      "batch": "B4",
+      "prefix": "ihash-"
+    },
+    {
+      "class": "todo",
+      "batch": "B4",
+      "prefix": "f64vector"
+    },
+    {
+      "class": "todo",
+      "batch": "B4",
+      "prefix": "bytes"
+    },
+    {
+      "class": "todo",
+      "batch": "E1",
+      "prefix": "read-"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "ast:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "atomic:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "arena:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "aot:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "closure:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "compile:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "dirty:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "edsl:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "engine:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "evaluator:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "hot-swap:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "hygiene:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "ir-cache-v2:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "jit:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "m4-"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "primitive:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "primitives:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "reflect:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "resource:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "runtime:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "scheduler:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "security:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "session:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "stats:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "stdlib:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "strategy:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "string-pool:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "syntax:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "synthesize:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "type:"
+    },
+    {
+      "class": "todo",
+      "batch": "host",
+      "prefix": "verify:"
+    }
+  ],
   "entries": [
     {
       "name": "%base64-decode",

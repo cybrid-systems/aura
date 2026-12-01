@@ -3810,12 +3810,19 @@ static int emit_c_translation(int argc, char** argv) {
     if (argc == 4 && argv[2][0] != '(')
         src_path = argv[2];
     const std::string user_source = input;
+    // Inline only the auto prelude. A require in the user file stays in
+    // the source, so a call it names keeps the user's line and column.
+    // Inlining that require used to splice the module into the user text;
+    // the walk then reported the module's own primitives with no file name.
     {
-        std::string prelude = build_lazy_oneshot_std_prelude(input);
-        if (!prelude.empty())
-            input = prelude + input;
+        std::string prelude = build_lazy_oneshot_std_prelude(user_source);
+        if (!prelude.empty()) {
+            inline_emit_module_sources(prelude);
+            if (prelude.empty() || prelude.back() != '\n')
+                prelude.push_back('\n');
+            input = prelude + user_source;
+        }
     }
-    inline_emit_module_sources(input);
 
     const bool user_is_suffix =
         input.size() >= user_source.size() &&
@@ -3867,6 +3874,28 @@ static int emit_c_translation(int argc, char** argv) {
     request.set_origin(origin);
     request.set_prelude_lines(prefix_lines);
     request.set_prim_names(std::move(prim_names));
+    request.set_var_names(&cs.emit_c_var_names());
+    // Issue #5551: refuse from the coverage table before the TU is written.
+    // Opcode refusals stay inside emit_aot_c. This walk is not that scanner.
+    const auto support = aura::compiler::check_aot_c_support(request);
+    if (support.exit_code() != 0) {
+        for (const auto& refusal : support.refusals()) {
+            aura::diag::SourceLocation loc;
+            loc.line = refusal.line();
+            loc.column = refusal.column() == 0 ? 1 : refusal.column();
+            if (refusal.line() > 0 && user_file_id != 0)
+                loc.file_id = user_file_id;
+            const aura::diag::Diagnostic diag{refusal.unbound()
+                                                  ? aura::diag::ErrorKind::UnboundVariable
+                                                  : aura::diag::ErrorKind::TypeError,
+                                              refusal.message(), loc};
+            if (!emit_diag_json(diag, user_source))
+                std::println(std::cerr, "error: {}", diag.format());
+        }
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return support.exit_code();
+    }
     const auto emitted = aura::compiler::emit_aot_c(request);
     if (!emitted.succeeded()) {
         if (emitted.diagnostics().empty())

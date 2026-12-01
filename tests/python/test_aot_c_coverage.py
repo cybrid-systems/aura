@@ -72,6 +72,16 @@ class AotCCoverage(unittest.TestCase):
         for batch in ("B1", "B2", "B3", "B4", "B5", "B6"):
             self.assertIn(batch, progress["by_batch"])
 
+    def test_prefix_rules_keep_classify_order(self):
+        rules = self.document["prefix_rules"]
+        llm = next(rule for rule in rules if rule["prefix"] == "llm:")
+        self.assertEqual(llm["class"], "reject-nontarget")
+        self.assertEqual(llm["category"], "llm")
+        pool_at = next(index for index, rule in enumerate(rules) if rule["prefix"] == "string-pool:")
+        string_at = next(index for index, rule in enumerate(rules) if rule["prefix"] == "string")
+        self.assertLess(pool_at, string_at)
+        self.assertEqual(rules[pool_at]["batch"], "host")
+
 
 if __name__ == "__main__":
     unittest.main()

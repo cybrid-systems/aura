@@ -1,3 +1,3 @@
-;; #5547: LLVM --emit-binary refuses eval. --emit-c still lowers it.
+;; #5547: LLVM --emit-binary refuses eval. --emit-c refuses it too (#5551).
 (display (eval '(+ 1 2)))
 (newline)

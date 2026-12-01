@@ -308,6 +308,177 @@ class CrossModeConsistency(unittest.TestCase):
         status, detail = _judge("sample.aura", "aot-c", base, bare, [])
         self.assertEqual(status, "diff")
 
+    def test_emit_c_unsupported_is_located(self) -> None:
+        """A form --emit-c cannot implement is a located refusal, or it matches."""
+        saved = {
+            key: os.environ.get(key) for key in ("AURA_STDLIB_DIR", "AURA_RUNTIME_DIR", "AURA_PATH", "XDG_RUNTIME_DIR")
+        }
+        os.environ["AURA_STDLIB_DIR"] = str(ROOT / "lib" / "std")
+        os.environ["AURA_RUNTIME_DIR"] = str(ROOT / "lib")
+        os.environ["AURA_PATH"] = str(ROOT / "lib")
+        os.environ["XDG_RUNTIME_DIR"] = "/tmp"
+        try:
+            self._emit_c_unsupported_body()
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def _emit_c_unsupported_body(self) -> None:
+        env = _env(None)
+
+        def emit(name: str, source: str, extra: dict[str, str] | None = None):
+            with tempfile.TemporaryDirectory(prefix="aura-emit-c-") as td:
+                path = Path(td) / f"{name}.aura"
+                out_c = Path(td) / "out.c"
+                path.write_text(source)
+                run_env = dict(env)
+                if extra:
+                    run_env.update(extra)
+                proc = subprocess.run(
+                    [str(AURA_BIN), "--emit-c", str(path), str(out_c)],
+                    capture_output=True,
+                    text=True,
+                    env=run_env,
+                    timeout=120,
+                    stdin=subprocess.DEVNULL,
+                    cwd=td,
+                )
+                return proc, out_c.is_file(), path
+
+        def assert_refused(name: str, source: str, needles: tuple[str, ...], rc: int = 1) -> None:
+            proc, wrote, _path = emit(name, source)
+            err = proc.stderr or ""
+            self.assertEqual(proc.returncode, rc, f"{name}: rc={proc.returncode} {err[-400:]!r}")
+            self.assertFalse(wrote, f"{name}: refused emit still wrote C")
+            for needle in needles:
+                self.assertIn(needle, err, f"{name}: {err[-500:]!r}")
+
+        assert_refused(
+            "both",
+            "(display (sqrt 1)) (display (eval 1))\n",
+            (
+                ":1:11:",
+                "cannot emit C: sqrt (no native implementation)",
+                ":1:30:",
+                "cannot emit C: eval (reject-nontarget: eval)",
+            ),
+        )
+        assert_refused(
+            "comment",
+            "; note\n(display (sqrt 1))\n",
+            (":2:11:", "cannot emit C: sqrt (no native implementation)"),
+        )
+        assert_refused(
+            "define-nosuch",
+            "(define (f) (nosuch 1))\n",
+            (":1:14:", "unbound variable: nosuch"),
+            rc=4,
+        )
+        assert_refused("bare-nosuch", "(nosuch)\n", (":1:2:", "unbound variable: nosuch"), rc=4)
+        assert_refused(
+            "exists",
+            '(display (file-exists? "/etc/passwd"))\n',
+            (":1:11:", "unbound variable: file-exists?"),
+            rc=4,
+        )
+        nowrite = "/tmp/aura-5551-gate-nowrite.txt"
+        if os.path.exists(nowrite):
+            os.remove(nowrite)
+        assert_refused(
+            "write",
+            f'(display (write-file "{nowrite}" "x"))\n',
+            (":1:11:", "cannot emit C: write-file (no native implementation)"),
+        )
+        self.assertFalse(os.path.exists(nowrite), "refused write-file created its target")
+        assert_refused(
+            "vector",
+            "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n",
+            (":1:12:", "cannot emit C: make-vector (no native implementation)"),
+        )
+        assert_refused(
+            "try-error",
+            '(display (try (error "boom") (catch e "caught")))\n',
+            (":1:16:", "cannot emit C: error (no native implementation)"),
+        )
+        assert_refused(
+            "sort",
+            "(display (sort (list 3 1 2) <))\n",
+            (":1:29:", "cannot emit C: < (no native implementation)", ":1:11:", "cannot emit C: list-sort"),
+        )
+        for source, name, category in (
+            ("(display (llm:complete 1))\n", "llm:complete", "llm"),
+            ("(display (fiber:spawn 1))\n", "fiber:spawn", "fiber"),
+            ("(display (mutate:undo 1))\n", "mutate:undo", "mutate"),
+            ("(display (channel:create 1))\n", "channel:create", "channel"),
+            ("(display (offload:run 1))\n", "offload:run", "offload"),
+            ("(display (parallel-intend 1))\n", "parallel-intend", "orch"),
+            ("(display (agent:step 1))\n", "agent:step", "agent"),
+            ("(display (send 1))\n", "send", "bus"),
+            ("(display (evolve-strategy 1))\n", "evolve-strategy", "evo"),
+            ("(display (workspace 1))\n", "workspace", "workspace"),
+            ("(display (query 1))\n", "query", "query"),
+        ):
+            assert_refused(
+                category,
+                source,
+                (":1:11:", f"cannot emit C: {name} (reject-nontarget: {category})"),
+            )
+
+        assoc = '(display (assoc 2 (list (list 1 "a") (list 2 "b"))))\n'
+        with tempfile.TemporaryDirectory(prefix="aura-emit-c-") as td:
+            path = Path(td) / "assoc.aura"
+            path.write_text(assoc)
+            interp = _run(path, None, "direct")
+            self.assertEqual(interp["stdout"].strip(), "(2 b)", interp["stderr"][-300:])
+            refused, wrote, _path = emit("assoc", assoc)
+            self.assertNotEqual(refused.returncode, 0, refused.stderr[-400:])
+            self.assertFalse(wrote)
+            self.assertIn(":1:11:", refused.stderr or "")
+            self.assertIn("cannot emit C:", refused.stderr or "")
+
+        missing, wrote, _path = emit(
+            "missing",
+            "(display 1)\n",
+            {"AURA_AOT_C_COVERAGE": "/tmp/no-such-aot-coverage.json"},
+        )
+        self.assertEqual(missing.returncode, 1, missing.stderr[-300:])
+        self.assertFalse(wrote)
+        self.assertIn("cannot emit C: coverage table not found", missing.stderr or "")
+
+        for name, source, want in (
+            ("hash", '(define h (make-hash)) (hash-set! h "a" 1) (display (hash-ref h "a"))\n', "1"),
+            ("mul", "(display (+ 1 (* 2 3)))\n", "7"),
+            ("try-const", "(display (try 1 (catch e 2)))\n", "1"),
+        ):
+            with tempfile.TemporaryDirectory(prefix="aura-emit-c-") as td:
+                path = Path(td) / f"{name}.aura"
+                path.write_text(source)
+                got = _run_aot_c(path)
+                base = _run(path, None, "direct")
+                self.assertEqual(got["status"], "ran", f"{name}: {got['stderr'][-400:]}")
+                self.assertEqual(got["stdout"].strip(), want, got)
+                self.assertEqual(base["stdout"].strip(), want, base["stderr"][-300:])
+                self.assertEqual(got["rc"], base["rc"])
+
+        with tempfile.TemporaryDirectory(prefix="aura-emit-c-") as td:
+            path = Path(td) / "overflow.aura"
+            out_c = Path(td) / "out.c"
+            path.write_text("(display (* 4611686018427387903 2))\n")
+            proc = subprocess.run(
+                [str(AURA_BIN), "--emit-c", str(path), str(out_c)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+                cwd=td,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
+            self.assertTrue(out_c.is_file(), "overflow of * is a runtime difference, not a compile refusal")
+
     @unittest.skipUnless(os.environ.get("AURA_STARTER_KITS"), "set AURA_STARTER_KITS to run the kit leg")
     def test_evolve_strategy_summary_every_face(self) -> None:
         kit = Path(os.environ["AURA_STARTER_KITS"]) / "kits" / "evolve-strategy"

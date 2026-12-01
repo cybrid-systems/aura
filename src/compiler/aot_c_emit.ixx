@@ -7,9 +7,16 @@
 
 module;
 
+#include <cctype>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
+#include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -65,6 +72,12 @@ public:
     void set_origin(std::string_view origin) { origin_ = std::string(origin); }
     void set_prelude_lines(std::uint32_t lines) noexcept { prelude_lines_ = lines; }
     void set_prim_names(std::vector<std::string> names) { prim_names_ = std::move(names); }
+    // Variable node → name. Null when the caller has no flat. Used so a
+    // user cell-get of a shadowed primitive (`(define sqrt sqrt)` in the
+    // inlined prelude) still reports that name.
+    void set_var_names(const std::unordered_map<std::uint32_t, std::string>* names) noexcept {
+        var_names_ = names;
+    }
 
     [[nodiscard]] const aura::ir::IRModule* module() const noexcept { return module_; }
     [[nodiscard]] std::string_view origin() const noexcept { return origin_; }
@@ -72,12 +85,50 @@ public:
     [[nodiscard]] const std::vector<std::string>& prim_names() const noexcept {
         return prim_names_;
     }
+    [[nodiscard]] const std::unordered_map<std::uint32_t, std::string>* var_names() const noexcept {
+        return var_names_;
+    }
 
 private:
     const aura::ir::IRModule* module_ = nullptr;
     std::string origin_;
     std::uint32_t prelude_lines_ = 0;
     std::vector<std::string> prim_names_;
+    const std::unordered_map<std::uint32_t, std::string>* var_names_ = nullptr;
+};
+
+// Issue #5551: one located refusal from the coverage walk. `unbound` selects
+// UnboundVariable (exit 4); every other row is a type error (exit 1).
+export class AotCRefusal {
+public:
+    void set_message(std::string message) { message_ = std::move(message); }
+    void set_line(std::uint32_t line) noexcept { line_ = line; }
+    void set_column(std::uint32_t column) noexcept { column_ = column; }
+    void set_unbound(bool unbound) noexcept { unbound_ = unbound; }
+
+    [[nodiscard]] const std::string& message() const noexcept { return message_; }
+    [[nodiscard]] std::uint32_t line() const noexcept { return line_; }
+    [[nodiscard]] std::uint32_t column() const noexcept { return column_; }
+    [[nodiscard]] bool unbound() const noexcept { return unbound_; }
+
+private:
+    std::string message_;
+    std::uint32_t line_ = 0;
+    std::uint32_t column_ = 0;
+    bool unbound_ = false;
+};
+
+export class AotCSupportResult {
+public:
+    void add(AotCRefusal refusal) { refusals_.push_back(std::move(refusal)); }
+    void set_exit_code(int code) noexcept { exit_code_ = code; }
+
+    [[nodiscard]] const std::vector<AotCRefusal>& refusals() const noexcept { return refusals_; }
+    [[nodiscard]] int exit_code() const noexcept { return exit_code_; }
+
+private:
+    std::vector<AotCRefusal> refusals_;
+    int exit_code_ = 0;
 };
 
 namespace {
@@ -184,6 +235,38 @@ namespace {
         if (prelude_lines > 0 && site.line() > prelude_lines)
             site.set_line(site.line() - prelude_lines);
         return site;
+    }
+
+    // A node the bridge did not record, or a node inside the spliced
+    // prelude, is not a user error. Line 1 column 1 from a missing node
+    // stays on the origin and must not be reported.
+    struct UserSite {
+        Site site;
+        bool user = false;
+    };
+
+    [[nodiscard]] UserSite user_site(const aura::ir::IRModule& mod, std::uint32_t func_index,
+                                     std::uint32_t node, std::string_view origin,
+                                     std::uint32_t prelude_lines) {
+        UserSite located;
+        if (node == 0)
+            return located;
+        const aura::ir::ClosureBridgeData::NodeLoc* found = nullptr;
+        if (func_index < mod.closure_bridge.size())
+            found = aura::ir::find_bridge_node_loc(mod.closure_bridge[func_index], node);
+        if (found == nullptr) {
+            for (const auto& bridge : mod.closure_bridge) {
+                found = aura::ir::find_bridge_node_loc(bridge, node);
+                if (found != nullptr)
+                    break;
+            }
+        }
+        if (found == nullptr)
+            return located;
+        const auto packed = (static_cast<std::uint64_t>(func_index) << 32u) | node;
+        located.site = locate(mod, packed, origin, prelude_lines);
+        located.user = located.site.path() != "<prelude>";
+        return located;
     }
 
     [[nodiscard]] const char* opcode_name(aura::ir::IROpcode opcode) {
@@ -1428,6 +1511,654 @@ static void aura_c_use_runtime(void) {
         out += "  return AURA_V_VOID;\n}\n\n";
     }
 
+    // Issue #5551: the coverage table is the only refusal basis. Exact
+    // inventory rows win; prefix_rules cover a name the inventory has not
+    // listed yet (llm: has no row).
+    constexpr std::size_t kAotCRefusalCap = 32;
+    constexpr int kAotCParentHops = 12;
+
+    enum class CovKind { Native, Reject, Todo, Missing };
+
+    struct CovHit {
+        CovKind kind = CovKind::Missing;
+        std::string detail;
+    };
+
+    struct CovPrefix {
+        std::string prefix;
+        CovHit hit;
+    };
+
+    struct CovTable {
+        std::unordered_map<std::string, CovHit> exact;
+        std::vector<CovPrefix> prefixes;
+    };
+
+    class JsonCursor {
+    public:
+        explicit JsonCursor(std::string_view text)
+            : text_(text) {}
+
+        void skip() {
+            while (pos_ < text_.size()) {
+                const char ch = text_[pos_];
+                if (ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t')
+                    break;
+                ++pos_;
+            }
+        }
+
+        [[nodiscard]] bool consume(char ch) {
+            skip();
+            if (pos_ < text_.size() && text_[pos_] == ch) {
+                ++pos_;
+                return true;
+            }
+            return false;
+        }
+
+        [[nodiscard]] bool starts_string() {
+            skip();
+            return pos_ < text_.size() && text_[pos_] == '"';
+        }
+
+        [[nodiscard]] bool parse_string(std::string& out) {
+            skip();
+            if (pos_ >= text_.size() || text_[pos_] != '"')
+                return false;
+            ++pos_;
+            out.clear();
+            while (pos_ < text_.size()) {
+                const char ch = text_[pos_++];
+                if (ch == '"')
+                    return true;
+                if (ch != '\\') {
+                    out.push_back(ch);
+                    continue;
+                }
+                if (pos_ >= text_.size())
+                    return false;
+                const char escaped = text_[pos_++];
+                switch (escaped) {
+                    case '"':
+                    case '\\':
+                    case '/':
+                        out.push_back(escaped);
+                        break;
+                    case 'b':
+                        out.push_back('\b');
+                        break;
+                    case 'f':
+                        out.push_back('\f');
+                        break;
+                    case 'n':
+                        out.push_back('\n');
+                        break;
+                    case 'r':
+                        out.push_back('\r');
+                        break;
+                    case 't':
+                        out.push_back('\t');
+                        break;
+                    case 'u':
+                        if (!append_unicode(out))
+                            return false;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return false;
+        }
+
+        [[nodiscard]] bool skip_value() {
+            skip();
+            if (pos_ >= text_.size())
+                return false;
+            const char ch = text_[pos_];
+            if (ch == '"') {
+                std::string discarded;
+                return parse_string(discarded);
+            }
+            if (ch == '{')
+                return skip_group('{', '}');
+            if (ch == '[')
+                return skip_group('[', ']');
+            if (ch == 't' || ch == 'f' || ch == 'n') {
+                while (pos_ < text_.size() &&
+                       (std::isalpha(static_cast<unsigned char>(text_[pos_])) != 0))
+                    ++pos_;
+                return true;
+            }
+            if (ch == '-' || (ch >= '0' && ch <= '9')) {
+                ++pos_;
+                while (pos_ < text_.size()) {
+                    const char digit = text_[pos_];
+                    if ((digit >= '0' && digit <= '9') || digit == '.' || digit == 'e' ||
+                        digit == 'E' || digit == '+' || digit == '-') {
+                        ++pos_;
+                        continue;
+                    }
+                    break;
+                }
+                return true;
+            }
+            return false;
+        }
+
+    private:
+        [[nodiscard]] bool append_unicode(std::string& out) {
+            if (pos_ + 4 > text_.size())
+                return false;
+            unsigned code = 0;
+            for (int nibble = 0; nibble < 4; ++nibble) {
+                const char hex = text_[pos_++];
+                code <<= 4u;
+                if (hex >= '0' && hex <= '9')
+                    code += static_cast<unsigned>(hex - '0');
+                else if (hex >= 'a' && hex <= 'f')
+                    code += static_cast<unsigned>(hex - 'a' + 10);
+                else if (hex >= 'A' && hex <= 'F')
+                    code += static_cast<unsigned>(hex - 'A' + 10);
+                else
+                    return false;
+            }
+            if (code < 0x80u) {
+                out.push_back(static_cast<char>(code));
+            } else if (code < 0x800u) {
+                out.push_back(static_cast<char>(0xC0u | (code >> 6u)));
+                out.push_back(static_cast<char>(0x80u | (code & 0x3Fu)));
+            } else {
+                out.push_back(static_cast<char>(0xE0u | (code >> 12u)));
+                out.push_back(static_cast<char>(0x80u | ((code >> 6u) & 0x3Fu)));
+                out.push_back(static_cast<char>(0x80u | (code & 0x3Fu)));
+            }
+            return true;
+        }
+
+        [[nodiscard]] bool skip_group(char open, char close) {
+            if (pos_ >= text_.size() || text_[pos_] != open)
+                return false;
+            ++pos_;
+            int depth = 1;
+            while (pos_ < text_.size() && depth > 0) {
+                const char ch = text_[pos_];
+                if (ch == '"') {
+                    std::string discarded;
+                    if (!parse_string(discarded))
+                        return false;
+                    continue;
+                }
+                ++pos_;
+                if (ch == open)
+                    ++depth;
+                else if (ch == close)
+                    --depth;
+            }
+            return depth == 0;
+        }
+
+        std::string_view text_;
+        std::size_t pos_ = 0;
+    };
+
+    [[nodiscard]] CovHit
+    hit_from_fields(const std::unordered_map<std::string, std::string>& fields) {
+        CovHit hit;
+        const auto klass = fields.find("class");
+        if (klass == fields.end())
+            return hit;
+        if (klass->second == "native") {
+            hit.kind = CovKind::Native;
+        } else if (klass->second == "reject-nontarget") {
+            hit.kind = CovKind::Reject;
+            if (const auto category = fields.find("category"); category != fields.end())
+                hit.detail = category->second;
+        } else if (klass->second == "todo") {
+            hit.kind = CovKind::Todo;
+        }
+        return hit;
+    }
+
+    [[nodiscard]] std::optional<std::unordered_map<std::string, std::string>>
+    parse_string_object(JsonCursor& cursor) {
+        if (!cursor.consume('{'))
+            return std::nullopt;
+        std::unordered_map<std::string, std::string> fields;
+        if (cursor.consume('}'))
+            return fields;
+        for (;;) {
+            std::string key;
+            if (!cursor.parse_string(key) || !cursor.consume(':'))
+                return std::nullopt;
+            if (cursor.starts_string()) {
+                std::string value;
+                if (!cursor.parse_string(value))
+                    return std::nullopt;
+                fields.emplace(std::move(key), std::move(value));
+            } else if (!cursor.skip_value()) {
+                return std::nullopt;
+            }
+            if (cursor.consume('}'))
+                return fields;
+            if (!cursor.consume(','))
+                return std::nullopt;
+        }
+    }
+
+    [[nodiscard]] bool parse_rule_array(JsonCursor& cursor, CovTable& table, bool prefixes) {
+        if (!cursor.consume('['))
+            return false;
+        if (cursor.consume(']'))
+            return true;
+        for (;;) {
+            auto fields = parse_string_object(cursor);
+            if (!fields)
+                return false;
+            if (prefixes) {
+                const auto prefix = fields->find("prefix");
+                const auto hit = hit_from_fields(*fields);
+                if (prefix != fields->end() && !prefix->second.empty() &&
+                    hit.kind != CovKind::Missing) {
+                    CovPrefix rule;
+                    rule.prefix = prefix->second;
+                    rule.hit = hit;
+                    table.prefixes.push_back(std::move(rule));
+                }
+            } else {
+                const auto name = fields->find("name");
+                const auto hit = hit_from_fields(*fields);
+                if (name != fields->end() && hit.kind != CovKind::Missing)
+                    table.exact.emplace(name->second, hit);
+            }
+            if (cursor.consume(']'))
+                return true;
+            if (!cursor.consume(','))
+                return false;
+        }
+    }
+
+    [[nodiscard]] std::optional<CovTable> parse_coverage(std::string_view text) {
+        JsonCursor cursor(text);
+        if (!cursor.consume('{'))
+            return std::nullopt;
+        CovTable table;
+        bool saw_entries = false;
+        if (cursor.consume('}'))
+            return std::nullopt;
+        for (;;) {
+            std::string key;
+            if (!cursor.parse_string(key) || !cursor.consume(':'))
+                return std::nullopt;
+            if (key == "entries" || key == "prefix_rules") {
+                if (!parse_rule_array(cursor, table, key == "prefix_rules"))
+                    return std::nullopt;
+                if (key == "entries")
+                    saw_entries = true;
+            } else if (!cursor.skip_value()) {
+                return std::nullopt;
+            }
+            if (cursor.consume('}'))
+                break;
+            if (!cursor.consume(','))
+                return std::nullopt;
+        }
+        if (!saw_entries || table.exact.empty())
+            return std::nullopt;
+        return table;
+    }
+
+    [[nodiscard]] std::optional<std::filesystem::path> coverage_table_path() {
+        if (const char* override_path = std::getenv("AURA_AOT_C_COVERAGE");
+            override_path != nullptr && override_path[0] != '\0')
+            return std::filesystem::path(override_path);
+        std::vector<std::filesystem::path> roots;
+        std::error_code error;
+        const auto exe = std::filesystem::read_symlink("/proc/self/exe", error);
+        if (!error)
+            roots.push_back(exe.parent_path());
+        const auto cwd = std::filesystem::current_path(error);
+        if (!error)
+            roots.push_back(cwd);
+        for (auto root : roots) {
+            for (int hop = 0; hop < kAotCParentHops && !root.empty(); ++hop) {
+                const auto candidate = root / "docs" / "generated" / "aot-c-coverage.json";
+                if (std::filesystem::is_regular_file(candidate, error) && !error)
+                    return candidate;
+                const auto parent = root.parent_path();
+                if (parent == root)
+                    break;
+                root = parent;
+            }
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<CovTable> load_coverage_table() {
+        const auto path = coverage_table_path();
+        if (!path)
+            return std::nullopt;
+        std::ifstream input(*path, std::ios::binary);
+        if (!input)
+            return std::nullopt;
+        std::ostringstream buffer;
+        buffer << input.rdbuf();
+        if (!input && !input.eof())
+            return std::nullopt;
+        return parse_coverage(buffer.str());
+    }
+
+    [[nodiscard]] CovHit lookup_cov(const CovTable& table, std::string_view name) {
+        if (const auto found = table.exact.find(std::string(name)); found != table.exact.end())
+            return found->second;
+        for (const auto& rule : table.prefixes) {
+            if (!rule.prefix.empty() && name.starts_with(rule.prefix))
+                return rule.hit;
+        }
+        return {};
+    }
+
+    void note_refusal(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
+                      const Site& site, bool unbound, std::string message) {
+        if (unbound)
+            saw_unbound = true;
+        else
+            saw_other = true;
+        if (result.refusals().size() >= kAotCRefusalCap)
+            return;
+        AotCRefusal refusal;
+        refusal.set_message(std::move(message));
+        refusal.set_line(site.line());
+        refusal.set_column(site.column() == 0 ? 1u : site.column());
+        refusal.set_unbound(unbound);
+        result.add(std::move(refusal));
+    }
+
+    void consider_name(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
+                       const std::unordered_set<std::string>& slots, const CovTable& table,
+                       const Site& site, std::string_view name, bool has_slot) {
+        if (name.empty())
+            return;
+        const auto hit = lookup_cov(table, name);
+        if (hit.kind == CovKind::Native)
+            return;
+        if (hit.kind == CovKind::Reject) {
+            note_refusal(result, saw_unbound, saw_other, site, false,
+                         std::format("cannot emit C: {} (reject-nontarget: {})", name, hit.detail));
+            return;
+        }
+        if (hit.kind == CovKind::Todo || has_slot) {
+            note_refusal(result, saw_unbound, saw_other, site, false,
+                         std::format("cannot emit C: {} (no native implementation)", name));
+            return;
+        }
+        note_refusal(result, saw_unbound, saw_other, site, true, std::string(name));
+    }
+
+    struct SlotFact {
+        enum class Kind { None, Prim, Text, Top, Cell, Closure };
+        Kind kind = Kind::None;
+        std::string name;
+        bool defined_user = false;
+        bool reported = false;
+        Site lookup;
+        bool lookup_user = false;
+        std::uint32_t cell_id = 0;
+        std::uint32_t func_id = 0;
+    };
+
+    void remember_slot(std::vector<SlotFact>& slots, std::uint32_t slot, SlotFact fact) {
+        if (slot >= slots.size())
+            slots.resize(static_cast<std::size_t>(slot) + 1);
+        slots[slot] = std::move(fact);
+    }
+
+    [[nodiscard]] std::string_view ir_prim_name(std::uint32_t prim) {
+        const auto names = std::span{aura::ir::kPrimNames};
+        if (prim >= names.size())
+            return {};
+        return names[prim];
+    }
+
+    [[nodiscard]] const SlotFact* fact_at(const std::vector<SlotFact>& facts, std::uint32_t slot) {
+        if (slot >= facts.size())
+            return nullptr;
+        return &facts[slot];
+    }
+
+    void mark_top_reported(std::vector<SlotFact>& facts, std::string_view name) {
+        for (auto& fact : facts) {
+            if (fact.kind == SlotFact::Kind::Top && fact.name == name)
+                fact.reported = true;
+        }
+    }
+
+    [[nodiscard]] std::string_view
+    var_name_at(const std::unordered_map<std::uint32_t, std::string>* names, std::uint32_t node) {
+        if (names == nullptr || node == 0)
+            return {};
+        const auto found = names->find(node);
+        if (found == names->end())
+            return {};
+        return found->second;
+    }
+
+    // A coverage hit or an evaluator slot is a name the walk may refuse.
+    // A user variable (make-hash's `h`, a std function name) is neither.
+    [[nodiscard]] bool named_in_support(const CovTable& table,
+                                        const std::unordered_set<std::string>& known,
+                                        std::string_view name) {
+        if (name.empty())
+            return false;
+        if (lookup_cov(table, name).kind != CovKind::Missing)
+            return true;
+        return known.contains(std::string(name));
+    }
+
+    // First non-native primitive used by this function's own instructions.
+    // A user call of that closure is refused at the call. make-hash's body
+    // is only `hash`, which is native, so it stays allowed.
+    [[nodiscard]] std::string blocked_prim_in(const std::vector<std::string>& prim_names,
+                                              const CovTable& table,
+                                              const aura::ir::IRFunction& func) {
+        for (const auto& block : func.blocks) {
+            for (const auto& inst : block.instructions) {
+                const auto* ops = inst.operands.data();
+                std::string_view name;
+                if (inst.opcode == aura::ir::IROpcode::Primitive) {
+                    if (ops[1] < prim_names.size())
+                        name = prim_names[ops[1]];
+                    if (name.empty() || name == "top-ref")
+                        continue;
+                } else if (inst.opcode == aura::ir::IROpcode::PrimCall) {
+                    name = ir_prim_name(ops[0]);
+                    if (name.empty())
+                        continue;
+                } else {
+                    continue;
+                }
+                if (lookup_cov(table, name).kind != CovKind::Native)
+                    return std::string(name);
+            }
+        }
+        return {};
+    }
+
+    void walk_function(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
+                       const std::vector<std::string>& prim_names,
+                       const std::unordered_set<std::string>& known, const CovTable& table,
+                       const std::vector<std::string>& blockers,
+                       const std::unordered_map<std::uint32_t, std::string>* var_names,
+                       const aura::ir::IRModule& mod, std::uint32_t func_index,
+                       std::string_view origin, std::uint32_t prelude_lines) {
+        const auto& func = mod.functions[func_index];
+        std::vector<SlotFact> facts;
+        std::unordered_map<std::uint32_t, SlotFact> cell_values;
+        for (const auto& block : func.blocks) {
+            for (const auto& inst : block.instructions) {
+                const auto where =
+                    user_site(mod, func_index, inst.source_ast_node_id, origin, prelude_lines);
+                const auto* ops = inst.operands.data();
+                switch (inst.opcode) {
+                    case aura::ir::IROpcode::ConstString: {
+                        if (ops[1] >= mod.string_pool.size())
+                            break;
+                        SlotFact fact;
+                        fact.kind = SlotFact::Kind::Text;
+                        fact.name = mod.string_pool[ops[1]];
+                        remember_slot(facts, ops[0], std::move(fact));
+                        break;
+                    }
+                    case aura::ir::IROpcode::Local: {
+                        if (ops[1] < facts.size())
+                            remember_slot(facts, ops[0], facts[ops[1]]);
+                        break;
+                    }
+                    case aura::ir::IROpcode::NewCell: {
+                        SlotFact fact;
+                        fact.kind = SlotFact::Kind::Cell;
+                        fact.cell_id = ops[0];
+                        remember_slot(facts, ops[0], std::move(fact));
+                        break;
+                    }
+                    case aura::ir::IROpcode::MakeClosure: {
+                        SlotFact fact;
+                        fact.kind = SlotFact::Kind::Closure;
+                        fact.func_id = ops[1];
+                        fact.defined_user = where.user;
+                        remember_slot(facts, ops[0], std::move(fact));
+                        break;
+                    }
+                    case aura::ir::IROpcode::CellSet: {
+                        const auto* cell = fact_at(facts, ops[0]);
+                        if (cell == nullptr || cell->kind != SlotFact::Kind::Cell)
+                            break;
+                        SlotFact stored;
+                        if (const auto* value = fact_at(facts, ops[1]); value != nullptr)
+                            stored = *value;
+                        cell_values[cell->cell_id] = std::move(stored);
+                        break;
+                    }
+                    case aura::ir::IROpcode::CellGet: {
+                        const auto* cell = fact_at(facts, ops[1]);
+                        SlotFact loaded;
+                        if (cell != nullptr && cell->kind == SlotFact::Kind::Cell) {
+                            if (const auto found = cell_values.find(cell->cell_id);
+                                found != cell_values.end())
+                                loaded = found->second;
+                        }
+                        const bool tracked = loaded.kind == SlotFact::Kind::Prim ||
+                                             loaded.kind == SlotFact::Kind::Closure;
+                        remember_slot(facts, ops[0], loaded);
+                        if (where.user && !tracked) {
+                            const auto name = var_name_at(var_names, inst.source_ast_node_id);
+                            if (named_in_support(table, known, name))
+                                consider_name(result, saw_unbound, saw_other, known, table,
+                                              where.site, name, known.contains(std::string(name)));
+                        }
+                        break;
+                    }
+                    case aura::ir::IROpcode::Primitive: {
+                        std::string name;
+                        if (ops[1] < prim_names.size())
+                            name = prim_names[ops[1]];
+                        SlotFact fact;
+                        fact.kind = SlotFact::Kind::Prim;
+                        fact.name = name;
+                        fact.defined_user = where.user;
+                        remember_slot(facts, ops[0], fact);
+                        if (where.user && !name.empty() && name != "top-ref")
+                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
+                                          name, true);
+                        break;
+                    }
+                    case aura::ir::IROpcode::PrimCall: {
+                        if (!where.user)
+                            break;
+                        const auto pname = ir_prim_name(ops[0]);
+                        if (pname.empty())
+                            break;
+                        consider_name(result, saw_unbound, saw_other, known, table, where.site,
+                                      pname, known.contains(std::string(pname)));
+                        break;
+                    }
+                    case aura::ir::IROpcode::Call: {
+                        const auto* callee = fact_at(facts, ops[0]);
+                        if (callee != nullptr && callee->kind == SlotFact::Kind::Prim &&
+                            callee->name == "top-ref" && ops[2] >= 1) {
+                            SlotFact produced;
+                            produced.kind = SlotFact::Kind::Top;
+                            if (const auto* argument = fact_at(facts, ops[1]);
+                                argument != nullptr && argument->kind == SlotFact::Kind::Text)
+                                produced.name = argument->name;
+                            produced.lookup = where.site;
+                            produced.lookup_user = where.user;
+                            remember_slot(facts, ops[3], std::move(produced));
+                            break;
+                        }
+                        if (callee != nullptr && callee->kind == SlotFact::Kind::Top &&
+                            where.user && !callee->name.empty()) {
+                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
+                                          callee->name, known.contains(callee->name));
+                            mark_top_reported(facts, callee->name);
+                        } else if (callee != nullptr && callee->kind == SlotFact::Kind::Prim &&
+                                   where.user && !callee->defined_user && !callee->name.empty() &&
+                                   callee->name != "top-ref") {
+                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
+                                          callee->name, true);
+                        } else if (callee != nullptr && callee->kind == SlotFact::Kind::Closure &&
+                                   where.user && !callee->defined_user &&
+                                   callee->func_id < blockers.size() &&
+                                   !blockers[callee->func_id].empty()) {
+                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
+                                          blockers[callee->func_id], true);
+                        }
+                        break;
+                    }
+                    default:
+                        break;
+                }
+            }
+        }
+        for (const auto& fact : facts) {
+            if (fact.kind != SlotFact::Kind::Top || !fact.lookup_user || fact.reported ||
+                fact.name.empty())
+                continue;
+            consider_name(result, saw_unbound, saw_other, known, table, fact.lookup, fact.name,
+                          known.contains(fact.name));
+        }
+    }
+
+    void collect_aot_c_support(const AotCRequest& request, AotCSupportResult& result) {
+        if (request.module() == nullptr)
+            return;
+        const auto table = load_coverage_table();
+        if (!table) {
+            AotCRefusal refusal;
+            refusal.set_message("cannot emit C: coverage table not found");
+            result.add(std::move(refusal));
+            result.set_exit_code(1);
+            return;
+        }
+        const std::unordered_set<std::string> known(request.prim_names().begin(),
+                                                    request.prim_names().end());
+        bool saw_unbound = false;
+        bool saw_other = false;
+        const auto& mod = *request.module();
+        std::vector<std::string> blockers(mod.functions.size());
+        for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+            blockers[index] = blocked_prim_in(request.prim_names(), *table, mod.functions[index]);
+        for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
+            walk_function(result, saw_unbound, saw_other, request.prim_names(), known, *table,
+                          blockers, request.var_names(), mod, index, request.origin(),
+                          request.prelude_lines());
+        }
+        if (saw_unbound)
+            result.set_exit_code(4);
+        else if (saw_other)
+            result.set_exit_code(1);
+    }
+
 } // namespace
 
 export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
@@ -1527,6 +2258,12 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
     if (!result.diagnostics().empty())
         return result;
     result.set_source(std::move(body));
+    return result;
+}
+
+export [[nodiscard]] AotCSupportResult check_aot_c_support(const AotCRequest& request) {
+    AotCSupportResult result;
+    collect_aot_c_support(request, result);
     return result;
 }
 

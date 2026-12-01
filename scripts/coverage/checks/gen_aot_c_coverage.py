@@ -396,6 +396,23 @@ def _hit(name: str, exact: frozenset[str], prefixes: tuple[str, ...]) -> bool:
     return any(name.startswith(prefix) for prefix in prefixes)
 
 
+def prefix_rules() -> list[dict[str, str]]:
+    """Prefix rows #5551 applies when a name is not an exact inventory entry.
+
+    Order matches classify(): non-target prefixes, then string-pool: (host,
+    before the B3 string prefix), then the todo prefixes.
+    """
+    rules: list[dict[str, str]] = []
+    for category, _exact, prefixes in NON_TARGET:
+        for prefix in prefixes:
+            rules.append({"class": "reject-nontarget", "category": category, "prefix": prefix})
+    rules.append({"class": "todo", "batch": "host", "prefix": "string-pool:"})
+    for batch, _exact, prefixes in TODO:
+        for prefix in prefixes:
+            rules.append({"class": "todo", "batch": batch, "prefix": prefix})
+    return rules
+
+
 def classify(name: str) -> dict[str, str] | None:
     """Return the coverage record, or None when the name has no rule."""
     if name in NATIVE:
@@ -458,6 +475,7 @@ def build(inventory: dict | None = None) -> tuple[dict, list[str]]:
             "by_nontarget": dict(sorted(by_nontarget.items())),
             "by_inventory_category": by_inventory,
         },
+        "prefix_rules": prefix_rules(),
         "entries": entries,
     }
     return document, missing

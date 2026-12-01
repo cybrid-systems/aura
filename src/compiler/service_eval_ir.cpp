@@ -12,6 +12,44 @@ import std;
 
 namespace aura::compiler {
 
+// Issue #5551: top-level instructions carry a source node id, but only
+// lambda bodies capture node_locs. --emit-c reads that table for
+// file:line:col. Fill the entry bridge from the live flat; do not install
+// a callable flat on __top__.
+void collect_emit_c_var_names(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
+                              std::unordered_map<std::uint32_t, std::string>& out) {
+    out.clear();
+    if (flat == nullptr || pool == nullptr)
+        return;
+    for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+        const auto node = flat->get(id);
+        if (node.tag != aura::ast::NodeTag::Variable)
+            continue;
+        const auto name = pool->resolve(node.sym_id);
+        if (!name.empty())
+            out.emplace(static_cast<std::uint32_t>(id), std::string(name));
+    }
+}
+
+void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* flat) {
+    if (flat == nullptr || mod.functions.empty())
+        return;
+    const auto top = mod.entry_function_id < mod.functions.size() ? mod.entry_function_id : 0u;
+    if (mod.closure_bridge.size() < mod.functions.size())
+        mod.closure_bridge.resize(mod.functions.size());
+    auto& locs = mod.closure_bridge[top].node_locs;
+    if (!locs.empty())
+        return;
+    locs.reserve(flat->size());
+    for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+        const auto node = flat->get(id);
+        if (node.line == 0)
+            continue;
+        locs.push_back(aura::ir::ClosureBridgeData::NodeLoc{
+            static_cast<std::uint32_t>(id), node.line, node.col == 0 ? 1u : node.col});
+    }
+}
+
 [[nodiscard]] EvalResult CompilerService::eval_ir(std::string_view input) {
     // Issue #411: snapshot mutation_log_ size at entry so the
     // post-eval auto-incremental typecheck can detect new
@@ -22,6 +60,7 @@ namespace aura::compiler {
 
     // Issue #411: RAII guard. See eval() above.
     PostEvalAutoInvokeGuard post_eval_guard(this, cs_eval_mutation_log_size_at_entry_);
+    emit_c_var_names_.clear();
 
     // Phase 4: parse directly into FlatAST (bypasses Expr* entirely)
     // Arena-allocate FlatAST/Pool so closures can reference them across calls.
@@ -172,9 +211,15 @@ namespace aura::compiler {
     // paths (parity with eval() + eval-current).
     (void)relower_dirty_defines_from_workspace();
 
+    // Issue #5551: --emit-c must lower a lone define into the module.
+    // The cache path returns before last_ir_mod_ is stored, so an uncalled
+    // (define (f) (nosuch 1)) had no IR and no located unbound.
+    const char* emit_lower = std::getenv("AURA_EMIT_C_LOWER");
+    const bool emit_c = emit_lower != nullptr && std::string_view(emit_lower) == "1";
+
     // === Phase 1: Define separation (IR caching) ===
     auto def = try_extract_define(*flat_ptr, *pool_ptr, flat_ptr->root);
-    if (def) {
+    if (def && !emit_c) {
         auto& [name, _body_id] = *def;
         // Issue #1506 / #1623: prefer partial re-lower (eval_ir path).
         auto result = cache_define_prefer_partial(input, *flat_ptr, *pool_ptr, flat_ptr->root,
@@ -190,8 +235,10 @@ namespace aura::compiler {
     // re-embedding the define IR into a fresh __top__ module. Nested
     // sibling calls re-embedded via MakeClosure remap can infinite-loop
     // on multi-define cross-call (h → g).
-    if (auto applied = try_dispatch_toplevel_define_call_(*flat_ptr, *pool_ptr, expanded_root))
-        return *applied;
+    if (!emit_c) {
+        if (auto applied = try_dispatch_toplevel_define_call_(*flat_ptr, *pool_ptr, expanded_root))
+            return *applied;
+    }
 
     // === Normal IR path (with cache awareness) ===
     auto cache_ptr_local = ir_cache_.empty() ? nullptr : &ir_cache_;
@@ -263,12 +310,23 @@ namespace aura::compiler {
     EscapeAnalysisWrap escape_pass;
     escape_pass.run(ir_mod);
 
+    // Issue #5551: --emit-c only needs the module. Executing it would run
+    // effects (write-file creates the target) and mix display into the
+    // emit stdout. Other eval_ir callers do not set this variable.
+    if (emit_c) {
+        stamp_entry_node_locs(ir_mod, flat_ptr);
+        collect_emit_c_var_names(flat_ptr, pool_ptr, emit_c_var_names_);
+    }
+
     last_ir_mod_ = ir_mod;
     const auto& live_ir_mod = *last_ir_mod_; // Issue #4936: engaged just above
     last_ir_stats_ = aura::ir::compute_ir_stats(live_ir_mod);
     last_escape_maps_ = escape_pass.take_maps();
     // Issue #2100: accumulate MacroIntroduced IR attrs for deopt restore.
     note_macro_ir_attrs_from_module(live_ir_mod);
+
+    if (emit_c)
+        return EvalResult(types::make_void());
 
     aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
     aura::compiler::IRInterpreter ir_interp(live_ir_mod, ctx);

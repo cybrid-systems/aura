@@ -54,6 +54,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_located_refusal_is_not_a_diff",
     ),
     (
+        5551,
+        "test_emit_c_unsupported_is_located",
+        "xmode_corpus.CrossModeConsistency.test_emit_c_unsupported_is_located",
+    ),
+    (
         4865,
         "test_fiber_set_and_channel_visible",
         "xmode_force_soa.TestForceSoaCells4865.test_fiber_set_and_channel_visible",

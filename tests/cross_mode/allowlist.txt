@@ -36,14 +36,8 @@ i4899*.aura ir * statement-position error stays on the tree walker (#4899)
 i4899*.aura aot-c rc C image does not fail the statement-position error (#5556)
 i4899*.aura aot-c loc C image does not fail the statement-position error (#5556)
 
-# parallel-intend / workflow / evo values are host effects. The C image
-# lowers them to void or prints nothing. evo's digest also differs on --ir.
-i4904_parallel_intend_in_user_fn.aura aot-c stdout parallel-intend lowers to void (#5557)
-i4904_parallel_intend_value_define.aura aot-c stdout parallel-intend lowers to void (#5557)
-i4904_workflow_in_user_fn.aura aot-c stdout workflow value lowers to void (#5557)
-i4904_workflow_value_define.aura aot-c stdout workflow value lowers to void (#5557)
+# evo's digest differs on --ir. --emit-c refuses evo: at the call (#5551).
 i4939_evo_core.aura ir stdout evo trial digest is host state
-i4939_evo_core.aura aot-c stdout evo trial digest is host state
 
 # The arity error is raised after the module is stored. --emit-c still
 # writes the C, and the C image does not repeat the check (#5555).
@@ -57,8 +51,7 @@ i5437_variadic_closure_arity.aura aot-c loc runtime arity check is not in the C 
 basic_add.aura aot-c stdout C main does not print an undisplayed value
 int_float_arith_4501.aura aot-c stdout whole-number floats print as fixnums
 
-# #5547 forms the LLVM backend refuses. --emit-c still lowers them (#5551).
-sqrt_display.aura aot-c stdout sqrt lowers to void (#5551)
-eval_display.aura aot-c stdout eval lowers to void (#5551)
+# #5547 forms. sqrt and eval are located refusals (#5551). Fixnum
+# overflow of * still runs and disagrees with the interpreter (#5558).
 overflow_mul.aura aot-c stdout fixnum overflow prints as a float (#5558)
 overflow_mul.aura aot-c rc fixnum overflow is a type error in the interpreter (#5558)
