@@ -6017,8 +6017,9 @@ struct AuraJIT::Impl {
         reg("aura_new_cell", (void*)aura_new_cell);
         reg("aura_cell_get", (void*)aura_cell_get);
         reg("aura_cell_set", (void*)aura_cell_set);
-        reg("aura_cell_set_jit_lang", (void*)aura_cell_set_jit_lang); // Issue #5640
-        reg("aura_cell_set_jit_bind", (void*)aura_cell_set_jit_bind); // #4600
+        reg("aura_cell_set_jit_lang",
+            reinterpret_cast<void*>(aura_cell_set_jit_lang)); // Issue #5640
+        reg("aura_cell_set_jit_bind", reinterpret_cast<void*>(aura_cell_set_jit_bind)); // #4600
         reg("aura_top_cell_get", (void*)aura_top_cell_get);
         reg("aura_alloc_pair", (void*)aura_alloc_pair);
         reg("aura_alloc_pair_arena", (void*)aura_alloc_pair_arena);
@@ -6032,9 +6033,9 @@ struct AuraJIT::Impl {
         reg("aura_hash_ref", (void*)aura_hash_ref);
         // Issue #4855: the JIT's inline hash-ref calls this on a miss.
         reg("aura_hash_ref_miss_error", (void*)aura_hash_ref_miss_error);
-        reg("aura_fixnum_overflow_error", (void*)aura_fixnum_overflow_error);
-        reg("aura_jit_error_cause", (void*)aura_jit_error_cause);     // #5558
-        reg("aura_jit_eval_hash_ref", (void*)aura_jit_eval_hash_ref); // #5175
+        reg("aura_fixnum_overflow_error", reinterpret_cast<void*>(aura_fixnum_overflow_error));
+        reg("aura_jit_error_cause", reinterpret_cast<void*>(aura_jit_error_cause)); // #5558
+        reg("aura_jit_eval_hash_ref", (void*)aura_jit_eval_hash_ref);               // #5175
         reg("aura_hash_set", (void*)aura_hash_set);
         reg("aura_hash_remove", (void*)aura_hash_remove);
         reg("aura_display_int", (void*)aura_display_int);

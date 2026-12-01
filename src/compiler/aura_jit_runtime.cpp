@@ -239,15 +239,15 @@ extern "C" uint64_t aura_tl_arena_oom_total() {
 }
 
 bool tl_arena_init(TLarena* arena) {
-    if (!arena)
+    if (arena == nullptr)
         return false;
     // Issue #5518: re-init discards the bump region, so any scoped pair ids
     // chained there die with it.
     aura_pair_scope_release_to(arena, nullptr);
     arena->capacity = tl_arena_resolve_capacity(arena->capacity);
-    if (!arena->base) {
+    if (arena->base == nullptr) {
         arena->base = static_cast<uint8_t*>(::aura::core::c_alloc(arena->capacity));
-        if (!arena->base) {
+        if (arena->base == nullptr) {
             std::fprintf(stderr, "tl_arena: alloc %zu failed\n", arena->capacity);
             ++g_tl_arena_oom_total;
             // Issue #1359: no exit(1) — leave base null for graceful fail
@@ -6007,7 +6007,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             const auto prim_slot =
                 static_cast<std::int64_t>(aura::compiler::types::ref_index(closure_id));
             const auto prim_argc = argc > 0 ? static_cast<std::int32_t>(argc) : 0;
-            if (aura_jit_call_primitive_slot &&
+            if (aura_jit_call_primitive_slot != nullptr &&
                 aura_jit_call_primitive_slot(prim_slot, args, prim_argc, &prim_out))
                 return prim_out;
             return closure_dispatch_leave_native();
@@ -7594,7 +7594,7 @@ extern "C" int64_t aura_hash_ref_miss_error(int64_t key_val) {
 
 namespace {
     struct FixnumOverflowHook {
-        int64_t (*fn)(void*) = nullptr;
+        int64_t (*hook)(void*) = nullptr;
         void* user = nullptr;
     };
     std::mutex g_fixnum_overflow_mtx;
@@ -7607,16 +7607,16 @@ extern "C" void aura_set_jit_fixnum_overflow(int64_t (*hook)(void*), void* user)
 }
 
 extern "C" int64_t aura_fixnum_overflow_error(void) {
-    int64_t (*fn)(void*) = nullptr;
+    int64_t (*hook)(void*) = nullptr;
     void* user = nullptr;
     {
         std::scoped_lock lock(g_fixnum_overflow_mtx);
-        fn = g_fixnum_overflow.fn;
+        hook = g_fixnum_overflow.hook;
         user = g_fixnum_overflow.user;
     }
-    if (!fn)
+    if (hook == nullptr)
         return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
-    return fn(user);
+    return hook(user);
 }
 
 // Issue #5558: IR `Local` with operands[2]==1 unwraps an Error to the cause
@@ -7624,7 +7624,7 @@ extern "C" int64_t aura_fixnum_overflow_error(void) {
 // instruction, so the owner installs this hook. Unwired copies the word.
 namespace {
     struct ErrorCauseHook {
-        int64_t (*fn)(void*, int64_t) = nullptr;
+        int64_t (*hook)(void*, int64_t) = nullptr;
         void* user = nullptr;
     };
     std::mutex g_error_cause_mtx;
@@ -7637,16 +7637,16 @@ extern "C" void aura_set_jit_error_cause(int64_t (*hook)(void*, int64_t), void* 
 }
 
 extern "C" int64_t aura_jit_error_cause(int64_t val) {
-    int64_t (*fn)(void*, int64_t) = nullptr;
+    int64_t (*hook)(void*, int64_t) = nullptr;
     void* user = nullptr;
     {
         std::scoped_lock lock(g_error_cause_mtx);
-        fn = g_error_cause.fn;
+        hook = g_error_cause.hook;
         user = g_error_cause.user;
     }
-    if (!fn)
+    if (hook == nullptr)
         return val;
-    return fn(user, val);
+    return hook(user, val);
 }
 
 static int64_t (*g_hash_str_convert_fn)(int64_t) = nullptr;
