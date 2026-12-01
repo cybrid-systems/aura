@@ -13,7 +13,7 @@ extern "C" {
 void aura_host_bind_owner(void* token);
 
 // Re-entrant. A nested bind keeps the outer Evaluator.
-void aura_host_bind_eval(void* ev);
+void aura_host_bind_eval(void* evaluator);
 void aura_host_unbind_eval(void);
 void* aura_host_current_eval(void);
 
@@ -28,10 +28,11 @@ void aura_host_safepoint(void);
 // holds the pause; the caller stands down and must not call the end.
 bool aura_host_gc_begin(void);
 void aura_host_gc_end(void);
-void aura_host_gc_for_each_snapshot(void (*cb)(std::int64_t bits, void* ud), void* ud);
+void aura_host_gc_for_each_snapshot(void (*callback)(std::int64_t bits, void* userdata),
+                                    void* userdata);
 // Rewrite or read live slots. A null callback still quiesces and loads each
 // slot so a concurrent safepoint synchronizes on the frame mutex.
-void aura_host_gc_visit_slots(void (*cb)(std::int64_t* slot, void* ud), void* ud);
+void aura_host_gc_visit_slots(void (*callback)(std::int64_t* slot, void* userdata), void* userdata);
 
 std::uint64_t aura_host_dispatch_count(void);
 void aura_host_note_dispatch(void);
