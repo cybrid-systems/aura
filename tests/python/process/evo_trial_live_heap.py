@@ -1,0 +1,137 @@
+"""Issue #5662: a full evo:trial must not leave live C++ heap behind.
+
+The trial path (child workspace + apply rebind + evaluate + delete) used
+to grow the hash-table registry, the densify canaries, the escape gate,
+the string content index and the type registry without bound. This test
+warms past every bounded cache (evo ring and retired-closure history are
+small in this run) and then compares two steady-state windows.
+
+It is deliberately a Release-process test: the structural counters and
+mallinfo2 are the contract, not sanitizer output.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "python"))
+
+from _aura_harness import AURA_BIN  # noqa: E402
+
+
+def _source() -> str:
+    return r"""
+(require "std/evo-core" all:)
+(set-code "(define (score x) (* x 2))")
+(eval-current '(score 1))
+(typecheck-current)
+(define cand (evo:candidate "(lambda (x) (* x 9))" (hash "target" "score")))
+(define fails 0)
+(define (one-trial)
+  (evo:trial cand
+    (hash "apply" (lambda (c) (eq? (mutate :rebind "score" (evo:candidate-genome c) "t") #t))
+          "evaluate" (lambda (c) (hash "objectives" (hash "y" (score 5))
+                                       "constraints" (hash "ok" 0.0)
+                                       "behavior" (hash "len" 2))))))
+(define (one-trial-check)
+  (let ((r (one-trial)))
+    (if (string=? (hash-ref r "status" "") "ok")
+        #t
+        (set! fails (+ fails 1)))))
+(define (sample tag)
+  (gc-heap)
+  (display tag) (display " ") (display (stats:get "engine:alloc-stats")) (newline))
+(define i 0)
+(while (< i 1500) (begin (one-trial-check) (set! i (+ i 1))))
+(sample "S1500")
+(while (< i 3000) (begin (one-trial-check) (set! i (+ i 1))))
+(sample "S3000")
+(while (< i 4500) (begin (one-trial-check) (set! i (+ i 1))))
+(sample "S4500")
+(while (< i 6000) (begin (one-trial-check) (set! i (+ i 1))))
+(sample "S6000")
+(display "TRIALS ") (display i) (newline)
+(display "FAILS ") (display fails) (newline)
+"""
+
+
+def _run() -> dict[str, dict]:
+    env = dict(os.environ)
+    env["AURA_SANDBOX"] = "off"
+    env["AURA_PIPELINE_STRICT"] = "0"
+    env["AURA_PATH"] = str(ROOT / "lib")
+    env["AURA_EVO_RING"] = "64"
+    env.pop("AURA_TYPE_SCRATCH", None)  # default-on is the contract
+    with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
+        f.write(_source())
+        path = f.name
+    try:
+        proc = subprocess.run(
+            [str(AURA_BIN), "--preset", "dev", path],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=900,
+        )
+    finally:
+        os.unlink(path)
+    if proc.returncode != 0:
+        raise AssertionError(
+            f"aura exited {proc.returncode}\n"
+            f"stdout:\n{proc.stdout[-2000:]}\n"
+            f"stderr:\n{proc.stderr[-2000:]}"
+        )
+    samples: dict[str, dict] = {}
+    trials = fails = None
+    for line in proc.stdout.splitlines():
+        match = re.match(r"^(S\d+) (\{.*\})$", line.strip())
+        if match:
+            samples[match.group(1)] = json.loads(match.group(2))
+        elif line.startswith("TRIALS "):
+            trials = int(line.split()[1])
+        elif line.startswith("FAILS "):
+            fails = int(line.split()[1])
+    for key in ("S1500", "S3000", "S4500", "S6000"):
+        if key not in samples:
+            raise AssertionError(f"missing {key} sample in aura output")
+    if trials != 6000 or fails != 0:
+        raise AssertionError(f"trial loop incomplete or failed: trials={trials} fails={fails}")
+    return samples
+
+
+class EvoTrialLiveHeap(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.samples = _run()
+
+    def test_structural_counters_bounded(self) -> None:
+        a = self.samples["S4500"]
+        b = self.samples["S6000"]
+        self.assertLessEqual(b["subsystems"]["type_registry"]["live_objects"] - a["subsystems"]["type_registry"]["live_objects"], 8)
+        self.assertLessEqual((b["hash_tables"] - b["hash_free"]) - (a["hash_tables"] - a["hash_free"]), 8)
+        self.assertLessEqual(b["escape_gate_entries"] - a["escape_gate_entries"], 8)
+        self.assertLessEqual(b["switch_snaps"] - a["switch_snaps"], 8)
+        self.assertLessEqual(b["env_frames"] - a["env_frames"], 8)
+
+    def test_steady_state_heap_growth_is_noise(self) -> None:
+        a = self.samples["S4500"]
+        b = self.samples["S6000"]
+        per_trial = (b["malloc_total_live_bytes"] - a["malloc_total_live_bytes"]) / 1500.0
+        self.assertLess(
+            per_trial,
+            64.0,
+            f"steady-state live heap grew {per_trial:.1f} B/trial "
+            f"({a['malloc_total_live_bytes']} -> {b['malloc_total_live_bytes']})",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

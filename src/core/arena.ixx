@@ -2290,13 +2290,17 @@ public:
     // (no cover #3017); stay on LifetimePin SSOT + existing canary list.
     void note_temporary_moving_live_canaries() noexcept {
         auto& inv = moving_temp_canary_detail::g_inventory;
-        if (inv.live.load(std::memory_order_acquire) == 0)
-            return;
         std::vector<void*> temps;
-        if (snapshot_temporary_moving_live_ptrs(temps) == 0)
-            return;
-        for (void* p : temps)
-            note_post_moving_live_ptr_canary(p); // observe-only; LifetimePin SSOT unchanged
+        if (inv.live.load(std::memory_order_acquire) != 0)
+            (void)snapshot_temporary_moving_live_ptrs(temps);
+        // Issue #5662: this is a snapshot of the temp pointers alive at
+        // this boundary. Replace, do not append: old entries describe
+        // objects that already died and would otherwise accumulate one
+        // copy per boundary forever.
+        set_temporary_moving_live_canaries(temps);
+    }
+    void set_temporary_moving_live_canaries(std::span<void*> temps) noexcept {
+        temporary_live_canaries_.assign(temps.begin(), temps.end());
     }
 
     // Issue #4066: under the #3210 inventory mutex, rewrite p through this
@@ -3755,6 +3759,15 @@ public:
             }
         }
 
+        // Issue #5662: window end. The trial path never runs Moving, so
+        // the prep-registered roots and snapshot canaries must be dropped
+        // here for every mode; otherwise each boundary appends a fresh
+        // inventory that only a successful Moving would ever clear.
+        temporary_live_canaries_.clear();
+        post_moving_live_canaries_.clear();
+        external_roots_for_densify_.clear();
+        external_root_slot_set_for_densify_.clear();
+        external_root_slots_for_densify_.clear();
         invoke_compact_hook_with_deopt_();
         return result;
     }
@@ -5088,13 +5101,16 @@ public:
     // address that now holds a new unmoved object.
     [[nodiscard]] std::size_t count_post_moving_stale_known_ptrs_(
         const std::unordered_map<void*, void*>& rewrite_remap) const noexcept {
-        if (post_moving_live_canaries_.empty() || rewrite_remap.empty())
+        if (rewrite_remap.empty())
             return 0;
         std::size_t stale = 0;
-        for (void* p : post_moving_live_canaries_) {
-            if (p && rewrite_remap.find(p) != rewrite_remap.end())
-                ++stale;
-        }
+        auto scan = [&](const std::vector<void*>& canaries) {
+            for (void* p : canaries)
+                if (p && rewrite_remap.find(p) != rewrite_remap.end())
+                    ++stale;
+        };
+        scan(post_moving_live_canaries_);
+        scan(temporary_live_canaries_);
         return stale;
     }
 
@@ -5242,6 +5258,9 @@ public:
     void* live_container_rewrite_ctx_ = nullptr;
     // Issue #3055: observe-only residual live ptrs (not a remap registry).
     std::vector<void*> post_moving_live_canaries_;
+    // Issue #5662: the per-boundary temp-pointer snapshot; replaced, not
+    // appended. Stale scans read both this and the long-lived list.
+    std::vector<void*> temporary_live_canaries_;
     // Issue #3633: old addresses physically relocated THIS window (neu !=
     // old; excludes in-place relands + #3600 kept-large stable entries).
     // Filled by relocate_tracked_objects_for_moving_, consumed + cleared
@@ -5734,13 +5753,13 @@ public:
     // list: one atomic, no arenas_mtx_ walk.
     void note_temporary_moving_live_canaries_all() noexcept {
         auto& inv = moving_temp_canary_detail::g_inventory;
-        if (inv.live.load(std::memory_order_acquire) == 0)
-            return;
         std::vector<void*> temps;
-        if (snapshot_temporary_moving_live_ptrs(temps) == 0)
-            return;
-        for (void* p : temps)
-            note_post_moving_live_ptr_canary_all(p);
+        if (inv.live.load(std::memory_order_acquire) != 0)
+            (void)snapshot_temporary_moving_live_ptrs(temps);
+        std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        for (auto& [_, arena] : arenas_)
+            if (arena)
+                arena->set_temporary_moving_live_canaries(temps);
     }
 
     // Issue #187 (P0): compact a specific module's arena. Returns

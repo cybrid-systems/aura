@@ -1177,17 +1177,12 @@ void RegSplitParts::register_vector_mutate_primitives(
             std::memcpy(copy->keys(), ht->keys(), ht->capacity * sizeof(std::int64_t));
             std::memcpy(copy->values(), ht->values(), ht->capacity * sizeof(std::int64_t));
             copy->size = ht->size;
-            // Issue #4093 / #4296: stamp the new table with the executing
-            // evaluator's principal (the inline stamp shape the hash prim
-            // uses) and publish it.
-            auto newidx = g_hash_tables.size();
-            g_hash_tables.push_back(copy);
-            if (g_hash_tenants.size() < g_hash_tables.size())
-                g_hash_tenants.resize(g_hash_tables.size(), 0);
-            g_hash_tenants[newidx] = ev.capability_tenant_id();
-            // Issue #5190: the copy is a fresh local table. hash-set / hash-remove
-            // mutate it before the caller stores the result.
-            aura_hash_mark_local(static_cast<std::uint64_t>(newidx));
+            // Issue #5662: publish through mint_hash_table. A raw
+            // g_hash_tables.push_back bypassed hash_owned_ and the reuse
+            // freelist, so every hash-copy leaked one 560-byte table per
+            // call (two per evo:trial). mint also stamps the tenant, the
+            // mint serial, the local marker and the reclaim charge.
+            const auto newidx = ev.mint_hash_table(copy);
             return make_hash(newidx);
         },
         pure_general(1, "(hash) -> hash", "Copy a hash into a new, independent table."));

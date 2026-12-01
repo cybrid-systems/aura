@@ -126,6 +126,19 @@ extern "C" void aura_escape_move_gate_publish_for_key(void* eval, std::uint64_t 
                                                       std::size_t n) noexcept {
     auto& s = escape_move_gate_state();
     std::scoped_lock lock(s.mu);
+    // Issue #5662: the key includes cache_epoch, which advances on every
+    // mutation. Keeping every historical epoch grew the gate by one
+    // 112-byte entry per mutation forever (and made the miss scan linear
+    // in session length). Keep only the two newest generations for this
+    // evaluator; an old-generation lookup then takes the conservative
+    // miss path (which can only suppress elision, never allow one).
+    auto prune = s.entries.lower_bound({eval, 0});
+    while (prune != s.entries.end() && prune->first.eval == eval) {
+        if (prune->first.cow_gen + 1 < cow_gen)
+            prune = s.entries.erase(prune);
+        else
+            ++prune;
+    }
     auto& entry = s.entries[{eval, cow_gen}];
     entry.active = active != 0;
     entry.blocked.clear();
@@ -135,6 +148,12 @@ extern "C" void aura_escape_move_gate_publish_for_key(void* eval, std::uint64_t 
                 entry.blocked.insert(names[i]);
         }
     }
+}
+
+extern "C" std::size_t aura_escape_move_gate_entry_count() noexcept {
+    auto& s = escape_move_gate_state();
+    std::scoped_lock lock(s.mu);
+    return s.entries.size();
 }
 
 extern "C" void aura_escape_move_gate_clear_key(void* eval, std::uint64_t cow_gen) noexcept {

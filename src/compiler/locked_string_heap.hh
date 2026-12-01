@@ -52,6 +52,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -1164,9 +1165,21 @@ private:
     // the load-factor rehash). idx/tail are filled by index_slot_locked.
     std::size_t content_insert(std::uint64_t h, std::uint64_t chain) {
         const std::size_t need = content_live_ + 1;
-        if (content_.empty() || content_fill_ * 2 >= content_.size() || need * 2 >= content_.size())
-            content_rehash(
-                std::max(content_.empty() ? std::size_t{16} : content_.size() * 2, need * 2));
+        if (content_.empty() || content_fill_ * 2 >= content_.size() ||
+            need * 2 >= content_.size()) {
+            // Issue #5662: a content churn of unique strings that are then
+            // dropped leaves the table full of tombstones, and the old
+            // unconditional `size * 2` doubled it forever while live stayed
+            // at ~217. If the pressure is tombstones and live is low,
+            // rebuild in place at the live cardinality instead.
+            const bool tombstone_heavy = !content_.empty() &&
+                                         content_fill_ * 2 >= content_.size() &&
+                                         content_live_ * 4 < content_.size();
+            std::size_t target = content_.empty() ? std::size_t{16} : content_.size() * 2;
+            if (tombstone_heavy)
+                target = std::bit_ceil(std::max<std::size_t>(need, 8) * 2);
+            content_rehash(std::max(target, need * 2));
+        }
         const auto mask = content_.size() - 1;
         std::size_t tomb = content_.size();
         for (std::size_t n = 0, i = static_cast<std::size_t>(h) & mask; n < content_.size();
