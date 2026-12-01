@@ -488,6 +488,8 @@ typedef int64_t aura_v;
 static uint32_t aura_c_depth;
 static int aura_c_hold;
 static volatile uint32_t aura_c_keep;
+static uint32_t aura_c_try_depth;
+static int aura_c_displayed_error;
 
 static aura_v aura_c_err_cause[AURA_C_CAP];
 static uint32_t aura_c_err_n;
@@ -884,6 +886,14 @@ static aura_v aura_c_newline(void) {
     return AURA_V_VOID;
 }
 
+static aura_v aura_c_note_displayed_error(void) {
+    fflush(stdout);
+    fprintf(stderr, "error: type error: runtime error\n");
+    fflush(stderr);
+    aura_c_displayed_error = 1;
+    return AURA_V_VOID;
+}
+
 static aura_v aura_c_add(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
@@ -911,19 +921,44 @@ static aura_v aura_c_sub(aura_v lhs, aura_v rhs) {
     return aura_c_box_f64_val(dl - dr);
 }
 
+static unsigned long long aura_c_uabs(long long n) {
+    if (n >= 0)
+        return (unsigned long long)n;
+    return (unsigned long long)(-(n + 1)) + 1ULL;
+}
+
 static aura_v aura_c_mul(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
     long long xl;
     long long yl;
+    unsigned long long ax;
+    unsigned long long ay;
+    unsigned long long prod;
+    int neg;
     if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
         return aura_c_make_error(lhs);
     if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs)) {
         xl = aura_c_unbox_i64(lhs);
         yl = aura_c_unbox_i64(rhs);
-        if (xl > 2147483647LL || xl < -2147483647LL || yl > 2147483647LL || yl < -2147483647LL)
-            return aura_c_box_f64_val(dl * dr);
-        return aura_c_box_i64(xl * yl);
+        if (xl == 0 || yl == 0)
+            return aura_c_box_i64(0);
+        neg = (xl < 0) != (yl < 0);
+        ax = aura_c_uabs(xl);
+        ay = aura_c_uabs(yl);
+        if (ay > (~0ULL) / ax)
+            return aura_c_make_error(AURA_V_VOID);
+        prod = ax * ay;
+        if (!neg) {
+            if (prod > (unsigned long long)AURA_FIXNUM_MAX)
+                return aura_c_make_error(AURA_V_VOID);
+            return aura_c_box_i64((long long)prod);
+        }
+        if (prod > (unsigned long long)AURA_FIXNUM_MAX + 1ULL)
+            return aura_c_make_error(AURA_V_VOID);
+        if (prod == (unsigned long long)AURA_FIXNUM_MAX + 1ULL)
+            return aura_c_box_i64(AURA_FIXNUM_MIN);
+        return aura_c_box_i64(-(long long)prod);
     }
     return aura_c_box_f64_val(dl * dr);
 }
@@ -1003,11 +1038,18 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (name == 0)
         return AURA_V_VOID;
     if (strcmp(name, "display") == 0) {
+        if (argc > 0 && aura_c_is_error(a0)) {
+            if (aura_c_try_depth > 0)
+                return a0;
+            return aura_c_note_displayed_error();
+        }
         if (argc > 0)
             aura_c_display(a0, 32, 0);
         return AURA_V_VOID;
     }
     if (strcmp(name, "write") == 0) {
+        if (argc > 0 && aura_c_is_error(a0))
+            return aura_c_note_displayed_error();
         if (argc > 0)
             aura_c_display(a0, 32, 1);
         return AURA_V_VOID;
@@ -1435,6 +1477,7 @@ static void aura_c_use_runtime(void) {
                     std::format("if (aura_c_try_sp == 0) {{ aura_c_result = aura_c_make_error({}); "
                                 "goto aura_c_leave; }}\n"
                                 "  aura_c_try_sp--;\n"
+                                "  aura_c_try_depth--;\n"
                                 "  {} = {};\n"
                                 "  switch (aura_c_try_h[aura_c_try_sp]) {{\n",
                                 slot(ops[1]), slot(ops[0]), slot(ops[1]));
@@ -1457,11 +1500,16 @@ static void aura_c_use_runtime(void) {
                                    "    aura_c_try_h[aura_c_try_sp] = {};\n"
                                    "    aura_c_try_p[aura_c_try_sp] = {};\n"
                                    "    aura_c_try_sp++;\n"
+                                   "    aura_c_try_depth++;\n"
                                    "  }}",
                                    ops[0], ops[2]);
                 break;
             case IROpcode::TryEnd:
-                stmt = std::format("if (aura_c_try_sp > 0) aura_c_try_sp--;\n  (void){};",
+                stmt = std::format("if (aura_c_try_sp > 0) {{\n"
+                                   "    aura_c_try_sp--;\n"
+                                   "    aura_c_try_depth--;\n"
+                                   "  }}\n"
+                                   "  (void){};",
                                    slot(ops[0]));
                 break;
             case IROpcode::HashRef:
@@ -1573,6 +1621,10 @@ static void aura_c_use_runtime(void) {
         // only counts a goto, so every function references it.
         out += "  goto aura_c_leave;\n";
         out += "aura_c_leave:\n";
+        out += "  while (aura_c_try_sp > 0) {\n";
+        out += "    aura_c_try_sp--;\n";
+        out += "    aura_c_try_depth--;\n";
+        out += "  }\n";
         out += "  aura_rt_frame_pop(&aura_c_frame);\n";
         out += "  return aura_c_result;\n}\n\n";
     }
@@ -2324,7 +2376,8 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
     body += "  uint32_t idx;\n";
     body += "  for (idx = 0; idx < AURA_C_CAP; ++idx) aura_c_tops[idx] = AURA_V_VOID;\n";
     body += "  aura_c_use_runtime();\n";
-    body += std::format("  (void)fn_{}(0, 0);\n  return 0;\n}}\n", entry);
+    body +=
+        std::format("  (void)fn_{}(0, 0);\n  return aura_c_displayed_error ? 1 : 0;\n}}\n", entry);
     if (!result.diagnostics().empty())
         return result;
     result.set_source(std::move(body));
