@@ -4366,6 +4366,7 @@ TypeScratchScope::~TypeScratchScope() {
     try {
         abandon();
     } catch (...) {
+        // [SILENCE-PRIM-#1769] scope destructor must never throw.
     }
 }
 
