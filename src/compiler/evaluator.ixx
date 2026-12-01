@@ -3199,6 +3199,10 @@ public:
         type_registry_gen_.fetch_add(1, std::memory_order_release);
         invalidate_persistent_typechecker();
     }
+    [[nodiscard]] std::size_t switch_define_snap_count() const noexcept {
+        return switch_define_snaps_.size();
+    }
+    [[nodiscard]] std::size_t env_frame_count() const noexcept { return env_frames_.size(); }
     [[nodiscard]] std::uint64_t workspace_flat_generation() const noexcept {
         return workspace_flat_gen_.load(std::memory_order_acquire);
     }

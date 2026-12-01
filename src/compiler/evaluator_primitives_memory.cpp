@@ -19,6 +19,7 @@ module;
 #include <limits>
 #include <vector>
 #include <cstdio>
+#include <malloc.h>
 #include <sys/resource.h>
 
 #include "core/alloc_account.hh"
@@ -1558,9 +1559,14 @@ namespace {
 
         std::string out;
         out.reserve(1400);
-        out += std::format("{{\"rss_bytes\":{},\"minor_faults\":{},\"capacity_bytes\":{},"
+        const auto mi = mallinfo2();
+        out += std::format("{{\"switch_snaps\":{},\"env_frames\":{},\"malloc_live_bytes\":{},"
+                           "\"malloc_free_bytes\":{},"
+                           "\"rss_bytes\":{},\"minor_faults\":{},\"capacity_bytes\":{},"
                            "\"used_bytes\":{},\"waste_ratio\":{:.6f},\"subsystems\":{{",
-                           os.rss, os.minflt, capacity, used, waste_ratio(capacity, used));
+                           ev.switch_define_snap_count(), ev.env_frame_count(), mi.uordblks,
+                           mi.fordblks, os.rss, os.minflt, capacity, used,
+                           waste_ratio(capacity, used));
         append_sub(out, "process_image", rss_file, rss_file, 0, 0, 0, true);
         append_sub(out, "ast_arena", ast_resident, arenas.used, upstream, arenas.alloc_calls,
                    arenas.arenas, false);
