@@ -29,6 +29,7 @@ module;
 #include "compiler/mutate_type_gate.hh"    // Issue #4357: light rebind stays off under hard gate
 #include "compiler/evo_log_4910.hh"        // Issue #4910: evolution log (worldline)
 #include "compiler/define_source.hh"       // Issue #5438: canonical define source
+#include "compiler/aot_host_abi.h"         // Issue #5561: rebind clears the host slot
 #include "compiler/aura_snapshot_abi.hh"   // Issue #5237: single-source C ABI snapshots
 
 #include "core/runtime_config.hh"
@@ -3805,6 +3806,10 @@ void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat
         ev.drop_ir_define_binding_fn_(name);
     ev.must_deopt_closures_named(name);
     must_deopt_bound_define(ev, name);
+    // Issue #5561: a light rebind does not bump the func-table epoch, so the
+    // reloaded host slot would keep serving the old native. Clear that slot
+    // only. Unrelated defines stay native.
+    aura_host_invalidate_reloaded_name(name.c_str(), &ev);
 
     // Issue #63723: re-populate the dep_graph so subsequent
     // public_invalidate_function(name) sees the same caller

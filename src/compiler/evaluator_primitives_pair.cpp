@@ -445,6 +445,11 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
                 // #5241: a pair-shape mismatch is a type error at creation.
                 return ev.make_typed_error("car: not a pair", aura::diag::ErrorKind::TypeError);
             }
+            // Issue #5561: idx, the bounds check, and the slot read share
+            // alloc_storage_lock_ with mint_pair's push_back. A fiber's
+            // host cons otherwise reallocates pairs_ under this read
+            // (#1399). The lock drops on every return below.
+            std::scoped_lock lock(ev.alloc_storage_lock_);
             auto id = as_pair_idx(a[0]);
             if (id < pairs.size()) {
                 // Issue #4298: mailbox of an in-range pair index. Prod face
@@ -503,6 +508,9 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
                 // #5241: same kind at creation as car.
                 return ev.make_typed_error("cdr: not a pair", aura::diag::ErrorKind::TypeError);
             }
+            // Issue #5561: same critical section as car. cdr is the other
+            // unlocked pairs_ read on the host-reload fiber worker.
+            std::scoped_lock lock(ev.alloc_storage_lock_);
             auto id = as_pair_idx(a[0]);
             if (id < pairs.size()) {
                 // Issue #4298: same in-range read gate as car.

@@ -61,13 +61,15 @@
     "K-EXC-5313": "R7RS four-deep cxr (#5313). The cxr table already lists them as kernel primitives, and each step must run inrange_slot_tenant_allows (#4505) the way cadr/caddr do. The shorthand family does not fall through to the shared pair-slot face (#4111), so an Aura composition of car/cdr is a different reader. No registration was removable in the same change.",
     "K-EXC-5448": "string-byte-length returns the stored UTF-8 byte count in O(1); string-length counts code points and cannot answer Content-Length. The webhook module called an interpreted per-code-point loop (about 2.3 us/char) on every body and header, and the request path re-counted the whole accumulated body; no removable registration was available in the same change.",
     "K-EXC-5498": "Kernel exceptions for std/uuid host entropy (#5498): uuid-v4 and uuid-v4-compact need getrandom(2); Aura has no expression for an OS entropy source, and the previous std/uuid body was a fixed-seed LCG that repeated across processes. No removable registration existed in the same change.",
-    "K-EXC-5543": "Native CSV parse, URL percent codec, and one PSO generation (#5543). An interpreted character loop measured 873 ms on a 200 KB CSV and 588 ms on a 22 KB url-encode (about 49x time for 10x input). The position update at dim 30 x pop 100 was an O(dim^2) list walk per particle. The gates need one host pass, with the tenant read gate in the body. std/csv, std/net, and std/search keep the public names. No registration was removable in the same change."
+    "K-EXC-5543": "Native CSV parse, URL percent codec, and one PSO generation (#5543). An interpreted character loop measured 873 ms on a 200 KB CSV and 588 ms on a 22 KB url-encode (about 49x time for 10x input). The position update at dim 30 x pop 100 was an O(dim^2) list walk per particle. The gates need one host pass, with the tenant read gate in the body. std/csv, std/net, and std/search keep the public names. No registration was removable in the same change.",
+    "K-EXC-5561": "aot:freeze-host writes a host .so that links this process and is loaded by aot:reload (#5561). It runs contract:check-active, invokes the host C compiler, and stamps the func-table slot. Aura has no expression for that compile or for the shared heap callback. No registration was removable in the same change."
   },
   "kernel_exceptions": [
     "%csv-parse",
     "%pso-advance",
     "%url-decode",
     "%url-encode",
+    "aot:freeze-host",
     "arithmetic-shift",
     "bit-count",
     "bitwise-and",
@@ -136,7 +138,7 @@
     "uuid-v4-compact"
   ],
   "counts": {
-    "kernel": 429,
+    "kernel": 430,
     "stdlib-candidate": 0,
     "delete": 1
   },
@@ -244,6 +246,10 @@
     "and": {
       "tier": "kernel",
       "rule": "K-HOT"
+    },
+    "aot:freeze-host": {
+      "tier": "kernel",
+      "rule": "K-EXC-5561"
     },
     "aot:reload": {
       "tier": "kernel",

@@ -74,6 +74,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_aot_effect_grant_prod",
     ),
     (
+        5561,
+        "test_aot_host_so_reload",
+        "xmode_corpus.CrossModeConsistency.test_aot_host_so_reload",
+    ),
+    (
         4865,
         "test_fiber_set_and_channel_visible",
         "xmode_force_soa.TestForceSoaCells4865.test_fiber_set_and_channel_visible",

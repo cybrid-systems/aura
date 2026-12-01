@@ -187,6 +187,11 @@ public:
     // Returns true if the facade was taken (production + reemit triggered).
     [[nodiscard]] bool hard_invalidate_via_facade(const char* name, ReemitReason reason) noexcept;
 
+    // Issue #5561: clear one reloaded host slot for this name. Lookup only
+    // (does not preserve an id). Does not bump the func-table epoch, so a
+    // light rebind of one define leaves every other native slot live.
+    void invalidate_reloaded_name(const char* name, void* owner) noexcept;
+
     // Issue #3513: facade `decide_and_reemit` may run against pre-store
     // `irs`. IR lookup is already latched (`content_stored_this_epoch`,
     // #3481). Native promotion (re-promote / remount / would_allow_native

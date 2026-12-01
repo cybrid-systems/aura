@@ -133,7 +133,9 @@ infer_required_effects_from_name(std::string_view name) noexcept {
     // add() (same choke as c-load). Dispatch require_effect is the gate.
     // Do not also body-check (single-use double-consume). Soft/Off:
     // require_effect is a no-op. The C reload API stays host-callable.
-    if (name == "aot:reload")
+    // Issue #5561: aot:freeze-host spawns cc and writes a .so on a caller
+    // path. Same choke. Sibling aot: stats stay kEffectNone.
+    if (name == "aot:reload" || name == "aot:freeze-host")
         return kEffectFfi;
     return kEffectNone;
 }

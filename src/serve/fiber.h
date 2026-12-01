@@ -107,6 +107,9 @@ extern "C" void aura_tw_roots_free(void* state) noexcept;
 extern "C" void* aura_pair_roots_ctx_new();
 extern "C" void aura_pair_roots_ctx_free(void* ctx);
 extern "C" void aura_pair_roots_bind(void* ctx);
+// Issue #5561: host-frame owner for the resumed fiber. Weak no-op when the
+// host AOT ABI is not linked. nullptr clears it on yield.
+extern "C" void aura_host_bind_owner(void* token);
 // Issue #2114 / #2188: outermost Guard held flag (weak default 0 in
 // fiber_bridge when Evaluator not linked).
 // Issue #2849: also true when process-wide held count > 0 so cross-thread

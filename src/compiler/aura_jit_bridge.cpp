@@ -797,6 +797,10 @@ extern "C" void aura_set_aot_env_frame_version_for_eval(void* eval_ptr, std::uin
         aot_metrics()->aot_per_eval_region_sets.fetch_add(1, std::memory_order_relaxed);
 }
 
+extern "C" std::uint64_t aura_get_aot_env_frame_version_for_eval(void* eval_ptr) {
+    return aot_state_for(eval_ptr).env_frame_version.load(std::memory_order_acquire);
+}
+
 extern "C" std::uint64_t aura_get_aot_region_mask(void) {
     return g_aot_default_state.region_mask.load(std::memory_order_acquire);
 }

@@ -5,6 +5,7 @@
 #include "compiler/hot_update_registry.hh"
 
 #include "compiler/aot_reload_consistency_proof.h" // Issue #2845: fail-proof stamp on force-JIT
+#include "compiler/aot_host_abi.h"
 #include "compiler/aura_jit_bridge.h"
 #include "compiler/lock_order_audit.h"      // Issue #2316: lock-order audit wire
 #include "compiler/observability_metrics.h" // CompilerMetrics for #2604 auto-drain bumps
@@ -656,6 +657,21 @@ void HotUpdateRegistry::on_reload_success() noexcept {
     last_ops_fail_kind_.store(0, std::memory_order_relaxed);
     staging_retry_eligible_.store(0, std::memory_order_relaxed);
     staging_retry_window_armed_.store(0, std::memory_order_relaxed);
+}
+
+void HotUpdateRegistry::invalidate_reloaded_name(const char* name, void* owner) noexcept {
+    if (name == nullptr || name[0] == '\0')
+        return;
+    std::uint32_t fid = aura_lookup_stable_func_id_for_eval(owner, name);
+    if (fid == 0)
+        fid = aura_lookup_stable_func_id(name);
+    if (fid == 0)
+        return;
+    aura_aot_invalidate_owner_slot_for_func_id(static_cast<std::int64_t>(fid), owner);
+}
+
+extern "C" void aura_host_invalidate_reloaded_name(const char* name, void* owner) {
+    aura::compiler::hot_update_registry().invalidate_reloaded_name(name, owner);
 }
 
 // Issue #2502: auto re-promote force-JIT regions after a stable window of

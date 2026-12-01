@@ -868,6 +868,186 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertFalse(out_c.exists())
             self.assertFalse(out_b.exists())
 
+    def test_aot_host_so_reload(self) -> None:
+        """Host .so: evolution KEEP, aot:reload, rebind falls back; contract blocks freeze.
+
+        A third program reloads `(box x)` and overlaps fiber calls with `(gc-heap)`.
+        """
+        env = dict(os.environ)
+        for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_EFFECT_PROBE_UNSET"):
+            env.pop(key, None)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_STDLIB_DIR"] = str(ROOT / "lib" / "std")
+        env["AURA_RUNTIME_DIR"] = str(ROOT / "lib")
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["XDG_RUNTIME_DIR"] = "/tmp"
+
+        def run(src: Path) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(AURA_BIN), str(src)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=180,
+                stdin=subprocess.DEVNULL,
+                cwd=ROOT,
+            )
+
+        def fields(text: str) -> dict[str, str]:
+            out: dict[str, str] = {}
+            for line in text.splitlines():
+                key, _, val = line.partition(" ")
+                if key:
+                    out[key] = val
+            return out
+
+        with tempfile.TemporaryDirectory(prefix="aura-host-so-") as td:
+            root = Path(td)
+            keep_so = root / "inc.so"
+            block_so = root / "blocked.so"
+            box_so = root / "box.so"
+
+            keep = root / "keep.aura"
+            keep.write_text(
+                '(require "std/evo-core" all:)\n'
+                '(set-code "(define (inc x) x)")\n'
+                "(eval-current)\n"
+                '(display "v0 ")\n'
+                "(display (inc 41))\n"
+                "(newline)\n"
+                "(define (prop s gen slot rng)\n"
+                '  (hash "genome" "(lambda (x) (+ x 1))" "target" "inc"))\n'
+                '(define s (evo:search (hash "algo" "mock" "seed" 1 "budget" 2 "pop" 1 "proposer" prop)))\n'
+                "(define batch (evo:ask s 1))\n"
+                '(evo:tell! s batch (list (hash "objectives" (hash "v" 1) "constraints" (hash "ok" 0.0))))\n'
+                "(define committed (evo:commit! s (car batch)))\n"
+                '(display "commit ")\n'
+                '(display (if committed "yes" "no"))\n'
+                "(newline)\n"
+                '(display "v1 ")\n'
+                "(display (inc 41))\n"
+                "(newline)\n"
+                f'(define frozen (aot:freeze-host "inc" "{keep_so}"))\n'
+                '(display "frozen ")\n'
+                '(display (if frozen "yes" "no"))\n'
+                "(newline)\n"
+                f'(define reloaded (aot:reload "{keep_so}"))\n'
+                '(display "reloaded ")\n'
+                '(display (if reloaded "yes" "no"))\n'
+                "(newline)\n"
+                '(display "v2 ")\n'
+                "(display (inc 41))\n"
+                "(newline)\n"
+                '(display "disp1 ")\n'
+                '(display (stats:get "aot:host-dispatch-count"))\n'
+                "(newline)\n"
+                '(define rebound (eq? (mutate :rebind "inc" "(lambda (x) (+ x 2))" "host") #t))\n'
+                '(display "rebind ")\n'
+                '(display (if rebound "yes" "no"))\n'
+                "(newline)\n"
+                '(display "v3 ")\n'
+                "(display (inc 41))\n"
+                "(newline)\n"
+                '(display "disp2 ")\n'
+                '(display (stats:get "aot:host-dispatch-count"))\n'
+                "(newline)\n"
+            )
+            kept = run(keep)
+            self.assertEqual(kept.returncode, 0, (kept.stdout + kept.stderr)[-1500:])
+            got = fields(kept.stdout)
+            self.assertEqual(got.get("v0"), "41", kept.stdout)
+            self.assertEqual(got.get("commit"), "yes", kept.stdout + kept.stderr[-800:])
+            self.assertEqual(got.get("v1"), "42", kept.stdout)
+            self.assertEqual(got.get("frozen"), "yes", kept.stdout + kept.stderr[-800:])
+            self.assertEqual(got.get("reloaded"), "yes", kept.stdout + kept.stderr[-800:])
+            self.assertEqual(got.get("v2"), "42", kept.stdout)
+            self.assertEqual(got.get("rebind"), "yes", kept.stdout + kept.stderr[-800:])
+            self.assertEqual(got.get("v3"), "43", kept.stdout)
+            disp1 = int(got["disp1"])
+            disp2 = int(got["disp2"])
+            self.assertGreaterEqual(disp1, 1, kept.stdout)
+            self.assertEqual(disp2, disp1, kept.stdout)
+            self.assertTrue(keep_so.is_file(), "host .so was not written")
+
+            blocked = root / "block.aura"
+            blocked.write_text(
+                '(require "std/contract" all:)\n'
+                '(set-code "(define (inc x) (+ x 1))")\n'
+                "(eval-current)\n"
+                '(define s (contract:protect (contract:set) "inc"))\n'
+                "(contract:activate! s)\n"
+                f'(define frozen (aot:freeze-host "inc" "{block_so}"))\n'
+                '(display "frozen ")\n'
+                '(display (if frozen "yes" "no"))\n'
+                "(newline)\n"
+                "(define fail (contract:last-failure))\n"
+                '(display "failure ")\n'
+                '(display (if (hash? fail) "yes" "no"))\n'
+                "(newline)\n"
+                '(display "ok ")\n'
+                '(display (if (contract:report-ok? fail) "yes" "no"))\n'
+                "(newline)\n"
+            )
+            refused = run(blocked)
+            self.assertEqual(refused.returncode, 0, (refused.stdout + refused.stderr)[-1500:])
+            bad = fields(refused.stdout)
+            self.assertEqual(bad.get("frozen"), "no", refused.stdout + refused.stderr[-800:])
+            self.assertEqual(bad.get("failure"), "yes", refused.stdout)
+            self.assertEqual(bad.get("ok"), "no", refused.stdout)
+            self.assertFalse(block_so.exists(), "a refused freeze still wrote a .so")
+
+            heap = root / "heap.aura"
+            heap.write_text(
+                '(set-code "(define (box x) (cons x x))")\n'
+                "(eval-current)\n"
+                f'(define frozen (aot:freeze-host "box" "{box_so}"))\n'
+                '(display "frozen ")\n'
+                '(display (if frozen "yes" "no"))\n'
+                "(newline)\n"
+                f'(define reloaded (aot:reload "{box_so}"))\n'
+                '(display "reloaded ")\n'
+                '(display (if reloaded "yes" "no"))\n'
+                "(newline)\n"
+                "(define (worker)\n"
+                "  (let loop ((i 0) (bad 0))\n"
+                "    (if (>= i 80)\n"
+                "        bad\n"
+                "        (let ((p (box i)))\n"
+                "          (loop (+ i 1)\n"
+                "                (+ bad (if (and (pair? p) (= (car p) i) (= (cdr p) i)) 0 1)))))))\n"
+                "(define f1 (fiber:spawn (lambda () (worker))))\n"
+                "(define f2 (fiber:spawn (lambda () (worker))))\n"
+                "(define f3 (fiber:spawn (lambda () (worker))))\n"
+                "(define f4 (fiber:spawn (lambda () (worker))))\n"
+                "(define swept\n"
+                "  (let loop ((i 0) (n 0))\n"
+                "    (if (>= i 40)\n"
+                "        n\n"
+                "        (loop (+ i 1) (+ n (if (gc-heap) 1 0))))))\n"
+                "(define badn (+ (fiber:join f1) (fiber:join f2) (fiber:join f3) (fiber:join f4)))\n"
+                '(display "bad ")\n'
+                "(display badn)\n"
+                "(newline)\n"
+                '(display "scans ")\n'
+                '(display (stats:get "aot:host-gc-scans"))\n'
+                "(newline)\n"
+                '(display "disp ")\n'
+                '(display (stats:get "aot:host-dispatch-count"))\n'
+                "(newline)\n"
+                '(display "swept ")\n'
+                "(display swept)\n"
+                "(newline)\n"
+            )
+            raced = run(heap)
+            self.assertEqual(raced.returncode, 0, (raced.stdout + raced.stderr)[-1500:])
+            race = fields(raced.stdout)
+            self.assertEqual(race.get("frozen"), "yes", raced.stdout + raced.stderr[-800:])
+            self.assertEqual(race.get("reloaded"), "yes", raced.stdout + raced.stderr[-800:])
+            self.assertEqual(race.get("bad"), "0", raced.stdout)
+            self.assertGreaterEqual(int(race["scans"]), 40, raced.stdout)
+            self.assertGreaterEqual(int(race["disp"]), 320, raced.stdout)
+            self.assertTrue(box_so.is_file())
+
     @unittest.skipUnless(os.environ.get("AURA_STARTER_KITS"), "set AURA_STARTER_KITS to run the kit leg")
     def test_evolve_strategy_summary_every_face(self) -> None:
         kit = Path(os.environ["AURA_STARTER_KITS"]) / "kits" / "evolve-strategy"

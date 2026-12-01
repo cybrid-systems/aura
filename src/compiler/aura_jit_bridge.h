@@ -732,6 +732,10 @@ std::uint64_t aura_get_aot_region_mask_for_eval(void* eval_ptr);
 // the file-scope g_aot_live_env_frame_version.
 void aura_set_aot_default_env_frame_version(std::uint64_t v);
 void aura_set_aot_env_frame_version_for_eval(void* eval_ptr, std::uint64_t v);
+// Issue #5561: the raw per-eval word (0 when unset). Callers that stamp a
+// host .so fall back to aura_get_aot_live_env_frame_version() on 0.
+// Strong def in aura_jit_bridge.cpp; the stub's weak def is the process word.
+std::uint64_t aura_get_aot_env_frame_version_for_eval(void* eval_ptr);
 void aura_set_module_version_for_eval(void* eval_ptr, std::uint64_t v);
 std::uint64_t aura_get_module_version_for_eval(void* eval_ptr);
 void aura_set_aot_defuse_version_for_eval(void* eval_ptr, std::uint64_t v);

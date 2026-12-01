@@ -56,7 +56,7 @@
 | `std/hot-update-monitor` | `make-hot-update-monitor` `monitor:poll` `monitor:run-n` `monitor:stop` `monitor:running?` `monitor:last-stats` | lib/std/hot-update-monitor.aura — Issue #1370 |
 | `std/hot-update-region` | `region:own-mask` `region:isolate!` `region:get` `region:compatible?` `region:clear!` | lib/std/hot-update-region.aura — Issue #1370 |
 | `std/hot-update-reload` | `make-manual-reload` `make-threshold-reload` `make-composite-reload` `make-once-reload` | lib/std/hot-update-reload.aura — Issue #1370 |
-| `std/hot-update` | `hot-update:make-config` `hot-update:default-config` `hot-update:config-version` `hot-update:config-retries` `hot-update:config-telemetry?` `hot-update:reload` `hot-update:reload-with` `hot-update:reload-version` … (+7) | lib/std/hot-update.aura — Issue #1370 |
+| `std/hot-update` | `hot-update:make-config` `hot-update:default-config` `hot-update:config-version` `hot-update:config-retries` `hot-update:config-telemetry?` `hot-update:reload` `hot-update:reload-with` `hot-update:reload-version` … (+8) | lib/std/hot-update.aura — Issue #1370 |
 | `std/hyper-heuristic` | `hh:make` `hh:next` `hh:credit!` `hh:report` `hh:usage` `hh:help` `tune:gate` `tune:race` … (+3) | lib/std/hyper-heuristic.aura — Issue #4945 (v0.2 P8): adaptive operator |
 | `std/io` | `file-exists?` `file-size` `file-copy` `file-rename` `file-delete` `file-read` `file-write` `file->string` … (+21) | lib/std/io.aura — file verbs + R7RS ports (Issues #5003, #5005) |
 | `std/iter` | `;;` `List` `operations` `any?` `every?` `find` `find-index` `count` … (+25) | iter.aura — Iterator and collection utilities |
@@ -132,7 +132,7 @@ Low-level capabilities are **not** stdlib modules; they are C++ `PrimRegistrar` 
 
 - `(require "std/primitives" all:)` → `primitives:help` / `primitives:list` / `primitives:discover`
 - `(require "std/INDEX" all:)` → `(stdlib:help "primitives")`
-- Full name catalog: [primitives.md](primitives.md) (430 scanned registrations)
+- Full name catalog: [primitives.md](primitives.md) (431 scanned registrations)
 - Registry map: [primitives-registry.md](primitives-registry.md)
 - Authoring scaffold (#2915): [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md)
 

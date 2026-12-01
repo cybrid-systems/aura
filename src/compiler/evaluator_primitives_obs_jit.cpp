@@ -15,6 +15,7 @@
 module;
 
 #include "runtime_shared.h"
+#include "compiler/aot_host_abi.h" // Issue #5561: host-mode freeze / dispatch stats
 #include "compiler/aura_jit_bridge.h"
 #include "compiler/aot_reload_consistency_proof.h" // Issue #3539: kAotReloadOldSoStagedIssue
 #include "security_capabilities.h"
@@ -5558,6 +5559,371 @@ void ObservabilityPrims::register_jit_p30(PrimRegistrar add, Evaluator& ev) {
         });
 }
 
+// Issue #5561: contract:check-active "freeze". #f (no active set, or the
+// name is not bound) allows. A report whose ok is #f blocks. Fail closed
+// when the check itself does not return.
+bool host_contract_allows_freeze(Evaluator& ev, std::string_view name) {
+    auto bound = ev.top_env().lookup("contract:check-active");
+    if (!bound)
+        return true;
+    // A required define is a cell. lookup on the top env returns that cell.
+    EvalValue fn = *bound;
+    if (is_cell(fn)) {
+        const auto ci = as_cell_id(fn);
+        if (ci < ev.cells().size())
+            fn = ev.cells()[ci];
+    }
+    if (!is_closure(fn))
+        return true;
+    const auto op = ev.string_heap_mut().mint(std::string_view("freeze"));
+    const auto who = ev.string_heap_mut().mint(name);
+    auto got = ev.apply_closure(as_closure_id(fn), {make_string(op), make_string(who)});
+    if (!got || !is_bool(*got) && !is_hash(*got))
+        return false;
+    if (is_bool(*got))
+        return !as_bool(*got);
+    auto href = ev.primitives().lookup("hash-ref");
+    if (!href)
+        return false;
+    const auto key = ev.string_heap_mut().mint(std::string_view("ok"));
+    const EvalValue args[] = {*got, make_string(key), make_bool(false)};
+    const EvalValue ok = (*href)(std::span<const EvalValue>(args, 3));
+    return is_bool(ok) && as_bool(ok);
+}
+
+std::string host_c_escape(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (const unsigned char ch : text) {
+        if (ch == '\\' || ch == '"') {
+            out.push_back('\\');
+            out.push_back(static_cast<char>(ch));
+        } else if (ch == '\n') {
+            out += "\\n";
+        } else if (ch == '\r') {
+            out += "\\r";
+        } else {
+            out.push_back(static_cast<char>(ch));
+        }
+    }
+    return out;
+}
+
+namespace {
+
+    struct HostEmit {
+        const aura::ast::FlatAST* flat = nullptr;
+        const aura::ast::StringPool* pool = nullptr;
+        Evaluator* ev = nullptr;
+        std::vector<aura::ast::SymId> params;
+        std::string body;
+        int next_slot = 0;
+        int depth = 0;
+        bool ok = true;
+
+        int alloc(int count) {
+            if (!ok || count <= 0)
+                return -1;
+            if (next_slot > 64 - count) {
+                ok = false;
+                return -1;
+            }
+            const int base = next_slot;
+            next_slot += count;
+            return base;
+        }
+
+        int emit(aura::ast::NodeId id, int dest) {
+            struct Depth {
+                int& depth;
+                bool armed;
+                explicit Depth(int& d)
+                    : depth(d)
+                    , armed(false) {
+                    ++depth;
+                    armed = depth <= 256;
+                }
+                ~Depth() { --depth; }
+            } guard(depth);
+            if (!ok || !guard.armed || flat == nullptr || id == aura::ast::NULL_NODE) {
+                ok = false;
+                return -1;
+            }
+            const auto node = flat->get(id);
+            switch (node.tag) {
+                case aura::ast::NodeTag::Variable:
+                    return emit_var(node, dest);
+                case aura::ast::NodeTag::LiteralInt:
+                    return emit_int(node, dest);
+                case aura::ast::NodeTag::LiteralString:
+                    return emit_str(node, dest);
+                case aura::ast::NodeTag::IfExpr:
+                    return emit_if(node, dest);
+                case aura::ast::NodeTag::Begin:
+                    return emit_begin(node, dest);
+                case aura::ast::NodeTag::Call:
+                    return emit_call(node, dest);
+                default:
+                    ok = false;
+                    return -1;
+            }
+        }
+
+        int emit_var(const aura::ast::NodeView& node, int dest) {
+            int src = -1;
+            for (int i = 0; i < static_cast<int>(params.size()); ++i) {
+                if (params[static_cast<std::size_t>(i)] == node.sym_id) {
+                    src = i;
+                    break;
+                }
+            }
+            if (src < 0) {
+                ok = false;
+                return -1;
+            }
+            if (dest < 0)
+                return src;
+            body += "  slots[" + std::to_string(dest) + "] = slots[" + std::to_string(src) + "];\n";
+            return dest;
+        }
+
+        int emit_int(const aura::ast::NodeView& node, int dest) {
+            const int slot = dest < 0 ? alloc(1) : dest;
+            if (slot < 0)
+                return -1;
+            std::string word;
+            if (node.marker == aura::ast::SyntaxMarker::EmptyList) {
+                ok = false;
+                return -1;
+            }
+            if (node.marker == aura::ast::SyntaxMarker::BoolLiteral) {
+                word = node.int_value == 0 ? "3" : "7";
+            } else {
+                constexpr auto kMin = std::numeric_limits<std::int64_t>::min() >> 1;
+                constexpr auto kMax = std::numeric_limits<std::int64_t>::max() >> 1;
+                if (node.int_value < kMin || node.int_value > kMax) {
+                    ok = false;
+                    return -1;
+                }
+                word =
+                    "(int64_t)((uint64_t)(int64_t)(" + std::to_string(node.int_value) + ") << 1)";
+            }
+            body += "  slots[" + std::to_string(slot) + "] = " + word + ";\n";
+            return slot;
+        }
+
+        int emit_str(const aura::ast::NodeView& node, int dest) {
+            if (pool == nullptr) {
+                ok = false;
+                return -1;
+            }
+            const int slot = dest < 0 ? alloc(1) : dest;
+            if (slot < 0)
+                return -1;
+            const auto bytes = pool->resolve(node.sym_id);
+            body += "  slots[" + std::to_string(slot) + "] = aura_host_intern_string(\"" +
+                    host_c_escape(bytes) + "\", " + std::to_string(bytes.size()) + ");\n";
+            body += "  aura_host_safepoint();\n";
+            return slot;
+        }
+
+        int emit_if(const aura::ast::NodeView& node, int dest) {
+            if (node.children.size() < 2) {
+                ok = false;
+                return -1;
+            }
+            const int cond = emit(node.child(0), -1);
+            const int slot = dest < 0 ? alloc(1) : dest;
+            if (!ok || cond < 0 || slot < 0)
+                return -1;
+            body += "  if (slots[" + std::to_string(cond) + "] != 3) {\n";
+            const int then_slot = emit(node.child(1), slot);
+            body += "  } else {\n";
+            if (node.children.size() >= 3) {
+                const int else_slot = emit(node.child(2), slot);
+                if (else_slot < 0)
+                    return -1;
+            } else {
+                body += "    slots[" + std::to_string(slot) + "] = 11;\n";
+            }
+            body += "  }\n  aura_host_safepoint();\n";
+            if (then_slot < 0)
+                return -1;
+            return slot;
+        }
+
+        int emit_begin(const aura::ast::NodeView& node, int dest) {
+            if (node.children.empty()) {
+                ok = false;
+                return -1;
+            }
+            for (std::size_t i = 0; i + 1 < node.children.size(); ++i) {
+                if (emit(node.children[i], -1) < 0)
+                    return -1;
+            }
+            return emit(node.children.back(), dest);
+        }
+
+        int emit_call(const aura::ast::NodeView& node, int dest) {
+            if (node.children.empty() || pool == nullptr || ev == nullptr) {
+                ok = false;
+                return -1;
+            }
+            const auto callee = flat->get(node.child(0));
+            if (callee.tag != aura::ast::NodeTag::Variable) {
+                ok = false;
+                return -1;
+            }
+            const auto pname = pool->resolve(callee.sym_id);
+            if (!ev->primitives().lookup(pname)) {
+                ok = false;
+                return -1;
+            }
+            std::vector<int> args;
+            args.reserve(node.children.size() - 1);
+            for (std::size_t i = 1; i < node.children.size(); ++i) {
+                const int slot = emit(node.children[i], -1);
+                if (slot < 0)
+                    return -1;
+                args.push_back(slot);
+            }
+            const int base = args.empty() ? 0 : alloc(static_cast<int>(args.size()));
+            if (!args.empty() && base < 0)
+                return -1;
+            for (std::size_t i = 0; i < args.size(); ++i) {
+                body += "  slots[" + std::to_string(base + static_cast<int>(i)) + "] = slots[" +
+                        std::to_string(args[i]) + "];\n";
+            }
+            const int slot = dest < 0 ? alloc(1) : dest;
+            if (slot < 0)
+                return -1;
+            body += "  slots[" + std::to_string(slot) + "] = aura_host_call(\"" +
+                    host_c_escape(pname) + "\", ";
+            if (args.empty())
+                body += "slots, 0);\n";
+            else
+                body +=
+                    "&slots[" + std::to_string(base) + "], " + std::to_string(args.size()) + ");\n";
+            body += "  aura_host_safepoint();\n";
+            return slot;
+        }
+    };
+
+} // namespace
+
+bool host_freeze_named(Evaluator& ev, const std::string& name, const std::string& path) {
+    if (name.empty() || path.empty())
+        return false;
+    if (!host_contract_allows_freeze(ev, name))
+        return false;
+    constexpr std::uint64_t kEvolution = 1ull << 2;
+    const std::uint64_t region = aura_get_aot_region_mask_for_eval(&ev);
+    if ((region & kEvolution) != 0)
+        return false;
+
+    std::string body;
+    int nparams = 0;
+    int nslots = 0;
+    int ret = -1;
+    {
+        auto pin = ev.pin_workspace_flat();
+        if (!pin || pin.pool() == nullptr)
+            return false;
+        const auto sym = pin.pool()->find_by_name(name);
+        if (!sym)
+            return false;
+        const auto defs = pin->defines_for_sym(*sym);
+        if (defs.empty())
+            return false;
+        const auto def = pin->get(defs.back());
+        if (def.tag != aura::ast::NodeTag::Define || def.children.empty())
+            return false;
+        const auto lambda = pin->get(def.child(0));
+        if (lambda.tag != aura::ast::NodeTag::Lambda || lambda.int_value != 0)
+            return false;
+        if (lambda.params.size() > 64 || lambda.children.empty())
+            return false;
+        HostEmit emit;
+        emit.flat = pin.get();
+        emit.pool = pin.pool();
+        emit.ev = &ev;
+        emit.params.assign(lambda.params.begin(), lambda.params.end());
+        emit.next_slot = static_cast<int>(emit.params.size());
+        ret = emit.emit(lambda.child(0), -1);
+        if (!emit.ok || ret < 0)
+            return false;
+        nparams = static_cast<int>(emit.params.size());
+        nslots = emit.next_slot > 0 ? emit.next_slot : 1;
+        body = std::move(emit.body);
+    }
+
+    int preserved = 0;
+    const std::uint32_t fid =
+        aura_get_or_preserve_stable_func_id_for_eval(&ev, name.c_str(), &preserved);
+    if (fid == 0)
+        return false;
+    std::uint64_t env_v = aura_get_aot_env_frame_version_for_eval(&ev);
+    if (env_v == 0)
+        env_v = aura_get_aot_live_env_frame_version();
+    const std::uint64_t defuse = aura_get_aot_defuse_version_for_eval(&ev);
+    const std::uint64_t linear = aura_get_aot_live_linear_state_fingerprint();
+    const std::string id = std::to_string(fid);
+
+    std::string src;
+    src += "#define _GNU_SOURCE\n#include <stddef.h>\n#include <stdint.h>\n#include <dlfcn.h>\n";
+    src += "uint64_t aot_emit_version = " + std::to_string(defuse) + "ULL;\n";
+    src += "uint64_t aot_region_mask = " + std::to_string(region) + "ULL;\n";
+    src += "uint64_t aot_env_frame_version = " + std::to_string(env_v) + "ULL;\n";
+    src += "uint64_t aot_linear_state = " + std::to_string(linear) + "ULL;\n";
+    src += "extern int64_t aura_host_call(const char*, int64_t*, uint32_t);\n";
+    src += "extern void aura_host_frame_push(int64_t*, uint32_t);\n";
+    src += "extern void aura_host_frame_pop(void);\n";
+    src += "extern void aura_host_safepoint(void);\n";
+    src += "extern int64_t aura_host_intern_string(const char*, uint32_t);\n";
+    src += "static int64_t aura_host_fn_" + id + "(int64_t* args, uint32_t n) {\n";
+    src += "  int64_t slots[" + std::to_string(nslots) + "];\n";
+    src += "  uint32_t i;\n";
+    src += "  for (i = 0; i < " + std::to_string(nslots) + "; ++i) slots[i] = 0;\n";
+    src += "  if (n < " + std::to_string(nparams) + ") return 3;\n";
+    src += "  aura_host_frame_push(slots, " + std::to_string(nslots) + ");\n";
+    src += "  for (i = 0; i < " + std::to_string(nparams) + " && i < n; ++i) slots[i] = args[i];\n";
+    src += "  aura_host_safepoint();\n";
+    src += body;
+    src += "  {\n    int64_t result = slots[" + std::to_string(ret) + "];\n";
+    src += "    aura_host_frame_pop();\n    return result;\n  }\n}\n";
+    src += "typedef void (*reg_fn_t)(int64_t, int64_t);\n";
+    src += "typedef void (*note_fn_t)(int64_t, const char*);\n";
+    src += "__attribute__((constructor)) static void aura_host_init(void) {\n";
+    src += "  void* self = dlopen(NULL, RTLD_LAZY);\n";
+    src += "  reg_fn_t reg = self ? (reg_fn_t)dlsym(self, \"aura_register_fn_tracked\") : 0;\n";
+    src += "  if (!reg) reg = (reg_fn_t)dlsym(RTLD_DEFAULT, \"aura_register_fn_tracked\");\n";
+    src += "  note_fn_t note = self ? (note_fn_t)dlsym(self, \"aura_note_ir_func_define\") : 0;\n";
+    src += "  if (!note) note = (note_fn_t)dlsym(RTLD_DEFAULT, \"aura_note_ir_func_define\");\n";
+    src += "  if (reg) reg(" + id + ", (int64_t)(uintptr_t)aura_host_fn_" + id + ");\n";
+    src += "  if (note) note(" + id + ", \"" + host_c_escape(name) + "\");\n";
+    src += "  typedef void (*arity_fn_t)(uint32_t, uint32_t);\n";
+    src += "  arity_fn_t ar = self ? (arity_fn_t)dlsym(self, \"aura_host_note_arity\") : 0;\n";
+    src += "  if (!ar) ar = (arity_fn_t)dlsym(RTLD_DEFAULT, \"aura_host_note_arity\");\n";
+    src += "  if (ar) ar(" + id + "u, " + std::to_string(nparams) + "u);\n";
+    src += "}\n";
+    if (aura_host_write_and_compile(src.c_str(), path.c_str()) != 0)
+        return false;
+    // A file define's tree-walker closure is created with an empty name
+    // (#3681). Stamp it so the host dispatch can find this slot. A later
+    // rebind installs a fresh closure and clears the slot.
+    if (auto bound = ev.top_env().lookup_binding(name)) {
+        types::EvalValue v = *bound;
+        if (is_cell(v)) {
+            const auto ci = as_cell_id(v);
+            if (ci < ev.cells().size())
+                v = ev.cells()[ci];
+        }
+        if (is_closure(v))
+            ev.name_live_closure(as_closure_id(v), name);
+    }
+    return true;
+}
+
 // Issue #909 part 31 (orig lines 16038-16184)
 void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
 
@@ -5735,6 +6101,18 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
         return make_bool(ok);
     });
 
+    // (aot:freeze-host name path) → bool. Writes a host .so; does not dlopen it.
+    add("aot:freeze-host", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        if (a.size() < 2 || !is_string(a[0]) || !is_string(a[1]))
+            return make_bool(false);
+        const auto name_idx = as_string_idx(a[0]);
+        const auto path_idx = as_string_idx(a[1]);
+        if (name_idx >= ev.string_heap_.size() || path_idx >= ev.string_heap_.size())
+            return make_bool(false);
+        return make_bool(host_freeze_named(ev, std::string(ev.string_at(name_idx)),
+                                           std::string(ev.string_at(path_idx))));
+    });
+
     // (aot:set-region-mask mask) → bool — per-evaluator (#1367)
     add("aot:set-region-mask", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
@@ -5747,6 +6125,15 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
     // (aot:get-region-mask) → int — this Evaluator's mask
     ObservabilityPrims::register_stats_impl("aot:get-region-mask", [&ev](const auto&) -> EvalValue {
         return make_int(static_cast<std::int64_t>(aura_get_aot_region_mask_for_eval(&ev)));
+    });
+
+    // Host-mode counters. Stats catalog, not the public primitive inventory.
+    ObservabilityPrims::register_stats_impl(
+        "aot:host-dispatch-count", [](const auto&) -> EvalValue {
+            return make_int(static_cast<std::int64_t>(aura_host_dispatch_count()));
+        });
+    ObservabilityPrims::register_stats_impl("aot:host-gc-scans", [](const auto&) -> EvalValue {
+        return make_int(static_cast<std::int64_t>(aura_host_gc_scan_count()));
     });
 
     // (aot:set-module-version v) → bool — per-evaluator (#1367)
@@ -13206,6 +13593,42 @@ void ObservabilityPrims::register_jit_p113(PrimRegistrar add, Evaluator& ev) {
     });
 }
 } // namespace aura::compiler::primitives_detail
+
+namespace {
+
+constexpr std::uint32_t kHostCallCap = 64;
+
+} // namespace
+
+// Issue #5561: one callback for every primitive in a host .so. The generated
+// image stores the result into its frame slot before the next safepoint, so
+// this function does not safepoint itself.
+extern "C" std::int64_t aura_host_call(const char* name, std::int64_t* args, std::uint32_t n) {
+    auto* ev = static_cast<aura::compiler::Evaluator*>(aura_host_current_eval());
+    if (ev == nullptr || name == nullptr || name[0] == '\0' || (args == nullptr && n > 0) ||
+        n > kHostCallCap)
+        return 3;
+    aura::compiler::types::EvalValue local[kHostCallCap];
+    for (std::uint32_t i = 0; i < n; ++i)
+        local[i] = aura::compiler::types::EvalValue(args[i]);
+    auto prim = ev->primitives().lookup(std::string_view(name));
+    if (!prim) {
+        auto err = aura::compiler::primitives_detail::make_primitive_error(
+            ev->string_heap_mut(), ev->error_values_, "unknown host primitive",
+            ev->primitive_error_counter_ptr());
+        return err.val;
+    }
+    const auto result = (*prim)(std::span<const aura::compiler::types::EvalValue>(local, n));
+    return result.val;
+}
+
+extern "C" std::int64_t aura_host_intern_string(const char* bytes, std::uint32_t n) {
+    auto* ev = static_cast<aura::compiler::Evaluator*>(aura_host_current_eval());
+    if (ev == nullptr || bytes == nullptr)
+        return 3;
+    const auto idx = ev->string_heap_mut().mint(std::string_view(bytes, n));
+    return aura::compiler::types::make_string(idx).val;
+}
 
 // Issue #3018: test / Agent C ABI for facade hash overflow (no second metrics bus).
 extern "C" void aura_engine_metrics_set_force_hash_cap(std::uint64_t cap) {

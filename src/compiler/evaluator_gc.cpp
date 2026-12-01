@@ -40,6 +40,12 @@ extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" std::uint32_t aura_pair_roots_depth();
 extern "C" std::uint64_t aura_pair_jit_base();
 extern "C" std::uint64_t aura_pair_jit_high_water();
+// Issue #5561: host-frame snapshot. begin returns false when this thread is
+// already collecting or another collector holds the pause.
+extern "C" bool aura_host_gc_begin(void);
+extern "C" void aura_host_gc_end(void);
+extern "C" void aura_host_gc_for_each_snapshot(void (*cb)(std::int64_t, void*), void* ud);
+extern "C" void aura_host_gc_visit_slots(void (*cb)(std::int64_t*, void*), void* ud);
 
 namespace aura::compiler {
 
@@ -235,6 +241,24 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
             for (auto& e : vec)
                 rewrite(e);
         }
+        // Issue #5561: host frames are not in the CLI root set above.
+        // resolve_pair is identity when the remap table is empty.
+        aura_host_gc_visit_slots(
+            [](std::int64_t* slot, void* ud) {
+                if (slot == nullptr || ud == nullptr)
+                    return;
+                auto* self = static_cast<Evaluator*>(ud);
+                EvalValue word{*slot};
+                if (!is_pair(word))
+                    return;
+                const auto old = as_pair_idx(word);
+                const auto mapped = self->resolve_pair(old);
+                if (mapped < 0)
+                    *slot = make_void().val;
+                else if (static_cast<std::uint64_t>(mapped) != old)
+                    *slot = make_pair(static_cast<std::uint64_t>(mapped)).val;
+            },
+            this);
     }
     return pairs_.size();
 }
@@ -2042,6 +2066,15 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         Active& operator=(Active&&) = delete;
         ~Active() { flag = false; }
     } active(file_reclaim_active_);
+    // Issue #5561: quiesce host frames and snapshot their slots before any
+    // alloc lock. A nested or foreign pause stands the sweep down and does
+    // not clear the outer flag.
+    if (!aura_host_gc_begin())
+        return false;
+    struct HostGcEnd {
+        ~HostGcEnd() { aura_host_gc_end(); }
+    } host_gc_end;
+    (void)host_gc_end;
 
     // Issue #4854: snapshot the channel slots the mark may settle. A slot
     // closed and recycled after this point has a different Channel* and is
@@ -2364,6 +2397,11 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // mark so a pair only a frame holds survives. Captureless lambda -> the
     // C callback the runtime expects.
     aura_pair_roots_scan_all(
+        [](std::int64_t raw, void* ud) {
+            file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
+        },
+        &mark_ctx);
+    aura_host_gc_for_each_snapshot(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
         },
@@ -2695,6 +2733,14 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         Active& operator=(Active&&) = delete;
         ~Active() { flag = false; }
     } active(file_reclaim_active_);
+    // Issue #5561: same host-frame pause as file reclaim. Nested entry
+    // stands down without ending the outer pause.
+    if (!aura_host_gc_begin())
+        return false;
+    struct HostGcEnd {
+        ~HostGcEnd() { aura_host_gc_end(); }
+    } host_gc_end;
+    (void)host_gc_end;
 
     // Issue #4854: snapshot the channel slots the mark may settle (see the
     // file-mode reclaim for the snapshot-bound argument; this function runs
@@ -2999,6 +3045,11 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // mark so a pair only a frame holds survives. Captureless lambda -> the
     // C callback the runtime expects.
     aura_pair_roots_scan_all(
+        [](std::int64_t raw, void* ud) {
+            file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
+        },
+        &mark_ctx);
+    aura_host_gc_for_each_snapshot(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
         },

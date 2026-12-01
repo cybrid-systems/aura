@@ -317,6 +317,7 @@ target_sources(aura PRIVATE
     src/compiler/aura_jit_bridge.cpp
     # Issue #1956: HotUpdateRegistry coordination center (non-module).
     src/compiler/hot_update_registry.cpp
+    src/compiler/aot_host_abi.cpp # Issue #5561: host-mode AOT frame / .so ABI
     src/compiler/spec_jit_controller.cpp
     src/compiler/messaging_bridge_impl.cpp
     # Issue #439 / #451: fiber_bridge.cpp provides the
@@ -770,6 +771,7 @@ target_sources(test_ir PRIVATE
     src/compiler/runtime_ssot.cpp # g_pair_slots / g_use_arena / g_hash_tables SSOT
     src/compiler/aura_jit_bridge.cpp
     src/compiler/hot_update_registry.cpp # Issue #1956
+    src/compiler/aot_host_abi.cpp # Issue #5561
     # Issue #675 follow-up: http_health.cpp provides
     # aura::serve::http::port_from_env (used by
     # evaluator_primitives_security.cpp's
@@ -985,6 +987,7 @@ add_library(aura_test_objects SHARED
     # instance() undefined. Do NOT PUBLIC-link the light JIT archive
     # (its weak aura_reemit_* stubs would bind first and no-op full-JIT tests).
     src/compiler/hot_update_registry.cpp
+    src/compiler/aot_host_abi.cpp # Issue #5561
     # CI build-test (x86_64 mold --as-needed): weak bridge-hook stubs so
     # libaura_test_objects.so resolves AuraJIT ctor / run_escape_analysis /
     # aura_cleanup_aot_state / aura_set_long_mutation_scheduler_hook /
@@ -1304,6 +1307,7 @@ target_sources(test_gc_evaluator_integration PRIVATE
     # with "undefined reference to
     # aura::serve::http::port_from_env".
     src/serve/http_health.cpp
+    src/compiler/aot_host_abi.cpp # Issue #5561: unconditional, not only under LLVM
 )
 aura_test_compile_options(test_gc_evaluator_integration)
 # Issue #278 follow-up: pre-existing build fix. The C++26 contract

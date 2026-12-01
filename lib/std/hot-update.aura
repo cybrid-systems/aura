@@ -9,6 +9,7 @@
 ;
 ; Builds on C/Aura primitives from #1366–#1368:
 ;   (aot:reload path [version])
+;   (aot:freeze-host name path) — host .so; load it with aot:reload
 ;   (aot:set-region-mask mask) / (stats:get "aot:get-region-mask")
 ;   (aot:set-module-version v) / (stats:get "aot:get-module-version")
 ;   (engine:metrics \"query:aot-stats\") / (engine:metrics \"query:aot-reload-primitive-stats\")
@@ -27,6 +28,7 @@
         hot-update:reload
         hot-update:reload-with
         hot-update:reload-version
+        hot-update:freeze-host
         hot-update:get-module-version
         hot-update:set-module-version!
         hot-update:set-region!
@@ -71,6 +73,9 @@
 
 (define (hot-update:reload-version path version)
   (aot:reload path version))
+
+(define (hot-update:freeze-host name path)
+  (aot:freeze-host name path))
 
 ; ── Module version / region ──
 

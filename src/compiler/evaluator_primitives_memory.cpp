@@ -37,6 +37,8 @@ import aura.compiler.value;
 import aura.compiler.service;
 
 extern "C" std::uint64_t aura_pair_storage_bytes() noexcept;
+// Issue #5561: (gc-heap) reads host slots even when the sweep stands down.
+extern "C" void aura_host_gc_visit_slots(void (*cb)(std::int64_t*, void*), void*);
 extern "C" std::size_t aura_escape_move_gate_entry_count() noexcept;
 
 namespace aura::compiler::primitives_detail {
@@ -494,6 +496,11 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             if (kw == "reset" || kw == ":reset")
                 return gc_heap_reset_impl();
         }
+        // Issue #5561: quiesce and load host slots before the sweep. CLI
+        // fiber bodies keep the full sweep stood down; this edge is the one
+        // a concurrent safepoint synchronizes on. A null callback still
+        // reads every slot.
+        aura_host_gc_visit_slots(nullptr, nullptr);
         if (aura::messaging::g_gc_collect) {
             // Issue #5510: do NOT hold heap_mutex() across the collect.
             // The collector's root phase takes it itself (flush_gc_roots

@@ -33,6 +33,8 @@ module;
 #include "compiler/ir_inflight_roots.hh"      // Issue #4617: IR in-flight roots for the TW sweep
 #include "codec_inflight_roots.hh"            // Issue #5294: defer marks during a codec decode
 #include "core/ownership.hh"                  // #4936 immortal<T>
+#include "compiler/aot_host_abi.h"            // Issue #5561: host-slot dispatch
+#include "compiler/aura_jit_bridge.h"         // Issue #5561: probe / stable id
 #include "compiler/hash_meta.h"               // #5307: same FNV probe as hash-ref
 
 
@@ -757,6 +759,38 @@ static bool production_ffi_apply_densify_hard_refuse(ast::ASTArena* arena, const
             return true;
     }
     return false;
+}
+
+// Issue #5561: a reloaded host slot. The noted arity is what the .so was
+// frozen with; a mismatch falls through so the interpreter still reports
+// the arity error. A stale or missing slot falls through too, which is the
+// post-rebind path. Does not bump the func-table epoch.
+static std::optional<EvalValue> try_aot_host_slot(void* ev, const char* name,
+                                                  std::span<const EvalValue> args) {
+    if (name == nullptr || name[0] == '\0' || args.size() > 64)
+        return std::nullopt;
+    if (aura_jit_is_deopt_pending(name) != 0)
+        return std::nullopt;
+    std::uint32_t fid = aura_lookup_stable_func_id_for_eval(ev, name);
+    if (fid == 0)
+        fid = aura_lookup_stable_func_id(name);
+    if (fid == 0 || aura_aot_slot_is_stale(static_cast<std::int64_t>(fid)) != 0)
+        return std::nullopt;
+    const int arity = aura_host_arity(fid);
+    if (arity < 0 || static_cast<std::size_t>(arity) != args.size())
+        return std::nullopt;
+    const auto ptr = aura_aot_probe_fn_ptr(static_cast<std::int64_t>(fid));
+    if (ptr == 0)
+        return std::nullopt;
+    std::int64_t words[64];
+    for (std::size_t i = 0; i < args.size(); ++i)
+        words[i] = args[i].val;
+    aura_host_bind_eval(ev);
+    const auto native = reinterpret_cast<std::int64_t (*)(std::int64_t*, std::uint32_t)>(ptr);
+    const std::int64_t result = native(words, static_cast<std::uint32_t>(args.size()));
+    aura_host_unbind_eval();
+    aura_host_note_dispatch();
+    return EvalValue(result);
 }
 
 // Issue #1511: dual-check gate for every closure_bridge_ dispatch.
@@ -3052,6 +3086,13 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
             !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
             aura::ast::FlatAST::enter_body_reader();
             apply_ws_reader.on = true;
+        }
+        // Issue #5561: a reloaded host slot runs before the tree walker.
+        // A miss falls through so the interpreter still reports the arity
+        // error and runs the rebound body.
+        if (!cl_copy.dotted && !cl_copy.must_deopt_before_next_call) {
+            if (auto host = try_aot_host_slot(this, cl_copy.name.c_str(), args))
+                return *host;
         }
         auto r = eval_flat(*cl_copy.flat, *cl_copy.pool, cl_copy.body_id, ne,
                            /*allow_file_diag_arm=*/false);
@@ -10819,6 +10860,17 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     return FlatStep::ret(ar);
                 cargs.push_back(*ar);
             }
+            // Issue #5561: eval-current installs an IR closure, so this call
+            // never inlines a tree-walker body. A reloaded host slot still
+            // runs here. A miss leaves the IR bridge, including after a
+            // rebind has cleared the slot.
+            if (callee.tag == aura::ast::NodeTag::Variable) {
+                const auto host_name = std::string(p->resolve(callee.sym_id));
+                if (auto host =
+                        try_aot_host_slot(this, host_name.c_str(),
+                                          std::span<const EvalValue>(cargs.data(), cargs.size())))
+                    return FlatStep::ret(*host);
+            }
             // Issue #5477 follow-up: a sibling rebind can erase/replace
             // the workspace closure between the callee lookup and this
             // apply. The arguments are already evaluated, so retry the
@@ -10963,6 +11015,18 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     tw_tier_ctx, *fn, cl.name, cl.flat, cl.body_id, cl.lifetime_version,
                     std::span<const EvalValue>(provided.data(), provided.size())))
                 return FlatStep::ret(*tr);
+        }
+        // Issue #5561: a reloaded host slot runs before this path inlines
+        // the body. A file define's closure name is often empty (#3681);
+        // the call head is the name the slot was frozen under.
+        if (!cl.dotted && !cl.must_deopt_before_next_call) {
+            std::string host_name = cl.name;
+            if (host_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
+                host_name = std::string(p->resolve(callee.sym_id));
+            if (auto host =
+                    try_aot_host_slot(this, host_name.c_str(),
+                                      std::span<const EvalValue>(provided.data(), provided.size())))
+                return FlatStep::ret(*host);
         }
         // Issue #4599 follow-up: a non-dotted call uses the
         // evaluated argument buffer directly — the second

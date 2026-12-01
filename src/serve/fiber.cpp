@@ -1138,6 +1138,10 @@ Scheduler* g_scheduler = nullptr;
 
 // ── GC safepoint check ────────────────────────────────
 
+extern "C" void aura_host_fiber_check_gc_safepoint(void) {
+    Fiber::check_gc_safepoint();
+}
+
 void Fiber::check_gc_safepoint() {
     // Issue #5510: the collector thread itself must never park in the pause
     // it owns (mark/sweep allocates; that edge spins in wait_for_resume).
@@ -2060,6 +2064,7 @@ void Fiber::resume() {
     if (!pair_roots_ctx_)
         pair_roots_ctx_ = aura_pair_roots_ctx_new();
     aura_pair_roots_bind(pair_roots_ctx_);
+    aura_host_bind_owner(pair_roots_ctx_);
 
     // Swap from worker's loop context to fiber's context.
 #if defined(AURA_FIBER_FAST_SWITCH)
@@ -2073,6 +2078,7 @@ void Fiber::resume() {
 
     // Issue #5518: back on the worker — drop the fiber's chain binding.
     aura_pair_roots_bind(nullptr);
+    aura_host_bind_owner(nullptr);
     // Issue #264: validate yield-boundary checkpoint after resume.
     if (g_fiber_resume_validate_)
         g_fiber_resume_validate_();

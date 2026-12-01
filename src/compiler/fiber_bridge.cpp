@@ -34,6 +34,10 @@ namespace aura::serve {
 
 extern "C" {
 
+// Issue #5561: host-frame owner. Strong def in aot_host_abi.cpp overrides
+// this when the host AOT ABI is linked. Embeds keep the no-op.
+__attribute__((weak)) void aura_host_bind_owner(void*) {}
+
 // Issue #438: per-thread mutation boundary depth.
 // Issue #3619: weak stub — light-link units treat the no-edge+held
 // residual as clear (observe-only). Strong def in fiber.cpp.
