@@ -4,6 +4,7 @@ module;
 #include <cstdint>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -27,6 +28,8 @@ import aura.diag;
 import aura.compiler.coercion_map;
 
 namespace aura::compiler {
+
+export class TypeSink;
 
 // Issue #2262: process-wide partial-CS import counters (module-owned).
 // Must live in this module: infer_flat_partial bumps them from purview
@@ -55,6 +58,68 @@ export struct DeclaredSigBase {
     const void* map = nullptr;
     std::size_t n = 0;
     std::uint32_t gen = 0;
+};
+
+// P0-3 (#5662): remaps scratch TypeIds produced by one inference scope
+// to global registry ids. Only reachable ids are interned; unresolved
+// vars become global residual vars, counted separately.
+export class TypeSink {
+public:
+    TypeSink(aura::core::TypeRegistry& base, aura::core::TypeRegistry& overlay, bool enabled);
+    void set_normalizer(std::function<aura::core::TypeId(aura::core::TypeId)> normalizer);
+    aura::core::TypeId map(aura::core::TypeId type_id);
+    std::uint32_t map_index(std::uint32_t index);
+    // For CS roots stored as raw var indices: global ids stay, a
+    // mapped residual stays, and a solved/unknown scratch var is dropped.
+    std::optional<std::uint32_t> map_var_index(std::uint32_t index);
+    void rewrite_flat(aura::ast::FlatAST& flat);
+    void clear_flat(aura::ast::FlatAST& flat);
+    void rewrite_coercions(CoercionMap& map);
+    [[nodiscard]] std::uint64_t residual_vars() const noexcept { return residual_vars_; }
+    [[nodiscard]] std::uint64_t mapped_total() const noexcept { return mapped_total_; }
+    [[nodiscard]] std::uint64_t depth_cap_total() const noexcept { return depth_cap_total_; }
+
+private:
+    aura::core::TypeId map_impl(aura::core::TypeId type_id, std::uint32_t depth);
+    aura::core::TypeId canonical_bound(std::uint32_t depth);
+    aura::core::TypeRegistry& base_;
+    aura::core::TypeRegistry& overlay_;
+    bool enabled_;
+    std::function<aura::core::TypeId(aura::core::TypeId)> normalizer_;
+    std::unordered_map<std::uint32_t, aura::core::TypeId> memo_;
+    struct BoundVar {
+        std::uint32_t scratch = 0;
+        aura::core::TypeId global{};
+    };
+    std::vector<BoundVar> bound_;
+    std::vector<aura::core::TypeId> canonical_;
+    std::uint64_t residual_vars_ = 0;
+    std::uint64_t mapped_total_ = 0;
+    std::uint64_t depth_cap_total_ = 0;
+};
+
+// P0-3 scope: owns one overlay registry for an InferenceEngine run and
+// commits every escaped TypeId through the sink before reclaiming it.
+export class TypeScratchScope {
+public:
+    TypeScratchScope(aura::core::TypeRegistry& base, aura::ast::FlatAST& flat);
+    ~TypeScratchScope();
+    TypeScratchScope(const TypeScratchScope&) = delete;
+    TypeScratchScope& operator=(const TypeScratchScope&) = delete;
+    aura::core::TypeRegistry& types();
+    TypeSink& sink();
+    [[nodiscard]] bool active() const noexcept { return active_; }
+    void commit();
+    void abandon();
+
+private:
+    aura::core::TypeRegistry* base_;
+    aura::ast::FlatAST* flat_;
+    std::unique_ptr<aura::core::TypeRegistry> overlay_;
+    std::unique_ptr<TypeSink> sink_;
+    aura::core::Checkpoint empty_cp_{};
+    bool active_ = false;
+    bool committed_ = false;
 };
 // Issue #2355: epoch-stale edge drops (set_cache_epoch advance).
 export inline std::atomic<std::uint64_t> g_type_dep_graph_stale_drop_total{0};
@@ -1621,6 +1686,9 @@ public:
     // TypeChecker / Evaluator commit CS so composite_txn_commit can
     // re-run solve_delta_occurrence on real post-partial state.
     void import_delta_marks_from(ConstraintSystem& src);
+    // P0-3: same import, with every TypeId/root remapped out of the
+    // inference scope's scratch index space first.
+    void import_delta_marks_from(ConstraintSystem& src, TypeSink& sink);
     // O(n) clear of dirty flags without removing constraints.
     // Useful when a full solve() has run and we want to reset
     // the delta tracking without losing constraint state.
@@ -2163,6 +2231,11 @@ public:
     // public ConstraintSystem methods or TypeChecker wrappers).
     [[nodiscard]] ConstraintSystem& constraint_system() noexcept { return cs_; }
     [[nodiscard]] const ConstraintSystem& constraint_system() const noexcept { return cs_; }
+    // P0-3: the engine's UF view of a type, used by TypeSink before it
+    // leaves the scratch scope. Mirrors root normalize in synthesize_flat.
+    [[nodiscard]] aura::core::TypeId normalize_for_sink(aura::core::TypeId type_id) {
+        return cs_.normalize(type_id);
+    }
     void seed_mutation_touched_roots(const aura::ast::FlatAST& flat,
                                      const aura::ast::StringPool& pool,
                                      const std::vector<aura::ast::NodeId>& occurrence_targets,

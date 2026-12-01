@@ -114,31 +114,31 @@ public:
     };
 
     [[nodiscard]] Mark mark() const noexcept {
-        Mark m;
-        m.chunk_index = chunks_.size();
-        m.used = chunks_.empty() ? 0 : chunks_.back().used;
-        m.bytes_used = bytes_used_;
-        m.next_chunk_bytes = next_chunk_bytes_;
-        return m;
+        Mark snapshot;
+        snapshot.chunk_index = chunks_.size();
+        snapshot.used = chunks_.empty() ? 0 : chunks_.back().used;
+        snapshot.bytes_used = bytes_used_;
+        snapshot.next_chunk_bytes = next_chunk_bytes_;
+        return snapshot;
     }
 
     // Rewind to a prior mark: drop chunks allocated after it and restore
     // the live bytes of the chunk that was current at mark(). Callers
     // must destroy the objects constructed after the mark first; the
     // arena does not run destructors.
-    void rewind(Mark m) noexcept {
-        if (m.chunk_index > chunks_.size())
+    void rewind(Mark mark) noexcept {
+        if (mark.chunk_index > chunks_.size())
             return;
-        chunks_.resize(m.chunk_index);
+        chunks_.resize(mark.chunk_index);
         if (!chunks_.empty()) {
-            if (m.used > chunks_.back().bytes)
-                m.used = chunks_.back().bytes;
-            chunks_.back().used = m.used;
+            if (mark.used > chunks_.back().bytes)
+                mark.used = chunks_.back().bytes;
+            chunks_.back().used = mark.used;
         } else {
-            m.bytes_used = 0;
+            mark.bytes_used = 0;
         }
-        bytes_used_ = m.bytes_used;
-        next_chunk_bytes_ = m.next_chunk_bytes;
+        bytes_used_ = mark.bytes_used;
+        next_chunk_bytes_ = mark.next_chunk_bytes;
     }
 
     // Release all allocated storage in one shot.

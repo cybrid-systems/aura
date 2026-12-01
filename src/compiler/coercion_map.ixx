@@ -1013,6 +1013,7 @@ public:
     }
 
     const std::vector<CoercionEntry>& entries() const { return entries_; }
+    std::vector<CoercionEntry>& entries_mut() { return entries_; }
     std::size_t size() const { return entries_.size(); }
     bool empty() const { return entries_.empty(); }
 

@@ -143,12 +143,44 @@ void TypeRegistry::TypeRegistryLock::unlock_shared() {
 
 TypeRegistry::ReadGuard::ReadGuard(const TypeRegistry& reg)
     : reg_(&reg) {
+    if (reg.base_ != nullptr) {
+        base_ = reg.base_;
+        base_->type_registry_mutex_.lock_shared();
+    }
     reg.type_registry_mutex_.lock_shared();
 }
 
 TypeRegistry::ReadGuard::~ReadGuard() {
     if (reg_)
         reg_->type_registry_mutex_.unlock_shared();
+    if (base_)
+        base_->type_registry_mutex_.unlock_shared();
+}
+
+TypeRegistry::TypeRegistry(TypeRegistry& base, std::uint32_t window_base)
+    : base_(&base)
+    , window_base_(window_base) {
+    contract_assert(window_base >= kScratchIndexBase);
+}
+
+const TypeRegistry::Entry* TypeRegistry::entry_unlocked(std::uint32_t index) const noexcept {
+    if (base_ != nullptr) {
+        if (index >= kScratchIndexBase) {
+            const auto local = index - window_base_;
+            return local < entries_.size() ? entries_[local] : nullptr;
+        }
+        return base_->entry_unlocked(index);
+    }
+    return index < entries_.size() ? entries_[index] : nullptr;
+}
+
+TypeRegistry::Entry* TypeRegistry::entry_unlocked(std::uint32_t index) noexcept {
+    return const_cast<Entry*>(static_cast<const TypeRegistry*>(this)->entry_unlocked(index));
+}
+
+bool TypeRegistry::contains(std::uint32_t index) const {
+    std::shared_lock lock(type_registry_mutex_);
+    return entry_unlocked(index) != nullptr;
 }
 
 TypeRegistry::TypeRegistry() {
@@ -185,6 +217,8 @@ void TypeRegistry::destroy_all_entries() noexcept {
 }
 
 TypeId TypeRegistry::register_type(TypeTag tag, std::string name) {
+    if (base_ != nullptr)
+        return base_->register_type(tag, std::move(name));
     // Issue #1431: lock TypeRegistry for mutator `register_type`
     std::scoped_lock lock(type_registry_mutex_);
     // Dedup: same tag + same name returns the existing TypeId.
@@ -196,7 +230,8 @@ TypeId TypeRegistry::register_type(TypeTag tag, std::string name) {
     const auto tn_key = tag_name_key(tag, name);
     if (auto it = type_by_tag_name_.find(tn_key); it != type_by_tag_name_.end()) {
         const auto i = it->second;
-        if (i < entries_.size() && entries_[i]->tag == tag && entries_[i]->name == name)
+        const Entry* e = entry_unlocked(i);
+        if (e != nullptr && e->tag == tag && e->name == name)
             return TypeId{i, current_generation()};
     }
     switch (tag) {
@@ -213,14 +248,15 @@ TypeId TypeRegistry::register_type(TypeTag tag, std::string name) {
             break;
         default:
             for (std::uint32_t i = 0; i < entries_.size(); ++i) {
-                if (entries_[i]->tag == tag && entries_[i]->name == name) {
+                const Entry* e = entry_unlocked(i);
+                if (e != nullptr && e->tag == tag && e->name == name) {
                     tag_name_note(tn_key, i);
                     return TypeId{i, current_generation()};
                 }
             }
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     tag_name_note(tn_key, id.index);
@@ -240,31 +276,30 @@ TypeId TypeRegistry::register_func(std::vector<TypeId> args, TypeId ret, bool va
     // first registration's name to preserve identity.
     // Issue #4557: candidates from the intern index, ascending.
     const auto key = func_key(args, ret);
-    for (std::uint32_t i : intern_candidates(key)) {
-        const auto& func_opt = entries_[i]->func;
-        if (entries_[i]->tag != TypeTag::FUNC || !func_opt)
-            continue;
-        const auto& f = *func_opt;
-        if (f.variadic != variadic)
-            continue;
-        if (f.args.size() != args.size())
-            continue;
+    auto matches = [&](const Entry& e) {
+        if (e.tag != TypeTag::FUNC || !e.func)
+            return false;
+        const auto& f = *e.func;
+        if (f.variadic != variadic || f.args.size() != args.size())
+            return false;
         if (!(f.ret == ret) && !type_equals(f.ret, ret))
-            continue;
-        bool match = true;
+            return false;
         for (std::size_t j = 0; j < args.size(); ++j) {
             if (f.args[j] == args[j])
                 continue;
-            if (!type_equals(f.args[j], args[j])) {
-                match = false;
-                break;
-            }
+            if (!type_equals(f.args[j], args[j]))
+                return false;
         }
-        if (match)
-            return TypeId{i, current_generation()};
+        return true;
+    };
+    if (base_ != nullptr) {
+        if (auto id = find_interned_in(*base_, key, matches); id.valid())
+            return id;
     }
+    if (auto id = find_interned_in(*this, key, matches); id.valid())
+        return id;
     const auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     // Issue #4936: build the display name from the arguments before they
@@ -285,6 +320,8 @@ TypeId TypeRegistry::register_func(std::vector<TypeId> args, TypeId ret, bool va
 
 TypeId TypeRegistry::register_func_named(std::vector<TypeId> args, TypeId ret, std::string name,
                                          bool variadic) {
+    if (base_ != nullptr)
+        return base_->register_func_named(std::move(args), ret, std::move(name), variadic);
     // Issue #1431: lock TypeRegistry for mutator `register_func_named`
     std::scoped_lock lock(type_registry_mutex_);
     // Register via the standard path (which dedups), then OVERWRITE
@@ -292,8 +329,9 @@ TypeId TypeRegistry::register_func_named(std::vector<TypeId> args, TypeId ret, s
     // we still update the name so the user's chosen name takes effect.
     // Issue #2578: forward variadic for dotted-rest .aura-type sigs.
     auto id = register_func(std::move(args), ret, variadic);
-    if (id.valid() && id.index < entries_.size()) {
-        entries_[id.index]->name = std::move(name);
+    if (id.valid()) {
+        if (Entry* e = entry_unlocked(id.index))
+            e->name = std::move(name);
     }
     return id;
 }
@@ -304,8 +342,11 @@ TypeId TypeRegistry::register_linear(TypeId inner) {
     // Dedup: same inner returns the existing TypeId.
     const auto key = linear_key(inner);
     for (std::uint32_t i : intern_candidates(key)) {
-        const auto& linear_opt = entries_[i]->linear;
-        if (entries_[i]->tag != TypeTag::LINEAR || !linear_opt)
+        const Entry* e = entry_unlocked(i);
+        if (e == nullptr)
+            continue;
+        const auto& linear_opt = e->linear;
+        if (e->tag != TypeTag::LINEAR || !linear_opt)
             continue;
         const auto& l = *linear_opt;
         if (l.inner == inner || type_equals(l.inner, inner)) {
@@ -313,7 +354,7 @@ TypeId TypeRegistry::register_linear(TypeId inner) {
         }
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     std::string linear_name = "(Linear " + std::string(name_of(inner)) + ")";
@@ -334,10 +375,11 @@ TypeId TypeRegistry::register_module(ModuleType mt) {
     // first-registered entry still wins.
     const auto key = module_key(mt);
     for (std::uint32_t i : intern_candidates(key)) {
-        if (i >= entries_.size() || entries_[i] == nullptr)
+        const Entry* e = entry_unlocked(i);
+        if (e == nullptr)
             continue;
-        const auto& module_type_opt = entries_[i]->module_type;
-        if (entries_[i]->tag != TypeTag::MODULE || !module_type_opt)
+        const auto& module_type_opt = e->module_type;
+        if (e->tag != TypeTag::MODULE || !module_type_opt)
             continue;
         const auto& m = *module_type_opt;
         if (m.members.size() != mt.members.size())
@@ -359,7 +401,7 @@ TypeId TypeRegistry::register_module(ModuleType mt) {
             return TypeId{i, current_generation()};
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     std::string name = "Module{";
@@ -383,10 +425,11 @@ TypeId TypeRegistry::register_variant(VariantType vt) {
     // Issue #5533: intern index. The predicate is unchanged.
     const auto key = variant_key(vt);
     for (std::uint32_t i : intern_candidates(key)) {
-        if (i >= entries_.size() || entries_[i] == nullptr)
+        const Entry* e = entry_unlocked(i);
+        if (e == nullptr)
             continue;
-        const auto& variant_opt = entries_[i]->variant;
-        if (entries_[i]->tag != TypeTag::VARIANT || !variant_opt)
+        const auto& variant_opt = e->variant;
+        if (e->tag != TypeTag::VARIANT || !variant_opt)
             continue;
         const auto& v = *variant_opt;
         if (v.variants.size() != vt.variants.size())
@@ -416,7 +459,7 @@ TypeId TypeRegistry::register_variant(VariantType vt) {
             return TypeId{i, current_generation()};
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     std::string name = "Variant{";
@@ -443,10 +486,11 @@ TypeId TypeRegistry::register_record(RecordType rt) {
     // Issue #5533: intern index. The predicate is unchanged.
     const auto key = record_key(rt);
     for (std::uint32_t i : intern_candidates(key)) {
-        if (i >= entries_.size() || entries_[i] == nullptr)
+        const Entry* e = entry_unlocked(i);
+        if (e == nullptr)
             continue;
-        const auto& record_opt = entries_[i]->record;
-        if (entries_[i]->tag != TypeTag::RECORD || !record_opt)
+        const auto& record_opt = e->record;
+        if (e->tag != TypeTag::RECORD || !record_opt)
             continue;
         const auto& r = *record_opt;
         if (r.fields.size() != rt.fields.size())
@@ -468,7 +512,7 @@ TypeId TypeRegistry::register_record(RecordType rt) {
             return TypeId{i, current_generation()};
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     std::string name = "Record{";
@@ -488,7 +532,7 @@ TypeId TypeRegistry::register_record(RecordType rt) {
 const VariantType* TypeRegistry::variant_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->variant)
+        if (const auto& opt = entry_unlocked(id.index)->variant)
             return &*opt;
     }
     return nullptr;
@@ -497,7 +541,7 @@ const VariantType* TypeRegistry::variant_of(TypeId id) const {
 const RecordType* TypeRegistry::record_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->record)
+        if (const auto& opt = entry_unlocked(id.index)->record)
             return &*opt;
     }
     return nullptr;
@@ -506,7 +550,7 @@ const RecordType* TypeRegistry::record_of(TypeId id) const {
 const ModuleType* TypeRegistry::module_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->module_type)
+        if (const auto& opt = entry_unlocked(id.index)->module_type)
             return &*opt;
     }
     return nullptr;
@@ -518,18 +562,21 @@ TypeId TypeRegistry::register_effect(std::string name, TypeId arg) {
     // Dedup: same name + same arg returns the existing TypeId.
     const auto key = effect_key(name);
     for (std::uint32_t i : intern_candidates(key)) {
-        const auto& effect_opt = entries_[i]->effect;
-        if (entries_[i]->tag != TypeTag::EFFECT || !effect_opt)
+        const Entry* ent = entry_unlocked(i);
+        if (ent == nullptr)
             continue;
-        const auto& e = *effect_opt;
-        if (e.name != name)
+        const auto& effect_opt = ent->effect;
+        if (ent->tag != TypeTag::EFFECT || !effect_opt)
             continue;
-        if (e.arg == arg || type_equals(e.arg, arg)) {
+        const auto& eff = *effect_opt;
+        if (eff.name != name)
+            continue;
+        if (eff.arg == arg || type_equals(eff.arg, arg)) {
             return TypeId{i, current_generation()};
         }
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     auto eff_name = std::string("!") + name;
@@ -549,10 +596,11 @@ TypeId TypeRegistry::register_capability(std::vector<std::string> effects, bool 
     // Issue #5533: intern index. The set predicate is unchanged.
     const auto key = capability_key(effects, unrestricted);
     for (std::uint32_t i : intern_candidates(key)) {
-        if (i >= entries_.size() || entries_[i] == nullptr)
+        const Entry* e = entry_unlocked(i);
+        if (e == nullptr)
             continue;
-        const auto& capability_opt = entries_[i]->capability;
-        if (entries_[i]->tag != TypeTag::CAPABILITY || !capability_opt)
+        const auto& capability_opt = e->capability;
+        if (e->tag != TypeTag::CAPABILITY || !capability_opt)
             continue;
         const auto& c = *capability_opt;
         if (c.is_unrestricted != unrestricted)
@@ -578,7 +626,7 @@ TypeId TypeRegistry::register_capability(std::vector<std::string> effects, bool 
             return TypeId{i, current_generation()};
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     std::string name = "Capability{";
@@ -603,7 +651,7 @@ TypeId TypeRegistry::register_capability(std::vector<std::string> effects, bool 
 const CapabilityType* TypeRegistry::capability_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->capability)
+        if (const auto& opt = entry_unlocked(id.index)->capability)
             return &*opt;
     }
     return nullptr;
@@ -612,7 +660,7 @@ const CapabilityType* TypeRegistry::capability_of(TypeId id) const {
 const EffectType* TypeRegistry::effect_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->effect)
+        if (const auto& opt = entry_unlocked(id.index)->effect)
             return &*opt;
     }
     return nullptr;
@@ -627,17 +675,20 @@ const EffectType* TypeRegistry::effect_of(TypeId id) const {
 // by the compatibility-check primitive). Returns silently
 // if type_id is invalid or out of range.
 void TypeRegistry::register_hw_bitvec(TypeId type_id, std::uint32_t width, bool is_signed) {
+    if (base_ != nullptr) {
+        base_->register_hw_bitvec(type_id, width, is_signed);
+        return;
+    }
     // Issue #1431: lock TypeRegistry for mutator `register_hw_bitvec`
     std::scoped_lock lock(type_registry_mutex_);
-    if (type_id.valid() && type_id.index < entries_.size()) {
-        entries_[type_id.index]->hw_bitvec = BitVecType{width, is_signed};
-    }
+    if (Entry* e = entry_unlocked(type_id.index))
+        e->hw_bitvec = BitVecType{width, is_signed};
 }
 
 const BitVecType* TypeRegistry::hw_bitvec_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->hw_bitvec)
+        if (const auto& opt = entry_unlocked(id.index)->hw_bitvec)
             return &*opt;
     }
     return nullptr;
@@ -657,8 +708,11 @@ TypeId TypeRegistry::register_forall(TypeId var, TypeId body) {
     // structural-identity semantics.)
     const auto key = forall_key(var, body);
     for (std::uint32_t i : intern_candidates(key)) {
-        const auto& forall_opt = entries_[i]->forall;
-        if (entries_[i]->tag != TypeTag::FORALL || !forall_opt)
+        const Entry* e = entry_unlocked(i);
+        if (e == nullptr)
+            continue;
+        const auto& forall_opt = e->forall;
+        if (e->tag != TypeTag::FORALL || !forall_opt)
             continue;
         const auto& f = *forall_opt;
         if (f.var.index != var.index)
@@ -676,7 +730,7 @@ TypeId TypeRegistry::register_forall(TypeId var, TypeId body) {
         }
     }
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     auto name_var = name_of(var);
@@ -690,13 +744,23 @@ TypeId TypeRegistry::register_forall(TypeId var, TypeId body) {
     return id;
 }
 
+TypeId TypeRegistry::canonical_bound_var(std::uint32_t depth) {
+    std::scoped_lock lock(type_registry_mutex_);
+    if (depth >= canonical_bound_vars_.size())
+        canonical_bound_vars_.resize(depth + 1);
+    auto& id = canonical_bound_vars_[depth];
+    if (!id.valid())
+        id = make_var("__q" + std::to_string(depth));
+    return id;
+}
+
 TypeId TypeRegistry::make_var(std::string name) {
     // Issue #1431: lock TypeRegistry for mutator `make_var`
     std::scoped_lock lock(type_registry_mutex_);
     if (name.empty())
         name = "__t" + std::to_string(entries_.size());
     auto id = TypeId{
-        .index = static_cast<std::uint32_t>(entries_.size()),
+        .index = next_index_unlocked(),
         .generation = current_generation(),
     };
     entries_.push_back(arena_.allocate(
@@ -709,7 +773,7 @@ TypeTag TypeRegistry::tag_of(TypeId id) const {
     // Issue #4404: stale generation is DYNAMIC, not the reused entry.
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id))
-        return entries_[id.index]->tag;
+        return entry_unlocked(id.index)->tag;
     return TypeTag::DYNAMIC;
 }
 
@@ -718,14 +782,14 @@ std::string_view TypeRegistry::name_of(TypeId id) const {
     // stale id does not hand back a string_view into the reset arena.
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id))
-        return entries_[id.index]->name;
+        return entry_unlocked(id.index)->name;
     return "<invalid>";
 }
 
 const LinearType* TypeRegistry::linear_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->linear)
+        if (const auto& opt = entry_unlocked(id.index)->linear)
             return &*opt;
     }
     return nullptr;
@@ -734,7 +798,7 @@ const LinearType* TypeRegistry::linear_of(TypeId id) const {
 const ForallType* TypeRegistry::forall_of(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->forall)
+        if (const auto& opt = entry_unlocked(id.index)->forall)
             return &*opt;
     }
     return nullptr;
@@ -744,7 +808,7 @@ const FuncType* TypeRegistry::func_of(TypeId id) const {
     // Issue #4404: stale generation returns nullptr, not the reused Entry.
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(id)) {
-        if (const auto& opt = entries_[id.index]->func)
+        if (const auto& opt = entry_unlocked(id.index)->func)
             return &*opt;
     }
     return nullptr;
@@ -752,7 +816,7 @@ const FuncType* TypeRegistry::func_of(TypeId id) const {
 
 bool TypeRegistry::is_var(TypeId id) const {
     std::shared_lock lock(type_registry_mutex_);
-    return id_current(id) && entries_[id.index]->tag == TypeTag::TYPE_VAR;
+    return id_current(id) && entry_unlocked(id.index)->tag == TypeTag::TYPE_VAR;
 }
 
 TypeId TypeRegistry::instantiate(TypeId forall_id, std::function<TypeId()> fresh_var) {
@@ -1012,9 +1076,11 @@ TypeId TypeRegistry::lookup_type(std::string_view name) const {
     // A generation mismatch is an empty TypeId, not the reused entry.
     std::shared_lock lock(type_registry_mutex_);
     auto it = name_to_id_.find(name);
-    if (it == name_to_id_.end() || it->second.generation != current_generation())
-        return TypeId{};
-    return it->second;
+    if (it != name_to_id_.end() && it->second.generation == current_generation())
+        return it->second;
+    if (base_ != nullptr)
+        return base_->lookup_type(name);
+    return TypeId{};
 }
 
 TypeId TypeRegistry::substitute(TypeId ty, const std::unordered_map<std::uint32_t, TypeId>& subst) {
@@ -1201,7 +1267,7 @@ TypeId TypeRegistry::join(TypeId a, TypeId b) const {
 
 std::vector<TypeId> TypeRegistry::free_vars(TypeId id) const {
     std::vector<TypeId> result;
-    if (!id.valid() || id.index >= entries_.size())
+    if (!id.valid() || entry_unlocked(id.index) == nullptr)
         return result;
     std::vector<TypeId> stack = {id};
     std::unordered_set<std::uint32_t> seen;
@@ -1209,7 +1275,7 @@ std::vector<TypeId> TypeRegistry::free_vars(TypeId id) const {
     while (!stack.empty()) {
         auto cur = stack.back();
         stack.pop_back();
-        if (!cur.valid() || cur.index >= entries_.size())
+        if (!cur.valid() || entry_unlocked(cur.index) == nullptr)
             continue;
         if (!seen.insert(cur.index).second)
             continue;
@@ -1218,7 +1284,8 @@ std::vector<TypeId> TypeRegistry::free_vars(TypeId id) const {
             stack.push_back(ft->body);
             continue;
         }
-        if (entries_[cur.index]->tag == TypeTag::TYPE_VAR) {
+        const Entry* ce = entry_unlocked(cur.index);
+        if (ce != nullptr && ce->tag == TypeTag::TYPE_VAR) {
             if (!bound.contains(cur.index))
                 result.push_back(cur); // preserve exact TypeId with generation
             continue;
@@ -1371,17 +1438,20 @@ std::string TypeRegistry::format_type(TypeId id) const {
 
 void TypeRegistry::register_adt_constructors(TypeId type_id,
                                              std::vector<std::string> constructors) {
+    if (base_ != nullptr) {
+        base_->register_adt_constructors(type_id, std::move(constructors));
+        return;
+    }
     // Issue #1431: lock TypeRegistry for mutator `register_adt_constructors`
     std::scoped_lock lock(type_registry_mutex_);
-    if (type_id.valid() && type_id.index < entries_.size()) {
-        entries_[type_id.index]->adt_constructors = std::move(constructors);
-    }
+    if (Entry* e = entry_unlocked(type_id.index))
+        e->adt_constructors = std::move(constructors);
 }
 
 const std::vector<std::string>* TypeRegistry::get_adt_constructors(TypeId type_id) const {
     std::shared_lock lock(type_registry_mutex_);
     if (id_current(type_id)) {
-        if (const auto& opt = entries_[type_id.index]->adt_constructors)
+        if (const auto& opt = entry_unlocked(type_id.index)->adt_constructors)
             return &*opt;
     }
     return nullptr;
@@ -1394,6 +1464,10 @@ const std::vector<std::string>* TypeRegistry::get_adt_constructors(TypeId type_i
 // etc. continue to work. After this call, any TypeId with
 // `generation < generation()` is stale.
 std::uint32_t TypeRegistry::compact() {
+    if (base_ != nullptr) {
+        contract_assert(false);
+        return 0;
+    }
     // Issue #1431: lock TypeRegistry for mutator `compact`
     std::scoped_lock lock(type_registry_mutex_);
     std::uint32_t before = static_cast<std::uint32_t>(entries_.size());
@@ -1421,6 +1495,7 @@ std::uint32_t TypeRegistry::compact() {
     name_log_.clear();
     reusable_prefix_ = 0;
     reusable_prefix_cp_ = {};
+    canonical_bound_vars_.clear();
     // Re-register the 9 predefined types so the basic lookups work.
     // Each new TypeId carries the bumped generation.
     register_type(TypeTag::DYNAMIC, "Any");
@@ -1506,6 +1581,10 @@ std::uint32_t TypeRegistry::reclaim_to(const Checkpoint& cp) {
 }
 
 void TypeRegistry::note_reusable_prefix() {
+    if (base_ != nullptr) {
+        contract_assert(false);
+        return;
+    }
     std::scoped_lock lock(type_registry_mutex_);
     if (reusable_prefix_ != 0)
         return;
@@ -1514,6 +1593,10 @@ void TypeRegistry::note_reusable_prefix() {
 }
 
 std::uint32_t TypeRegistry::reclaim_above_prefix() {
+    if (base_ != nullptr) {
+        contract_assert(false);
+        return 0;
+    }
     std::scoped_lock lock(type_registry_mutex_);
     if (reusable_prefix_ == 0)
         return 0;
@@ -1531,12 +1614,23 @@ std::uint32_t TypeRegistry::reclaim_above_prefix() {
 // Issue #4557: intern index helpers. Each key mixes exactly what the
 // matching register_* predicate compares (children through type_hash,
 // which equal types share), so every possible match is a candidate.
+template <typename Match>
+TypeId TypeRegistry::find_interned_in(const TypeRegistry& owner, std::uint64_t key,
+                                      Match&& match) const {
+    for (std::uint32_t i : owner.intern_candidates(key)) {
+        const Entry* e = owner.entry_unlocked(i);
+        if (e != nullptr && match(*e))
+            return TypeId{i, current_generation()};
+    }
+    return TypeId{};
+}
+
 std::vector<std::uint32_t> TypeRegistry::intern_candidates(std::uint64_t key) const {
     std::vector<std::uint32_t> out;
     auto [b, e] = intern_.equal_range(key);
     for (auto it = b; it != e; ++it)
         if (it->second < entries_.size())
-            out.push_back(it->second);
+            out.push_back(base_ ? window_base_ + it->second : it->second);
     std::sort(out.begin(), out.end());
     return out;
 }

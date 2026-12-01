@@ -4137,6 +4137,321 @@ void ConstraintSystem::import_delta_marks_from(ConstraintSystem& src) {
         note_adt_match_goal(g.match_node, g.adt_type_id, g.covered_variants_hash);
     for (auto id : src.adt_reverify_roots_)
         adt_reverify_roots_.insert(id);
+}
+// ── P0-3: scratch TypeSink / TypeScratchScope ───────────────────
+TypeSink::TypeSink(TypeRegistry& base, TypeRegistry& overlay, bool enabled)
+    : base_(base)
+    , overlay_(overlay)
+    , enabled_(enabled) {}
+
+void TypeSink::set_normalizer(std::function<TypeId(TypeId)> fn) {
+    normalizer_ = std::move(fn);
+}
+
+TypeId TypeSink::canonical_bound(std::uint32_t depth) {
+    if (depth >= canonical_.size())
+        canonical_.resize(depth + 1);
+    if (!canonical_[depth].valid())
+        canonical_[depth] = base_.canonical_bound_var(depth);
+    return canonical_[depth];
+}
+
+TypeId TypeSink::map(TypeId id) {
+    if (!enabled_ || !id.valid() || !overlay_.is_scratch_index(id.index))
+        return id;
+    if (normalizer_)
+        id = normalizer_(id);
+    if (!id.valid() || !overlay_.is_scratch_index(id.index))
+        return id;
+    return map_impl(id, 0);
+}
+
+std::uint32_t TypeSink::map_index(std::uint32_t index) {
+    if (!enabled_ || !overlay_.is_scratch_index(index))
+        return index;
+    const auto mapped = map(TypeId{index, overlay_.generation()});
+    return mapped.valid() ? mapped.index : 0;
+}
+
+std::optional<std::uint32_t> TypeSink::map_var_index(std::uint32_t index) {
+    if (!enabled_ || !overlay_.is_scratch_index(index))
+        return index;
+    if (auto it = memo_.find(index); it != memo_.end())
+        return it->second.index;
+    return std::nullopt;
+}
+
+TypeId TypeSink::map_impl(TypeId id, std::uint32_t depth) {
+    if (!overlay_.is_scratch_index(id.index))
+        return id;
+    if (depth > 64) {
+        ++depth_cap_total_;
+        return base_.dynamic_type();
+    }
+    for (auto it = bound_.rbegin(); it != bound_.rend(); ++it)
+        if (it->scratch == id.index)
+            return it->global;
+    if (bound_.empty()) {
+        if (auto it = memo_.find(id.index); it != memo_.end())
+            return it->second;
+    }
+    const auto tag = overlay_.tag_of(id);
+    TypeId out{};
+    switch (tag) {
+        case TypeTag::TYPE_VAR:
+            // Residual: the constraint system did not resolve this var.
+            // Keep a global identity so cross-boundary blame still works.
+            out = base_.make_var(std::string(overlay_.name_of(id)));
+            ++residual_vars_;
+            break;
+        case TypeTag::FUNC: {
+            const auto* f = overlay_.func_of(id);
+            if (f == nullptr)
+                return base_.dynamic_type();
+            std::vector<TypeId> args;
+            args.reserve(f->args.size());
+            for (auto a : f->args)
+                args.push_back(map_impl(a, depth + 1));
+            out = base_.register_func(std::move(args), map_impl(f->ret, depth + 1), f->variadic);
+            break;
+        }
+        case TypeTag::FORALL: {
+            const auto* f = overlay_.forall_of(id);
+            if (f == nullptr)
+                return base_.dynamic_type();
+            const auto q = canonical_bound(static_cast<std::uint32_t>(bound_.size()));
+            bound_.push_back({f->var.index, q});
+            const auto body = map_impl(f->body, depth + 1);
+            bound_.pop_back();
+            out = base_.register_forall(q, body);
+            break;
+        }
+        case TypeTag::LINEAR: {
+            const auto* l = overlay_.linear_of(id);
+            out = l ? base_.register_linear(map_impl(l->inner, depth + 1)) : base_.dynamic_type();
+            break;
+        }
+        case TypeTag::MODULE: {
+            const auto* m = overlay_.module_of(id);
+            if (m == nullptr)
+                return base_.dynamic_type();
+            ModuleType mt;
+            mt.type_params = m->type_params;
+            for (const auto& [name, t] : m->members)
+                mt.members.push_back({name, map_impl(t, depth + 1)});
+            for (auto t : m->type_param_vars)
+                mt.type_param_vars.push_back(map_impl(t, depth + 1));
+            out = base_.register_module(std::move(mt));
+            break;
+        }
+        case TypeTag::RECORD: {
+            const auto* r = overlay_.record_of(id);
+            if (r == nullptr)
+                return base_.dynamic_type();
+            RecordType rt;
+            for (const auto& [name, t] : r->fields)
+                rt.fields.push_back({name, map_impl(t, depth + 1)});
+            out = base_.register_record(std::move(rt));
+            break;
+        }
+        case TypeTag::VARIANT: {
+            const auto* v = overlay_.variant_of(id);
+            if (v == nullptr)
+                return base_.dynamic_type();
+            VariantType vt;
+            for (const auto& [name, fields] : v->variants) {
+                std::vector<TypeId> mapped;
+                mapped.reserve(fields.size());
+                for (auto t : fields)
+                    mapped.push_back(map_impl(t, depth + 1));
+                vt.variants.push_back({name, std::move(mapped)});
+            }
+            out = base_.register_variant(std::move(vt));
+            break;
+        }
+        case TypeTag::EFFECT: {
+            const auto* e = overlay_.effect_of(id);
+            out = e ? base_.register_effect(e->name, map_impl(e->arg, depth + 1))
+                    : base_.dynamic_type();
+            break;
+        }
+        case TypeTag::CAPABILITY: {
+            const auto* c = overlay_.capability_of(id);
+            out = c ? base_.register_capability(c->effects, c->is_unrestricted)
+                    : base_.dynamic_type();
+            break;
+        }
+        default:
+            out = base_.register_type(tag, std::string(overlay_.name_of(id)));
+            break;
+    }
+    if (bound_.empty())
+        memo_[id.index] = out;
+    ++mapped_total_;
+    return out;
+}
+
+void TypeSink::rewrite_flat(aura::ast::FlatAST& flat) {
+    if (!enabled_)
+        return;
+    for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
+        const auto tid = flat.type_id(id);
+        if (overlay_.is_scratch_index(tid)) {
+            const auto mapped = map(TypeId{tid, overlay_.generation()});
+            flat.set_type_with_gen(id, mapped.valid() ? mapped.index : 0, flat.type_cache_gen(id));
+        }
+        if (const auto* mi = flat.get_match_info(id);
+            mi != nullptr && overlay_.is_scratch_index(mi->subject_type_id)) {
+            aura::ast::MatchClauseInfo copy = *mi;
+            copy.subject_type_id = map_index(mi->subject_type_id);
+            flat.set_match_info(id, std::move(copy));
+        }
+    }
+}
+
+void TypeSink::clear_flat(aura::ast::FlatAST& flat) {
+    if (!enabled_)
+        return;
+    for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
+        if (overlay_.is_scratch_index(flat.type_id(id))) {
+            flat.set_type_with_gen(id, 0, 0);
+            flat.mark_dirty(id);
+        }
+        if (const auto* mi = flat.get_match_info(id);
+            mi != nullptr && overlay_.is_scratch_index(mi->subject_type_id)) {
+            aura::ast::MatchClauseInfo copy = *mi;
+            copy.subject_type_id = 0;
+            flat.set_match_info(id, std::move(copy));
+        }
+    }
+}
+
+void TypeSink::rewrite_coercions(CoercionMap& map) {
+    if (!enabled_)
+        return;
+    for (auto& entry : map.entries_mut()) {
+        if (entry.type_id != 0 && overlay_.is_scratch_index(entry.type_id))
+            entry.type_id = map_index(entry.type_id);
+    }
+}
+
+TypeScratchScope::TypeScratchScope(TypeRegistry& base, aura::ast::FlatAST& flat)
+    : base_(&base)
+    , flat_(&flat) {
+    const char* env = std::getenv("AURA_TYPE_SCRATCH");
+    const bool want = env != nullptr && std::string_view(env) == "1";
+    // The primitive env is built once per global generation and cached on
+    // the base. If it is absent this call is the first user and must keep
+    // registering into the base, or the cache would own scratch ids.
+    active_ = want && !base.is_overlay() && (base.prim_env_cache() != nullptr);
+    if (active_) {
+        // Rotate the 16M-id window per scope so a leaked id from an
+        // abandoned scope fails closed instead of aliasing a fresh one.
+        static std::atomic<std::uint32_t> scope_seq{0};
+        constexpr std::uint32_t kWindowSize = 1u << 24;
+        constexpr std::uint32_t kWindowCount = 64;
+        const auto slot = scope_seq.fetch_add(1, std::memory_order_relaxed) % kWindowCount;
+        overlay_ = std::make_unique<TypeRegistry>(base, TypeRegistry::kScratchIndexBase +
+                                                            slot * kWindowSize);
+        empty_cp_ = overlay_->checkpoint();
+        sink_ = std::make_unique<TypeSink>(base, *overlay_, true);
+    } else {
+        sink_ = std::make_unique<TypeSink>(base, base, false);
+    }
+}
+
+TypeScratchScope::~TypeScratchScope() {
+    if (!active_ || committed_)
+        return;
+    try {
+        abandon();
+    } catch (...) {
+    }
+}
+
+TypeRegistry& TypeScratchScope::types() {
+    return active_ ? *overlay_ : *base_;
+}
+
+TypeSink& TypeScratchScope::sink() {
+    return *sink_;
+}
+
+void TypeScratchScope::commit() {
+    if (!active_ || committed_)
+        return;
+    sink_->rewrite_flat(*flat_);
+    overlay_->reclaim_to(empty_cp_);
+    committed_ = true;
+}
+
+void TypeScratchScope::abandon() {
+    if (!active_ || committed_)
+        return;
+    sink_->clear_flat(*flat_);
+    overlay_->reclaim_to(empty_cp_);
+    committed_ = true;
+}
+
+void ConstraintSystem::import_delta_marks_from(ConstraintSystem& src, TypeSink& sink) {
+    if (this == &src)
+        return;
+    if (src.active_mutation_id() != 0)
+        set_active_mutation_id(src.active_mutation_id());
+    if (src.active_predicate_cond_node() != 0 || src.active_affected_node() != 0)
+        set_active_blame_context(src.active_predicate_cond_node(), src.active_affected_node());
+    if (dirty_count_ == 0 && !pending_full_after_partial_clear_ && !constraints_.empty()) {
+        std::size_t keep = 0;
+        for (std::size_t i = 0; i < constraints_.size(); ++i) {
+            if (constraints_[i].kind == Constraint::EQUAL ||
+                constraints_[i].kind == Constraint::CONSISTENT)
+                continue;
+            if (keep != i)
+                constraints_[keep] = std::move(constraints_[i]);
+            ++keep;
+        }
+        if (keep != constraints_.size()) {
+            constraints_.resize(keep);
+            constraint_dirty_.assign(keep, false);
+            var_to_constraints_.clear();
+            for (std::size_t i = 0; i < keep; ++i) {
+                const auto& c = constraints_[i];
+                if (c.lhs.valid())
+                    var_to_constraints_[find(c.lhs).index].push_back(i);
+                if (c.rhs.valid())
+                    var_to_constraints_[find(c.rhs).index].push_back(i);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < src.constraints_.size(); ++i) {
+        if (i >= src.constraint_dirty_.size() || !src.constraint_dirty_[i])
+            continue;
+        Constraint c = src.constraints_[i];
+        c.lhs = sink.map(c.lhs);
+        c.rhs = sink.map(c.rhs);
+        add_delta(c);
+    }
+    auto import_roots = [&](auto& dst, const auto& src_roots) {
+        for (auto r : src_roots)
+            if (auto mapped = sink.map_var_index(r); mapped.has_value())
+                dst.insert(*mapped);
+    };
+    import_roots(occurrence_priority_roots_, src.occurrence_priority_roots_);
+    import_roots(let_poly_dirty_roots_, src.let_poly_dirty_roots_);
+    import_roots(touched_roots_, src.touched_roots_);
+    for (const auto& g : src.occurrence_goals_) {
+        OccurrenceGoal mapped = g;
+        mapped.var = sink.map(g.var);
+        mapped.refined = sink.map(g.refined);
+        occurrence_goals_.push_back(mapped);
+    }
+    for (const auto& g : src.adt_match_goals_) {
+        if (auto mapped = sink.map_var_index(g.adt_type_id); mapped.has_value())
+            note_adt_match_goal(g.match_node, *mapped, g.covered_variants_hash);
+    }
+    for (auto id : src.adt_reverify_roots_)
+        if (auto mapped = sink.map_var_index(id); mapped.has_value())
+            adt_reverify_roots_.insert(*mapped);
 } // ═══════════════════════════════════════════════════════════
 // InferenceEngine
 // ═══════════════════════════════════════════════════════════
@@ -6499,7 +6814,7 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_try_cache(FlatAST& flat, 
     // that were cached before constraint solving resolved them.
     if (!flat.is_dirty(id) && !epoch_invalidated_) {
         auto cached = flat.type_id(id);
-        if (cached > 0 && cached < reg_.size()) {
+        if (cached > 0 && reg_.contains(cached)) {
             auto tid = TypeId{cached, 1};
             // Issue #72: also reject cached types that CONTAIN
             // TYPE_VARs (not just types whose top-level tag is
@@ -8884,34 +9199,40 @@ static std::vector<std::string> adt_match_missing_constructors(TypeRegistry& reg
     if (!ctors && reg.tag_of(subject_type) == TypeTag::TYPE_VAR) {
         for (auto sid : minfo.used_constructors) {
             auto cname = std::string(pool.resolve(sid));
-            for (std::size_t ti = 0; ti < reg.size(); ++ti) {
-                auto tid2 = TypeId{static_cast<std::uint32_t>(ti), 1};
+            bool found = false;
+            reg.for_each_entry_index([&](std::uint32_t ti) {
+                if (found)
+                    return;
+                auto tid2 = TypeId{ti, reg.generation()};
                 auto* c2 = reg.get_adt_constructors(tid2);
                 if (!c2)
-                    continue;
+                    return;
                 if (std::find(c2->begin(), c2->end(), cname) != c2->end()) {
                     ctors = c2;
                     subject_type = tid2;
-                    break;
+                    found = true;
                 }
-            }
+            });
             if (ctors)
                 break;
         }
         if (!ctors) {
             for (auto sid : minfo.candidate_constructors) {
                 auto cname = std::string(pool.resolve(sid));
-                for (std::size_t ti = 0; ti < reg.size(); ++ti) {
-                    auto tid2 = TypeId{static_cast<std::uint32_t>(ti), 1};
+                bool found = false;
+                reg.for_each_entry_index([&](std::uint32_t ti) {
+                    if (found)
+                        return;
+                    auto tid2 = TypeId{ti, reg.generation()};
                     auto* c2 = reg.get_adt_constructors(tid2);
                     if (!c2)
-                        continue;
+                        return;
                     if (std::find(c2->begin(), c2->end(), cname) != c2->end()) {
                         ctors = c2;
                         subject_type = tid2;
-                        break;
+                        found = true;
                     }
-                }
+                });
                 if (ctors)
                     break;
             }
@@ -8961,12 +9282,12 @@ MatchExhaustivenessResult check_match_exhaustiveness(const FlatAST& flat, const 
     if (!minfo)
         return r;
     std::uint32_t tid_raw = minfo->subject_type_id;
-    if (tid_raw == 0 || tid_raw >= reg.size()) {
+    if (tid_raw == 0 || !reg.contains(tid_raw)) {
         if (v.children.empty())
             return r;
         tid_raw = flat.type_id(v.child(0));
     }
-    if (tid_raw == 0 || tid_raw >= reg.size())
+    if (tid_raw == 0 || !reg.contains(tid_raw))
         return r;
     TypeId subject{tid_raw, 1};
     if (reg.tag_of(subject) == TypeTag::FUNC) {
@@ -10466,7 +10787,8 @@ TypeCheckResult type_check_flat_pure(
     const void* registered_prim_ctx, const std::vector<std::string>* host_visible_names,
     DeclaredSigBase* sig_base) {
     TypeCheckResult result;
-    InferenceEngine engine(types, diag);
+    TypeScratchScope scope(types, flat);
+    InferenceEngine engine(scope.types(), diag);
     engine.set_registered_prim_probe(registered_prim_probe, registered_prim_ctx);
     if (host_visible_names)
         engine.set_host_visible_names(*host_visible_names);
@@ -10530,6 +10852,12 @@ TypeCheckResult type_check_flat_pure(
     // Issue #3081: plumb Soft TIMEOUT / CONFLICT authority to TypeChecker.
     result.type_export_authoritative = engine.last_type_export_authoritative();
     result.last_solve_status = engine.last_solve_status();
+    if (scope.active()) {
+        scope.sink().set_normalizer([&engine](TypeId id) { return engine.normalize_for_sink(id); });
+        result.inferred_type = scope.sink().map(result.inferred_type);
+        scope.sink().rewrite_coercions(result.coercions);
+        scope.commit();
+    }
     return result;
 }
 
@@ -10685,6 +11013,8 @@ namespace {
     // allocate, reorder diagnostics, or change which nodes are re-inferred.
     struct InferFlatPartialState {
         TypeChecker& tc;
+        aura::core::TypeRegistry& types;
+        TypeSink& sink;
         aura::ast::FlatAST& flat;
         const aura::ast::StringPool& pool;
         const aura::ast::MutationRecord& rec;
@@ -10719,7 +11049,8 @@ namespace {
         std::vector<aura::ast::NodeId> boundary_inferred_roots;
 
         InferFlatPartialState(
-            TypeChecker& tc_in, aura::ast::FlatAST& flat_in, const aura::ast::StringPool& pool_in,
+            TypeChecker& tc_in, aura::core::TypeRegistry& types_in, TypeSink& sink_in,
+            aura::ast::FlatAST& flat_in, const aura::ast::StringPool& pool_in,
             const aura::ast::MutationRecord& rec_in, aura::diag::DiagnosticCollector& diag_in,
             void* tracker_in, std::span<const aura::ast::MutationRecord> extra_in,
             TypeChecker::IncrementalStats& stats_in, ConstraintSystem& solve_delta_cs_in,
@@ -10732,6 +11063,8 @@ namespace {
             std::vector<std::string>& host_names_in,
             std::shared_ptr<const TypeEnv::HostNameSet>& host_set_in)
             : tc(tc_in)
+            , types(types_in)
+            , sink(sink_in)
             , flat(flat_in)
             , pool(pool_in)
             , rec(rec_in)
@@ -11075,7 +11408,7 @@ namespace {
                 // Only expand type variables (not ground Int/Bool/...).
                 TypeId probe{};
                 probe.index = tid;
-                if (!st.tc.types.is_var(probe))
+                if (!st.types.is_var(probe))
                     continue;
                 // Issue #2560: degree-truncate per-TypeId fan-out (not cone-wide).
                 std::size_t fan = 0;
@@ -11780,7 +12113,7 @@ namespace {
                 renarrow_roots.push_back(id);
             for (auto id : st.occurrence_targets)
                 renarrow_roots.push_back(id);
-            (void)selective_adt_guardshape_renarrow(st.flat, st.pool, st.tc.types, renarrow_roots,
+            (void)selective_adt_guardshape_renarrow(st.flat, st.pool, st.types, renarrow_roots,
                                                     st.tc.metrics_);
         }
         // Issue #2288 / #2564 / #3005 / #3045: selective ADT exhaustiveness
@@ -11804,9 +12137,9 @@ namespace {
                 undermark_seeds.push_back(st.rec.parent_id);
             for (auto id : st.affected)
                 undermark_seeds.push_back(id);
-            (void)force_adt_exhaust_undermark_into_cone(
-                st.flat, st.pool, st.tc.types, undermark_seeds, &engine.constraint_system(),
-                st.tc.metrics_);
+            (void)force_adt_exhaust_undermark_into_cone(st.flat, st.pool, st.types, undermark_seeds,
+                                                        &engine.constraint_system(),
+                                                        st.tc.metrics_);
         }
         engine.constraint_system().absorb_pending_adt_reverify_roots();
         {
@@ -11872,7 +12205,7 @@ namespace {
                     return;
                 if (!st.flat.has_match_info(nid))
                     return;
-                auto exh = check_match_exhaustiveness(st.flat, st.pool, st.tc.types, nid);
+                auto exh = check_match_exhaustiveness(st.flat, st.pool, st.types, nid);
                 const bool unproven = exh.via_dynamic || !exh.missing_constructors.empty() ||
                                       !exh.checked || !exh.exhaustive;
                 if (m && (!exh.missing_constructors.empty() || exh.via_dynamic))
@@ -11905,7 +12238,7 @@ namespace {
                     return;
                 if (!st.flat.has_match_info(nid))
                     return;
-                auto exh = check_match_exhaustiveness(st.flat, st.pool, st.tc.types, nid);
+                auto exh = check_match_exhaustiveness(st.flat, st.pool, st.types, nid);
                 if (!exh.missing_constructors.empty())
                     m->adt_partial_non_exhaustive_total.fetch_add(1, std::memory_order_relaxed);
             };
@@ -12062,7 +12395,7 @@ namespace {
                                           /*preserve_cs=*/ai > 0);
             st.max_narrow_evidence =
                 std::max(st.max_narrow_evidence, engine.last_narrowing_evidence());
-            if (type != st.tc.types.dynamic_type()) {
+            if (type != st.types.dynamic_type()) {
                 ++st.re_inferred;
             }
         }
@@ -12086,7 +12419,7 @@ namespace {
                     continue;
                 if (!st.flat.has_match_info(nid))
                     continue;
-                auto exh = check_match_exhaustiveness(st.flat, st.pool, st.tc.types, nid);
+                auto exh = check_match_exhaustiveness(st.flat, st.pool, st.types, nid);
                 const bool unproven = exh.via_dynamic || !exh.missing_constructors.empty() ||
                                       (exh.checked && !exh.exhaustive);
                 if (!unproven)
@@ -12252,7 +12585,7 @@ namespace {
         // non-composite typed_mutate AND composite_txn_commit — never leave
         // solve_delta_cs_ empty after a partial that did real work.
         {
-            st.solve_delta_cs.import_delta_marks_from(engine.constraint_system());
+            st.solve_delta_cs.import_delta_marks_from(engine.constraint_system(), st.sink);
             g_partial_cs_import_total.fetch_add(1, std::memory_order_relaxed);
             if (st.tc.metrics_) {
                 static_cast<struct CompilerMetrics*>(st.tc.metrics_)
@@ -12267,9 +12600,9 @@ namespace {
                 const auto raw = static_cast<std::uint32_t>(st.flat.get(id).type_id);
                 if (raw == 0 || !seen_tid.insert(raw).second)
                     continue;
-                TypeId t{};
-                t.index = raw;
-                st.tc.last_occurrence_vars_.push_back(t);
+                const TypeId mapped = st.sink.map(TypeId{raw, st.types.generation()});
+                if (mapped.valid())
+                    st.tc.last_occurrence_vars_.push_back(mapped);
             }
             // Mark occurrence TypeIds as touched so the next
             // solve_delta_occurrence on solve_delta_cs_ is not greenfield.
@@ -12416,8 +12749,8 @@ namespace {
         if (st.flat.root != aura::ast::NULL_NODE && st.flat.root < st.flat.size() &&
             aura::compiler::typed_audit::linear_force_full_validate_needed()) {
             std::vector<OwnershipNote> full_notes;
-            const bool full_pass = OwnershipEnv::validate_ownership_full(
-                st.flat, st.pool, st.tc.types, st.flat.root, full_notes);
+            const bool full_pass = OwnershipEnv::validate_ownership_full(st.flat, st.pool, st.types,
+                                                                         st.flat.root, full_notes);
             record_linear_ownership_mutation_metrics(st.tc.metrics_, true, full_notes, full_pass);
             if (st.tc.metrics_) {
                 auto* m = static_cast<struct CompilerMetrics*>(st.tc.metrics_);
@@ -12467,7 +12800,7 @@ namespace {
                 adt_roots.push_back(st.rec.target_node);
             if (st.rec.parent_id != NULL_NODE && st.rec.parent_id < st.flat.size())
                 adt_roots.push_back(st.rec.parent_id);
-            revalidate_adt_typed_mutation_scope(st.flat, st.pool, st.tc.types, adt_roots, st.rec,
+            revalidate_adt_typed_mutation_scope(st.flat, st.pool, st.types, adt_roots, st.rec,
                                                 st.cache_epoch, st.tc.metrics_);
         }
 
@@ -12511,7 +12844,10 @@ std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
                                             aura::diag::DiagnosticCollector& diag,
                                             void* per_defuse_index_tracker,
                                             std::span<const aura::ast::MutationRecord> extra_recs) {
+    TypeScratchScope scope(types, flat);
     InferFlatPartialState st{*this,
+                             scope.types(),
+                             scope.sink(),
                              flat,
                              pool,
                              rec,
@@ -12557,7 +12893,9 @@ std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
     partial_truncate_cone_and_invalidate(st);
     partial_note_linear_occurrence(st);
     // Per-call engine. Stack allocated, same as the previous inline body.
-    InferenceEngine engine(types, diag);
+    InferenceEngine engine(scope.types(), diag);
+    if (scope.active())
+        scope.sink().set_normalizer([&engine](TypeId id) { return engine.normalize_for_sink(id); });
     if (delta_scope_active_)
         engine.set_diag_scope(&delta_scope_nodes_, &delta_scope_locs_);
     partial_bind_partial_engine(st, engine);
@@ -12568,6 +12906,7 @@ std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
     partial_accumulate_and_import(st, engine);
     partial_revalidate_linear_ownership(st, engine);
     partial_finish_adt_and_metrics(st, engine);
+    scope.commit();
     return st.re_inferred;
 }
 
@@ -13471,7 +13810,7 @@ namespace {
             if (let_v.tag == NodeTag::Let && !let_v.children.empty() &&
                 let_v.child(0) != NULL_NODE) {
                 auto tid_raw = flat.type_id(let_v.child(0));
-                had_subject_type = tid_raw > 0 && tid_raw < reg.size();
+                had_subject_type = tid_raw > 0 && reg.contains(tid_raw);
                 if (auto* mi = flat.get_match_info(id)) {
                     narrowed_subject = mi->subject_type_id > 0 && mi->subject_type_id != tid_raw;
                 }
@@ -13666,10 +14005,10 @@ namespace {
         if (!mi)
             return;
         std::uint32_t tid_raw = mi->subject_type_id;
-        if ((tid_raw == 0 || tid_raw >= reg.size()) && !v.children.empty())
+        if ((tid_raw == 0 || !reg.contains(tid_raw)) && !v.children.empty())
             tid_raw = flat.type_id(v.child(0));
         std::string refined_str;
-        if (tid_raw > 0 && tid_raw < reg.size()) {
+        if (tid_raw > 0 && reg.contains(tid_raw)) {
             auto name = reg.name_of(TypeId{tid_raw, 1});
             if (!name.empty())
                 refined_str = std::string(name);

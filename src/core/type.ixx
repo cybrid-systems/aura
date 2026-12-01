@@ -174,7 +174,36 @@ export struct BitVecType {
 // ── TypeRegistry ──────────────────────────────────────────────
 export class TypeRegistry {
 public:
+    // Scratch ids live above every global index; the two spaces never
+    // alias. Global ids stay below this bound (asserted on registration).
+    static constexpr std::uint32_t kScratchIndexBase = 1u << 31;
+
     TypeRegistry();
+    // P0-3 overlay: reads fall through to base, local registrations use
+    // scratch indices [window_base, window_base + N). The overlay must
+    // not outlive the base registry.
+    explicit TypeRegistry(TypeRegistry& base, std::uint32_t window_base = kScratchIndexBase);
+    [[nodiscard]] bool is_overlay() const noexcept { return base_ != nullptr; }
+    [[nodiscard]] TypeRegistry& base_registry() const noexcept { return *base_; }
+    [[nodiscard]] bool is_scratch_index(std::uint32_t index) const noexcept {
+        return base_ != nullptr && index >= kScratchIndexBase;
+    }
+    // True when the index has a live entry in this registry or its base.
+    [[nodiscard]] bool contains(std::uint32_t index) const;
+    // Visit every live index (base indices first, then scratch indices).
+    // Callers that used `for (i < size())` over a possible overlay use
+    // this instead of walking the disjoint index spaces.
+    template <typename Visitor> void for_each_entry_index(Visitor&& visitor) const {
+        std::shared_lock lock(type_registry_mutex_);
+        if (base_ != nullptr) {
+            base_->for_each_entry_index(visitor);
+            for (std::uint32_t i = 0; i < entries_.size(); ++i)
+                visitor(window_base_ + i);
+            return;
+        }
+        for (std::uint32_t i = 0; i < entries_.size(); ++i)
+            visitor(i);
+    }
     TypeRegistry(const TypeRegistry&) = delete;
     TypeRegistry& operator=(const TypeRegistry&) = delete;
     TypeRegistry(TypeRegistry&&) = delete;
@@ -199,6 +228,9 @@ public:
     TypeId register_effect(std::string name, TypeId arg = {});
     TypeId register_capability(std::vector<std::string> effects, bool unrestricted = false);
     TypeId make_var(std::string name = "");
+    // P0-3: stable global variable for the depth-th bound forall var.
+    // A registered forall q0. q0->q0 is then identical across scopes.
+    TypeId canonical_bound_var(std::uint32_t depth);
 
     // ── 查询 ──
     TypeTag tag_of(TypeId id) const pre(id.valid());
@@ -237,16 +269,12 @@ public:
     // Issue #4404: generation is the live registry generation. A TypeId
     // copied before compact() keeps the old generation and fails closed
     // in tag_of / name_of / *_of. TypeId::valid() is unchanged.
-    TypeId dynamic_type() const {
-        return TypeId{0, next_generation_.load(std::memory_order_acquire)};
-    }
-    TypeId int_type() const { return TypeId{1, next_generation_.load(std::memory_order_acquire)}; }
-    TypeId bool_type() const { return TypeId{2, next_generation_.load(std::memory_order_acquire)}; }
-    TypeId string_type() const {
-        return TypeId{3, next_generation_.load(std::memory_order_acquire)};
-    }
-    TypeId void_type() const { return TypeId{4, next_generation_.load(std::memory_order_acquire)}; }
-    TypeId type_type() const { return TypeId{5, next_generation_.load(std::memory_order_acquire)}; }
+    TypeId dynamic_type() const { return TypeId{0, generation()}; }
+    TypeId int_type() const { return TypeId{1, generation()}; }
+    TypeId bool_type() const { return TypeId{2, generation()}; }
+    TypeId string_type() const { return TypeId{3, generation()}; }
+    TypeId void_type() const { return TypeId{4, generation()}; }
+    TypeId type_type() const { return TypeId{5, generation()}; }
 
     // ── Instantiate a forall type with fresh type variables
     TypeId instantiate(TypeId forall_id, std::function<TypeId()> fresh_var);
@@ -259,8 +287,10 @@ public:
 
     // ── 工具 ──
     std::string format_type(TypeId id) const;
-    size_t size() const { return entries_.size(); }
-    uint32_t generation() const { return next_generation_.load(std::memory_order_acquire); }
+    size_t size() const { return base_ ? base_->size() + entries_.size() : entries_.size(); }
+    uint32_t generation() const {
+        return base_ ? base_->generation() : next_generation_.load(std::memory_order_acquire);
+    }
 
     // Issue #5533: one shared hold across infer_flat. Inner tag_of / func_of /
     // is_var nest on the fiber frame and do not lock the mutex again.
@@ -278,6 +308,10 @@ public:
 
     private:
         const TypeRegistry* reg_ = nullptr;
+        // Overlay guards also hold the base's shared lock, so entry()
+        // fall-through reads never race compact() or another fiber's
+        // registration.
+        const TypeRegistry* base_ = nullptr;
     };
     // lock_shared calls that would have taken the mutex before #5533, and
     // how many of those (plus unique-to-shared restores) actually did.
@@ -354,12 +388,18 @@ public:
     // here; aura.compiler.type_checker owns the layout). compact() bumps
     // the generation, which drops the cached TypeIds with it.
     std::shared_ptr<const void> prim_env_cache() const {
+        if (base_ != nullptr)
+            return base_->prim_env_cache();
         std::scoped_lock lock(prim_env_mu_);
         if (prim_env_cache_ && prim_env_gen_ == generation())
             return prim_env_cache_;
         return nullptr;
     }
     void set_prim_env_cache(std::shared_ptr<const void> c) {
+        if (base_ != nullptr) {
+            contract_assert(false);
+            return;
+        }
         std::scoped_lock lock(prim_env_mu_);
         prim_env_cache_ = std::move(c);
         prim_env_gen_ = generation();
@@ -438,9 +478,12 @@ private:
     std::vector<IndexLogEntry> tag_name_log_;
     std::vector<IndexLogEntry> name_log_;
     std::vector<std::uint32_t> intern_candidates(std::uint64_t key) const;
+    template <typename Match>
+    TypeId find_interned_in(const TypeRegistry& owner, std::uint64_t key, Match&& match) const;
     void intern_note(std::uint64_t key, std::uint32_t index) {
-        intern_.emplace(key, index);
-        intern_log_.push_back({key, index});
+        const std::uint32_t stored = base_ ? index - window_base_ : index;
+        intern_.emplace(key, stored);
+        intern_log_.push_back({key, stored});
     }
     void tag_name_note(std::string key, std::uint32_t index) {
         auto [it, inserted] = type_by_tag_name_.try_emplace(std::move(key), index);
@@ -523,8 +566,10 @@ private:
         // TypeRegistry::register_hw_bitvec.
         std::optional<BitVecType> hw_bitvec;
     };
-    std::vector<Entry*> entries_; // index → stable pointer into arena_
-    TypeEntryArena arena_;        // bump-allocates Entry objects
+    TypeRegistry* base_ = nullptr;  // non-null for a scratch overlay
+    std::uint32_t window_base_ = 0; // scratch index base in the overlay
+    std::vector<Entry*> entries_;   // index → stable pointer into arena_
+    TypeEntryArena arena_;          // bump-allocates Entry objects
     std::unordered_map<std::string, TypeId, aura::core::TransparentStringHash, std::equal_to<>>
         name_to_id_;
     // Issue #4404: compact() publishes the next generation under the
@@ -537,6 +582,7 @@ private:
     // 0 means note_reusable_prefix() has not run.
     std::uint32_t reusable_prefix_ = 0;
     Checkpoint reusable_prefix_cp_{};
+    std::vector<TypeId> canonical_bound_vars_;
     std::atomic<std::uint64_t> reclaim_epoch_{0};
     mutable std::atomic<std::uint64_t> reclaim_refused_total_{0};
 
@@ -591,14 +637,20 @@ private:
     std::atomic<std::uint64_t> linear_types_registered_{0};
 
     [[nodiscard]] uint32_t current_generation() const noexcept {
-        return next_generation_.load(std::memory_order_relaxed);
+        return base_ ? base_->generation() : next_generation_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] Checkpoint checkpoint_unlocked() const;
     std::uint32_t reclaim_to_unlocked(const Checkpoint& cp);
+    struct Entry;
+    [[nodiscard]] Entry* entry_unlocked(std::uint32_t index) noexcept;
+    [[nodiscard]] const Entry* entry_unlocked(std::uint32_t index) const noexcept;
+    [[nodiscard]] std::uint32_t next_index_unlocked() const noexcept {
+        return base_ ? window_base_ + static_cast<std::uint32_t>(entries_.size())
+                     : static_cast<std::uint32_t>(entries_.size());
+    }
     // Caller holds shared or unique on type_registry_mutex_.
     [[nodiscard]] bool id_current(TypeId id) const noexcept {
-        return id.index < entries_.size() && entries_[id.index] != nullptr &&
-               id.generation == current_generation();
+        return entry_unlocked(id.index) != nullptr && id.generation == current_generation();
     }
 };
 

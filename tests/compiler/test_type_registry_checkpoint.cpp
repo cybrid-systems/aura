@@ -78,6 +78,30 @@ void reusable_prefix_reclaims() {
     CHECK(reg.intern_size() == intern0, "prefix intern restored");
 }
 
+void overlay_scratch_registry() {
+    TypeRegistry base;
+    const auto global_func = base.register_func({base.int_type()}, base.int_type());
+    TypeRegistry overlay(base);
+    TypeRegistry::ReadGuard guard(base);
+
+    // A structure that already exists globally interns to the global id.
+    const auto same = overlay.register_func({overlay.int_type()}, overlay.int_type());
+    CHECK(same.index == global_func.index, "overlay reuses a matching global func");
+
+    const auto scratch = overlay.register_func({overlay.int_type()}, overlay.string_type());
+    CHECK(scratch.index >= TypeRegistry::kScratchIndexBase, "new overlay entry is scratch");
+    CHECK(overlay.contains(scratch.index), "overlay contains its scratch entry");
+    CHECK(overlay.contains(global_func.index), "overlay contains base entries");
+    CHECK(overlay.tag_of(scratch) == TypeTag::FUNC, "scratch entry dispatches");
+    CHECK(overlay.lookup_type("Int").index == 1, "overlay lookup falls through to base");
+
+    const auto cp = overlay.checkpoint();
+    const auto local = overlay.make_var("__overlay_probe");
+    CHECK(overlay.reclaim_to(cp) == 1, "overlay reclaims only its own tail");
+    CHECK(!overlay.contains(local.index), "reclaimed scratch id is gone");
+    CHECK(overlay.contains(scratch.index), "entry before the checkpoint survives");
+}
+
 void arena_mark_rewind() {
     TypeEntryArena arena;
     struct Probe {
@@ -99,6 +123,7 @@ void arena_mark_rewind() {
 int main() {
     checkpoint_round_trip();
     compact_refuses_old_checkpoint();
+    overlay_scratch_registry();
     reusable_prefix_reclaims();
     arena_mark_rewind();
     std::println("test_type_registry_checkpoint: {} passed, {} failed", aura::test::g_passed,
