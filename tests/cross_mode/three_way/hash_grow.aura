@@ -1,0 +1,13 @@
+;; #5553: an open-addressed hash grows past the old 64-slot block and
+;; still answers the keys the interpreter stored.
+(define (fill h i)
+  (if (< i 70)
+      (begin (hash-set! h i i) (fill h (+ i 1)))
+      h))
+(define h (fill (hash) 0))
+(display (hash-ref h 0))
+(newline)
+(display (hash-ref h 69))
+(newline)
+(display (hash-ref h 32))
+(newline)

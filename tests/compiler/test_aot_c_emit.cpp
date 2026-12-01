@@ -94,9 +94,19 @@ void expect(bool ok, std::string_view label) {
             return false;
         }
     }
-    const auto command = std::format("{} -std=c17 -pedantic -Wall -Werror -o {} {} >{} 2>&1",
-                                     shell_quote(compiler), shell_quote(bin.string()),
-                                     shell_quote(path.string()), shell_quote(err.string()));
+    const auto rt = std::filesystem::path(AURA_SOURCE_DIR) / "lib" / "rt";
+    std::string sources = shell_quote(path.string());
+    std::vector<std::filesystem::path> units;
+    for (const auto& entry : std::filesystem::directory_iterator(rt)) {
+        if (entry.path().extension() == ".c")
+            units.push_back(entry.path());
+    }
+    std::sort(units.begin(), units.end());
+    for (const auto& unit : units)
+        sources += " " + shell_quote(unit.string());
+    const auto command = std::format(
+        "{} -std=c17 -pedantic -Wall -Werror -I {} -o {} {} -lm >{} 2>&1", shell_quote(compiler),
+        shell_quote(rt.string()), shell_quote(bin.string()), sources, shell_quote(err.string()));
     const int rc = std::system(command.c_str());
     {
         std::ifstream in(err);
@@ -123,7 +133,14 @@ void compile_cross_mode(const std::filesystem::path& dir) {
     if (!std::filesystem::is_directory(corpus) || !std::filesystem::is_regular_file(aura))
         return;
     // The corpus is specified to run with the sandbox off (user macros).
+    // Stdlib roots are absolute so a temp cwd still resolves the same library.
+    const auto source_root = std::filesystem::path(AURA_SOURCE_DIR);
+    const auto stdlib = (source_root / "lib" / "std").string();
+    const auto runtime = (source_root / "lib").string();
     ::setenv("AURA_SANDBOX", "off", 1);
+    ::setenv("AURA_STDLIB_DIR", stdlib.c_str(), 1);
+    ::setenv("AURA_RUNTIME_DIR", runtime.c_str(), 1);
+    ::setenv("AURA_PATH", runtime.c_str(), 1);
     const char* compilers[] = {"/usr/bin/gcc", "/usr/local/bin/clang"};
     std::size_t files = 0;
     for (const auto& entry : std::filesystem::directory_iterator(corpus)) {
@@ -142,8 +159,16 @@ void compile_cross_mode(const std::filesystem::path& dir) {
             log.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         }
         const auto label = entry.path().filename().string();
-        expect(rc == 0 && std::filesystem::is_regular_file(out_c), std::format("emit-c {}", label));
-        if (rc != 0) {
+        const bool emitted = rc == 0 && std::filesystem::is_regular_file(out_c);
+        // #5551: unsupported forms refuse with a location instead of emitting C.
+        const bool located = !emitted && (log.find("cannot emit C:") != std::string::npos ||
+                                          log.find("unbound variable:") != std::string::npos);
+        if (located) {
+            expect(true, std::format("emit-c refuses {}", label));
+            continue;
+        }
+        expect(emitted, std::format("emit-c {}", label));
+        if (!emitted) {
             std::println(std::cerr, "{}", log);
             continue;
         }

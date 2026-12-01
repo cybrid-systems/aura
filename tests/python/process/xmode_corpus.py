@@ -123,6 +123,25 @@ def _cc_bin() -> str:
     return os.environ.get("AURA_CC") or shutil.which("cc") or shutil.which("gcc") or "cc"
 
 
+def _cc_argv(out_c: str, out_b: str) -> list[str]:
+    """Link the emitted TU with libaura_rt. The image calls that C ABI."""
+    runtime = sorted(str(path) for path in (ROOT / "lib" / "rt").glob("*.c"))
+    return [
+        _cc_bin(),
+        "-std=c17",
+        "-pedantic",
+        "-Wall",
+        "-Werror",
+        "-I",
+        str(ROOT / "lib" / "rt"),
+        str(out_c),
+        *runtime,
+        "-lm",
+        "-o",
+        str(out_b),
+    ]
+
+
 def _run_aot_c(path: Path) -> dict[str, str]:
     """Compile one program with --emit-c and run the linked image."""
     with tempfile.TemporaryDirectory(prefix="aura-aot-c-") as td:
@@ -148,7 +167,7 @@ def _run_aot_c(path: Path) -> dict[str, str]:
                 "status": "rejected" if match else "unlocated",
             }
         compiled = subprocess.run(
-            [_cc_bin(), "-std=c17", "-pedantic", "-Wall", "-Werror", out_c, "-o", out_b],
+            _cc_argv(out_c, out_b),
             capture_output=True,
             text=True,
             timeout=120,
@@ -270,7 +289,7 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertIn("= aura_c_add(", text)
             out_c.write_text(text.replace("= aura_c_add(", "= aura_c_sub(", 1))
             compiled = subprocess.run(
-                [_cc_bin(), "-std=c17", "-pedantic", "-Wall", "-Werror", str(out_c), "-o", str(out_b)],
+                _cc_argv(str(out_c), str(out_b)),
                 capture_output=True,
                 text=True,
                 timeout=120,

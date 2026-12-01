@@ -49,7 +49,6 @@ i5437_variadic_closure_arity.aura aot-c loc runtime arity check is not in the C 
 # A value the program never displayed is printed by the interpreter and
 # not by the C main. A whole-number float prints without the trailing .0.
 basic_add.aura aot-c stdout C main does not print an undisplayed value
-int_float_arith_4501.aura aot-c stdout whole-number floats print as fixnums
 
 # #5547 forms. sqrt and eval are located refusals (#5551). Fixnum
 # overflow of * still runs and disagrees with the interpreter (#5558).

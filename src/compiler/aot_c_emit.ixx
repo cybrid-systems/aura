@@ -452,6 +452,7 @@ namespace {
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "aura_rt.h"
 
 typedef int64_t aura_v;
 
@@ -515,14 +516,6 @@ typedef struct AuraCVec {
 } AuraCVec;
 static AuraCVec aura_c_vecs[256];
 static uint32_t aura_c_vec_n;
-
-typedef struct AuraCHash {
-    aura_v key[64];
-    aura_v val[64];
-    uint32_t len;
-} AuraCHash;
-static AuraCHash aura_c_hashes[256];
-static uint32_t aura_c_hash_n;
 
 static int aura_c_truthy(aura_v val) { return val != AURA_V_FALSE; }
 
@@ -738,106 +731,103 @@ static int aura_c_same(aura_v lhs, aura_v rhs) {
     return 0;
 }
 
-static aura_v aura_c_hash_new(void) {
-    if (aura_c_hash_n >= 256u)
-        return aura_c_make_error(AURA_V_VOID);
-    aura_c_hashes[aura_c_hash_n].len = 0;
-    return AURA_C_REF(AURA_C_TY_HASH, aura_c_hash_n++);
+static uint64_t aura_c_key_hash(int64_t key, void* ctx) {
+    const char* text;
+    uint64_t hash = 14695981039346656037ull;
+    (void)ctx;
+    if (AURA_C_IS_STRING(key)) {
+        text = aura_c_lit_at((unsigned long long)AURA_C_PAYLOAD(key));
+        if (text == 0)
+            return hash;
+        for (; *text != 0; ++text) {
+            hash ^= (unsigned char)*text;
+            hash *= 1099511628211ull;
+        }
+        return hash;
+    }
+    hash = (uint64_t)key + 0x9e3779b97f4a7c15ull;
+    hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9ull;
+    hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebull;
+    return hash ^ (hash >> 31);
 }
 
-static int aura_c_hash_find(AuraCHash* tab, aura_v key) {
-    uint32_t idx;
-    for (idx = 0; idx < tab->len; ++idx) {
-        if (aura_c_same(tab->key[idx], key))
-            return (int)idx;
-    }
-    return -1;
+static int aura_c_key_same(int64_t left, int64_t right, void* ctx) {
+    (void)ctx;
+    return aura_c_same(left, right);
+}
+
+static int aura_c_hash_id(aura_v hash_v, uint32_t* id) {
+    unsigned long long hid;
+    if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
+        return 0;
+    hid = AURA_C_REF_IDX(hash_v);
+    if (hid > 0xffffffffull)
+        return 0;
+    *id = (uint32_t)hid;
+    return 1;
+}
+
+static aura_v aura_c_hash_new(void) {
+    uint32_t id = aura_rt_hash_new(aura_c_key_hash, aura_c_key_same, 0);
+    if (id == UINT32_MAX)
+        return aura_c_make_error(AURA_V_VOID);
+    return AURA_C_REF(AURA_C_TY_HASH, id);
 }
 
 static aura_v aura_c_hash_ref(aura_v hash_v, aura_v key) {
-    unsigned long long hid;
-    int found;
-    if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
+    uint32_t id;
+    int64_t got = 0;
+    if (!aura_c_hash_id(hash_v, &id))
         return AURA_V_VOID;
-    hid = AURA_C_REF_IDX(hash_v);
-    if (hid >= aura_c_hash_n)
+    if (aura_rt_hash_ref(id, key, &got) != 0)
         return AURA_V_VOID;
-    found = aura_c_hash_find(&aura_c_hashes[hid], key);
-    if (found < 0)
-        return AURA_V_VOID;
-    return aura_c_hashes[hid].val[found];
+    return got;
 }
 
 static aura_v aura_c_hash_set(aura_v hash_v, aura_v pair) {
     aura_v key = aura_c_car(pair);
     aura_v val = aura_c_cdr(pair);
-    unsigned long long hid;
-    int found;
-    AuraCHash* tab;
+    uint32_t id;
     if (aura_c_is_error(key))
         return key;
-    if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
+    if (!aura_c_hash_id(hash_v, &id))
         return aura_c_make_error(hash_v);
-    hid = AURA_C_REF_IDX(hash_v);
-    if (hid >= aura_c_hash_n)
+    if (aura_rt_hash_set(id, key, val) != 0)
         return aura_c_make_error(hash_v);
-    tab = &aura_c_hashes[hid];
-    found = aura_c_hash_find(tab, key);
-    if (found >= 0) {
-        tab->val[found] = val;
-        return hash_v;
-    }
-    if (tab->len >= 64u)
-        return aura_c_make_error(hash_v);
-    tab->key[tab->len] = key;
-    tab->val[tab->len] = val;
-    tab->len++;
     return hash_v;
 }
 
 static aura_v aura_c_hash_remove(aura_v hash_v, aura_v key) {
-    unsigned long long hid;
-    int found;
-    AuraCHash* tab;
-    uint32_t idx;
-    if (!(AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_HASH))
+    uint32_t id;
+    if (!aura_c_hash_id(hash_v, &id))
         return AURA_V_VOID;
-    hid = AURA_C_REF_IDX(hash_v);
-    if (hid >= aura_c_hash_n)
+    if (aura_rt_hash_del(id, key) != 0)
         return AURA_V_VOID;
-    tab = &aura_c_hashes[hid];
-    found = aura_c_hash_find(tab, key);
-    if (found < 0)
-        return hash_v;
-    for (idx = (uint32_t)found + 1u; idx < tab->len; ++idx) {
-        tab->key[idx - 1] = tab->key[idx];
-        tab->val[idx - 1] = tab->val[idx];
-    }
-    tab->len--;
     return hash_v;
 }
 
-static void aura_c_display(aura_v val, int depth);
+static void aura_c_display(aura_v val, int depth, int quote);
 
-static void aura_c_display_pair(aura_v val, int depth) {
+static void aura_c_display_pair(aura_v val, int depth, int quote) {
     int first = 1;
     fputc('(', stdout);
     while (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR && depth > 0) {
         if (!first)
             fputc(' ', stdout);
         first = 0;
-        aura_c_display(aura_c_car(val), depth - 1);
+        aura_c_display(aura_c_car(val), depth - 1, quote);
         val = aura_c_cdr(val);
     }
     if (val != AURA_V_VOID && val != AURA_V_UNSPEC) {
         fputs(" . ", stdout);
-        aura_c_display(val, depth - 1);
+        aura_c_display(val, depth - 1, quote);
     }
     fputc(')', stdout);
 }
 
-static void aura_c_display(aura_v val, int depth) {
+static void aura_c_display(aura_v val, int depth, int quote) {
     const char* lit;
+    char text[64];
     if (depth <= 0) {
         fputs("...", stdout);
         return;
@@ -858,23 +848,34 @@ static void aura_c_display(aura_v val, int depth) {
         fputs("()", stdout);
         return;
     }
-    if (AURA_C_IS_STRING(val) || AURA_C_IS_SYMBOL(val)) {
+    if (AURA_C_IS_STRING(val)) {
+        lit = aura_c_lit_at(AURA_C_PAYLOAD(val));
+        if (lit == 0)
+            return;
+        if (quote)
+            aura_rt_write_string(lit, stdout);
+        else
+            fputs(lit, stdout);
+        return;
+    }
+    if (AURA_C_IS_SYMBOL(val)) {
         lit = aura_c_lit_at(AURA_C_PAYLOAD(val));
         if (lit != 0)
             fputs(lit, stdout);
         return;
     }
     if (AURA_C_IS_FLOAT(val)) {
-        printf("%.17g", aura_c_float_of(val));
+        aura_rt_format_float(text, sizeof text, aura_c_float_of(val));
+        fputs(text, stdout);
         return;
     }
     if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR) {
-        aura_c_display_pair(val, depth);
+        aura_c_display_pair(val, depth, quote);
         return;
     }
     if (aura_c_is_error(val)) {
         fputs("#<error ", stdout);
-        aura_c_display(aura_c_error_cause(val), depth - 1);
+        aura_c_display(aura_c_error_cause(val), depth - 1, quote);
         fputc('>', stdout);
         return;
     }
@@ -1001,11 +1002,17 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     aura_v a0 = aura_c_arg_at(base, argc, 0);
     aura_v a1 = aura_c_arg_at(base, argc, 1);
     aura_v a2 = aura_c_arg_at(base, argc, 2);
+    const char* lit_s = 0;
     if (name == 0)
         return AURA_V_VOID;
-    if (strcmp(name, "display") == 0 || strcmp(name, "write") == 0) {
+    if (strcmp(name, "display") == 0) {
         if (argc > 0)
-            aura_c_display(a0, 32);
+            aura_c_display(a0, 32, 0);
+        return AURA_V_VOID;
+    }
+    if (strcmp(name, "write") == 0) {
+        if (argc > 0)
+            aura_c_display(a0, 32, 1);
         return AURA_V_VOID;
     }
     if (strcmp(name, "newline") == 0)
@@ -1094,8 +1101,30 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     }
     if (strcmp(name, "hash-remove!") == 0)
         return aura_c_hash_remove(a0, a1);
-    if (strcmp(name, "string-append") == 0 || strcmp(name, "string-length") == 0 ||
-        strcmp(name, "string=?") == 0 || strcmp(name, "string<?") == 0)
+    if (strcmp(name, "string-length") == 0) {
+        if (!AURA_C_IS_STRING(a0))
+            return aura_c_box_i64(0);
+        lit_s = aura_c_lit_at(AURA_C_PAYLOAD(a0));
+        if (lit_s == 0)
+            return aura_c_box_i64(0);
+        return aura_c_box_i64((long long)aura_rt_utf8_count(lit_s, strlen(lit_s)));
+    }
+    if (strcmp(name, "string-ref") == 0) {
+        long long index;
+        int point;
+        if (!AURA_C_IS_STRING(a0) || !AURA_C_IS_FIXNUM(a1))
+            return aura_c_make_error(a0);
+        lit_s = aura_c_lit_at(AURA_C_PAYLOAD(a0));
+        index = aura_c_unbox_i64(a1);
+        if (lit_s == 0 || index < 0)
+            return aura_c_make_error(a1);
+        point = aura_rt_utf8_at(lit_s, strlen(lit_s), (size_t)index);
+        if (point < 0)
+            return aura_c_make_error(a1);
+        return aura_c_box_i64(point);
+    }
+    if (strcmp(name, "string-append") == 0 || strcmp(name, "string=?") == 0 ||
+        strcmp(name, "string<?") == 0)
         return AURA_V_VOID;
     (void)a2;
     return AURA_V_VOID;
@@ -1157,6 +1186,11 @@ static aura_v aura_c_linear_wrap(aura_v inner) {
 
 static void aura_c_use_runtime(void) {
     aura_v scratch[4];
+    /* #5554 #5555 #5556 own these. Calling them keeps the image linked
+     * to libaura_rt and off the JIT weak stubs. */
+    aura_rt_gc_safepoint();
+    aura_rt_note_tail();
+    aura_rt_error_boundary();
     /* A read keeps the per-function slot sink live for -Wunused-but-set-variable. */
     (void)aura_c_keep;
     if (aura_c_hold == 0)
@@ -1187,7 +1221,7 @@ static void aura_c_use_runtime(void) {
     (void)aura_c_hash_ref(scratch[0], AURA_V_VOID);
     (void)aura_c_hash_set(scratch[0], aura_c_cons(AURA_V_TRUE, AURA_V_FALSE));
     (void)aura_c_hash_remove(scratch[0], AURA_V_TRUE);
-    aura_c_display(AURA_V_VOID, 1);
+    aura_c_display(AURA_V_VOID, 1, 0);
     (void)aura_c_newline();
     (void)aura_c_add(scratch[1], scratch[1]);
     (void)aura_c_sub(scratch[1], scratch[1]);

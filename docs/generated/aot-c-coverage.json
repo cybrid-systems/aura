@@ -22,14 +22,14 @@
   },
   "progress": {
     "by_class": {
-      "native": 20,
+      "native": 22,
       "reject-nontarget": 145,
-      "todo": 336
+      "todo": 334
     },
     "by_batch": {
       "B1": 35,
       "B2": 29,
-      "B3": 27,
+      "B3": 25,
       "B4": 32,
       "B5": 14,
       "B6": 1,
@@ -67,9 +67,9 @@
         "todo": 0
       },
       "other": {
-        "native": 20,
+        "native": 22,
         "reject-nontarget": 85,
-        "todo": 326
+        "todo": 324
       },
       "query": {
         "native": 0,
@@ -2513,8 +2513,8 @@
     },
     {
       "name": "string-length",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-pool:compact",
@@ -2523,8 +2523,8 @@
     },
     {
       "name": "string-ref",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string<=?",

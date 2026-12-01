@@ -53,6 +53,8 @@ NATIVE = frozenset(
         "hash",
         "hash-ref",
         "hash-set!",
+        "string-length",
+        "string-ref",
     }
 )
 
