@@ -141,8 +141,11 @@ def main() -> int:
     must("FlatHashTable::create" in hc, "AC4: hash-copy allocates a new table")
     must(hc.count("std::memcpy") == 3, "AC4: hash-copy copies metadata / keys / values")
     must("aura_hash_gate_checked" in hc, "AC4: hash-copy consults the hash tenant gate")
+    # #5662: hash-copy now publishes through mint_hash_table, which stamps
+    # the tenant, the mint serial and hash_owned_ in one place.
     must(
-        "g_hash_tenants[newidx] = ev.capability_tenant_id();" in hc,
+        "g_hash_tenants[newidx] = ev.capability_tenant_id();" in hc
+        or "mint_hash_table(copy)" in hc,
         "AC4: hash-copy stamps the new table with the executing principal",
     )
 
