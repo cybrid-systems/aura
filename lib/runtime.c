@@ -1153,6 +1153,18 @@ void aura_aot_fixnum_overflow(void) {
     exit(1);
 }
 
+// Issue #5558: add/sub overflow in the standalone image. The host JIT
+// returns a catchable RefError word; the AOT image has no Error face, so
+// use the same terminal path as AOT multiply.
+int64_t aura_fixnum_overflow_error(void) {
+    aura_aot_fixnum_overflow();
+    return 0;
+}
+
+// Issue #5558: unwired AOT error-cause hook copies the word, matching the
+// host JIT's "no hook installed" behavior.
+int64_t aura_jit_error_cause(int64_t val) { return val; }
+
 int64_t aura_display_int(int64_t val) {
     // Check float before string since float-encoded values look like strings
     if (IS_FLOAT(val)) {
