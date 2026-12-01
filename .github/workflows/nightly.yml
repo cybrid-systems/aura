@@ -208,6 +208,18 @@ jobs:
           | tee fuzz-summary.json || true
         echo "✓ extended fuzz complete"
 
+    # Issue #5565: random programs on the interpreter, --ir, and AOT-C.
+    # A diff is shrunk and archived by category under reproducers/.
+    # This workflow is schedule and workflow_dispatch only, so it does
+    # not block a pull request.
+    - name: AOT three-way fuzz (#5565)
+      env:
+        AURA_STDLIB_DIR: ${{ github.workspace }}/lib/std
+        AURA_RUNTIME_DIR: ${{ github.workspace }}/lib
+        AURA_PATH: ${{ github.workspace }}/lib
+        XDG_RUNTIME_DIR: /tmp
+      run: python3 tests/fuzz/drivers/fuzz_aot_three_way.py --iters 40 --seed "${{ github.run_id }}"
+
     - name: Upload fuzz summary / reproducers
       if: always()
       uses: actions/upload-artifact@v7

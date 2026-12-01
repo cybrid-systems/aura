@@ -1104,6 +1104,38 @@ class CrossModeConsistency(unittest.TestCase):
         for face, sm in summaries.items():
             self.assertEqual(sm, base, f"{face}: summary.json differs")
 
+    def test_aot_three_way_fuzz_stays_on_native_primitives(self) -> None:
+        import random
+
+        driver_dir = ROOT / "tests" / "fuzz" / "drivers"
+        if str(driver_dir) not in sys.path:
+            sys.path.insert(0, str(driver_dir))
+        import fuzz_aot_three_way as fuzz
+
+        native = fuzz.native_names(ROOT)
+        self.assertIn("display", native)
+        self.assertNotIn("eval", native)
+        rng = random.Random(5565)
+        for index in range(20):
+            category = fuzz.CATEGORIES[index % len(fuzz.CATEGORIES)]
+            source, defined = fuzz.generate(category, rng, native)
+            self.assertEqual(fuzz.foreign_heads(source, native, defined), [], source)
+        source = "(display 1)\n(display MARK)\n(newline)\n"
+        shrunk = fuzz.shrink(source, lambda text: "MARK" in text)
+        self.assertIn("MARK", shrunk)
+        self.assertNotIn("(display 1)", shrunk)
+        self.assertEqual(fuzz.classify("recursion"), "recursion")
+        self.assertEqual(fuzz.classify("other"), "unclassified")
+        with tempfile.TemporaryDirectory() as temp:
+            path = fuzz.archive(Path(temp), "other", 1, 0, "(display 1)\n", "stdout\n")
+            self.assertEqual(path.parent.name, "unclassified")
+            self.assertTrue(path.is_file())
+            self.assertIn("stdout", path.with_suffix(".diff").read_text())
+        nightly = (ROOT / ".github" / "workflows" / "nightly.yml").read_text()
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+        self.assertIn("fuzz_aot_three_way.py", nightly)
+        self.assertNotIn("fuzz_aot_three_way.py", ci)
+
 
 if __name__ == "__main__":
     if "--three-way" in sys.argv:

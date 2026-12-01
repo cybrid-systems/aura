@@ -79,6 +79,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_aot_host_so_reload",
     ),
     (
+        5565,
+        "test_aot_three_way_fuzz_stays_on_native_primitives",
+        "xmode_corpus.CrossModeConsistency.test_aot_three_way_fuzz_stays_on_native_primitives",
+    ),
+    (
         4865,
         "test_fiber_set_and_channel_visible",
         "xmode_force_soa.TestForceSoaCells4865.test_fiber_set_and_channel_visible",

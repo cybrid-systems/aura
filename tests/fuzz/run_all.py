@@ -91,6 +91,11 @@ REGISTRY: dict[str, dict] = {
         "desc": "property-based hygiene + mutate (#1935)",
         "supports_iters": True,
     },
+    "aot-three-way": {
+        "script": "fuzz_aot_three_way.py",
+        "desc": "interpreter / --ir / AOT-C random programs (#5565)",
+        "supports_iters": True,
+    },
 }
 
 
