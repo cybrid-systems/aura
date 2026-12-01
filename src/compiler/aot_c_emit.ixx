@@ -1418,6 +1418,26 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     size_t lit_n = 0;
     if (name == 0)
         return AURA_V_VOID;
+    if (strcmp(name, "drop") == 0) {
+        /* (drop x) is the ownership discard; (drop lst k) is R7RS list drop. */
+        long long n;
+        aura_v v = a0;
+        if (argc < 2)
+            return AURA_V_VOID;
+        if (!AURA_C_IS_FIXNUM(a1))
+            return aura_c_make_error(a1);
+        n = aura_c_unbox_i64(a1);
+        if (n < 0)
+            return aura_c_make_error(a1);
+        while (n-- > 0) {
+            if (v == AURA_V_VOID || v == AURA_V_UNSPEC)
+                return AURA_V_VOID;
+            if (!(AURA_C_IS_REF(v) && AURA_C_REF_TYPE(v) == AURA_C_TY_PAIR))
+                return aura_c_make_error(v);
+            v = aura_c_cdr(v);
+        }
+        return v;
+    }
     if (aura_rt_prim_known(name))
         return aura_rt_prim_apply(name, base, argc);
     if (strcmp(name, "display") == 0) {
@@ -1457,7 +1477,7 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (strcmp(name, "length") == 0 || strcmp(name, "list-length") == 0)
         return aura_c_box_i64((long long)aura_c_length(a0));
     if (strcmp(name, "null?") == 0)
-        return (a0 == AURA_V_VOID || a0 == AURA_V_UNSPEC) ? AURA_V_TRUE : AURA_V_FALSE;
+        return (a0 == AURA_V_VOID) ? AURA_V_TRUE : AURA_V_FALSE;
     if (strcmp(name, "pair?") == 0)
         return (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_PAIR) ? AURA_V_TRUE
                                                                             : AURA_V_FALSE;
@@ -2994,6 +3014,13 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
         return AURA_V_VOID;
     if (func >= aura_c_fn_n)
         return aura_c_make_error(AURA_V_VOID);
+    if (aura_c_fn_var[func]) {
+        uint32_t named = aura_c_fn_arity[func] == 0u ? 0u : aura_c_fn_arity[func] - 1u;
+        if (user_n < named)
+            return aura_c_type_error("arity mismatch");
+    } else if (user_n != aura_c_fn_arity[func]) {
+        return aura_c_type_error("arity mismatch");
+    }
     /* Same cap as the IR interpreter default (kIrDefaultMaxCallDepth). */
     if (aura_c_depth >= 1048576u) {
         aura_c_depth_fail();
@@ -3079,10 +3106,17 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
             hop_user = aura_c_tail_buf;
             hop_env = (aura_v*)aura_c_tail_env;
             aura_c_tail_on = 0;
-            if (aura_c_depth_hit == 0 &&
-                aura_c_bind(cur, hop, hop_user, hop_user_n, hop_env, hop_env_n) != 0)
+            if (hop >= aura_c_fn_n ||
+                (aura_c_fn_var[hop]
+                     ? hop_user_n < (aura_c_fn_arity[hop] == 0u ? 0u : aura_c_fn_arity[hop] - 1u)
+                     : hop_user_n != aura_c_fn_arity[hop])) {
+                ret = aura_c_type_error("arity mismatch");
+            } else if (aura_c_depth_hit == 0 &&
+                       aura_c_bind(cur, hop, hop_user, hop_user_n, hop_env, hop_env_n) != 0) {
                 continue;
-            ret = aura_c_make_error(AURA_V_VOID);
+            } else {
+                ret = aura_c_make_error(AURA_V_VOID);
+            }
         }
         parent = cur->parent;
         aura_c_act_free(cur);
@@ -3248,6 +3282,11 @@ static void aura_c_prim_boot(void) {
     body += std::format("  aura_c_main_v = aura_c_drive({}u, 0, 0, 0, 0);\n"
                         "  if (aura_c_displayed_error == 0 && aura_c_is_error(aura_c_main_v))\n"
                         "    aura_c_report(aura_c_main_v, 0);\n"
+                        "  else if (aura_c_displayed_error == 0 && aura_c_main_v != AURA_V_VOID &&\n"
+                        "           aura_c_main_v != AURA_V_UNSPEC) {{\n"
+                        "    aura_c_display(aura_c_main_v, 32, 0);\n"
+                        "    fputc('\\n', stdout);\n"
+                        "  }}\n"
                         "  return (aura_c_displayed_error || aura_c_depth_hit) ? 1 : 0;\n}}\n",
                         entry);
     if (!result.diagnostics().empty())

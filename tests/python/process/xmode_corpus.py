@@ -316,7 +316,7 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertEqual(emitted.returncode, 0, emitted.stderr[-400:])
             text = out_c.read_text()
             self.assertIn("= aura_c_add(", text)
-            out_c.write_text(text.replace("= aura_c_add(", "= aura_c_sub(", 1))
+            out_c.write_text(text.replace("= aura_c_add(", "= aura_c_sub("))
             compiled = subprocess.run(
                 _cc_argv(str(out_c), str(out_b)),
                 capture_output=True,
