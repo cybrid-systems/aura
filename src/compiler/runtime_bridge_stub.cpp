@@ -135,6 +135,23 @@ extern "C" __attribute__((weak)) std::int64_t aura_hash_ref_miss_error(std::int6
     return 11; // void sentinel (no evaluator wired)
 }
 
+extern "C" __attribute__((weak)) void aura_set_jit_fixnum_overflow(std::int64_t (* /*hook*/)(void*),
+                                                                   void* /*user*/) {}
+
+extern "C" __attribute__((weak)) std::int64_t aura_fixnum_overflow_error(void) {
+    return 33; // RefError 0 when the evaluator hook is not linked
+}
+
+// Issue #5558: strong bodies are aura_jit_runtime.cpp. A non-JIT link of
+// the evaluator partition still registers the catch-cause arm; the no-op
+// keeps that link resolvable (Local then copies the error word).
+extern "C" __attribute__((weak)) void
+aura_set_jit_error_cause(std::int64_t (* /*hook*/)(void*, std::int64_t), void* /*user*/) {}
+
+extern "C" __attribute__((weak)) std::int64_t aura_jit_error_cause(std::int64_t val) {
+    return val;
+}
+
 // aura_get_aot_metrics / aura_set_aot_metrics live in runtime_ssot.cpp.
 // aura_aot_func_table_epoch / aura_aot_bump_func_table_epoch /
 // aura_set/get_aot_live_env_frame_version /

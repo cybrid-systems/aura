@@ -33,6 +33,8 @@ extern "C" void aura_set_jit_vector_walk(int (*fn)(void* user, std::int64_t vec_
 // Issue #2575: vector slots hold evaluator-heap strings. Display reads the
 // JIT pool, so the walk re-interns the bytes before the element is printed.
 extern "C" std::int64_t aura_alloc_string(const char* s);
+// Issue #5558: JIT catch (Local operands[2]==1) asks the owner for the cause.
+extern "C" void aura_set_jit_error_cause(std::int64_t (*fn)(void*, std::int64_t), void* user);
 
 namespace aura::compiler::primitives_detail {
 
@@ -1434,6 +1436,36 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
             if (!evp)
                 return 11; // void sentinel (no evaluator)
             return evp->make_hash_ref_missing_error(EvalValue{key}).val;
+        },
+        static_cast<void*>(&ev));
+
+    // Issue #5558: JIT + - * overflow stores the same error value the
+    // interpreter does, so display reads "integer overflow".
+    aura_set_jit_fixnum_overflow(
+        [](void* user) -> std::int64_t {
+            auto* evp = static_cast<Evaluator*>(user);
+            if (!evp)
+                return 33; // RefError 0
+            return evp->make_fixnum_overflow_error().val;
+        },
+        static_cast<void*>(&ev));
+
+    // Issue #5558: catch binds the cause string (IR Local operands[2]==1).
+    // The cause lives in this evaluator's string heap; display reads the
+    // JIT pool, so re-intern the bytes the way the vector walk does.
+    aura_set_jit_error_cause(
+        [](void* user, std::int64_t val) -> std::int64_t {
+            auto* evp = static_cast<Evaluator*>(user);
+            if (!evp)
+                return val;
+            const auto cause = evp->error_cause_value(EvalValue{val});
+            if (!is_string(cause))
+                return cause.val;
+            const auto sidx = as_string_idx(cause);
+            const auto strings = evp->string_heap();
+            if (sidx >= strings.size())
+                return aura_alloc_string("");
+            return aura_alloc_string(strings[sidx].c_str());
         },
         static_cast<void*>(&ev));
 

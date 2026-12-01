@@ -1080,8 +1080,9 @@ inline types::EvalValue arith_type_sentinel(const types::EvalValue& bad,
 // Issue #4482: fixnum overflow is an error, not a silent inexact float.
 // Fixnums cover [-2^62, 2^62-1]; there is no bignum tier yet.
 inline types::EvalValue fixnum_overflow_error(const char* op, std::ostream* diag) {
+    (void)op;
     if (diag)
-        *diag << "error: integer overflow in " << op << " (fixnum range is [-2^62, 2^62-1])\n";
+        *diag << "error: integer overflow\n";
     return types::make_error(0);
 }
 

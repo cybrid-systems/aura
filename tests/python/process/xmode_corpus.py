@@ -474,6 +474,84 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
             self.assertTrue(out_c.is_file(), "overflow of * is a runtime difference, not a compile refusal")
 
+    def test_fixnum_overflow_four_faces(self) -> None:
+        """#5558: + - * negation, abs, quotient agree, and both C checks agree."""
+        bounds = ROOT / "tests" / "cross_mode" / "three_way" / "overflow_bounds.aura"
+        direct = _run(bounds, None, "direct")
+        ir = _run(bounds, None, "ir")
+        jit = subprocess.run(
+            [str(AURA_BIN), "--jit", str(bounds)],
+            capture_output=True,
+            text=True,
+            env=_env(None),
+            timeout=180,
+            stdin=subprocess.DEVNULL,
+        )
+        aot = _run_aot_c(bounds)
+        self.assertEqual(direct["rc"], "0", direct["stderr"][-400:])
+        self.assertIn("integer overflow", direct["stdout"])
+        self.assertEqual(ir["stdout"], direct["stdout"], ir["stderr"][-400:])
+        self.assertEqual(ir["rc"], direct["rc"])
+        self.assertEqual(jit.returncode, 0, jit.stderr[-400:])
+        self.assertEqual(jit.stdout, direct["stdout"], jit.stderr[-400:])
+        self.assertEqual(aot["status"], "ran", aot["stderr"][-400:])
+        self.assertEqual(aot["stdout"], direct["stdout"], aot["stderr"][-400:])
+        self.assertEqual(aot["rc"], direct["rc"])
+
+        shown = ROOT / "tests" / "cross_mode" / "three_way" / "overflow_mul.aura"
+        want = "error: type error: integer overflow\n"
+        for mode in ("direct", "ir"):
+            got = _run(shown, None, mode)
+            self.assertEqual(got["stderr"], want, mode)
+            self.assertEqual(got["rc"], "1", mode)
+            # The form after display is (newline). The overflow is reported
+            # and that newline still runs, so stdout is one blank line.
+            self.assertEqual(got["stdout"], "\n", mode)
+            self.assertEqual(got["loc"], "-", mode)
+        jit_mul = subprocess.run(
+            [str(AURA_BIN), "--jit", str(shown)],
+            capture_output=True,
+            text=True,
+            env=_env(None),
+            timeout=180,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(jit_mul.returncode, 1, jit_mul.stderr[-400:])
+        self.assertEqual(jit_mul.stderr, want, jit_mul.stdout)
+        self.assertEqual(jit_mul.stdout, "\n")
+        aot_mul = _run_aot_c(shown)
+        self.assertEqual(aot_mul["status"], "ran", aot_mul["stderr"][-400:])
+        self.assertEqual(aot_mul["stderr"], want)
+        self.assertEqual(aot_mul["rc"], "1")
+        self.assertEqual(aot_mul["stdout"], "\n")
+        self.assertEqual(aot_mul["loc"], "-")
+
+        with tempfile.TemporaryDirectory(prefix="aura-ovf-fb-") as td:
+            src = Path(td) / "out.c"
+            emitted = subprocess.run(
+                [str(AURA_BIN), "--emit-c", str(bounds), str(src)],
+                capture_output=True,
+                text=True,
+                env=_env(None),
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+            )
+            self.assertEqual(emitted.returncode, 0, emitted.stderr[-400:])
+            runs = []
+            for flag in (None, "-DAURA_C_OVERFLOW_BUILTIN=0"):
+                binary = Path(td) / ("builtin" if flag is None else "fallback")
+                argv = _cc_argv(str(src), str(binary))
+                if flag is not None:
+                    argv.insert(1, flag)
+                compiled = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+                self.assertEqual(compiled.returncode, 0, (flag or "builtin") + (compiled.stderr or "")[-500:])
+                ran = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
+                runs.append(ran)
+            self.assertEqual(runs[1].returncode, runs[0].returncode)
+            self.assertEqual(runs[1].stdout, runs[0].stdout)
+            self.assertEqual(runs[1].stderr, runs[0].stderr)
+            self.assertEqual(runs[0].stdout, direct["stdout"])
+
     @unittest.skipUnless(os.environ.get("AURA_STARTER_KITS"), "set AURA_STARTER_KITS to run the kit leg")
     def test_evolve_strategy_summary_every_face(self) -> None:
         kit = Path(os.environ["AURA_STARTER_KITS"]) / "kits" / "evolve-strategy"

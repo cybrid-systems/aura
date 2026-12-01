@@ -463,6 +463,12 @@ typedef int64_t aura_v;
 #define AURA_V_UNSPEC 15LL
 #define AURA_FIXNUM_MAX ((long long)((1ULL << 62) - 1))
 #define AURA_FIXNUM_MIN (-AURA_FIXNUM_MAX - 1)
+#define AURA_I64_MAX 9223372036854775807LL
+#define AURA_I64_MIN (-AURA_I64_MAX - 1)
+/* 1: __builtin_*_overflow. 0: handwritten range checks (#5558). */
+#ifndef AURA_C_OVERFLOW_BUILTIN
+#define AURA_C_OVERFLOW_BUILTIN 1
+#endif
 #define AURA_C_IS_FIXNUM(v) ((((long long)(v)) & 1) == 0)
 #define AURA_C_IS_REF(v) ((((long long)(v)) & 3) == 1)
 #define AURA_C_REF(ty, idx) \
@@ -694,6 +700,19 @@ static aura_v aura_c_make_error(aura_v cause) { return aura_c_push_error(cause, 
 
 static aura_v aura_c_type_error(const char* msg) {
     return aura_c_push_error(aura_c_dyn_string(msg), 0, 1);
+}
+
+/* Fixnum overflow stays unlocated, matching the interpreter display. */
+static aura_v aura_c_overflow_error(void) {
+    uint32_t saved_line = aura_c_line;
+    uint32_t saved_col = aura_c_col;
+    aura_v err;
+    aura_c_line = 0u;
+    aura_c_col = 0u;
+    err = aura_c_type_error("integer overflow");
+    aura_c_line = saved_line;
+    aura_c_col = saved_col;
+    return err;
 }
 
 static aura_v aura_c_user_error(aura_v cause) { return aura_c_push_error(cause, 0, 2); }
@@ -1155,19 +1174,93 @@ static aura_v aura_c_error_args(aura_v* base, uint32_t argc) {
     return aura_c_user_error(aura_c_dyn_string(buf));
 }
 
+static int aura_c_iadd(long long x, long long y, long long* out) {
+#if AURA_C_OVERFLOW_BUILTIN
+    if (__builtin_add_overflow(x, y, out))
+        return 1;
+    return *out > AURA_FIXNUM_MAX || *out < AURA_FIXNUM_MIN;
+#else
+    if (y > 0) {
+        if (x > AURA_FIXNUM_MAX - y)
+            return 1;
+    } else if (y < 0) {
+        if (x < AURA_FIXNUM_MIN - y)
+            return 1;
+    }
+    *out = x + y;
+    return 0;
+#endif
+}
+
+static int aura_c_isub(long long x, long long y, long long* out) {
+#if AURA_C_OVERFLOW_BUILTIN
+    if (__builtin_sub_overflow(x, y, out))
+        return 1;
+    return *out > AURA_FIXNUM_MAX || *out < AURA_FIXNUM_MIN;
+#else
+    if (y > 0) {
+        if (x < AURA_FIXNUM_MIN + y)
+            return 1;
+    } else if (y < 0) {
+        if (x > AURA_FIXNUM_MAX + y)
+            return 1;
+    }
+    *out = x - y;
+    return 0;
+#endif
+}
+
+#if !AURA_C_OVERFLOW_BUILTIN
+static unsigned long long aura_c_uabs(long long n);
+#endif
+
+static int aura_c_imul(long long x, long long y, long long* out) {
+#if AURA_C_OVERFLOW_BUILTIN
+    if (__builtin_mul_overflow(x, y, out))
+        return 1;
+    return *out > AURA_FIXNUM_MAX || *out < AURA_FIXNUM_MIN;
+#else
+    unsigned long long ax;
+    unsigned long long ay;
+    unsigned long long prod;
+    int neg;
+    if (x == 0 || y == 0) {
+        *out = 0;
+        return 0;
+    }
+    neg = (x < 0) != (y < 0);
+    ax = aura_c_uabs(x);
+    ay = aura_c_uabs(y);
+    if (ay > (~0ULL) / ax)
+        return 1;
+    prod = ax * ay;
+    if (!neg) {
+        if (prod > (unsigned long long)AURA_FIXNUM_MAX)
+            return 1;
+        *out = (long long)prod;
+        return 0;
+    }
+    if (prod > (unsigned long long)AURA_FIXNUM_MAX + 1ULL)
+        return 1;
+    if (prod == (unsigned long long)AURA_FIXNUM_MAX + 1ULL) {
+        *out = AURA_FIXNUM_MIN;
+        return 0;
+    }
+    *out = -(long long)prod;
+    return 0;
+#endif
+}
+
 static aura_v aura_c_add(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
-    long long xl;
-    long long yl;
+    long long r;
     if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
         return aura_c_make_error(lhs);
     if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs)) {
-        xl = aura_c_unbox_i64(lhs);
-        yl = aura_c_unbox_i64(rhs);
-        if ((yl > 0 && xl > AURA_FIXNUM_MAX - yl) || (yl < 0 && xl < AURA_FIXNUM_MIN - yl))
-            return aura_rt_box_f64(dl + dr);
-        return aura_c_box_i64(xl + yl);
+        if (aura_c_iadd(aura_c_unbox_i64(lhs), aura_c_unbox_i64(rhs), &r))
+            return aura_c_overflow_error();
+        return aura_c_box_i64(r);
     }
     return aura_rt_box_f64(dl + dr);
 }
@@ -1175,51 +1268,35 @@ static aura_v aura_c_add(aura_v lhs, aura_v rhs) {
 static aura_v aura_c_sub(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
+    long long r;
     if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
         return aura_c_make_error(lhs);
-    if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs))
-        return aura_c_box_i64(aura_c_unbox_i64(lhs) - aura_c_unbox_i64(rhs));
+    if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs)) {
+        if (aura_c_isub(aura_c_unbox_i64(lhs), aura_c_unbox_i64(rhs), &r))
+            return aura_c_overflow_error();
+        return aura_c_box_i64(r);
+    }
     return aura_rt_box_f64(dl - dr);
 }
 
+#if !AURA_C_OVERFLOW_BUILTIN
 static unsigned long long aura_c_uabs(long long n) {
     if (n >= 0)
         return (unsigned long long)n;
     return (unsigned long long)(-(n + 1)) + 1ULL;
 }
+#endif
 
 static aura_v aura_c_mul(aura_v lhs, aura_v rhs) {
     double dl;
     double dr;
-    long long xl;
-    long long yl;
-    unsigned long long ax;
-    unsigned long long ay;
-    unsigned long long prod;
-    int neg;
+    long long r;
     if (!aura_c_as_num(lhs, &dl) || !aura_c_as_num(rhs, &dr))
         return aura_c_make_error(lhs);
     if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs)) {
-        xl = aura_c_unbox_i64(lhs);
-        yl = aura_c_unbox_i64(rhs);
-        if (xl == 0 || yl == 0)
-            return aura_c_box_i64(0);
-        neg = (xl < 0) != (yl < 0);
-        ax = aura_c_uabs(xl);
-        ay = aura_c_uabs(yl);
-        if (ay > (~0ULL) / ax)
-            return aura_c_make_error(AURA_V_VOID);
-        prod = ax * ay;
-        if (!neg) {
-            if (prod > (unsigned long long)AURA_FIXNUM_MAX)
-                return aura_c_make_error(AURA_V_VOID);
-            return aura_c_box_i64((long long)prod);
-        }
-        if (prod > (unsigned long long)AURA_FIXNUM_MAX + 1ULL)
-            return aura_c_make_error(AURA_V_VOID);
-        if (prod == (unsigned long long)AURA_FIXNUM_MAX + 1ULL)
-            return aura_c_box_i64(AURA_FIXNUM_MIN);
-        return aura_c_box_i64(-(long long)prod);
+        if (aura_c_imul(aura_c_unbox_i64(lhs), aura_c_unbox_i64(rhs), &r))
+            return aura_c_overflow_error();
+        return aura_c_box_i64(r);
     }
     return aura_rt_box_f64(dl * dr);
 }
@@ -1240,6 +1317,48 @@ static aura_v aura_c_div(aura_v lhs, aura_v rhs) {
         return aura_c_make_error(rhs);
     }
     return aura_rt_box_f64(dl / dr);
+}
+
+/* quotient saturates into the fixnum range. INT64_MIN/-1 is the one error. */
+static int aura_c_as_i64(aura_v v, long long* out) {
+    double d;
+    if (AURA_C_IS_FIXNUM(v)) {
+        *out = aura_c_unbox_i64(v);
+        return 1;
+    }
+    if (!AURA_C_IS_FLOAT(v))
+        return 0;
+    d = aura_rt_float_of(v);
+    if (!(d == d) || d >= 9223372036854775808.0) {
+        *out = AURA_I64_MAX;
+        return 1;
+    }
+    if (d <= -9223372036854775808.0) {
+        *out = AURA_I64_MIN;
+        return 1;
+    }
+    *out = (long long)d;
+    return 1;
+}
+
+static aura_v aura_c_sat_box(long long n) {
+    if (n > AURA_FIXNUM_MAX)
+        n = AURA_FIXNUM_MAX;
+    else if (n < AURA_FIXNUM_MIN)
+        n = AURA_FIXNUM_MIN;
+    return aura_c_box_i64(n);
+}
+
+static aura_v aura_c_quotient(aura_v lhs, aura_v rhs) {
+    long long n;
+    long long d;
+    if (!aura_c_as_i64(lhs, &n) || !aura_c_as_i64(rhs, &d))
+        return aura_c_type_error("quotient: expected number");
+    if (d == 0)
+        return aura_c_type_error("quotient: division by zero");
+    if (n == AURA_I64_MIN && d == -1)
+        return aura_c_type_error("quotient: integer overflow (INT64_MIN/-1)");
+    return aura_c_sat_box(n / d);
 }
 
 static aura_v aura_c_cmp(aura_v lhs, aura_v rhs, int kind, int numeric) {
@@ -1356,8 +1475,10 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
         return argc < 2 ? aura_c_sub(aura_c_box_i64(0), a0) : aura_c_sub(a0, a1);
     if (strcmp(name, "*") == 0)
         return aura_c_mul(a0, a1);
-    if (strcmp(name, "/") == 0 || strcmp(name, "quotient") == 0)
+    if (strcmp(name, "/") == 0)
         return aura_c_div(a0, a1);
+    if (strcmp(name, "quotient") == 0)
+        return aura_c_quotient(a0, a1);
     if (strcmp(name, "remainder") == 0) {
         long long yl;
         if (!AURA_C_IS_FIXNUM(a0) || !AURA_C_IS_FIXNUM(a1))

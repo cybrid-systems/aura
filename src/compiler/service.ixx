@@ -847,7 +847,11 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     // tagged RefClosure word, so closure-identity or higher-order
     // primitives (procedure?, apply, map, ...) must keep the old
     // leave-native fallback. gc-* is the #5631 trigger and is value-free.
-    if (pname != "gc-heap" && pname != "gc-freeze" && pname != "gc-temp")
+    // Issue #5558: abs and inexact->exact (and its alias exact) take a
+    // number. Leaving native re-runs the whole program and replays
+    // earlier displays. The evaluator result is the fixnum or the error.
+    if (pname != "gc-heap" && pname != "gc-freeze" && pname != "gc-temp" && pname != "abs" &&
+        pname != "inexact->exact" && pname != "exact")
         return 0;
     auto pfn = prims->lookup(pname);
     if (!pfn)

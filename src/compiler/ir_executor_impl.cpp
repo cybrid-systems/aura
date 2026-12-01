@@ -1527,8 +1527,11 @@ namespace {
                         : instr.opcode == IROpcode::Sub ? __builtin_sub_overflow(ai, bi, &next)
                                                         : __builtin_mul_overflow(ai, bi, &next);
                     if (ov || !fits_fixnum(next)) {
-                        // Issue #4482: fixnum overflow is an error, not a float.
-                        locals[ops[0]] = types::make_error(0);
+                        // Issue #4482 / #5558: fixnum overflow is an error,
+                        // not a float, and the cause names the overflow.
+                        locals[ops[0]] = st.context.evaluator
+                                             ? st.context.evaluator->make_fixnum_overflow_error()
+                                             : types::make_error(0);
                     } else {
                         locals[ops[0]] = make_int(next);
                     }
@@ -1587,8 +1590,10 @@ namespace {
                                     ? __builtin_sub_overflow(x, y, &next)
                                     : __builtin_mul_overflow(x, y, &next);
                 if (ov || !fits_fixnum(next)) {
-                    // Issue #4482: fixnum overflow is an error, not a float.
-                    locals[ops[0]] = types::make_error(0);
+                    // Issue #4482 / #5558: same overflow error as the fast path.
+                    locals[ops[0]] = st.context.evaluator
+                                         ? st.context.evaluator->make_fixnum_overflow_error()
+                                         : types::make_error(0);
                 } else {
                     locals[ops[0]] = make_int(next);
                 }

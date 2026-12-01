@@ -1394,6 +1394,7 @@ public:
     // Issue #5547: standalone AOT multiply that leaves the fixnum domain.
     // The host JIT keeps the RefError value; only aot_mode calls this.
     llvm::Function* fn_aot_fixnum_overflow = nullptr;
+    llvm::Function* fn_fixnum_overflow_error = nullptr;
     llvm::Function* fn_epoch_acquire_fence = nullptr;
     llvm::Function* fn_linear_jit_safety = nullptr;
     llvm::Function* fn_cast_op = nullptr;
@@ -1748,6 +1749,9 @@ public:
         fn_aot_fixnum_overflow = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                                         llvm::Function::ExternalLinkage,
                                                         "aura_aot_fixnum_overflow", mod);
+        fn_fixnum_overflow_error = llvm::Function::Create(llvm::FunctionType::get(i64, false),
+                                                          llvm::Function::ExternalLinkage,
+                                                          "aura_fixnum_overflow_error", mod);
 
         fn_epoch_acquire_fence = llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                                         llvm::Function::ExternalLinkage,
@@ -2806,6 +2810,10 @@ public:
                 phi->addIncoming(fres, bb_promote);
                 return phi;
             }
+            auto* bb_promote = llvm::BasicBlock::Create(ctx, "fixnum_promote_f", parent);
+            auto* bb_ovf = llvm::BasicBlock::Create(ctx, "fixnum_ovf", parent);
+            irb->CreateCondBr(any_float, bb_promote, bb_ovf);
+            irb->SetInsertPoint(bb_promote);
             auto* da = emit_float_side(a, a_known_float, a_dbl);
             auto* db = emit_float_side(b, b_known_float, b_dbl);
             llvm::Value* fd = kind == 1   ? irb->CreateFSub(da, db)
@@ -2813,15 +2821,18 @@ public:
                                           : irb->CreateFAdd(da, db);
             auto* fres = irb->CreateCall(llvm::FunctionCallee(fn_alloc_float),
                                          llvm::ArrayRef<llvm::Value*>{fd});
-            // Issue #4482: fixnum overflow is an error, not a silent float.
-            auto* fout =
-                irb->CreateSelect(any_float, fres, c64(types::make_ref(types::RefError, 0)));
+            irb->CreateBr(bb_done);
+            irb->SetInsertPoint(bb_ovf);
+            // Issue #5558: the host JIT returns the same overflow error the
+            // interpreter stores. A real float still promotes above.
+            auto* err = irb->CreateCall(llvm::FunctionCallee(fn_fixnum_overflow_error));
             irb->CreateBr(bb_done);
 
             irb->SetInsertPoint(bb_done);
-            auto* phi = irb->CreatePHI(i64_ty, 2, "fixnum_arith");
+            auto* phi = irb->CreatePHI(i64_ty, 3, "fixnum_arith");
             phi->addIncoming(tagged, bb_int);
-            phi->addIncoming(fout, bb_flt);
+            phi->addIncoming(fres, bb_promote);
+            phi->addIncoming(err, bb_ovf);
             return phi;
         };
         // Issue #4463: a number is a v2 float or a fixnum above the float
@@ -2882,7 +2893,15 @@ public:
                     store(inst.ops[0], tagged);
                     irb->CreateBr(l1_join);
                 } else {
-                    store(inst.ops[0], irb->CreateSelect(overflow, num_err, tagged));
+                    auto* bb_ov = llvm::BasicBlock::Create(ctx, "l1_ovf", parent);
+                    auto* bb_ok = llvm::BasicBlock::Create(ctx, "l1_ok", parent);
+                    irb->CreateCondBr(overflow, bb_ov, bb_ok);
+                    irb->SetInsertPoint(bb_ov);
+                    store(inst.ops[0],
+                          irb->CreateCall(llvm::FunctionCallee(fn_fixnum_overflow_error)));
+                    irb->CreateBr(l1_join);
+                    irb->SetInsertPoint(bb_ok);
+                    store(inst.ops[0], tagged);
                     irb->CreateBr(l1_join);
                 }
                 irb->SetInsertPoint(bb_gen);
@@ -3043,6 +3062,19 @@ public:
                 return true;
             }
             case OpLocal:
+                // Issue #5558: operands[2]==1 unwraps an Error to the cause
+                // string the tree walker and the IR executor bind in catch.
+                // The standalone image has no evaluator hook; its C emitter
+                // unwraps on its own Local. A float-shadow copy must not
+                // steal this — the cause is a string, not the raw double.
+                if (inst.ops[2] == 1 && !aot_mode) {
+                    auto* i64_ty = llvm::Type::getInt64Ty(ctx);
+                    auto* fty = llvm::FunctionType::get(i64_ty, {i64_ty}, false);
+                    llvm::FunctionCallee callee =
+                        mod->getOrInsertFunction("aura_jit_error_cause", fty);
+                    store(inst.ops[0], irb->CreateCall(callee, {load(inst.ops[1])}));
+                    return true;
+                }
                 // Issue #4573: copy between scalar-replaced pairs copies
                 // both fields (each slot owns its allocas: value semantics).
                 if (is_spair(inst.ops[0]) && is_spair(inst.ops[1])) {
@@ -4821,6 +4853,14 @@ public:
                         bump_fastpath();
                         return true;
                     case PrimQuotient: {
+                        // Issue #5558: a tagged SDiv wraps (quotient of the
+                        // fixnum minimum and -1) back to the minimum, and it
+                        // reads a float as a fixnum word. The host primitive
+                        // saturates into the fixnum range and reports
+                        // INT64_MIN/-1. The LLVM AOT image keeps the inline
+                        // division; the C image has its own quotient.
+                        if (!aot_mode)
+                            break;
                         // Both args are fixnum-encoded (value << 1). SDiv cancels the shift,
                         // so we get the correct integer result. Shift back for fixnum encoding.
                         auto zero = irb->CreateICmpEQ(a2, c64(0));
@@ -5504,6 +5544,8 @@ void aura_set_hash_dispatchers(int64_t (*)(int64_t, int64_t),
 int64_t aura_hash_ref(int64_t, int64_t);
 // Issue #4855: the missing-key error value (the hash-ref primitive raises).
 int64_t aura_hash_ref_miss_error(int64_t);
+int64_t aura_fixnum_overflow_error(void);
+int64_t aura_jit_error_cause(int64_t);            // Issue #5558: catch cause string
 int64_t aura_jit_eval_hash_ref(int64_t, int64_t); // #5175
 int64_t aura_hash_set(int64_t, int64_t);
 int64_t aura_hash_remove(int64_t, int64_t);
@@ -6003,6 +6045,8 @@ struct AuraJIT::Impl {
         reg("aura_hash_ref", (void*)aura_hash_ref);
         // Issue #4855: the JIT's inline hash-ref calls this on a miss.
         reg("aura_hash_ref_miss_error", (void*)aura_hash_ref_miss_error);
+        reg("aura_fixnum_overflow_error", (void*)aura_fixnum_overflow_error);
+        reg("aura_jit_error_cause", (void*)aura_jit_error_cause);     // #5558
         reg("aura_jit_eval_hash_ref", (void*)aura_jit_eval_hash_ref); // #5175
         reg("aura_hash_set", (void*)aura_hash_set);
         reg("aura_hash_remove", (void*)aura_hash_remove);

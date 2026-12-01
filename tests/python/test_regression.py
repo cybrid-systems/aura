@@ -4529,7 +4529,7 @@ def test_aot_unimplemented_emit_5547():
         "(display (* 4611686018427387903 2))\n",
         1,
         "",
-        "error: type error: runtime error\n",
+        "error: type error: integer overflow\n",
     )
     print("  ✅ test_aot_unimplemented_emit_5547 (unimplemented emit forms are refused)")
 

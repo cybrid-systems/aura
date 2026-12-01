@@ -609,6 +609,14 @@ extern "C" std::int64_t aura_hash_ref(std::int64_t hash_val, std::int64_t key_va
 // JIT faces agree. Unwired (AOT / light-link) keeps the void sentinel.
 extern "C" void aura_set_jit_hash_miss_error(std::int64_t (*hook)(void*, std::int64_t), void* user);
 extern "C" std::int64_t aura_hash_ref_miss_error(std::int64_t key_val);
+// Issue #5558: JIT fixnum + - * overflow mints the interpreter's error value.
+extern "C" void aura_set_jit_fixnum_overflow(std::int64_t (*hook)(void*), void* user);
+extern "C" std::int64_t aura_fixnum_overflow_error(void);
+// Issue #5558: IR catch binds the cause string (Local operands[2]==1).
+// The host JIT calls this so display prints that string. Unwired returns
+// the value unchanged. A cause string is re-interned into the JIT pool.
+extern "C" void aura_set_jit_error_cause(std::int64_t (*hook)(void*, std::int64_t), void* user);
+extern "C" std::int64_t aura_jit_error_cause(std::int64_t val);
 extern "C" std::int64_t aura_hash_set(std::int64_t hash_val, std::int64_t pair_val);
 extern "C" std::int64_t aura_hash_remove(std::int64_t hash_val, std::int64_t key_val);
 // Issue #4093: owner production-face + isolation hooks (same wiring class

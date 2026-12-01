@@ -7592,6 +7592,63 @@ extern "C" int64_t aura_hash_ref_miss_error(int64_t key_val) {
     return fn(user, key_val);
 }
 
+namespace {
+    struct FixnumOverflowHook {
+        int64_t (*fn)(void*) = nullptr;
+        void* user = nullptr;
+    };
+    std::mutex g_fixnum_overflow_mtx;
+    FixnumOverflowHook g_fixnum_overflow;
+} // namespace
+
+extern "C" void aura_set_jit_fixnum_overflow(int64_t (*hook)(void*), void* user) {
+    std::scoped_lock lock(g_fixnum_overflow_mtx);
+    g_fixnum_overflow = {hook, user};
+}
+
+extern "C" int64_t aura_fixnum_overflow_error(void) {
+    int64_t (*fn)(void*) = nullptr;
+    void* user = nullptr;
+    {
+        std::scoped_lock lock(g_fixnum_overflow_mtx);
+        fn = g_fixnum_overflow.fn;
+        user = g_fixnum_overflow.user;
+    }
+    if (!fn)
+        return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
+    return fn(user);
+}
+
+// Issue #5558: IR `Local` with operands[2]==1 unwraps an Error to the cause
+// the tree walker binds in catch. The host JIT has no evaluator in the
+// instruction, so the owner installs this hook. Unwired copies the word.
+namespace {
+    struct ErrorCauseHook {
+        int64_t (*fn)(void*, int64_t) = nullptr;
+        void* user = nullptr;
+    };
+    std::mutex g_error_cause_mtx;
+    ErrorCauseHook g_error_cause;
+} // namespace
+
+extern "C" void aura_set_jit_error_cause(int64_t (*hook)(void*, int64_t), void* user) {
+    std::scoped_lock lock(g_error_cause_mtx);
+    g_error_cause = {hook, user};
+}
+
+extern "C" int64_t aura_jit_error_cause(int64_t val) {
+    int64_t (*fn)(void*, int64_t) = nullptr;
+    void* user = nullptr;
+    {
+        std::scoped_lock lock(g_error_cause_mtx);
+        fn = g_error_cause.fn;
+        user = g_error_cause.user;
+    }
+    if (!fn)
+        return val;
+    return fn(user, val);
+}
+
 static int64_t (*g_hash_str_convert_fn)(int64_t) = nullptr;
 extern "C" void aura_set_hash_str_convert_callback(int64_t (*fn)(int64_t)) {
     // Issue #1312 (P0): synchronize callback pointer with hash path readers.

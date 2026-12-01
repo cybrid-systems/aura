@@ -133,9 +133,7 @@ Primitives::Primitives() {
             // Issue #4482: the only error left here is fixnum overflow.
             if (error_values_ != nullptr && string_heap_ != nullptr)
                 return primitives_detail::make_primitive_error(
-                    *string_heap_, *error_values_,
-                    "+: integer overflow (fixnum range is [-2^62, 2^62-1])",
-                    primitive_error_counter_);
+                    *string_heap_, *error_values_, "integer overflow", primitive_error_counter_);
             return make_error(0);
         }
         return v;
@@ -149,9 +147,7 @@ Primitives::Primitives() {
             // Issue #4482: the only error left here is fixnum overflow.
             if (error_values_ != nullptr && string_heap_ != nullptr)
                 return primitives_detail::make_primitive_error(
-                    *string_heap_, *error_values_,
-                    "-: integer overflow (fixnum range is [-2^62, 2^62-1])",
-                    primitive_error_counter_);
+                    *string_heap_, *error_values_, "integer overflow", primitive_error_counter_);
             return make_error(0);
         }
         return v;
@@ -165,9 +161,7 @@ Primitives::Primitives() {
             // Issue #4482: the only error left here is fixnum overflow.
             if (error_values_ != nullptr && string_heap_ != nullptr)
                 return primitives_detail::make_primitive_error(
-                    *string_heap_, *error_values_,
-                    "*: integer overflow (fixnum range is [-2^62, 2^62-1])",
-                    primitive_error_counter_);
+                    *string_heap_, *error_values_, "integer overflow", primitive_error_counter_);
             return make_error(0);
         }
         return v;

@@ -19151,6 +19151,12 @@ public:
     [[nodiscard]] types::EvalValue make_div_zero_error() {
         return make_typed_error("/: division by zero", aura::diag::ErrorKind::DivisionByZero);
     }
+    // Issue #5558: + - * and negation that leave the fixnum domain. The
+    // same cause string on the tree walker, IR, and JIT, so display prints
+    // "type error: integer overflow" with no location.
+    [[nodiscard]] types::EvalValue make_fixnum_overflow_error() {
+        return make_typed_error("integer overflow", aura::diag::ErrorKind::TypeError);
+    }
     // Issue #4463: same error-value shape as division by zero, so try
     // binds the cause string. `cause` is the mismatch detail without
     // the "error: " prefix.

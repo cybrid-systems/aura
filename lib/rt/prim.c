@@ -295,6 +295,9 @@ static int64_t p_abs(int64_t* a, uint32_t n) {
     if (!p_is_int(a[0]))
         return p_err("abs: expected number");
     v = p_unbox(a[0]);
+    /* abs(-2^62) is 2^62, outside the fixnum domain. Saturate (#5157, #5558). */
+    if (v == AURA_FIXNUM_MIN)
+        return p_box(AURA_FIXNUM_MAX);
     if (v < 0)
         v = -v;
     return p_box(v);
