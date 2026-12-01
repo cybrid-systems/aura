@@ -79,6 +79,21 @@ export struct TypeId {
     auto operator<=>(const TypeId&) const = default;
 };
 
+// ── Checkpoint ────────────────────────────────────────────────
+// Snapshot of the append-only registry: entries_[0, size), the
+// generation, the undo-log lengths, and the entry arena's mark.
+// reclaim_to() destroys everything registered after it. Used by the
+// per-engine overlay (P0-3 / #5662) and by reclaim_above_prefix().
+export struct Checkpoint {
+    std::uint32_t size = 0;       // entries_.size()
+    std::uint32_t generation = 0; // generation() at checkpoint time
+    std::uint64_t reclaim_epoch = 0;
+    std::uint32_t intern_log = 0;
+    std::uint32_t tag_name_log = 0;
+    std::uint32_t name_log = 0;
+    TypeEntryArena::Mark arena{};
+};
+
 // 预定义特殊 TypeId（注册在 TypeRegistry 构造函数中）
 // DYNAMIC = 0, INT = 1, BOOL = 2, STRING = 3, ...
 
@@ -319,6 +334,21 @@ public:
         return meet_precision_hit_total_.load(std::memory_order_relaxed);
     }
 
+    // Issue #5662 P0-3: registry footprint. arena-bytes-used matches
+    // entries_ storage; capacity is chunk capacity; intern/name are the
+    // dedup indexes. Exposed through type-registry-stats.
+    [[nodiscard]] std::size_t arena_bytes_used() const noexcept { return arena_.bytes_used(); }
+    [[nodiscard]] std::size_t arena_capacity() const noexcept { return arena_.capacity(); }
+    [[nodiscard]] std::size_t arena_chunk_count() const noexcept { return arena_.chunk_count(); }
+    [[nodiscard]] std::size_t intern_size() const noexcept { return intern_.size(); }
+    [[nodiscard]] std::size_t name_index_size() const noexcept { return name_to_id_.size(); }
+    [[nodiscard]] std::uint64_t reclaim_epoch() const noexcept {
+        return reclaim_epoch_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t reclaim_refused_total() const noexcept {
+        return reclaim_refused_total_.load(std::memory_order_relaxed);
+    }
+
     // Issue #4557: the InferenceEngine primitive environment, built once
     // per registry generation and shared by every later engine (opaque
     // here; aura.compiler.type_checker owns the layout). compact() bumps
@@ -344,6 +374,14 @@ public:
     //
     // Returns the number of entries reclaimed.
     std::uint32_t compact();
+
+    // Snapshot the append-only registry. reclaim_to() destroys every
+    // entry registered after the checkpoint and rewinds the arena and
+    // the intern/name indexes. Generations are never bumped here: the
+    // registry stays append-only, and callers that need unreachable
+    // ids to fail closed check the reclaim epoch instead.
+    [[nodiscard]] Checkpoint checkpoint() const;
+    std::uint32_t reclaim_to(const Checkpoint& cp);
 
     // Issue #5633: remember how many entries the primitive-env cache owns.
     // reclaim_above_prefix() drops only what a later inference registered.
@@ -387,8 +425,33 @@ private:
     std::uint32_t prim_env_gen_ = 0;
     std::unordered_multimap<std::uint64_t, std::uint32_t> intern_;
     std::unordered_map<std::string, std::uint32_t> type_by_tag_name_;
+    // Undo logs for reclaim_to(): one record per new index insertion.
+    struct InternLogEntry {
+        std::uint64_t key = 0;
+        std::uint32_t index = 0;
+    };
+    struct IndexLogEntry {
+        std::string key;
+        std::uint32_t index = 0;
+    };
+    std::vector<InternLogEntry> intern_log_;
+    std::vector<IndexLogEntry> tag_name_log_;
+    std::vector<IndexLogEntry> name_log_;
     std::vector<std::uint32_t> intern_candidates(std::uint64_t key) const;
-    void intern_note(std::uint64_t key, std::uint32_t index) { intern_.emplace(key, index); }
+    void intern_note(std::uint64_t key, std::uint32_t index) {
+        intern_.emplace(key, index);
+        intern_log_.push_back({key, index});
+    }
+    void tag_name_note(std::string key, std::uint32_t index) {
+        auto [it, inserted] = type_by_tag_name_.try_emplace(std::move(key), index);
+        if (inserted)
+            tag_name_log_.push_back({it->first, index});
+    }
+    void name_note(std::string name, TypeId id) {
+        auto [it, inserted] = name_to_id_.try_emplace(std::move(name), id);
+        if (inserted)
+            name_log_.push_back({it->first, id.index});
+    }
     std::uint64_t func_key(const std::vector<TypeId>& args, TypeId ret) const;
     std::uint64_t forall_key(TypeId var, TypeId body) const;
     std::uint64_t linear_key(TypeId inner) const;
@@ -473,6 +536,9 @@ private:
     // Issue #5633: entries_.size() at the end of primitive-env init.
     // 0 means note_reusable_prefix() has not run.
     std::uint32_t reusable_prefix_ = 0;
+    Checkpoint reusable_prefix_cp_{};
+    std::atomic<std::uint64_t> reclaim_epoch_{0};
+    mutable std::atomic<std::uint64_t> reclaim_refused_total_{0};
 
     // Issue #1431: TypeRegistry thread-safety. InferenceEngine is
     // constructed fresh per infer_flat() call (cached InferenceEngine
@@ -527,6 +593,8 @@ private:
     [[nodiscard]] uint32_t current_generation() const noexcept {
         return next_generation_.load(std::memory_order_relaxed);
     }
+    [[nodiscard]] Checkpoint checkpoint_unlocked() const;
+    std::uint32_t reclaim_to_unlocked(const Checkpoint& cp);
     // Caller holds shared or unique on type_registry_mutex_.
     [[nodiscard]] bool id_current(TypeId id) const noexcept {
         return id.index < entries_.size() && entries_[id.index] != nullptr &&

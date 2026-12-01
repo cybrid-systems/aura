@@ -1,0 +1,107 @@
+// @category: unit
+// @reason: Issue #5662 P0-3 — TypeRegistry checkpoint/reclaim_to and the
+// entry-arena rewind. A checkpoint must restore entries, the intern index,
+// the name index, and the arena bytes; a generation change (compact) or a
+// stale reclaim epoch must refuse instead of reclaiming newer entries.
+
+#include "test_harness.hpp"
+
+#include <cstdint>
+#include <print>
+
+import std;
+import aura.core.type;
+import aura.core.type_arena;
+
+namespace {
+
+using aura::core::TypeEntryArena;
+using aura::core::TypeId;
+using aura::core::TypeRegistry;
+using aura::core::TypeTag;
+
+void checkpoint_round_trip() {
+    TypeRegistry reg;
+    const auto size0 = reg.size();
+    const auto bytes0 = reg.arena_bytes_used();
+    const auto intern0 = reg.intern_size();
+    const auto names0 = reg.name_index_size();
+    const auto cp = reg.checkpoint();
+    CHECK(cp.size == size0, "checkpoint captures size");
+    CHECK(cp.generation == reg.generation(), "checkpoint captures generation");
+    CHECK(cp.arena.bytes_used == bytes0, "checkpoint captures arena bytes");
+
+    auto named = reg.register_type(TypeTag::VARIANT, "CheckpointProbe");
+    auto fn = reg.register_func({reg.int_type()}, reg.int_type());
+    auto var = reg.make_var("__checkpoint_probe");
+    CHECK(named.valid() && fn.valid() && var.valid(), "probe entries registered");
+    CHECK(reg.size() > size0, "entries grew");
+    CHECK(reg.arena_bytes_used() > bytes0, "arena grew");
+    CHECK(reg.lookup_type("CheckpointProbe") == named, "name lookup sees probe");
+
+    const auto before = static_cast<std::uint32_t>(reg.size());
+    const auto reclaimed = reg.reclaim_to(cp);
+    CHECK(reclaimed == before - cp.size, "reclaim count is the entry delta");
+    CHECK(reg.size() == size0, "entries restored");
+    CHECK(reg.arena_bytes_used() == bytes0, "arena bytes restored");
+    CHECK(reg.arena_capacity() >= reg.arena_bytes_used(), "arena capacity is not below used");
+    CHECK(reg.intern_size() == intern0, "intern index restored");
+    CHECK(reg.name_index_size() == names0, "name index restored");
+    CHECK(!reg.lookup_type("CheckpointProbe").valid(), "name lookup no longer sees probe");
+    CHECK(reg.tag_of(named) == TypeTag::DYNAMIC, "reclaimed TypeId fails closed");
+}
+
+void compact_refuses_old_checkpoint() {
+    TypeRegistry reg;
+    auto cp = reg.checkpoint();
+    reg.make_var("__pre_compact_var");
+    reg.compact();
+    const auto size_after_compact = reg.size();
+    CHECK(reg.reclaim_to(cp) == 0, "checkpoint from the old generation is refused");
+    CHECK(reg.size() == size_after_compact, "refused reclaim leaves entries alone");
+    CHECK(reg.reclaim_refused_total() >= 1, "refusal is counted");
+}
+
+void reusable_prefix_reclaims() {
+    TypeRegistry reg;
+    reg.note_reusable_prefix();
+    const auto size0 = reg.size();
+    const auto bytes0 = reg.arena_bytes_used();
+    const auto intern0 = reg.intern_size();
+    for (int i = 0; i < 16; ++i)
+        (void)reg.make_var("__prefix_probe_" + std::to_string(i));
+    CHECK(reg.size() > size0, "prefix probe entries grew");
+    const auto reclaimed = reg.reclaim_above_prefix();
+    CHECK(reclaimed > 0, "prefix reclaim returns a count");
+    CHECK(reg.size() == size0, "prefix size restored");
+    CHECK(reg.arena_bytes_used() == bytes0, "prefix arena bytes restored");
+    CHECK(reg.intern_size() == intern0, "prefix intern restored");
+}
+
+void arena_mark_rewind() {
+    TypeEntryArena arena;
+    struct Probe {
+        int value = 0;
+    };
+    const auto mark = arena.mark();
+    const auto bytes0 = arena.bytes_used();
+    auto* a = arena.allocate(Probe{1});
+    auto* b = arena.allocate(Probe{2});
+    CHECK(arena.bytes_used() > bytes0, "arena uses bytes after allocate");
+    arena.destroy(a);
+    arena.destroy(b);
+    arena.rewind(mark);
+    CHECK(arena.bytes_used() == bytes0, "rewind restores bytes");
+}
+
+} // namespace
+
+int main() {
+    checkpoint_round_trip();
+    compact_refuses_old_checkpoint();
+    reusable_prefix_reclaims();
+    arena_mark_rewind();
+    std::println("test_type_registry_checkpoint: {} passed, {} failed", aura::test::g_passed,
+                 aura::test::g_failed);
+    return aura::test::g_failed == 0 ? 0 : 1;
+}

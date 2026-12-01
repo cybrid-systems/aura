@@ -102,6 +102,45 @@ public:
             std::destroy_at(ptr);
     }
 
+    // Checkpoint for rewind(): the chunk count, the live bytes in the
+    // last chunk, the total bytes in use, and the next chunk size hint.
+    // TypeRegistry pairs a Mark with a checkpoint of entries_ so a block
+    // of registrations can be destroyed and their arena bytes reused.
+    struct Mark {
+        std::size_t chunk_index = 0;
+        std::size_t used = 0;
+        std::size_t bytes_used = 0;
+        std::size_t next_chunk_bytes = 0;
+    };
+
+    [[nodiscard]] Mark mark() const noexcept {
+        Mark m;
+        m.chunk_index = chunks_.size();
+        m.used = chunks_.empty() ? 0 : chunks_.back().used;
+        m.bytes_used = bytes_used_;
+        m.next_chunk_bytes = next_chunk_bytes_;
+        return m;
+    }
+
+    // Rewind to a prior mark: drop chunks allocated after it and restore
+    // the live bytes of the chunk that was current at mark(). Callers
+    // must destroy the objects constructed after the mark first; the
+    // arena does not run destructors.
+    void rewind(Mark m) noexcept {
+        if (m.chunk_index > chunks_.size())
+            return;
+        chunks_.resize(m.chunk_index);
+        if (!chunks_.empty()) {
+            if (m.used > chunks_.back().bytes)
+                m.used = chunks_.back().bytes;
+            chunks_.back().used = m.used;
+        } else {
+            m.bytes_used = 0;
+        }
+        bytes_used_ = m.bytes_used;
+        next_chunk_bytes_ = m.next_chunk_bytes;
+    }
+
     // Release all allocated storage in one shot.
     // After reset, no previously-returned pointer is valid.
     void reset() post(bytes_used() == 0) post(chunk_count() == 0) {

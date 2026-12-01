@@ -728,8 +728,19 @@ void RegSplitParts::register_memory_type_registry_primitives(
             kv.push_back(
                 {"user-types", make_int(static_cast<std::int64_t>(
                                    treg.size() - aura::core::TypeRegistry::kPredefinedCount))});
-            // Build a hash with the 4 keys.
-            auto* ht = FlatHashTable::create(8);
+            kv.push_back(
+                {"arena-bytes-used", make_int(static_cast<std::int64_t>(treg.arena_bytes_used()))});
+            kv.push_back(
+                {"arena-capacity", make_int(static_cast<std::int64_t>(treg.arena_capacity()))});
+            kv.push_back(
+                {"arena-chunks", make_int(static_cast<std::int64_t>(treg.arena_chunk_count()))});
+            kv.push_back({"intern-size", make_int(static_cast<std::int64_t>(treg.intern_size()))});
+            kv.push_back(
+                {"name-index-size", make_int(static_cast<std::int64_t>(treg.name_index_size()))});
+            kv.push_back(
+                {"reclaim-epoch", make_int(static_cast<std::int64_t>(treg.reclaim_epoch()))});
+            // Build a hash with the 10 keys.
+            auto* ht = FlatHashTable::create(32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1563,6 +1574,12 @@ namespace {
         append_sub(out, "fiber_nursery", fiber_b, fiber_b, 0, 0, fiber_live, false);
         append_sub(out, "name_res_by_node", name_bytes, name_bytes, 0, 0,
                    ev.name_res_bucket_count(), false);
+        if (auto* treg = static_cast<aura::core::TypeRegistry*>(ev.type_registry_ptr())) {
+            const std::uint64_t treg_used = static_cast<std::uint64_t>(treg->arena_bytes_used());
+            const std::uint64_t treg_cap = static_cast<std::uint64_t>(treg->arena_capacity());
+            append_sub(out, "type_registry", treg_cap, treg_used, 0, 0,
+                       static_cast<std::uint64_t>(treg->size()), false);
+        }
         out += "}}";
         return out;
     }

@@ -5520,3 +5520,7 @@ add_dependencies(all_test_issue_targets test_ir_runtime_require)
 # #2491 residual: ambient principal must match target fiber's
 # assigned_tenant_id before handler runs. Test in
 # tests/serve/test_mailbox_tenant_principal.cpp
+
+# Issue #5662 P0-3 PR1: TypeRegistry checkpoint / reclaim_to.
+aura_add_issue_test(test_type_registry_checkpoint)
+add_dependencies(all_test_issue_targets test_type_registry_checkpoint)

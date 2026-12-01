@@ -214,7 +214,7 @@ TypeId TypeRegistry::register_type(TypeTag tag, std::string name) {
         default:
             for (std::uint32_t i = 0; i < entries_.size(); ++i) {
                 if (entries_[i]->tag == tag && entries_[i]->name == name) {
-                    type_by_tag_name_[tn_key] = i;
+                    tag_name_note(tn_key, i);
                     return TypeId{i, current_generation()};
                 }
             }
@@ -223,11 +223,11 @@ TypeId TypeRegistry::register_type(TypeTag tag, std::string name) {
         .index = static_cast<std::uint32_t>(entries_.size()),
         .generation = current_generation(),
     };
-    type_by_tag_name_[tn_key] = id.index;
+    tag_name_note(tn_key, id.index);
     entries_.push_back(arena_.allocate(Entry{tag, std::move(name), std::nullopt, std::nullopt,
                                              std::nullopt, std::nullopt, std::nullopt, std::nullopt,
                                              std::nullopt, std::nullopt, std::nullopt}));
-    name_to_id_[entries_.back()->name] = id;
+    name_note(entries_.back()->name, id);
     return id;
 }
 
@@ -321,7 +321,7 @@ TypeId TypeRegistry::register_linear(TypeId inner) {
     entries_.push_back(arena_.allocate(Entry{
         TypeTag::LINEAR, std::move(linear_name), std::nullopt, std::nullopt, LinearType{inner},
         std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::nullopt}));
-    name_to_id_[entries_.back()->name] = id;
+    name_note(entries_.back()->name, id);
     intern_note(key, id.index);
     return id;
 }
@@ -1416,6 +1416,11 @@ std::uint32_t TypeRegistry::compact() {
     name_to_id_.rehash(0); // rehash to smallest bucket count
     intern_.clear();       // Issue #4557: indexes refer to the dropped entries
     type_by_tag_name_.clear();
+    intern_log_.clear();
+    tag_name_log_.clear();
+    name_log_.clear();
+    reusable_prefix_ = 0;
+    reusable_prefix_cp_ = {};
     // Re-register the 9 predefined types so the basic lookups work.
     // Each new TypeId carries the bumped generation.
     register_type(TypeTag::DYNAMIC, "Any");
@@ -1432,44 +1437,87 @@ std::uint32_t TypeRegistry::compact() {
     return reclaimed;
 }
 
+Checkpoint TypeRegistry::checkpoint_unlocked() const {
+    Checkpoint cp;
+    cp.size = static_cast<std::uint32_t>(entries_.size());
+    cp.generation = current_generation();
+    cp.reclaim_epoch = reclaim_epoch_.load(std::memory_order_relaxed);
+    cp.intern_log = static_cast<std::uint32_t>(intern_log_.size());
+    cp.tag_name_log = static_cast<std::uint32_t>(tag_name_log_.size());
+    cp.name_log = static_cast<std::uint32_t>(name_log_.size());
+    cp.arena = arena_.mark();
+    return cp;
+}
+
+Checkpoint TypeRegistry::checkpoint() const {
+    std::scoped_lock lock(type_registry_mutex_);
+    return checkpoint_unlocked();
+}
+
+std::uint32_t TypeRegistry::reclaim_to_unlocked(const Checkpoint& cp) {
+    if (cp.generation != current_generation() || cp.size > entries_.size() ||
+        cp.reclaim_epoch != reclaim_epoch_.load(std::memory_order_relaxed)) {
+        reclaim_refused_total_.fetch_add(1, std::memory_order_relaxed);
+        return 0;
+    }
+    const auto before = static_cast<std::uint32_t>(entries_.size());
+    for (std::size_t i = entries_.size(); i > cp.size; --i) {
+        Entry* e = entries_[i - 1];
+        if (e)
+            arena_.destroy(e);
+    }
+    entries_.resize(cp.size);
+    // Undo the intern index in reverse insertion order. Only the exact
+    // (key, index) pair is removed; a key re-registered after the
+    // checkpoint keeps its newer mapping.
+    while (intern_log_.size() > cp.intern_log) {
+        const auto rec = intern_log_.back();
+        intern_log_.pop_back();
+        auto [b, e] = intern_.equal_range(rec.key);
+        for (auto it = b; it != e; ++it) {
+            if (it->second == rec.index) {
+                intern_.erase(it);
+                break;
+            }
+        }
+    }
+    while (tag_name_log_.size() > cp.tag_name_log) {
+        auto rec = std::move(tag_name_log_.back());
+        tag_name_log_.pop_back();
+        auto it = type_by_tag_name_.find(rec.key);
+        if (it != type_by_tag_name_.end() && it->second == rec.index)
+            type_by_tag_name_.erase(it);
+    }
+    while (name_log_.size() > cp.name_log) {
+        auto rec = std::move(name_log_.back());
+        name_log_.pop_back();
+        auto it = name_to_id_.find(rec.key);
+        if (it != name_to_id_.end() && it->second.index == rec.index)
+            name_to_id_.erase(it);
+    }
+    arena_.rewind(cp.arena);
+    reclaim_epoch_.fetch_add(1, std::memory_order_relaxed);
+    return before - cp.size;
+}
+
+std::uint32_t TypeRegistry::reclaim_to(const Checkpoint& cp) {
+    std::scoped_lock lock(type_registry_mutex_);
+    return reclaim_to_unlocked(cp);
+}
+
 void TypeRegistry::note_reusable_prefix() {
     std::scoped_lock lock(type_registry_mutex_);
     if (reusable_prefix_ != 0)
         return;
     reusable_prefix_ = static_cast<std::uint32_t>(entries_.size());
+    reusable_prefix_cp_ = checkpoint_unlocked();
 }
 
 std::uint32_t TypeRegistry::reclaim_above_prefix() {
     std::scoped_lock lock(type_registry_mutex_);
-    const auto keep = static_cast<std::size_t>(reusable_prefix_);
-    if (keep == 0 || entries_.size() <= keep)
+    if (reusable_prefix_ == 0)
         return 0;
-    const auto before = static_cast<std::uint32_t>(entries_.size());
-    for (std::size_t i = keep; i < entries_.size(); ++i) {
-        if (entries_[i])
-            arena_.destroy(entries_[i]);
-        entries_[i] = nullptr;
-    }
-    entries_.resize(keep);
-    for (auto it = name_to_id_.begin(); it != name_to_id_.end();) {
-        if (it->second.index >= keep)
-            it = name_to_id_.erase(it);
-        else
-            ++it;
-    }
-    for (auto it = intern_.begin(); it != intern_.end();) {
-        if (it->second >= keep)
-            it = intern_.erase(it);
-        else
-            ++it;
-    }
-    for (auto it = type_by_tag_name_.begin(); it != type_by_tag_name_.end();) {
-        if (it->second >= keep)
-            it = type_by_tag_name_.erase(it);
-        else
-            ++it;
-    }
-    return before - static_cast<std::uint32_t>(keep);
+    return reclaim_to_unlocked(reusable_prefix_cp_);
 }
 
 // Issue #70 follow-up: TypeId interning. Two helpers that compare
