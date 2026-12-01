@@ -402,7 +402,11 @@ def prefix_rules() -> list[dict[str, str]]:
     """Prefix rows #5551 applies when a name is not an exact inventory entry.
 
     Order matches classify(): non-target prefixes, then string-pool: (host,
-    before the B3 string prefix), then the todo prefixes.
+    before the B3 string prefix), then the todo prefixes. B1–B5 exact rows
+    are native. Their prefixes stay todo so an unknown `char-*` or `hash-*`
+    name is still a missing primitive. A module function with that shape
+    (`char-upper-case?`, `hash-set`) is not this row; the emitter walks the
+    function body instead.
     """
     rules: list[dict[str, str]] = []
     for category, _exact, prefixes in NON_TARGET:

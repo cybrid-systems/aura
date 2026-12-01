@@ -493,8 +493,14 @@ static std::uint32_t lower_flat_quote(
         if (nv.tag == NodeTag::LiteralInt) {
             auto s = state.alloc_local();
             // Issue #4490: quoted #t / #f stay booleans.
+            // Issue #4635: () inside quoted data is the empty list. The
+            // atom (quote ()) is handled above; a nested () used to become
+            // fixnum 0 here, so (equal? (foldl cons '() xs) '(((()) . 1) . 2 . 3))
+            // was #f under --ir and --emit-c.
             if (nv.marker == ast::SyntaxMarker::BoolLiteral)
                 state.emit(IROpcode::ConstBool, s, nv.int_value != 0 ? 1 : 0);
+            else if (nv.marker == ast::SyntaxMarker::EmptyList)
+                state.emit(IROpcode::ConstVoid, s);
             else
                 emit_int_const(state, s, nv.int_value);
             return s;

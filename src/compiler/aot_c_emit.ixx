@@ -1569,10 +1569,37 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (strcmp(name, "vector?") == 0)
         return (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_VECTOR) ? AURA_V_TRUE
                                                                               : AURA_V_FALSE;
-    if (strcmp(name, "hash") == 0)
-        return aura_c_hash_new();
-    if (strcmp(name, "hash-ref") == 0)
-        return aura_c_hash_ref(a0, a1);
+    if (strcmp(name, "hash") == 0) {
+        aura_v table;
+        uint32_t i;
+        if ((argc % 2u) != 0u)
+            return aura_c_type_error(
+                "hash: odd number of arguments (expects key/value pairs: (hash k1 v1 k2 v2 ...))");
+        table = aura_c_hash_new();
+        if (aura_c_is_error(table))
+            return table;
+        for (i = 0; i + 1u < argc; i += 2u) {
+            aura_v pair =
+                aura_c_cons(aura_c_arg_at(base, argc, i), aura_c_arg_at(base, argc, i + 1u));
+            aura_v stored = aura_c_hash_set(table, pair);
+            if (aura_c_is_error(stored))
+                return stored;
+        }
+        return table;
+    }
+    if (strcmp(name, "hash-ref") == 0) {
+        uint32_t id;
+        int64_t got = 0;
+        /* A missing key with a third argument is that default. Two
+         * arguments and a missing key are an error, matching the
+         * interpreter (#4855). A stored value of void is a hit. */
+        if (!aura_c_hash_id(a0, &id) || aura_rt_hash_ref(id, a1, &got) != 0) {
+            if (argc >= 3u)
+                return a2;
+            return aura_c_type_error("hash-ref: key not found");
+        }
+        return got;
+    }
     if (strcmp(name, "hash-set!") == 0) {
         aura_v pair = aura_c_cons(a1, a2);
         return aura_c_hash_set(a0, pair);
@@ -2647,6 +2674,9 @@ static void aura_c_use_runtime(void) {
 
     // A coverage hit or an evaluator slot is a name the walk may refuse.
     // A user variable (make-hash's `h`, a std function name) is neither.
+    // A done-batch prefix still classifies `char-upper-case?` and `hash-set`
+    // as todo. Those are module functions, so the caller looks them up in
+    // the module before treating the prefix as a missing primitive.
     [[nodiscard]] bool named_in_support(const CovTable& table,
                                         const std::unordered_set<std::string>& known,
                                         std::string_view name) {
@@ -2655,6 +2685,38 @@ static void aura_c_use_runtime(void) {
         if (lookup_cov(table, name).kind != CovKind::Missing)
             return true;
         return known.contains(std::string(name));
+    }
+
+    // Defines keep their names. Sentinels are not callable std functions.
+    [[nodiscard]] std::unordered_map<std::string, std::uint32_t>
+    user_functions(const aura::ir::IRModule& mod) {
+        std::unordered_map<std::string, std::uint32_t> found;
+        for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
+            const auto& name = mod.functions[index].name;
+            if (name.empty() || name == "__top__" || name == "__lambda__" ||
+                name == "__self_placeholder__")
+                continue;
+            found[name] = index;
+        }
+        return found;
+    }
+
+    // True when `name` is a module function. `blocker` is the first
+    // non-native primitive in that function, or empty when the body is
+    // only native primitives and other calls.
+    [[nodiscard]] bool
+    module_function(const std::unordered_map<std::string, std::uint32_t>& user_funcs,
+                    const std::vector<std::string>& blockers, std::string_view name,
+                    std::string& blocker) {
+        blocker.clear();
+        if (name.empty())
+            return false;
+        const auto found = user_funcs.find(std::string(name));
+        if (found == user_funcs.end())
+            return false;
+        if (found->second < blockers.size())
+            blocker = blockers[found->second];
+        return true;
     }
 
     // First non-native primitive used by this function's own instructions.
@@ -2692,6 +2754,7 @@ static void aura_c_use_runtime(void) {
                        const std::vector<std::string>& prim_names,
                        const std::unordered_set<std::string>& known, const CovTable& table,
                        const std::vector<std::string>& blockers,
+                       const std::unordered_map<std::string, std::uint32_t>& user_funcs,
                        const std::unordered_map<std::uint32_t, std::string>* var_names,
                        const aura::ir::IRModule& mod, std::uint32_t func_index,
                        std::string_view origin, std::uint32_t prelude_lines) {
@@ -2753,13 +2816,25 @@ static void aura_c_use_runtime(void) {
                         }
                         const bool tracked = loaded.kind == SlotFact::Kind::Prim ||
                                              loaded.kind == SlotFact::Kind::Closure;
-                        remember_slot(facts, ops[0], loaded);
+                        // A captured std function arrives as an Arg, which this
+                        // walk does not track. The cell's variable is the define
+                        // name. Stamp that closure so the call checks the body
+                        // instead of the batch prefix (`char`, `hash`, ...).
                         if (where.user && !tracked) {
                             const auto name = var_name_at(var_names, inst.source_ast_node_id);
-                            if (named_in_support(table, known, name))
+                            const auto found = name.empty() ? user_funcs.end()
+                                                            : user_funcs.find(std::string(name));
+                            if (found != user_funcs.end()) {
+                                loaded.kind = SlotFact::Kind::Closure;
+                                loaded.func_id = found->second;
+                                loaded.defined_user = false;
+                                loaded.name = std::string(name);
+                            } else if (named_in_support(table, known, name)) {
                                 consider_name(result, saw_unbound, saw_other, known, table,
                                               where.site, name, known.contains(std::string(name)));
+                            }
                         }
+                        remember_slot(facts, ops[0], loaded);
                         break;
                     }
                     case aura::ir::IROpcode::Primitive: {
@@ -2802,8 +2877,16 @@ static void aura_c_use_runtime(void) {
                         }
                         if (callee != nullptr && callee->kind == SlotFact::Kind::Top &&
                             where.user && !callee->name.empty()) {
-                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
-                                          callee->name, known.contains(callee->name));
+                            std::string blocker;
+                            if (module_function(user_funcs, blockers, callee->name, blocker)) {
+                                if (!blocker.empty())
+                                    consider_name(result, saw_unbound, saw_other, known, table,
+                                                  where.site, blocker, true);
+                            } else {
+                                consider_name(result, saw_unbound, saw_other, known, table,
+                                              where.site, callee->name,
+                                              known.contains(callee->name));
+                            }
                             mark_top_reported(facts, callee->name);
                         } else if (callee != nullptr && callee->kind == SlotFact::Kind::Prim &&
                                    where.user && !callee->defined_user && !callee->name.empty() &&
@@ -2828,6 +2911,13 @@ static void aura_c_use_runtime(void) {
             if (fact.kind != SlotFact::Kind::Top || !fact.lookup_user || fact.reported ||
                 fact.name.empty())
                 continue;
+            std::string blocker;
+            if (module_function(user_funcs, blockers, fact.name, blocker)) {
+                if (!blocker.empty())
+                    consider_name(result, saw_unbound, saw_other, known, table, fact.lookup,
+                                  blocker, true);
+                continue;
+            }
             consider_name(result, saw_unbound, saw_other, known, table, fact.lookup, fact.name,
                           known.contains(fact.name));
         }
@@ -2852,9 +2942,10 @@ static void aura_c_use_runtime(void) {
         std::vector<std::string> blockers(mod.functions.size());
         for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
             blockers[index] = blocked_prim_in(request.prim_names(), *table, mod.functions[index]);
+        const auto user_funcs = user_functions(mod);
         for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
             walk_function(result, saw_unbound, saw_other, request.prim_names(), known, *table,
-                          blockers, request.var_names(), mod, index, request.origin(),
+                          blockers, user_funcs, request.var_names(), mod, index, request.origin(),
                           request.prelude_lines());
         }
         if (saw_unbound)
@@ -3279,16 +3370,17 @@ static void aura_c_prim_boot(void) {
     body += "  aura_rt_set_literals(aura_c_lits, aura_c_lit_n);\n";
     body += "  aura_c_prim_boot();\n";
     body += "  aura_c_use_runtime();\n";
-    body += std::format("  aura_c_main_v = aura_c_drive({}u, 0, 0, 0, 0);\n"
-                        "  if (aura_c_displayed_error == 0 && aura_c_is_error(aura_c_main_v))\n"
-                        "    aura_c_report(aura_c_main_v, 0);\n"
-                        "  else if (aura_c_displayed_error == 0 && aura_c_main_v != AURA_V_VOID &&\n"
-                        "           aura_c_main_v != AURA_V_UNSPEC) {{\n"
-                        "    aura_c_display(aura_c_main_v, 32, 0);\n"
-                        "    fputc('\\n', stdout);\n"
-                        "  }}\n"
-                        "  return (aura_c_displayed_error || aura_c_depth_hit) ? 1 : 0;\n}}\n",
-                        entry);
+    body +=
+        std::format("  aura_c_main_v = aura_c_drive({}u, 0, 0, 0, 0);\n"
+                    "  if (aura_c_displayed_error == 0 && aura_c_is_error(aura_c_main_v))\n"
+                    "    aura_c_report(aura_c_main_v, 0);\n"
+                    "  else if (aura_c_displayed_error == 0 && aura_c_main_v != AURA_V_VOID &&\n"
+                    "           aura_c_main_v != AURA_V_UNSPEC) {{\n"
+                    "    aura_c_display(aura_c_main_v, 32, 0);\n"
+                    "    fputc('\\n', stdout);\n"
+                    "  }}\n"
+                    "  return (aura_c_displayed_error || aura_c_depth_hit) ? 1 : 0;\n}}\n",
+                    entry);
     if (!result.diagnostics().empty())
         return result;
     result.set_source(std::move(body));

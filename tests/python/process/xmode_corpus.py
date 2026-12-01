@@ -480,7 +480,32 @@ class CrossModeConsistency(unittest.TestCase):
             ("make-vector", "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n", "5"),
             ("sort", "(display (sort (list 3 1 2) <))\n", "(1 2 3)"),
             ("assoc", '(display (assoc 2 (list (list 1 "a") (list 2 "b"))))\n', "(2 b)"),
+            (
+                "char-nested",
+                '(require "std/char" all:)\n(define (check) (eq? (char-upper-case? 65) #t))\n(display (check))\n',
+                "#t",
+            ),
+            (
+                "hash-nested",
+                '(require "std/hash" all:)\n'
+                "(define (check)\n"
+                "  (let ((h (hash 1 'a)))\n"
+                "    (let ((h2 (hash-set h 3 'c)))\n"
+                "      (and (= (hash-length h) 1) (= (hash-length h2) 2)))))\n"
+                "(display (check))\n",
+                "#t",
+            ),
+            (
+                "list-tail-nested",
+                '(require "std/list" all:)\n(define (check xs) (list-tail xs 1))\n(display (check (list 1 2 3)))\n',
+                "(2 3)",
+            ),
             ("mul", "(display (+ 1 (* 2 3)))\n", "7"),
+            (
+                "quote-nil",
+                "(display (quote (((() . 1) . 2) . 3)))\n",
+                "(((() . 1) . 2) . 3)",
+            ),
             ("try-const", "(display (try 1 (catch e 2)))\n", "1"),
             ("try-error", '(display (try (error "boom") (catch e "caught")))\n', "caught"),
             ("try-nested", '(display (try (try (error "inner") (catch e (error "outer"))) (catch e e)))\n', "outer"),
