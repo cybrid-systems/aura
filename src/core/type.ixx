@@ -431,7 +431,7 @@ public:
     // registry stays append-only, and callers that need unreachable
     // ids to fail closed check the reclaim epoch instead.
     [[nodiscard]] Checkpoint checkpoint() const;
-    std::uint32_t reclaim_to(const Checkpoint& cp);
+    std::uint32_t reclaim_to(const Checkpoint& checkpoint);
 
     // Issue #5633: remember how many entries the primitive-env cache owns.
     // reclaim_above_prefix() drops only what a later inference registered.
@@ -500,10 +500,10 @@ private:
         if (inserted)
             tag_name_log_.push_back({iterator->first, index});
     }
-    void name_note(std::string name, TypeId id) {
-        auto [iterator, inserted] = name_to_id_.try_emplace(std::move(name), id);
+    void name_note(std::string name, TypeId type_id) {
+        auto [iterator, inserted] = name_to_id_.try_emplace(std::move(name), type_id);
         if (inserted)
-            name_log_.push_back({iterator->first, id.index});
+            name_log_.push_back({iterator->first, type_id.index});
     }
     std::uint64_t func_key(const std::vector<TypeId>& args, TypeId ret) const;
     std::uint64_t forall_key(TypeId var, TypeId body) const;
@@ -652,7 +652,7 @@ private:
         return next_generation_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] Checkpoint checkpoint_unlocked() const;
-    std::uint32_t reclaim_to_unlocked(const Checkpoint& cp);
+    std::uint32_t reclaim_to_unlocked(const Checkpoint& checkpoint);
     struct Entry;
     [[nodiscard]] Entry* entry_unlocked(std::uint32_t index) noexcept;
     [[nodiscard]] const Entry* entry_unlocked(std::uint32_t index) const noexcept;
