@@ -22,12 +22,11 @@
                 (+ (hash-ref s0 "predefined-count")
                    (hash-ref s0 "user-types"))))
 
-; ── 2. Load a few stdlib modules to grow the registry. The user-types
-; count must strictly increase.
-(require "std/json")
-(require "std/list")
-(require "std/algorithm")
-(require "std/string")
+; ── 2. Register user types explicitly. Module loads no longer grow the
+; shared registry (scratch inference commits only escaped ids), so typecheck
+; a small program instead. The user-types count must strictly increase.
+(set-code "(define (f x) (+ x 1)) (define (g s) (string-append s \"!\"))")
+(typecheck-current)
 (define s1 (stats:get "type-registry-stats"))
 (define gen1 (hash-ref s1 "generation"))
 (define user1 (hash-ref s1 "user-types"))
