@@ -5221,6 +5221,14 @@ static bool cap_snap_cell(const std::shared_ptr<const CapSnapshot>& root, std::s
 EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cells) const {
     if (!cells)
         return nullptr;
+    // Issue #4715 residual: a fiber body resolves a define through the
+    // SHARED top env while a parent eval-current rekeys that env's
+    // bindings (set_pool assigns bindings_symid_ under the exclusive
+    // binding lock). The cell paths read the binding vectors directly,
+    // so they need the shared half of that lock: without it the rekey
+    // frees the vector under a live body (ASan heap-use-after-free in
+    // find_symid_slot / lookup_cell_index, CI SIGSEGV in unordered_map).
+    auto bind_guard = lock_bindings_shared();
     // 1. Local bindings (no walk needed).
     // Issue #2571: prefer binding_index_ / last append — multi-define
     // (begin with ≥2 defines) and loop re-entry may stack same-name
@@ -5396,6 +5404,10 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
         if (auto cell = primitives_detail::fiber_cow_overlay_env_cell(*owner_, n))
             return cell;
     }
+    // Issue #4715 residual: see lookup_cell_ptr. A live fiber body reads
+    // the shared top env's binding vectors while eval-current's set_pool
+    // rekeys them; take the shared binding lock for the reads below.
+    auto bind_guard = lock_bindings_shared();
     // 1. Local bindings (string path) — newest wins (#2571).
     // Forward scan used to return the first (oldest) cell when
     // multi-define re-bound the same name in a while body; set!
