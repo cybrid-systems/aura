@@ -493,70 +493,19 @@ static int aura_c_displayed_error;
 
 static aura_v aura_c_err_cause[AURA_C_CAP];
 static uint32_t aura_c_err_n;
-static double aura_c_floats[AURA_C_CAP];
-static uint32_t aura_c_float_n;
-static aura_v aura_c_cells[AURA_C_CAP];
-static uint32_t aura_c_cell_n;
 static aura_v aura_c_tops[AURA_C_CAP];
 static aura_v aura_c_linear[AURA_C_CAP];
 static uint32_t aura_c_linear_n;
 
-typedef struct AuraCClos {
-    uint32_t func;
-    uint32_t env_n;
-    aura_v env[32];
-} AuraCClos;
-static AuraCClos aura_c_clos[AURA_C_CAP];
-static uint32_t aura_c_clos_n;
-
-typedef struct AuraCVec {
-    aura_v item[64];
-    uint32_t len;
-} AuraCVec;
-static AuraCVec aura_c_vecs[256];
-static uint32_t aura_c_vec_n;
-
 static int aura_c_truthy(aura_v val) { return val != AURA_V_FALSE; }
-
-static aura_v aura_c_box_f64_val(double val);
-static const char* aura_c_lit_at(unsigned long long idx);
 
 static aura_v aura_c_box_i64(long long num) {
     if (num > AURA_FIXNUM_MAX || num < AURA_FIXNUM_MIN)
-        return aura_c_box_f64_val((double)num);
+        return aura_rt_box_f64((double)num);
     return (aura_v)((unsigned long long)num << 1);
 }
 
 static long long aura_c_unbox_i64(aura_v val) { return (long long)val >> 1; }
-
-static aura_v aura_c_box_f64_bits(unsigned long long bits) {
-    double val;
-    unsigned long long got;
-    uint32_t idx;
-    memcpy(&val, &bits, sizeof val);
-    for (idx = 0; idx < aura_c_float_n; ++idx) {
-        memcpy(&got, &aura_c_floats[idx], sizeof got);
-        if (got == bits)
-            return AURA_C_MAKE_FLOAT(idx);
-    }
-    if (aura_c_float_n >= AURA_C_CAP)
-        return AURA_V_VOID;
-    aura_c_floats[aura_c_float_n] = val;
-    return AURA_C_MAKE_FLOAT(aura_c_float_n++);
-}
-
-static aura_v aura_c_box_f64_val(double val) {
-    unsigned long long bits = 0;
-    memcpy(&bits, &val, sizeof bits);
-    return aura_c_box_f64_bits(bits);
-}
-
-static double aura_c_float_of(aura_v val) {
-    unsigned long long idx = AURA_C_PAYLOAD(val);
-    if (!AURA_C_IS_FLOAT(val) || idx >= aura_c_float_n)
-        return 0.0;
-    return aura_c_floats[idx];
-}
 
 static int aura_c_as_num(aura_v val, double* out) {
     if (AURA_C_IS_FIXNUM(val)) {
@@ -564,7 +513,7 @@ static int aura_c_as_num(aura_v val, double* out) {
         return 1;
     }
     if (AURA_C_IS_FLOAT(val)) {
-        *out = aura_c_float_of(val);
+        *out = aura_rt_float_of(val);
         return 1;
     }
     return 0;
@@ -620,51 +569,30 @@ static aura_v aura_c_cdr(aura_v val) {
 }
 
 static aura_v aura_c_make_closure(uint32_t func, uint32_t env_n) {
-    AuraCClos* clos;
-    if (aura_c_clos_n >= AURA_C_CAP)
+    int64_t out = 0;
+    if (aura_rt_closure_new(func, env_n, &out) != 0)
         return aura_c_make_error(AURA_V_VOID);
-    clos = &aura_c_clos[aura_c_clos_n];
-    clos->func = func;
-    clos->env_n = env_n > 32u ? 32u : env_n;
-    return AURA_C_REF(AURA_C_TY_CLOSURE, aura_c_clos_n++);
+    return out;
 }
 
 static void aura_c_capture(aura_v clos_v, uint32_t env_idx, aura_v val) {
-    unsigned long long idx;
-    if (!(AURA_C_IS_REF(clos_v) && AURA_C_REF_TYPE(clos_v) == AURA_C_TY_CLOSURE))
-        return;
-    idx = AURA_C_REF_IDX(clos_v);
-    if (idx >= aura_c_clos_n || env_idx >= 32u)
-        return;
-    aura_c_clos[idx].env[env_idx] = val;
-    if (env_idx + 1 > aura_c_clos[idx].env_n)
-        aura_c_clos[idx].env_n = env_idx + 1;
+    aura_rt_closure_capture(clos_v, env_idx, val);
 }
 
 static aura_v aura_c_cell_new(void) {
-    if (aura_c_cell_n >= AURA_C_CAP)
+    int64_t out = 0;
+    if (aura_rt_cell_new(&out) != 0)
         return aura_c_make_error(AURA_V_VOID);
-    aura_c_cells[aura_c_cell_n] = AURA_V_VOID;
-    return AURA_C_REF(AURA_C_TY_CELL, aura_c_cell_n++);
+    return out;
 }
 
-static void aura_c_cell_set(aura_v cell, aura_v val) {
-    unsigned long long idx;
-    if (!(AURA_C_IS_REF(cell) && AURA_C_REF_TYPE(cell) == AURA_C_TY_CELL))
-        return;
-    idx = AURA_C_REF_IDX(cell);
-    if (idx < aura_c_cell_n)
-        aura_c_cells[idx] = val;
-}
+static void aura_c_cell_set(aura_v cell, aura_v val) { aura_rt_cell_set(cell, val); }
 
 static aura_v aura_c_cell_get(aura_v cell) {
-    unsigned long long idx;
-    if (!(AURA_C_IS_REF(cell) && AURA_C_REF_TYPE(cell) == AURA_C_TY_CELL))
+    int64_t out = 0;
+    if (aura_rt_cell_get(cell, &out) != 0)
         return AURA_V_VOID;
-    idx = AURA_C_REF_IDX(cell);
-    if (idx >= aura_c_cell_n)
-        return AURA_V_VOID;
-    return aura_c_cells[idx];
+    return out;
 }
 
 static aura_v aura_c_top_load(uint32_t idx) {
@@ -679,41 +607,28 @@ static void aura_c_top_store(uint32_t idx, aura_v val) {
 }
 
 static aura_v aura_c_vec_new(aura_v* base, uint32_t argc) {
-    AuraCVec* vec;
-    uint32_t idx;
-    if (aura_c_vec_n >= 256u)
+    int64_t out = 0;
+    if (aura_rt_vec_new(base, argc, &out) != 0)
         return aura_c_make_error(AURA_V_VOID);
-    vec = &aura_c_vecs[aura_c_vec_n];
-    vec->len = argc > 64u ? 64u : argc;
-    for (idx = 0; idx < vec->len; ++idx)
-        vec->item[idx] = base[idx];
-    return AURA_C_REF(AURA_C_TY_VECTOR, aura_c_vec_n++);
+    return out;
 }
 
 static aura_v aura_c_vec_ref(aura_v vec_v, aura_v idx_v) {
-    unsigned long long vid;
-    long long idx;
+    int64_t out = 0;
     if (!(AURA_C_IS_REF(vec_v) && AURA_C_REF_TYPE(vec_v) == AURA_C_TY_VECTOR))
         return aura_c_make_error(vec_v);
     if (!AURA_C_IS_FIXNUM(idx_v))
         return aura_c_make_error(idx_v);
-    vid = AURA_C_REF_IDX(vec_v);
-    idx = aura_c_unbox_i64(idx_v);
-    if (vid >= aura_c_vec_n || idx < 0 || (uint32_t)idx >= aura_c_vecs[vid].len)
+    if (aura_rt_vec_ref(vec_v, idx_v, &out) != 0)
         return aura_c_make_error(idx_v);
-    return aura_c_vecs[vid].item[idx];
+    return out;
 }
 
 static aura_v aura_c_vec_set(aura_v vec_v, aura_v idx_v, aura_v val) {
-    unsigned long long vid;
-    long long idx;
     if (!(AURA_C_IS_REF(vec_v) && AURA_C_REF_TYPE(vec_v) == AURA_C_TY_VECTOR))
         return aura_c_make_error(vec_v);
-    vid = AURA_C_REF_IDX(vec_v);
-    idx = AURA_C_IS_FIXNUM(idx_v) ? aura_c_unbox_i64(idx_v) : -1;
-    if (vid >= aura_c_vec_n || idx < 0 || (uint32_t)idx >= aura_c_vecs[vid].len)
+    if (aura_rt_vec_set(vec_v, idx_v, val) != 0)
         return aura_c_make_error(idx_v);
-    aura_c_vecs[vid].item[idx] = val;
     return val;
 }
 
@@ -723,8 +638,8 @@ static int aura_c_same(aura_v lhs, aura_v rhs) {
     if (lhs == rhs)
         return 1;
     if (AURA_C_IS_STRING(lhs) && AURA_C_IS_STRING(rhs)) {
-        ls = aura_c_lit_at(AURA_C_PAYLOAD(lhs));
-        rs = aura_c_lit_at(AURA_C_PAYLOAD(rhs));
+        ls = aura_rt_lit_at(AURA_C_PAYLOAD(lhs));
+        rs = aura_rt_lit_at(AURA_C_PAYLOAD(rhs));
         return ls != 0 && rs != 0 && strcmp(ls, rs) == 0;
     }
     return 0;
@@ -735,7 +650,7 @@ static uint64_t aura_c_key_hash(int64_t key, void* ctx) {
     uint64_t hash = 14695981039346656037ull;
     (void)ctx;
     if (AURA_C_IS_STRING(key)) {
-        text = aura_c_lit_at((unsigned long long)AURA_C_PAYLOAD(key));
+        text = aura_rt_lit_at((unsigned long long)AURA_C_PAYLOAD(key));
         if (text == 0)
             return hash;
         for (; *text != 0; ++text) {
@@ -848,7 +763,7 @@ static void aura_c_display(aura_v val, int depth, int quote) {
         return;
     }
     if (AURA_C_IS_STRING(val)) {
-        lit = aura_c_lit_at(AURA_C_PAYLOAD(val));
+        lit = aura_rt_lit_at(AURA_C_PAYLOAD(val));
         if (lit == 0)
             return;
         if (quote)
@@ -858,13 +773,13 @@ static void aura_c_display(aura_v val, int depth, int quote) {
         return;
     }
     if (AURA_C_IS_SYMBOL(val)) {
-        lit = aura_c_lit_at(AURA_C_PAYLOAD(val));
+        lit = aura_rt_lit_at(AURA_C_PAYLOAD(val));
         if (lit != 0)
             fputs(lit, stdout);
         return;
     }
     if (AURA_C_IS_FLOAT(val)) {
-        aura_rt_format_float(text, sizeof text, aura_c_float_of(val));
+        aura_rt_format_float(text, sizeof text, aura_rt_float_of(val));
         fputs(text, stdout);
         return;
     }
@@ -905,10 +820,10 @@ static aura_v aura_c_add(aura_v lhs, aura_v rhs) {
         xl = aura_c_unbox_i64(lhs);
         yl = aura_c_unbox_i64(rhs);
         if ((yl > 0 && xl > AURA_FIXNUM_MAX - yl) || (yl < 0 && xl < AURA_FIXNUM_MIN - yl))
-            return aura_c_box_f64_val(dl + dr);
+            return aura_rt_box_f64(dl + dr);
         return aura_c_box_i64(xl + yl);
     }
-    return aura_c_box_f64_val(dl + dr);
+    return aura_rt_box_f64(dl + dr);
 }
 
 static aura_v aura_c_sub(aura_v lhs, aura_v rhs) {
@@ -918,7 +833,7 @@ static aura_v aura_c_sub(aura_v lhs, aura_v rhs) {
         return aura_c_make_error(lhs);
     if (AURA_C_IS_FIXNUM(lhs) && AURA_C_IS_FIXNUM(rhs))
         return aura_c_box_i64(aura_c_unbox_i64(lhs) - aura_c_unbox_i64(rhs));
-    return aura_c_box_f64_val(dl - dr);
+    return aura_rt_box_f64(dl - dr);
 }
 
 static unsigned long long aura_c_uabs(long long n) {
@@ -960,7 +875,7 @@ static aura_v aura_c_mul(aura_v lhs, aura_v rhs) {
             return aura_c_box_i64(AURA_FIXNUM_MIN);
         return aura_c_box_i64(-(long long)prod);
     }
-    return aura_c_box_f64_val(dl * dr);
+    return aura_rt_box_f64(dl * dr);
 }
 
 static aura_v aura_c_div(aura_v lhs, aura_v rhs) {
@@ -978,7 +893,7 @@ static aura_v aura_c_div(aura_v lhs, aura_v rhs) {
     } else if (dr == 0.0) {
         return aura_c_make_error(rhs);
     }
-    return aura_c_box_f64_val(dl / dr);
+    return aura_rt_box_f64(dl / dr);
 }
 
 static aura_v aura_c_cmp(aura_v lhs, aura_v rhs, int kind, int numeric) {
@@ -1119,13 +1034,10 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (strcmp(name, "vector-set!") == 0)
         return aura_c_vec_set(a0, a1, a2);
     if (strcmp(name, "vector-length") == 0) {
-        unsigned long long vid;
-        if (!(AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_VECTOR))
+        uint32_t len = 0;
+        if (aura_rt_vec_len(a0, &len) != 0)
             return aura_c_make_error(a0);
-        vid = AURA_C_REF_IDX(a0);
-        if (vid >= aura_c_vec_n)
-            return aura_c_make_error(a0);
-        return aura_c_box_i64((long long)aura_c_vecs[vid].len);
+        return aura_c_box_i64((long long)len);
     }
     if (strcmp(name, "vector?") == 0)
         return (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_VECTOR) ? AURA_V_TRUE
@@ -1143,7 +1055,7 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (strcmp(name, "string-length") == 0) {
         if (!AURA_C_IS_STRING(a0))
             return aura_c_box_i64(0);
-        lit_s = aura_c_lit_at(AURA_C_PAYLOAD(a0));
+        lit_s = aura_rt_lit_at(AURA_C_PAYLOAD(a0));
         if (lit_s == 0)
             return aura_c_box_i64(0);
         return aura_c_box_i64((long long)aura_rt_utf8_count(lit_s, strlen(lit_s)));
@@ -1153,7 +1065,7 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
         int point;
         if (!AURA_C_IS_STRING(a0) || !AURA_C_IS_FIXNUM(a1))
             return aura_c_make_error(a0);
-        lit_s = aura_c_lit_at(AURA_C_PAYLOAD(a0));
+        lit_s = aura_rt_lit_at(AURA_C_PAYLOAD(a0));
         index = aura_c_unbox_i64(a1);
         if (lit_s == 0 || index < 0)
             return aura_c_make_error(a1);
@@ -1178,11 +1090,12 @@ static aura_v aura_c_call_value(aura_v callee, aura_v* base, uint32_t argc) {
     if (aura_c_depth >= 1000000u)
         return aura_c_make_error(AURA_V_VOID);
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_CLOSURE) {
-        idx = AURA_C_REF_IDX(callee);
-        if (idx >= aura_c_clos_n)
+        uint32_t func = 0;
+        uint32_t env_n = 0;
+        int64_t* env = 0;
+        if (aura_rt_closure_open(callee, &func, &env, &env_n) != 0)
             return aura_c_make_error(callee);
-        return aura_c_invoke(aura_c_clos[idx].func, base, argc, aura_c_clos[idx].env,
-                             aura_c_clos[idx].env_n);
+        return aura_c_invoke(func, base, argc, env, env_n);
     }
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_PRIM) {
         idx = AURA_C_REF_IDX(callee);
@@ -1210,8 +1123,8 @@ static aura_v aura_c_cast(aura_v val, uint32_t tag) {
         if (AURA_C_IS_FLOAT(val))
             return val;
         if (aura_c_as_num(val, &num))
-            return aura_c_box_f64_val(num);
-        return aura_c_box_f64_val(0.0);
+            return aura_rt_box_f64(num);
+        return aura_rt_box_f64(0.0);
     }
     return val;
 }
@@ -1225,24 +1138,15 @@ static aura_v aura_c_linear_wrap(aura_v inner) {
 
 static void aura_c_visit_roots(aura_rt_slot_fn visit, void* ctx, void* root_ctx) {
     uint32_t i;
-    uint32_t j;
     (void)root_ctx;
     if (visit == 0)
         return;
-    for (i = 0; i < aura_c_clos_n; ++i)
-        for (j = 0; j < aura_c_clos[i].env_n && j < 32u; ++j)
-            visit(&aura_c_clos[i].env[j], ctx);
-    for (i = 0; i < aura_c_cell_n; ++i)
-        visit(&aura_c_cells[i], ctx);
     for (i = 0; i < aura_c_err_n; ++i)
         visit(&aura_c_err_cause[i], ctx);
     for (i = 0; i < aura_c_linear_n; ++i)
         visit(&aura_c_linear[i], ctx);
     for (i = 0; i < AURA_C_CAP; ++i)
         visit(&aura_c_tops[i], ctx);
-    for (i = 0; i < aura_c_vec_n; ++i)
-        for (j = 0; j < aura_c_vecs[i].len && j < 64u; ++j)
-            visit(&aura_c_vecs[i].item[j], ctx);
 }
 
 static void aura_c_use_runtime(void) {
@@ -1258,11 +1162,11 @@ static void aura_c_use_runtime(void) {
         return;
     scratch[0] = aura_c_box_i64(1);
     scratch[1] = aura_c_box_i64(2);
-    scratch[2] = aura_c_box_f64_bits(0);
+    scratch[2] = aura_rt_box_f64_bits(0);
     scratch[3] = aura_c_make_error(scratch[0]);
     (void)aura_c_truthy(scratch[0]);
     (void)aura_c_unbox_i64(scratch[0]);
-    (void)aura_c_float_of(scratch[2]);
+    (void)aura_rt_float_of(scratch[2]);
     (void)aura_c_is_error(scratch[3]);
     (void)aura_c_error_cause(scratch[3]);
     scratch[0] = aura_c_cons(scratch[0], scratch[1]);
@@ -1294,7 +1198,7 @@ static void aura_c_use_runtime(void) {
     (void)aura_c_call_value(AURA_V_VOID, scratch, 0);
     (void)aura_c_cast(AURA_V_TRUE, 2);
     (void)aura_c_linear_wrap(AURA_V_VOID);
-    (void)aura_c_lit_at(0);
+    (void)aura_rt_lit_at(0);
 }
 )AOTC";
 
@@ -1321,7 +1225,7 @@ static void aura_c_use_runtime(void) {
             case IROpcode::ConstF64: {
                 const auto bits = static_cast<std::uint64_t>(ops[1]) |
                                   (static_cast<std::uint64_t>(ops[2]) << 32u);
-                stmt = std::format("{} = aura_c_box_f64_bits({}ULL);", slot(ops[0]), bits);
+                stmt = std::format("{} = aura_rt_box_f64_bits({}ULL);", slot(ops[0]), bits);
                 break;
             }
             case IROpcode::ConstBool:
@@ -2306,8 +2210,7 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
     body += std::format(
         "static const uint32_t aura_c_lit_n = {}u;\n",
         mod.string_pool.empty() ? 0u : static_cast<std::uint32_t>(mod.string_pool.size()));
-    body += "static const char* aura_c_lit_at(unsigned long long idx) {\n";
-    body += "  if (idx >= aura_c_lit_n) return 0;\n  return aura_c_lits[idx];\n}\n";
+
     body += "static const char* aura_c_prim_names[] = {\n";
     if (request.prim_names().empty()) {
         body += "  \"\"\n";
@@ -2375,6 +2278,7 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
     body += "int main(void) {\n";
     body += "  uint32_t idx;\n";
     body += "  for (idx = 0; idx < AURA_C_CAP; ++idx) aura_c_tops[idx] = AURA_V_VOID;\n";
+    body += "  aura_rt_set_literals(aura_c_lits, aura_c_lit_n);\n";
     body += "  aura_c_use_runtime();\n";
     body +=
         std::format("  (void)fn_{}(0, 0);\n  return aura_c_displayed_error ? 1 : 0;\n}}\n", entry);

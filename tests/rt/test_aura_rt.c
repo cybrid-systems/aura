@@ -194,6 +194,49 @@ int main(void) {
     aura_rt_note_tail();
     aura_rt_error_boundary();
     gc_tests();
+    {
+        const char* names[] = {"sym", "str"};
+        int64_t clos = 0;
+        int64_t cell = 0;
+        int64_t vec = 0;
+        int64_t pair = 0;
+        int64_t got = 0;
+        int64_t items[2];
+        int64_t* env = 0;
+        uint32_t func = 0;
+        uint32_t env_n = 0;
+        uint32_t len = 0;
+        int64_t flo;
+        aura_rt_set_literals(names, 2);
+        expect(aura_rt_lit_at(0) == names[0], "lit 0");
+        expect(aura_rt_lit_at(2) == 0, "lit oob");
+        expect(aura_rt_symbol_ref(0) == AURA_MAKE_SYMBOL(0), "symbol bits");
+        expect(aura_rt_string_ref(1) == AURA_MAKE_STRING(1), "string bits");
+        expect(aura_rt_symbol_ref(9) == AURA_V_VOID, "symbol oob");
+        flo = aura_rt_box_f64(1.5);
+        expect(flo == aura_rt_box_f64(1.5), "float intern");
+        expect(aura_rt_float_of(flo) == 1.5, "float of");
+        items[0] = aura_rt_box_fixnum(7);
+        items[1] = aura_rt_box_fixnum(8);
+        expect(aura_rt_vec_new(items, 2, &vec) == 0, "vec new");
+        expect(aura_rt_vec_len(vec, &len) == 0 && len == 2, "vec len");
+        expect(aura_rt_vec_ref(vec, aura_rt_box_fixnum(1), &got) == 0 && got == items[1], "vec ref");
+        expect(aura_rt_vec_set(vec, aura_rt_box_fixnum(1), aura_rt_box_fixnum(9)) == 0, "vec set");
+        expect(aura_rt_vec_ref(vec, aura_rt_box_fixnum(1), &got) == 0 && got == aura_rt_box_fixnum(9),
+               "vec ref set");
+        expect(aura_rt_cell_new(&cell) == 0, "cell");
+        aura_rt_cell_set(cell, aura_rt_box_fixnum(4));
+        expect(aura_rt_cell_get(cell, &got) == 0 && got == aura_rt_box_fixnum(4), "cell get");
+        expect(aura_rt_closure_new(3, 1, &clos) == 0, "clos");
+        expect(aura_rt_cons(aura_rt_box_fixnum(1), aura_rt_box_fixnum(2), &pair) == 0, "clos pair");
+        aura_rt_closure_capture(clos, 0, pair);
+        aura_rt_gc_collect();
+        expect(aura_rt_closure_open(clos, &func, &env, &env_n) == 0 && func == 3 && env_n == 1,
+               "open after gc");
+        expect(env != 0 && aura_rt_car(env[0], &got) == 0 && got == aura_rt_box_fixnum(1),
+               "clos root car");
+        aura_rt_reset();
+    }
     expect(mem != 0, "tmpfile");
     if (mem != 0) {
         aura_rt_write_string("a\"b\\c", mem);

@@ -1,9 +1,10 @@
 /* libaura_rt — C17 runtime for the --emit-c image (#5553, #5554).
  * Value tags come from aura_value_abi.h. This library does not define
  * JIT or epoch symbols. Pair cells are mark-compact exact-root GC.
- * Tail calls (#5555) and error propagation (#5556) have empty entry
- * points. Closure, cell, and vector storage stay in the image and are
- * reported through aura_rt_set_roots. */
+ * Closures, cells, vectors, the float pool, and the string/symbol
+ * literal table live here. The image still reports error, linear, and
+ * top-level slots through aura_rt_set_roots. Tail calls (#5555) and
+ * error propagation (#5556) have empty entry points. */
 #ifndef AURA_RT_H
 #define AURA_RT_H
 
@@ -66,11 +67,41 @@ uint32_t aura_rt_hash_freed_blocks(void);
 void aura_rt_hash_each(void (*fn)(int64_t* slot, void* ctx), void* ctx);
 void aura_rt_hash_rehash_all(void);
 void aura_rt_hash_reset(void);
-/* Drop tables and the pair heap. The image does not call this; the
- * unit test does, so ASan sees no process-lifetime blocks. */
+/* Drop tables, the pair heap, and the object counts. The image does
+ * not call this; the unit test does, so ASan sees no process-lifetime
+ * blocks. */
 void aura_rt_reset(void);
 
 int64_t aura_rt_box_fixnum(int64_t number);
 int64_t aura_rt_unbox_fixnum(int64_t value);
+
+/* Program literals. The same table is the string pool and the symbol
+ * intern table. A symbol payload is an index into it. */
+void aura_rt_set_literals(const char* const* lits, uint32_t n);
+const char* aura_rt_lit_at(uint64_t idx);
+int64_t aura_rt_string_ref(uint32_t idx);
+int64_t aura_rt_symbol_ref(uint32_t idx);
+
+/* Float pool. Identical bit patterns share one slot. Full pool returns void. */
+int64_t aura_rt_box_f64_bits(uint64_t bits);
+int64_t aura_rt_box_f64(double val);
+double aura_rt_float_of(int64_t val);
+
+/* 0 writes a ref. -1 when the fixed cap is full or the argument is not
+ * the right shape. Capture and cell_set ignore a bad receiver. */
+int aura_rt_closure_new(uint32_t func, uint32_t env_n, int64_t* out);
+void aura_rt_closure_capture(int64_t clos, uint32_t env_idx, int64_t val);
+int aura_rt_closure_open(int64_t clos, uint32_t* func, int64_t** env, uint32_t* env_n);
+int aura_rt_cell_new(int64_t* out);
+void aura_rt_cell_set(int64_t cell, int64_t val);
+int aura_rt_cell_get(int64_t cell, int64_t* out);
+int aura_rt_vec_new(const int64_t* items, uint32_t n, int64_t* out);
+int aura_rt_vec_ref(int64_t vec, int64_t idx, int64_t* out);
+int aura_rt_vec_set(int64_t vec, int64_t idx, int64_t val);
+int aura_rt_vec_len(int64_t vec, uint32_t* out);
+
+/* Mark or rewrite pair slots owned by this library. */
+void aura_rt_visit_owned(aura_rt_slot_fn visit, void* ctx);
+void aura_rt_objects_reset(void);
 
 #endif

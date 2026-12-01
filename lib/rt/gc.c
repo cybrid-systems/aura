@@ -5,7 +5,8 @@
 
 /* Exact-root mark-compact for pairs (#5554). A ref's index is the only
  * location of a pair, so compaction rewrites slots, not raw C locals.
- * The image keeps closure, cell, and vector bytes and reports them. */
+ * Closure, cell, and vector slots live in this library. The image
+ * reports the slots it still owns. */
 
 enum { AURA_RT_PAIR_TYPE = 0u, AURA_RT_FIRST_CAP = 1024u };
 
@@ -201,6 +202,7 @@ static void aura_rt_collect(void) {
     }
     for (idx = 0; idx < g_temp_n && idx < 8u; ++idx)
         aura_rt_push_pair(&trace, g_temp[idx]);
+    aura_rt_visit_owned(aura_rt_mark_slot, &trace);
     if (g_roots != 0)
         g_roots(aura_rt_mark_slot, &trace, g_root_ctx);
     aura_rt_hash_each(aura_rt_mark_slot, &trace);
@@ -235,6 +237,7 @@ static void aura_rt_collect(void) {
     }
     for (idx = 0; idx < g_temp_n && idx < 8u; ++idx)
         g_temp[idx] = aura_rt_rewrite(g_temp[idx], &map);
+    aura_rt_visit_owned(aura_rt_rewrite_slot, &map);
     if (g_roots != 0)
         g_roots(aura_rt_rewrite_slot, &map, g_root_ctx);
     aura_rt_hash_each(aura_rt_rewrite_slot, &map);
@@ -317,4 +320,5 @@ void aura_rt_reset(void) {
     g_temp_n = 0;
     g_collections = 0;
     g_collecting = 0;
+    aura_rt_objects_reset();
 }
