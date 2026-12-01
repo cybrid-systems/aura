@@ -505,7 +505,15 @@ static const char* aura_c_lit_lookup(uint64_t idx);
 static uint32_t aura_c_lit_count(void);
 static aura_v aura_c_arg_at(aura_v* base, uint32_t argc, uint32_t idx);
 static char aura_c_dyn_store[128][160];
+static uint32_t aura_c_dyn_len[128];
 static uint32_t aura_c_dyn_n;
+static char aura_c_mut_store[64][160];
+static uint32_t aura_c_mut_len[64];
+static uint32_t aura_c_mut_n;
+static char aura_c_lit_shadow_buf[32][160];
+static uint32_t aura_c_lit_shadow_len[32];
+static uint32_t aura_c_lit_shadow_idx[32];
+static uint32_t aura_c_lit_shadow_n;
 static const char* aura_c_err_msg[AURA_C_CAP];
 static uint32_t aura_c_err_line[AURA_C_CAP];
 static uint32_t aura_c_err_col[AURA_C_CAP];
@@ -578,37 +586,88 @@ static int aura_c_as_num(aura_v val, double* out) {
     return 0;
 }
 
-static const char* aura_c_bytes(aura_v val) {
+static const char* aura_c_bytes_n(aura_v val, size_t* len) {
     unsigned long long idx;
-    if (!AURA_C_IS_STRING(val))
+    int is_str = AURA_C_IS_STRING(val);
+    uint32_t s;
+    const char* lit;
+    if (!is_str && !AURA_C_IS_SYMBOL(val)) {
+        if (len != 0)
+            *len = 0;
         return 0;
+    }
     idx = AURA_C_PAYLOAD(val);
-    if (idx < aura_c_lit_count())
-        return aura_c_lit_lookup(idx);
+    if (idx < aura_c_lit_count()) {
+        if (is_str) {
+            for (s = 0; s < aura_c_lit_shadow_n; ++s) {
+                if (aura_c_lit_shadow_idx[s] == (uint32_t)idx) {
+                    if (len != 0)
+                        *len = aura_c_lit_shadow_len[s];
+                    return aura_c_lit_shadow_buf[s];
+                }
+            }
+        }
+        lit = aura_c_lit_lookup(idx);
+        if (len != 0)
+            *len = lit == 0 ? 0 : strlen(lit);
+        return lit;
+    }
     idx -= aura_c_lit_count();
-    if (idx < aura_c_dyn_n)
+    if (idx < 128u) {
+        if (idx >= aura_c_dyn_n) {
+            if (len != 0)
+                *len = 0;
+            return 0;
+        }
+        if (len != 0)
+            *len = aura_c_dyn_len[idx];
         return aura_c_dyn_store[idx];
+    }
+    idx -= 128u;
+    if (is_str && idx < aura_c_mut_n) {
+        if (len != 0)
+            *len = aura_c_mut_len[idx];
+        return aura_c_mut_store[idx];
+    }
+    if (len != 0)
+        *len = 0;
     return 0;
 }
 
-static aura_v aura_c_dyn_string(const char* text) {
+static const char* aura_c_bytes(aura_v val) { return aura_c_bytes_n(val, 0); }
+
+/* allow_trunc keeps the historical full-pool alias. The host path passes 0
+ * and turns a 0 return into an error instead of aliasing literal 0. */
+static aura_v aura_c_intern_n(const char* text, size_t n, int allow_trunc) {
     uint32_t i;
-    size_t n;
-    if (text == 0)
+    if (text == 0) {
         text = "";
+        n = 0;
+    }
+    if (n >= 160u) {
+        if (!allow_trunc)
+            return 0;
+        n = 159u;
+    }
     for (i = 0; i < aura_c_dyn_n; ++i) {
-        if (strcmp(aura_c_dyn_store[i], text) == 0)
+        if (aura_c_dyn_len[i] == (uint32_t)n && memcmp(aura_c_dyn_store[i], text, n) == 0)
             return AURA_C_MAKE_STRING(aura_c_lit_count() + i);
     }
     if (aura_c_dyn_n >= 128u)
-        return AURA_C_MAKE_STRING(0);
-    n = strlen(text);
-    if (n >= 160u)
-        n = 159u;
-    memcpy(aura_c_dyn_store[aura_c_dyn_n], text, n);
-    aura_c_dyn_store[aura_c_dyn_n][n] = 0;
+        return allow_trunc ? AURA_C_MAKE_STRING(0) : 0;
+    if (n > 0)
+        memcpy(aura_c_dyn_store[aura_c_dyn_n], text, n);
+    if (n < 160u)
+        aura_c_dyn_store[aura_c_dyn_n][n] = 0;
+    aura_c_dyn_len[aura_c_dyn_n] = (uint32_t)n;
     i = aura_c_dyn_n++;
     return AURA_C_MAKE_STRING(aura_c_lit_count() + i);
+}
+
+static aura_v aura_c_dyn_string(const char* text) {
+    if (text == 0)
+        text = "";
+    return aura_c_intern_n(text, strlen(text), 1);
 }
 
 /* kind 0: bare (fixnum overflow). Display keeps the historical line.
@@ -847,12 +906,14 @@ static aura_v aura_c_vec_set(aura_v vec_v, aura_v idx_v, aura_v val) {
 static int aura_c_same(aura_v lhs, aura_v rhs) {
     const char* ls;
     const char* rs;
+    size_t ln = 0;
+    size_t rn = 0;
     if (lhs == rhs)
         return 1;
     if (AURA_C_IS_STRING(lhs) && AURA_C_IS_STRING(rhs)) {
-        ls = aura_c_bytes(lhs);
-        rs = aura_c_bytes(rhs);
-        return ls != 0 && rs != 0 && strcmp(ls, rs) == 0;
+        ls = aura_c_bytes_n(lhs, &ln);
+        rs = aura_c_bytes_n(rhs, &rn);
+        return ls != 0 && rs != 0 && ln == rn && memcmp(ls, rs, ln) == 0;
     }
     return 0;
 }
@@ -975,19 +1036,21 @@ static void aura_c_display(aura_v val, int depth, int quote) {
         return;
     }
     if (AURA_C_IS_STRING(val)) {
-        lit = aura_c_bytes(val);
+        size_t n = 0;
+        lit = aura_c_bytes_n(val, &n);
         if (lit == 0)
             return;
         if (quote)
             aura_rt_write_string(lit, stdout);
         else
-            fputs(lit, stdout);
+            fwrite(lit, 1, n, stdout);
         return;
     }
     if (AURA_C_IS_SYMBOL(val)) {
-        lit = aura_c_bytes(val);
-        if (lit != 0)
-            fputs(lit, stdout);
+        size_t n = 0;
+        lit = aura_c_bytes_n(val, &n);
+        if (lit != 0 && n > 0)
+            fwrite(lit, 1, n, stdout);
         return;
     }
     if (AURA_C_IS_FLOAT(val)) {
@@ -1003,6 +1066,23 @@ static void aura_c_display(aura_v val, int depth, int quote) {
         fputs("#<error ", stdout);
         aura_c_display(aura_c_error_cause(val), depth - 1, quote);
         fputc('>', stdout);
+        return;
+    }
+    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_VECTOR) {
+        uint32_t len = 0;
+        uint32_t i;
+        int64_t item = 0;
+        if (aura_rt_vec_len(val, &len) != 0)
+            len = 0;
+        fputs("#(", stdout);
+        for (i = 0; i < len; ++i) {
+            if (i != 0u)
+                fputc(' ', stdout);
+            if (aura_rt_vec_ref(val, aura_c_box_i64((long long)i), &item) != 0)
+                item = AURA_V_VOID;
+            aura_c_display(item, depth - 1, quote);
+        }
+        fputc(')', stdout);
         return;
     }
     fputs("#<value>", stdout);
@@ -1216,8 +1296,11 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     aura_v a1 = aura_c_arg_at(base, argc, 1);
     aura_v a2 = aura_c_arg_at(base, argc, 2);
     const char* lit_s = 0;
+    size_t lit_n = 0;
     if (name == 0)
         return AURA_V_VOID;
+    if (aura_rt_prim_known(name))
+        return aura_rt_prim_apply(name, base, argc);
     if (strcmp(name, "display") == 0) {
         if (argc > 0 && aura_c_is_error(a0)) {
             if (aura_c_try_depth > 0)
@@ -1323,28 +1406,25 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (strcmp(name, "string-length") == 0) {
         if (!AURA_C_IS_STRING(a0))
             return aura_c_box_i64(0);
-        lit_s = aura_c_bytes(a0);
+        lit_s = aura_c_bytes_n(a0, &lit_n);
         if (lit_s == 0)
             return aura_c_box_i64(0);
-        return aura_c_box_i64((long long)aura_rt_utf8_count(lit_s, strlen(lit_s)));
+        return aura_c_box_i64((long long)aura_rt_utf8_count(lit_s, lit_n));
     }
     if (strcmp(name, "string-ref") == 0) {
         long long index;
         int point;
         if (!AURA_C_IS_STRING(a0) || !AURA_C_IS_FIXNUM(a1))
             return aura_c_make_error(a0);
-        lit_s = aura_c_bytes(a0);
+        lit_s = aura_c_bytes_n(a0, &lit_n);
         index = aura_c_unbox_i64(a1);
         if (lit_s == 0 || index < 0)
             return aura_c_make_error(a1);
-        point = aura_rt_utf8_at(lit_s, strlen(lit_s), (size_t)index);
+        point = aura_rt_utf8_at(lit_s, lit_n, (size_t)index);
         if (point < 0)
             return aura_c_make_error(a1);
         return aura_c_box_i64(point);
     }
-    if (strcmp(name, "string-append") == 0 || strcmp(name, "string=?") == 0 ||
-        strcmp(name, "string<?") == 0)
-        return AURA_V_VOID;
     (void)a2;
     return AURA_V_VOID;
 }
@@ -2312,10 +2392,18 @@ static void aura_c_use_runtime(void) {
         result.add(std::move(refusal));
     }
 
+    // Operators are evaluator slots and are not inventory rows. apply is the
+    // same: std/string's string-join calls it, and it is not a coverage name.
+    [[nodiscard]] bool aot_c_kernel_prim(std::string_view name) {
+        return name == "+" || name == "-" || name == "*" || name == "/" || name == "<" ||
+               name == ">" || name == "<=" || name == ">=" || name == "=" || name == "eq?" ||
+               name == "not" || name == "and" || name == "or" || name == "apply";
+    }
+
     void consider_name(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
                        const std::unordered_set<std::string>& slots, const CovTable& table,
                        const Site& site, std::string_view name, bool has_slot) {
-        if (name.empty())
+        if (name.empty() || aot_c_kernel_prim(name))
             return;
         const auto hit = lookup_cov(table, name);
         if (hit.kind == CovKind::Native)
@@ -2415,6 +2503,8 @@ static void aura_c_use_runtime(void) {
                 } else {
                     continue;
                 }
+                if (aot_c_kernel_prim(name))
+                    continue;
                 if (lookup_cov(table, name).kind != CovKind::Native)
                     return std::string(name);
             }
@@ -2853,6 +2943,138 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
 )DRV";
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
         emit_function(body, mod, request.origin(), index, result, request.prelude_lines());
+    body += R"HOST(
+static const char* aura_c_host_bytes(int64_t val, size_t* len) { return aura_c_bytes_n(val, len); }
+
+static int64_t aura_c_host_string(const char* text, size_t len) {
+    aura_v made;
+    if (len >= 160u)
+        return aura_c_type_error("string: too long");
+    made = aura_c_intern_n(text, len, 0);
+    if (made == 0)
+        return aura_c_type_error("string pool full");
+    return made;
+}
+
+static int64_t aura_c_host_string_mut(const char* text, size_t len) {
+    uint32_t slot;
+    if (text == 0)
+        text = "";
+    if (len > 160u || aura_c_mut_n >= 64u)
+        return aura_c_type_error("string: too long");
+    slot = aura_c_mut_n++;
+    if (len > 0)
+        memcpy(aura_c_mut_store[slot], text, len);
+    if (len < 160u)
+        aura_c_mut_store[slot][len] = 0;
+    aura_c_mut_len[slot] = (uint32_t)len;
+    return AURA_C_MAKE_STRING(aura_c_lit_count() + 128u + slot);
+}
+
+static int aura_c_host_store(int64_t val, const char* text, size_t len) {
+    unsigned long long idx;
+    uint32_t slot;
+    if (!AURA_C_IS_STRING(val) || text == 0 || len >= 160u)
+        return -1;
+    idx = AURA_C_PAYLOAD(val);
+    if (idx < aura_c_lit_count()) {
+        for (slot = 0; slot < aura_c_lit_shadow_n; ++slot) {
+            if (aura_c_lit_shadow_idx[slot] == (uint32_t)idx)
+                break;
+        }
+        if (slot == aura_c_lit_shadow_n) {
+            if (aura_c_lit_shadow_n >= 32u)
+                return -1;
+            aura_c_lit_shadow_idx[slot] = (uint32_t)idx;
+            aura_c_lit_shadow_n++;
+        }
+        if (len > 0)
+            memcpy(aura_c_lit_shadow_buf[slot], text, len);
+        if (len < 160u)
+            aura_c_lit_shadow_buf[slot][len] = 0;
+        aura_c_lit_shadow_len[slot] = (uint32_t)len;
+        return 0;
+    }
+    idx -= aura_c_lit_count();
+    if (idx < 128u) {
+        if (idx >= aura_c_dyn_n)
+            return -1;
+        if (len > 0)
+            memcpy(aura_c_dyn_store[idx], text, len);
+        if (len < 160u)
+            aura_c_dyn_store[idx][len] = 0;
+        aura_c_dyn_len[idx] = (uint32_t)len;
+        return 0;
+    }
+    idx -= 128u;
+    if (idx >= aura_c_mut_n)
+        return -1;
+    if (len > 0)
+        memcpy(aura_c_mut_store[idx], text, len);
+    if (len < 160u)
+        aura_c_mut_store[idx][len] = 0;
+    aura_c_mut_len[idx] = (uint32_t)len;
+    return 0;
+}
+
+static int64_t aura_c_host_type_error(const char* msg) { return aura_c_type_error(msg); }
+
+static int64_t aura_c_host_bare_error(void) { return aura_c_make_error(AURA_V_VOID); }
+
+static int aura_c_host_is_error(int64_t val) { return aura_c_is_error(val); }
+
+static int aura_c_host_is_proc(int64_t val) {
+    unsigned ty;
+    if (!AURA_C_IS_REF(val))
+        return 0;
+    ty = AURA_C_REF_TYPE(val);
+    return ty == AURA_C_TY_CLOSURE || ty == AURA_C_TY_PRIM || ty == AURA_C_TY_CELL;
+}
+
+static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
+    unsigned long long idx;
+    uint32_t func;
+    uint32_t env_n;
+    int64_t* env;
+    int64_t inner;
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_PRIM) {
+        idx = AURA_C_REF_IDX(callee);
+        if (idx < aura_c_prim_count())
+            return aura_c_prim_name(aura_c_prim_at((uint32_t)idx), args, argc);
+        return AURA_V_VOID;
+    }
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_CLOSURE) {
+        func = 0;
+        env_n = 0;
+        env = 0;
+        if (aura_rt_closure_open(callee, &func, &env, &env_n) != 0)
+            return aura_c_make_error(callee);
+        return aura_c_drive(func, args, argc, (aura_v*)env, env_n);
+    }
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_CELL) {
+        inner = AURA_V_VOID;
+        if (aura_rt_cell_get(callee, &inner) != 0)
+            return aura_c_make_error(callee);
+        return aura_c_host_call(inner, args, argc);
+    }
+    return aura_c_make_error(callee);
+}
+
+static void aura_c_prim_boot(void) {
+    AuraRtPrimHost host;
+    host.bytes = aura_c_host_bytes;
+    host.string = aura_c_host_string;
+    host.string_mut = aura_c_host_string_mut;
+    host.store = aura_c_host_store;
+    host.type_error = aura_c_host_type_error;
+    host.bare_error = aura_c_host_bare_error;
+    host.is_error = aura_c_host_is_error;
+    host.is_proc = aura_c_host_is_proc;
+    host.call = aura_c_host_call;
+    aura_rt_prim_set_host(&host);
+}
+
+)HOST";
     const auto entry = mod.entry_function_id < mod.functions.size() ? mod.entry_function_id : 0u;
     body += "int main(void) {\n";
     body += "  uint32_t idx;\n";
@@ -2865,6 +3087,7 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
     body += c_escape(request.origin());
     body += "\";\n";
     body += "  aura_rt_set_literals(aura_c_lits, aura_c_lit_n);\n";
+    body += "  aura_c_prim_boot();\n";
     body += "  aura_c_use_runtime();\n";
     body += std::format("  aura_c_main_v = aura_c_drive({}u, 0, 0, 0, 0);\n"
                         "  if (aura_c_displayed_error == 0 && aura_c_is_error(aura_c_main_v))\n"

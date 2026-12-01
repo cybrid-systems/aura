@@ -158,6 +158,60 @@ int aura_rt_hash_del(uint32_t id, int64_t key) {
 
 uint32_t aura_rt_hash_freed_blocks(void) { return g_freed_blocks; }
 
+int aura_rt_hash_len(uint32_t id, uint32_t* out) {
+    AuraRtHash* tab = aura_rt_table(id);
+    if (tab == 0 || out == 0)
+        return -1;
+    *out = tab->live;
+    return 0;
+}
+
+uint32_t aura_rt_hash_clone(uint32_t id) {
+    AuraRtHash* src = aura_rt_table(id);
+    uint64_t (*hash_fn)(int64_t key, void* ctx);
+    int (*same_fn)(int64_t left, int64_t right, void* ctx);
+    void* ctx;
+    uint32_t nid;
+    uint32_t idx;
+    if (src == 0 || src->hash_fn == 0 || src->same_fn == 0)
+        return UINT32_MAX;
+    hash_fn = src->hash_fn;
+    same_fn = src->same_fn;
+    ctx = src->ctx;
+    nid = aura_rt_hash_new(hash_fn, same_fn, ctx);
+    if (nid == UINT32_MAX)
+        return UINT32_MAX;
+    src = aura_rt_table(id);
+    if (src == 0 || src->slots == 0)
+        return nid;
+    for (idx = 0; idx < src->cap; ++idx) {
+        int64_t key;
+        int64_t val;
+        if (src->slots[idx].state != AURA_RT_LIVE)
+            continue;
+        key = src->slots[idx].key;
+        val = src->slots[idx].val;
+        if (aura_rt_hash_set(nid, key, val) != 0)
+            return UINT32_MAX;
+        src = aura_rt_table(id);
+        if (src == 0)
+            return UINT32_MAX;
+    }
+    return nid;
+}
+
+void aura_rt_hash_each_id(uint32_t id, void (*fn)(int64_t key, int64_t val, void* ctx), void* ctx) {
+    AuraRtHash* tab = aura_rt_table(id);
+    uint32_t idx;
+    if (fn == 0 || tab == 0 || tab->slots == 0)
+        return;
+    for (idx = 0; idx < tab->cap; ++idx) {
+        if (tab->slots[idx].state != AURA_RT_LIVE)
+            continue;
+        fn(tab->slots[idx].key, tab->slots[idx].val, ctx);
+    }
+}
+
 void aura_rt_hash_each(void (*fn)(int64_t* slot, void* ctx), void* ctx) {
     uint32_t table;
     uint32_t idx;

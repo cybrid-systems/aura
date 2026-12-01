@@ -206,6 +206,7 @@ static void aura_rt_collect(void) {
     if (g_roots != 0)
         g_roots(aura_rt_mark_slot, &trace, g_root_ctx);
     aura_rt_hash_each(aura_rt_mark_slot, &trace);
+    aura_rt_prim_trace(aura_rt_mark_slot, &trace);
     while (trace.sp > 0u) {
         uint32_t pair = trace.stack[--trace.sp];
         aura_rt_push_pair(&trace, g_pairs[pair].car);
@@ -241,6 +242,7 @@ static void aura_rt_collect(void) {
     if (g_roots != 0)
         g_roots(aura_rt_rewrite_slot, &map, g_root_ctx);
     aura_rt_hash_each(aura_rt_rewrite_slot, &map);
+    aura_rt_prim_trace(aura_rt_rewrite_slot, &map);
     aura_rt_hash_rehash_all();
     g_collections++;
     g_collecting = 0;
@@ -276,6 +278,28 @@ int aura_rt_cdr(int64_t pair, int64_t* out) {
     if (idx >= g_pair_n)
         return -1;
     *out = g_pairs[idx].cdr;
+    return 0;
+}
+
+int aura_rt_set_car(int64_t pair, int64_t car) {
+    uint32_t idx;
+    if (!aura_rt_is_pair(pair))
+        return -1;
+    idx = aura_rt_pair_index(pair);
+    if (idx >= g_pair_n)
+        return -1;
+    g_pairs[idx].car = car;
+    return 0;
+}
+
+int aura_rt_set_cdr(int64_t pair, int64_t cdr) {
+    uint32_t idx;
+    if (!aura_rt_is_pair(pair))
+        return -1;
+    idx = aura_rt_pair_index(pair);
+    if (idx >= g_pair_n)
+        return -1;
+    g_pairs[idx].cdr = cdr;
     return 0;
 }
 
@@ -321,4 +345,5 @@ void aura_rt_reset(void) {
     g_collections = 0;
     g_collecting = 0;
     aura_rt_objects_reset();
+    aura_rt_prim_reset();
 }

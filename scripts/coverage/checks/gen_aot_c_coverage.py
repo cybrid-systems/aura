@@ -189,6 +189,7 @@ TODO: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "set-car!",
                 "set-cdr!",
                 "take",
+                "drop",
             }
         ),
         (),
@@ -258,7 +259,6 @@ TODO: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "define-lookup",
                 "define-strategy",
                 "diagnose",
-                "drop",
                 "eof-object?",
                 "gc",
                 "gc-freeze",
@@ -415,6 +415,10 @@ def prefix_rules() -> list[dict[str, str]]:
     return rules
 
 
+# B1–B5 are implemented in lib/rt/prim.c (#5557). B6 (format) stays todo.
+DONE_BATCHES = frozenset({"B1", "B2", "B3", "B4", "B5"})
+
+
 def classify(name: str) -> dict[str, str] | None:
     """Return the coverage record, or None when the name has no rule."""
     if name in NATIVE:
@@ -427,6 +431,8 @@ def classify(name: str) -> dict[str, str] | None:
         return {"class": "todo", "batch": "host"}
     for batch, exact, prefixes in TODO:
         if _hit(name, exact, prefixes):
+            if batch in DONE_BATCHES:
+                return {"class": "native", "diff": NATIVE_DIFF}
             return {"class": "todo", "batch": batch}
     return None
 
@@ -442,7 +448,7 @@ def build(inventory: dict | None = None) -> tuple[dict, list[str]]:
     entries = []
     missing: list[str] = []
     by_class = {"native": 0, "reject-nontarget": 0, "todo": 0}
-    by_batch: dict[str, int] = {}
+    by_batch: dict[str, int] = {batch: 0 for batch, _exact, _prefixes in TODO}
     by_nontarget: dict[str, int] = {category: 0 for category in NON_TARGET_CATEGORIES}
     by_inventory: dict[str, dict[str, int]] = {
         bucket: {"native": 0, "reject-nontarget": 0, "todo": 0} for bucket in INVENTORY_BUCKETS

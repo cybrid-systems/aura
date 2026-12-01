@@ -3760,6 +3760,107 @@ static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs
     }
 }
 
+static std::size_t match_close_paren(const std::string& s, std::size_t open_paren) {
+    std::size_t i = open_paren;
+    int depth = 0;
+    bool in_str = false;
+    while (i < s.size()) {
+        const char c = s[i];
+        if (in_str) {
+            if (c == '\\' && i + 1 < s.size()) {
+                i += 2;
+                continue;
+            }
+            if (c == '"')
+                in_str = false;
+            ++i;
+            continue;
+        }
+        if (c == '"')
+            in_str = true;
+        else if (c == '(')
+            ++depth;
+        else if (c == ')') {
+            --depth;
+            if (depth == 0)
+                return i + 1;
+        }
+        ++i;
+    }
+    return std::string::npos;
+}
+
+static void blank_form_keep_newlines(std::string& text, std::size_t begin, std::size_t end) {
+    if (end > text.size())
+        end = text.size();
+    for (std::size_t i = begin; i < end; ++i) {
+        if (text[i] != '\n')
+            text[i] = ' ';
+    }
+}
+
+static bool form_head_is_module_load(const std::string& src, std::size_t form_start,
+                                     std::size_t form_end) {
+    std::size_t h = form_start + 1;
+    while (h < form_end && (src[h] == ' ' || src[h] == '\n' || src[h] == '\t' || src[h] == '\r'))
+        ++h;
+    std::string head;
+    while (h < form_end && src[h] != ' ' && src[h] != '\n' && src[h] != '\t' && src[h] != '\r' &&
+           src[h] != ')' && src[h] != '(')
+        head.push_back(src[h++]);
+    return head == "require" || head == "import" || head == "use";
+}
+
+// Move top-level require/import/use onto `lifted` and blank them in `user`.
+// Newlines stay, so a later form keeps the line number from the user file.
+// The lifted text is inlined after the auto prelude, and a require nested
+// inside a lambda stays in the user text.
+static void lift_top_level_module_forms(std::string& user, std::string& lifted) {
+    std::size_t pos = 0;
+    while (pos < user.size()) {
+        while (pos < user.size() &&
+               (user[pos] == ' ' || user[pos] == '\n' || user[pos] == '\t' || user[pos] == '\r'))
+            ++pos;
+        if (pos >= user.size())
+            break;
+        if (user[pos] == ';') {
+            while (pos < user.size() && user[pos] != '\n')
+                ++pos;
+            continue;
+        }
+        if (user[pos] == '"') {
+            ++pos;
+            while (pos < user.size()) {
+                if (user[pos] == '\\' && pos + 1 < user.size()) {
+                    pos += 2;
+                    continue;
+                }
+                if (user[pos] == '"') {
+                    ++pos;
+                    break;
+                }
+                ++pos;
+            }
+            continue;
+        }
+        if (user[pos] != '(') {
+            while (pos < user.size() && user[pos] != ' ' && user[pos] != '\n' &&
+                   user[pos] != '\t' && user[pos] != '\r' && user[pos] != '(')
+                ++pos;
+            continue;
+        }
+        const std::size_t form_end = match_close_paren(user, pos);
+        if (form_end == std::string::npos)
+            break;
+        if (form_head_is_module_load(user, pos, form_end)) {
+            lifted.append(user, pos, form_end - pos);
+            lifted.push_back('\n');
+            blank_form_keep_newlines(user, pos, form_end);
+        }
+        pos = form_end;
+    }
+}
+
 // Issue #5549: the front half matches --emit-binary (lazy std prelude,
 // inlined modules, eval_ir). The back half writes one C17 TU. Forms the
 // LLVM image refuses stay available here; an opcode the emitter cannot
@@ -3810,23 +3911,29 @@ static int emit_c_translation(int argc, char** argv) {
     if (argc == 4 && argv[2][0] != '(')
         src_path = argv[2];
     const std::string user_source = input;
-    // Inline only the auto prelude. A require in the user file stays in
-    // the source, so a call it names keeps the user's line and column.
-    // Inlining that require used to splice the module into the user text;
-    // the walk then reported the module's own primitives with no file name.
+    // Blank top-level require/import/use in the user text and inline them
+    // after the auto prelude. The walk then sees module primitives as
+    // prelude, and a later user call keeps the user's line and column.
+    std::string user_body = user_source;
+    std::string lifted_requires;
+    lift_top_level_module_forms(user_body, lifted_requires);
     {
         std::string prelude = build_lazy_oneshot_std_prelude(user_source);
+        if (!lifted_requires.empty())
+            prelude += lifted_requires;
         if (!prelude.empty()) {
             inline_emit_module_sources(prelude);
             if (prelude.empty() || prelude.back() != '\n')
                 prelude.push_back('\n');
-            input = prelude + user_source;
+            input = prelude + user_body;
+        } else {
+            input = user_body;
         }
     }
 
     const bool user_is_suffix =
-        input.size() >= user_source.size() &&
-        input.compare(input.size() - user_source.size(), user_source.size(), user_source) == 0;
+        input.size() >= user_body.size() &&
+        input.compare(input.size() - user_body.size(), user_body.size(), user_body) == 0;
     std::uint32_t prefix_lines = 0;
     if (user_is_suffix) {
         const auto prefix_len = input.size() - user_source.size();
@@ -5907,6 +6014,21 @@ static int run_cli_ir(int argc, char** argv) {
             source = buf.str();
         }
     }
+    // Same lazy std prelude as the file face. sort / assoc / list-tail
+    // live in std, so --ir used to report "cannot call" for them (#5557).
+    cs.evaluator().set_suppress_import_warnings(true);
+    {
+        std::string prelude = build_lazy_oneshot_std_prelude(source);
+        if (!prelude.empty()) {
+            if (auto pre = cs.eval(prelude); !pre) {
+                std::println(std::cerr, "error: Soft oneshot std prelude failed: {}",
+                             pre.error().format_with_source(prelude));
+                return 1;
+            }
+            cs.sync_soft_export_cells_for_ir();
+        }
+    }
+    cs.evaluator().set_suppress_import_warnings(false);
     auto result = cs.eval_ir(source);
     if (!result) {
         std::println(std::cerr, "error: {}", result.error().format_with_source(source));

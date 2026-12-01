@@ -22,19 +22,19 @@
   },
   "progress": {
     "by_class": {
-      "native": 25,
+      "native": 161,
       "reject-nontarget": 145,
-      "todo": 331
+      "todo": 195
     },
     "by_batch": {
-      "B1": 35,
-      "B2": 29,
-      "B3": 25,
-      "B4": 32,
-      "B5": 14,
+      "B1": 0,
+      "B2": 0,
+      "B3": 0,
+      "B4": 0,
+      "B5": 0,
       "B6": 1,
       "E1": 18,
-      "host": 177
+      "host": 176
     },
     "by_nontarget": {
       "agent": 5,
@@ -67,9 +67,9 @@
         "todo": 0
       },
       "other": {
-        "native": 25,
+        "native": 161,
         "reject-nontarget": 85,
-        "todo": 321
+        "todo": 185
       },
       "query": {
         "native": 0,
@@ -448,13 +448,13 @@
     },
     {
       "name": "abs",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "acos",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "agent:recover-from-error",
@@ -493,8 +493,8 @@
     },
     {
       "name": "append",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "apply",
@@ -533,8 +533,8 @@
     },
     {
       "name": "asin",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "assert",
@@ -543,8 +543,8 @@
     },
     {
       "name": "assv",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "ast:compact-nodes",
@@ -633,8 +633,8 @@
     },
     {
       "name": "atan",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "atomic:add!",
@@ -673,8 +673,8 @@
     },
     {
       "name": "boolean?",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "broadcast",
@@ -683,43 +683,43 @@
     },
     {
       "name": "bytes->f64vector",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "bytes-i32-ref",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "caaar",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "caadr",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "caar",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cadar",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "caddr",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cadr",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "capability-stack",
@@ -738,33 +738,33 @@
     },
     {
       "name": "cdaar",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cdadr",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cdar",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cddar",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cdddr",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cddr",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "cdr",
@@ -773,13 +773,13 @@
     },
     {
       "name": "ceil",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "ceiling",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "channel:close",
@@ -808,53 +808,53 @@
     },
     {
       "name": "char->integer",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char-alphabetic?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char-downcase",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char-numeric?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char-ready?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char-upcase",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char-whitespace?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char<?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char=?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "char?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "check",
@@ -908,8 +908,8 @@
     },
     {
       "name": "cos",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "current-time",
@@ -923,8 +923,8 @@
     },
     {
       "name": "datum->string",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "declare-type",
@@ -973,8 +973,8 @@
     },
     {
       "name": "drop",
-      "class": "todo",
-      "batch": "host"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "edsl:define-struct",
@@ -998,13 +998,13 @@
     },
     {
       "name": "equal?",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "eqv?",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "error",
@@ -1053,18 +1053,18 @@
     },
     {
       "name": "exact",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "exact->inexact",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "exact?",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "exit",
@@ -1073,53 +1073,53 @@
     },
     {
       "name": "exp",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f32-bytes->f64vector",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-dot",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-ewma!",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-length",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-max-index",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-ref",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-set!",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-sub!",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "f64vector-sum",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "fiber:cancel",
@@ -1198,28 +1198,28 @@
     },
     {
       "name": "filter",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "float?",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "floor",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "foldl",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "for-each",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "format",
@@ -1258,8 +1258,8 @@
     },
     {
       "name": "gcd",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "generate-type-sigs",
@@ -1268,8 +1268,8 @@
     },
     {
       "name": "gensym",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "get-inferred-type",
@@ -1293,28 +1293,28 @@
     },
     {
       "name": "hash->alist",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hash-copy",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hash-has-key?",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hash-keys",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hash-length",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hash-ref",
@@ -1323,8 +1323,8 @@
     },
     {
       "name": "hash-remove!",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hash-set!",
@@ -1333,13 +1333,13 @@
     },
     {
       "name": "hash-values",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hash?",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "hot-swap:fn",
@@ -1363,43 +1363,43 @@
     },
     {
       "name": "ihash-count",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "ihash-has-key?",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "ihash-keys",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "ihash-ref",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "ihash-remove",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "ihash-set",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "immutable-hash",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "immutable-hash?",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "import",
@@ -1408,28 +1408,28 @@
     },
     {
       "name": "inexact",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "inexact->exact",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "inexact?",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "integer->char",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "integer?",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "intend",
@@ -1483,18 +1483,18 @@
     },
     {
       "name": "keyword->string",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "keyword?",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "lcm",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "length",
@@ -1508,28 +1508,28 @@
     },
     {
       "name": "list->string",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "list->vector",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "list-ref",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "list-sort",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "list?",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "load",
@@ -1543,13 +1543,13 @@
     },
     {
       "name": "log",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "log10",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "m4-borrow",
@@ -1573,28 +1573,28 @@
     },
     {
       "name": "make-f64vector",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "make-vector",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "map",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "max",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "member",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "memory-pressure",
@@ -1603,18 +1603,18 @@
     },
     {
       "name": "memv",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "min",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "mod",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "module-get",
@@ -1633,8 +1633,8 @@
     },
     {
       "name": "modulo",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "monotonic-ms",
@@ -1708,13 +1708,13 @@
     },
     {
       "name": "number->string",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "number?",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "offload:await",
@@ -1908,8 +1908,8 @@
     },
     {
       "name": "pow",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "prim-cold-dispatch-fallback",
@@ -1948,8 +1948,8 @@
     },
     {
       "name": "procedure?",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "query",
@@ -2268,8 +2268,8 @@
     },
     {
       "name": "reverse",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "rollback",
@@ -2283,8 +2283,8 @@
     },
     {
       "name": "round",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "run-tests",
@@ -2373,13 +2373,13 @@
     },
     {
       "name": "set-car!",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "set-cdr!",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "set-memory-policy",
@@ -2388,13 +2388,13 @@
     },
     {
       "name": "sin",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "sqrt",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "stats:count",
@@ -2468,48 +2468,48 @@
     },
     {
       "name": "string->list",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string->number",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-append",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-byte-length",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-copy",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-fill!",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-hash",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-index",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-join",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string-length",
@@ -2528,38 +2528,38 @@
     },
     {
       "name": "string<=?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string<?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string=?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string>=?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string>?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "string?",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "substring",
-      "class": "todo",
-      "batch": "B3"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "suggest-annotation-at",
@@ -2568,13 +2568,13 @@
     },
     {
       "name": "symbol-append",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "symbol?",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "syntax-marker",
@@ -2623,23 +2623,23 @@
     },
     {
       "name": "take",
-      "class": "todo",
-      "batch": "B2"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "tan",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "trunc",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "truncate",
-      "class": "todo",
-      "batch": "B1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "type-of",
@@ -2663,8 +2663,8 @@
     },
     {
       "name": "type?",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "typecheck-current",
@@ -2703,18 +2703,18 @@
     },
     {
       "name": "vector->list",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "vector-copy",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "vector-fill!",
-      "class": "todo",
-      "batch": "B4"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "vector-length",
@@ -2773,13 +2773,13 @@
     },
     {
       "name": "void",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "void?",
-      "class": "todo",
-      "batch": "B5"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "while",

@@ -193,6 +193,10 @@ export struct LoweringState {
     // Issue #4568: define name consumed by the first lambda lowered for
     // that define. Nested lambdas stay "__lambda__".
     std::string feedback_define_name;
+    // Set only while lowering `(define name name)`. The begin pre-bind
+    // would CellGet the still-empty cell; the tree walker returns the
+    // same-named primitive for that void cell (#4789, #5557).
+    std::string reexport_name;
 
     // Current source AST node being lowered (for type propagation to IR)
     ast::NodeId current_source_id = ast::NULL_NODE;

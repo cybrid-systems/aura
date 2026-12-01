@@ -5,7 +5,9 @@
  * literal table live here. The image still reports error, linear, and
  * top-level slots through aura_rt_set_roots. Tail calls are lowered in
  * the image (#5555); aura_rt_note_tail stays empty. Error values
- * propagate in the image (#5556); aura_rt_error_boundary stays empty. */
+ * propagate in the image (#5556); aura_rt_error_boundary stays empty.
+ * Pure primitives B1–B5 live in prim.c (#5557). The image supplies
+ * strings, errors, and one-shot closure calls. */
 #ifndef AURA_RT_H
 #define AURA_RT_H
 
@@ -104,5 +106,34 @@ int aura_rt_vec_len(int64_t vec, uint32_t* out);
 /* Mark or rewrite pair slots owned by this library. */
 void aura_rt_visit_owned(aura_rt_slot_fn visit, void* ctx);
 void aura_rt_objects_reset(void);
+
+/* Mutable pair fields. -1 when the value is not a live pair. */
+int aura_rt_set_car(int64_t pair, int64_t car);
+int aura_rt_set_cdr(int64_t pair, int64_t cdr);
+
+/* One table. len writes the live count. each_id visits live pairs. */
+int aura_rt_hash_len(uint32_t id, uint32_t* out);
+void aura_rt_hash_each_id(uint32_t id, void (*fn)(int64_t key, int64_t val, void* ctx), void* ctx);
+/* New table with the same callbacks and live entries. UINT32_MAX on failure. */
+uint32_t aura_rt_hash_clone(uint32_t id);
+
+/* Pure primitives (#5557). The image installs the host before main. */
+typedef struct AuraRtPrimHost {
+    const char* (*bytes)(int64_t val, size_t* len);
+    int64_t (*string)(const char* text, size_t len);
+    int64_t (*string_mut)(const char* text, size_t len);
+    int (*store)(int64_t val, const char* text, size_t len);
+    int64_t (*type_error)(const char* msg);
+    int64_t (*bare_error)(void);
+    int (*is_error)(int64_t val);
+    int (*is_proc)(int64_t val);
+    int64_t (*call)(int64_t callee, int64_t* args, uint32_t argc);
+} AuraRtPrimHost;
+
+void aura_rt_prim_set_host(const AuraRtPrimHost* host);
+int aura_rt_prim_known(const char* name);
+int64_t aura_rt_prim_apply(const char* name, int64_t* args, uint32_t argc);
+void aura_rt_prim_trace(void (*fn)(int64_t* slot, void* ctx), void* ctx);
+void aura_rt_prim_reset(void);
 
 #endif

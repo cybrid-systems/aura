@@ -710,7 +710,16 @@ static std::uint32_t lower_flat_define(
         state.emit(IROpcode::NewCell, ci);
         scope[std::string(name)] = Binding{BindingKind::Cell, ci};
     }
-    // Now lower the value — self-references will CellGet the pre-bound cell.
+    // Now lower the value — self-references inside a lambda CellGet the
+    // pre-bound cell. A bare `(define name name)` is the #4789 re-export:
+    // the RHS must see the primitive, not the empty cell.
+    std::string saved_reexport = std::move(state.reexport_name);
+    state.reexport_name.clear();
+    if (val_id != NULL_NODE && val_id < flat.size()) {
+        const auto vv = flat.get(val_id);
+        if (vv.tag == NodeTag::Variable && pool.resolve(vv.sym_id) == name)
+            state.reexport_name.assign(name.begin(), name.end());
+    }
     // Issue #4568: stamp the define name onto the lambda this value
     // lowers, then drop it so a later define does not inherit it.
     const bool stamp_feedback = state.feedback_define_name.empty();
@@ -719,6 +728,7 @@ static std::uint32_t lower_flat_define(
     auto val_slot = lower_flat_expr(state, flat, pool, val_id, cache, cache_hits);
     if (stamp_feedback)
         state.feedback_define_name.clear();
+    state.reexport_name = std::move(saved_reexport);
     // Issue #5173: define init. operands[2] is outside CellSet's
     // operand_count so DCE does not treat it as a slot. The JIT writes
     // it through the bind entry (no user Mutate choke).
@@ -1197,6 +1207,14 @@ static std::uint32_t lower_flat_variable(
                     state.emit(IROpcode::Local, slot, binding.slot);
                     break;
                 case BindingKind::Cell:
+                    if (state.reexport_name == name && state.primitives != nullptr) {
+                        const auto slot_idx = state.primitives->slot_for_name(std::string(name));
+                        if (slot_idx < state.primitives->slot_count()) {
+                            state.emit(IROpcode::Primitive, slot,
+                                       static_cast<std::uint32_t>(slot_idx));
+                            break;
+                        }
+                    }
                     state.emit(IROpcode::CellGet, slot, binding.slot);
                     break;
             }

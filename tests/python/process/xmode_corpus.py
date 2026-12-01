@@ -154,7 +154,8 @@ def _run_aot_c(path: Path) -> dict[str, str]:
             env=_env(None),
             timeout=120,
             stdin=subprocess.DEVNULL,
-            cwd=path.parent,
+            # Same working directory as the interpreter face, so lib/std
+            # resolves. A file-directory cwd hides the repo stdlib.
         )
         err = emitted.stderr or ""
         if emitted.returncode != 0 or not Path(out_c).is_file():
@@ -379,16 +380,9 @@ class CrossModeConsistency(unittest.TestCase):
             "both",
             "(display (sqrt 1)) (display (eval 1))\n",
             (
-                ":1:11:",
-                "cannot emit C: sqrt (no native implementation)",
                 ":1:30:",
                 "cannot emit C: eval (reject-nontarget: eval)",
             ),
-        )
-        assert_refused(
-            "comment",
-            "; note\n(display (sqrt 1))\n",
-            (":2:11:", "cannot emit C: sqrt (no native implementation)"),
         )
         assert_refused(
             "define-nosuch",
@@ -412,17 +406,7 @@ class CrossModeConsistency(unittest.TestCase):
             (":1:11:", "cannot emit C: write-file (no native implementation)"),
         )
         self.assertFalse(os.path.exists(nowrite), "refused write-file created its target")
-        assert_refused(
-            "vector",
-            "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n",
-            (":1:12:", "cannot emit C: make-vector (no native implementation)"),
-        )
 
-        assert_refused(
-            "sort",
-            "(display (sort (list 3 1 2) <))\n",
-            (":1:29:", "cannot emit C: < (no native implementation)", ":1:11:", "cannot emit C: list-sort"),
-        )
         for source, name, category in (
             ("(display (llm:complete 1))\n", "llm:complete", "llm"),
             ("(display (fiber:spawn 1))\n", "fiber:spawn", "fiber"),
@@ -442,18 +426,6 @@ class CrossModeConsistency(unittest.TestCase):
                 (":1:11:", f"cannot emit C: {name} (reject-nontarget: {category})"),
             )
 
-        assoc = '(display (assoc 2 (list (list 1 "a") (list 2 "b"))))\n'
-        with tempfile.TemporaryDirectory(prefix="aura-emit-c-") as td:
-            path = Path(td) / "assoc.aura"
-            path.write_text(assoc)
-            interp = _run(path, None, "direct")
-            self.assertEqual(interp["stdout"].strip(), "(2 b)", interp["stderr"][-300:])
-            refused, wrote, _path = emit("assoc", assoc)
-            self.assertNotEqual(refused.returncode, 0, refused.stderr[-400:])
-            self.assertFalse(wrote)
-            self.assertIn(":1:11:", refused.stderr or "")
-            self.assertIn("cannot emit C:", refused.stderr or "")
-
         missing, wrote, _path = emit(
             "missing",
             "(display 1)\n",
@@ -465,6 +437,10 @@ class CrossModeConsistency(unittest.TestCase):
 
         for name, source, want in (
             ("hash", '(define h (make-hash)) (hash-set! h "a" 1) (display (hash-ref h "a"))\n', "1"),
+            ("sqrt-comment", "; note\n(display (sqrt 1))\n", "1.0"),
+            ("make-vector", "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n", "5"),
+            ("sort", "(display (sort (list 3 1 2) <))\n", "(1 2 3)"),
+            ("assoc", '(display (assoc 2 (list (list 1 "a") (list 2 "b"))))\n', "(2 b)"),
             ("mul", "(display (+ 1 (* 2 3)))\n", "7"),
             ("try-const", "(display (try 1 (catch e 2)))\n", "1"),
             ("try-error", '(display (try (error "boom") (catch e "caught")))\n', "caught"),
