@@ -417,11 +417,7 @@ class CrossModeConsistency(unittest.TestCase):
             "(define v (make-vector 3 0)) (vector-set! v 1 5) (display (vector-ref v 1))\n",
             (":1:12:", "cannot emit C: make-vector (no native implementation)"),
         )
-        assert_refused(
-            "try-error",
-            '(display (try (error "boom") (catch e "caught")))\n',
-            (":1:16:", "cannot emit C: error (no native implementation)"),
-        )
+
         assert_refused(
             "sort",
             "(display (sort (list 3 1 2) <))\n",
@@ -471,6 +467,10 @@ class CrossModeConsistency(unittest.TestCase):
             ("hash", '(define h (make-hash)) (hash-set! h "a" 1) (display (hash-ref h "a"))\n', "1"),
             ("mul", "(display (+ 1 (* 2 3)))\n", "7"),
             ("try-const", "(display (try 1 (catch e 2)))\n", "1"),
+            ("try-error", '(display (try (error "boom") (catch e "caught")))\n', "caught"),
+            ("try-nested", '(display (try (try (error "inner") (catch e (error "outer"))) (catch e e)))\n', "outer"),
+            ("try-rethrow", '(display (try (try (error "boom") (catch e (raise e))) (catch e e)))\n', "boom"),
+            ("try-cross", '(define (boom) (error "x"))\n(display (try (boom) (catch e e)))\n', "x"),
         ):
             with tempfile.TemporaryDirectory(prefix="aura-emit-c-") as td:
                 path = Path(td) / f"{name}.aura"

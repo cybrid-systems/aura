@@ -4,8 +4,8 @@
  * Closures, cells, vectors, the float pool, and the string/symbol
  * literal table live here. The image still reports error, linear, and
  * top-level slots through aura_rt_set_roots. Tail calls are lowered in
- * the image (#5555); aura_rt_note_tail stays empty. Error propagation
- * (#5556) still has an empty entry point. */
+ * the image (#5555); aura_rt_note_tail stays empty. Error values
+ * propagate in the image (#5556); aura_rt_error_boundary stays empty. */
 #ifndef AURA_RT_H
 #define AURA_RT_H
 

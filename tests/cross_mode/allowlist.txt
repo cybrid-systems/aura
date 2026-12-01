@@ -30,11 +30,8 @@ i4904_workflow_in_user_fn_statement.aura force-soa/load loc IR call-site locatio
 
 # Three-way gate (#5550). Measured against default/direct on this host.
 # --ir does not report the tree-walker statement-position error, and its
-# stdout differs with it. The C image prints the walker's stdout but
-# returns 0 (#5556).
+# stdout differs with it. The C image reports that error (#5556).
 i4899*.aura ir * statement-position error stays on the tree walker (#4899)
-i4899*.aura aot-c rc C image does not fail the statement-position error (#5556)
-i4899*.aura aot-c loc C image does not fail the statement-position error (#5556)
 
 # evo's digest differs on --ir. --emit-c refuses evo: at the call (#5551).
 i4939_evo_core.aura ir stdout evo trial digest is host state

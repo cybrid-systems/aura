@@ -22,9 +22,9 @@
   },
   "progress": {
     "by_class": {
-      "native": 22,
+      "native": 25,
       "reject-nontarget": 145,
-      "todo": 334
+      "todo": 331
     },
     "by_batch": {
       "B1": 35,
@@ -34,7 +34,7 @@
       "B5": 14,
       "B6": 1,
       "E1": 18,
-      "host": 180
+      "host": 177
     },
     "by_nontarget": {
       "agent": 5,
@@ -67,9 +67,9 @@
         "todo": 0
       },
       "other": {
-        "native": 22,
+        "native": 25,
         "reject-nontarget": 85,
-        "todo": 324
+        "todo": 321
       },
       "query": {
         "native": 0,
@@ -1008,13 +1008,13 @@
     },
     {
       "name": "error",
-      "class": "todo",
-      "batch": "host"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "error?",
-      "class": "todo",
-      "batch": "host"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "eval",
@@ -2148,8 +2148,8 @@
     },
     {
       "name": "raise",
-      "class": "todo",
-      "batch": "host"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "read",

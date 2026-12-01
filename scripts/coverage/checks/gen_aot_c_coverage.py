@@ -55,6 +55,9 @@ NATIVE = frozenset(
         "hash-set!",
         "string-length",
         "string-ref",
+        "error",
+        "error?",
+        "raise",
     }
 )
 
@@ -257,8 +260,6 @@ TODO: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "diagnose",
                 "drop",
                 "eof-object?",
-                "error",
-                "error?",
                 "gc",
                 "gc-freeze",
                 "gc-heap",
@@ -280,7 +281,6 @@ TODO: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "pin-table-size",
                 "prim-cold-dispatch-fallback",
                 "prim-hot-dispatch-hits",
-                "raise",
                 "reflect-members",
                 "reflect-module-exports",
                 "reflect-type",
