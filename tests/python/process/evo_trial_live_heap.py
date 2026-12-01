@@ -85,9 +85,7 @@ def _run() -> dict[str, dict]:
         os.unlink(path)
     if proc.returncode != 0:
         raise AssertionError(
-            f"aura exited {proc.returncode}\n"
-            f"stdout:\n{proc.stdout[-2000:]}\n"
-            f"stderr:\n{proc.stderr[-2000:]}"
+            f"aura exited {proc.returncode}\nstdout:\n{proc.stdout[-2000:]}\nstderr:\n{proc.stderr[-2000:]}"
         )
     samples: dict[str, dict] = {}
     trials = fails = None
@@ -115,7 +113,9 @@ class EvoTrialLiveHeap(unittest.TestCase):
     def test_structural_counters_bounded(self) -> None:
         a = self.samples["S4500"]
         b = self.samples["S6000"]
-        self.assertLessEqual(b["subsystems"]["type_registry"]["live_objects"] - a["subsystems"]["type_registry"]["live_objects"], 8)
+        self.assertLessEqual(
+            b["subsystems"]["type_registry"]["live_objects"] - a["subsystems"]["type_registry"]["live_objects"], 8
+        )
         self.assertLessEqual((b["hash_tables"] - b["hash_free"]) - (a["hash_tables"] - a["hash_free"]), 8)
         self.assertLessEqual(b["escape_gate_entries"] - a["escape_gate_entries"], 8)
         self.assertLessEqual(b["switch_snaps"] - a["switch_snaps"], 8)
