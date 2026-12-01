@@ -47,8 +47,9 @@
 #include "reflect/node_tag_names.hh" // #5249: kind names for --query output
 // Issue #2076 / #2053: production security defaults (must be before import std).
 #include "compiler/security_defaults.hh"
-#include "compiler/jit_assumptions.hh" // #4569 --jit-session stats
-#include "compiler/write_scope.hh"     // #4912 write:out/
+#include "compiler/security_side_effect.hh" // #5560: one effect table for AOT grants
+#include "compiler/jit_assumptions.hh"      // #4569 --jit-session stats
+#include "compiler/write_scope.hh"          // #4912 write:out/
 
 import std;
 import aura.core;
@@ -3051,6 +3052,11 @@ struct AotScan {
     std::string bad_name;
     std::uint32_t bad_line = 0;
     std::uint32_t bad_col = 0;
+    // Issue #5560: when set, the walk refuses an ungranted effect and
+    // ignores the native-wrapper question. `granted` is the emit-time mask.
+    bool grant_only = false;
+    std::uint16_t granted = 0;
+    std::uint16_t bad_bits = 0;
 };
 
 bool aot_delim(char ch) {
@@ -3395,7 +3401,20 @@ bool aot_check_one(AotScan& s) {
             aot_skip_balanced(s);
             return true;
         }
-        if (!name.empty() && !aot_head_allowed(name, s)) {
+        // Issue #5560: classification is infer_required_effects_from_name.
+        // A user binding is not that primitive. Forms (require, if, …) are not.
+        if (s.grant_only) {
+            if (!name.empty() && !s.bound.contains(name) && !aot_call_head_is_form(name)) {
+                const auto bits = aura::compiler::infer_required_effects_from_name(name);
+                if (bits != 0 && (bits & static_cast<std::uint16_t>(~s.granted)) != 0) {
+                    s.bad_name = std::move(name);
+                    s.bad_bits = bits;
+                    s.bad_line = line;
+                    s.bad_col = col;
+                    return false;
+                }
+            }
+        } else if (!name.empty() && !aot_head_allowed(name, s)) {
             s.bad_name = name;
             s.bad_line = line;
             s.bad_col = col;
@@ -3452,6 +3471,41 @@ static int aot_refuse_unimplemented_call(std::string_view user_source, const std
                      scan.bad_line, scan.bad_col, scan.bad_name);
     }
     return 1;
+}
+
+// Issue #5560: an effect the emit-time grant does not include is refused
+// before the image is written and before eval_ir runs the call. The name
+// comes from infer_required_effects_from_name (security_side_effect.hh),
+// not a second table. The message is the interpreter's effect-denied line.
+// Returns 0 when nothing is refused, 4 when an effect is denied.
+static int aot_refuse_ungranted_effect(std::string_view user_source, const std::string& path,
+                                       std::uint16_t granted, bool enforce) {
+    if (!enforce)
+        return 0;
+    AotScan scan;
+    scan.src = user_source;
+    scan.grant_only = true;
+    scan.granted = granted;
+    aot_collect_bindings(scan);
+    scan.i = 0;
+    scan.line = 1;
+    scan.col = 1;
+    if (aot_check_calls(scan))
+        return 0;
+    aura::diag::SourceLocation loc;
+    loc.line = scan.bad_line;
+    loc.column = scan.bad_col == 0 ? 1 : scan.bad_col;
+    if (!path.empty()) {
+        loc.file_id = aura::diag::register_source_file(path, std::string(user_source));
+        aura::diag::set_entry_source_file(loc.file_id);
+    }
+    const aura::diag::Diagnostic diag{
+        aura::diag::ErrorKind::EffectDenied,
+        aura::compiler::security::format_deny_reason(scan.bad_bits, /*tenant=*/0, scan.bad_name),
+        loc};
+    if (!emit_diag_json(diag, user_source))
+        std::println(std::cerr, "error: {}", diag.format_with_source(user_source));
+    return 4;
 }
 
 static void emit_register_primitive_dispatch(aura::compiler::CompilerService& cs) {
@@ -3866,12 +3920,270 @@ static void lift_top_level_module_forms(std::string& user, std::string& lifted) 
     }
 }
 
+// Issue #5560: capability flags on --emit-c / --emit-binary. The mask is
+// the oneshot soft session (prod / default grants nothing but the kernel
+// Render bit; dev and ci add mutate, read, and write; --grant adds the
+// same tokens). Sandbox off does not enforce: require_effect is a no-op.
+struct EmitArgs {
+    std::vector<char*> positional;
+    std::uint16_t granted = aura::compiler::security::kEffectRender;
+    bool enforce = true;
+};
+
+static bool aot_sandbox_off() {
+    using aura::core::capability::EffectSandboxMode;
+    using aura::core::capability::g_capability_registry;
+    return g_capability_registry().sandbox_mode.load(std::memory_order_acquire) ==
+           EffectSandboxMode::Off;
+}
+
+// Same admission as Evaluator::kernel_self_single_tenant: a dev/ci soft
+// session exists only for single-tenant Restricted. Strict and multi-tenant
+// refuse the session, so the emit mask stays the Restricted default.
+static bool aot_soft_session_admitted() {
+    using aura::core::capability::EffectSandboxMode;
+    using aura::core::capability::g_capability_registry;
+    if (g_capability_registry().sandbox_mode.load(std::memory_order_acquire) !=
+        EffectSandboxMode::Restricted)
+        return false;
+    if (aura::core::sandbox::is_strict())
+        return false;
+    if (aura::core::provenance::hard_capture_tenant_active() ||
+        aura::core::provenance::multi_tenant_env_active())
+        return false;
+    return true;
+}
+
+static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
+    using aura::compiler::security::kEffectExec;
+    using aura::compiler::security::kEffectFfi;
+    using aura::compiler::security::kEffectMutate;
+    using aura::compiler::security::kEffectNetwork;
+    using aura::compiler::security::kEffectRead;
+    using aura::compiler::security::kEffectRender;
+    using aura::compiler::security::kEffectWrite;
+    std::string preset;
+    bool preset_from_flag = false;
+    bool preset_bad = false;
+    bool grant_seen = false;
+    bool deny_mutate = false;
+    bool token_bad = false;
+    std::string token_bad_tok;
+    std::uint16_t extra = 0;
+    std::uint16_t deny = 0;
+    auto take_list = [&](std::string_view list, bool denying) {
+        std::size_t p = 0;
+        while (p < list.size()) {
+            while (p < list.size() && (list[p] == ' ' || list[p] == ','))
+                ++p;
+            if (p >= list.size())
+                break;
+            auto j = p;
+            while (j < list.size() && list[j] != ',')
+                ++j;
+            auto tok = list.substr(p, j - p);
+            while (!tok.empty() && (tok.back() == ' ' || tok.back() == '\t'))
+                tok.remove_suffix(1);
+            p = j < list.size() ? j + 1 : j;
+            if (tok.empty())
+                continue;
+            if (tok == "mutate") {
+                if (denying)
+                    deny_mutate = true;
+                continue;
+            }
+            std::uint16_t bit = 0;
+            if (tok == "ffi")
+                bit = kEffectFfi;
+            // write:<dir> is a grant token. --deny accepts only the bare bit,
+            // matching the oneshot deny list.
+            else if (tok == "write" || (!denying && tok.starts_with("write:") && tok.size() > 6))
+                bit = kEffectWrite;
+            else if (tok == "exec" || tok == "shell")
+                bit = kEffectExec;
+            else if (tok == "network" || tok == "net")
+                bit = kEffectNetwork;
+            else if (!denying && tok == "read")
+                bit = kEffectRead;
+            else {
+                token_bad = true;
+                token_bad_tok = std::string(tok);
+                return;
+            }
+            if (denying)
+                deny = static_cast<std::uint16_t>(deny | bit);
+            else
+                extra = static_cast<std::uint16_t>(extra | bit);
+        }
+    };
+    auto flag_value = [&](int& i, std::string_view a, std::string_view name,
+                          std::string_view& value) -> bool {
+        if (a == name) {
+            if (i + 1 >= argc)
+                return false;
+            value = argv[++i];
+            return true;
+        }
+        value = a.substr(name.size() + 1);
+        return true;
+    };
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a(argv[i]);
+        if (a == "--emit-c" || a == "--emit-binary" || a == "--doctor")
+            continue;
+        if (a == "--quiet" || a == "--keep-going" || a == "--no-arena")
+            continue;
+        if (a == "--preset" || a.starts_with("--preset=")) {
+            std::string_view v;
+            if (!flag_value(i, a, "--preset", v) || (v != "dev" && v != "ci" && v != "prod")) {
+                preset_bad = true;
+                preset = std::string(v);
+                preset_from_flag = true;
+                break;
+            }
+            preset = std::string(v);
+            preset_from_flag = true;
+            continue;
+        }
+        if (a == "--grant" || a.starts_with("--grant=")) {
+            std::string_view v;
+            if (!flag_value(i, a, "--grant", v)) {
+                token_bad = true;
+                token_bad_tok = "--grant";
+                break;
+            }
+            grant_seen = true;
+            take_list(v, false);
+            if (token_bad)
+                break;
+            continue;
+        }
+        if (a == "--deny" || a.starts_with("--deny=")) {
+            std::string_view v;
+            if (!flag_value(i, a, "--deny", v)) {
+                token_bad = true;
+                token_bad_tok = "--deny";
+                break;
+            }
+            take_list(v, true);
+            if (token_bad)
+                break;
+            continue;
+        }
+        if (a == "--allow" || a.starts_with("--allow=") || a == "--worker-threads" ||
+            a.starts_with("--worker-threads=") || a == "--health-port" ||
+            a.starts_with("--health-port=") || a == "--error-format" ||
+            a.starts_with("--error-format=")) {
+            if (!a.contains('=') && i + 1 < argc)
+                ++i;
+            continue;
+        }
+        out.positional.push_back(argv[i]);
+    }
+    if (token_bad) {
+        std::println(std::cerr, "error: unknown capability token '{}'", token_bad_tok);
+        if (token_bad_tok == "macro-self-evo" || token_bad_tok == "tenant-admin" ||
+            token_bad_tok == "syscall")
+            std::println(std::cerr,
+                         "hint: {} is never granted from the command line (it stays a "
+                         "host-side grant; #4912)",
+                         token_bad_tok);
+        else
+            std::println(std::cerr, "hint: mutate, read, write, ffi, exec|shell, network|net");
+        std::println(std::cerr, "hint: 'aura --help' for usage");
+        return 1;
+    }
+    if (!preset_from_flag) {
+        if (const char* ev = ::aura::config::raw(::aura::config::Key::AURA_PRESET); ev && *ev)
+            preset = ev;
+    }
+    if (preset_bad || (!preset.empty() && preset != "dev" && preset != "ci" && preset != "prod")) {
+        if (preset_from_flag)
+            std::println(std::cerr, "error: unknown --preset '{}'", preset);
+        else
+            std::println(std::cerr, "error: unknown preset '{}' (AURA_PRESET / aura.toml)", preset);
+        std::println(std::cerr, "hint: --preset dev | ci | prod");
+        return 1;
+    }
+    if (preset == "prod" && grant_seen) {
+        std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
+                                "default)");
+        return 1;
+    }
+    out.enforce = !aot_sandbox_off();
+    std::uint16_t mask = kEffectRender;
+    bool soft = preset == "dev" || preset == "ci";
+    if (soft)
+        extra = static_cast<std::uint16_t>(extra | kEffectWrite);
+    if (grant_seen && preset != "prod")
+        soft = true;
+    extra = static_cast<std::uint16_t>(extra & static_cast<std::uint16_t>(~deny));
+    if (deny_mutate)
+        soft = false;
+    if (soft && aot_soft_session_admitted()) {
+        const auto allow = static_cast<std::uint16_t>(kEffectRead | kEffectWrite | kEffectExec |
+                                                      kEffectNetwork | kEffectFfi);
+        mask = static_cast<std::uint16_t>(mask | kEffectMutate | kEffectRead | (extra & allow));
+    }
+    out.granted = mask;
+    return 0;
+}
+
+// Positionals are the sources and the output, after capability flags.
+// One positional reads stdin. A first positional that starts with '(' is
+// an inline program and the next positional is the output.
+static int emit_read_positionals(const std::vector<char*>& pos, std::string& input,
+                                 std::string& out_path, std::string& src_path,
+                                 std::string* origin) {
+    if (pos.empty())
+        return 2;
+    if (pos.size() == 1) {
+        std::ostringstream buf;
+        buf << std::cin.rdbuf();
+        input = buf.str();
+        out_path = pos[0];
+        if (origin != nullptr)
+            *origin = "<stdin>";
+    } else if (pos[0][0] == '(') {
+        input = pos[0];
+        out_path = pos[1];
+        if (origin != nullptr)
+            *origin = "<inline>";
+    } else {
+        for (std::size_t index = 0; index + 1 < pos.size(); ++index) {
+            std::ifstream file(pos[index]);
+            if (!file) {
+                std::println(std::cerr, "error: cannot open '{}'", pos[index]);
+                return 1;
+            }
+            input += std::string((std::istreambuf_iterator<char>(file)),
+                                 std::istreambuf_iterator<char>());
+            input += '\n';
+        }
+        out_path = pos.back();
+        if (pos.size() == 2)
+            src_path = pos[0];
+        if (origin != nullptr)
+            *origin = pos[0];
+    }
+    if (input.empty()) {
+        std::println(std::cerr, "error: no input");
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 // Issue #5549: the front half matches --emit-binary (lazy std prelude,
 // inlined modules, eval_ir). The back half writes one C17 TU. Forms the
 // LLVM image refuses stay available here; an opcode the emitter cannot
 // translate is a file:line:col error instead.
 static int emit_c_translation(int argc, char** argv) {
-    if (argc < 3) {
+    EmitArgs spec;
+    if (const int parsed = parse_emit_args(argc, argv, spec); parsed != 0)
+        return parsed;
+    if (spec.positional.empty()) {
         std::println(std::cerr, "usage: aura --emit-c <src...> <out.c>");
         std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-c out.c");
         return 1;
@@ -3880,42 +4192,24 @@ static int emit_c_translation(int argc, char** argv) {
     std::string input;
     std::string out_path;
     std::string origin = "<stdin>";
-    if (argc > 3) {
-        if (argv[2][0] == '(') {
-            input = argv[2];
-            out_path = argv[3];
-            origin = "<inline>";
-        } else {
-            for (int index = 2; index < argc - 1; ++index) {
-                std::ifstream file(argv[index]);
-                if (!file) {
-                    std::println(std::cerr, "error: cannot open '{}'", argv[index]);
-                    return 1;
-                }
-                input += std::string((std::istreambuf_iterator<char>(file)),
-                                     std::istreambuf_iterator<char>());
-                input += '\n';
-            }
-            out_path = argv[argc - 1];
-            origin = argv[2];
+    std::string src_path;
+    if (const int read = emit_read_positionals(spec.positional, input, out_path, src_path, &origin);
+        read != 0) {
+        if (read == 2) {
+            std::println(std::cerr, "usage: aura --emit-c <src...> <out.c>");
+            std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-c out.c");
         }
-    } else {
-        std::ostringstream buf;
-        buf << std::cin.rdbuf();
-        input = buf.str();
-        out_path = argv[2];
-    }
-    if (input.empty()) {
-        std::println(std::cerr, "error: no input");
-        if (!out_path.empty())
-            ::unlink(out_path.c_str());
         return 1;
     }
-
-    std::string src_path;
-    if (argc == 4 && argv[2][0] != '(')
-        src_path = argv[2];
     const std::string user_source = input;
+    // Issue #5560: refuse an ungranted effect before eval_ir runs it.
+    if (const int denied =
+            aot_refuse_ungranted_effect(user_source, src_path, spec.granted, spec.enforce);
+        denied != 0) {
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return denied;
+    }
     // Blank top-level require/import/use in the user text and inline them
     // after the auto prelude. The walk then sees module primitives as
     // prelude, and a later user call keeps the user's line and column.
@@ -4042,58 +4336,38 @@ static int emit_standalone_binary(int argc, char** argv) {
         std::println(std::cerr, "{}", aura_cc_missing_message());
         return 1;
     }
+    // Issue #5560: same capability parse as --emit-c. Flags are not
+    // filenames. The cc probe stays first so a missing compiler is the
+    // whole stderr, ahead of a preset or grant error.
+    EmitArgs spec;
+    if (const int parsed = parse_emit_args(argc, argv, spec); parsed != 0)
+        return parsed;
+    if (spec.positional.empty()) {
+        std::println(std::cerr, "usage: aura --emit-binary <src...> <out>");
+        std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-binary myapp");
+        return 1;
+    }
     aura::compiler::CompilerService cs;
     std::string input;
     std::string out_path;
-
-    // ── Collect input: file args or stdin ─────────────────────
-    // Usage:
-    //   echo '(+ 1 2)' | ./aura --emit-binary myapp         (stdin)
-    //   ./aura --emit-binary '(+ 1 2)' myapp    (inline: expr,output)
-    //   ./aura --emit-binary file1 file2 out    (file: sources...,output)
-    //
-    if (argc > 3) {
-        // Decide mode: if argv[2] starts with '(', it's inline expression.
-        // Otherwise, all args from argv[2..argc-2] are files, argv[argc-1] is output.
-        if (argv[2][0] == '(') {
-            // Inline mode: ./aura --emit-binary '(+ 1 2)' myapp
-            // Issue #960: do not mutate main's argv/argc (keeps
-            // crash diagnostics and later argv reads correct).
-            input = argv[2];
-            out_path = argv[3];
-        } else {
-            // File mode: ./aura --emit-binary lib.aura main.aura out
-            for (int i = 2; i < argc - 1; ++i) {
-                std::ifstream f(argv[i]);
-                if (!f) {
-                    std::println(std::cerr, "error: cannot open '{}'", argv[i]);
-                    return 1;
-                }
-                input += std::string((std::istreambuf_iterator<char>(f)),
-                                     std::istreambuf_iterator<char>());
-                input += '\n';
-            }
-            out_path = argv[argc - 1];
+    std::string src_path;
+    if (const int read = emit_read_positionals(spec.positional, input, out_path, src_path, nullptr);
+        read != 0) {
+        if (read == 2) {
+            std::println(std::cerr, "usage: aura --emit-binary <src...> <out>");
+            std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-binary myapp");
         }
-    } else {
-        // Stdin mode: echo '(+ 1 2)' | ./aura --emit-binary myapp
-        // Issue #4640: read the WHOLE stdin, not just its first
-        // line. The eval path reads all of stdin, so a program
-        // piped in with several lines was emitted with only its
-        // first line -- the AOT binary then disagreed with the
-        // evaluator by construction (every row after the first
-        // line was missing from the image).
-        {
-            std::ostringstream buf;
-            buf << std::cin.rdbuf();
-            input = buf.str();
-        }
-        out_path = argv[2];
+        return 1;
     }
 
-    if (input.empty()) {
-        std::println(std::cerr, "error: no input");
-        return 1;
+    // Issue #5560: refuse an ungranted effect before the unimplemented
+    // scan and before eval_ir runs the call. A granted write that the
+    // image cannot implement still falls through to that scan.
+    if (const int denied = aot_refuse_ungranted_effect(input, src_path, spec.granted, spec.enforce);
+        denied != 0) {
+        if (!out_path.empty())
+            ::unlink(out_path.c_str());
+        return denied;
     }
 
     // Issue #5547: a call the image cannot implement is refused on the
@@ -4101,9 +4375,6 @@ static int emit_standalone_binary(int argc, char** argv) {
     // eval_ir runs the program (so write-file does not create its
     // target, and the line:column is not the prelude's). A single file
     // argument is the path the diagnostic names.
-    std::string src_path;
-    if (argc == 4 && argv[2][0] != '(')
-        src_path = argv[2];
     if (aot_refuse_unimplemented_call(input, src_path) != 0) {
         if (!out_path.empty())
             ::unlink(out_path.c_str());
@@ -7404,7 +7675,7 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
 // dropped the other without a word.
 static bool cli_tool_mode_5170(std::string_view a) {
     return a == "--serve" || a == "--inspect" || a == "--typecheck" || a == "--ir" ||
-           a == "--query" || a == "--emit-c" || a == "--doctor";
+           a == "--query" || a == "--emit-c" || a == "--emit-binary" || a == "--doctor";
 }
 
 static bool cli_dispatch_mode_5170(std::string_view a) {
@@ -7478,7 +7749,11 @@ static int normalize_tool_mode_5170(int& argc, char** argv) {
             argv[i] = argv[i - 1];
         argv[1] = mode;
     }
-    if (first.name == "--serve" || first.name == "--ir")
+    // Issue #5560: --emit-c / --emit-binary keep --preset / --grant / --deny
+    // the way --serve and --ir do. Stripping them made the image ignore the
+    // capability set the interpreter would have used.
+    if (first.name == "--serve" || first.name == "--ir" || first.name == "--emit-c" ||
+        first.name == "--emit-binary")
         return 0;
     int dst = 2;
     for (int i = 2; i < argc; ++i) {

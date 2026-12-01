@@ -688,6 +688,186 @@ class CrossModeConsistency(unittest.TestCase):
             finally:
                 os.rmdir(hidden)
 
+    def test_aot_effect_grant_prod(self) -> None:
+        """#5560: prod denies write, exec, and network on the interpreter and both emit faces.
+
+        read-file and getenv stay allowed on the interpreter. Emit refuses
+        those names as unimplemented and does not say effect-denied.
+        """
+        env = dict(os.environ)
+        for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_EFFECT_PROBE_UNSET"):
+            env.pop(key, None)
+        env["AURA_STDLIB_DIR"] = str(ROOT / "lib" / "std")
+        env["AURA_RUNTIME_DIR"] = str(ROOT / "lib")
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["XDG_RUNTIME_DIR"] = "/tmp"
+
+        def run(argv: list[str], timeout: int = 90) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=timeout,
+                stdin=subprocess.DEVNULL,
+                cwd=ROOT,
+            )
+
+        def assert_denied(proc: subprocess.CompletedProcess[str], label: str, denial: str, loc: str) -> None:
+            err = proc.stderr or ""
+            self.assertEqual(proc.returncode, 4, f"{label}: rc={proc.returncode} {err[-700:]!r}")
+            self.assertIn(denial, err, f"{label}: {err[-700:]!r}")
+            self.assertIn(loc, err, f"{label}: {err[-700:]!r}")
+            self.assertIn("hint: run 'aura --grant ", err, f"{label}: {err[-700:]!r}")
+            self.assertNotIn("emitted", proc.stdout or "")
+
+        def assert_unimplemented(proc: subprocess.CompletedProcess[str], label: str, needle: str, loc: str) -> None:
+            err = proc.stderr or ""
+            self.assertEqual(proc.returncode, 1, f"{label}: rc={proc.returncode} {err[-700:]!r}")
+            self.assertIn(needle, err, f"{label}: {err[-700:]!r}")
+            self.assertIn(loc, err, f"{label}: {err[-700:]!r}")
+            self.assertNotIn("effect-denied", err, f"{label}: {err[-700:]!r}")
+
+        with tempfile.TemporaryDirectory(prefix="aura-effect-") as td:
+            root = Path(td)
+            readable = root / "readable.txt"
+            readable.write_text("hello\n")
+            side = root / "side.txt"
+            touched = root / "pwned"
+
+            def source(name: str, text: str) -> Path:
+                path = root / name
+                path.write_text(text)
+                return path
+
+            read_src = source("read.aura", f'(display (read-file "{readable}"))\n')
+            env_src = source(
+                "env.aura",
+                '(display (getenv "AURA_EFFECT_PROBE_UNSET"))\n(newline)\n',
+            )
+            write_src = source("write.aura", f'(write-file "{side}" "x")\n')
+            proc_src = source(
+                "proc.aura",
+                f'(require "std/process")\n(shell "touch {touched}")\n',
+            )
+            net_src = source(
+                "net.aura",
+                '(require "std/net")\n(http-get "http://127.0.0.1:1")\n',
+            )
+
+            def faces(src: Path) -> tuple:
+                out_c = root / f"{src.stem}.c"
+                out_b = root / f"{src.stem}.bin"
+                interp = run([str(AURA_BIN), "--preset", "prod", "--quiet", str(src)])
+                emit_c = run([str(AURA_BIN), "--preset", "prod", "--emit-c", str(src), str(out_c)])
+                emit_b = run([str(AURA_BIN), "--preset", "prod", "--emit-binary", str(src), str(out_b)])
+                return interp, emit_c, emit_b, out_c, out_b
+
+            interp, emit_c, emit_b, out_c, out_b = faces(read_src)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-400:])
+            self.assertEqual(interp.stdout, "hello\n")
+            self.assertNotIn("effect-denied", interp.stderr or "")
+            assert_unimplemented(emit_c, "read emit-c", "cannot emit C: read-file (no native implementation)", ":1:11:")
+            assert_unimplemented(
+                emit_b,
+                "read emit-binary",
+                "cannot AOT-compile: read-file (no native implementation)",
+                ":1:11:",
+            )
+            self.assertFalse(out_c.exists())
+            self.assertFalse(out_b.exists())
+
+            interp, emit_c, emit_b, out_c, out_b = faces(env_src)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-400:])
+            self.assertEqual(interp.stdout, "#f\n")
+            self.assertNotIn("effect-denied", interp.stderr or "")
+            assert_unimplemented(emit_c, "env emit-c", "cannot emit C: getenv (no native implementation)", ":1:11:")
+            assert_unimplemented(
+                emit_b,
+                "env emit-binary",
+                "cannot AOT-compile: getenv (no native implementation)",
+                ":1:11:",
+            )
+            self.assertFalse(out_c.exists())
+            self.assertFalse(out_b.exists())
+
+            denial = "effect-denied: write not granted tenant=0 op=write-file"
+            interp, emit_c, emit_b, out_c, out_b = faces(write_src)
+            assert_denied(interp, "write interp", denial, ":1:2:")
+            assert_denied(emit_c, "write emit-c", denial, ":1:2:")
+            assert_denied(emit_b, "write emit-binary", denial, ":1:2:")
+            self.assertFalse(side.exists(), "write-file created its target")
+            self.assertFalse(out_c.exists())
+            self.assertFalse(out_b.exists())
+
+            ordered = root / "order.c"
+            order_proc = run([str(AURA_BIN), "--emit-c", "--preset", "prod", str(write_src), str(ordered)])
+            assert_denied(order_proc, "preset after mode", denial, ":1:2:")
+            self.assertFalse(ordered.exists())
+            self.assertFalse(side.exists())
+
+            for mode, needle, artifact in (
+                ("--emit-c", "cannot emit C: write-file (no native implementation)", root / "dev.c"),
+                (
+                    "--emit-binary",
+                    "cannot AOT-compile: write-file (no native implementation)",
+                    root / "dev.bin",
+                ),
+            ):
+                dev = run([str(AURA_BIN), "--preset", "dev", mode, str(write_src), str(artifact)])
+                assert_unimplemented(dev, f"dev {mode}", needle, ":1:2:")
+                self.assertFalse(side.exists(), f"dev {mode} created the target")
+                self.assertFalse(artifact.exists())
+
+            no_grant = "takes no --grant"
+            for argv in (
+                [str(AURA_BIN), "--preset", "prod", "--grant", "write", "--quiet", str(write_src)],
+                [
+                    str(AURA_BIN),
+                    "--preset",
+                    "prod",
+                    "--grant",
+                    "write",
+                    "--emit-c",
+                    str(write_src),
+                    str(root / "grant.c"),
+                ],
+                [
+                    str(AURA_BIN),
+                    "--preset",
+                    "prod",
+                    "--grant",
+                    "write",
+                    "--emit-binary",
+                    str(write_src),
+                    str(root / "grant.bin"),
+                ],
+            ):
+                proc = run(argv)
+                err = proc.stderr or ""
+                self.assertNotEqual(proc.returncode, 0, err[-400:])
+                self.assertIn(no_grant, err, err[-400:])
+            self.assertFalse(side.exists())
+            self.assertFalse((root / "grant.c").exists())
+            self.assertFalse((root / "grant.bin").exists())
+
+            exec_denial = "effect-denied: exec not granted tenant=0 op=shell"
+            interp, emit_c, emit_b, out_c, out_b = faces(proc_src)
+            assert_denied(interp, "shell interp", exec_denial, ":2:2:")
+            assert_denied(emit_c, "shell emit-c", exec_denial, ":2:2:")
+            assert_denied(emit_b, "shell emit-binary", exec_denial, ":2:2:")
+            self.assertFalse(touched.exists(), "shell ran")
+            self.assertFalse(out_c.exists())
+            self.assertFalse(out_b.exists())
+
+            net_denial = "effect-denied: network not granted tenant=0 op=http-get"
+            interp, emit_c, emit_b, out_c, out_b = faces(net_src)
+            assert_denied(interp, "http interp", net_denial, ":2:2:")
+            assert_denied(emit_c, "http emit-c", net_denial, ":2:2:")
+            assert_denied(emit_b, "http emit-binary", net_denial, ":2:2:")
+            self.assertFalse(out_c.exists())
+            self.assertFalse(out_b.exists())
+
     @unittest.skipUnless(os.environ.get("AURA_STARTER_KITS"), "set AURA_STARTER_KITS to run the kit leg")
     def test_evolve_strategy_summary_every_face(self) -> None:
         kit = Path(os.environ["AURA_STARTER_KITS"]) / "kits" / "evolve-strategy"

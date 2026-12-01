@@ -69,6 +69,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_emit_without_cc_and_doctor",
     ),
     (
+        5560,
+        "test_aot_effect_grant_prod",
+        "xmode_corpus.CrossModeConsistency.test_aot_effect_grant_prod",
+    ),
+    (
         4865,
         "test_fiber_set_and_channel_visible",
         "xmode_force_soa.TestForceSoaCells4865.test_fiber_set_and_channel_visible",
