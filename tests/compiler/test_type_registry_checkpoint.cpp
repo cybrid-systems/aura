@@ -81,7 +81,7 @@ void reusable_prefix_reclaims() {
 void overlay_scratch_registry() {
     TypeRegistry base;
     const auto global_func = base.register_func({base.int_type()}, base.int_type());
-    TypeRegistry overlay(base);
+    TypeRegistry overlay(base, TypeRegistry::kScratchIndexBase);
     TypeRegistry::ReadGuard guard(base);
 
     // A structure that already exists globally interns to the global id.
