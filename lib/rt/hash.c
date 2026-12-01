@@ -158,7 +158,62 @@ int aura_rt_hash_del(uint32_t id, int64_t key) {
 
 uint32_t aura_rt_hash_freed_blocks(void) { return g_freed_blocks; }
 
-void aura_rt_reset(void) {
+void aura_rt_hash_each(void (*fn)(int64_t* slot, void* ctx), void* ctx) {
+    uint32_t table;
+    uint32_t idx;
+    if (fn == 0)
+        return;
+    for (table = 0; table < g_table_n; ++table) {
+        AuraRtHash* tab = &g_tables[table];
+        if (tab->slots == 0)
+            continue;
+        for (idx = 0; idx < tab->cap; ++idx) {
+            if (tab->slots[idx].state != AURA_RT_LIVE)
+                continue;
+            fn(&tab->slots[idx].key, ctx);
+            fn(&tab->slots[idx].val, ctx);
+        }
+    }
+}
+
+static int aura_rt_rehash_one(AuraRtHash* tab) {
+    AuraRtSlot* fresh;
+    AuraRtHash scratch;
+    uint32_t idx;
+    if (tab->cap == 0)
+        return 0;
+    fresh = (AuraRtSlot*)calloc(tab->cap, sizeof *fresh);
+    if (fresh == 0)
+        return -1;
+    scratch = *tab;
+    scratch.slots = fresh;
+    scratch.live = 0;
+    scratch.used = 0;
+    for (idx = 0; tab->slots != 0 && idx < tab->cap; ++idx) {
+        if (tab->slots[idx].state != AURA_RT_LIVE)
+            continue;
+        if (aura_rt_place(&scratch, tab->slots[idx].key, tab->slots[idx].val) != 0) {
+            free(fresh);
+            return -1;
+        }
+    }
+    if (tab->slots != 0) {
+        free(tab->slots);
+        g_freed_blocks++;
+    }
+    tab->slots = scratch.slots;
+    tab->live = scratch.live;
+    tab->used = scratch.used;
+    return 0;
+}
+
+void aura_rt_hash_rehash_all(void) {
+    uint32_t idx;
+    for (idx = 0; idx < g_table_n; ++idx)
+        (void)aura_rt_rehash_one(&g_tables[idx]);
+}
+
+void aura_rt_hash_reset(void) {
     uint32_t idx;
     for (idx = 0; idx < g_table_n; ++idx)
         free(g_tables[idx].slots);

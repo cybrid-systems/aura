@@ -51,6 +51,98 @@ static void expect_float(double value, const char* want) {
     }
 }
 
+typedef struct Grabbed {
+    int n;
+    int64_t slot[2];
+} Grabbed;
+
+static void grab_two(int64_t* slot, void* ctx) {
+    Grabbed* grabbed = (Grabbed*)ctx;
+    if (slot != 0 && grabbed->n < 2)
+        grabbed->slot[grabbed->n++] = *slot;
+}
+
+static void gc_tests(void) {
+    enum { kChain = 1000, kChurn = 5000 };
+    int64_t held[4];
+    int64_t slots[2];
+    AuraRtFrame frame;
+    int64_t head;
+    int64_t car;
+    int64_t cdr;
+    int64_t discarded;
+    uint32_t i;
+    uint32_t id;
+    Grabbed grabbed;
+    for (i = 0; i < 4u; ++i)
+        held[i] = AURA_V_VOID;
+    aura_rt_reset();
+    aura_rt_gc_set_stress(1);
+    aura_rt_gc_set_limit(1u << 20);
+    slots[0] = AURA_V_VOID;
+    slots[1] = AURA_V_VOID;
+    aura_rt_frame_push(&frame, slots, 2);
+    for (i = 0; i < (uint32_t)kChain; ++i)
+        expect(aura_rt_cons(aura_rt_box_fixnum((int64_t)i), slots[0], &slots[0]) == 0, "retain cons");
+    /* The first cons finds an empty heap, so it grows instead of collecting. */
+    expect(aura_rt_gc_collections() >= (uint32_t)kChain - 1u, "stress collected");
+    expect(aura_rt_pair_count() == (uint32_t)kChain, "live chain kept");
+    head = slots[0];
+    for (i = 0; i < (uint32_t)kChain; ++i) {
+        expect(aura_rt_car(head, &car) == 0, "car");
+        expect(car == aura_rt_box_fixnum((int64_t)kChain - 1 - (int64_t)i), "car value");
+        expect(aura_rt_cdr(head, &cdr) == 0, "cdr");
+        head = cdr;
+    }
+    expect(head == AURA_V_VOID, "chain end");
+    aura_rt_frame_pop(&frame);
+
+    aura_rt_reset();
+    aura_rt_gc_set_stress(0);
+    aura_rt_gc_set_limit(1u << 20);
+    slots[0] = AURA_V_VOID;
+    aura_rt_frame_push(&frame, slots, 1);
+    for (i = 0; i < (uint32_t)kChurn; ++i)
+        expect(aura_rt_cons(aura_rt_box_fixnum(1), aura_rt_box_fixnum(2), &discarded) == 0,
+               "ephemeral cons");
+    aura_rt_gc_collect();
+    expect(aura_rt_pair_count() == 0, "ephemeral reclaimed");
+    aura_rt_frame_pop(&frame);
+
+    aura_rt_reset();
+    aura_rt_gc_set_stress(0);
+    aura_rt_gc_set_limit(4);
+    aura_rt_frame_push(&frame, held, 4);
+    for (i = 0; i < 4u; ++i)
+        expect(aura_rt_cons(aura_rt_box_fixnum((int64_t)i), AURA_V_VOID, &held[i]) == 0, "fill heap");
+    expect(aura_rt_cons(aura_rt_box_fixnum(9), AURA_V_VOID, &discarded) != 0, "oom");
+    expect(aura_rt_pair_count() == 4u, "oom keeps the live four");
+    aura_rt_frame_pop(&frame);
+
+    aura_rt_reset();
+    aura_rt_gc_set_stress(1);
+    aura_rt_gc_set_limit(1u << 20);
+    slots[0] = AURA_V_VOID;
+    aura_rt_frame_push(&frame, slots, 1);
+    expect(aura_rt_cons(aura_rt_box_fixnum(3), aura_rt_box_fixnum(4), &slots[0]) == 0, "hash key");
+    id = aura_rt_hash_new(bit_hash, bit_same, 0);
+    expect(id != UINT32_MAX, "hash for pair key");
+    expect(aura_rt_hash_set(id, slots[0], aura_rt_box_fixnum(5)) == 0, "hash set pair");
+    slots[0] = AURA_V_VOID;
+    for (i = 0; i < 50u; ++i)
+        expect(aura_rt_cons(aura_rt_box_fixnum(1), aura_rt_box_fixnum(1), &discarded) == 0,
+               "churn past the key");
+    aura_rt_gc_collect();
+    expect(aura_rt_pair_count() == 1u, "hash roots the key");
+    grabbed.n = 0;
+    aura_rt_hash_each(grab_two, &grabbed);
+    expect(grabbed.n == 2, "hash still has a pair");
+    expect(aura_rt_hash_ref(id, grabbed.slot[0], &car) == 0 && car == aura_rt_box_fixnum(5),
+           "lookup after compact");
+    aura_rt_frame_pop(&frame);
+    aura_rt_reset();
+}
+
 int main(void) {
     const char* hello = "h\xC3\xA9llo";
     const unsigned char bad[] = {0xff, 'A'};
@@ -101,6 +193,7 @@ int main(void) {
     aura_rt_gc_safepoint();
     aura_rt_note_tail();
     aura_rt_error_boundary();
+    gc_tests();
     expect(mem != 0, "tmpfile");
     if (mem != 0) {
         aura_rt_write_string("a\"b\\c", mem);
