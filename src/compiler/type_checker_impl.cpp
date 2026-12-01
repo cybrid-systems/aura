@@ -4339,10 +4339,7 @@ TypeScratchScope::TypeScratchScope(TypeRegistry& base, aura::ast::FlatAST& flat)
     : base_(&base)
     , flat_(&flat) {
     const char* env = std::getenv("AURA_TYPE_SCRATCH");
-    // Issue #5662 PR4/PR-T: scratch inference is the default after the
-    // 6400/12800-trial soak. AURA_TYPE_SCRATCH=0 remains the escape hatch
-    // for one dev cycle.
-    const bool want = env == nullptr || std::string_view(env) != "0";
+    const bool want = env != nullptr && std::string_view(env) == "1";
     // The primitive env is built once per global generation and cached on
     // the base. If it is absent this call is the first user and must keep
     // registering into the base, or the cache would own scratch ids.
