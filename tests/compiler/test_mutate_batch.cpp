@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <malloc.h>
 #include <cstdint>
 #include <fstream>
 #include <optional>
@@ -1679,6 +1680,70 @@ static void run_1700_wrap() {
     CHECK(p0.has_value(), "pad0 still evaluates");
 }
 
+// ── Issue #5667 — rebind storm keeps the root flat bounded ──
+// Rebind recycles the dead body slots (no NodeId remap), so total/live
+// counts stay flat; the tag/arity bucket array and the mutation-log
+// capacity must not ratchet with the iteration count either.
+static void run_5667_rebind_storm() {
+    std::println("\n--- Issue #5667: rebind storm keeps the root flat bounded ---");
+    CompilerService cs;
+    CHECK(cs.eval("(set-code \"(define (score x) (* x 2))\")").has_value(), "5667: set-code");
+    CHECK(cs.eval("(eval-current)").has_value(), "5667: eval-current");
+    auto* flat = cs.evaluator().workspace_flat();
+    CHECK(flat != nullptr, "5667: workspace flat");
+    if (!flat)
+        return;
+    auto alloc = cs.eval("(stats:get \"engine:alloc-stats\")");
+    CHECK(alloc && is_string(*alloc), "5667: alloc-stats string");
+    if (alloc && is_string(*alloc)) {
+        const auto ai = as_string_idx(*alloc);
+        const std::string js = (static_cast<std::size_t>(ai) < cs.evaluator().string_heap().size())
+                                   ? cs.evaluator().string_at(ai)
+                                   : std::string{};
+        CHECK(js.find("\"flat_total_nodes\"") != std::string::npos,
+              "5667: alloc-stats root node total");
+        CHECK(js.find("\"flat_live_nodes\"") != std::string::npos,
+              "5667: alloc-stats root live nodes");
+        CHECK(js.find("\"tag_arity_buckets\"") != std::string::npos,
+              "5667: alloc-stats tag/arity buckets");
+    }
+    const auto rebind = [&] {
+        return cs.eval("(mutate :rebind \"score\" \"(lambda (x) (* x 9))\" \"5667\")");
+    };
+    for (int i = 0; i < 100; ++i)
+        (void)rebind();
+    flat->ensure_tag_arity_index();
+    const auto base = flat->node_lifecycle_stats();
+    const auto buckets0 = flat->tag_arity_index_bucket_count();
+    constexpr int kWindowIters = 6400;
+    for (int i = 0; i < kWindowIters; ++i) {
+        (void)rebind();
+        if ((i & 127) == 0)
+            flat->ensure_tag_arity_index();
+    }
+    const auto mid_info = mallinfo2();
+    for (int i = 0; i < kWindowIters; ++i) {
+        (void)rebind();
+        if ((i & 127) == 0)
+            flat->ensure_tag_arity_index();
+    }
+    const auto end_info = mallinfo2();
+    const auto after = flat->node_lifecycle_stats();
+    const auto buckets1 = flat->tag_arity_index_bucket_count();
+    const std::int64_t mid_bytes =
+        static_cast<std::int64_t>(mid_info.uordblks) + static_cast<std::int64_t>(mid_info.hblkhd);
+    const std::int64_t end_bytes =
+        static_cast<std::int64_t>(end_info.uordblks) + static_cast<std::int64_t>(end_info.hblkhd);
+    const double bytes_per_iter = static_cast<double>(end_bytes - mid_bytes) / kWindowIters;
+    std::println("5667: total={} live={} buckets {}->{} {:.2f} B/iter", after.total_slots,
+                 after.live_nodes, buckets0, buckets1, bytes_per_iter);
+    CHECK(after.live_nodes == base.live_nodes, "5667: live node count stable");
+    CHECK(after.total_slots <= base.total_slots + 256, "5667: total node slots bounded");
+    CHECK(buckets1 <= std::max<std::size_t>(64, after.live_nodes * 16),
+          "5667: tag/arity bucket array bounded");
+    CHECK(bytes_per_iter < 64.0, "5667: second-half malloc slope below 64 B/iter");
+}
+
 // ── Issue #5472 — Mutate before Workspace ──
 // The outermost boundary and eval-current's exclusive pin take the service
 // mutation lock before the workspace lock. A body that reached mutate_mtx_
@@ -1808,6 +1873,7 @@ int main() {
     run_1704_sv_guard();
     run_1700_wrap();
     run_4689_rollback_since_id();
+    run_5667_rebind_storm();
     run_5472_mutate_before_workspace();
     run_5664_replace_type_ids();
     std::println("\n=== Mutate batch: {} passed, {} failed ===", g_passed, g_failed);

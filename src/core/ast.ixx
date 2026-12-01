@@ -3210,6 +3210,10 @@ public:
     // Caller MUST hold tag_arity_index_mtx_ exclusive.
     void rebuild_tag_arity_index_unlocked() noexcept {
         tag_arity_index_.clear();
+        // Issue #5667: clear() keeps the old bucket array; a rebuild after a
+        // rebind storm must release it so the index tracks the live node
+        // count instead of the historical peak.
+        tag_arity_index_.rehash(0);
         // Issue #554: time the rebuild so (query:pattern-
         // index-stats) can report the lifetime
         // microseconds spent. The AI Agent reads this to
@@ -3517,6 +3521,13 @@ public:
     [[nodiscard]] std::size_t tag_arity_index_size() const noexcept {
         std::shared_lock<std::shared_mutex> rlock(tag_arity_index_mtx_.mutable_get());
         return tag_arity_index_.size();
+    }
+    // Issue #5667: bucket-array capacity (distinct from the key count above).
+    // A long rebind storm used to grow this even when the node slots were
+    // recycled; stats need to surface it so the bound is testable.
+    [[nodiscard]] std::size_t tag_arity_index_bucket_count() const noexcept {
+        std::shared_lock<std::shared_mutex> rlock(tag_arity_index_mtx_.mutable_get());
+        return tag_arity_index_.bucket_count();
     }
     // Issue #547: dirty-flag hook. mark_tag_arity_index_dirty()
     // is called from mutate:* paths (and the follow-up will
@@ -11948,6 +11959,9 @@ public:
             dropped = drop_to;
         }
         mutation_log_ = std::move(kept);
+        // Issue #5667: kept was reserved to the pre-compaction size; return
+        // the excess capacity now instead of holding the old log's bytes.
+        mutation_log_.shrink_to_fit();
         // Rebuild node_first_mutation_ indices (old offsets are invalid).
         std::fill(node_first_mutation_.begin(), node_first_mutation_.end(), 0);
         for (std::size_t i = 0; i < mutation_log_.size(); ++i) {

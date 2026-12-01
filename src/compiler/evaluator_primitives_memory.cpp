@@ -1553,6 +1553,24 @@ namespace {
 
         const std::uint64_t name_bytes = ev.name_res_account_bytes();
 
+        // Issue #5667: root-flat growth surface. Node slots can stay stable
+        // while the tag/arity bucket array or dirty columns ratchet up, so
+        // report both the lifecycle counts and the index capacity.
+        std::uint64_t flat_total_nodes = 0;
+        std::uint64_t flat_live_nodes = 0;
+        std::uint64_t flat_free_slots = 0;
+        std::uint64_t tag_arity_buckets = 0;
+        std::uint64_t tag_arity_keys = 0;
+        if (auto* root_flat = ev.workspace_flat()) {
+            const auto lifecycle = root_flat->node_lifecycle_stats();
+            flat_total_nodes = static_cast<std::uint64_t>(lifecycle.total_slots);
+            flat_live_nodes = static_cast<std::uint64_t>(lifecycle.live_nodes);
+            flat_free_slots = static_cast<std::uint64_t>(lifecycle.free_slots);
+            tag_arity_buckets =
+                static_cast<std::uint64_t>(root_flat->tag_arity_index_bucket_count());
+            tag_arity_keys = static_cast<std::uint64_t>(root_flat->tag_arity_index_size());
+        }
+
         const std::uint64_t heap_used = pair_used + cell_used + string_bytes + flat_bytes + pcv +
                                         ir_bytes + fiber_b + name_bytes;
         const std::uint64_t capacity = rss_file + ast_resident + runtime_heap;
@@ -1565,13 +1583,16 @@ namespace {
             "{{\"switch_snaps\":{},\"env_frames\":{},\"hash_tables\":{},\"hash_free\":{},"
             "\"escape_gate_entries\":{},\"malloc_live_bytes\":{},\"malloc_mmap_bytes\":{},"
             "\"malloc_total_live_bytes\":{},\"malloc_free_bytes\":{},"
+            "\"flat_total_nodes\":{},\"flat_live_nodes\":{},\"flat_free_slots\":{},"
+            "\"tag_arity_buckets\":{},\"tag_arity_keys\":{},"
             "\"rss_bytes\":{},\"minor_faults\":{},\"capacity_bytes\":{},"
             "\"used_bytes\":{},\"waste_ratio\":{:.6f},\"subsystems\":{{",
             ev.switch_define_snap_count(), ev.env_frame_count(),
             static_cast<unsigned long long>(g_hash_tables.size()),
             static_cast<unsigned long long>(ev.hash_table_free_slots()),
             static_cast<unsigned long long>(aura_escape_move_gate_entry_count()), mi.uordblks,
-            mi.hblkhd, mi.uordblks + mi.hblkhd, mi.fordblks, os.rss, os.minflt, capacity, used,
+            mi.hblkhd, mi.uordblks + mi.hblkhd, mi.fordblks, flat_total_nodes, flat_live_nodes,
+            flat_free_slots, tag_arity_buckets, tag_arity_keys, os.rss, os.minflt, capacity, used,
             waste_ratio(capacity, used));
         append_sub(out, "process_image", rss_file, rss_file, 0, 0, 0, true);
         append_sub(out, "ast_arena", ast_resident, arenas.used, upstream, arenas.alloc_calls,
