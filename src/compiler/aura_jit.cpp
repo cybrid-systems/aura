@@ -325,8 +325,21 @@ static bool pair_gc_root_mode_5518() {
     return enabled;
 }
 
+// Issue #5568: forced-generic debug mode. When set, speculative shape /
+// static-type specialization is off; only the always-sound runtime tag
+// checks remain.
+static bool jit_force_generic() {
+    static const bool forced = [] {
+        const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_FORCE_GENERIC);
+        return env != nullptr && *env != '\0' && *env != '0';
+    }();
+    return forced;
+}
+
 static bool jit_l1_enabled() {
     static const bool enabled = [] {
+        if (jit_force_generic())
+            return false;
         const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_L1);
         return env == nullptr || *env != '0';
     }();
@@ -337,6 +350,8 @@ static bool jit_l1_enabled() {
 // directory (#898). AURA_JIT_L2=0 restores the call-per-access lowering.
 static bool jit_l2_enabled() {
     static const bool enabled = [] {
+        if (jit_force_generic())
+            return false;
         const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_L2);
         return env == nullptr || *env != '0';
     }();
@@ -1322,6 +1337,14 @@ struct LLVMBuilder {
     // Read the shape_id from the instruction, falling back to the
     // side-channel shape_map if the instruction has no shape set.
     // Returns 0 (Dynamic / unknown) if neither source has a value.
+    // Issue #5568: shape of an arbitrary slot from the installed map.
+    // Used by the arithmetic fast path to elide per-instruction tag
+    // tests for operands that #5567 proved Int.
+    inline uint32_t slot_shape(uint32_t slot) const {
+        if (shape_map != nullptr && slot < shape_map_size)
+            return shape_map[slot];
+        return 0;
+    }
     inline uint32_t inst_shape(const FlatInstruction& inst) const {
         // Issue #1610: MacroIntroduced instructions never take L1/L2
         // shape specialization (conservative hygiene — treat as Dynamic).
@@ -2870,7 +2893,18 @@ public:
                 auto* bb_fast = llvm::BasicBlock::Create(ctx, "l1_fixnum", parent);
                 auto* bb_gen = llvm::BasicBlock::Create(ctx, "l1_generic", parent);
                 l1_join = llvm::BasicBlock::Create(ctx, "l1_join", parent);
-                br_likely(jit_both_fixnum(l1a, l1b), bb_fast, bb_gen);
+                // Issue #5568: when #5567 proved both operands Int, skip
+                // the per-instruction tag test entirely. The function
+                // entry already guarded its OpArg dests; statically
+                // typed locals cannot carry another shape (compute_slot
+                // types only stamps same-type producers). A constant
+                // true makes LLVM delete the branch, the test, and the
+                // dead generic arm.
+                const bool both_known_int = inst.source_marker != 1 &&
+                                            slot_shape(inst.ops[1]) == kJitShapeInt &&
+                                            slot_shape(inst.ops[2]) == kJitShapeInt;
+                auto* fast_cond = both_known_int ? irb->getTrue() : jit_both_fixnum(l1a, l1b);
+                br_likely(fast_cond, bb_fast, bb_gen);
                 irb->SetInsertPoint(bb_fast);
                 const auto id = kind == 1   ? llvm::Intrinsic::ssub_with_overflow
                                 : kind == 2 ? llvm::Intrinsic::smul_with_overflow

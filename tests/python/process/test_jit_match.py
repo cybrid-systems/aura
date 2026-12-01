@@ -16,6 +16,7 @@ PARTS = (
     "jit_tail",
     "jit_let",
     "jit_compound",
+    "jit_static_specialization",
 )
 CASES = (
     (
@@ -57,6 +58,26 @@ CASES = (
         5176,
         "test_write_file_matches_interpreter",
         "jit_compound.TestIssue5176JitCompoundDisplay.test_write_file_matches_interpreter",
+    ),
+    (
+        5568,
+        "test_static_slots_specialize_and_match_interpreter",
+        "jit_static_specialization.TestIssue5568StaticJitSpecialization.test_static_slots_specialize_and_match_interpreter",
+    ),
+    (
+        5568,
+        "test_force_generic_keeps_the_generic_body",
+        "jit_static_specialization.TestIssue5568StaticJitSpecialization.test_force_generic_keeps_the_generic_body",
+    ),
+    (
+        5568,
+        "test_force_specialize_is_explicit_and_sound",
+        "jit_static_specialization.TestIssue5568StaticJitSpecialization.test_force_specialize_is_explicit_and_sound",
+    ),
+    (
+        5568,
+        "test_forced_guard_deopt_returns_the_interpreter_value",
+        "jit_static_specialization.TestIssue5568StaticJitSpecialization.test_forced_guard_deopt_returns_the_interpreter_value",
     ),
 )
 

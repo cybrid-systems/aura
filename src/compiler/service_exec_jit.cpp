@@ -13,6 +13,7 @@ module;
 #include "compiler/value_tags.h"           // kSpecial*, AURA_V_*
 #include "compiler/jit_assumptions.hh"     // jit_assume
 #include "core/workspace_epoch.hh"         // current_mutation_epoch
+#include "core/runtime_config.hh"          // #5568 specialization switches
 #include "lock_order_audit.h"              // lock_order
 
 module aura.compiler.service;
@@ -22,6 +23,84 @@ import std;
 namespace aura::compiler {
 
 namespace {
+
+    // Issue #5568: map a proven static TypeTag to the JIT's shape code.
+    // 0 means "no shape assumption": records/variants and every unknown
+    // tag stay generic rather than guessing.
+    std::uint8_t jit_shape_for_type_tag(aura::core::TypeTag tag) {
+        switch (tag) {
+            case aura::core::TypeTag::INT:
+                return 1; // kJitShapeInt
+            case aura::core::TypeTag::FLOAT:
+                return 2; // kJitShapeFloat
+            case aura::core::TypeTag::BOOL:
+                return 3; // kJitShapeBool
+            case aura::core::TypeTag::STRING:
+                return 4; // kJitShapeString
+            case aura::core::TypeTag::VOID:
+                return 5; // kJitShapeVoid
+            case aura::core::TypeTag::PAIR:
+                return 10; // kJitShapePair
+            case aura::core::TypeTag::VECTOR:
+                return 11; // kJitShapeVector
+            case aura::core::TypeTag::HASH:
+                return 12; // kJitShapeHash
+            case aura::core::TypeTag::CLOSURE:
+            case aura::core::TypeTag::FUNC:
+                return 13; // kJitShapeClosure
+            default:
+                return 0;
+        }
+    }
+
+    // Issue #5568: build the speculative shape map from the #5567 slot
+    // type column. Only slots whose type is proven are filled; Dynamic
+    // slots stay 0. The JIT emits an entry guard for OpArg dests and
+    // deopts to the IR interpreter on a mismatch.
+    std::vector<std::uint8_t> static_shape_map_from_slots(const aura::ir::IRFunction& fn,
+                                                          const aura::core::TypeRegistry& reg) {
+        std::vector<std::uint8_t> out;
+        if (fn.slot_types.size() != fn.local_count)
+            return out;
+        bool any = false;
+        for (std::uint32_t slot = 0; slot < fn.local_count; ++slot) {
+            const auto tid = fn.slot_types[slot];
+            std::uint8_t shape = 0;
+            if (tid != 0 && tid < reg.size())
+                shape =
+                    jit_shape_for_type_tag(reg.tag_of(aura::core::TypeId{tid, reg.generation()}));
+            if (shape != 0)
+                any = true;
+            out.push_back(shape);
+        }
+        if (!any)
+            out.clear();
+        return out;
+    }
+
+    bool jit_spec_trace_enabled() {
+        static const bool enabled = [] {
+            const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_SPEC_TRACE);
+            return env != nullptr && *env != '\0' && *env != '0';
+        }();
+        return enabled;
+    }
+
+    bool jit_force_generic_enabled() {
+        static const bool enabled = [] {
+            const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_FORCE_GENERIC);
+            return env != nullptr && *env != '\0' && *env != '0';
+        }();
+        return enabled;
+    }
+
+    bool jit_force_specialize_enabled() {
+        static const bool enabled = [] {
+            const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_FORCE_SPECIALIZE);
+            return env != nullptr && *env != '\0' && *env != '0';
+        }();
+        return enabled;
+    }
 
     // ── Issue #4600 §1/§2 (phase 2): frame-state deopt host ──
     // Armed by exec_jit around the entry native call. A JIT guard exit
@@ -525,12 +604,23 @@ namespace {
         // monomorphic user OpArg dests. Other, unseen, macro-origin,
         // and empty feedback stay on the generic body. check_shape_guard
         // is the entry guard for a map that is actually installed.
+        //
+        // Issue #5568: merge the proven static slot types from #5567 into
+        // the same map. Static types win over profile feedback (proven
+        // beats speculative), and the entry guard already covers OpArg
+        // dests. AURA_JIT_FORCE_GENERIC disables both sources.
         bool set_shape_map(const shape::ShapeProfiler& profiler, const std::string& session,
-                           const std::string& fn_name) {
+                           const std::string& fn_name,
+                           const aura::core::TypeRegistry* reg = nullptr) {
             (void)profiler;
             (void)session;
             if (!ir_fn_)
                 return false;
+            if (jit_force_generic_enabled()) {
+                if (jit_spec_trace_enabled())
+                    std::println(std::cerr, "jit-spec fn={} decision=forced-generic", fn_name);
+                return false;
+            }
             std::vector<aura::compiler::feedback::ArgSlot> args;
             for (const auto& blk : ir_fn_->blocks) {
                 for (const auto& instr : blk.instructions) {
@@ -542,12 +632,48 @@ namespace {
                     args.push_back(slot);
                 }
             }
-            if (!aura::compiler::feedback::shape_map_from_feedback(
-                    fn_name, flat_fn.source_marker, flat_fn.local_count,
-                    args.empty() ? nullptr : args.data(), static_cast<std::uint32_t>(args.size()),
-                    shape_map_storage))
+            const bool have_feedback = aura::compiler::feedback::shape_map_from_feedback(
+                fn_name, flat_fn.source_marker, flat_fn.local_count,
+                args.empty() ? nullptr : args.data(), static_cast<std::uint32_t>(args.size()),
+                shape_map_storage);
+            std::vector<std::uint8_t> static_map;
+            if (reg != nullptr)
+                static_map = static_shape_map_from_slots(*ir_fn_, *reg);
+            const bool force_spec = jit_force_specialize_enabled();
+            if (!have_feedback && static_map.empty() && shape_map_storage.empty() && !force_spec) {
+                if (jit_spec_trace_enabled())
+                    std::println(std::cerr, "jit-spec fn={} decision=generic (no map)", fn_name);
                 return false;
+            }
+            if (shape_map_storage.size() < flat_fn.local_count)
+                shape_map_storage.resize(flat_fn.local_count, 0);
+            std::size_t static_slots = 0;
+            for (std::size_t i = 0; i < static_map.size() && i < shape_map_storage.size(); ++i) {
+                if (static_map[i] != 0) {
+                    shape_map_storage[i] = static_map[i];
+                    ++static_slots;
+                }
+            }
+            bool any = false;
+            for (auto code : shape_map_storage)
+                if (code != 0)
+                    any = true;
+            if (!any) {
+                if (jit_spec_trace_enabled())
+                    std::println(std::cerr, "jit-spec fn={} decision=generic (empty map)", fn_name);
+                return false;
+            }
             flat_fn.shape_map = shape_map_storage.data();
+            if (jit_spec_trace_enabled()) {
+                std::size_t feedback_slots = 0;
+                for (std::size_t i = 0; i < static_map.size() && i < shape_map_storage.size(); ++i)
+                    if (static_map[i] == 0 && shape_map_storage[i] != 0)
+                        ++feedback_slots;
+                std::println(std::cerr,
+                             "jit-spec fn={} decision=specialized static-slots={} "
+                             "feedback-slots={} force={}",
+                             fn_name, static_slots, feedback_slots, force_spec);
+            }
             return true;
         }
     };
@@ -745,9 +871,15 @@ namespace {
                 if (ir_fn.id < cit->second.instruction_dirty_per_func_.size())
                     inst_dirty = &cit->second.instruction_dirty_per_func_[ir_fn.id];
             }
+            // Issue #5568: cached IR may not carry the #5567 slot column
+            // (older cache blobs / pass-skipped paths). Compute it before
+            // the specialization decision.
+            if (ir_fn.slot_types.size() != ir_fn.local_count)
+                aura::compiler::compute_slot_types(ir_fn);
             FlatFnBuilder builder(ir_fn, precomp_escape, precomp_size, nullptr, inst_dirty);
-            // Set shape_map from profiler for L1 specialization
-            bool had_shape = builder.set_shape_map(shape_profiler_, session_id_, ir_fn.name);
+            // Set shape_map from profiler + proven static slot types.
+            bool had_shape =
+                builder.set_shape_map(shape_profiler_, session_id_, ir_fn.name, &type_registry_);
             // Issue #60 Iter 2: rebuild flat_instrs with shape_id stamped
             // onto each instruction from the shape_map. We rebuild
             // instead of patching because the builder has already
