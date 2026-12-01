@@ -84,11 +84,7 @@ _PROBE = r"""
 
 
 def _render() -> str:
-    return (
-        _PROBE.replace("__WARMUP__", str(WARMUP))
-        .replace("__SIZE__", str(SIZE))
-        .replace("__BATCHES__", str(BATCHES))
-    )
+    return _PROBE.replace("__WARMUP__", str(WARMUP)).replace("__SIZE__", str(SIZE)).replace("__BATCHES__", str(BATCHES))
 
 
 def _run(source: str, timeout: float = 300.0) -> subprocess.CompletedProcess[str]:
