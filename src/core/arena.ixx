@@ -2289,7 +2289,7 @@ public:
     // Soft callers: one atomic load, no vector. Not a slot rewrite
     // (no cover #3017); stay on LifetimePin SSOT + existing canary list.
     void note_temporary_moving_live_canaries() noexcept {
-        auto& inv = moving_temp_canary_detail::g_inventory;
+        const auto& inv = moving_temp_canary_detail::g_inventory;
         std::vector<void*> temps;
         if (inv.live.load(std::memory_order_acquire) != 0)
             (void)snapshot_temporary_moving_live_ptrs(temps);
@@ -5104,7 +5104,7 @@ public:
         if (rewrite_remap.empty())
             return 0;
         std::size_t stale = 0;
-        auto scan = [&](const std::vector<void*>& canaries) {
+        const auto scan = [&](const std::vector<void*>& canaries) {
             for (void* p : canaries)
                 if (p && rewrite_remap.find(p) != rewrite_remap.end())
                     ++stale;
@@ -5752,12 +5752,12 @@ public:
     // arena in the group (Evaluator densify-entry inventory). Empty
     // list: one atomic, no arenas_mtx_ walk.
     void note_temporary_moving_live_canaries_all() noexcept {
-        auto& inv = moving_temp_canary_detail::g_inventory;
+        const auto& inv = moving_temp_canary_detail::g_inventory;
         std::vector<void*> temps;
         if (inv.live.load(std::memory_order_acquire) != 0)
             (void)snapshot_temporary_moving_live_ptrs(temps);
-        std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
-        for (auto& [_, arena] : arenas_)
+        const std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        for (const auto& [_, arena] : arenas_)
             if (arena)
                 arena->set_temporary_moving_live_canaries(temps);
     }

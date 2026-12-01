@@ -8,7 +8,7 @@
     "src/exec",
     "src/compiler"
   ],
-  "total": 43078,
+  "total": 43080,
   "counts": {
     "/usr/include/c++/16/bits/stl_algobase.h|misc-no-recursion": 1,
     "/usr/include/c++/16/bits/stl_construct.h|misc-no-recursion": 1,
@@ -18,8 +18,10 @@
     "src/compiler/aot_c_emit.ixx|misc-const-correctness": 1,
     "src/compiler/aot_c_emit.ixx|misc-unused-parameters": 1,
     "src/compiler/aot_c_emit.ixx|performance-enum-size": 2,
+    "src/compiler/aot_c_emit.ixx|performance-faster-string-find,performance-prefer-single-char-overloads": 1,
     "src/compiler/aot_c_emit.ixx|performance-no-automatic-move": 1,
     "src/compiler/aot_c_emit.ixx|readability-identifier-length": 5,
+    "src/compiler/aot_c_emit.ixx|readability-implicit-bool-conversion": 1,
     "src/compiler/aot_reload_consistency_proof.h|bugprone-easily-swappable-parameters": 1,
     "src/compiler/aot_reload_consistency_proof.h|modernize-redundant-void-arg": 12,
     "src/compiler/aot_reload_consistency_proof.h|readability-identifier-length": 8,
