@@ -74,6 +74,10 @@ def main() -> None:
             print(f"list jobs HTTP {exc.code}; retrying", flush=True)
         except urllib.error.URLError as exc:
             print(f"list jobs error: {exc.reason}; retrying", flush=True)
+        except OSError as exc:
+            # RemoteDisconnected / connection resets surface as OSError, not
+            # URLError; a transient API blip must not fail the AOT job.
+            print(f"list jobs network error: {exc}; retrying", flush=True)
         if time.time() > deadline:
             raise SystemExit(f"timed out waiting for {job_name}")
         time.sleep(20)
