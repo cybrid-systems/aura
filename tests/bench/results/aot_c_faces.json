@@ -1,0 +1,2052 @@
+{
+  "host": {
+    "machine": "aarch64",
+    "release": "7.2.12-orbstack-00394-gbecdd6130068",
+    "git": "de9db5e5c7282edf3e4a4b7caf3c3ea1a1fdcf73",
+    "interp": "/home/dev/code/grok-dev/aura-grok/build-nollvm/aura",
+    "jit": "/home/dev/code/grok-dev/aura-grok/build/aura",
+    "gcc": "gcc (Ubuntu 16.2.0-3ubuntu1) 16.2.0",
+    "clang": "clang version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+    "loadavg": [
+      0.48388671875,
+      0.62109375,
+      0.935546875
+    ],
+    "sandbox": "off",
+    "seed": 5563,
+    "method": "paired rotation of face order; bootstrap percentile interval of the median; benchmark.py remains median-of-N and is not this comparison"
+  },
+  "rounds": 8,
+  "draws": 10000,
+  "workloads": [
+    {
+      "name": "fixnum-loop",
+      "what": "self-tail named-let, sum 0..3999999",
+      "expect": "7999998000000",
+      "compile": {
+        "emit_s": 0.055224636918865144,
+        "emit_rc": 0,
+        "cc": {
+          "aot-gcc-ext": {
+            "s": 1.0118045071139932,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-gcc-plain": {
+            "s": 1.0069143939763308,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-clang-goto": {
+            "s": 0.3946243629325181,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          },
+          "aot-clang-musttail": {
+            "s": 0.3795333820162341,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          }
+        }
+      },
+      "faces": {
+        "interp": {
+          "samples_s": [
+            0.41018490598071367,
+            0.4080733209848404,
+            0.40191915701143444,
+            0.4110597319668159,
+            0.3993990550516173,
+            0.4010210370179266,
+            0.40492927795276046,
+            0.40501153201330453
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.4049704049830325,
+          "ci95": [
+            0.4010210370179266,
+            0.40956652647582814
+          ]
+        },
+        "ir": {
+          "samples_s": [
+            2.1398541450034827,
+            2.1558676230488345,
+            2.164072619052604,
+            2.1590158329345286,
+            2.138638138072565,
+            2.1393925020238385,
+            2.1430620659375563,
+            2.1707834718981758
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 2.1494648444931954,
+          "ci95": [
+            2.1393925020238385,
+            2.164072619052604
+          ]
+        },
+        "jit": {
+          "samples_s": [
+            0.0380701971007511,
+            0.03910523897502571,
+            0.03890752198640257,
+            0.03890331392176449,
+            0.03626249998342246,
+            0.039603841956704855,
+            0.03336192492861301,
+            0.039081904920749366
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.03890541795408353,
+          "ci95": [
+            0.03626249998342246,
+            0.03910523897502571
+          ]
+        },
+        "aot-gcc-ext": {
+          "samples_s": [
+            0.07488605205435306,
+            0.06987997598480433,
+            0.06990543496794999,
+            0.07381646696012467,
+            0.07060262991581112,
+            0.07293409900739789,
+            0.07385463500395417,
+            0.06996989599429071
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.0717683644616045,
+          "ci95": [
+            0.06990543496794999,
+            0.07385463500395417
+          ]
+        },
+        "aot-gcc-plain": {
+          "samples_s": [
+            0.06887172698043287,
+            0.06895664695184678,
+            0.06598031905014068,
+            0.06902514898683876,
+            0.0688771860441193,
+            0.06892306194640696,
+            0.06941153993830085,
+            0.06894456292502582
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.06893381243571639,
+          "ci95": [
+            0.06887172698043287,
+            0.06902514898683876
+          ]
+        },
+        "aot-clang-goto": {
+          "samples_s": [
+            0.05188275198452175,
+            0.05204371700529009,
+            0.04797851189505309,
+            0.05090804700739682,
+            0.04797792888712138,
+            0.05180495698004961,
+            0.05197171401232481,
+            0.051908002933487296
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.05184385448228568,
+          "ci95": [
+            0.04797851189505309,
+            0.05197171401232481
+          ]
+        },
+        "aot-clang-musttail": {
+          "samples_s": [
+            0.05891086801420897,
+            0.059710400993935764,
+            0.05989490810316056,
+            0.14980539702810347,
+            0.05891378503292799,
+            0.05890728498343378,
+            0.05898978793993592,
+            0.05593595700338483
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.058951786486431956,
+          "ci95": [
+            0.05890728498343378,
+            0.05989490810316056
+          ]
+        }
+      },
+      "ratio_vs_interp": {
+        "ir": {
+          "n": 8,
+          "ci95": [
+            5.25231654923772,
+            5.35980657416655
+          ],
+          "median_ratio": 5.313649486790948
+        },
+        "jit": {
+          "n": 8,
+          "ci95": [
+            0.0907926534246206,
+            0.09680434810748687
+          ],
+          "median_ratio": 0.09523523157924774
+        },
+        "aot-gcc-ext": {
+          "n": 8,
+          "ci95": [
+            0.1727602561005404,
+            0.18238897265554146
+          ],
+          "median_ratio": 0.17817408082155414
+        },
+        "aot-gcc-plain": {
+          "n": 8,
+          "ci95": [
+            0.16790409880092252,
+            0.17186894348219925
+          ],
+          "median_ratio": 0.1696048319457408
+        },
+        "aot-clang-goto": {
+          "n": 8,
+          "ci95": [
+            0.12012529393921784,
+            0.12834763214723113
+          ],
+          "median_ratio": 0.12701073212118452
+        },
+        "aot-clang-musttail": {
+          "n": 8,
+          "ci95": [
+            0.1436202726020808,
+            0.14902227738663518
+          ],
+          "median_ratio": 0.14660799023501425
+        }
+      }
+    },
+    {
+      "name": "alloc-tree",
+      "what": "cons tree of depth 17, count the leaves",
+      "expect": "131072",
+      "compile": {
+        "emit_s": 0.04687130101956427,
+        "emit_rc": 0,
+        "cc": {
+          "aot-gcc-ext": {
+            "s": 3.0747775200288743,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-gcc-plain": {
+            "s": 3.0415451840963215,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-clang-goto": {
+            "s": 1.3472415329888463,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          },
+          "aot-clang-musttail": {
+            "s": 1.2553998819785193,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          }
+        }
+      },
+      "faces": {
+        "interp": {
+          "samples_s": [
+            0.6255353540182114,
+            0.6289374500047415,
+            0.6272091720020398,
+            0.618765332037583,
+            0.6398259289562702,
+            0.630985199008137,
+            0.6230984649155289,
+            0.6210840089479461
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.6263722630101256,
+          "ci95": [
+            0.6210840089479461,
+            0.630985199008137
+          ]
+        },
+        "ir": {
+          "samples_s": [
+            0.2703010749537498,
+            0.2751694780308753,
+            0.27281467500142753,
+            0.2700216880766675,
+            0.2761086820391938,
+            0.26946995791513473,
+            0.27159704302903265,
+            0.2730451429961249
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.2722058590152301,
+          "ci95": [
+            0.2700216880766675,
+            0.2751694780308753
+          ]
+        },
+        "jit": {
+          "samples_s": [
+            0.0548875400563702,
+            0.05867127503734082,
+            0.058751486940309405,
+            0.053279226063750684,
+            0.05608429596759379,
+            0.0682121169520542,
+            0.06024254602380097,
+            0.05953564296942204
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.05871138098882511,
+          "ci95": [
+            0.0548875400563702,
+            0.06024254602380097
+          ]
+        },
+        "aot-gcc-ext": {
+          "samples_s": [
+            0.08811629191040993,
+            0.08503458497580141,
+            0.08323997200932354,
+            0.08784574002493173,
+            0.0848330770386383,
+            0.0901453320402652,
+            0.08865935495123267,
+            0.08716683799866587
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.0875062890117988,
+          "ci95": [
+            0.0848330770386383,
+            0.08865935495123267
+          ]
+        },
+        "aot-gcc-plain": {
+          "samples_s": [
+            0.08788474090397358,
+            0.08391466503962874,
+            0.08490920509211719,
+            0.0826491970801726,
+            0.08471019705757499,
+            0.08832700899802148,
+            0.08819479600060731,
+            0.08897020202130079
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.08639697299804538,
+          "ci95": [
+            0.08391466503962874,
+            0.08832700899802148
+          ]
+        },
+        "aot-clang-goto": {
+          "samples_s": [
+            0.0940118619473651,
+            0.09196436393540353,
+            0.0899213639786467,
+            0.09427187300752848,
+            0.09059939195867628,
+            0.10090172197669744,
+            0.09079273301176727,
+            0.09090573794674128
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.0914350509410724,
+          "ci95": [
+            0.09059939195867628,
+            0.09427187300752848
+          ]
+        },
+        "aot-clang-musttail": {
+          "samples_s": [
+            0.09287202497944236,
+            0.09485922998283058,
+            0.09083211002871394,
+            0.09295236202888191,
+            0.09416386904194951,
+            0.0940431549679488,
+            0.09547529695555568,
+            0.08893190801609308
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.09349775849841535,
+          "ci95": [
+            0.09083211002871394,
+            0.09485922998283058
+          ]
+        }
+      },
+      "ratio_vs_interp": {
+        "ir": {
+          "n": 8,
+          "ci95": [
+            0.43153718776230593,
+            0.4375148562528767
+          ],
+          "median_ratio": 0.43542371767676746
+        },
+        "jit": {
+          "n": 8,
+          "ci95": [
+            0.08765555353325943,
+            0.09668222506689665
+          ],
+          "median_ratio": 0.0934788125529404
+        },
+        "aot-gcc-ext": {
+          "n": 8,
+          "ci95": [
+            0.132714851320849,
+            0.1422878725327174
+          ],
+          "median_ratio": 0.14060584949870705
+        },
+        "aot-gcc-plain": {
+          "n": 8,
+          "ci95": [
+            0.1334229104007022,
+            0.1415423098700196
+          ],
+          "median_ratio": 0.1376794563607414
+        },
+        "aot-clang-goto": {
+          "n": 8,
+          "ci95": [
+            0.14336742508343653,
+            0.15235480743094143
+          ],
+          "median_ratio": 0.14629402383790513
+        },
+        "aot-clang-musttail": {
+          "n": 8,
+          "ci95": [
+            0.14481948619912485,
+            0.15082458515090083
+          ],
+          "median_ratio": 0.14875492182281053
+        }
+      }
+    },
+    {
+      "name": "closure-call",
+      "what": "binary recursion of add1, depth 18",
+      "expect": "524286",
+      "compile": {
+        "emit_s": 0.03462351707275957,
+        "emit_rc": 0,
+        "cc": {
+          "aot-gcc-ext": {
+            "s": 0.9910910910693929,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-gcc-plain": {
+            "s": 0.9986182680586353,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-clang-goto": {
+            "s": 0.38154179509729147,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          },
+          "aot-clang-musttail": {
+            "s": 0.37584406591486186,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          }
+        }
+      },
+      "faces": {
+        "interp": {
+          "samples_s": [
+            0.8786123610334471,
+            0.8719626360107213,
+            0.9040100900456309,
+            0.9090511259855703,
+            0.9125138480449095,
+            0.8710035550175235,
+            0.8957960510160774,
+            0.8800895449239761
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.8879427979700267,
+          "ci95": [
+            0.8719626360107213,
+            0.9090511259855703
+          ]
+        },
+        "ir": {
+          "samples_s": [
+            0.3893021499970928,
+            0.4099413960939273,
+            0.3897027070634067,
+            0.41366929502692074,
+            0.38376909389626235,
+            0.39398687903303653,
+            0.43801723199430853,
+            0.3955263999523595
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.394756639492698,
+          "ci95": [
+            0.3893021499970928,
+            0.41366929502692074
+          ]
+        },
+        "jit": {
+          "samples_s": [
+            0.12395777506753802,
+            0.11411054607015103,
+            0.11432967998553067,
+            0.11529821890871972,
+            0.11829812999349087,
+            0.11049431702122092,
+            0.11503554100636393,
+            0.12021487404126674
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.11516687995754182,
+          "ci95": [
+            0.11411054607015103,
+            0.12021487404126674
+          ]
+        },
+        "aot-gcc-ext": {
+          "samples_s": [
+            0.06083490396849811,
+            0.060794651973992586,
+            0.06052476598415524,
+            0.05838072206825018,
+            0.06921599095221609,
+            0.060284464969299734,
+            0.060857529984787107,
+            0.05689516197890043
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.06065970897907391,
+          "ci95": [
+            0.05838072206825018,
+            0.060857529984787107
+          ]
+        },
+        "aot-gcc-plain": {
+          "samples_s": [
+            0.06101824389770627,
+            0.05985336401499808,
+            0.0629303629975766,
+            0.05876002798322588,
+            0.057963580009527504,
+            0.05971677496563643,
+            0.06098982703406364,
+            0.059230422019027174
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.059785069490317255,
+          "ci95": [
+            0.05876002798322588,
+            0.06101824389770627
+          ]
+        },
+        "aot-clang-goto": {
+          "samples_s": [
+            0.03583335701841861,
+            0.03899027593433857,
+            0.0388622289756313,
+            0.03886289498768747,
+            0.037802228005602956,
+            0.039887228049337864,
+            0.03994768997654319,
+            0.03572810301557183
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.03886256198165938,
+          "ci95": [
+            0.03583335701841861,
+            0.039887228049337864
+          ]
+        },
+        "aot-clang-musttail": {
+          "samples_s": [
+            0.037853187997825444,
+            0.040069610928185284,
+            0.036973278038203716,
+            0.038835268933326006,
+            0.03903602797072381,
+            0.03587919205892831,
+            0.03829437296371907,
+            0.037958150962367654
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.03812626196304336,
+          "ci95": [
+            0.036973278038203716,
+            0.03903602797072381
+          ]
+        }
+      },
+      "ratio_vs_interp": {
+        "ir": {
+          "n": 8,
+          "ci95": [
+            0.4310822537873842,
+            0.47013642461726635
+          ],
+          "median_ratio": 0.45087639678722935
+        },
+        "jit": {
+          "n": 8,
+          "ci95": [
+            0.12683359121712356,
+            0.13659391221566114
+          ],
+          "median_ratio": 0.12902846499413678
+        },
+        "aot-gcc-ext": {
+          "n": 8,
+          "ci95": [
+            0.0646470149623413,
+            0.06972162505968327
+          ],
+          "median_ratio": 0.0685747325994249
+        },
+        "aot-gcc-plain": {
+          "n": 8,
+          "ci95": [
+            0.06463885946955926,
+            0.06944842413318086
+          ],
+          "median_ratio": 0.06832269317281256
+        },
+        "aot-clang-goto": {
+          "n": 8,
+          "ci95": [
+            0.04078403469793035,
+            0.04471553518935318
+          ],
+          "median_ratio": 0.04286988342851436
+        },
+        "aot-clang-musttail": {
+          "n": 8,
+          "ci95": [
+            0.04180992634625326,
+            0.043129873751251706
+          ],
+          "median_ratio": 0.04276377283206849
+        }
+      }
+    },
+    {
+      "name": "hash-grow",
+      "what": "hash-set! of 2^17 distinct keys",
+      "expect": "1",
+      "compile": {
+        "emit_s": 0.05139969091396779,
+        "emit_rc": 0,
+        "cc": {
+          "aot-gcc-ext": {
+            "s": 3.722458345000632,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-gcc-plain": {
+            "s": 3.970936584053561,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-clang-goto": {
+            "s": 1.8347068360308185,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          },
+          "aot-clang-musttail": {
+            "s": 1.6660158889135346,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          }
+        }
+      },
+      "faces": {
+        "interp": {
+          "samples_s": [
+            0.37322661909274757,
+            0.36692625493742526,
+            0.3699282919988036,
+            0.3699893750017509,
+            0.36679421295411885,
+            0.364692758070305,
+            0.36369351006578654,
+            0.36530888197012246
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.36686023394577205,
+          "ci95": [
+            0.364692758070305,
+            0.3699893750017509
+          ]
+        },
+        "ir": {
+          "samples_s": [
+            0.22669955901801586,
+            0.2254409360466525,
+            0.22993459505960345,
+            0.22398102201987058,
+            0.23705816792789847,
+            0.22011831891722977,
+            0.22911959700286388,
+            0.23355534009169787
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.22790957801043987,
+          "ci95": [
+            0.22398102201987058,
+            0.23349638149375096
+          ]
+        },
+        "jit": {
+          "samples_s": [
+            0.055954828043468297,
+            0.06252286001108587,
+            0.0584366989787668,
+            0.06191061099525541,
+            0.0594129899982363,
+            0.05809361592400819,
+            0.06428727402817458,
+            0.05892453191336244
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.05916876095579937,
+          "ci95": [
+            0.05809361592400819,
+            0.06252286001108587
+          ]
+        },
+        "aot-gcc-ext": {
+          "samples_s": [
+            0.2664210380753502,
+            0.2703670730115846,
+            0.2708634060109034,
+            0.2679061609087512,
+            0.26745507901068777,
+            0.2649815819459036,
+            0.2648288740310818,
+            0.26498370699118823
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.266938058543019,
+          "ci95": [
+            0.2649815819459036,
+            0.2703670730115846
+          ]
+        },
+        "aot-gcc-plain": {
+          "samples_s": [
+            0.266408703988418,
+            0.2669180369703099,
+            0.26391533308196813,
+            0.2643428749870509,
+            0.26896620099432766,
+            0.26783878600690514,
+            0.26598199701402336,
+            0.2704143659211695
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.26666337047936395,
+          "ci95": [
+            0.2643428749870509,
+            0.26896620099432766
+          ]
+        },
+        "aot-clang-goto": {
+          "samples_s": [
+            0.24694765196181834,
+            0.25847600889392197,
+            0.25102272897493094,
+            0.24969306506682187,
+            0.2538674740353599,
+            0.24919156497344375,
+            0.2619010859634727,
+            0.244897322030738
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.2503578970208764,
+          "ci95": [
+            0.24694765196181834,
+            0.25847600889392197
+          ]
+        },
+        "aot-clang-musttail": {
+          "samples_s": [
+            0.25192618591245264,
+            0.26039525598753244,
+            0.26139400398824364,
+            0.260758921969682,
+            0.2530358920339495,
+            0.25864338397514075,
+            0.25471872300840914,
+            0.2529424340464175
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.25668105349177495,
+          "ci95": [
+            0.2529424340464175,
+            0.260758921969682
+          ]
+        }
+      },
+      "ratio_vs_interp": {
+        "ir": {
+          "n": 8,
+          "ci95": [
+            0.6053714975431677,
+            0.6393366042241472
+          ],
+          "median_ratio": 0.6179846261944436
+        },
+        "jit": {
+          "n": 8,
+          "ci95": [
+            0.15796763924981383,
+            0.1703962558409683
+          ],
+          "median_ratio": 0.16163982754133335
+        },
+        "aot-gcc-ext": {
+          "n": 8,
+          "ci95": [
+            0.7240914983233867,
+            0.7322051648101017
+          ],
+          "median_ratio": 0.7273767597935815
+        },
+        "aot-gcc-plain": {
+          "n": 8,
+          "ci95": [
+            0.7137987762931102,
+            0.7344231002121285
+          ],
+          "median_ratio": 0.7293894182607488
+        },
+        "aot-clang-goto": {
+          "n": 8,
+          "ci95": [
+            0.6703842532105951,
+            0.7044358516618057
+          ],
+          "median_ratio": 0.6809315510043353
+        },
+        "aot-clang-musttail": {
+          "n": 8,
+          "ci95": [
+            0.689857917866335,
+            0.7092089937395462
+          ],
+          "median_ratio": 0.70257025270744
+        }
+      }
+    },
+    {
+      "name": "string-small",
+      "what": "2^18 appends of two 2-byte strings",
+      "expect": "1048576",
+      "compile": {
+        "emit_s": 0.04126218496821821,
+        "emit_rc": 0,
+        "cc": {
+          "aot-gcc-ext": {
+            "s": 1.0617270329967141,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-gcc-plain": {
+            "s": 1.0776516750920564,
+            "rc": 0,
+            "cc": "/usr/bin/gcc"
+          },
+          "aot-clang-goto": {
+            "s": 0.40969356207642704,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          },
+          "aot-clang-musttail": {
+            "s": 0.41798734094481915,
+            "rc": 0,
+            "cc": "/usr/local/bin/clang"
+          }
+        }
+      },
+      "faces": {
+        "interp": {
+          "samples_s": [
+            0.6279264270560816,
+            0.6325247120112181,
+            0.6444221929414198,
+            0.6364484139485285,
+            0.6410086980322376,
+            0.6354113320121542,
+            0.6381569940131158,
+            0.6402856160420924
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.6373027039808221,
+          "ci95": [
+            0.6325247120112181,
+            0.6410086980322376
+          ]
+        },
+        "ir": {
+          "samples_s": [
+            0.3170848749577999,
+            0.3209856600733474,
+            0.3179749980336055,
+            0.3112798420479521,
+            0.30837343097664416,
+            0.31085117696784437,
+            0.3128966320073232,
+            0.3120118830120191
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.31245425750967115,
+          "ci95": [
+            0.31085117696784437,
+            0.3179749980336055
+          ]
+        },
+        "jit": {
+          "samples_s": [
+            0.14068686100654304,
+            0.12825979804620147,
+            0.14140919398050755,
+            0.14013219601474702,
+            0.13154154305811971,
+            0.13795944896992296,
+            0.13264512398745865,
+            0.13261762505862862
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.1353022864786908,
+          "ci95": [
+            0.13154154305811971,
+            0.14068686100654304
+          ]
+        },
+        "aot-gcc-ext": {
+          "samples_s": [
+            0.17830113600939512,
+            0.18161408905871212,
+            0.18039092409890145,
+            0.18242287903558463,
+            0.1789243429666385,
+            0.17830288596451283,
+            0.1799762579612434,
+            0.17984096705913544
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.17990861251018941,
+          "ci95": [
+            0.17830288596451283,
+            0.18161408905871212
+          ]
+        },
+        "aot-gcc-plain": {
+          "samples_s": [
+            0.1813659219769761,
+            0.18196179601363838,
+            0.17897375905886292,
+            0.18195617094170302,
+            0.17639880604110658,
+            0.18102708994410932,
+            0.1824983370024711,
+            0.17994088295381516
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.1811965059605427,
+          "ci95": [
+            0.17897375905886292,
+            0.18196179601363838
+          ]
+        },
+        "aot-clang-goto": {
+          "samples_s": [
+            0.2222210249165073,
+            0.2142197040375322,
+            0.21589665999636054,
+            0.22192790103144944,
+            0.21743865706957877,
+            0.2144393710186705,
+            0.21690819994546473,
+            0.22237185796257108
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.21717342850752175,
+          "ci95": [
+            0.2144393710186705,
+            0.22214987949701026
+          ]
+        },
+        "aot-clang-musttail": {
+          "samples_s": [
+            0.22155502589885145,
+            0.21763299009762704,
+            0.21939002897124738,
+            0.22489314491394907,
+            0.21689653408247977,
+            0.21256562299095094,
+            0.21544886892661452,
+            0.21644724195357412
+          ],
+          "ok": 8,
+          "dropped": 0,
+          "n": 8,
+          "median": 0.2172647620900534,
+          "ci95": [
+            0.21544886892661452,
+            0.22155502589885145
+          ]
+        }
+      },
+      "ratio_vs_interp": {
+        "ir": {
+          "n": 8,
+          "ci95": [
+            0.48730109687722145,
+            0.5049713808740213
+          ],
+          "median_ratio": 0.48976272849579283
+        },
+        "jit": {
+          "n": 8,
+          "ci95": [
+            0.20521023109658995,
+            0.22017840400507294
+          ],
+          "median_ratio": 0.2124874514088209
+        },
+        "aot-gcc-ext": {
+          "n": 8,
+          "ci95": [
+            0.27992661654857004,
+            0.2866263392877867
+          ],
+          "median_ratio": 0.2814506063573879
+        },
+        "aot-gcc-plain": {
+          "n": 8,
+          "ci95": [
+            0.27772749141669034,
+            0.2876753944285598
+          ],
+          "median_ratio": 0.28539526139019455
+        },
+        "aot-clang-goto": {
+          "n": 8,
+          "ci95": [
+            0.3374811877207262,
+            0.3486973903424598
+          ],
+          "median_ratio": 0.3395555680131447
+        },
+        "aot-clang-musttail": {
+          "n": 8,
+          "ci95": [
+            0.33761107524927714,
+            0.35283596350223984
+          ],
+          "median_ratio": 0.3394060475482851
+        }
+      }
+    }
+  ],
+  "string_grow": {
+    "what": "doubling string-append to 256 bytes; lib/rt caps one append at 160",
+    "interp": {
+      "s": 0.004595743026584387,
+      "rc": 0,
+      "stdout": "256",
+      "detail": ""
+    },
+    "emit_s": 0.03305603098124266,
+    "emit_rc": 0,
+    "cc_s": 1.0383587379474193,
+    "aot": {
+      "s": 0.0017767049139365554,
+      "rc": 1,
+      "stdout": "",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/string-grow.aura:4:8: type error: string-append: result does not fit"
+    }
+  },
+  "catalog": [
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/binarytrees_array.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/binarytrees_array.aura:97:15: type error: cannot emit C: getenv (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/binarytrees_cons.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/binarytrees_cons.aura:80:15: type error: cannot emit C: getenv (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/binarytrees_while.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/binarytrees_while.aura:78:15: type error: cannot emit C: getenv (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/engine_metrics_snapshot_cost.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/engine_metrics_snapshot_cost.aura:18:22: type error: cannot emit C: monotonic-ms (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/fannkuchredux.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/fannkuchredux.aura:84:15: type error: cannot emit C: getenv (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/fasta.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/fasta.aura:79:15: type error: cannot emit C: getenv (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/pidigits.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/pidigits.aura:23:19: unbound variable: c-load"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/regexredux.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/regexredux.aura:31:35: type error: cannot emit C: regex-find (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/revcomp.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/revcomp.aura:62:15: type error: cannot emit C: getenv (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/string_ref_flat_cost.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/string_ref_flat_cost.aura:13:14: type error: cannot emit C: current-time-ms (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/string_split_regex_band.aura",
+      "status": "refused",
+      "detail": "error: tests/bench/string_split_regex_band.aura:19:14: type error: cannot emit C: monotonic-ms (no native implementation)"
+    },
+    {
+      "kind": "bench-file",
+      "name": "tests/bench/zdt1_surrogate_4943.aura",
+      "status": "refused",
+      "detail": "type warning (eval_ir): 2393:42: type error: argument 0: expected h, got (? -> ?)"
+    },
+    {
+      "kind": "std-runner",
+      "name": "lib/std/bench.aura",
+      "status": "refused",
+      "detail": "error: no IR module generated"
+    },
+    {
+      "kind": "bench-task",
+      "name": "adt-either",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "adt-multi-ctor",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "adt-option",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "adt-tree",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-adt-tree.aura:1:2: unbound variable: adt:register-constructors"
+    },
+    {
+      "kind": "bench-task",
+      "name": "adt-wildcard",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "directory-list",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-directory-list.aura:1:11: unbound variable: directory-list"
+    },
+    {
+      "kind": "bench-task",
+      "name": "file-exists",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-file-exists.aura:1:2: type error: cannot emit C: write-file (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "file-size",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-file-size.aura:1:2: type error: cannot emit C: write-file (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "file-write",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-file-write.aura:1:2: type error: cannot emit C: write-file (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "hash-basic",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "hash-invert",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-hash-invert.aura:4:2: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "word-freq",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-word-freq.aura:8:36: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "compose-n",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-compose-n.aura:2:2: unbound variable: rest"
+    },
+    {
+      "kind": "bench-task",
+      "name": "fibonacci",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-fibonacci.aura:2:33: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "gcd-euclid",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-gcd-euclid.aura:2:23: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "letrec-fact",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "linear-basic",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "macro-definer",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-macro-definer.aura:2:26: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "memoize",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-memoize.aura:5:3: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "named-let",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "occurrence",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-occurrence.aura:3:3: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "contains-duplicate",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-contains-duplicate.aura:3:1: parse error: unclosed list: missing ')' before end of file; unclosed list opened at line 1368, column 1"
+    },
+    {
+      "kind": "bench-task",
+      "name": "first-unique",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-first-unique.aura:4:64: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "majority-element",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-majority-element.aura:5:43: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "max-subarray",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-max-subarray.aura:4:47: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "unique-hash",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "module-require",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "module-use",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "arith-basic",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "arith-chain",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "lambda-simple",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "vector-ops",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-vector-ops.aura:6:39: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "binary-search",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-binary-search.aura:1:14: parse error: invalid character '#'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "climbing-stairs",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-climbing-stairs.aura:2:26: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "combinations",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-combinations.aura:3:27: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "deep-equal",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-deep-equal.aura:2:31: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "merge-sort",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-merge-sort.aura:1:14: parse error: invalid character '#'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "merge-sorted",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-merge-sorted.aura:4:38: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "palindrome",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-palindrome.aura:2:26: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "prime-test",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-prime-test.aura:3:17: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "primes-list",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-primes-list.aura:1:46: unbound variable: primes"
+    },
+    {
+      "kind": "bench-task",
+      "name": "quicksort",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-quicksort.aura:6:52: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "reverse-list",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-reverse-list.aura:2:41: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "sieve",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-sieve.aura:4:18: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "table-lookup",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "tree-dfs",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-tree-dfs.aura:4:7: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "two-sum",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-two-sum.aura:7:11: unbound variable: two-sum"
+    },
+    {
+      "kind": "bench-task",
+      "name": "valid-parens",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-valid-parens.aura:3:27: parse error: ["
+    },
+    {
+      "kind": "bench-task",
+      "name": "hash-stats",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-hash-stats.aura:8:69: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "json-roundtrip",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-json-roundtrip.aura:1:20: unbound variable: h2"
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-annot-chain",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-annot-expr",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-annot-fn",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-annot-int",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-blame-runtime",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-boundary-call",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-check",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-coercion-chain",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-coercion-if",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-consistency",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-grad-multi-boundary",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-gradual-boundary",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-gradual-erasure",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-higher-order",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-let-poly-hof",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-let-poly",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-linear-hof",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-linear",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-multi-annot",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-occ-cond",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-occ-deep",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-occ-match",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-occurrence-float",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-occurrence",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-of",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-ownership-linear",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-pair-occurrence",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "type-value-restriction",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "ffi-sqrt",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "ffi-strlen",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-ffi-strlen.aura:1:49: parse error: \ufffd"
+    },
+    {
+      "kind": "bench-task",
+      "name": "tcp-connect",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-tcp-connect.aura:5:45: parse error: \ufffd"
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-filter",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-flatten",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-list-flatten.aura:4:39: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-foldl",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-map",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-partition",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-list-partition.aura:3:42: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-range",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-reverse",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "list-zip",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-list-zip.aura:4:24: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "m4-borrow-chain",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "m4-borrow",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "m4-move",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "is-anagram",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-is-anagram.aura:3:2: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "string-reverse",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-string-reverse.aura:1:42: parse error: unexpected ')'"
+    },
+    {
+      "kind": "bench-task",
+      "name": "string-split-join",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-string-split-join.aura:2:24: type error: cannot emit C: regex-split (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-colony",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-colony.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-defuse-cross",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-defuse-cross.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-defuse-multi",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-defuse-multi.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-defuse",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-defuse.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-evolve",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-evolve.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "auto-tune-max-attempts",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-auto-tune-max-attempts.aura:1:2: type error: cannot emit C: define-strategy (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-find-pattern",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-find-pattern.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-intend-basic",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-intend-basic.aura:3:2: type error: cannot emit C: intend (reject-nontarget: orch)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-messaging",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-messaging.aura:1:11: type error: cannot emit C: my-id (reject-nontarget: bus)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-mutate-chain",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-mutate-chain.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-mutate",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-mutate.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-mutation-rollback",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-optimize-benchmark-kw",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-optimize-benchmark-kw.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-optimize-fitness",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-optimize-fitness.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-optimize-multiarg",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-optimize-multiarg.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-pipeline-basic",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-pipeline-basic.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-query",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-query.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-require-stdlib",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-rule-basic",
+      "status": "refused",
+      "detail": "type warning (eval_ir): 2248:42: type error: argument 0: expected h, got (? -> ?)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-rule",
+      "status": "refused",
+      "detail": "type warning (eval_ir): 2248:42: type error: argument 0: expected h, got (? -> ?)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-set-code",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-set-code.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-snapshot-multi",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-snapshot-multi.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-snapshot",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-snapshot.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-splice-wrap",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-splice-wrap.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-summary",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-summary.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-synthesize-pipeline",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-synthesize-pipeline.aura:2:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-synthesize-template",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-synthesize-template.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-workspace-cow",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-workspace-cow.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "edsl-workspace",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-edsl-workspace.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "coerce-bool-int",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "coerce-float-int",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "coerce-int-string",
+      "status": "no-source",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "try-catch",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "mat-identity",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "vec-dot",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "vec-range",
+      "status": "emitted",
+      "detail": ""
+    },
+    {
+      "kind": "bench-task",
+      "name": "bench-eval",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-bench-eval.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "bench-parse",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-bench-parse.aura:2:13: type error: cannot emit C: current-time (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "bench-typecheck",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-bench-typecheck.aura:1:2: type error: cannot emit C: set-code (no native implementation)"
+    },
+    {
+      "kind": "bench-task",
+      "name": "command-output",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-command-output.aura:1:11: unbound variable: command-output"
+    },
+    {
+      "kind": "bench-task",
+      "name": "shell-cmd",
+      "status": "refused",
+      "detail": "error: /tmp/aura-aot-c-faces-352133/task-shell-cmd.aura:1:11: unbound variable: shell"
+    }
+  ]
+}
