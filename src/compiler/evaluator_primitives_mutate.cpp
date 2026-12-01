@@ -1459,97 +1459,96 @@ template <typename Ctx> void RegSplitParts::register_mutate_replace_value_primit
     // the workspace write lock (only had the version bump) —
     // migrating via the guard adds the lock that should have
     // been there.
-    add_mutate("mutate:replace-type",
-               [resolve_mutate_node_arg, &ev, mev](std::span<const EvalValue> a) -> EvalValue {
-                   bool ok = true;
-                   // Issue #2124: force try_acquire (quota + metrics); no legacy ctor.
-                   auto guard_r =
-                       aura::compiler::mutate_dispatch_try_acquire(ev, /*pending=*/1, &ok);
-                   if (!guard_r) {
-                       return ev.make_merr("resource-quota-exceeded", guard_r.error().message);
-                   }
-                   auto guard = std::move(*guard_r);
-                   // Yield at mutation boundary (Issue #31) — safe point before/after mutation.
-                   if (aura::messaging::g_fiber_yield_mutation_boundary)
-                       aura::messaging::g_fiber_yield_mutation_boundary();
+    add_mutate(
+        "mutate:replace-type",
+        [resolve_mutate_node_arg, &ev, mev](std::span<const EvalValue> a) -> EvalValue {
+            bool ok = true;
+            // Issue #2124: force try_acquire (quota + metrics); no legacy ctor.
+            auto guard_r = aura::compiler::mutate_dispatch_try_acquire(ev, /*pending=*/1, &ok);
+            if (!guard_r) {
+                return ev.make_merr("resource-quota-exceeded", guard_r.error().message);
+            }
+            auto guard = std::move(*guard_r);
+            // Yield at mutation boundary (Issue #31) — safe point before/after mutation.
+            if (aura::messaging::g_fiber_yield_mutation_boundary)
+                aura::messaging::g_fiber_yield_mutation_boundary();
 
-                   if (a.size() < 2 || !is_string(a[1])) {
-                       ok = false;
-                       return ev.make_merr(
-                           "bad-arg", "usage: (mutate :replace-type node-id|stable-ref new-type)");
-                   }
-                   if (!ev.workspace_flat_) {
-                       ok = false;
-                       return ev.make_merr("no-workspace", "no workspace AST loaded");
-                   }
-                   auto& flat = *ev.workspace_flat_;
-                   aura::ast::NodeId node = aura::ast::NULL_NODE;
-                   if (auto resolve_err =
-                           resolve_mutate_node_arg(flat, a, "mutate:replace-type", &ok, node);
-                       !is_void(resolve_err))
-                       return resolve_err;
-                   // Issue #3115: scalar type rewrite is still a mutate of
-                   // a MacroIntroduced node — same opt-in as structural prims.
-                   const bool allow_macro_rt =
-                       ev.get_allow_macro_mutate() || parse_allow_macro_opt_out(ev, a);
-                   const bool was_macro_rt = flat.is_macro_introduced(node);
-                   if (auto err = reject_structural_macro_hygiene(ev, flat, node, allow_macro_rt,
-                                                                  "replace-type", mev)) {
-                       ok = false;
-                       return *err;
-                   }
-                   auto type_idx = as_string_idx(a[1]);
-                   if (type_idx >= ev.string_heap_.size()) {
-                       ok = false;
-                       return ev.make_merr("bad-arg", "type string index out of range");
-                   }
+            if (a.size() < 2 || !is_string(a[1])) {
+                ok = false;
+                return ev.make_merr("bad-arg",
+                                    "usage: (mutate :replace-type node-id|stable-ref new-type)");
+            }
+            if (!ev.workspace_flat_) {
+                ok = false;
+                return ev.make_merr("no-workspace", "no workspace AST loaded");
+            }
+            auto& flat = *ev.workspace_flat_;
+            aura::ast::NodeId node = aura::ast::NULL_NODE;
+            if (auto resolve_err =
+                    resolve_mutate_node_arg(flat, a, "mutate:replace-type", &ok, node);
+                !is_void(resolve_err))
+                return resolve_err;
+            // Issue #3115: scalar type rewrite is still a mutate of
+            // a MacroIntroduced node — same opt-in as structural prims.
+            const bool allow_macro_rt =
+                ev.get_allow_macro_mutate() || parse_allow_macro_opt_out(ev, a);
+            const bool was_macro_rt = flat.is_macro_introduced(node);
+            if (auto err = reject_structural_macro_hygiene(ev, flat, node, allow_macro_rt,
+                                                           "replace-type", mev)) {
+                ok = false;
+                return *err;
+            }
+            auto type_idx = as_string_idx(a[1]);
+            if (type_idx >= ev.string_heap_.size()) {
+                ok = false;
+                return ev.make_merr("bad-arg", "type string index out of range");
+            }
 
-                   auto old_tid = flat.type_id(node);
-                   std::string old_type_str = (old_tid > 0) ? "#" + std::to_string(old_tid) : "Any";
-                   auto old_val = static_cast<std::uint64_t>(old_tid);
-                   auto new_val = static_cast<std::uint64_t>(ev.string_heap_.size()); // placeholder
+            auto old_tid = flat.type_id(node);
+            std::string old_type_str = (old_tid > 0) ? "#" + std::to_string(old_tid) : "Any";
+            auto old_val = static_cast<std::uint64_t>(old_tid);
+            auto new_val = static_cast<std::uint64_t>(ev.string_heap_.size()); // placeholder
 
-                   // Issue #5664: resolve the name through the registry instead
-                   // of a second hardcoded id table (Float/Bool used to swap
-                   // with Bool/Void). "Dyn"/"Dynamic" stay aliases of Any;
-                   // any other unknown name is a bad-arg, not a silent Any.
-                   auto type_str = ev.string_at(type_idx);
-                   auto* treg = static_cast<aura::core::TypeRegistry*>(ev.ensure_type_registry());
-                   auto new_type = treg->lookup_type(type_str);
-                   if (!new_type.valid() && (type_str == "Dyn" || type_str == "Dynamic"))
-                       new_type = treg->lookup_type("Any");
-                   if (!new_type.valid()) {
-                       ok = false;
-                       return ev.make_merr("bad-arg",
-                                           "unknown type name: " + std::string(type_str));
-                   }
-                   const std::uint32_t new_tid = new_type.index;
+            // Issue #5664: resolve the name through the registry instead
+            // of a second hardcoded id table (Float/Bool used to swap
+            // with Bool/Void). "Dyn"/"Dynamic" stay aliases of Any;
+            // any other unknown name is a bad-arg, not a silent Any.
+            auto type_str = ev.string_at(type_idx);
+            auto* treg = static_cast<aura::core::TypeRegistry*>(ev.ensure_type_registry());
+            auto new_type = treg->lookup_type(type_str);
+            if (!new_type.valid() && (type_str == "Dyn" || type_str == "Dynamic"))
+                new_type = treg->lookup_type("Any");
+            if (!new_type.valid()) {
+                ok = false;
+                return ev.make_merr("bad-arg", "unknown type name: " + std::string(type_str));
+            }
+            const std::uint32_t new_tid = new_type.index;
 
-                   auto mid = flat.add_mutation_with_rollback(
-                       node, "replace-type", old_type_str, ev.string_at(type_idx),
-                       "replace type annotation", aura::ast::MutationStatus::Committed, 1, old_val,
-                       new_tid, true);
-                   // Actually apply the type change
-                   flat.set_type(node, new_tid);
-                   ev.workspace_flat_->mark_dirty_upward(node);
-                   // Issue #3358: ReplaceType of Match / Variant /
-                   // constructor expands the enclosing parent into the
-                   // dirty cone so exhaustiveness cannot skip the site.
-                   (void)aura::compiler::force_enclosing_match_parent_into_cone(flat, node);
-                   if (allow_macro_rt && was_macro_rt)
-                       propagate_macro_introduced_marker(ev, flat, node,
-                                                         parse_no_auto_restamp_opt_out(ev, a));
-                   // Issue #213 Cycle 2: with the MutationBoundaryGuard,
-                   // the second version bump is now only needed on
-                   // success (to mirror the legacy behavior of
-                   // "enter-bump + exit-bump" = 2 total bumps per
-                   // boundary). The guard's destructor handles the
-                   // exit-bump on success (no rollback), and adds an
-                   // EXTRA bump on failure (rollback).
-                   if (aura::messaging::g_fiber_yield_mutation_boundary)
-                       aura::messaging::g_fiber_yield_mutation_boundary();
-                   return make_int(static_cast<std::int64_t>(mid));
-               });
+            auto mid = flat.add_mutation_with_rollback(
+                node, "replace-type", old_type_str, ev.string_at(type_idx),
+                "replace type annotation", aura::ast::MutationStatus::Committed, 1, old_val,
+                new_tid, true);
+            // Actually apply the type change
+            flat.set_type(node, new_tid);
+            ev.workspace_flat_->mark_dirty_upward(node);
+            // Issue #3358: ReplaceType of Match / Variant /
+            // constructor expands the enclosing parent into the
+            // dirty cone so exhaustiveness cannot skip the site.
+            (void)aura::compiler::force_enclosing_match_parent_into_cone(flat, node);
+            if (allow_macro_rt && was_macro_rt)
+                propagate_macro_introduced_marker(ev, flat, node,
+                                                  parse_no_auto_restamp_opt_out(ev, a));
+            // Issue #213 Cycle 2: with the MutationBoundaryGuard,
+            // the second version bump is now only needed on
+            // success (to mirror the legacy behavior of
+            // "enter-bump + exit-bump" = 2 total bumps per
+            // boundary). The guard's destructor handles the
+            // exit-bump on success (no rollback), and adds an
+            // EXTRA bump on failure (rollback).
+            if (aura::messaging::g_fiber_yield_mutation_boundary)
+                aura::messaging::g_fiber_yield_mutation_boundary();
+            return make_int(static_cast<std::int64_t>(mid));
+        });
 
     // Issue #213 Cycle 2: migrate mutate:replace-value to use
     // the MutationBoundaryGuard. This primitive already uses
