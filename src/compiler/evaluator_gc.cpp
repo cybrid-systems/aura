@@ -291,10 +291,11 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_
     if (pair_workspace_reachable_.size() > keep)
         pair_workspace_reachable_.resize(keep);
     std::erase_if(pair_reuse_freelist_, [keep](std::size_t id) { return id >= keep; });
-    // Only pay for the copy when the dead tail left a materially oversized
-    // buffer; a small slack is reused by the next mints in place.
-    if (pairs_.capacity() > keep + keep / 2 + 1024)
-        pairs_.shrink_to_fit();
+    // pairs_ is backed by runtime_resource_, a monotonic_buffer_resource:
+    // deallocate() is a no-op, so shrink_to_fit() would allocate a fresh
+    // block and abandon the old one on every trim (the #5668 per-tick leak).
+    // Keep the capacity; the next mints reuse it in place and only the
+    // logical size shrinks.
 }
 // Issue #2001: Evaluator::compact_strings. Mirror of compact_pairs for
 // the string_heap_ arena. Builds string_remap_ (sized to old size,
