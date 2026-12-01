@@ -123,11 +123,18 @@ def _cc_bin() -> str:
     return os.environ.get("AURA_CC") or shutil.which("cc") or shutil.which("gcc") or "cc"
 
 
+def _c_extra() -> list[str]:
+    """Flags for one matrix cell. Empty keeps the emitted header's defaults."""
+    raw = os.environ.get("AURA_C_FLAGS", "").strip()
+    return raw.split() if raw else []
+
+
 def _cc_argv(out_c: str, out_b: str) -> list[str]:
     """Link the emitted TU with libaura_rt. The image calls that C ABI."""
     runtime = sorted(str(path) for path in (ROOT / "lib" / "rt").glob("*.c"))
     return [
         _cc_bin(),
+        *_c_extra(),
         "-std=c17",
         "-pedantic",
         "-Wall",
@@ -141,6 +148,20 @@ def _cc_argv(out_c: str, out_b: str) -> list[str]:
         "-o",
         str(out_b),
     ]
+
+
+def _archive_three_way(name: str, got: dict[str, str], detail: str) -> None:
+    """On a diff, keep the generated C and the diff for the CI artifact."""
+    dest = os.environ.get("AURA_THREE_WAY_DIR")
+    if not dest:
+        return
+    root = Path(dest)
+    root.mkdir(parents=True, exist_ok=True)
+    safe = name.replace("/", "_")
+    source = got.get("source") or ""
+    if source:
+        (root / f"{safe}.c").write_text(source)
+    (root / f"{safe}.diff").write_text(detail)
 
 
 def _run_aot_c(path: Path) -> dict[str, str]:
@@ -159,7 +180,9 @@ def _run_aot_c(path: Path) -> dict[str, str]:
             # resolves. A file-directory cwd hides the repo stdlib.
         )
         err = emitted.stderr or ""
-        if emitted.returncode != 0 or not Path(out_c).is_file():
+        wrote = Path(out_c).is_file()
+        source = Path(out_c).read_text() if wrote and os.environ.get("AURA_THREE_WAY_DIR") else ""
+        if emitted.returncode != 0 or not wrote:
             match = LOC.search(err)
             return {
                 "stdout": "",
@@ -167,6 +190,7 @@ def _run_aot_c(path: Path) -> dict[str, str]:
                 "loc": f"{match.group(1)}:{match.group(2)}" if match else "-",
                 "stderr": err,
                 "status": "rejected" if match else "unlocated",
+                "source": source,
             }
         compiled = subprocess.run(
             _cc_argv(out_c, out_b),
@@ -181,6 +205,7 @@ def _run_aot_c(path: Path) -> dict[str, str]:
                 "loc": "-",
                 "stderr": (compiled.stderr or "")[-800:],
                 "status": "cc-fail",
+                "source": source,
             }
         ran = subprocess.run([out_b], capture_output=True, text=True, env=_env(None), timeout=60)
         match = LOC.search(ran.stderr or "")
@@ -190,6 +215,7 @@ def _run_aot_c(path: Path) -> dict[str, str]:
             "loc": f"{match.group(1)}:{match.group(2)}" if match else "-",
             "stderr": ran.stderr or "",
             "status": "ran",
+            "source": source,
         }
 
 
@@ -234,6 +260,7 @@ def three_way_report(programs: list[Path] | None = None) -> tuple[list[str], lis
                 worst = status
             if status == "diff":
                 failures.append(f"{prog.name} {face}\n{detail}")
+                _archive_three_way(prog.name, got, detail)
                 notes.append(face)
             elif status == "rejected":
                 notes.append(f"{face} rejected {detail}")
@@ -310,6 +337,17 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertEqual(status, "diff", detail)
             self.assertIn("-", detail)
             self.assertTrue("3" in detail and "-1" in detail, detail)
+            saved_dir = os.environ.get("AURA_THREE_WAY_DIR")
+            os.environ["AURA_THREE_WAY_DIR"] = td
+            try:
+                _archive_three_way("injected_add.aura", {"source": out_c.read_text()}, detail)
+            finally:
+                if saved_dir is None:
+                    os.environ.pop("AURA_THREE_WAY_DIR", None)
+                else:
+                    os.environ["AURA_THREE_WAY_DIR"] = saved_dir
+            self.assertTrue((Path(td) / "injected_add.aura.c").is_file())
+            self.assertIn("-1", (Path(td) / "injected_add.aura.diff").read_text())
 
     def test_located_refusal_is_not_a_diff(self) -> None:
         base = {"stdout": "3\n", "rc": "0", "loc": "-", "stderr": "", "status": "ran"}

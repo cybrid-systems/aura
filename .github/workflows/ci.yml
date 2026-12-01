@@ -632,6 +632,64 @@ jobs:
         if-no-files-found: error
         retention-days: 1
 
+  # Issue #5564: the arm64 half of the AOT matrix needs its own aura.
+  # The x86 aura-compiler artifact does not run on ubuntu-24.04-arm.
+  aura-bin-arm64:
+    name: aura-bin-arm64
+    needs: [changes]
+    if: >-
+      github.event_name == 'push' ||
+      needs.changes.outputs.code == 'true' ||
+      needs.changes.outputs.editors == 'true'
+    timeout-minutes: 90
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+    - uses: ./.github/actions/ci-krb5
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-aura-ci-arm64-${{ hashFiles('requirements-dev.txt') }}
+
+    - name: Install Python CI deps
+      run: pip install --break-system-packages -r requirements-dev.txt
+
+    - name: Ensure mold / lld
+      run: |
+        set -e
+        need_apt=0
+        command -v mold >/dev/null 2>&1 || need_apt=1
+        command -v ld.lld >/dev/null 2>&1 || need_apt=1
+        if [ "$need_apt" = 1 ]; then
+          apt-get update -qq
+          command -v mold >/dev/null 2>&1 || apt-get install -y -qq mold || echo "::warning::mold not installed"
+          command -v ld.lld >/dev/null 2>&1 || apt-get install -y -qq lld || echo "::warning::lld not installed"
+        fi
+
+    - name: Build aura
+      env:
+        AURA_ISSUE_BUILD: none
+        AURA_BUILD_TARGETS: aura
+        AURA_DEBUG_LEVEL: "1"
+      run: python3 build.py build
+
+    - name: Upload aura
+      uses: actions/upload-artifact@v7
+      with:
+        name: aura-compiler-arm64
+        path: |
+          build/aura
+          build/libaura-reflect.so
+          build/libaura_tl_arena.so
+        if-no-files-found: error
+        retention-days: 1
+
   # Cross-mode gate + DX contracts (#4908, #5650). Own job so build-test
   # does not serialize the process tier after the suites. needs: changes
   # only — do not needs: aura-bin, or this job would wait for the compile
@@ -697,6 +755,86 @@ jobs:
         # tests/python/process is discovered by the runner. A new theme file
         # does not need a workflow glob. Soaks are --tier l2, not this job.
         python3 tests/run.py process --tier fast
+
+  # Issue #5564: {x86_64, arm64} × {gcc, clang} × {GNU extensions on, off}.
+  # Each cell runs the #5550 three-way diff and the libaura_rt unit test
+  # (plain and ASan/UBSan). A diff keeps the generated C beside the diff
+  # and this job uploads that directory. Not in ci-ok: requiring the
+  # check on main is a branch-protection choice.
+  aot-arch:
+    name: aot-arch (${{ matrix.arch }}, ${{ matrix.cc }}, ${{ matrix.ext }})
+    needs: [changes]
+    if: >-
+      github.event_name == 'push' ||
+      needs.changes.outputs.code == 'true'
+    # The arm producer is budgeted at 90 minutes. The wait must outlive
+    # that budget so a slow arm compile is a producer failure, not a
+    # poll timeout, and the cell still has time to run after it.
+    timeout-minutes: 110
+    permissions:
+      actions: write
+      contents: read
+      packages: read
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, arm64]
+        cc: [gcc, clang]
+        ext: [on, off]
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+    - name: Wait for aura
+      env:
+        GH_TOKEN: ${{ github.token }}
+        AURA_WAIT_JOB: ${{ matrix.arch == 'arm64' && 'aura-bin-arm64' || 'aura-bin' }}
+        AURA_WAIT_ARTIFACT: ${{ matrix.arch == 'arm64' && 'aura-compiler-arm64' || 'aura-compiler' }}
+        AURA_WAIT_MINUTES: ${{ matrix.arch == 'arm64' && '95' || '40' }}
+      run: python3 -u ci/wait_for_aura_compiler.py
+
+    - name: Download aura
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ matrix.arch == 'arm64' && 'aura-compiler-arm64' || 'aura-compiler' }}
+        path: .aura-compiler
+
+    - name: Install aura binary
+      run: bash ci/install_aura_compiler.sh
+
+    - name: Three-way diff and libaura_rt (#5564)
+      env:
+        AURA_CC: ${{ matrix.cc }}
+        AURA_RT_CC: ${{ matrix.cc }}
+        AURA_C_FLAGS: ${{ matrix.ext == 'off' && '-DAURA_C_OVERFLOW_BUILTIN=0' || (matrix.cc == 'clang' && '-DAURA_C_USE_MUSTTAIL' || '') }}
+        AURA_THREE_WAY_DIR: ${{ github.workspace }}/three-way-fail
+        AURA_STDLIB_DIR: ${{ github.workspace }}/lib/std
+        AURA_RUNTIME_DIR: ${{ github.workspace }}/lib
+        AURA_PATH: ${{ github.workspace }}/lib
+        XDG_RUNTIME_DIR: /tmp
+      run: |
+        set +e
+        python3 tests/python/process/xmode_corpus.py --three-way
+        tw=$?
+        python3 tests/python/test_aura_rt.py
+        rt=$?
+        if [ "$tw" -ne 0 ] || [ "$rt" -ne 0 ]; then
+          echo "three-way=$tw libaura_rt=$rt"
+          exit 1
+        fi
+
+    - name: Upload generated C and diff
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: aot-arch-${{ matrix.arch }}-${{ matrix.cc }}-${{ matrix.ext }}
+        path: three-way-fail/
+        if-no-files-found: warn
+        retention-days: 7
 
   # Issue #4819: the issue/domain-batch matrix (all_test_issue_targets)
   # split into AURA_ISSUE_SHARD=i/4 slices, each on its own runner, in

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +19,24 @@ def _sources() -> list[str]:
     return sorted(str(path) for path in RT.glob("*.c")) + [str(HARNESS)]
 
 
+def _compilers() -> list[str]:
+    forced = os.environ.get("AURA_RT_CC", "").strip()
+    if forced:
+        path = shutil.which(forced)
+        if path is None:
+            raise AssertionError(f"AURA_RT_CC={forced} was not found")
+        return [path]
+    found = [shutil.which("gcc"), shutil.which("clang")]
+    if not all(found):
+        raise AssertionError(f"gcc and clang are required, found {found}")
+    return [path for path in found if path is not None]
+
+
+def _c_extra() -> list[str]:
+    raw = os.environ.get("AURA_C_FLAGS", "").strip()
+    return raw.split() if raw else []
+
+
 class AuraRt(unittest.TestCase):
     def test_sources_do_not_mention_jit_or_weak(self) -> None:
         for path in list(RT.glob("*.c")) + list(RT.glob("*.h")):
@@ -26,19 +45,18 @@ class AuraRt(unittest.TestCase):
             self.assertNotIn("__attribute__((weak))", text, path.name)
 
     def test_compiles_and_runs(self) -> None:
-        compilers = [shutil.which("gcc"), shutil.which("clang")]
-        self.assertTrue(all(compilers))
+        compilers = _compilers()
         variants = [
             [],
             ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"],
         ]
         for compiler in compilers:
-            assert compiler is not None
             for extra in variants:
                 with tempfile.TemporaryDirectory(prefix="aura-rt-") as td:
                     binary = str(Path(td) / "aura_rt_test")
                     cmd = [
                         compiler,
+                        *_c_extra(),
                         "-std=c17",
                         "-pedantic",
                         "-Wall",
