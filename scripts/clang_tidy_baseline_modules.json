@@ -8,11 +8,18 @@
     "src/exec",
     "src/compiler"
   ],
-  "total": 43039,
+  "total": 43078,
   "counts": {
     "/usr/include/c++/16/bits/stl_algobase.h|misc-no-recursion": 1,
     "/usr/include/c++/16/bits/stl_construct.h|misc-no-recursion": 1,
     "src/compiler/adt_runtime.ixx|misc-include-cleaner": 2,
+    "src/compiler/aot_c_emit.ixx|bugprone-easily-swappable-parameters": 2,
+    "src/compiler/aot_c_emit.ixx|cppcoreguidelines-pro-bounds-pointer-arithmetic": 26,
+    "src/compiler/aot_c_emit.ixx|misc-const-correctness": 1,
+    "src/compiler/aot_c_emit.ixx|misc-unused-parameters": 1,
+    "src/compiler/aot_c_emit.ixx|performance-enum-size": 2,
+    "src/compiler/aot_c_emit.ixx|performance-no-automatic-move": 1,
+    "src/compiler/aot_c_emit.ixx|readability-identifier-length": 5,
     "src/compiler/aot_reload_consistency_proof.h|bugprone-easily-swappable-parameters": 1,
     "src/compiler/aot_reload_consistency_proof.h|modernize-redundant-void-arg": 12,
     "src/compiler/aot_reload_consistency_proof.h|readability-identifier-length": 8,
@@ -369,6 +376,7 @@
     "src/compiler/service.ixx|cert-err33-c": 10,
     "src/compiler/service.ixx|clang-analyzer-deadcode.DeadStores": 8,
     "src/compiler/service.ixx|clang-analyzer-optin.performance.Padding": 1,
+    "src/compiler/service.ixx|clang-tidy-parse-error": 1,
     "src/compiler/service.ixx|cppcoreguidelines-pro-bounds-array-to-pointer-decay": 3,
     "src/compiler/service.ixx|cppcoreguidelines-pro-bounds-constant-array-index": 5,
     "src/compiler/service.ixx|cppcoreguidelines-pro-bounds-pointer-arithmetic": 25,
@@ -478,6 +486,7 @@
     "src/compiler/value_tags.h|bugprone-signed-bitwise": 136,
     "src/compiler/value_tags.h|cppcoreguidelines-pro-bounds-constant-array-index": 4,
     "src/compiler/value_tags.h|readability-identifier-length": 104,
+    "src/core/alloc_account.hh|portability-avoid-pragma-once": 1,
     "src/core/arena.ixx|bugprone-easily-swappable-parameters": 2,
     "src/core/arena.ixx|bugprone-implicit-widening-of-multiplication-result": 5,
     "src/core/arena.ixx|bugprone-multi-level-implicit-pointer-conversion": 2,
@@ -807,7 +816,6 @@
     "src/serve/gc_coordinator.h|cppcoreguidelines-special-member-functions": 1,
     "src/serve/gc_coordinator.h|misc-non-private-member-variables-in-classes": 7,
     "src/serve/gc_coordinator.h|modernize-use-nodiscard": 1,
-    "src/serve/gc_coordinator.h|readability-identifier-length": 8,
-    "src/core/alloc_account.hh|portability-avoid-pragma-once": 1
+    "src/serve/gc_coordinator.h|readability-identifier-length": 8
   }
 }
