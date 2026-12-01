@@ -1600,7 +1600,13 @@ std::uint32_t TypeRegistry::reclaim_above_prefix() {
     std::scoped_lock lock(type_registry_mutex_);
     if (reusable_prefix_ == 0)
         return 0;
-    return reclaim_to_unlocked(reusable_prefix_cp_);
+    // Issue #5663: the prefix checkpoint is reused by every offload job.
+    // Each successful reclaim bumps reclaim_epoch_, so carry the current
+    // epoch into the copy; otherwise the second and later jobs are refused
+    // and their arena tail stays allocated.
+    Checkpoint cp = reusable_prefix_cp_;
+    cp.reclaim_epoch = reclaim_epoch_.load(std::memory_order_relaxed);
+    return reclaim_to_unlocked(cp);
 }
 
 // Issue #70 follow-up: TypeId interning. Two helpers that compare

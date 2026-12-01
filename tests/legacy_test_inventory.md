@@ -1290,7 +1290,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_stringpool_buf_fragmentation_lock.cpp` (—) [domain_suite, theme_core] — AC1: 4 writers intern + 4 readers buf_fragmentation (no crash)
 - `tests/compiler/test_subsecond_clock.cpp` (—) [domain_suite, theme_compiler] — AC1: current-time-ms / monotonic-ms return ints
 - `tests/compiler/test_type_dep_epoch_prune.cpp` (—) [domain_suite, theme_compiler] — AC1: After set_cache_epoch(e+1), edges stamped at epoch e (e>0) drop;
-- `tests/compiler/test_type_registry_checkpoint.cpp` (—) [domain_suite, theme_compiler] — entry-arena rewind. A checkpoint must restore entries, the intern index,
+- `tests/compiler/test_type_registry_checkpoint.cpp` (—) [domain_suite, theme_compiler] — Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
 ### `mutation_dirty` — Mutation / dirty propagation / provenance (284)

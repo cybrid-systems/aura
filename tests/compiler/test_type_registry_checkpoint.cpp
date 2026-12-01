@@ -3,6 +3,8 @@
 // entry-arena rewind. A checkpoint must restore entries, the intern index,
 // the name index, and the arena bytes; a generation change (compact) or a
 // stale reclaim epoch must refuse instead of reclaiming newer entries.
+// Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
+// across repeated offload cycles, and never bumps the generation (#5633).
 
 #include "test_harness.hpp"
 
@@ -24,6 +26,7 @@ void checkpoint_round_trip() {
     TypeRegistry reg;
     const auto size0 = reg.size();
     const auto bytes0 = reg.arena_bytes_used();
+    const auto chunks0 = reg.arena_chunk_count();
     const auto intern0 = reg.intern_size();
     const auto names0 = reg.name_index_size();
     const auto cp = reg.checkpoint();
@@ -44,6 +47,7 @@ void checkpoint_round_trip() {
     CHECK(reclaimed == before - cp.size, "reclaim count is the entry delta");
     CHECK(reg.size() == size0, "entries restored");
     CHECK(reg.arena_bytes_used() == bytes0, "arena bytes restored");
+    CHECK(reg.arena_chunk_count() == chunks0, "arena chunks restored");
     CHECK(reg.arena_capacity() >= reg.arena_bytes_used(), "arena capacity is not below used");
     CHECK(reg.intern_size() == intern0, "intern index restored");
     CHECK(reg.name_index_size() == names0, "name index restored");
@@ -67,15 +71,24 @@ void reusable_prefix_reclaims() {
     reg.note_reusable_prefix();
     const auto size0 = reg.size();
     const auto bytes0 = reg.arena_bytes_used();
+    const auto chunks0 = reg.arena_chunk_count();
     const auto intern0 = reg.intern_size();
-    for (int i = 0; i < 16; ++i)
-        (void)reg.make_var("__prefix_probe_" + std::to_string(i));
-    CHECK(reg.size() > size0, "prefix probe entries grew");
-    const auto reclaimed = reg.reclaim_above_prefix();
-    CHECK(reclaimed > 0, "prefix reclaim returns a count");
-    CHECK(reg.size() == size0, "prefix size restored");
-    CHECK(reg.arena_bytes_used() == bytes0, "prefix arena bytes restored");
-    CHECK(reg.intern_size() == intern0, "prefix intern restored");
+    const auto gen0 = reg.generation();
+    // Issue #5663: every offload job registers types above the primitive
+    // prefix and reclaims them on recycle. The arena must return to the
+    // same mark each time instead of ratcheting bytes/chunks upward.
+    for (int round = 0; round < 3; ++round) {
+        for (int i = 0; i < 16; ++i)
+            (void)reg.make_var("__prefix_probe_" + std::to_string(round) + "_" + std::to_string(i));
+        CHECK(reg.size() > size0, "prefix probe entries grew");
+        const auto reclaimed = reg.reclaim_above_prefix();
+        CHECK(reclaimed > 0, "prefix reclaim returns a count");
+        CHECK(reg.size() == size0, "prefix size restored");
+        CHECK(reg.arena_bytes_used() == bytes0, "prefix arena bytes restored");
+        CHECK(reg.arena_chunk_count() == chunks0, "prefix arena chunks restored");
+        CHECK(reg.intern_size() == intern0, "prefix intern restored");
+        CHECK(reg.generation() == gen0, "prefix reclaim keeps the generation (#5633)");
+    }
 }
 
 void overlay_scratch_registry() {
