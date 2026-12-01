@@ -208,7 +208,7 @@ extern "C" void aura_host_frame_pop(void) {
     const std::unique_ptr<HostFrame> frame = std::unique_ptr<HostFrame>(t_stack.back());
     t_stack.pop_back();
     {
-        const std::lock_guard lock(g_mu);
+        const std::scoped_lock lock(g_mu);
         for (auto it = g_frames.begin(); it != g_frames.end(); ++it) {
             if (*it == frame.get()) {
                 g_frames.erase(it);
@@ -228,7 +228,7 @@ extern "C" void aura_host_safepoint(void) {
     }
     aura_host_fiber_check_gc_safepoint();
     {
-        const std::lock_guard lock(g_mu);
+        const std::scoped_lock lock(g_mu);
         mark_my_safepoint(false);
     }
 }
@@ -249,7 +249,7 @@ extern "C" bool aura_host_gc_begin(void) {
 }
 
 extern "C" void aura_host_gc_end(void) {
-    const std::lock_guard lock(g_mu);
+    const std::scoped_lock lock(g_mu);
     g_cli_gc_active = false;
     if (t_collecting > 0)
         --t_collecting;
@@ -268,7 +268,7 @@ extern "C" void aura_host_gc_for_each_snapshot(void (*callback)(std::int64_t, vo
 
 extern "C" void aura_host_gc_visit_slots(void (*callback)(std::int64_t*, void*), void* userdata) {
     if (t_collecting > 0) {
-        const std::lock_guard lock(g_mu);
+        const std::scoped_lock lock(g_mu);
         rewrite_slots_locked(callback, userdata);
         g_scans.fetch_add(1, std::memory_order_relaxed);
         return;
