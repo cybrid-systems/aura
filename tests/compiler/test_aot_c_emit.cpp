@@ -104,9 +104,10 @@ void expect(bool ok, std::string_view label) {
     std::sort(units.begin(), units.end());
     for (const auto& unit : units)
         sources += " " + shell_quote(unit.string());
-    const auto command = std::format(
-        "{} -std=c17 -pedantic -Wall -Werror -I {} -o {} {} -lm >{} 2>&1", shell_quote(compiler),
-        shell_quote(rt.string()), shell_quote(bin.string()), sources, shell_quote(err.string()));
+    const auto command =
+        std::format("{} -std=c17 -pedantic -Wall -Werror -fPIC -I {} -o {} {} -lm >{} 2>&1",
+                    shell_quote(compiler), shell_quote(rt.string()), shell_quote(bin.string()),
+                    sources, shell_quote(err.string()));
     const int rc = std::system(command.c_str());
     {
         std::ifstream in(err);

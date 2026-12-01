@@ -76,10 +76,51 @@ report and fails if install → report exceeds 600 s. That cell has not been
 observed on this host (arm64, no container engine): the Ubuntu 24.04/x86_64
 number comes from that CI job once it runs, not from a local measurement.
 
-**Host packages.** None beyond a stock Ubuntu 24.04 image: `install.sh` uses
-`sh`, `tar`, `gzip`, `sha256sum` and `curl` (or `wget`), plus
+**Host packages.** None beyond a stock Ubuntu 24.04 image to run the bundle:
+`install.sh` uses `sh`, `tar`, `gzip`, `sha256sum` and `curl` (or `wget`), plus
 `ca-certificates` for the HTTPS download. The bundle carries its own glibc, so
-no compiler, Python or C++ runtime is needed.
+running it needs no compiler, Python or C++ runtime. Compiling a `--emit-c`
+image, and `aura --emit-binary`, need a host C compiler. That dependency is
+the next section.
+
+## C compiler
+
+Running a published bundle does not need a host C compiler. `aura --emit-c`
+still writes a C17 translation unit when no compiler is installed. Compiling
+that image, and `aura --emit-binary`, do. `cc` is an official dependency of
+those two steps.
+
+Aura looks up `$CC`, then `cc`, then `gcc`, then `clang`. `$CC` may be an
+argv prefix such as `ccache gcc`. A name that is not executable is skipped.
+The chosen compiler is used alone: a later compile failure is not retried
+with another compiler.
+
+Supported compilers are GCC 11 or newer and Clang 14 or newer. Both implement
+C17 and `__builtin_add_overflow`, `__builtin_sub_overflow`, and
+`__builtin_mul_overflow`. This tree was probed with GCC 16.2.0
+(`aarch64-linux-gnu`) and Clang 23.1.6 (`aarch64-unknown-linux-gnu`). GCC 11
+and Clang 14 were not run here. `aura doctor` (and `aura --doctor`) prints the
+resolved compiler, its version, the target triple, and whether C17, the
+overflow builtins, and `musttail` compiled.
+
+`std/cbuild` keeps its own toolchain id (`AURA_CC`, or the literal `cc` when
+that variable is unset) so the content-addressed cache key stays stable. The
+host driver's `$CC` / `cc` / `gcc` / `clang` search does not change that id.
+
+Cross-compilation sets `CC` to the cross driver. The triple comes from that
+driver's `-dumpmachine`:
+
+```sh
+CC=aarch64-linux-gnu-gcc aura --emit-binary prog.aura prog
+```
+
+That command is the interface. A cross link was not measured on this host.
+Generated objects are built with `-fPIC` and linked as a position-independent
+executable. Aura does not pass `-no-pie`.
+
+## Editor
+
+Doom Emacs is the supported editor. See [editor.md](editor.md).
 
 ## What runs where
 

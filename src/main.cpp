@@ -13,6 +13,7 @@
 #define AURA_ABI_STR2(x) #x
 #define AURA_ABI_STR(x) AURA_ABI_STR2(x)
 #include "compiler/aura_jit.h"
+#include "compiler/cc_probe.h" // #5559: host cc probe
 #include "compiler/messaging_bridge.h"
 #include "compiler/process_exit.hh" // Issue #5436: exit status for the fiber drain
 #include "compiler/runtime_shared.h"
@@ -1444,6 +1445,10 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         print_top_help_4935();
         return 0;
     }
+    // #5559: `aura doctor` is the C compiler probe, not a project command.
+    // A file of that name is `aura ./doctor`.
+    if (sub == "doctor")
+        return std::nullopt;
     if (sub == "help") {
         const std::string_view what(argv[2]);
         if (what == "--all" || what == "-a") {
@@ -4019,7 +4024,7 @@ static int emit_c_translation(int argc, char** argv) {
             std::println(std::cerr, "error: cannot open '{}' for write", out_path);
             return 1;
         }
-        out_file << emitted.source();
+        out_file << aura_cc_probe_macros() << emitted.source();
         if (!out_file) {
             std::println(std::cerr, "error: write to '{}' failed", out_path);
             ::unlink(out_path.c_str());
@@ -4031,6 +4036,12 @@ static int emit_c_translation(int argc, char** argv) {
 }
 
 static int emit_standalone_binary(int argc, char** argv) {
+    // #5559: the dependency error is the whole stderr. Do not read stdin
+    // and do not reach LLVM or the later AOT failure paragraph.
+    if (!aura_cc_probe().found) {
+        std::println(std::cerr, "{}", aura_cc_missing_message());
+        return 1;
+    }
     aura::compiler::CompilerService cs;
     std::string input;
     std::string out_path;
@@ -4259,8 +4270,8 @@ static int emit_standalone_binary(int argc, char** argv) {
         if (!flat_fn_array.empty()) {
             std::println(std::cerr,
                          "AOT: failed to emit native binary for {} function(s). "
-                         "See AOT: errors above. Common causes: x86_64 PIE/PIC "
-                         "mismatch, missing lib/runtime.c, LLVM internal error. "
+                         "See AOT: errors above. Common causes: the C compiler "
+                         "failed, missing lib/runtime.c, LLVM internal error. "
                          "Not falling back to shell wrapper (--emit-binary "
                          "contract is a real ELF executable).",
                          flat_fn_array.size());
@@ -4317,6 +4328,28 @@ static int emit_standalone_binary(int argc, char** argv) {
     }
 
     std::println("emitted binary: {}", out_path);
+    return 0;
+}
+
+static const char* cc_probe_yes_no(bool enabled) {
+    return enabled ? "yes" : "no";
+}
+
+// #5559: cc path, version, triple, and which extensions compiled.
+// Exit 1 when no compiler resolved; the dependency sentence is on stderr.
+static int run_cli_doctor() {
+    const AuraCcProbe& probe = aura_cc_probe();
+    std::println("cc: {}", probe.found ? probe.path : "not found");
+    std::println("version: {}", probe.version.empty() ? "-" : probe.version);
+    std::println("target: {}", probe.triple.empty() ? "-" : probe.triple);
+    std::println("c17: {}", cc_probe_yes_no(probe.c17));
+    std::println("builtin-overflow: {}", cc_probe_yes_no(probe.builtin_overflow));
+    std::println("musttail: {}", cc_probe_yes_no(probe.musttail));
+    std::println("pic: -fPIC");
+    if (!probe.found) {
+        std::println(std::cerr, "{}", aura_cc_missing_message());
+        return 1;
+    }
     return 0;
 }
 
@@ -4382,8 +4415,9 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "  --evo-explain                 explain an evolution step (AURA_OBS=1)");
     std::println(out, "  --inspect [ir|…], --ir, --jit, --jit-session   compiler views");
     std::println(out, "  --env, --env-json             runtime environment report");
-    std::println(out, "  --freeze, --emit-binary, --emit-c, --cache, --cache-open, --write   "
-                      "artifacts");
+    std::println(out,
+                 "  --freeze, --emit-binary, --emit-c, --doctor, --cache, --cache-open, --write   "
+                 "artifacts");
     std::println(out, "  --serve, --serve-async, --health-server, --strategy, --hot-swap  "
                       "services");
     std::println(out, "");
@@ -7370,7 +7404,7 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
 // dropped the other without a word.
 static bool cli_tool_mode_5170(std::string_view a) {
     return a == "--serve" || a == "--inspect" || a == "--typecheck" || a == "--ir" ||
-           a == "--query" || a == "--emit-c";
+           a == "--query" || a == "--emit-c" || a == "--doctor";
 }
 
 static bool cli_dispatch_mode_5170(std::string_view a) {
@@ -7651,6 +7685,10 @@ static int aura_main(int argc, char* argv[]) {
     //   4. Link .o files with runtime.c → standalone binary
     //
     // Falls back to shell wrapper when LLVM is unavailable.
+    if (argc > 1 &&
+        (std::string_view(argv[1]) == "--doctor" || std::string_view(argv[1]) == "doctor"))
+        return run_cli_doctor();
+
     if (argc > 1 && std::string_view(argv[1]) == "--emit-c")
         return emit_c_translation(argc, argv);
 

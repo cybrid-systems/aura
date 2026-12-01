@@ -10,6 +10,7 @@
 #include "core/runtime_config.hh"
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include "aura_jit.h"
+#include "cc_probe.h" // #5559: host cc probe ($CC, cc, gcc, clang)
 #include "core/atomic_fence_port.h"
 #include "aura_jit_bridge.h"
 #include "aot_mangle.h"                       // mangle_aot_name (Issue #136)
@@ -6183,15 +6184,8 @@ static void append_ws_argv(std::string_view text, std::vector<std::string>& out)
         out.push_back(std::move(current));
 }
 
-static std::vector<std::string> cc_argv_prefix() {
-    const char* env = ::getenv("CC");
-    std::vector<std::string> prefix;
-    if (env != nullptr && env[0] != '\0')
-        append_ws_argv(env, prefix);
-    if (prefix.empty())
-        prefix.emplace_back("gcc");
-    return prefix;
-}
+// Defined after the probe. Empty when no compiler resolves.
+static std::vector<std::string> cc_argv_prefix();
 
 struct AotCompileIns {
     std::string_view pic_flags;
@@ -6211,9 +6205,10 @@ static std::vector<std::string> compile_argv(const std::vector<std::string>& cc_
 }
 
 // Run argv with no shell. The child's stderr is inherited, so gcc/clang
-// diagnostics still reach the caller. Returns the exit status, or a
-// non-zero code on signal, fork failure, or exec failure (_exit 127).
-static int run_argv(const std::vector<std::string>& args) {
+// diagnostics still reach the caller. `quiet` sends both streams to
+// /dev/null (the cc probe). Returns the exit status, or a non-zero code
+// on signal, fork failure, or exec failure (_exit 127).
+static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
     if (args.empty() || args.front().empty())
         return 127;
     std::vector<std::vector<char>> storage;
@@ -6230,6 +6225,15 @@ static int run_argv(const std::vector<std::string>& args) {
     if (pid < 0)
         return 127;
     if (pid == 0) {
+        if (quiet) {
+            const int devnull = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
+            if (devnull >= 0) {
+                (void)::dup2(devnull, STDOUT_FILENO);
+                (void)::dup2(devnull, STDERR_FILENO);
+                if (devnull > STDERR_FILENO)
+                    (void)::close(devnull);
+            }
+        }
         ::execvp(argv[0], argv.data());
         ::_exit(127);
     }
@@ -6389,42 +6393,267 @@ static std::string first_stdout_line(AuraEvalRequest request) {
     return gathered;
 }
 
-// Issue #360: get_aot_pic_flag — return the appropriate compile
-// flags for the current target architecture so the AOT pipeline
-// works on both x86_64 Linux (CI default) and aarch64 Linux
-// (local dev / ARM CI). The previous hardcoded "-fPIC -fno-pie"
-// was an x86_64 assumption; aarch64 toolchains accept the same
-// flags but the constant made the intent invisible to other
-// arch maintainers.
-//
-// Detection strategy: read /proc/self/exe → use uname() if the
-// binary doesn't reveal arch (e.g. statically linked with no
-// auxv). Falls back to x86_64 flags if detection fails (the
-// pre-#360 default), so the behavior is unchanged on the most
-// common CI arch.
+// Capture the child's stdout and stderr on one pipe. Compilers write
+// --version to either stream. The text is capped so a noisy driver
+// cannot grow without bound.
+static std::string run_capture(const std::vector<std::string>& args) {
+    if (args.empty() || args.front().empty())
+        return {};
+    ExecPipes pipes;
+    if (!pipes.open())
+        return {};
+    std::vector<std::vector<char>> storage;
+    storage.reserve(args.size());
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto& arg : args) {
+        storage.emplace_back(arg.begin(), arg.end());
+        storage.back().push_back('\0');
+        argv.push_back(storage.back().data());
+    }
+    argv.push_back(nullptr);
+    const pid_t child = ::fork();
+    if (child < 0)
+        return {};
+    if (child == 0) {
+        if (::dup2(pipes.write_fd, STDOUT_FILENO) < 0 || ::dup2(pipes.write_fd, STDERR_FILENO) < 0)
+            ::_exit(127);
+        pipes.close_both();
+        ::execvp(argv[0], argv.data());
+        ::_exit(127);
+    }
+    pipes.close_write();
+    std::string gathered;
+    constexpr std::size_t kCap = 8192;
+    std::array<char, 4096> buffer{};
+    while (gathered.size() < kCap) {
+        const ssize_t got = ::read(pipes.read_fd, buffer.data(), buffer.size());
+        if (got > 0) {
+            const auto room = kCap - gathered.size();
+            const auto count = static_cast<std::size_t>(got);
+            gathered.append(buffer.data(), count < room ? count : room);
+        } else if (got == 0 || errno != EINTR) {
+            break;
+        }
+    }
+    pipes.close_read();
+    int status = 0;
+    pid_t waited = -1;
+    do {
+        waited = ::waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    (void)status;
+    return gathered;
+}
+
+static std::string first_output_line(std::string text) {
+    const auto newline = text.find('\n');
+    if (newline != std::string::npos)
+        text.resize(newline);
+    while (!text.empty() && (text.back() == '\r' || text.back() == ' ' || text.back() == '\t'))
+        text.pop_back();
+    return text;
+}
+
+static bool file_is_executable(const std::string& path) {
+    return !path.empty() && ::access(path.c_str(), X_OK) == 0;
+}
+
+// A slash-name is used as written. Anything else is searched on PATH,
+// or on /usr/bin:/bin when PATH is empty.
+static std::string resolve_on_path(std::string_view name) {
+    if (name.empty())
+        return {};
+    const std::string raw(name);
+    if (raw.find('/') != std::string::npos)
+        return file_is_executable(raw) ? raw : std::string{};
+    const char* path_env = ::getenv("PATH");
+    const std::string search = (path_env != nullptr && path_env[0] != '\0')
+                                   ? std::string(path_env)
+                                   : std::string("/usr/bin:/bin");
+    std::size_t cursor = 0;
+    while (cursor <= search.size()) {
+        const auto colon = search.find(':', cursor);
+        const auto end = colon == std::string::npos ? search.size() : colon;
+        std::string directory = search.substr(cursor, end - cursor);
+        if (directory.empty())
+            directory = ".";
+        const std::string candidate = directory + "/" + raw;
+        if (file_is_executable(candidate))
+            return candidate;
+        if (colon == std::string::npos)
+            break;
+        cursor = colon + 1;
+    }
+    return {};
+}
+
+// $CC when its argv0 resolves (kept as an argv prefix, #5214). Otherwise
+// cc, then gcc, then clang. A set but missing $CC falls through. One
+// choice: a later compile failure is not retried with another driver.
+static std::vector<std::string> select_cc_argv() {
+    const char* env = ::getenv("CC");
+    if (env != nullptr && env[0] != '\0') {
+        std::vector<std::string> prefix;
+        append_ws_argv(env, prefix);
+        if (!prefix.empty()) {
+            std::string resolved = resolve_on_path(prefix.front());
+            if (!resolved.empty()) {
+                prefix.front() = std::move(resolved);
+                return prefix;
+            }
+        }
+    }
+    for (const char* name : {"cc", "gcc", "clang"}) {
+        std::string resolved = resolve_on_path(name);
+        if (!resolved.empty())
+            return {std::move(resolved)};
+    }
+    return {};
+}
+
+static std::string probe_comment_text(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        const char unit = text[index];
+        if (unit == '\n' || unit == '\r' || unit == '\0') {
+            out.push_back(' ');
+            continue;
+        }
+        if (unit == '*' && index + 1 < text.size() && text[index + 1] == '/') {
+            out.append("* ");
+            continue;
+        }
+        out.push_back(unit);
+    }
+    return out;
+}
+
+static bool write_probe_file(const std::string& path, std::string_view source) {
+    const auto file = ::aura::core::open_file(path.c_str(), "w");
+    if (!file)
+        return false;
+    const auto wrote = std::fwrite(source.data(), 1, source.size(), file.get());
+    return wrote == source.size();
+}
+
+// -std=c17 -fPIC -c, quiet, no -Werror: a warning is not a failed probe.
+static bool probe_compiles(const std::vector<std::string>& compiler, const std::string& source_path,
+                           const std::string& object_path, std::string_view source) {
+    if (!write_probe_file(source_path, source))
+        return false;
+    std::vector<std::string> argv = compiler;
+    argv.emplace_back("-std=c17");
+    argv.emplace_back("-fPIC");
+    argv.emplace_back("-c");
+    argv.emplace_back(source_path);
+    argv.emplace_back("-o");
+    argv.emplace_back(object_path);
+    return run_argv(argv, true) == 0;
+}
+
+static AuraCcProbe probe_host_cc() {
+    constexpr std::string_view kC17 = "int main(void){return 0;}\n";
+    constexpr std::string_view kBuiltin =
+        "int main(void) {\n"
+        "  int left = 1;\n"
+        "  int right = 2;\n"
+        "  int out = 0;\n"
+        "  if (__builtin_add_overflow(left, right, &out)) return 1;\n"
+        "  if (__builtin_sub_overflow(left, right, &out)) return 1;\n"
+        "  if (__builtin_mul_overflow(left, right, &out)) return 1;\n"
+        "  return 0;\n"
+        "}\n";
+    constexpr std::string_view kMusttail = "static int recur(int n);\n"
+                                           "static int recur(int n) {\n"
+                                           "  if (n <= 0) return 0;\n"
+                                           "  __attribute__((musttail)) return recur(n - 1);\n"
+                                           "}\n"
+                                           "int main(void) { return recur(1); }\n";
+
+    AuraCcProbe probe;
+    probe.argv = select_cc_argv();
+    if (probe.argv.empty())
+        return probe;
+    probe.found = true;
+    probe.path = probe.argv.front();
+    {
+        std::vector<std::string> version_argv = probe.argv;
+        version_argv.emplace_back("--version");
+        probe.version = first_output_line(run_capture(version_argv));
+    }
+    {
+        std::vector<std::string> triple_argv = probe.argv;
+        triple_argv.emplace_back("-dumpmachine");
+        probe.triple = first_output_line(run_capture(triple_argv));
+    }
+    const auto pid = static_cast<long>(::getpid());
+    const std::string source_path = std::format("/tmp/aura-cc-probe-{}.c", pid);
+    const std::string object_path = std::format("/tmp/aura-cc-probe-{}.o", pid);
+    probe.c17 = probe_compiles(probe.argv, source_path, object_path, kC17);
+    if (probe.c17) {
+        probe.builtin_overflow = probe_compiles(probe.argv, source_path, object_path, kBuiltin);
+        probe.musttail = probe_compiles(probe.argv, source_path, object_path, kMusttail);
+    }
+    (void)std::remove(source_path.c_str());
+    (void)std::remove(object_path.c_str());
+    return probe;
+}
+
+const AuraCcProbe& aura_cc_probe() {
+    static std::once_flag once;
+    static AuraCcProbe probe;
+    std::call_once(once, [] { probe = probe_host_cc(); });
+    return probe;
+}
+
+static void append_ifndef(std::string& out, std::string_view name, bool enabled) {
+    out.append("#ifndef ");
+    out.append(name);
+    out.push_back('\n');
+    out.append("#define ");
+    out.append(name);
+    out.append(enabled ? " 1\n#endif\n" : " 0\n#endif\n");
+}
+
+std::string aura_cc_probe_macros() {
+    const AuraCcProbe& probe = aura_cc_probe();
+    std::string out;
+    if (!probe.found) {
+        out.append("/* cc probe: not found; GNU extensions off */\n");
+    } else {
+        const std::string version = probe.version.empty() ? std::string("-") : probe.version;
+        const std::string triple = probe.triple.empty() ? std::string("-") : probe.triple;
+        out.append("/* cc probe: ");
+        out.append(probe_comment_text(probe.path));
+        out.append(" | ");
+        out.append(probe_comment_text(version));
+        out.append(" | ");
+        out.append(probe_comment_text(triple));
+        out.append(" */\n");
+    }
+    const bool overflow = probe.found && probe.builtin_overflow;
+    append_ifndef(out, "AURA_CC_C17", probe.found && probe.c17);
+    append_ifndef(out, "AURA_CC_BUILTIN_OVERFLOW", overflow);
+    append_ifndef(out, "AURA_CC_MUSTTAIL", probe.found && probe.musttail);
+    append_ifndef(out, "AURA_C_OVERFLOW_BUILTIN", overflow);
+    return out;
+}
+
+const char* aura_cc_missing_message() noexcept {
+    return "error: cc is required to emit a native binary. Tried $CC, cc, gcc, and clang. "
+           "Install GCC 11 or newer, or Clang 14 or newer. See docs/install.md.";
+}
+
+static std::vector<std::string> cc_argv_prefix() {
+    return aura_cc_probe().argv;
+}
+
+// #5559: runtime objects are PIC on every arch. The link is a PIE
+// (the driver's default). -fno-pie was paired with LLVM Reloc::Static.
 static const char* get_aot_pic_flag() {
-#if defined(__aarch64__) || defined(_M_ARM64)
-    // aarch64: PIC + no-pie work the same as x86_64. Keep the
-    // same flag pair so the link command is identical across
-    // arches (one less variable in CI logs).
-    return "-fPIC -fno-pie";
-#elif defined(__x86_64__) || defined(_M_X64)
-    // x86_64 modern gcc defaults to PIE; -fno-pie is required
-    // for the runtime.o to link cleanly with the LLVM-emitted
-    // .o (which uses absolute relocations). -fPIC keeps the
-    // runtime.o position-independent so the same .o can be
-    // linked into shared libraries later.
-    return "-fPIC -fno-pie";
-#elif defined(__i386__) || defined(_M_IX86)
-    return "-fPIC -fno-pie";
-#elif defined(__riscv)
-    return "-fPIC -fno-pie";
-#else
-    // Unknown arch — return the conservative x86_64 flag pair
-    // (the historical default). A maintainer adding a new arch
-    // should extend this function.
-    return "-fPIC -fno-pie";
-#endif
+    return "-fPIC";
 }
 
 static bool aot_flat_functions_to_binary(const aura::jit::FlatFunction* functions,
@@ -6480,22 +6709,12 @@ static bool aot_flat_functions_to_binary(const aura::jit::FlatFunction* function
 
     // Step 2: Compile runtime.c (contains main(), bump allocator, closures,
     //          cells, pairs, I/O, strings — the complete standalone runtime)
-    const char* cc_env = ::getenv("CC");
-    const std::string cc_display =
-        (cc_env != nullptr && cc_env[0] != '\0') ? std::string(cc_env) : std::string("gcc");
-    // #5214: $CC is a whitespace-separated argv prefix, not a shell
-    // command. See append_ws_argv. An empty CC falls back to gcc.
+    // #5559: one compiler from the probe ($CC, then cc, gcc, clang).
+    // #5214: $CC stays a whitespace-separated argv prefix, not a shell.
+    // A failed compile is not retried with a different driver.
     const std::vector<std::string> cc_prefix = cc_argv_prefix();
-    const std::vector<std::string> clang_prefix{"clang"};
-    // Issue #62 hardening: -fPIC + -fno-pie so the runtime.o links cleanly
-    // with the LLVM-generated .o on x86_64 modern gcc (which defaults to
-    // PIE for executables; without these flags the link fails with
-    // "relocation R_X86_64_32S ... can not be used when making a PIE").
-    //
-    // Issue #360: replaced the hardcoded string with get_aot_pic_flag()
-    // so the choice is auditable per-arch. Same flag pair on x86_64 /
-    // aarch64 / i386 / riscv — the helper exists so future arches
-    // (or per-arch overrides) have a single place to edit.
+    const std::string cc_display = cc_prefix.empty() ? std::string("not found") : cc_prefix.front();
+    // #5559: -fPIC. The link is a PIE; -fno-pie and -no-pie are not passed.
     std::string pic_flag = get_aot_pic_flag();
     std::string runtime_o = out_path + ".runtime.o";
     {
@@ -6503,9 +6722,6 @@ static bool aot_flat_functions_to_binary(const aura::jit::FlatFunction* function
         // gcc/clang error reaches the caller. Each path is one argv slot.
         int rc =
             run_argv(compile_argv(cc_prefix, AotCompileIns{pic_flag, runtime_c_path, runtime_o}));
-        if (rc != 0)
-            rc = run_argv(
-                compile_argv(clang_prefix, AotCompileIns{pic_flag, runtime_c_path, runtime_o}));
         if (rc != 0) {
             fprintf(
                 stderr,
@@ -6532,9 +6748,6 @@ static bool aot_flat_functions_to_binary(const aura::jit::FlatFunction* function
         // Issue #237: surface the actual cc/clang error instead of
         // swallowing it. CI x86_64 was failing silently here.
         int rc = run_argv(compile_argv(cc_prefix, AotCompileIns{pic_flag, reg_c_path, reg_o_path}));
-        if (rc != 0)
-            rc = run_argv(
-                compile_argv(clang_prefix, AotCompileIns{pic_flag, reg_c_path, reg_o_path}));
         if (rc == 0) {
             obj_files.push_back(reg_o_path);
         } else {
@@ -6556,38 +6769,21 @@ static bool aot_flat_functions_to_binary(const aura::jit::FlatFunction* function
             f.reset();
             int rc = run_argv(
                 compile_argv(cc_prefix, AotCompileIns{pic_flag, prim_reg_path, prim_reg_o}));
-            if (rc != 0)
-                rc = run_argv(
-                    compile_argv(clang_prefix, AotCompileIns{pic_flag, prim_reg_path, prim_reg_o}));
             if (rc == 0)
                 obj_files.push_back(prim_reg_o);
             std::remove(prim_reg_path.c_str());
         }
     }
 
-    // Step 5: Link all .o files into binary
-    // Issue #62 hardening: explicit -no-pie to defeat gcc's default-PIE on
-    // x86_64 modern toolchains. Without it, the link fails with
-    // "cannot use a PIE object with a non-PIE executable" or similar.
-    //
-    // Issue #237 strengthening: `-Wl,--no-pie` is added as a belt-and-
-    // suspenders defense. Some toolchains interpret `-no-pie` as a
-    // driver flag that doesn't propagate to the linker; -Wl,--no-pie
-    // forces the linker-side PIE flag off regardless of driver behavior.
-    // Combined with the Reloc::Static change in aura_jit.cpp's
-    // TargetMachine setup, this should make the x86_64 link reliable.
-    //
-    // #5214: each object and the output path is one argv element. Emitted
-    // binaries stay -no-pie. LLVM emits static relocations (#62 / #237);
-    // get_aot_pic_flag is "-fPIC -fno-pie" and the TargetMachine uses
-    // Reloc::Static. #5210 covers the aura binary, not products emitted here.
+    // Step 5: Link all .o files into a PIE. #5559 dropped -no-pie: the
+    // objects are -fPIC and the TargetMachine uses Reloc::PIC_. #5214:
+    // each object and the output path is one argv element. #5210 covers
+    // the aura binary, not products emitted here.
     std::vector<std::string> link_argv = cc_prefix;
     for (const auto& obj_path : obj_files)
         link_argv.push_back(obj_path);
     link_argv.emplace_back("-o");
     link_argv.push_back(out_path);
-    link_argv.emplace_back("-no-pie");
-    link_argv.emplace_back("-Wl,--no-pie");
     link_argv.emplace_back("-lm");
     int rc = run_argv(link_argv);
 
@@ -6607,8 +6803,8 @@ static bool aot_flat_functions_to_binary(const aura::jit::FlatFunction* function
     // the 2>&1 + removed 2>/dev/null above). Print a clear banner so
     // the CI test runner can see what really failed.
     fprintf(stderr,
-            "AOT: link failed (rc=%d) — see gcc/clang output above. "
-            "Common causes on x86_64: PIE/PIC mismatch, missing runtime symbols.\n",
+            "AOT: link failed (rc=%d) — see the compiler output above. "
+            "Common causes: the C compiler failed, missing runtime symbols.\n",
             rc);
     return false;
 }
@@ -7072,6 +7268,12 @@ extern "C" bool aura_emit_native_file(const char* source, const char* out_path,
                                       const void* functions, unsigned int num_functions) {
     if (!out_path || !source)
         return false;
+    // #5559: fail before LLVM object emit when no compiler resolved.
+    // The CLI returns first, so this line is for other callers.
+    if (!aura_cc_probe().found) {
+        std::fprintf(stderr, "%s\n", aura_cc_missing_message());
+        return false;
+    }
 
     // If functions were provided, use the LLVM AOT pipeline
     if (functions && num_functions > 0) {
@@ -7233,19 +7435,13 @@ extern "C" bool aura_emit_native_file(const char* source, const char* out_path,
        << "}\n";
 
     std::string out_binary(out_path);
-    // Issue #62 hardening: -no-pie for the fallback link (consistent with
-    // the main AOT link). #5214: the output path is one argv element.
-    // Emitted binaries stay -no-pie because LLVM emits static relocations.
+    // #5559: PIC link, one compiler, no -no-pie. #5214: the output path
+    // is one argv element.
     std::vector<std::string> link_argv = cc_argv_prefix();
     link_argv.push_back(c_path);
     link_argv.emplace_back("-o");
     link_argv.push_back(out_binary);
-    link_argv.emplace_back("-no-pie");
     int rc = run_argv(link_argv);
-    if (rc != 0) {
-        link_argv = {"clang", c_path, "-o", out_binary, "-no-pie"};
-        rc = run_argv(link_argv);
-    }
 
     std::remove(c_path.c_str());
 

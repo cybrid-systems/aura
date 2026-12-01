@@ -132,6 +132,7 @@ def _cc_argv(out_c: str, out_b: str) -> list[str]:
         "-pedantic",
         "-Wall",
         "-Werror",
+        "-fPIC",
         "-I",
         str(ROOT / "lib" / "rt"),
         str(out_c),
@@ -551,6 +552,141 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertEqual(runs[1].stdout, runs[0].stdout)
             self.assertEqual(runs[1].stderr, runs[0].stderr)
             self.assertEqual(runs[0].stdout, direct["stdout"])
+
+    def test_emit_without_cc_and_doctor(self) -> None:
+        """No compiler: emit-c still writes C; emit-binary names the dependency."""
+        env = _env(None)
+        env["AURA_STDLIB_DIR"] = str(ROOT / "lib" / "std")
+        env["AURA_RUNTIME_DIR"] = str(ROOT / "lib")
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["XDG_RUNTIME_DIR"] = "/tmp"
+        with tempfile.TemporaryDirectory(prefix="aura-cc-") as td:
+            doctor = subprocess.run(
+                [str(AURA_BIN), "doctor"],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+                stdin=subprocess.DEVNULL,
+                cwd=td,
+            )
+            self.assertEqual(doctor.returncode, 0, doctor.stderr[-400:])
+            self.assertIn("\nversion: ", "\n" + doctor.stdout)
+            self.assertNotIn("version: -", doctor.stdout)
+            self.assertNotIn("target: -", doctor.stdout)
+            self.assertIn("c17: yes", doctor.stdout)
+            self.assertIn("builtin-overflow: yes", doctor.stdout)
+            self.assertIn("pic: -fPIC", doctor.stdout)
+            src = Path(td) / "add.aura"
+            out_c = Path(td) / "add.c"
+            src.write_text("(display (+ 1 2))\n(newline)\n")
+            emitted = subprocess.run(
+                [str(AURA_BIN), "--emit-c", str(src), str(out_c)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+                cwd=ROOT,
+            )
+            self.assertEqual(emitted.returncode, 0, emitted.stderr[-400:])
+            text = out_c.read_text()
+            self.assertIn("#define AURA_CC_C17 1", text)
+            self.assertIn("#define AURA_C_OVERFLOW_BUILTIN 1", text)
+            self.assertIn("/* cc probe:", text)
+            for compiler in ("gcc", "clang"):
+                binary = shutil.which(compiler)
+                self.assertIsNotNone(binary, compiler)
+                out_b = Path(td) / compiler
+                argv = _cc_argv(str(out_c), str(out_b))
+                argv[0] = binary
+                compiled = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+                self.assertEqual(compiled.returncode, 0, compiler + (compiled.stderr or "")[-500:])
+                ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=30)
+                self.assertEqual(ran.returncode, 0, ran.stderr[-300:])
+                self.assertEqual(ran.stdout, "3\n")
+            native = Path(td) / "native"
+            binary_emit = subprocess.run(
+                [str(AURA_BIN), "--emit-binary", str(src), str(native)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=180,
+                stdin=subprocess.DEVNULL,
+                cwd=ROOT,
+            )
+            self.assertEqual(binary_emit.returncode, 0, binary_emit.stderr[-800:])
+            self.assertTrue(native.is_file())
+            info = subprocess.run(["readelf", "-h", str(native)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(info.returncode, 0, info.stderr[-200:])
+            self.assertIn("DYN", info.stdout)
+            ran_native = subprocess.run([str(native)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(ran_native.returncode, 0, ran_native.stderr[-300:])
+            self.assertEqual(ran_native.stdout, "3\n")
+
+            hidden = tempfile.mkdtemp(prefix="aura-no-cc-")
+            try:
+                blind = dict(env)
+                blind["PATH"] = hidden
+                blind.pop("CC", None)
+                blind.pop("AURA_CC", None)
+                plain = subprocess.run(
+                    [str(AURA_BIN), "-e", "(display (+ 1 2))"],
+                    capture_output=True,
+                    text=True,
+                    env=blind,
+                    timeout=60,
+                    stdin=subprocess.DEVNULL,
+                    cwd=td,
+                )
+                self.assertEqual(plain.returncode, 0, plain.stderr[-400:])
+                self.assertIn("3", plain.stdout)
+                out_blind = Path(td) / "blind.c"
+                emit_blind = subprocess.run(
+                    [str(AURA_BIN), "--emit-c", str(src), str(out_blind)],
+                    capture_output=True,
+                    text=True,
+                    env=blind,
+                    timeout=120,
+                    stdin=subprocess.DEVNULL,
+                    cwd=ROOT,
+                )
+                self.assertEqual(emit_blind.returncode, 0, emit_blind.stderr[-400:])
+                blind_text = out_blind.read_text()
+                self.assertIn("/* cc probe: not found; GNU extensions off */", blind_text)
+                self.assertIn("#define AURA_CC_C17 0", blind_text)
+                self.assertIn("#define AURA_C_OVERFLOW_BUILTIN 0", blind_text)
+                missing = Path(td) / "should-not-exist"
+                emit_bin = subprocess.run(
+                    [str(AURA_BIN), "--emit-binary", str(src), str(missing)],
+                    capture_output=True,
+                    text=True,
+                    env=blind,
+                    timeout=60,
+                    stdin=subprocess.DEVNULL,
+                    cwd=td,
+                )
+                self.assertNotEqual(emit_bin.returncode, 0)
+                self.assertIn("cc is required", emit_bin.stderr)
+                self.assertIn("docs/install.md", emit_bin.stderr)
+                self.assertFalse(missing.exists())
+                self.assertNotIn("PIE/PIC", emit_bin.stderr)
+                doctor_blind = subprocess.run(
+                    [str(AURA_BIN), "--doctor"],
+                    capture_output=True,
+                    text=True,
+                    env=blind,
+                    timeout=30,
+                    stdin=subprocess.DEVNULL,
+                    cwd=td,
+                )
+                self.assertEqual(doctor_blind.returncode, 1)
+                self.assertIn("cc: not found", doctor_blind.stdout)
+                self.assertIn("version: -", doctor_blind.stdout)
+                self.assertIn("c17: no", doctor_blind.stdout)
+                self.assertIn("cc is required", doctor_blind.stderr)
+            finally:
+                os.rmdir(hidden)
 
     @unittest.skipUnless(os.environ.get("AURA_STARTER_KITS"), "set AURA_STARTER_KITS to run the kit leg")
     def test_evolve_strategy_summary_every_face(self) -> None:

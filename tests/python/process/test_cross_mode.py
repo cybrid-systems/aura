@@ -59,6 +59,16 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_emit_c_unsupported_is_located",
     ),
     (
+        5558,
+        "test_fixnum_overflow_four_faces",
+        "xmode_corpus.CrossModeConsistency.test_fixnum_overflow_four_faces",
+    ),
+    (
+        5559,
+        "test_emit_without_cc_and_doctor",
+        "xmode_corpus.CrossModeConsistency.test_emit_without_cc_and_doctor",
+    ),
+    (
         4865,
         "test_fiber_set_and_channel_visible",
         "xmode_force_soa.TestForceSoaCells4865.test_fiber_set_and_channel_visible",
