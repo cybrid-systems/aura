@@ -1,6 +1,6 @@
 // Issue #5549: IRModule → one ISO C17 translation unit.
 //
-// Each IRFunction becomes `static aura_v fn_N(aura_v* args, uint32_t argc)`.
+// Each IRFunction becomes `static aura_v fn_N(AuraCAct* aura_c_act)`.
 // Blocks are labels and Branch/Jump are goto. Every IROpcode is written
 // out; an opcode outside the 55-wide enum is a located refusal. The same
 // module emits the same bytes (no clocks, no heap addresses).
@@ -486,10 +486,56 @@ typedef int64_t aura_v;
 #define AURA_C_CAP 4096u
 
 static uint32_t aura_c_depth;
+static int aura_c_depth_hit;
+static aura_v aura_c_tail_buf[64];
+static uint32_t aura_c_tail_argc;
+static uint32_t aura_c_tail_func;
+static uint32_t aura_c_tail_env_n;
+static int64_t* aura_c_tail_env;
+static int aura_c_tail_on;
 static int aura_c_hold;
 static volatile uint32_t aura_c_keep;
 static uint32_t aura_c_try_depth;
 static int aura_c_displayed_error;
+
+static void aura_c_depth_fail(void) {
+    if (aura_c_depth_hit)
+        return;
+    aura_c_depth_hit = 1;
+    fprintf(stderr, "error: internal error: recursion depth exceeded (>1048576)\n");
+    fflush(stderr);
+}
+
+/* One heap activation. The C stack cannot reach the interpreter cap
+ * (1048576 frames); the driver in the image loops these instead. The
+ * act is never realloc'd, so the embedded AuraRtFrame address stays
+ * stable for the collector. Slots are a separate block. */
+typedef struct AuraCAct AuraCAct;
+struct AuraCAct {
+    AuraCAct* parent;
+    AuraCAct* link_next;
+    AuraCAct* link_prev;
+    aura_v* slots;
+    uint32_t span;
+    uint32_t cap_n;
+    uint32_t func;
+    uint32_t pc;
+    uint32_t argc;
+    uint32_t try_h[32];
+    uint32_t try_p[32];
+    uint32_t try_sp;
+    uint32_t req_base;
+    uint32_t req_argc;
+    uint32_t req_dst;
+    int susp;
+    aura_v req_callee;
+    aura_v result;
+    AuraRtFrame frame;
+};
+
+static AuraCAct* aura_c_live;
+static aura_v aura_c_pack[65];
+static aura_v aura_c_ret;
 
 static aura_v aura_c_err_cause[AURA_C_CAP];
 static uint32_t aura_c_err_n;
@@ -542,16 +588,67 @@ static aura_v aura_c_error_cause(aura_v val) {
 
 static int aura_c_oom_reported;
 
+static void aura_c_note_oom(void) {
+    if (aura_c_oom_reported == 0) {
+        fprintf(stderr, "error: out of memory\n");
+        aura_c_oom_reported = 1;
+    }
+}
+
 static aura_v aura_c_cons(aura_v car, aura_v cdr) {
     int64_t out = 0;
     if (aura_rt_cons(car, cdr, &out) != 0) {
-        if (aura_c_oom_reported == 0) {
-            fprintf(stderr, "error: out of memory\n");
-            aura_c_oom_reported = 1;
-        }
+        aura_c_note_oom();
         return aura_c_make_error(AURA_V_VOID);
     }
     return out;
+}
+
+static int aura_c_act_fit(AuraCAct* act, uint32_t span) {
+    aura_v* slots;
+    if (act == 0 || span == 0u || span > 100000u)
+        return 0;
+    if (act->slots != 0 && span <= act->cap_n) {
+        act->span = span;
+        return 1;
+    }
+    slots = (aura_v*)calloc((size_t)span, sizeof *slots);
+    if (slots == 0) {
+        aura_c_note_oom();
+        return 0;
+    }
+    free(act->slots);
+    act->slots = slots;
+    act->span = span;
+    act->cap_n = span;
+    return 1;
+}
+
+static AuraCAct* aura_c_act_alloc(void) {
+    AuraCAct* act = (AuraCAct*)calloc(1, sizeof *act);
+    if (act == 0) {
+        aura_c_note_oom();
+        return 0;
+    }
+    act->link_next = aura_c_live;
+    if (aura_c_live != 0)
+        aura_c_live->link_prev = act;
+    aura_c_live = act;
+    return act;
+}
+
+static void aura_c_act_free(AuraCAct* act) {
+    if (act == 0)
+        return;
+    aura_rt_frame_pop(&act->frame);
+    if (act->link_prev != 0)
+        act->link_prev->link_next = act->link_next;
+    else
+        aura_c_live = act->link_next;
+    if (act->link_next != 0)
+        act->link_next->link_prev = act->link_prev;
+    free(act->slots);
+    free(act);
 }
 
 static aura_v aura_c_car(aura_v val) {
@@ -1081,22 +1178,16 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     return AURA_V_VOID;
 }
 
-static aura_v aura_c_invoke(uint32_t func, aura_v* user, uint32_t user_n, aura_v* env,
-                            uint32_t env_n);
 static const char* aura_c_prim_at(uint32_t idx);
 static uint32_t aura_c_prim_count(void);
+static int aura_c_arm_tail(aura_v callee, aura_v* user, uint32_t user_n, uint32_t self_id,
+                           uint32_t self_env, int variadic, uint32_t try_sp, uint32_t* out_argc);
+/* Primitives only. A closure returns to aura_c_drive so the C stack
+ * stays flat. Nesting invoke here is what SIGSEGV'd near 8000 frames. */
 static aura_v aura_c_call_value(aura_v callee, aura_v* base, uint32_t argc) {
     unsigned long long idx;
-    if (aura_c_depth >= 1000000u)
-        return aura_c_make_error(AURA_V_VOID);
-    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_CLOSURE) {
-        uint32_t func = 0;
-        uint32_t env_n = 0;
-        int64_t* env = 0;
-        if (aura_rt_closure_open(callee, &func, &env, &env_n) != 0)
-            return aura_c_make_error(callee);
-        return aura_c_invoke(func, base, argc, env, env_n);
-    }
+    if (aura_c_depth_hit)
+        return AURA_V_VOID;
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_PRIM) {
         idx = AURA_C_REF_IDX(callee);
         if (idx < aura_c_prim_count())
@@ -1147,11 +1238,28 @@ static void aura_c_visit_roots(aura_rt_slot_fn visit, void* ctx, void* root_ctx)
         visit(&aura_c_linear[i], ctx);
     for (i = 0; i < AURA_C_CAP; ++i)
         visit(&aura_c_tops[i], ctx);
+    for (i = 0; i < 64u; ++i)
+        visit(&aura_c_tail_buf[i], ctx);
+    for (i = 0; i < 65u; ++i)
+        visit(&aura_c_pack[i], ctx);
+    visit(&aura_c_ret, ctx);
+    {
+        AuraCAct* act;
+        uint32_t n;
+        for (act = aura_c_live; act != 0; act = act->link_next) {
+            if (act->slots == 0)
+                continue;
+            for (n = 0; n < act->span; ++n)
+                visit(&act->slots[n], ctx);
+            visit(&act->req_callee, ctx);
+            visit(&act->result, ctx);
+        }
+    }
 }
 
 static void aura_c_use_runtime(void) {
     aura_v scratch[4];
-    /* #5555 and #5556 own the empty hooks. The safepoint collects pairs. */
+    /* #5556 still owns error propagation. The image drives calls on the heap. */
     aura_rt_set_roots(aura_c_visit_roots, 0);
     aura_rt_gc_safepoint();
     aura_rt_note_tail();
@@ -1196,16 +1304,62 @@ static void aura_c_use_runtime(void) {
     (void)aura_c_length(AURA_V_VOID);
     (void)aura_c_prim_name("newline", scratch, 0);
     (void)aura_c_call_value(AURA_V_VOID, scratch, 0);
+    (void)aura_c_arm_tail(AURA_V_VOID, scratch, 0, 0u, 0u, 0, 0u, &aura_c_tail_argc);
     (void)aura_c_cast(AURA_V_TRUE, 2);
     (void)aura_c_linear_wrap(AURA_V_VOID);
     (void)aura_rt_lit_at(0);
 }
 )AOTC";
 
+    // Same predicate as ir_call_is_tail: a call is tail when every later
+    // instruction only copies the result slot and returns it. fact-style
+    // `(* n (fact …))` stays a real frame.
+    [[nodiscard]] bool call_is_tail(const aura::ir::IRFunction& func, std::uint32_t block_idx,
+                                    std::size_t instr_idx, std::uint32_t result_slot) {
+        if (block_idx >= func.blocks.size())
+            return false;
+        struct Step {
+            std::uint32_t block;
+            std::size_t index;
+            std::uint32_t slot;
+        };
+        std::vector<Step> work;
+        std::vector<std::uint8_t> seen(func.blocks.size(), 0);
+        work.push_back({block_idx, instr_idx + 1, result_slot});
+        int steps = 0;
+        while (!work.empty() && steps < 16) {
+            const Step s = work.back();
+            work.pop_back();
+            if (s.block >= func.blocks.size() || seen[s.block])
+                return false;
+            seen[s.block] = 1;
+            const auto& ins = func.blocks[s.block].instructions;
+            std::uint32_t slot = s.slot;
+            for (std::size_t i = s.index; i < ins.size(); ++i) {
+                if (++steps > 16)
+                    return false;
+                const auto& in = ins[i];
+                if (in.opcode == aura::ir::IROpcode::Return)
+                    return in.operands[0] == slot && work.empty();
+                if (in.opcode == aura::ir::IROpcode::Local && in.operands[1] == slot) {
+                    slot = in.operands[0];
+                    continue;
+                }
+                if (in.opcode == aura::ir::IROpcode::Jump) {
+                    work.push_back({in.operands[0], 0, slot});
+                    break;
+                }
+                return false;
+            }
+        }
+        return false;
+    }
+
     [[nodiscard]] std::string emit_instruction(const aura::ir::IRInstruction& inst,
                                                const Site& site, const aura::ir::IRModule& mod,
-                                               AotCResult& result,
-                                               const aura::ir::IRFunction& func) {
+                                               AotCResult& result, const aura::ir::IRFunction& func,
+                                               std::uint32_t func_index, std::uint32_t span,
+                                               bool tail, std::uint32_t resume_id) {
         using aura::ir::IROpcode;
         const auto& ops = inst.operands;
         const char* name = opcode_name(inst.opcode);
@@ -1321,13 +1475,70 @@ static void aura_c_use_runtime(void) {
                 stmt = std::format("aura_c_result = {}; goto aura_c_leave;", slot(ops[0]));
                 break;
             case IROpcode::Call:
-                stmt = std::format("{} = aura_c_call_value({}, &{}, {});", slot(ops[3]),
-                                   slot(ops[0]), slot(ops[1]), ops[2]);
+            case IROpcode::Apply: {
+                const bool is_apply = inst.opcode == IROpcode::Apply;
+                const std::string callee = slot(ops[0]);
+                const auto arg_base = is_apply ? ops[0] + 1 : ops[1];
+                const auto argc_n = is_apply ? ops[1] : ops[2];
+                const auto dst = is_apply ? ops[2] : ops[3];
+                const std::string args_expr = std::format("&slot[{}]", arg_base);
+                // The call returns to the driver. The resume label is where
+                // the result is stored, so a depth error unwinds before display.
+                const std::string setup = std::format("aura_c_act->req_callee = {};\n"
+                                                      "  aura_c_act->req_base = {}u;\n"
+                                                      "  aura_c_act->req_argc = {}u;\n"
+                                                      "  aura_c_act->req_dst = {}u;\n"
+                                                      "  aura_c_act->pc = {}u;\n"
+                                                      "  aura_c_act->susp = 1;\n"
+                                                      "  return AURA_V_VOID;",
+                                                      callee, arg_base, argc_n, dst, resume_id);
+                const std::string resume =
+                    std::format("aura_c_resume_{}:\n"
+                                "  slot[{}] = aura_c_ret;\n"
+                                "  if (aura_c_depth_hit) {{ aura_c_result = AURA_V_VOID; "
+                                "goto aura_c_leave; }}",
+                                resume_id, dst);
+                if (!tail) {
+                    stmt = setup;
+                    stmt += "\n";
+                    stmt += resume;
+                    break;
+                }
+                const auto env_n = static_cast<std::uint32_t>(func.free_vars.size());
+                stmt = "{\n";
+                stmt += std::format("    uint32_t aura_c_tn = 0;\n"
+                                    "    int aura_c_tk = aura_c_arm_tail({}, {}, {}, {}u, {}u, {}, "
+                                    "aura_c_try_sp, &aura_c_tn);\n",
+                                    callee, args_expr, argc_n, func_index, env_n,
+                                    func.variadic ? 1 : 0);
+                stmt += "    if (aura_c_tk == 1) {\n";
+                stmt += "#if defined(__clang__) && defined(AURA_C_USE_MUSTTAIL)\n";
+                stmt += "      aura_rt_frame_pop(&aura_c_frame);\n";
+                stmt += "      for (aura_c_i = 0; aura_c_i < aura_c_tn && aura_c_i < 64u; "
+                        "++aura_c_i)\n";
+                stmt += "        aura_c_pack[aura_c_i] = aura_c_tail_buf[aura_c_i];\n";
+                stmt += "      aura_c_act->argc = aura_c_tn;\n";
+                stmt += "      aura_c_act->pc = 0;\n";
+                stmt += std::format("      __attribute__((musttail)) return fn_{}(aura_c_act);\n",
+                                    func_index);
+                stmt += "#else\n";
+                stmt += std::format("      for (aura_c_i = 0; aura_c_i < {}u; ++aura_c_i) "
+                                    "slot[aura_c_i] = AURA_V_VOID;\n",
+                                    span);
+                stmt += "      args = aura_c_tail_buf;\n";
+                stmt += "      argc = aura_c_tn;\n";
+                stmt += "      aura_c_act->pc = 0;\n";
+                stmt += std::format("      goto bb_{};\n", func.entry_block);
+                stmt += "#endif\n";
+                stmt += "    }\n";
+                stmt += "    if (aura_c_tk == 2) { aura_c_result = AURA_V_VOID; goto "
+                        "aura_c_leave; }\n";
+                stmt += "    ";
+                stmt += setup;
+                stmt += "\n  }\n";
+                stmt += resume;
                 break;
-            case IROpcode::Apply:
-                stmt = std::format("{} = aura_c_call_value({}, &slot[{}], {});", slot(ops[2]),
-                                   slot(ops[0]), ops[0] + 1, ops[1]);
-                break;
+            }
             case IROpcode::MakeClosure:
                 if (ops[1] >= mod.functions.size()) {
                     refuse(result, site, name, "closure function id is outside the module");
@@ -1487,18 +1698,24 @@ static void aura_c_use_runtime(void) {
             return;
         }
         out += std::format("/* function {} {} */\n", index, comment_text(func.name));
-        out += std::format("static aura_v fn_{}(aura_v* args, uint32_t argc) {{\n", index);
-        out += std::format("  aura_v slot[{}];\n", span);
+        out += std::format("static aura_v fn_{}(AuraCAct* aura_c_act) {{\n", index);
+        out += "  aura_v* slot;\n";
+        out += "  aura_v* args;\n";
+        out += "  uint32_t argc;\n";
         out += "  aura_v aura_c_result;\n";
-        out += "  AuraRtFrame aura_c_frame;\n";
-        out += "  uint32_t aura_c_try_h[32] = {0};\n";
-        out += "  uint32_t aura_c_try_p[32] = {0};\n";
-        out += "  uint32_t aura_c_try_sp = 0;\n";
         out += "  uint32_t aura_c_i;\n";
+        out += "#define aura_c_try_sp aura_c_act->try_sp\n";
+        out += "#define aura_c_try_h aura_c_act->try_h\n";
+        out += "#define aura_c_try_p aura_c_act->try_p\n";
+        out += "#define aura_c_frame aura_c_act->frame\n";
+        out += "  slot = aura_c_act->slots;\n";
+        out += "  args = aura_c_pack;\n";
+        out += "  argc = aura_c_act->argc;\n";
         out += "  (void)argc;\n  (void)args;\n";
         out += "  aura_c_result = AURA_V_VOID;\n";
+        out += "  if (aura_c_act->pc != 0) goto aura_c_resume_dispatch;\n";
         out += "  for (aura_c_i = 0; aura_c_i < ";
-        out += std::format("{}; ++aura_c_i) slot[aura_c_i] = AURA_V_VOID;\n", span);
+        out += std::format("{}u; ++aura_c_i) slot[aura_c_i] = AURA_V_VOID;\n", span);
         out += std::format("  aura_rt_frame_push(&aura_c_frame, slot, {}u);\n", span);
         out += "  aura_c_keep = (uint32_t)slot[0];\n";
         out += "  aura_c_keep = aura_c_try_h[0];\n";
@@ -1508,9 +1725,13 @@ static void aura_c_use_runtime(void) {
             out += std::format("  goto bb_{};\n", func.entry_block);
         else
             out += "  goto aura_c_leave;\n";
-        for (const auto& block : func.blocks) {
+        std::vector<std::uint32_t> resume_ids;
+        std::uint32_t resume_next = 0;
+        for (std::size_t bi = 0; bi < func.blocks.size(); ++bi) {
+            const auto& block = func.blocks[bi];
             out += std::format("bb_{}:;\n", block.id);
-            for (const auto& inst : block.instructions) {
+            for (std::size_t ii = 0; ii < block.instructions.size(); ++ii) {
+                const auto& inst = block.instructions[ii];
                 const auto ordinal = static_cast<std::uint32_t>(inst.opcode);
                 const Site site = site_for(inst.source_ast_node_id);
                 if (ordinal >= aura::ir::kIROpcodeCount) {
@@ -1518,11 +1739,29 @@ static void aura_c_use_runtime(void) {
                            "opcode is outside the 55-wide IROpcode enum");
                     continue;
                 }
-                out += emit_instruction(inst, site, mod, result, func);
+                bool tail = false;
+                std::uint32_t resume_id = 0;
+                if (inst.opcode == aura::ir::IROpcode::Call ||
+                    inst.opcode == aura::ir::IROpcode::Apply) {
+                    resume_id = ++resume_next;
+                    resume_ids.push_back(resume_id);
+                    const auto result_slot = inst.opcode == aura::ir::IROpcode::Apply
+                                                 ? inst.operands[2]
+                                                 : inst.operands[3];
+                    tail = call_is_tail(func, static_cast<std::uint32_t>(bi), ii, result_slot);
+                }
+                out +=
+                    emit_instruction(inst, site, mod, result, func, index, span, tail, resume_id);
             }
         }
         // A fall-through function never names the label. GCC -Wunused-label
         // only counts a goto, so every function references it.
+        out += "  goto aura_c_leave;\n";
+        out += "aura_c_resume_dispatch:\n";
+        for (const auto resume_id : resume_ids) {
+            out += std::format("  if (aura_c_act->pc == {}u) goto aura_c_resume_{};\n", resume_id,
+                               resume_id);
+        }
         out += "  goto aura_c_leave;\n";
         out += "aura_c_leave:\n";
         out += "  while (aura_c_try_sp > 0) {\n";
@@ -1530,7 +1769,13 @@ static void aura_c_use_runtime(void) {
         out += "    aura_c_try_depth--;\n";
         out += "  }\n";
         out += "  aura_rt_frame_pop(&aura_c_frame);\n";
-        out += "  return aura_c_result;\n}\n\n";
+        out += "  aura_c_act->result = aura_c_result;\n";
+        out += "  return aura_c_result;\n";
+        out += "#undef aura_c_try_sp\n";
+        out += "#undef aura_c_try_h\n";
+        out += "#undef aura_c_try_p\n";
+        out += "#undef aura_c_frame\n";
+        out += "}\n\n";
     }
 
     // Issue #5551: the coverage table is the only refusal basis. Exact
@@ -2229,59 +2474,222 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
                         "  return aura_c_prim_names[idx];\n}}\n\n",
                         static_cast<std::uint32_t>(request.prim_names().size()));
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
-        body += std::format("static aura_v fn_{}(aura_v* args, uint32_t argc);\n", index);
+        body += std::format("static aura_v fn_{}(AuraCAct* aura_c_act);\n", index);
     body += "\nstatic const uint8_t aura_c_fn_var[] = {";
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
         body += std::format("{}{}", index == 0 ? "" : ", ", mod.functions[index].variadic ? 1 : 0);
     body += "};\nstatic const uint32_t aura_c_fn_arity[] = {";
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
         body += std::format("{}{}", index == 0 ? "" : ", ", mod.functions[index].arg_count);
+    body += "};\nstatic const uint32_t aura_c_fn_span[] = {";
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+        body += std::format("{}{}", index == 0 ? "" : ", ", slot_span(mod.functions[index]));
     body += "};\nstatic const uint32_t aura_c_fn_n = ";
     body += std::format("{}u;\n\n", static_cast<std::uint32_t>(mod.functions.size()));
-    body += "typedef aura_v (*AuraCFn)(aura_v*, uint32_t);\n";
-    body +=
-        "static aura_v aura_c_invoke(uint32_t func, aura_v* user, uint32_t user_n, aura_v* env,\n";
-    body += "                            uint32_t env_n) {\n";
-    body += "  aura_v packed[65];\n  uint32_t count = 0;\n  uint32_t idx;\n";
-    body += "  uint32_t named;\n  aura_v rest;\n  AuraCFn target;\n";
-    body += "  AuraRtFrame aura_c_frame;\n";
-    body += "  if (func >= aura_c_fn_n) return aura_c_make_error(AURA_V_VOID);\n";
-    body += "  for (idx = 0; idx < 65u; ++idx) packed[idx] = AURA_V_VOID;\n";
-    body += "  aura_rt_frame_push(&aura_c_frame, packed, 65u);\n";
-    body += "  for (idx = 0; idx < env_n && count < 64u; ++idx) packed[count++] = env[idx];\n";
-    body += "  if (aura_c_fn_var[func]) {\n";
-    body += "    named = aura_c_fn_arity[func] == 0 ? 0u : aura_c_fn_arity[func] - 1u;\n";
-    body += "    for (idx = 0; idx < named && idx < user_n && count < 64u; ++idx)\n";
-    body += "      packed[count++] = user[idx];\n";
-    body += "    idx = user_n;\n";
-    body += "    while (idx > named) {\n";
-    body += "      idx--;\n      packed[64] = aura_c_cons(user[idx], packed[64]);\n    }\n";
-    body += "    if (count < 64u) packed[count++] = packed[64];\n";
-    body += "  } else {\n";
-    body += "    for (idx = 0; idx < user_n && count < 64u; ++idx) packed[count++] = user[idx];\n";
+    body += "static int aura_c_arm_tail(aura_v callee, aura_v* user, uint32_t user_n, uint32_t "
+            "self_id,\n";
+    body += "                           uint32_t self_env, int variadic, uint32_t try_sp,\n";
+    body += "                           uint32_t* out_argc) {\n";
+    body += "  uint32_t func = 0;\n  uint32_t env_n = 0;\n  uint32_t i;\n  int64_t* env = 0;\n";
+    body += "  if (try_sp != 0 || aura_c_depth_hit || out_argc == 0) return 0;\n";
+    body += "  if (!AURA_C_IS_REF(callee) || AURA_C_REF_TYPE(callee) != AURA_C_TY_CLOSURE)\n";
+    body += "    return 0;\n";
+    body += "  if (aura_rt_closure_open(callee, &func, &env, &env_n) != 0) return 0;\n";
+    body += "  if (func >= aura_c_fn_n || user_n > 64u || env_n > 64u) return 0;\n";
+    body += "  if (user_n > 0 && user == 0) return 0;\n";
+    body += "  if (variadic == 0 && func == self_id && env_n == self_env &&\n";
+    body += "      env_n + user_n <= 64u && (env_n == 0 || env != 0)) {\n";
+    body += "    for (i = 0; i < env_n; ++i) aura_c_tail_buf[i] = env[i];\n";
+    body += "    for (i = 0; i < user_n; ++i) aura_c_tail_buf[env_n + i] = user[i];\n";
+    body += "    *out_argc = env_n + user_n;\n";
+    body += "    return 1;\n";
     body += "  }\n";
-    body += "  aura_c_depth++;\n";
-    body += "  target = 0;\n";
-    body += "  switch (func) {\n";
-    for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
-        body += std::format("    case {}: target = fn_{}; break;\n", index, index);
+    body += "  for (i = 0; i < user_n; ++i) aura_c_tail_buf[i] = user[i];\n";
+    body += "  aura_c_tail_func = func;\n  aura_c_tail_env_n = env_n;\n";
+    body += "  aura_c_tail_env = env;\n  aura_c_tail_argc = user_n;\n";
+    body += "  aura_c_tail_on = 1;\n  return 2;\n}\n\n";
+    body +=
+        R"DRV(static int aura_c_bind(AuraCAct* act, uint32_t func, aura_v* user, uint32_t user_n,
+                       aura_v* env, uint32_t env_n) {
+    uint32_t count = 0;
+    uint32_t idx;
+    uint32_t named;
+    uint32_t span;
+    if (act == 0 || func >= aura_c_fn_n)
+        return 0;
+    span = aura_c_fn_span[func];
+    if (span == 0u)
+        span = 1u;
+    if (aura_c_act_fit(act, span) == 0)
+        return 0;
+    for (idx = 0; idx < 65u; ++idx)
+        aura_c_pack[idx] = AURA_V_VOID;
+    if (env != 0) {
+        for (idx = 0; idx < env_n && count < 64u; ++idx)
+            aura_c_pack[count++] = env[idx];
     }
-    body += "    default: break;\n  }\n";
-    body += "  if (target == 0) {\n";
-    body += "    aura_c_depth--;\n    aura_rt_frame_pop(&aura_c_frame);\n";
-    body += "    return aura_c_make_error(AURA_V_VOID);\n  }\n";
-    body += "  rest = target(packed, count);\n";
-    body += "  aura_c_depth--;\n  aura_rt_frame_pop(&aura_c_frame);\n  return rest;\n}\n\n";
+    if (user == 0)
+        user_n = 0u;
+    if (aura_c_fn_var[func]) {
+        named = aura_c_fn_arity[func] == 0u ? 0u : aura_c_fn_arity[func] - 1u;
+        for (idx = 0; idx < named && idx < user_n && count < 64u; ++idx)
+            aura_c_pack[count++] = user[idx];
+        idx = user_n;
+        while (idx > named) {
+            idx--;
+            aura_c_pack[64] = aura_c_cons(user[idx], aura_c_pack[64]);
+        }
+        if (count < 64u)
+            aura_c_pack[count++] = aura_c_pack[64];
+    } else {
+        for (idx = 0; idx < user_n && count < 64u; ++idx)
+            aura_c_pack[count++] = user[idx];
+    }
+    act->func = func;
+    act->pc = 0;
+    act->susp = 0;
+    act->try_sp = 0;
+    act->argc = count;
+    act->result = AURA_V_VOID;
+    return 1;
+}
+
+static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v* env,
+                           uint32_t env_n) {
+    AuraCAct* cur;
+    AuraCAct* child;
+    AuraCAct* parent;
+    aura_v ret;
+    aura_v* hop_user;
+    aura_v* hop_env;
+    uint32_t hop;
+    uint32_t hop_user_n;
+    uint32_t hop_env_n;
+    uint32_t cfunc;
+    uint32_t cenv_n;
+    int64_t* cenv;
+    unsigned long long pidx;
+    if (aura_c_depth_hit)
+        return AURA_V_VOID;
+    if (func >= aura_c_fn_n)
+        return aura_c_make_error(AURA_V_VOID);
+    /* Same cap as the IR interpreter default (kIrDefaultMaxCallDepth). */
+    if (aura_c_depth >= 1048576u) {
+        aura_c_depth_fail();
+        return AURA_V_VOID;
+    }
+    cur = aura_c_act_alloc();
+    if (cur == 0)
+        return aura_c_make_error(AURA_V_VOID);
+    if (aura_c_bind(cur, func, user, user_n, env, env_n) == 0) {
+        aura_c_act_free(cur);
+        return aura_c_make_error(AURA_V_VOID);
+    }
+    aura_c_depth++;
+    while (cur != 0) {
+        ret = AURA_V_VOID;
+        aura_c_tail_on = 0;
+        switch (cur->func) {
+)DRV";
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+        body += std::format("            case {}: ret = fn_{}(cur); break;\n", index, index);
+    body += R"DRV(            default: ret = aura_c_make_error(AURA_V_VOID); break;
+        }
+        if (cur->susp == 1) {
+            cur->susp = 0;
+            if (aura_c_depth_hit != 0 || aura_c_depth >= 1048576u) {
+                aura_c_depth_fail();
+                aura_c_ret = AURA_V_VOID;
+                continue;
+            }
+            if (AURA_C_IS_REF(cur->req_callee) &&
+                AURA_C_REF_TYPE(cur->req_callee) == AURA_C_TY_PRIM) {
+                pidx = AURA_C_REF_IDX(cur->req_callee);
+                if (pidx < aura_c_prim_count() && cur->slots != 0 && cur->req_base < cur->span &&
+                    cur->req_argc <= cur->span - cur->req_base)
+                    aura_c_ret = aura_c_prim_name(aura_c_prim_at((uint32_t)pidx),
+                                                  &cur->slots[cur->req_base], cur->req_argc);
+                else
+                    aura_c_ret = AURA_V_VOID;
+                continue;
+            }
+            if (AURA_C_IS_REF(cur->req_callee) &&
+                AURA_C_REF_TYPE(cur->req_callee) == AURA_C_TY_CLOSURE) {
+                cfunc = 0;
+                cenv_n = 0;
+                cenv = 0;
+                if (aura_rt_closure_open(cur->req_callee, &cfunc, &cenv, &cenv_n) != 0) {
+                    aura_c_ret = aura_c_make_error(cur->req_callee);
+                    continue;
+                }
+                if (cfunc >= aura_c_fn_n) {
+                    aura_c_ret = aura_c_make_error(AURA_V_VOID);
+                    continue;
+                }
+                child = aura_c_act_alloc();
+                if (child == 0) {
+                    aura_c_ret = aura_c_make_error(AURA_V_VOID);
+                    continue;
+                }
+                hop_user = 0;
+                hop_user_n = cur->req_argc;
+                if (cur->slots != 0 && cur->req_base < cur->span &&
+                    hop_user_n <= cur->span - cur->req_base)
+                    hop_user = &cur->slots[cur->req_base];
+                else
+                    hop_user_n = 0u;
+                if (aura_c_bind(child, cfunc, hop_user, hop_user_n, (aura_v*)cenv, cenv_n) == 0) {
+                    aura_c_act_free(child);
+                    aura_c_ret = aura_c_make_error(AURA_V_VOID);
+                    continue;
+                }
+                child->parent = cur;
+                aura_c_depth++;
+                cur = child;
+                continue;
+            }
+            aura_c_ret = aura_c_make_error(cur->req_callee);
+            continue;
+        }
+        if (aura_c_tail_on) {
+            hop = aura_c_tail_func;
+            hop_user_n = aura_c_tail_argc;
+            hop_env_n = aura_c_tail_env_n;
+            hop_user = aura_c_tail_buf;
+            hop_env = (aura_v*)aura_c_tail_env;
+            aura_c_tail_on = 0;
+            if (aura_c_depth_hit == 0 &&
+                aura_c_bind(cur, hop, hop_user, hop_user_n, hop_env, hop_env_n) != 0)
+                continue;
+            ret = aura_c_make_error(AURA_V_VOID);
+        }
+        parent = cur->parent;
+        aura_c_act_free(cur);
+        if (aura_c_depth > 0u)
+            aura_c_depth--;
+        if (parent == 0)
+            return ret;
+        aura_c_ret = ret;
+        cur = parent;
+    }
+    return AURA_V_VOID;
+}
+
+)DRV";
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
         emit_function(body, mod, request.origin(), index, result, request.prelude_lines());
     const auto entry = mod.entry_function_id < mod.functions.size() ? mod.entry_function_id : 0u;
     body += "int main(void) {\n";
     body += "  uint32_t idx;\n";
     body += "  for (idx = 0; idx < AURA_C_CAP; ++idx) aura_c_tops[idx] = AURA_V_VOID;\n";
+    body += "  for (idx = 0; idx < 64u; ++idx) aura_c_tail_buf[idx] = AURA_V_VOID;\n";
+    body += "  for (idx = 0; idx < 65u; ++idx) aura_c_pack[idx] = AURA_V_VOID;\n";
+    body += "  aura_c_ret = AURA_V_VOID;\n";
     body += "  aura_rt_set_literals(aura_c_lits, aura_c_lit_n);\n";
     body += "  aura_c_use_runtime();\n";
-    body +=
-        std::format("  (void)fn_{}(0, 0);\n  return aura_c_displayed_error ? 1 : 0;\n}}\n", entry);
+    body += std::format("  (void)aura_c_drive({}u, 0, 0, 0, 0);\n"
+                        "  return (aura_c_displayed_error || aura_c_depth_hit) ? 1 : 0;\n}}\n",
+                        entry);
     if (!result.diagnostics().empty())
         return result;
     result.set_source(std::move(body));

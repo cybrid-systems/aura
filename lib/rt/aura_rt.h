@@ -3,8 +3,9 @@
  * JIT or epoch symbols. Pair cells are mark-compact exact-root GC.
  * Closures, cells, vectors, the float pool, and the string/symbol
  * literal table live here. The image still reports error, linear, and
- * top-level slots through aura_rt_set_roots. Tail calls (#5555) and
- * error propagation (#5556) have empty entry points. */
+ * top-level slots through aura_rt_set_roots. Tail calls are lowered in
+ * the image (#5555); aura_rt_note_tail stays empty. Error propagation
+ * (#5556) still has an empty entry point. */
 #ifndef AURA_RT_H
 #define AURA_RT_H
 
