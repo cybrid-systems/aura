@@ -833,6 +833,84 @@ namespace {
 } // namespace
 } // namespace aura::compiler
 
+// Issue #5685: a primitive VALUE called from a native frame — the
+// OpPrimitive constant + OpCall shape lowering gives every name outside
+// prim_call_map (modulo, string?, ...) — used to leave native unless it was
+// one of six allowlisted names. Leaving native re-runs the whole program
+// (an earlier display prints again), so a later form's (modulo i n) or
+// (string? x) duplicated every earlier form's output.
+//
+// The call is the same evaluator dispatch a direct primitive call already
+// performs through jit_prim_dispatch_impl, so allow the pure, first-order
+// families. Higher-order / closure-identity primitives stay refused: a JIT
+// closure is a plain runtime id (OpMakeClosure stores the raw slot), so
+// procedure?/apply/map/... cannot be answered on a native frame.
+//
+// The tag predicates see the raw word exactly like the OpPrimCall fast paths
+// (PrimPairP/PrimNullP/PrimVectorP) already do, so this adds no new model.
+// list?/equal? stay out: they walk the evaluator pair heap, which a JIT pair
+// word does not index.
+static bool jit_prim_value_dispatch_safe(std::string_view name) {
+    static const std::unordered_set<std::string_view> kSafe = {
+        // #5631 / #5558 pre-existing entries.
+        "gc-heap",
+        "gc-freeze",
+        "gc-temp",
+        "abs",
+        "inexact->exact",
+        "exact",
+        // Type predicates (tag reads).
+        "string?",
+        "number?",
+        "char?",
+        "symbol?",
+        "boolean?",
+        "void?",
+        "null?",
+        "pair?",
+        "vector?",
+        "hash?",
+        "error?",
+        "exact?",
+        "inexact?",
+        "integer?",
+        "eqv?",
+        // Arithmetic.
+        "modulo",
+        "quotient",
+        "remainder",
+        "floor",
+        "ceiling",
+        "round",
+        "truncate",
+        "min",
+        "max",
+        "sqrt",
+        "inexact",
+        "number->string",
+        "string->number",
+        // Strings and chars (the dispatch converts JIT string words both ways).
+        "string-append",
+        "string-length",
+        "string-ref",
+        "substring",
+        "string=?",
+        "string<?",
+        "string>?",
+        "string<=?",
+        "string>=?",
+        "char=?",
+        "char<?",
+        "char->integer",
+        "integer->char",
+        // Output.
+        "display",
+        "write",
+        "newline",
+    };
+    return kSafe.contains(name);
+}
+
 // Issue #5640: dynamic primitive dispatch by the primitive VALUE's slot (the
 // IR `Primitive` opcode index), not the kPrimNameTable PrimId the OpPrimCall
 // fast path uses. The interpreter's Call arm resolves a RefPrimitive callee
@@ -850,30 +928,34 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     const std::string& pname = prims->name_for_slot(static_cast<std::size_t>(slot));
     if (pname.empty())
         return 0;
-    // Issue #5640: only primitives whose arguments are JIT-domain values
-    // (numbers, strings, pairs, vectors, ...) may run on a native frame.
-    // A JIT-created closure is a plain runtime id, not the evaluator's
-    // tagged RefClosure word, so closure-identity or higher-order
-    // primitives (procedure?, apply, map, ...) must keep the old
-    // leave-native fallback. gc-* is the #5631 trigger and is value-free.
-    // Issue #5558: abs and inexact->exact (and its alias exact) take a
-    // number. Leaving native re-runs the whole program and replays
-    // earlier displays. The evaluator result is the fixnum or the error.
-    if (pname != "gc-heap" && pname != "gc-freeze" && pname != "gc-temp" && pname != "abs" &&
-        pname != "inexact->exact" && pname != "exact")
+    // Issue #5685: see jit_prim_value_dispatch_safe.
+    if (!jit_prim_value_dispatch_safe(pname))
         return 0;
     auto pfn = prims->lookup(pname);
     if (!pfn)
         return 0;
 
-    std::vector<aura::compiler::types::EvalValue> eval_args;
-    eval_args.reserve(static_cast<std::size_t>(argc));
-    for (std::int32_t i = 0; i < argc; ++i) {
+    // Issue #5685: no heap on this path either (same reasoning as the
+    // OpPrimCall dispatcher). Eight inline slots cover the predicate /
+    // arithmetic shapes that reach a primitive value; larger arities
+    // (string-append, list) keep the heap buffer.
+    constexpr std::int32_t kStackArgs = 8;
+    const std::int32_t nargs = argc > 0 ? argc : 0;
+    std::array<aura::compiler::types::EvalValue, kStackArgs> stack_args;
+    std::vector<aura::compiler::types::EvalValue> heap_args;
+    aura::compiler::types::EvalValue* buf = stack_args.data();
+    if (nargs > kStackArgs) {
+        heap_args.resize(static_cast<std::size_t>(nargs));
+        buf = heap_args.data();
+    }
+    for (std::int32_t i = 0; i < nargs; ++i) {
         std::int64_t a = args[i];
         if (is_str_val(a))
             a = convert_str_for_eval(a, prims);
-        eval_args.emplace_back(a);
+        buf[static_cast<std::size_t>(i)] = aura::compiler::types::EvalValue(a);
     }
+    const std::span<const aura::compiler::types::EvalValue> eval_args(
+        buf, static_cast<std::size_t>(nargs));
 
     auto* owner = owner_evaluator(prims);
     if (!owner)
