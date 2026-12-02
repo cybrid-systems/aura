@@ -1009,6 +1009,13 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
         *out = r;
         return 1;
     }
+    // The names above are served natively only in these shapes. Any other
+    // arity must not fall through to the evaluator: its body would read the
+    // JIT pair table as pairs_ (or apply_closure a JIT closure). Refuse and
+    // let the driver run the IR.
+    if (pname == "foldl" || pname == "list-sort" || pname == "length" || pname == "map" ||
+        pname == "filter")
+        return 0;
     // Issue #5685: see jit_prim_value_dispatch_safe.
     if (!jit_prim_value_dispatch_safe(pname))
         return 0;
