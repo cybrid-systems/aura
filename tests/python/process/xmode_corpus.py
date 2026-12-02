@@ -383,6 +383,103 @@ class CrossModeConsistency(unittest.TestCase):
             self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
             self.assertEqual(jit.stdout.strip(), "3")
 
+    def test_specialization_faces_agree(self) -> None:
+        """#5573: every specialization face agrees with the interpreter."""
+        source = """
+(define (add (: x Int) (: y Int)) (+ x y))
+(define (run (: n Int))
+  (let loop ((i 0) (acc 0))
+    (if (= i n) acc (loop (+ i 1) (add acc i)))))
+(define (make (: k Int)) (lambda (x) (+ x k)))
+(define (local (: k Int)) (let ((f (lambda (x) (+ x k)))) (f 1)))
+(define (poly x) (+ x 1))
+(display (run 100)) (newline)
+(display ((make 5) 1)) (newline)
+(display (local 7)) (newline)
+(display (poly 1)) (newline)
+(display (poly 1.5)) (newline)
+"""
+        with tempfile.TemporaryDirectory(prefix="aura-spec-faces-") as td:
+            path = Path(td) / "faces.aura"
+            prof = Path(td) / "faces.profile"
+            path.write_text(source)
+            base = _run(path, None, "direct")
+            self.assertEqual(base["rc"], "0", base["stderr"][-400:])
+            faces: list[tuple[str, dict[str, str]]] = [("ir", _run(path, None, "ir"))]
+            for name, flags in (
+                ("jit", {}),
+                ("jit-generic", {"AURA_JIT_FORCE_GENERIC": "1"}),
+                ("jit-deopt", {"AURA_JIT_FORCE_GUARD_DEOPT": "1"}),
+                ("jit-forced-spec", {"AURA_JIT_FORCE_SPECIALIZE": "1"}),
+            ):
+                env = _env(None)
+                env.update(flags)
+                ran = subprocess.run(
+                    [str(AURA_BIN), "--jit", str(path)],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=120,
+                    stdin=subprocess.DEVNULL,
+                )
+                faces.append((name, {"stdout": ran.stdout, "rc": str(ran.returncode), "stderr": ran.stderr}))
+
+            generic_env = _env(None)
+            generic_env["AURA_AOT_C_SPECIALIZE"] = "0"
+            faces.append(("aot-generic", _emit_c_run(path, generic_env, keep_source=True)))
+
+            spec = _emit_c_run(path, _env(None), keep_source=True)
+            faces.append(("aot-static", spec))
+            self.assertIn("static-specialized", spec["source"])
+
+            profiled = subprocess.run(
+                [str(AURA_BIN), "--jit", "--profile-out", str(prof), str(path)],
+                capture_output=True,
+                text=True,
+                env=_env(None),
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+            )
+            self.assertEqual(profiled.returncode, 0, profiled.stderr[-400:])
+            self.assertIn("aura-profile 1", prof.read_text())
+            pgo = _emit_c_run(path, _env(None), keep_source=True, extra_args=("--profile", str(prof)))
+            faces.append(("aot-pgo", pgo))
+            self.assertIn("profile-hot", pgo["source"])
+
+            stale = Path(td) / "faces-stale.aura"
+            stale.write_text(source + "\n;; stale profile source\n")
+            stale_run = _emit_c_run(stale, _env(None), keep_source=True, extra_args=("--profile", str(prof)))
+            faces.append(("aot-pgo-stale", stale_run))
+            self.assertIn("source hash mismatch", stale_run["emit_stderr"])
+
+            failures: list[str] = []
+            for name, got in faces:
+                if got["stdout"] != base["stdout"] or got["rc"] != base["rc"]:
+                    failures.append(
+                        f"{name}: rc {got['rc']} != {base['rc']} "
+                        f"stdout {got['stdout']!r} != {base['stdout']!r} "
+                        f"(stderr: {got['stderr'][-400:]})"
+                    )
+            print(f"\nspecialization faces: {len(faces) - len(failures)} same, {len(failures)} diff")
+            self.assertEqual(failures, [], "\n".join(failures))
+
+            # Injecting a wrong specialization must turn the gate red: the
+            # specialized Int body's iadd becomes isub.
+            injected = spec["source"]
+            self.assertIn("aura_c_iadd(n_", injected)
+            # Patch call sites only; the definition keeps its name so the
+            # injected image still builds (iadd then unused -> silence it).
+            injected = injected.replace("aura_c_iadd(n_", "aura_c_isub(n_")
+            out_c = Path(td) / "injected.c"
+            out_b = Path(td) / "injected"
+            out_c.write_text(injected)
+            argv = _cc_argv(str(out_c), str(out_b))
+            argv.append("-Wno-unused-function")
+            compiled = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr[-400:])
+            ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(ran.stdout, base["stdout"])
+
     def test_pgo_profile_gates_aot_c(self) -> None:
         """#5570: a matching profile selects hot functions; stale is ignored."""
         source = """

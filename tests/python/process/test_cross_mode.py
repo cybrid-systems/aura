@@ -89,6 +89,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_inline_closure_elimination",
     ),
     (
+        5573,
+        "test_specialization_faces_agree",
+        "xmode_corpus.CrossModeConsistency.test_specialization_faces_agree",
+    ),
+    (
         5561,
         "test_aot_host_so_reload",
         "xmode_corpus.CrossModeConsistency.test_aot_host_so_reload",
