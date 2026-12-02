@@ -13,12 +13,19 @@ already-linked AOT-C image. ``--emit-c`` and the four ``cc -O2`` links
 are timed once per workload, outside the rounds. ``-O2`` is not passed
 through ``--emit-binary``.
 
-AOT-C images, all from the same translation unit:
+AOT-C images, all from the same specialized translation unit:
 
   aot-gcc-ext          gcc -O2, probe default (overflow builtin on)
   aot-gcc-plain        gcc -O2 -DAURA_C_OVERFLOW_BUILTIN=0
   aot-clang-goto       clang -O2, musttail macro left undefined
   aot-clang-musttail   clang -O2 -DAURA_C_USE_MUSTTAIL
+
+Issue #5572 adds the two axes the epic needs:
+
+  aot-generic          gcc -O2, AURA_AOT_C_SPECIALIZE=0 translation unit
+  c-gcc / c-clang      hand-written C17 reference, gcc/clang -O2
+
+Each workload's C reference prints the same value as the Aura program.
 
 The bootstrap resamples the round times with replacement, takes the
 median, and reports the 2.5 and 97.5 percentiles of those medians.
@@ -58,17 +65,23 @@ FACE_ORDER = (
     "interp",
     "ir",
     "jit",
+    "aot-generic",
     "aot-gcc-ext",
     "aot-gcc-plain",
     "aot-clang-goto",
     "aot-clang-musttail",
+    "c-gcc",
+    "c-clang",
 )
+# face -> (compiler, extra flags, translation unit)
 AOT_FACES = {
-    "aot-gcc-ext": ("gcc", ["-O2"]),
-    "aot-gcc-plain": ("gcc", ["-O2", "-DAURA_C_OVERFLOW_BUILTIN=0"]),
-    "aot-clang-goto": ("clang", ["-O2"]),
-    "aot-clang-musttail": ("clang", ["-O2", "-DAURA_C_USE_MUSTTAIL"]),
+    "aot-generic": ("gcc", ["-O2"], "generic"),
+    "aot-gcc-ext": ("gcc", ["-O2"], "spec"),
+    "aot-gcc-plain": ("gcc", ["-O2", "-DAURA_C_OVERFLOW_BUILTIN=0"], "spec"),
+    "aot-clang-goto": ("clang", ["-O2"], "spec"),
+    "aot-clang-musttail": ("clang", ["-O2", "-DAURA_C_USE_MUSTTAIL"], "spec"),
 }
+C_REF_FACES = ("c-gcc", "c-clang")
 
 # Sum of 0..3999999. Self-tail named-let, so the musttail axis is live.
 # 3999999 * 4000000 / 2 = 7999998000000, inside the fixnum range.
@@ -155,18 +168,250 @@ _STRING_GROW = textwrap.dedent(
     """
 )
 
+# 4,000 double additions. 4,000 * 1.5 = 6,000.0. The generic
+# AOT-C float pool caps near 8,000 allocations, so stay below it; the
+# specialized image keeps the accumulator in a native double.
+_FLOAT = textwrap.dedent(
+    """\
+    (define (sum-to n)
+      (let loop ((i 0) (acc 0.0))
+        (if (>= i n)
+            acc
+            (loop (+ i 1) (+ acc 1.5)))))
+    (display (sum-to 4000))
+    (newline)
+    """
+)
+
+# Naive recursive fib(30) = 832040.
+_FIB = textwrap.dedent(
+    """\
+    (define (fib n)
+      (if (< n 2)
+          n
+          (+ (fib (- n 1)) (fib (- n 2)))))
+    (display (fib 30))
+    (newline)
+    """
+)
+
+# A non-escaping pair allocated once, car read every iteration.
+# 1,000,000 * 7 = 7,000,000.
+_PAIR = textwrap.dedent(
+    """\
+    (define (work n)
+      (let ((p (cons 7 9)))
+        (let loop ((i 0) (acc 0))
+          (if (>= i n)
+              acc
+              (loop (+ i 1) (+ acc (car p)))))))
+    (display (work 1000000))
+    (newline)
+    """
+)
+
+# A non-escaping closure allocated once, called every iteration.
+# 1,000,000 * 8 = 8,000,000.
+_CLOSURE_ELIM = textwrap.dedent(
+    """\
+    (define (work n)
+      (let ((f (lambda (x) (+ x 1))))
+        (let loop ((i 0) (acc 0))
+          (if (>= i n)
+              acc
+              (loop (+ i 1) (+ acc (f 7)))))))
+    (display (work 1000000))
+    (newline)
+    """
+)
+
 WORKLOADS = (
     {
         "name": "fixnum-loop",
         "what": "self-tail named-let, sum 0..3999999",
         "expect": "7999998000000",
         "source": _FIXNUM,
+        "gap": "fixnum boxing/safepoints at the runtime boundary",
     },
-    {"name": "alloc-tree", "what": "cons tree of depth 17, count the leaves", "expect": "131072", "source": _ALLOC},
-    {"name": "closure-call", "what": "binary recursion of add1, depth 18", "expect": "524286", "source": _CLOSURE},
-    {"name": "hash-grow", "what": "hash-set! of 2^17 distinct keys", "expect": "1", "source": _HASH},
-    {"name": "string-small", "what": "2^18 appends of two 2-byte strings", "expect": "1048576", "source": _STRING},
+    {
+        "name": "float-loop",
+        "what": "double accumulator, 4K additions",
+        "expect": "6000.0",
+        "source": _FLOAT,
+        "gap": "generic AOT boxes each float; the specialized body keeps a double",
+    },
+    {
+        "name": "fib-30",
+        "what": "naive recursive fib(30)",
+        "expect": "832040",
+        "source": _FIB,
+        "gap": "call ABI and recursion depth",
+    },
+    {
+        "name": "pair-local",
+        "what": "non-escaping pair car, 1M reads",
+        "expect": "7000000",
+        "source": _PAIR,
+        "gap": "pair allocation/pair access ABI",
+    },
+    {
+        "name": "closure-elim",
+        "what": "non-escaping closure call, 1M",
+        "expect": "8000000",
+        "source": _CLOSURE_ELIM,
+        "gap": "closure allocation and Apply dispatch (InlinePass target)",
+    },
+    {
+        "name": "alloc-tree",
+        "what": "cons tree of depth 17, count the leaves",
+        "expect": "131072",
+        "source": _ALLOC,
+        "gap": "GC-managed cons vs malloc",
+    },
+    {
+        "name": "closure-call",
+        "what": "binary recursion of add1, depth 18",
+        "expect": "524286",
+        "source": _CLOSURE,
+        "gap": "call ABI and inlining",
+    },
+    {
+        "name": "hash-grow",
+        "what": "hash-set! of 2^17 distinct keys",
+        "expect": "1",
+        "source": _HASH,
+        "gap": "hash implementation and GC roots",
+    },
+    {
+        "name": "string-small",
+        "what": "2^18 appends of two 2-byte strings",
+        "expect": "1048576",
+        "source": _STRING,
+        "gap": "lib/rt string pool/append ABI",
+    },
 )
+
+# Hand-written C17 references (#5572). Each prints the workload's
+# expected value and is compiled with gcc/clang -O2, no libaura_rt.
+C_REF = {
+    "fixnum-loop": """\
+#include <stdio.h>
+int main(void) {
+    long long acc = 0;
+    for (long long i = 0; i < 4000000; i++)
+        acc += i;
+    printf("%lld\\n", acc);
+    return 0;
+}
+""",
+    "float-loop": """\
+#include <stdio.h>
+int main(void) {
+    double acc = 0.0;
+    for (long long i = 0; i < 4000; i++)
+        acc += 1.5;
+    printf("%.1f\\n", acc);
+    return 0;
+}
+""",
+    "fib-30": """\
+#include <stdio.h>
+static long long fib(int n) {
+    return n < 2 ? n : fib(n - 1) + fib(n - 2);
+}
+int main(void) {
+    printf("%lld\\n", fib(30));
+    return 0;
+}
+""",
+    "alloc-tree": """\
+#include <stdio.h>
+#include <stdlib.h>
+typedef struct Node { struct Node *a, *b; } Node;
+static Node *build(int d) {
+    if (d <= 0)
+        return NULL;
+    Node *n = malloc(sizeof *n);
+    n->a = build(d - 1);
+    n->b = build(d - 1);
+    return n;
+}
+static long long count(Node *n) {
+    return n ? count(n->a) + count(n->b) : 1;
+}
+int main(void) {
+    printf("%lld\\n", count(build(17)));
+    return 0;
+}
+""",
+    "closure-call": """\
+#include <stdio.h>
+static long long add1(long long n) { return n + 1; }
+static long long work(long long n) {
+    if (n <= 0)
+        return 0;
+    return add1(work(n - 1)) + add1(work(n - 1));
+}
+int main(void) {
+    printf("%lld\\n", work(18));
+    return 0;
+}
+""",
+    "hash-grow": """\
+#include <stdio.h>
+#define CAP (1u << 18)
+static long long keys[CAP];
+static unsigned char used[CAP];
+static unsigned slot(long long k) {
+    unsigned long long h = (unsigned long long)k * 0x9E3779B97F4A7C15ull;
+    return (unsigned)(h >> 40) & (CAP - 1);
+}
+int main(void) {
+    for (long long k = 131071; k < 262143; k++) {
+        unsigned i = slot(k);
+        while (used[i])
+            i = (i + 1) & (CAP - 1);
+        used[i] = 1;
+        keys[i] = k;
+    }
+    unsigned i = slot(131071);
+    while (used[i] && keys[i] != 131071)
+        i = (i + 1) & (CAP - 1);
+    printf("%lld\\n", used[i] && keys[i] == 131071 ? 1LL : 0LL);
+    return 0;
+}
+""",
+    "string-small": """\
+#include <stdio.h>
+int main(void) {
+    long long n = 0;
+    for (long long i = 0; i < (1 << 18); i++)
+        n += 4;
+    printf("%lld\\n", n);
+    return 0;
+}
+""",
+    "pair-local": """\
+#include <stdio.h>
+int main(void) {
+    long long acc = 0;
+    for (long long i = 0; i < 1000000; i++)
+        acc += 7;
+    printf("%lld\\n", acc);
+    return 0;
+}
+""",
+    "closure-elim": """\
+#include <stdio.h>
+int main(void) {
+    long long acc = 0;
+    for (long long i = 0; i < 1000000; i++)
+        acc += 8;
+    printf("%lld\\n", acc);
+    return 0;
+}
+""",
+}
 
 
 def interp_bin() -> str:
@@ -296,18 +541,50 @@ def link_argv(cc: str, extra: list[str], c_path: Path, out_path: Path) -> list[s
     ]
 
 
+def c_ref_argv(cc: str, ref_path: Path, out_path: Path) -> list[str]:
+    return [
+        cc,
+        "-O2",
+        "-std=c17",
+        "-pedantic",
+        "-Wall",
+        "-Werror",
+        str(ref_path),
+        "-o",
+        str(out_path),
+    ]
+
+
 def compile_workload(name: str, src: Path, work: Path, interp: str, env: dict[str, str], timeout: float) -> dict:
-    c_path = work / f"{name}.c"
-    emit_s, emit_rc, _out, emit_err = run_cmd([interp, "--emit-c", str(src), str(c_path)], timeout=timeout, env=env)
-    compile: dict = {"emit_s": emit_s, "emit_rc": emit_rc, "cc": {}}
-    if emit_rc != 0 or not c_path.is_file():
-        compile["emit_error"] = first_line(emit_err)
+    c_spec = work / f"{name}.spec.c"
+    c_generic = work / f"{name}.generic.c"
+    generic_env = dict(env)
+    generic_env["AURA_AOT_C_SPECIALIZE"] = "0"
+    spec_s, spec_rc, _out, spec_err = run_cmd([interp, "--emit-c", str(src), str(c_spec)], timeout=timeout, env=env)
+    gen_s, gen_rc, _out, gen_err = run_cmd(
+        [interp, "--emit-c", str(src), str(c_generic)], timeout=timeout, env=generic_env
+    )
+    compile: dict = {
+        "emit_s": spec_s,
+        "emit_rc": spec_rc,
+        "generic_emit_s": gen_s,
+        "generic_emit_rc": gen_rc,
+        "cc": {},
+    }
+    if spec_rc != 0 or not c_spec.is_file():
+        compile["emit_error"] = first_line(spec_err)
         return compile
+    if gen_rc != 0 or not c_generic.is_file():
+        compile["generic_emit_error"] = first_line(gen_err)
     runtime = rt_sources()
     if not runtime:
         compile["emit_error"] = "lib/rt has no .c sources"
         return compile
-    for face, (kind, extra) in AOT_FACES.items():
+    for face, (kind, extra, tu) in AOT_FACES.items():
+        c_path = c_spec if tu == "spec" else c_generic
+        if not c_path.is_file():
+            compile["cc"][face] = {"rc": -1, "error": "missing translation unit"}
+            continue
         cc = cc_bin(kind)
         if not cc:
             compile["cc"][face] = {"rc": -1, "error": f"{kind} not found"}
@@ -318,6 +595,22 @@ def compile_workload(name: str, src: Path, work: Path, interp: str, env: dict[st
         if cc_rc != 0 or not out_path.is_file():
             entry["error"] = first_line(cc_err)
         compile["cc"][face] = entry
+    ref_source = C_REF.get(name)
+    if ref_source:
+        ref_path = work / f"{name}.ref.c"
+        ref_path.write_text(ref_source)
+        for face in C_REF_FACES:
+            kind = "gcc" if face == "c-gcc" else "clang"
+            cc = cc_bin(kind)
+            if not cc:
+                compile["cc"][face] = {"rc": -1, "error": f"{kind} not found"}
+                continue
+            out_path = work / face
+            cc_s, cc_rc, _cc_out, cc_err = run_cmd(c_ref_argv(cc, ref_path, out_path), timeout=timeout, env=env)
+            entry = {"s": cc_s, "rc": cc_rc, "cc": cc}
+            if cc_rc != 0 or not out_path.is_file():
+                entry["error"] = first_line(cc_err)
+            compile["cc"][face] = entry
     return compile
 
 
@@ -389,7 +682,7 @@ def run_workload(
         print(f"  emit failed: {compile['emit_error']}", flush=True)
     else:
         parts = [f"emit {compile['emit_s']:.3f}s"]
-        for face in AOT_FACES:
+        for face in (*AOT_FACES, *C_REF_FACES):
             cc = compile["cc"].get(face) or {}
             if cc.get("rc") == 0:
                 parts.append(f"{face} {cc['s']:.3f}s")
@@ -419,6 +712,7 @@ def run_workload(
         "name": name,
         "what": spec["what"],
         "expect": spec["expect"],
+        "gap": spec.get("gap", ""),
         "compile": compile,
         "faces": faces,
         "ratio_vs_interp": ratios,
@@ -573,6 +867,14 @@ def print_report(report: dict) -> None:
                 f"  {face:20} n={row['n']} median {row['median']:.4f}s  ci [{lo:.4f}, {hi:.4f}]{ratio_text}",
                 flush=True,
             )
+        spec = workload["faces"].get("aot-gcc-ext") or {}
+        cref = workload["faces"].get("c-gcc") or {}
+        if "median" in spec and "median" in cref and cref["median"] > 0:
+            print(
+                f"  gap: aot-spec/c-gcc {spec['median'] / cref['median']:.2f}x "
+                f"({workload.get('gap', 'runtime boundary')})",
+                flush=True,
+            )
     grow = report.get("string_grow") or {}
     interp = grow.get("interp") or {}
     aot = grow.get("aot") or {}
@@ -594,6 +896,9 @@ def workload_failed(workload: dict) -> bool:
 
 
 def self_test() -> None:
+    assert set(AOT_FACES) | set(C_REF_FACES) <= set(FACE_ORDER)
+    assert {spec["name"] for spec in WORKLOADS} == set(C_REF)
+    assert all(spec.get("gap") for spec in WORKLOADS)
     assert (4000000 - 1) * 4000000 // 2 == 7999998000000
     assert 2**17 == 131072
     assert (1 << 19) - 2 == 524286
