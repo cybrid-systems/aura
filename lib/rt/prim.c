@@ -40,9 +40,13 @@ void aura_rt_prim_trace(void (*fn)(int64_t* slot, void* ctx), void* ctx) {
         fn(&g_imm[i], ctx);
 }
 
-static int64_t p_void(void) { return AURA_V_VOID; }
+static int64_t p_void(void) {
+    return AURA_V_VOID;
+}
 
-static int64_t p_bool(int v) { return v ? AURA_V_TRUE : AURA_V_FALSE; }
+static int64_t p_bool(int v) {
+    return v ? AURA_V_TRUE : AURA_V_FALSE;
+}
 
 static int64_t p_err(const char* msg) {
     if (g_host.type_error != 0)
@@ -56,11 +60,17 @@ static int64_t p_bare(void) {
     return p_void();
 }
 
-static int p_is_err(int64_t v) { return g_host.is_error != 0 && g_host.is_error(v); }
+static int p_is_err(int64_t v) {
+    return g_host.is_error != 0 && g_host.is_error(v);
+}
 
-static int p_is_int(int64_t v) { return AURA_IS_FIXNUM(v); }
+static int p_is_int(int64_t v) {
+    return AURA_IS_FIXNUM(v);
+}
 
-static int64_t p_unbox(int64_t v) { return aura_rt_unbox_fixnum(v); }
+static int64_t p_unbox(int64_t v) {
+    return aura_rt_unbox_fixnum(v);
+}
 
 static int64_t p_box(int64_t n) {
     if (n > AURA_FIXNUM_MAX || n < AURA_FIXNUM_MIN)
@@ -80,13 +90,17 @@ static int p_as_num(int64_t v, double* out) {
     return 0;
 }
 
-static int p_is_nil(int64_t v) { return v == AURA_V_VOID || v == AURA_V_UNSPEC; }
+static int p_is_nil(int64_t v) {
+    return v == AURA_V_VOID || v == AURA_V_UNSPEC;
+}
 
 static int p_is_ty(int64_t v, unsigned ty) {
     return (v & 3) == 1 && ((((uint64_t)v) >> 2) & 15u) == ty;
 }
 
-static int p_is_pair(int64_t v) { return p_is_ty(v, 0u); }
+static int p_is_pair(int64_t v) {
+    return p_is_ty(v, 0u);
+}
 
 static int64_t p_car(int64_t v) {
     int64_t out = 0;
@@ -475,15 +489,36 @@ static int64_t p_reverse_n(int64_t* xs, uint32_t n) {
     return acc;
 }
 
+/* Issue #5681: grow the result buffer with the input instead of dropping
+ * every element past PRIM_CAP. The buffer is a GC root frame while it is
+ * live; realloc pops it first and memset keeps new slots readable as void. */
+static int64_t* p_grow_i64(int64_t* buf, uint32_t* cap, uint32_t need) {
+    uint32_t next;
+    int64_t* grown;
+    if (need <= *cap)
+        return buf;
+    next = *cap == 0 ? 64u : *cap;
+    while (next < need)
+        next *= 2u;
+    grown = (int64_t*)realloc(buf, (size_t)next * sizeof *grown);
+    if (grown == 0)
+        return 0;
+    memset(grown + *cap, 0, (size_t)(next - *cap) * sizeof *grown);
+    *cap = next;
+    return grown;
+}
+
 static int64_t p_map(int64_t* a, uint32_t n, int keep) {
     int64_t lists[4];
-    int64_t got[PRIM_CAP];
+    int64_t* got = 0;
+    uint32_t got_cap = 0;
     int64_t args[4];
     uint32_t count = 0;
     uint32_t i;
     uint32_t lists_n;
     AuraRtFrame fr;
-    int64_t slot[PRIM_CAP + 4];
+    int frame_on = 0;
+    int64_t slot[5];
     if (n < 2 || g_host.is_proc == 0 || !g_host.is_proc(a[0]))
         return p_err("map: expected (procedure list)");
     lists_n = n - 1u;
@@ -491,7 +526,7 @@ static int64_t p_map(int64_t* a, uint32_t n, int keep) {
         lists_n = 4u;
     for (i = 0; i < lists_n; ++i)
         lists[i] = a[i + 1u];
-    while (count < PRIM_CAP) {
+    for (;;) {
         int stop = 0;
         for (i = 0; i < lists_n; ++i) {
             if (!p_is_pair(lists[i]))
@@ -504,14 +539,29 @@ static int64_t p_map(int64_t* a, uint32_t n, int keep) {
             lists[i] = p_cdr(lists[i]);
         }
         if (keep) {
+            int64_t* grown;
+            if (frame_on) {
+                aura_rt_frame_pop(&fr);
+                frame_on = 0;
+            }
+            grown = p_grow_i64(got, &got_cap, count + 1u);
+            if (grown == 0) {
+                free(got);
+                return p_err("map: out of memory");
+            }
+            got = grown;
+            aura_rt_frame_push(&fr, got, got_cap);
+            frame_on = 1;
             slot[0] = a[0];
             for (i = 0; i < lists_n; ++i)
                 slot[i + 1u] = args[i];
-            aura_rt_frame_push(&fr, slot, lists_n + 1u);
             got[count] = p_call(slot[0], slot + 1, lists_n);
-            aura_rt_frame_pop(&fr);
-            if (p_is_err(got[count]))
-                return got[count];
+            if (p_is_err(got[count])) {
+                const int64_t err = got[count];
+                aura_rt_frame_pop(&fr);
+                free(got);
+                return err;
+            }
         } else {
             int64_t r = p_call(a[0], args, lists_n);
             if (p_is_err(r))
@@ -521,28 +571,59 @@ static int64_t p_map(int64_t* a, uint32_t n, int keep) {
     }
     if (!keep)
         return AURA_V_VOID;
-    return p_reverse_n(got, count);
+    if (frame_on)
+        aura_rt_frame_pop(&fr);
+    {
+        const int64_t out = p_reverse_n(got, count);
+        free(got);
+        return out;
+    }
 }
 
 static int64_t p_filter(int64_t* a, uint32_t n) {
     int64_t lst;
-    int64_t got[PRIM_CAP];
+    int64_t* got = 0;
+    uint32_t got_cap = 0;
     uint32_t count = 0;
     int64_t arg;
     int64_t r;
+    AuraRtFrame fr;
+    int frame_on = 0;
+    int64_t slot[1];
     if (n < 2)
         return p_err("filter: too few args");
     lst = a[1];
-    while (p_is_pair(lst) && count < PRIM_CAP) {
+    while (p_is_pair(lst)) {
+        int64_t* grown;
         arg = p_car(lst);
-        r = p_call(a[0], &arg, 1);
-        if (p_is_err(r))
+        slot[0] = a[0];
+        if (frame_on)
+            aura_rt_frame_pop(&fr);
+        grown = p_grow_i64(got, &got_cap, count + 1u);
+        if (grown == 0) {
+            free(got);
+            return p_err("filter: out of memory");
+        }
+        got = grown;
+        aura_rt_frame_push(&fr, got, got_cap);
+        frame_on = 1;
+        r = p_call(slot[0], &arg, 1);
+        if (p_is_err(r)) {
+            aura_rt_frame_pop(&fr);
+            free(got);
             return r;
+        }
         if (r != AURA_V_FALSE)
             got[count++] = arg;
         lst = p_cdr(lst);
     }
-    return p_reverse_n(got, count);
+    if (frame_on)
+        aura_rt_frame_pop(&fr);
+    {
+        const int64_t out = p_reverse_n(got, count);
+        free(got);
+        return out;
+    }
 }
 
 static int64_t p_foldl(int64_t* a, uint32_t n) {
@@ -590,8 +671,9 @@ static int p_num_less(int64_t x, int64_t y) {
 }
 
 static int64_t p_list_sort(int64_t* a, uint32_t n) {
-    int64_t buf[PRIM_CAP];
+    int64_t* buf = 0;
     int64_t lst;
+    int64_t probe;
     int64_t less = AURA_V_VOID;
     int has_less = 0;
     int all_num = 1;
@@ -600,6 +682,7 @@ static int64_t p_list_sort(int64_t* a, uint32_t n) {
     uint32_t i;
     uint32_t j;
     AuraRtFrame fr;
+    int frame_on = 0;
     if (n < 1 || n > 2)
         return p_err("list-sort: expected (list-sort list [less?])");
     lst = a[0];
@@ -613,18 +696,28 @@ static int64_t p_list_sort(int64_t* a, uint32_t n) {
         if (g_host.is_proc == 0 || !g_host.is_proc(less))
             return p_err("list-sort: comparator must be a procedure");
     }
-    while (!p_is_nil(lst)) {
-        if (!p_is_pair(lst) || count >= PRIM_CAP)
+    /* Issue #5681: size the buffer from the list, not PRIM_CAP. A longer
+     * list used to be reported as "not a proper list". */
+    for (probe = lst; !p_is_nil(probe); probe = p_cdr(probe)) {
+        if (!p_is_pair(probe))
             return p_err("list-sort: not a proper list");
-        buf[count] = p_car(lst);
-        if (!(p_is_int(buf[count]) || AURA_IS_FLOAT(buf[count])))
-            all_num = 0;
-        if (!AURA_IS_STRING(buf[count]))
-            all_str = 0;
-        lst = p_cdr(lst);
         count++;
     }
-    aura_rt_frame_push(&fr, buf, count == 0 ? 1u : count);
+    if (count > 0) {
+        buf = (int64_t*)calloc((size_t)count, sizeof *buf);
+        if (buf == 0)
+            return p_err("list-sort: out of memory");
+        aura_rt_frame_push(&fr, buf, count);
+        frame_on = 1;
+    }
+    for (i = 0; i < count; ++i) {
+        buf[i] = p_car(lst);
+        if (!(p_is_int(buf[i]) || AURA_IS_FLOAT(buf[i])))
+            all_num = 0;
+        if (!AURA_IS_STRING(buf[i]))
+            all_str = 0;
+        lst = p_cdr(lst);
+    }
     for (i = 1; i < count; ++i) {
         int64_t key = buf[i];
         j = i;
@@ -661,7 +754,9 @@ static int64_t p_list_sort(int64_t* a, uint32_t n) {
         buf[j] = key;
     }
     lst = p_reverse_n(buf, count);
-    aura_rt_frame_pop(&fr);
+    if (frame_on)
+        aura_rt_frame_pop(&fr);
+    free(buf);
     return lst;
 }
 
@@ -692,33 +787,56 @@ static int64_t p_member(int64_t* a, uint32_t n, int by_eqv, int assoc) {
 }
 
 static int64_t p_append(int64_t* a, uint32_t n) {
-    int64_t parts[PRIM_CAP];
+    int64_t* parts = 0;
+    uint32_t cap = 0;
     uint32_t count = 0;
     uint32_t i;
     int64_t tail;
+    AuraRtFrame fr;
+    int frame_on = 0;
     if (n == 0)
         return AURA_V_VOID;
     tail = a[n - 1u];
+    /* Issue #5681: append every pair of every argument, growing the part
+     * buffer instead of stopping after 64 elements. */
     for (i = 0; i + 1u < n; ++i) {
         int64_t v = a[i];
-        while (p_is_pair(v) && count < PRIM_CAP) {
+        while (p_is_pair(v)) {
+            int64_t* grown;
+            if (frame_on) {
+                aura_rt_frame_pop(&fr);
+                frame_on = 0;
+            }
+            grown = p_grow_i64(parts, &cap, count + 1u);
+            if (grown == 0) {
+                free(parts);
+                return p_err("append: out of memory");
+            }
+            parts = grown;
+            aura_rt_frame_push(&fr, parts, cap);
+            frame_on = 1;
             parts[count++] = p_car(v);
             v = p_cdr(v);
         }
     }
     {
         int64_t acc = tail;
-        AuraRtFrame fr;
+        AuraRtFrame sfr;
         int64_t slot[2];
         slot[0] = acc;
         slot[1] = AURA_V_VOID;
-        aura_rt_frame_push(&fr, slot, 2);
+        aura_rt_frame_push(&sfr, slot, 2);
         for (i = count; i > 0; --i) {
             slot[1] = parts[i - 1u];
             slot[0] = p_cons(slot[1], slot[0]);
+            if (p_is_err(slot[0]))
+                break;
         }
         acc = slot[0];
-        aura_rt_frame_pop(&fr);
+        aura_rt_frame_pop(&sfr);
+        if (frame_on)
+            aura_rt_frame_pop(&fr);
+        free(parts);
         return acc;
     }
 }
@@ -747,11 +865,13 @@ static int64_t p_drop(int64_t* a, uint32_t n) {
 
 static int64_t p_take(int64_t* a, uint32_t n) {
     int64_t v;
-    int64_t got[PRIM_CAP];
+    int64_t* got = 0;
     int64_t k;
     int64_t i;
     int proper = 0;
     int64_t len;
+    AuraRtFrame fr;
+    int frame_on = 0;
     if (n < 2 || !p_is_int(a[1]) || p_unbox(a[1]) < 0)
         return p_err("take: count must be a non-negative integer");
     k = p_unbox(a[1]);
@@ -759,11 +879,24 @@ static int64_t p_take(int64_t* a, uint32_t n) {
     len = p_list_len(v, &proper);
     if (!proper || k > len)
         return p_err("take: list is shorter than count");
-    for (i = 0; i < k && i < PRIM_CAP; ++i) {
+    if (k > 0) {
+        got = (int64_t*)calloc((size_t)k, sizeof *got);
+        if (got == 0)
+            return p_err("take: out of memory");
+        aura_rt_frame_push(&fr, got, (uint32_t)k);
+        frame_on = 1;
+    }
+    for (i = 0; i < k; ++i) {
         got[i] = p_car(v);
         v = p_cdr(v);
     }
-    return p_reverse_n(got, (uint32_t)k);
+    if (frame_on)
+        aura_rt_frame_pop(&fr);
+    {
+        const int64_t out = p_reverse_n(got, (uint32_t)k);
+        free(got);
+        return out;
+    }
 }
 
 static int64_t p_set_pair(int64_t* a, uint32_t n, int set_car) {
@@ -1222,7 +1355,9 @@ static int p_imm_spine(int64_t v, int64_t* out) {
     return 1;
 }
 
-static int p_key_eq(int64_t a, int64_t b) { return a == b || p_str_eq(a, b); }
+static int p_key_eq(int64_t a, int64_t b) {
+    return a == b || p_str_eq(a, b);
+}
 
 static int64_t p_ihash_set(int64_t* a, uint32_t n, int remove) {
     int64_t spine = AURA_V_VOID;
@@ -1533,17 +1668,16 @@ static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
         int64_t v = n ? a[0] : AURA_V_VOID;
         AuraRtFrame fr;
         int64_t slot[2];
-        uint32_t c = 0;
         slot[0] = AURA_V_VOID;
         slot[1] = AURA_V_VOID;
         aura_rt_frame_push(&fr, slot, 2);
-        while (p_is_pair(v) && c < PRIM_CAP) {
+        /* Issue #5681: no fixed cap — the list length is the loop bound. */
+        while (p_is_pair(v)) {
             slot[1] = p_car(v);
             slot[0] = p_cons(slot[1], slot[0]);
             if (p_is_err(slot[0]))
                 break;
             v = p_cdr(v);
-            c++;
         }
         v = slot[0];
         aura_rt_frame_pop(&fr);
@@ -2131,27 +2265,141 @@ static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
 }
 
 static int p_known_name(const char* name) {
-    static const char* names[] = {
-        "abs", "acos", "asin", "atan", "ceil", "ceiling", "cos", "sin", "tan", "exp", "log",
-        "log10", "sqrt", "floor", "trunc", "truncate", "round", "pow", "exact", "inexact->exact",
-        "inexact", "exact->inexact", "exact?", "inexact?", "float?", "integer?", "number?",
-        "modulo", "mod", "gcd", "lcm", "max", "min", "equal?", "append", "assv", "member", "memv",
-        "caaar", "caadr", "caar", "cadar", "caddr", "cadr", "cdaar", "cdadr", "cdar", "cddar",
-        "cdddr", "cddr", "filter", "foldl", "for-each", "map", "list->string", "list->vector",
-        "list-ref", "list-sort", "list?", "reverse", "set-car!", "set-cdr!", "take", "drop", "apply",
-        "char?", "char=?", "char<?", "char->integer", "integer->char", "char-alphabetic?",
-        "char-numeric?", "char-whitespace?", "char-upcase", "char-downcase", "char-ready?",
-        "string->list", "string-append", "string-byte-length", "string-copy", "string-fill!",
-        "string-hash", "string-index", "string-join", "string=?", "string<?", "string>?",
-        "string<=?", "string>=?", "string?", "substring", "make-vector", "vector->list",
-        "vector-copy", "vector-fill!", "make-f64vector", "f64vector-length", "f64vector-ref",
-        "f64vector-set!", "f64vector-sum", "f64vector-dot", "f64vector-max-index", "f64vector-sub!",
-        "f64vector-ewma!", "bytes-i32-ref", "bytes->f64vector", "f32-bytes->f64vector",
-        "hash-length", "hash?", "hash-has-key?", "hash-keys", "hash-values", "hash->alist",
-        "hash-copy", "immutable-hash", "immutable-hash?", "ihash-set", "ihash-remove", "ihash-ref",
-        "ihash-has-key?", "ihash-count", "ihash-keys", "boolean?", "void", "void?", "procedure?",
-        "symbol?", "keyword?", "keyword->string", "symbol-append", "gensym", "type?",
-        "datum->string", "number->string", "string->number"};
+    static const char* names[] = {"abs",
+                                  "acos",
+                                  "asin",
+                                  "atan",
+                                  "ceil",
+                                  "ceiling",
+                                  "cos",
+                                  "sin",
+                                  "tan",
+                                  "exp",
+                                  "log",
+                                  "log10",
+                                  "sqrt",
+                                  "floor",
+                                  "trunc",
+                                  "truncate",
+                                  "round",
+                                  "pow",
+                                  "exact",
+                                  "inexact->exact",
+                                  "inexact",
+                                  "exact->inexact",
+                                  "exact?",
+                                  "inexact?",
+                                  "float?",
+                                  "integer?",
+                                  "number?",
+                                  "modulo",
+                                  "mod",
+                                  "gcd",
+                                  "lcm",
+                                  "max",
+                                  "min",
+                                  "equal?",
+                                  "append",
+                                  "assv",
+                                  "member",
+                                  "memv",
+                                  "caaar",
+                                  "caadr",
+                                  "caar",
+                                  "cadar",
+                                  "caddr",
+                                  "cadr",
+                                  "cdaar",
+                                  "cdadr",
+                                  "cdar",
+                                  "cddar",
+                                  "cdddr",
+                                  "cddr",
+                                  "filter",
+                                  "foldl",
+                                  "for-each",
+                                  "map",
+                                  "list->string",
+                                  "list->vector",
+                                  "list-ref",
+                                  "list-sort",
+                                  "list?",
+                                  "reverse",
+                                  "set-car!",
+                                  "set-cdr!",
+                                  "take",
+                                  "drop",
+                                  "apply",
+                                  "char?",
+                                  "char=?",
+                                  "char<?",
+                                  "char->integer",
+                                  "integer->char",
+                                  "char-alphabetic?",
+                                  "char-numeric?",
+                                  "char-whitespace?",
+                                  "char-upcase",
+                                  "char-downcase",
+                                  "char-ready?",
+                                  "string->list",
+                                  "string-append",
+                                  "string-byte-length",
+                                  "string-copy",
+                                  "string-fill!",
+                                  "string-hash",
+                                  "string-index",
+                                  "string-join",
+                                  "string=?",
+                                  "string<?",
+                                  "string>?",
+                                  "string<=?",
+                                  "string>=?",
+                                  "string?",
+                                  "substring",
+                                  "make-vector",
+                                  "vector->list",
+                                  "vector-copy",
+                                  "vector-fill!",
+                                  "make-f64vector",
+                                  "f64vector-length",
+                                  "f64vector-ref",
+                                  "f64vector-set!",
+                                  "f64vector-sum",
+                                  "f64vector-dot",
+                                  "f64vector-max-index",
+                                  "f64vector-sub!",
+                                  "f64vector-ewma!",
+                                  "bytes-i32-ref",
+                                  "bytes->f64vector",
+                                  "f32-bytes->f64vector",
+                                  "hash-length",
+                                  "hash?",
+                                  "hash-has-key?",
+                                  "hash-keys",
+                                  "hash-values",
+                                  "hash->alist",
+                                  "hash-copy",
+                                  "immutable-hash",
+                                  "immutable-hash?",
+                                  "ihash-set",
+                                  "ihash-remove",
+                                  "ihash-ref",
+                                  "ihash-has-key?",
+                                  "ihash-count",
+                                  "ihash-keys",
+                                  "boolean?",
+                                  "void",
+                                  "void?",
+                                  "procedure?",
+                                  "symbol?",
+                                  "keyword?",
+                                  "keyword->string",
+                                  "symbol-append",
+                                  "gensym",
+                                  "type?",
+                                  "datum->string",
+                                  "number->string",
+                                  "string->number"};
     uint32_t i;
     if (name == 0)
         return 0;
@@ -2162,7 +2410,9 @@ static int p_known_name(const char* name) {
     return 0;
 }
 
-int aura_rt_prim_known(const char* name) { return p_known_name(name); }
+int aura_rt_prim_known(const char* name) {
+    return p_known_name(name);
+}
 
 int64_t aura_rt_prim_apply(const char* name, int64_t* args, uint32_t argc) {
     if (!p_known_name(name))

@@ -23,6 +23,7 @@ CASES = (
     (5678, "test_nested_relative_require", "TestAotEmitFixes.test_nested_relative_require"),
     (5678, "test_missing_module_refuses_emit", "TestAotEmitFixes.test_missing_module_refuses_emit"),
     (5680, "test_primitive_prefix_variable_names", "TestAotEmitFixes.test_primitive_prefix_variable_names"),
+    (5681, "test_long_list_primitives", "TestAotEmitFixes.test_long_list_primitives"),
     (5679, "test_long_string_append", "TestAotEmitFixes.test_long_string_append"),
     (5679, "test_many_dynamic_strings", "TestAotEmitFixes.test_many_dynamic_strings"),
 )
@@ -128,6 +129,28 @@ class TestAotEmitFixes(unittest.TestCase):
                 emitted = run_aura(["--emit-c", "p.aura", "p.c"], cwd=work)
                 self.assertEqual(emitted.returncode, 0, (name, emitted.stderr[-600:]))
                 self.assertNotIn("cannot emit", emitted.stderr, name)
+
+    def test_long_list_primitives(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            src = (
+                "(define (build n acc) (if (= n 0) acc (build (- n 1) (cons n acc))))\n"
+                "(define xs (build 200 (list)))\n"
+                "(write (length xs)) (newline)\n"
+                "(write (length (reverse xs))) (newline)\n"
+                "(write (length (map (lambda (x) x) xs))) (newline)\n"
+                "(write (length (filter (lambda (x) #t) xs))) (newline)\n"
+                "(write (length (take xs 100))) (newline)\n"
+                "(write (length (append xs (list 1 2)))) (newline)\n"
+                "(write (length (list-sort < xs))) (newline)\n"
+            )
+            (work / "lists.aura").write_text(src)
+            interp = run_aura(["lists.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            self.assertEqual(interp.stdout, "200\n200\n200\n200\n100\n202\n200\n")
+            aot = emit_and_run("lists.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, interp.stdout)
 
     def test_long_string_append(self) -> None:
         with tempfile.TemporaryDirectory() as td:
