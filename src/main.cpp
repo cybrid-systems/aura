@@ -3953,6 +3953,171 @@ struct PgoProfileRead {
 static std::uint64_t pgo_fnv1a(std::string_view text);
 static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t source_hash);
 
+// Issue #5683: drop inlined std defines the user program cannot reach.
+// Without this, a five-line program that calls one std function lowers the
+// whole module (std/list was ~4.9 MB of C). Non-define top-level forms are
+// kept, so macros and module-level side effects stay.
+static void collect_identifiers_5683(std::string_view text, std::unordered_set<std::string>& out) {
+    std::size_t i = 0;
+    const auto ident = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-' ||
+               c == '?' || c == '!' || c == ':' || c == '+' || c == '*' || c == '/' || c == '<' ||
+               c == '>' || c == '=' || c == '.' || c == '%';
+    };
+    while (i < text.size()) {
+        const char c = text[i];
+        if (c == ';') {
+            while (i < text.size() && text[i] != '\n')
+                ++i;
+            continue;
+        }
+        if (c == '"') {
+            ++i;
+            while (i < text.size()) {
+                if (text[i] == '\\') {
+                    i += 2;
+                    continue;
+                }
+                if (text[i] == '"') {
+                    ++i;
+                    break;
+                }
+                ++i;
+            }
+            continue;
+        }
+        if (ident(c)) {
+            const std::size_t start = i;
+            while (i < text.size() && ident(text[i]))
+                ++i;
+            out.emplace(text.substr(start, i - start));
+            continue;
+        }
+        ++i;
+    }
+}
+
+static std::string prune_unused_prelude_defines_5683(const std::string& program,
+                                                     std::size_t user_begin) {
+    struct Form {
+        std::size_t begin = 0;
+        std::size_t end = 0;
+        std::string name;
+        bool define = false;
+        bool keep = false;
+    };
+    std::vector<Form> forms;
+    std::size_t i = 0;
+    while (i < user_begin) {
+        const char c = program[i];
+        if (c == ';') {
+            while (i < user_begin && program[i] != '\n')
+                ++i;
+            continue;
+        }
+        if (c != '(') {
+            ++i;
+            continue;
+        }
+        const std::size_t start = i;
+        int depth = 0;
+        bool in_str = false;
+        std::size_t j = i;
+        for (; j < user_begin; ++j) {
+            const char d = program[j];
+            if (in_str) {
+                if (d == '\\' && j + 1 < user_begin) {
+                    ++j;
+                    continue;
+                }
+                if (d == '"')
+                    in_str = false;
+                continue;
+            }
+            if (d == '"') {
+                in_str = true;
+            } else if (d == ';') {
+                while (j < user_begin && program[j] != '\n')
+                    ++j;
+            } else if (d == '(') {
+                ++depth;
+            } else if (d == ')' && --depth == 0) {
+                ++j;
+                break;
+            }
+        }
+        if (depth != 0)
+            break;
+        Form form;
+        form.begin = start;
+        form.end = j;
+        // (define (name ...) ...) or (define name ...)
+        std::string_view text(program.data() + start, j - start);
+        std::size_t p = 1;
+        while (p < text.size() && (text[p] == ' ' || text[p] == '\n' || text[p] == '\t'))
+            ++p;
+        constexpr std::string_view kDefine = "define";
+        // Only plain define; keep define-type / define-syntax / defmacro.
+        const bool plain_define =
+            text.substr(p, kDefine.size()) == kDefine &&
+            (p + kDefine.size() == text.size() || text[p + kDefine.size()] == ' ' ||
+             text[p + kDefine.size()] == '\n' || text[p + kDefine.size()] == '\t');
+        if (plain_define) {
+            p += kDefine.size();
+            while (p < text.size() && (text[p] == ' ' || text[p] == '\n' || text[p] == '\t'))
+                ++p;
+            if (p < text.size() && text[p] == '(') {
+                ++p;
+                while (p < text.size() && (text[p] == ' ' || text[p] == '\n' || text[p] == '\t'))
+                    ++p;
+            }
+            const std::size_t name_start = p;
+            while (p < text.size() && text[p] != ' ' && text[p] != '\n' && text[p] != '\t' &&
+                   text[p] != ')' && text[p] != '(')
+                ++p;
+            if (p > name_start) {
+                form.name = std::string(text.substr(name_start, p - name_start));
+                form.define = true;
+            }
+        }
+        forms.push_back(std::move(form));
+        i = j;
+    }
+    if (forms.empty())
+        return program;
+
+    std::unordered_set<std::string> needed;
+    collect_identifiers_5683(std::string_view(program).substr(user_begin), needed);
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (auto& form : forms) {
+            if (!form.define || form.keep || !needed.contains(form.name))
+                continue;
+            form.keep = true;
+            collect_identifiers_5683(
+                std::string_view(program).substr(form.begin, form.end - form.begin), needed);
+            changed = true;
+        }
+    }
+    std::string out;
+    std::size_t kept = 0;
+    for (const auto& form : forms) {
+        if (!form.define || form.keep) {
+            out.append(program, form.begin, form.end - form.begin);
+            out.push_back('\n');
+            ++kept;
+        }
+    }
+    if (const char* trace = std::getenv("AURA_AOT_INLINE_TRACE");
+        trace != nullptr && trace[0] == '1') {
+        std::println(std::cerr, "aot-inline: kept {} of {} prelude forms ({} bytes)", kept,
+                     forms.size(), out.size());
+    }
+    out.append(program, user_begin, std::string::npos);
+    return out;
+}
+
 static int emit_c_translation(int argc, char** argv) {
     EmitArgs spec;
     if (const int parsed = parse_emit_args(argc, argv, spec); parsed != 0)
@@ -4028,7 +4193,9 @@ static int emit_c_translation(int argc, char** argv) {
         input.compare(input.size() - user_body.size(), user_body.size(), user_body) == 0;
     std::uint32_t prefix_lines = 0;
     if (user_is_suffix) {
-        const auto prefix_len = input.size() - user_source.size();
+        // Issue #5683: keep only the inlined std defines the program reaches.
+        input = prune_unused_prelude_defines_5683(input, input.size() - user_body.size());
+        const auto prefix_len = input.size() - user_body.size();
         const auto prefix_end =
             input.begin() + static_cast<std::string::difference_type>(prefix_len);
         prefix_lines = static_cast<std::uint32_t>(std::count(input.begin(), prefix_end, '\n'));
