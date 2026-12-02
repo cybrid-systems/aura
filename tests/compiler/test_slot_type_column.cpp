@@ -81,6 +81,13 @@ int main() {
         CHECK(func.slot_type_id(4) == int_id, "Local copy Int");
         CHECK(func.slot_type_id(5) == float_id, "CastOp Float result");
         CHECK(func.slot_type_id(6) == 0, "unwritten slot Dynamic");
+        CHECK(func.slot_type_tag(0) == static_cast<std::uint8_t>(aura::core::TypeTag::INT),
+              "slot 0 tag Int");
+        CHECK(func.slot_type_tag(1) == static_cast<std::uint8_t>(aura::core::TypeTag::BOOL),
+              "slot 1 tag Bool");
+        CHECK(func.slot_type_tag(5) == static_cast<std::uint8_t>(aura::core::TypeTag::FLOAT),
+              "slot 5 tag Float");
+        CHECK(func.slot_type_tag(6) == 0, "unwritten slot tag Dynamic");
 
         const auto dump = dump_slot_types(func, &reg);
         CHECK(dump.find("function typed slots=16") != std::string::npos,

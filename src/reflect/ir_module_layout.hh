@@ -31,7 +31,7 @@ inline constexpr unsigned kBlockId = 0;
 inline constexpr unsigned kBlockInstrs = 8;
 inline constexpr unsigned kBlockSuccs = 32;
 
-inline constexpr unsigned kFuncSize = 192;
+inline constexpr unsigned kFuncSize = 216;
 inline constexpr unsigned kFuncId = 0;
 inline constexpr unsigned kFuncName = 8;
 inline constexpr unsigned kFuncEntry = 40;
@@ -48,6 +48,8 @@ inline constexpr unsigned kFuncGeneric = 136;
 inline constexpr unsigned kFuncEscape = 144;
 // Issue #5567: per-slot static type column (std::vector<uint32_t>).
 inline constexpr unsigned kFuncSlotTypes = 168;
+// Issue #5569: per-slot TypeTag column (std::vector<uint8_t>).
+inline constexpr unsigned kFuncSlotTypeTags = 192;
 
 // ClosureBridgeData. flat/pool are 16-byte views (shared_ptr on the real
 // type, two pointers on the mirror). They are not persisted.
@@ -124,6 +126,8 @@ static_assert(__builtin_offsetof(aura::ir::IRFunction, generic_id) ==
 static_assert(__builtin_offsetof(aura::ir::IRFunction, escape_map) == aura::ir_layout::kFuncEscape);
 static_assert(__builtin_offsetof(aura::ir::IRFunction, slot_types) ==
               aura::ir_layout::kFuncSlotTypes);
+static_assert(__builtin_offsetof(aura::ir::IRFunction, slot_type_tags) ==
+              aura::ir_layout::kFuncSlotTypeTags);
 
 static_assert(sizeof(aura::ir::ClosureBridgeData) == aura::ir_layout::kBridgeSize);
 static_assert(__builtin_offsetof(aura::ir::ClosureBridgeData, flat) ==

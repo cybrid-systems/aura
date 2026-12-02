@@ -589,10 +589,17 @@ export struct IRFunction {
     // instruction type_id column after propagation; a slot written
     // with two different proven types is reset to Dynamic.
     std::vector<std::uint32_t> slot_types;
+    // Issue #5569: TypeTag for each slot of slot_types, filled by the
+    // same pass. Kept beside the index so AOT-C can classify Int/Float/
+    // Bool without a TypeRegistry at emit time. 0 = Dynamic.
+    std::vector<std::uint8_t> slot_type_tags;
 
-    // Issue #5567: query helpers for the two per-slot columns.
+    // Issue #5567: query helpers for the per-slot columns.
     [[nodiscard]] std::uint32_t slot_type_id(std::uint32_t slot) const noexcept {
         return slot < slot_types.size() ? slot_types[slot] : 0u;
+    }
+    [[nodiscard]] std::uint8_t slot_type_tag(std::uint32_t slot) const noexcept {
+        return slot < slot_type_tags.size() ? slot_type_tags[slot] : 0u;
     }
     [[nodiscard]] bool slot_escapes(std::uint32_t slot) const noexcept {
         return slot < escape_map.size() && escape_map[slot] != 0;

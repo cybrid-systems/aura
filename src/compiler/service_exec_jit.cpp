@@ -63,12 +63,19 @@ namespace {
         if (fn.slot_types.size() != fn.local_count)
             return out;
         bool any = false;
+        const bool have_tags = fn.slot_type_tags.size() == fn.local_count;
         for (std::uint32_t slot = 0; slot < fn.local_count; ++slot) {
             const auto tid = fn.slot_types[slot];
             std::uint8_t shape = 0;
-            if (tid != 0 && tid < reg.size())
-                shape =
-                    jit_shape_for_type_tag(reg.tag_of(aura::core::TypeId{tid, reg.generation()}));
+            if (tid != 0) {
+                if (have_tags) {
+                    shape = jit_shape_for_type_tag(
+                        static_cast<aura::core::TypeTag>(fn.slot_type_tags[slot]));
+                } else if (tid < reg.size()) {
+                    shape = jit_shape_for_type_tag(
+                        reg.tag_of(aura::core::TypeId{tid, reg.generation()}));
+                }
+            }
             if (shape != 0)
                 any = true;
             out.push_back(shape);
@@ -874,8 +881,9 @@ namespace {
             // Issue #5568: cached IR may not carry the #5567 slot column
             // (older cache blobs / pass-skipped paths). Compute it before
             // the specialization decision.
-            if (ir_fn.slot_types.size() != ir_fn.local_count)
-                aura::compiler::compute_slot_types(ir_fn);
+            if (ir_fn.slot_types.size() != ir_fn.local_count ||
+                ir_fn.slot_type_tags.size() != ir_fn.local_count)
+                aura::compiler::compute_slot_types(ir_fn, &type_registry_);
             FlatFnBuilder builder(ir_fn, precomp_escape, precomp_size, nullptr, inst_dirty);
             // Set shape_map from profiler + proven static slot types.
             bool had_shape =

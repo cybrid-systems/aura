@@ -3965,6 +3965,15 @@ static int emit_c_translation(int argc, char** argv) {
     request.set_prelude_lines(prefix_lines);
     request.set_prim_names(std::move(prim_names));
     request.set_var_names(&cs.emit_c_var_names());
+    // Issue #5569: AOT-C static-type specialization (on by default). The
+    // env switch lets the diff gate emit the generic aura_v body from the
+    // same source and compare the two images.
+    {
+        bool specialize = true;
+        if (const char* env = std::getenv("AURA_AOT_C_SPECIALIZE"); env != nullptr && env[0] == '0')
+            specialize = false;
+        request.set_specialize_static(specialize);
+    }
     // Issue #5551: refuse from the coverage table before the TU is written.
     // Opcode refusals stay inside emit_aot_c. This walk is not that scanner.
     const auto support = aura::compiler::check_aot_c_support(request);

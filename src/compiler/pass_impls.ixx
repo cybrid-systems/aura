@@ -2915,8 +2915,10 @@ private:
 // stamped by instructions where operands[0] is the result slot (the
 // kOpcodeInfo has_result_slot contract); Call/Apply/PrimCall carry
 // their result elsewhere and are deliberately skipped.
-export void compute_slot_types(aura::ir::IRFunction& func) {
+export void compute_slot_types(aura::ir::IRFunction& func,
+                               const aura::core::TypeRegistry* reg = nullptr) {
     func.slot_types.assign(func.local_count, 0);
+    func.slot_type_tags.assign(func.local_count, 0);
     if (func.local_count == 0)
         return;
     std::vector<std::uint8_t> conflict(func.local_count, 0);
@@ -2933,8 +2935,12 @@ export void compute_slot_types(aura::ir::IRFunction& func) {
             auto& current = func.slot_types[slot];
             if (current == 0) {
                 current = instr.type_id;
+                if (reg != nullptr && instr.type_id < reg->size())
+                    func.slot_type_tags[slot] = static_cast<std::uint8_t>(
+                        reg->tag_of(aura::core::TypeId{instr.type_id, reg->generation()}));
             } else if (current != instr.type_id) {
                 current = 0;
+                func.slot_type_tags[slot] = 0;
                 conflict[slot] = 1;
             }
         }
@@ -3001,7 +3007,7 @@ public:
         }
         // Issue #5567: materialize the per-slot static type column after
         // the instruction columns have reached their fixpoint.
-        compute_slot_types(func);
+        compute_slot_types(func, reg_);
     }
     void run(aura::ir::BasicBlock& block) { run_on_block(block); }
 

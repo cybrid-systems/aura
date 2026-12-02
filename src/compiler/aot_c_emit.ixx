@@ -24,6 +24,7 @@ export module aura.compiler.aot_c;
 
 import std;
 import aura.compiler.ir;
+import aura.core.type;
 
 namespace aura::compiler {
 
@@ -78,6 +79,10 @@ public:
     void set_var_names(const std::unordered_map<std::uint32_t, std::string>* names) noexcept {
         var_names_ = names;
     }
+    // Issue #5569: emit native int64_t/double locals for slots whose
+    // static type is proven. On by default; AURA_AOT_C_SPECIALIZE=0 (or
+    // a test request) restores the generic aura_v body for a diff run.
+    void set_specialize_static(bool on) noexcept { specialize_static_ = on; }
 
     [[nodiscard]] const aura::ir::IRModule* module() const noexcept { return module_; }
     [[nodiscard]] std::string_view origin() const noexcept { return origin_; }
@@ -88,6 +93,7 @@ public:
     [[nodiscard]] const std::unordered_map<std::uint32_t, std::string>* var_names() const noexcept {
         return var_names_;
     }
+    [[nodiscard]] bool specialize_static() const noexcept { return specialize_static_; }
 
 private:
     const aura::ir::IRModule* module_ = nullptr;
@@ -95,6 +101,7 @@ private:
     std::uint32_t prelude_lines_ = 0;
     std::vector<std::string> prim_names_;
     const std::unordered_map<std::uint32_t, std::string>* var_names_ = nullptr;
+    bool specialize_static_ = true;
 };
 
 // Issue #5551: one located refusal from the coverage walk. `unbound` selects
@@ -2131,8 +2138,324 @@ static void aura_c_use_runtime(void) {
         return line;
     }
 
+    // Issue #5569: AOT-C static-type specialization. A function whose
+    // every referenced slot has a proven Int/Float/Bool type and whose
+    // opcodes are in the scalar subset gets native C locals. Arguments
+    // are unboxed at entry and the result is boxed at the ABI boundary;
+    // every other function stays on the generic aura_v body.
+    enum class AotCNativeKind : std::uint8_t { Dynamic = 0, Int, Float, Bool };
+
+    AotCNativeKind aot_c_native_kind(std::uint8_t tag) {
+        using aura::core::TypeTag;
+        if (tag == static_cast<std::uint8_t>(TypeTag::INT))
+            return AotCNativeKind::Int;
+        if (tag == static_cast<std::uint8_t>(TypeTag::FLOAT))
+            return AotCNativeKind::Float;
+        if (tag == static_cast<std::uint8_t>(TypeTag::BOOL))
+            return AotCNativeKind::Bool;
+        return AotCNativeKind::Dynamic;
+    }
+
+    const char* aot_c_native_ctype(AotCNativeKind kind) {
+        switch (kind) {
+            case AotCNativeKind::Int:
+                return "int64_t";
+            case AotCNativeKind::Float:
+                return "double";
+            case AotCNativeKind::Bool:
+                return "int";
+            default:
+                return nullptr;
+        }
+    }
+
+    bool try_emit_typed_function(std::string& out, const aura::ir::IRFunction& func,
+                                 std::uint32_t index) {
+        using aura::ir::IROpcode;
+        if (func.slot_type_tags.size() != func.local_count || func.local_count == 0)
+            return false;
+        // The typed frame has no heap roots; a captured env would need
+        // boxing at the entry boundary. Keep those functions generic.
+        if (!func.free_vars.empty())
+            return false;
+        if (!block_ids_unique(func) ||
+            (!func.blocks.empty() && !block_exists(func, func.entry_block)))
+            return false;
+        std::vector<AotCNativeKind> kinds(func.local_count, AotCNativeKind::Dynamic);
+        for (std::uint32_t slot = 0; slot < func.local_count; ++slot)
+            kinds[slot] = aot_c_native_kind(func.slot_type_tags[slot]);
+        const auto kind_of = [&](std::uint32_t slot) {
+            return slot < kinds.size() ? kinds[slot] : AotCNativeKind::Dynamic;
+        };
+        const auto is_scalar = [](AotCNativeKind kind) {
+            return kind == AotCNativeKind::Int || kind == AotCNativeKind::Float ||
+                   kind == AotCNativeKind::Bool;
+        };
+        // Comparisons / boolean combinators / IsError produce Bool even
+        // when propagation did not stamp the result type. Record that
+        // before validating the body so their consumers see the kind.
+        for (const auto& block : func.blocks) {
+            for (const auto& inst : block.instructions) {
+                const auto& ops = inst.operands;
+                switch (inst.opcode) {
+                    case IROpcode::Eq:
+                    case IROpcode::Lt:
+                    case IROpcode::Gt:
+                    case IROpcode::Le:
+                    case IROpcode::Ge:
+                        if (is_scalar(kind_of(ops[1])) && kind_of(ops[1]) == kind_of(ops[2]))
+                            kinds[ops[0]] = AotCNativeKind::Bool;
+                        break;
+                    case IROpcode::Not:
+                        if (kind_of(ops[1]) == AotCNativeKind::Bool)
+                            kinds[ops[0]] = AotCNativeKind::Bool;
+                        break;
+                    case IROpcode::And:
+                    case IROpcode::Or:
+                        if (kind_of(ops[1]) == AotCNativeKind::Bool &&
+                            kind_of(ops[2]) == AotCNativeKind::Bool)
+                            kinds[ops[0]] = AotCNativeKind::Bool;
+                        break;
+                    case IROpcode::IsError:
+                        if (is_scalar(kind_of(ops[1])))
+                            kinds[ops[0]] = AotCNativeKind::Bool;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        std::unordered_set<std::uint32_t> used_labels{func.entry_block};
+        for (const auto& block : func.blocks) {
+            for (const auto& inst : block.instructions) {
+                if (inst.opcode == IROpcode::Branch) {
+                    used_labels.insert(inst.operands[1]);
+                    used_labels.insert(inst.operands[2]);
+                } else if (inst.opcode == IROpcode::Jump) {
+                    used_labels.insert(inst.operands[0]);
+                }
+            }
+        }
+        std::string body;
+        body += std::format("/* function {} {} (static-specialized) */\n", index,
+                            comment_text(func.name));
+        body += std::format("static aura_v fn_{}(AuraCAct* aura_c_act) {{\n", index);
+        body += "  aura_v aura_c_result = AURA_V_VOID;\n";
+        body += "  aura_v* args = aura_c_pack;\n";
+        body += "  (void)args;\n";
+        for (std::uint32_t slot = 0; slot < func.local_count; ++slot) {
+            if (!is_scalar(kinds[slot]))
+                continue;
+            body += std::format("  {} n_{} = 0;\n", aot_c_native_ctype(kinds[slot]), slot);
+            body += std::format("  (void)n_{};\n", slot);
+        }
+        if (block_exists(func, func.entry_block))
+            body += std::format("  goto bb_{};\n", func.entry_block);
+        for (const auto& block : func.blocks) {
+            body += std::format("bb_{}:;\n", block.id);
+            bool terminated = false;
+            for (const auto& inst : block.instructions) {
+                const auto& ops = inst.operands;
+                switch (inst.opcode) {
+                    case IROpcode::Nop:
+                        break;
+                    case IROpcode::Arg: {
+                        const auto dst = ops[0];
+                        const auto buf = ops[1];
+                        const auto kind = kind_of(dst);
+                        if (!is_scalar(kind) || buf >= 65)
+                            return false;
+                        body +=
+                            std::format("  if (aura_c_act->argc <= {}u) {{ aura_c_act->result = "
+                                        "AURA_V_VOID; return AURA_V_VOID; }}\n",
+                                        buf);
+                        // Preserve error propagation at the boxed
+                        // boundary; a typed slot can never hold one after
+                        // this check (arithmetic returns early on overflow).
+                        body +=
+                            std::format("  if (aura_c_is_error(args[{}])) {{ aura_c_act->result = "
+                                        "args[{}]; return args[{}]; }}\n",
+                                        buf, buf, buf);
+                        if (kind == AotCNativeKind::Int)
+                            body += std::format("  n_{} = (int64_t)aura_c_unbox_i64(args[{}]);\n",
+                                                dst, buf);
+                        else if (kind == AotCNativeKind::Float)
+                            body += std::format("  n_{} = aura_rt_float_of(args[{}]);\n", dst, buf);
+                        else
+                            body += std::format("  n_{} = aura_c_truthy(args[{}]);\n", dst, buf);
+                        break;
+                    }
+                    case IROpcode::ConstI64: {
+                        if (kind_of(ops[0]) != AotCNativeKind::Int)
+                            return false;
+                        const auto bits = static_cast<std::uint64_t>(ops[1]) |
+                                          (static_cast<std::uint64_t>(ops[2]) << 32u);
+                        body += std::format("  n_{} = (int64_t)0x{:X}ULL;\n", ops[0], bits);
+                        break;
+                    }
+                    case IROpcode::ConstF64: {
+                        if (kind_of(ops[0]) != AotCNativeKind::Float)
+                            return false;
+                        const auto bits = static_cast<std::uint64_t>(ops[1]) |
+                                          (static_cast<std::uint64_t>(ops[2]) << 32u);
+                        const double value = std::bit_cast<double>(bits);
+                        if (!std::isfinite(value))
+                            return false;
+                        auto literal = std::format("{:.17g}", value);
+                        if (literal.find('.') == std::string::npos &&
+                            literal.find('e') == std::string::npos &&
+                            literal.find('E') == std::string::npos)
+                            literal += ".0";
+                        body += std::format("  n_{} = {};\n", ops[0], literal);
+                        break;
+                    }
+                    case IROpcode::ConstBool:
+                        if (kind_of(ops[0]) != AotCNativeKind::Bool)
+                            return false;
+                        body += std::format("  n_{} = {};\n", ops[0], ops[1] != 0 ? 1 : 0);
+                        break;
+                    case IROpcode::Local: {
+                        const auto dst = ops[0];
+                        const auto src = ops[1];
+                        if (!is_scalar(kind_of(dst)) || kind_of(dst) != kind_of(src))
+                            return false;
+                        body += std::format("  n_{} = n_{};\n", dst, src);
+                        break;
+                    }
+                    case IROpcode::Add:
+                    case IROpcode::Sub:
+                    case IROpcode::Mul: {
+                        const auto dst = ops[0];
+                        const auto lhs = ops[1];
+                        const auto rhs = ops[2];
+                        const auto kind = kind_of(dst);
+                        if (!is_scalar(kind) || kind_of(lhs) != kind || kind_of(rhs) != kind)
+                            return false;
+                        if (kind == AotCNativeKind::Int) {
+                            const char* helper =
+                                inst.opcode == IROpcode::Add
+                                    ? "aura_c_iadd"
+                                    : (inst.opcode == IROpcode::Sub ? "aura_c_isub"
+                                                                    : "aura_c_imul");
+                            body += std::format(
+                                "  {{ long long aura_c_tmp; if ({}(n_{}, n_{}, &aura_c_tmp)) {{ "
+                                "aura_c_act->result = aura_c_overflow_error(); return "
+                                "aura_c_act->result; }} n_{} = aura_c_tmp; }}\n",
+                                helper, lhs, rhs, dst);
+                        } else if (kind == AotCNativeKind::Float) {
+                            const char* op = inst.opcode == IROpcode::Add
+                                                 ? "+"
+                                                 : (inst.opcode == IROpcode::Sub ? "-" : "*");
+                            body += std::format("  n_{} = n_{} {} n_{};\n", dst, lhs, op, rhs);
+                        } else {
+                            return false;
+                        }
+                        break;
+                    }
+                    case IROpcode::Div:
+                        if (kind_of(ops[0]) != AotCNativeKind::Float ||
+                            kind_of(ops[1]) != AotCNativeKind::Float ||
+                            kind_of(ops[2]) != AotCNativeKind::Float)
+                            return false;
+                        body += std::format("  n_{} = n_{} / n_{};\n", ops[0], ops[1], ops[2]);
+                        break;
+                    case IROpcode::Eq:
+                    case IROpcode::Lt:
+                    case IROpcode::Gt:
+                    case IROpcode::Le:
+                    case IROpcode::Ge: {
+                        const auto kind = kind_of(ops[1]);
+                        if (!is_scalar(kind) || kind_of(ops[2]) != kind ||
+                            kind_of(ops[0]) != AotCNativeKind::Bool)
+                            return false;
+                        const char* op =
+                            inst.opcode == IROpcode::Eq
+                                ? "=="
+                                : (inst.opcode == IROpcode::Lt
+                                       ? "<"
+                                       : (inst.opcode == IROpcode::Gt
+                                              ? ">"
+                                              : (inst.opcode == IROpcode::Le ? "<=" : ">=")));
+                        body += std::format("  n_{} = (n_{} {} n_{}) ? 1 : 0;\n", ops[0], ops[1],
+                                            op, ops[2]);
+                        break;
+                    }
+                    case IROpcode::Not:
+                        if (kind_of(ops[0]) != AotCNativeKind::Bool ||
+                            kind_of(ops[1]) != AotCNativeKind::Bool)
+                            return false;
+                        body += std::format("  n_{} = n_{} ? 0 : 1;\n", ops[0], ops[1]);
+                        break;
+                    case IROpcode::IsError:
+                        // Typed slots are never error values after the
+                        // entry guards above; the error-propagation
+                        // branches around this result are dead.
+                        if (kind_of(ops[0]) != AotCNativeKind::Bool || !is_scalar(kind_of(ops[1])))
+                            return false;
+                        body += std::format("  n_{} = 0;\n", ops[0]);
+                        break;
+                    case IROpcode::And:
+                    case IROpcode::Or:
+                        if (kind_of(ops[0]) != AotCNativeKind::Bool ||
+                            kind_of(ops[1]) != AotCNativeKind::Bool ||
+                            kind_of(ops[2]) != AotCNativeKind::Bool)
+                            return false;
+                        body += std::format("  n_{} = (n_{} {} n_{}) ? 1 : 0;\n", ops[0], ops[1],
+                                            inst.opcode == IROpcode::And ? "&&" : "||", ops[2]);
+                        break;
+                    case IROpcode::Branch:
+                        if (kind_of(ops[0]) != AotCNativeKind::Bool ||
+                            !block_exists(func, ops[1]) || !block_exists(func, ops[2]))
+                            return false;
+                        body += std::format("  if (n_{}) goto bb_{}; else goto bb_{};\n", ops[0],
+                                            ops[1], ops[2]);
+                        terminated = true;
+                        break;
+                    case IROpcode::Jump:
+                        if (!block_exists(func, ops[0]))
+                            return false;
+                        body += std::format("  goto bb_{};\n", ops[0]);
+                        terminated = true;
+                        break;
+                    case IROpcode::Return:
+                        if (!is_scalar(kind_of(ops[0])))
+                            return false;
+                        if (kind_of(ops[0]) == AotCNativeKind::Int)
+                            body +=
+                                std::format("  aura_c_result = aura_c_box_i64(n_{});\n", ops[0]);
+                        else if (kind_of(ops[0]) == AotCNativeKind::Float)
+                            body +=
+                                std::format("  aura_c_result = aura_rt_box_f64(n_{});\n", ops[0]);
+                        else
+                            body += std::format(
+                                "  aura_c_result = n_{} ? AURA_V_TRUE : AURA_V_FALSE;\n", ops[0]);
+                        body += "  goto aura_c_leave;\n";
+                        terminated = true;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            if (!terminated)
+                body += "  goto aura_c_leave;\n";
+        }
+        // Keep -Wunused-label quiet for blocks no branch reaches; the
+        // dummy edge is dead but is a real reference in C17.
+        for (const auto& block : func.blocks) {
+            if (used_labels.find(block.id) == used_labels.end())
+                body += std::format("  if (0) goto bb_{};\n", block.id);
+        }
+        body += "aura_c_leave:;\n";
+        body += "  aura_c_act->result = aura_c_result;\n";
+        body += "  return aura_c_result;\n";
+        body += "}\n\n";
+        out += body;
+        return true;
+    }
+
     void emit_function(std::string& out, const aura::ir::IRModule& mod, std::string_view origin,
-                       std::uint32_t index, AotCResult& result, std::uint32_t prelude_lines) {
+                       std::uint32_t index, AotCResult& result, std::uint32_t prelude_lines,
+                       bool specialize_static = true) {
         const auto& func = mod.functions[index];
         const auto site_for = [&](std::uint32_t node) {
             const auto packed = (static_cast<std::uint64_t>(index) << 32u) | node;
@@ -2151,6 +2474,10 @@ static void aura_c_use_runtime(void) {
             refuse(result, site_for(0), "function", "entry block is missing");
             return;
         }
+        // Issue #5569: prove the whole function first; the typed body is
+        // buffered and only appended when every opcode/slot qualifies.
+        if (specialize_static && try_emit_typed_function(out, func, index))
+            return;
         out += std::format("/* function {} {} */\n", index, comment_text(func.name));
         out += std::format("static aura_v fn_{}(AuraCAct* aura_c_act) {{\n", index);
         out += "  aura_v* slot;\n";
@@ -3223,7 +3550,8 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
 
 )DRV";
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
-        emit_function(body, mod, request.origin(), index, result, request.prelude_lines());
+        emit_function(body, mod, request.origin(), index, result, request.prelude_lines(),
+                      request.specialize_static());
     body += R"HOST(
 static const char* aura_c_host_bytes(int64_t val, size_t* len) { return aura_c_bytes_n(val, len); }
 

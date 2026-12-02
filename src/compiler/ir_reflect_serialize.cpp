@@ -51,6 +51,8 @@ struct IRFunction {
     // Issue #5567: per-slot static type column (mirror of the real
     // IRFunction member; layout pinned by ir_module_layout.hh).
     std::vector<std::uint32_t> slot_types;
+    // Issue #5569: per-slot TypeTag column.
+    std::vector<std::uint8_t> slot_type_tags;
 };
 
 // 16-byte stand-in for std::shared_ptr (ptr + control block). The views are

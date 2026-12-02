@@ -74,6 +74,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_aot_effect_grant_prod",
     ),
     (
+        5569,
+        "test_aot_c_static_specialization",
+        "xmode_corpus.CrossModeConsistency.test_aot_c_static_specialization",
+    ),
+    (
         5561,
         "test_aot_host_so_reload",
         "xmode_corpus.CrossModeConsistency.test_aot_host_so_reload",

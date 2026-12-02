@@ -164,6 +164,52 @@ def _archive_three_way(name: str, got: dict[str, str], detail: str) -> None:
     (root / f"{safe}.diff").write_text(detail)
 
 
+def _emit_c_run(path: Path, env: dict[str, str], keep_source: bool) -> dict[str, str]:
+    """Issue #5569: emit C under a caller-controlled environment and run it."""
+    with tempfile.TemporaryDirectory(prefix="aura-aot-spec-") as td:
+        out_c = str(Path(td) / "out.c")
+        out_b = str(Path(td) / "out")
+        emitted = subprocess.run(
+            [str(AURA_BIN), "--emit-c", str(path), out_c],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=120,
+            stdin=subprocess.DEVNULL,
+        )
+        source = ""
+        if Path(out_c).is_file() and keep_source:
+            source = Path(out_c).read_text()
+        if emitted.returncode != 0 or not Path(out_c).is_file():
+            return {
+                "stdout": "",
+                "rc": "-",
+                "loc": "-",
+                "stderr": emitted.stderr or "",
+                "status": "rejected",
+                "source": source,
+            }
+        compiled = subprocess.run(_cc_argv(out_c, out_b), capture_output=True, text=True, timeout=120)
+        if compiled.returncode != 0:
+            return {
+                "stdout": "",
+                "rc": "-",
+                "loc": "-",
+                "stderr": (compiled.stderr or "")[-800:],
+                "status": "cc-fail",
+                "source": source,
+            }
+        ran = subprocess.run([out_b], capture_output=True, text=True, env=env, timeout=60)
+        return {
+            "stdout": ran.stdout or "",
+            "rc": str(ran.returncode),
+            "loc": "-",
+            "stderr": ran.stderr or "",
+            "status": "ran",
+            "source": source,
+        }
+
+
 def _run_aot_c(path: Path) -> dict[str, str]:
     """Compile one program with --emit-c and run the linked image."""
     with tempfile.TemporaryDirectory(prefix="aura-aot-c-") as td:
@@ -288,6 +334,50 @@ class CrossModeConsistency(unittest.TestCase):
                     if r[field] != base[field] and not _allowed(allow, prog.name, face, field):
                         failures.append(_diff(prog.name, face, field, base[field], r[field]) + r["stderr"][-600:])
         self.assertEqual(failures, [], "\n".join(failures))
+
+    def test_aot_c_static_specialization(self) -> None:
+        """#5569: proven Int/Float/Bool functions get native C locals."""
+        source = """
+(define (add (: x Int) (: y Int)) (+ x y))
+(define (run (: n Int))
+  (let loop ((i 0) (acc 0))
+    (if (= i n) acc (loop (+ i 1) (add acc i)))))
+(define (f) (+ 1.5 2.25))
+(define (b) #t)
+(define (dyn x) (+ x 1))
+(display (run 100)) (newline)
+(display (f)) (newline)
+(display (b)) (newline)
+(display (dyn 41))
+"""
+        with tempfile.TemporaryDirectory(prefix="aura-aot-spec-") as td:
+            path = Path(td) / "spec.aura"
+            path.write_text(source)
+            base = _run(path, None, "direct")
+            self.assertEqual(base["stdout"].strip(), "4950\n3.75\n#t\n42", base["stderr"][-400:])
+            ir = _run(path, None, "ir")
+            self.assertEqual(ir["stdout"], base["stdout"], ir["stderr"][-400:])
+            self.assertEqual(ir["rc"], base["rc"])
+
+            spec = _emit_c_run(path, _env(None), keep_source=True)
+            self.assertEqual(spec["status"], "ran", spec["stderr"][-800:])
+            self.assertEqual(spec["stdout"], base["stdout"])
+            self.assertEqual(spec["rc"], base["rc"])
+            self.assertIn("static-specialized", spec["source"])
+            self.assertIn("int64_t n_", spec["source"])
+            self.assertIn("double n_", spec["source"])
+            self.assertIn("int n_", spec["source"])
+            # A Dynamic parameter is not a specialization candidate; the
+            # emitter must not guess a native kind for it.
+            self.assertNotRegex(spec["source"], r"function \d+ dyn \(static-specialized\)")
+
+            generic_env = _env(None)
+            generic_env["AURA_AOT_C_SPECIALIZE"] = "0"
+            generic = _emit_c_run(path, generic_env, keep_source=True)
+            self.assertEqual(generic["status"], "ran", generic["stderr"][-800:])
+            self.assertEqual(generic["stdout"], base["stdout"])
+            self.assertEqual(generic["rc"], base["rc"])
+            self.assertNotIn("static-specialized", generic["source"])
 
     def test_three_way_aot_c(self) -> None:
         lines, failures = three_way_report()

@@ -314,6 +314,14 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     // effects (write-file creates the target) and mix display into the
     // emit stdout. Other eval_ir callers do not set this variable.
     if (emit_c) {
+        // Issue #5569: the AOT-C emitter reads the slot type/tag columns.
+        // The production pipeline can skip a function's AoS run when the
+        // dirty mask is empty, so materialize both columns before emit.
+        for (auto& func : ir_mod.functions) {
+            if (func.slot_types.size() != func.local_count ||
+                func.slot_type_tags.size() != func.local_count)
+                aura::compiler::compute_slot_types(func, &type_registry_);
+        }
         stamp_entry_node_locs(ir_mod, flat_ptr);
         collect_emit_c_var_names(flat_ptr, pool_ptr, emit_c_var_names_);
     }
