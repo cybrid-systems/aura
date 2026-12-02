@@ -64,7 +64,7 @@
 #     runs those two suites. aura and test_ir stay in separate ninjas
 #     (GCC 16 ealias on ast.ixx). ci-ok still does not wait on asan-build.
 #   - (2026-11, #5648) issue-farm LPT weights are measured compile
-#     milliseconds (ci/issue-shard-cost.json, refreshed from the previous
+#     milliseconds (scripts/ci/issue-shard-cost.json, refreshed from the previous
 #     main run's cache). No sample falls back to object count. Each shard
 #     still compiles aura_test_objects; that shared compile is not split.
 #   - (2026-11, #5650) the cross-mode gate is its own job. It needs only
@@ -285,8 +285,8 @@ jobs:
   # Cheap filter: docs-only PRs skip the C++ jobs.
   # code: build-test, cross-mode, aura-bin, emacs-ert, clang-module-arm64.
   # issue_matrix (subset of code): the test_issue_* / domain-batch farm.
-  # The two ci/ aura-artifact scripts are code so an edit still runs the
-  # jobs that call them. ci/issue-shard-cost.json stays off this filter.
+  # The two scripts/ci/ aura-artifact scripts are code so an edit still runs the
+  # jobs that call them. scripts/ci/issue-shard-cost.json stays off this filter.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -308,8 +308,8 @@ jobs:
             - 'build.py'
             - 'requirements-dev.txt'
             - '.github/workflows/ci.yml'
-            - 'ci/wait_for_aura_compiler.py'
-            - 'ci/install_aura_compiler.sh'
+            - 'scripts/ci/wait_for_aura_compiler.py'
+            - 'scripts/ci/install_aura_compiler.sh'
             - 'scripts/**'
             - 'contracts'
             - '.clang-format'
@@ -503,7 +503,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        python3 -u ci/wait_for_aura_compiler.py &
+        python3 -u scripts/ci/wait_for_aura_compiler.py &
         aura_wait_pid=$!
         set +e
         python3 build.py ci --build-only
@@ -523,7 +523,7 @@ jobs:
         path: .aura-compiler
 
     - name: Install aura binary
-      run: bash ci/install_aura_compiler.sh
+      run: bash scripts/ci/install_aura_compiler.sh
 
     - name: Test
       env:
@@ -727,7 +727,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        python3 -u ci/wait_for_aura_compiler.py
+        python3 -u scripts/ci/wait_for_aura_compiler.py
 
     - name: Download aura
       uses: actions/download-artifact@v8
@@ -736,7 +736,7 @@ jobs:
         path: .aura-compiler
 
     - name: Install aura binary
-      run: bash ci/install_aura_compiler.sh
+      run: bash scripts/ci/install_aura_compiler.sh
 
     # Issue #4908: cross-mode consistency gate + the DX contract tests
     # (#4899-#4919, #4937). The corpus runs under {default, STRICT=0, force-soa} x
@@ -795,7 +795,7 @@ jobs:
         AURA_WAIT_JOB: ${{ matrix.arch == 'arm64' && 'aura-bin-arm64' || 'aura-bin' }}
         AURA_WAIT_ARTIFACT: ${{ matrix.arch == 'arm64' && 'aura-compiler-arm64' || 'aura-compiler' }}
         AURA_WAIT_MINUTES: ${{ matrix.arch == 'arm64' && '95' || '40' }}
-      run: python3 -u ci/wait_for_aura_compiler.py
+      run: python3 -u scripts/ci/wait_for_aura_compiler.py
 
     - name: Download aura
       uses: actions/download-artifact@v8
@@ -804,7 +804,7 @@ jobs:
         path: .aura-compiler
 
     - name: Install aura binary
-      run: bash ci/install_aura_compiler.sh
+      run: bash scripts/ci/install_aura_compiler.sh
 
     - name: Three-way diff and libaura_rt (#5564)
       env:
@@ -840,7 +840,7 @@ jobs:
   # split into AURA_ISSUE_SHARD=i/4 slices, each on its own runner, in
   # parallel with build-test. Each shard compiles aura_test_objects + its
   # slice. #5648 packs the slice by measured compile milliseconds from
-  # ci/issue-shard-cost.json (previous main run's cache, else the file
+  # scripts/ci/issue-shard-cost.json (previous main run's cache, else the file
   # in git). A target with no sample uses object count. The aura
   # executable comes from aura-bin and is installed after this compile,
   # before the tests.
@@ -876,7 +876,7 @@ jobs:
       continue-on-error: true
       uses: actions/cache/restore@v6
       with:
-        path: ci/issue-shard-cost.json
+        path: scripts/ci/issue-shard-cost.json
         key: issue-shard-cost-${{ github.run_id }}-${{ matrix.shard }}
         restore-keys: |
           issue-shard-cost-main-
@@ -941,7 +941,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        python3 -u ci/wait_for_aura_compiler.py
+        python3 -u scripts/ci/wait_for_aura_compiler.py
 
     - name: Download aura
       if: success() && steps.issues-build.outputs.empty != 'true'
@@ -1023,7 +1023,7 @@ jobs:
       continue-on-error: true
       uses: actions/cache/restore@v6
       with:
-        path: ci/issue-shard-cost.json
+        path: scripts/ci/issue-shard-cost.json
         key: issue-shard-cost-restore-${{ github.run_id }}
         restore-keys: |
           issue-shard-cost-main-
@@ -1034,12 +1034,12 @@ jobs:
         path: shard-costs
 
     - name: Merge shard costs
-      run: python3 build.py issue-shard-cost-merge shard-costs ci/issue-shard-cost.json
+      run: python3 build.py issue-shard-cost-merge shard-costs scripts/ci/issue-shard-cost.json
 
     - name: Save issue shard costs
       uses: actions/cache/save@v6
       with:
-        path: ci/issue-shard-cost.json
+        path: scripts/ci/issue-shard-cost.json
         key: issue-shard-cost-main-${{ github.run_id }}
 
   # Single green check for branch protection when gate ‖ build-test.
@@ -1127,7 +1127,7 @@ jobs:
         set -eu
         # Overlap the aura-bin poll with apt. GHA stops a background
         # process when the step ends, so this step reaps the waiter.
-        python3 -u ci/wait_for_aura_compiler.py &
+        python3 -u scripts/ci/wait_for_aura_compiler.py &
         aura_wait_pid=$!
         export DEBIAN_FRONTEND=noninteractive
         # The GH runner -> archive.ubuntu.com path drops often enough that a
@@ -1169,7 +1169,7 @@ jobs:
         path: .aura-compiler
 
     - name: Install aura binary
-      run: bash ci/install_aura_compiler.sh
+      run: bash scripts/ci/install_aura_compiler.sh
 
     - name: ERT through eglot and lsp-mode
       env:

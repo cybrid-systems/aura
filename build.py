@@ -635,14 +635,14 @@ def _retry_issue_colder(targets: list[str] | None, first_jobs: int, r: int) -> i
 # issue matrix (aura_test_objects + ~560 test TUs + 143 links). CI now
 # splits all_test_issue_targets across AURA_ISSUE_SHARD=i/N matrix jobs.
 # Targets are packed by measured compile time (milliseconds from
-# .ninja_log, ci/issue-shard-cost.json or AURA_ISSUE_SHARD_COST) with
+# .ninja_log, scripts/ci/issue-shard-cost.json or AURA_ISSUE_SHARD_COST) with
 # LPT. A target with no sample keeps the old object-count weight, scaled
 # into milliseconds when the table has any overlap. No table at all keeps
 # object counts. The split is a pure function of that table plus
 # build.ninja, so every shard agrees. #5648.
 _ISSUE_SHARD_LIST_NAME = ".issue-shard-targets"
 _ISSUE_SHARD_COST_NAME = ".issue-shard-cost.json"
-_ISSUE_SHARD_COST_REPO = ROOT / "ci" / "issue-shard-cost.json"
+_ISSUE_SHARD_COST_REPO = ROOT / "scripts" / "ci" / "issue-shard-cost.json"
 
 
 def _skip_aura_executable() -> bool:
@@ -889,7 +889,7 @@ def cmd_issue_shard_cost_merge() -> int:
     """Overlay shard cost JSON onto the repo table.
 
     ``build.py issue-shard-cost-merge <dir> [dest]``. dest defaults to
-    ci/issue-shard-cost.json. Starts from dest when it exists, so a shard
+    scripts/ci/issue-shard-cost.json. Starts from dest when it exists, so a shard
     that uploaded nothing keeps its previous sample.
     """
     if len(sys.argv) < 3:
