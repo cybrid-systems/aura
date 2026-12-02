@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <system_error>
 #include <string>
+#include <string_view>
 #include <unistd.h>
 
 namespace aura::compiler::paths {
@@ -42,12 +43,37 @@ inline constexpr const char* kInstallRuntime = "/usr/local/share/aura/runtime.c"
 }
 
 // Resolve stdlib root directory (trailing slash).
+//
+// Issue #5670: the release launcher exports AURA_PATH=<prefix>/lib, the
+// same module search root the interpreter uses. An installed nightly has
+// no ./lib/std relative to cwd, so ignoring AURA_PATH made the AOT
+// prelude drop every std module. Each path entry is a module root; use
+// the first one whose std/ directory exists.
 [[nodiscard]] inline std::string resolve_stdlib_root() {
     if (const char* dir = ::aura::config::raw(::aura::config::Key::AURA_STDLIB_DIR)) {
         std::string base = dir;
         if (!base.empty() && base.back() != '/')
             base.push_back('/');
         return base;
+    }
+    if (const char* path = ::aura::config::raw(::aura::config::Key::AURA_PATH)) {
+        std::string_view rest(path);
+        while (!rest.empty()) {
+            const auto sep = rest.find(':');
+            std::string_view entry = rest.substr(0, sep);
+            rest = sep == std::string_view::npos ? std::string_view{} : rest.substr(sep + 1);
+            std::string base(entry);
+            while (!base.empty() && base.back() == '/')
+                base.pop_back();
+            if (base.empty())
+                continue;
+            if (readable(base + "/std/INDEX.aura") || readable(base + "/std"))
+                return base + "/std/";
+            // An entry that already points at the std directory.
+            if (base.size() >= 4 && base.compare(base.size() - 4, 4, "/std") == 0 &&
+                (readable(base) || readable(base + "/INDEX.aura")))
+                return base + "/";
+        }
     }
     if (readable("lib/std") || readable("lib/std/INDEX.aura"))
         return kStdlibRel;

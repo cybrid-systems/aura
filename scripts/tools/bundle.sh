@@ -23,6 +23,17 @@ rm -rf "$STAGE" && mkdir -p "$STAGE/bin" "$STAGE/libexec" "$STAGE/rt"
 cp "$BUILD/aura" "$STAGE/libexec/aura"
 strip --strip-debug "$STAGE/libexec/aura" 2>/dev/null || true
 cp -r "$ROOT/lib" "$STAGE/lib"
+# Issue #5669: --emit-c needs the AOT-C coverage inventory. A source
+# checkout finds docs/generated/aot-c-coverage.json; the bundle has no
+# docs/, so ship the same table under lib/ (coverage_table_path checks
+# there first). Missing it makes AOT-C unavailable to every installed
+# nightly, which the source-tree CI cannot see.
+COVERAGE="$ROOT/docs/generated/aot-c-coverage.json"
+if [ ! -f "$COVERAGE" ]; then
+  echo "bundle: missing $COVERAGE (AOT-C would be unusable)" >&2
+  exit 1
+fi
+cp "$COVERAGE" "$STAGE/lib/aot-c-coverage.json"
 # Every shared library the binary resolves, then the loader itself.
 ldd "$BUILD/aura" | awk '$2 == "=>" && $3 ~ /^\// { print $3 }' | while read -r so; do
   cp -L "$so" "$STAGE/rt/"
@@ -49,7 +60,8 @@ AURA_SELF=$d/bin/aura
 AURA_BIN=${AURA_BIN:-$AURA_SELF}
 AURA_PATH=${AURA_PATH:+$AURA_PATH:}$d/lib
 AURA_RUNTIME_DIR=${AURA_RUNTIME_DIR:-$d}
-export AURA_SELF AURA_BIN AURA_PATH AURA_RUNTIME_DIR
+AURA_STDLIB_DIR=${AURA_STDLIB_DIR:-$d/lib/std}
+export AURA_SELF AURA_BIN AURA_PATH AURA_RUNTIME_DIR AURA_STDLIB_DIR
 exec "$d/rt/ld.so" --library-path "$d/rt" "$d/libexec/aura" "$@"
 EOF
 chmod 755 "$STAGE/bin/aura"

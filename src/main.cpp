@@ -3829,18 +3829,56 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
 // Positionals are the sources and the output, after capability flags.
 // One positional reads stdin. A first positional that starts with '(' is
 // an inline program and the next positional is the output.
+// Issue #5671: a lone positional that names an existing .aura file is
+// the INPUT. The old code always read stdin and treated it as the output
+// path, so `aura --emit-c prog.aura` rewrote (and on failure unlinked)
+// the user's source. A .aura name can never be the default output: the
+// output is prog.c for --emit-c and prog for --emit-binary.
+static bool emit_source_path(const char* path) {
+    if (path == nullptr || path[0] == '\0')
+        return false;
+    std::string_view name(path);
+    if (!name.ends_with(".aura"))
+        return false;
+    std::error_code error;
+    return std::filesystem::is_regular_file(path, error) && !error;
+}
+
+static std::string emit_default_output(const char* path, bool binary) {
+    std::string_view name(path);
+    if (name.ends_with(".aura"))
+        name.remove_suffix(5);
+    std::string out(name);
+    if (!binary)
+        out += ".c";
+    return out;
+}
+
 static int emit_read_positionals(const std::vector<char*>& pos, std::string& input,
                                  std::string& out_path, std::string& src_path,
                                  std::string* origin) {
     if (pos.empty())
         return 2;
     if (pos.size() == 1) {
-        std::ostringstream buf;
-        buf << std::cin.rdbuf();
-        input = buf.str();
-        out_path = pos[0];
-        if (origin != nullptr)
-            *origin = "<stdin>";
+        if (emit_source_path(pos[0])) {
+            std::ifstream file(pos[0]);
+            if (!file) {
+                std::println(std::cerr, "error: cannot open '{}'", pos[0]);
+                return 1;
+            }
+            input.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+            out_path = emit_default_output(pos[0], /*binary=*/false);
+            src_path = pos[0];
+            if (origin != nullptr)
+                *origin = pos[0];
+        } else {
+            std::ostringstream buf;
+            buf << std::cin.rdbuf();
+            input = buf.str();
+            out_path = pos[0];
+            if (origin != nullptr)
+                *origin = "<stdin>";
+        }
     } else if (pos[0][0] == '(') {
         input = pos[0];
         out_path = pos[1];
@@ -3865,8 +3903,8 @@ static int emit_read_positionals(const std::vector<char*>& pos, std::string& inp
     }
     if (input.empty()) {
         std::println(std::cerr, "error: no input");
-        if (!out_path.empty())
-            ::unlink(out_path.c_str());
+        // #5671: never unlink here. out_path may be a pre-existing file
+        // the user named; removing it turns a typo into data loss.
         return 1;
     }
     return 0;
@@ -3894,6 +3932,7 @@ static int emit_c_translation(int argc, char** argv) {
         return parsed;
     if (spec.positional.empty()) {
         std::println(std::cerr, "usage: aura --emit-c <src...> <out.c>");
+        std::println(std::cerr, "       aura --emit-c prog.aura      # writes prog.c");
         std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-c out.c");
         return 1;
     }
@@ -3906,17 +3945,27 @@ static int emit_c_translation(int argc, char** argv) {
         read != 0) {
         if (read == 2) {
             std::println(std::cerr, "usage: aura --emit-c <src...> <out.c>");
+            std::println(std::cerr, "       aura --emit-c prog.aura      # writes prog.c");
             std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-c out.c");
         }
         return 1;
     }
+    // #5671: remember whether the output existed before this run. Every
+    // failure path below must leave a pre-existing file alone; deleting
+    // it is how `--emit-c prog.aura` destroyed a source file.
+    std::error_code out_ec;
+    const bool out_existed =
+        !out_path.empty() && std::filesystem::exists(out_path, out_ec) && !out_ec;
+    const auto discard_new_output = [&] {
+        if (!out_path.empty() && !out_existed)
+            ::unlink(out_path.c_str());
+    };
     const std::string user_source = input;
     // Issue #5560: refuse an ungranted effect before eval_ir runs it.
     if (const int denied =
             aot_refuse_ungranted_effect(user_source, src_path, spec.granted, spec.enforce);
         denied != 0) {
-        if (!out_path.empty())
-            ::unlink(out_path.c_str());
+        discard_new_output();
         return denied;
     }
     // Blank top-level require/import/use in the user text and inline them
@@ -3973,8 +4022,7 @@ static int emit_c_translation(int argc, char** argv) {
         } else {
             std::println(std::cerr, "error: no IR module generated");
         }
-        if (!out_path.empty())
-            ::unlink(out_path.c_str());
+        discard_new_output();
         return 1;
     }
 
@@ -4030,8 +4078,7 @@ static int emit_c_translation(int argc, char** argv) {
             if (!emit_diag_json(diag, user_source))
                 std::println(std::cerr, "error: {}", diag.format());
         }
-        if (!out_path.empty())
-            ::unlink(out_path.c_str());
+        discard_new_output();
         return support.exit_code();
     }
     const auto emitted = aura::compiler::emit_aot_c(request);
@@ -4040,20 +4087,33 @@ static int emit_c_translation(int argc, char** argv) {
             std::println(std::cerr, "error: cannot emit C");
         for (const auto& diagnostic : emitted.diagnostics())
             std::println(std::cerr, "{}", diagnostic.format());
-        if (!out_path.empty())
-            ::unlink(out_path.c_str());
+        discard_new_output();
         return 1;
     }
     {
-        std::ofstream out_file(out_path, std::ios::binary);
+        // #5671: write a sibling temp file and rename on success, so a
+        // failed emit never truncates an existing output and a crash
+        // cannot leave a half-written .c where the old one was.
+        const std::string temp_path =
+            out_path + ".tmp." + std::to_string(static_cast<long long>(::getpid()));
+        std::ofstream out_file(temp_path, std::ios::binary);
         if (!out_file) {
-            std::println(std::cerr, "error: cannot open '{}' for write", out_path);
+            std::println(std::cerr, "error: cannot open '{}' for write", temp_path);
             return 1;
         }
         out_file << aura_cc_probe_macros() << emitted.source();
+        out_file.close();
         if (!out_file) {
-            std::println(std::cerr, "error: write to '{}' failed", out_path);
-            ::unlink(out_path.c_str());
+            std::println(std::cerr, "error: write to '{}' failed", temp_path);
+            ::unlink(temp_path.c_str());
+            return 1;
+        }
+        std::error_code rename_ec;
+        std::filesystem::rename(temp_path, out_path, rename_ec);
+        if (rename_ec) {
+            std::println(std::cerr, "error: cannot replace '{}': {}", out_path,
+                         rename_ec.message());
+            ::unlink(temp_path.c_str());
             return 1;
         }
     }
@@ -4076,32 +4136,47 @@ static int emit_standalone_binary(int argc, char** argv) {
         return parsed;
     if (spec.positional.empty()) {
         std::println(std::cerr, "usage: aura --emit-binary <src...> <out>");
+        std::println(std::cerr, "       aura --emit-binary prog.aura  # writes ./prog");
         std::println(std::cerr, "       echo '(+ 1 2)' | aura --emit-binary myapp");
         return 1;
     }
     // The last positional is the binary, except an inline program whose
     // second positional is the output. emit_c_translation reads the
     // sources, so this function must not consume stdin first.
-    char* out_slot = spec.positional.back();
-    if (spec.positional.size() >= 2 && spec.positional[0][0] == '(')
-        out_slot = spec.positional[1];
-    const std::string out_path(out_slot);
-    std::string c_path = out_path + ".c";
+    //
+    // #5671: a lone `prog.aura` is the source, and the binary defaults to
+    // `prog`. Feed emit_c_translation an explicit `prog.c` positional so
+    // the source is never mistaken for the output path.
     std::vector<char*> args(argv, argv + argc);
-    bool replaced = false;
-    for (int i = 1; i < argc; ++i) {
-        if (argv[i] == out_slot) {
-            args[static_cast<std::size_t>(i)] = c_path.data();
-            replaced = true;
-            break;
+    std::string out_path;
+    std::string c_path;
+    if (spec.positional.size() == 1 && emit_source_path(spec.positional[0])) {
+        out_path = emit_default_output(spec.positional[0], /*binary=*/true);
+        c_path = out_path + ".c";
+        args.push_back(c_path.data());
+    } else {
+        char* out_slot = spec.positional.back();
+        if (spec.positional.size() >= 2 && spec.positional[0][0] == '(')
+            out_slot = spec.positional[1];
+        out_path = out_slot;
+        c_path = out_path + ".c";
+        bool replaced = false;
+        for (int i = 1; i < argc; ++i) {
+            if (argv[i] == out_slot) {
+                args[static_cast<std::size_t>(i)] = c_path.data();
+                replaced = true;
+                break;
+            }
         }
+        if (!replaced)
+            return 1;
     }
-    if (!replaced)
-        return 1;
+    std::error_code exists_ec;
+    const bool out_existed = std::filesystem::exists(out_path, exists_ec) && !exists_ec;
     // #5562: the image is the C backend plus libaura_rt. Effect grants
     // and located refusals stay inside emit_c_translation. A failed
     // compile exits 1. There is no shell script and no printf binary.
-    const int emitted = emit_c_translation(argc, args.data());
+    const int emitted = emit_c_translation(static_cast<int>(args.size()), args.data());
     if (emitted != 0) {
         std::remove(c_path.c_str());
         return emitted;
@@ -4109,7 +4184,10 @@ static int emit_standalone_binary(int argc, char** argv) {
     const int linked = aura_link_emitted_c(c_path.c_str(), out_path.c_str());
     std::remove(c_path.c_str());
     if (linked != 0) {
-        std::remove(out_path.c_str());
+        // #5671: only discard what this run created; a pre-existing
+        // binary at the destination survives a failed link.
+        if (!out_existed)
+            std::remove(out_path.c_str());
         return 1;
     }
     std::println("emitted binary: {}", out_path);

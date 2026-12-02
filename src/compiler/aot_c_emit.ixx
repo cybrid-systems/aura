@@ -2888,6 +2888,12 @@ static void aura_c_use_runtime(void) {
             roots.push_back(cwd);
         for (auto root : roots) {
             for (int hop = 0; hop < kAotCParentHops && !root.empty(); ++hop) {
+                // Issue #5669: a release bundle ships the table under
+                // lib/ (it has no docs/ tree). Check that first, then
+                // keep the source-checkout path for developers.
+                const auto bundled = root / "lib" / "aot-c-coverage.json";
+                if (std::filesystem::is_regular_file(bundled, error) && !error)
+                    return bundled;
                 const auto candidate = root / "docs" / "generated" / "aot-c-coverage.json";
                 if (std::filesystem::is_regular_file(candidate, error) && !error)
                     return candidate;
@@ -3274,7 +3280,9 @@ static void aura_c_use_runtime(void) {
         const auto table = load_coverage_table();
         if (!table) {
             AotCRefusal refusal;
-            refusal.set_message("cannot emit C: coverage table not found");
+            refusal.set_message("cannot emit C: coverage table not found (looked for "
+                                "lib/aot-c-coverage.json and docs/generated/aot-c-coverage.json; "
+                                "set AURA_AOT_C_COVERAGE=<path>)");
             result.add(std::move(refusal));
             result.set_exit_code(1);
             return;
