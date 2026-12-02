@@ -519,7 +519,10 @@ typedef int64_t aura_v;
 #define AURA_C_TY_VECTOR 3u
 #define AURA_C_TY_HASH 4u
 #define AURA_C_TY_PRIM 5u
+#define AURA_C_TY_OPAQUE 6u
+#define AURA_C_TY_FFI_FN 7u
 #define AURA_C_TY_ERROR 8u
+#define AURA_C_TY_VIEW 9u
 #define AURA_C_TY_LINEAR 10u
 #define AURA_C_CAP 4096u
 
@@ -1164,6 +1167,18 @@ static void aura_c_display(aura_v val, int depth, int quote) {
         fputc(')', stdout);
         return;
     }
+    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_FFI_FN) {
+        fputs("#<ffi-func>", stdout);
+        return;
+    }
+    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_OPAQUE) {
+        fputs("#<opaque>", stdout);
+        return;
+    }
+    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_VIEW) {
+        fputs("#<c-view>", stdout);
+        return;
+    }
     fputs("#<value>", stdout);
 }
 
@@ -1708,6 +1723,8 @@ static aura_v aura_c_call_value(aura_v callee, aura_v* base, uint32_t argc) {
             return aura_c_prim_name(aura_c_prim_at((uint32_t)idx), base, argc);
         return AURA_V_VOID;
     }
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_FFI_FN)
+        return aura_rt_ffi_call(callee, base, argc);
     return aura_c_make_error(callee);
 }
 
@@ -2997,10 +3014,18 @@ static void aura_c_use_runtime(void) {
 
     // Operators are evaluator slots and are not inventory rows. apply is the
     // same: std/string's string-join calls it, and it is not a coverage name.
+    // Issue #5719: std/ffi primitives implemented natively in lib/rt/ffi.c are
+    // deferred std host prims (not in the core coverage JSON), so accept them.
     [[nodiscard]] bool aot_c_kernel_prim(std::string_view name) {
         return name == "+" || name == "-" || name == "*" || name == "/" || name == "<" ||
                name == ">" || name == "<=" || name == ">=" || name == "=" || name == "eq?" ||
-               name == "not" || name == "and" || name == "or" || name == "apply";
+               name == "not" || name == "and" || name == "or" || name == "apply" ||
+               name == "c-load" || name == "c-func" || name == "c-alloc" || name == "c-free" ||
+               name == "c-opaque" || name == "c-opaque?" || name == "c-opaque->int" ||
+               name == "c-struct-size" || name == "c-struct-set!" || name == "c-struct-ref" ||
+               name == "c-view" || name == "c-view?" || name == "c-view-length" ||
+               name == "c-view-ref" || name == "c-view-set!" || name == "c-handle" ||
+               name == "c-close!" || name == "c-handle-live?" || name == "c-handle-tag";
     }
 
     void consider_name(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
@@ -3568,6 +3593,16 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
                 continue;
             }
             if (AURA_C_IS_REF(cur->req_callee) &&
+                AURA_C_REF_TYPE(cur->req_callee) == AURA_C_TY_FFI_FN) {
+                if (cur->slots != 0 && cur->req_base < cur->span &&
+                    cur->req_argc <= cur->span - cur->req_base)
+                    aura_c_ret = aura_rt_ffi_call(cur->req_callee, &cur->slots[cur->req_base],
+                                                  cur->req_argc);
+                else
+                    aura_c_ret = aura_rt_ffi_call(cur->req_callee, 0, 0);
+                continue;
+            }
+            if (AURA_C_IS_REF(cur->req_callee) &&
                 AURA_C_REF_TYPE(cur->req_callee) == AURA_C_TY_CLOSURE) {
                 cfunc = 0;
                 cenv_n = 0;
@@ -3730,7 +3765,8 @@ static int aura_c_host_is_proc(int64_t val) {
     if (!AURA_C_IS_REF(val))
         return 0;
     ty = AURA_C_REF_TYPE(val);
-    return ty == AURA_C_TY_CLOSURE || ty == AURA_C_TY_PRIM || ty == AURA_C_TY_CELL;
+    return ty == AURA_C_TY_CLOSURE || ty == AURA_C_TY_PRIM || ty == AURA_C_TY_CELL ||
+           ty == AURA_C_TY_FFI_FN;
 }
 
 static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
@@ -3745,6 +3781,8 @@ static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
             return aura_c_prim_name(aura_c_prim_at((uint32_t)idx), args, argc);
         return AURA_V_VOID;
     }
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_FFI_FN)
+        return aura_rt_ffi_call(callee, args, argc);
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_CLOSURE) {
         func = 0;
         env_n = 0;

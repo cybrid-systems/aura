@@ -4169,6 +4169,7 @@ static int emit_c_translation(int argc, char** argv) {
     std::string user_body = user_source;
     std::string lifted_requires;
     lift_top_level_module_forms(user_body, lifted_requires);
+    std::vector<std::string> inlined_modules;
     {
         std::string prelude = build_lazy_oneshot_std_prelude(user_source);
         if (!lifted_requires.empty())
@@ -4177,7 +4178,7 @@ static int emit_c_translation(int argc, char** argv) {
             // Issue #5678: a module the AOT prelude cannot open makes the
             // image wrong at run time; refuse the emit instead of writing
             // a file with the module silently missing.
-            if (!inline_emit_module_sources(prelude, src_path)) {
+            if (!inline_emit_module_sources(prelude, src_path, &inlined_modules)) {
                 std::println(std::cerr,
                              "error: cannot emit C: required module could not be inlined");
                 discard_new_output();
@@ -4188,6 +4189,29 @@ static int emit_c_translation(int argc, char** argv) {
             input = prelude + user_body;
         } else {
             input = user_body;
+        }
+    }
+    // Issue #5719: inlining std/ffi skips Evaluator's require path, which
+    // enforces std/ffi's load-time ffi capability fence and registers the
+    // deferred c-* host primitives so IR lowering sees Primitive slots instead
+    // of unbound top-refs.
+    for (const auto& mod_path : inlined_modules) {
+        if (mod_path.find("/std/ffi") == std::string::npos && mod_path != "std/ffi")
+            continue;
+        if (spec.enforce && (spec.granted & aura::compiler::security::kEffectFfi) == 0) {
+            std::println(std::cerr, "error: {}",
+                         aura::compiler::security::format_deny_reason(
+                             aura::compiler::security::kEffectFfi, 0, "std/ffi"));
+            discard_new_output();
+            return 4;
+        }
+        if (spec.enforce)
+            (void)cs.evaluator().enter_soft_session(spec.granted);
+        const auto gate = cs.evaluator().ensure_std_host_prims(mod_path);
+        if (aura::compiler::types::is_error(gate)) {
+            std::println(std::cerr, "error: {}", cs.evaluator().soft_error_message(gate));
+            discard_new_output();
+            return exit_code_for_kind(cs.evaluator().error_value_kind(gate));
         }
     }
 

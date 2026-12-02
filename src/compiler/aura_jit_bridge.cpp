@@ -6279,6 +6279,7 @@ extern "C" int aura_link_emitted_c(const char* c_path, const char* out_path) {
     for (const auto& src : sources)
         argv.push_back(src);
     argv.emplace_back("-lm");
+    argv.emplace_back("-ldl");
     argv.emplace_back("-o");
     argv.emplace_back(out_path);
     if (run_argv(argv) != 0) {

@@ -29,6 +29,12 @@ CASES = (
     (5689, "test_growing_object_tables", "TestAotEmitFixes.test_growing_object_tables"),
     (5679, "test_long_string_append", "TestAotEmitFixes.test_long_string_append"),
     (5679, "test_many_dynamic_strings", "TestAotEmitFixes.test_many_dynamic_strings"),
+    (5719, "test_aot_ffi_c_load_and_three_way_diff", "TestAotEmitFixes.test_aot_ffi_c_load_and_three_way_diff"),
+    (
+        5719,
+        "test_aot_ffi_ungranted_refuses_like_interpreter",
+        "TestAotEmitFixes.test_aot_ffi_ungranted_refuses_like_interpreter",
+    ),
 )
 
 
@@ -257,3 +263,66 @@ class TestAotEmitFixes(unittest.TestCase):
             self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
             self.assertEqual(aot.stdout, interp.stdout)
             self.assertEqual(aot.stdout.strip(), "200")
+
+    def test_aot_ffi_c_load_and_three_way_diff(self) -> None:
+        """Issue #5719: --emit-binary supports c-load/c-func/c-view/c-handle with three-way parity."""
+        src = (
+            '(require "std/ffi" all:)\n'
+            '(define libc (c-load "libc.so.6"))\n'
+            '(define c-abs (c-func libc "labs" "(Int) -> Int"))\n'
+            '(define c-strlen (c-func libc "strlen" "(String) -> Int"))\n'
+            '(define libm (c-load "libm.so.6"))\n'
+            '(define c-fabs (c-func libm "fabs" "(Float) -> Float"))\n'
+            "(display (c-abs -7)) (newline)\n"
+            '(display (c-strlen "aura-ffi")) (newline)\n'
+            "(display (c-fabs -3.5)) (newline)\n"
+            "(define buf (c-alloc 32))\n"
+            '(define vw (c-view buf 0 4 "i64"))\n'
+            "(c-view-set! vw 0 11)\n"
+            "(c-view-set! vw 3 42)\n"
+            "(display (list (c-view? vw) (c-view-length vw) (c-view-ref vw 0) (c-view-ref vw 3))) (newline)\n"
+            '(define h (c-handle buf #f "demo"))\n'
+            "(define h-live1 (c-handle-live? h))\n"
+            "(define h-tag (c-handle-tag h))\n"
+            "(define h-close1 (c-close! h))\n"
+            "(define h-live2 (c-handle-live? h))\n"
+            "(define h-close2 (c-close! h))\n"
+            "(display (list h-live1 h-tag h-close1 h-live2 h-close2)) (newline)\n"
+            "(c-free buf)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "fl.aura").write_text(src)
+            interp = run_aura(["--quiet", "--preset", "dev", "--grant", "ffi", "fl.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-800:])
+            ir = run_aura(["--ir", "--quiet", "--preset", "dev", "--grant", "ffi", "fl.aura"], cwd=work)
+            self.assertEqual(ir.returncode, 0, ir.stderr[-800:])
+            self.assertEqual(ir.stdout, interp.stdout)
+            emitted = run_aura(
+                ["--preset", "dev", "--grant", "ffi", "--emit-binary", "fl.aura", "flb"],
+                cwd=work,
+            )
+            self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
+            aot = subprocess.run([str(work / "flb")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
+            self.assertEqual(aot.stdout, interp.stdout)
+            self.assertTrue(aot.stdout.startswith("7\n8\n3.5\n"), aot.stdout)
+
+    def test_aot_ffi_ungranted_refuses_like_interpreter(self) -> None:
+        """Issue #5719: without --grant ffi, --emit-binary refuses like interpreter."""
+        src = (
+            '(require "std/ffi" all:)\n'
+            '(define libc (c-load "libc.so.6"))\n'
+            '(define c-abs (c-func libc "labs" "(Int) -> Int"))\n'
+            "(display (c-abs -7)) (newline)\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "fl.aura").write_text(src)
+            interp = run_aura(["--quiet", "--preset", "dev", "fl.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 4, interp.stderr[-800:])
+            self.assertIn("ffi not granted", interp.stderr)
+            emitted = run_aura(["--quiet", "--preset", "dev", "--emit-binary", "fl.aura", "flb"], cwd=work)
+            self.assertEqual(emitted.returncode, 4, emitted.stdout + emitted.stderr[-800:])
+            self.assertIn("ffi not granted", emitted.stderr)
+            self.assertFalse((work / "flb").exists())

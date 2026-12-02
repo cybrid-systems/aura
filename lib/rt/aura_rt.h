@@ -138,4 +138,16 @@ int64_t aura_rt_prim_apply(const char* name, int64_t* args, uint32_t argc);
 void aura_rt_prim_trace(void (*fn)(int64_t* slot, void* ctx), void* ctx);
 void aura_rt_prim_reset(void);
 
+/* Native C FFI runtime (#5719): dlopen/dlsym, signature dispatch, opaques, views, handles. */
+enum { AURA_RT_TY_OPAQUE = 6u, AURA_RT_TY_FFI_FN = 7u, AURA_RT_TY_VIEW = 9u };
+
+void aura_rt_ffi_set_host(const AuraRtPrimHost* host);
+void aura_rt_ffi_reset(void);
+int aura_rt_ffi_is_known_prim(const char* name);
+int64_t aura_rt_ffi_apply_prim(const char* name, int64_t* args, uint32_t argc);
+int64_t aura_rt_ffi_call(int64_t callee, int64_t* args, uint32_t argc);
+int aura_rt_ffi_is_fn(int64_t val);
+int aura_rt_ffi_is_opaque(int64_t val);
+int aura_rt_ffi_is_view(int64_t val);
+
 #endif
