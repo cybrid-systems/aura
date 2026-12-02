@@ -42,6 +42,8 @@ inline constexpr const char* kInstallRuntime = "/usr/local/share/aura/runtime.c"
     return kRuntimeRel; // default for error messages
 }
 
+[[nodiscard]] inline std::string resolve_self_executable(const char* argv0);
+
 // Resolve stdlib root directory (trailing slash).
 //
 // Issue #5670: the release launcher exports AURA_PATH=<prefix>/lib, the
@@ -73,6 +75,27 @@ inline constexpr const char* kInstallRuntime = "/usr/local/share/aura/runtime.c"
             if (base.size() >= 4 && base.compare(base.size() - 4, 4, "/std") == 0 &&
                 (readable(base) || readable(base + "/INDEX.aura")))
                 return base + "/";
+        }
+    }
+    // Issue #5678 follow-up: a source checkout runs aura from build/ and
+    // tests from tests/cross_mode; neither sees ./lib/std. Use the runtime
+    // root when the test/launcher environment names it, then the binary's
+    // own tree.
+    if (const char* dir = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR)) {
+        std::string base = dir;
+        while (!base.empty() && base.back() == '/')
+            base.pop_back();
+        if (!base.empty() &&
+            (readable(base + "/lib/std/INDEX.aura") || readable(base + "/lib/std")))
+            return base + "/lib/std/";
+    }
+    if (const std::string self = resolve_self_executable(nullptr); !self.empty()) {
+        std::error_code error;
+        const auto exe_dir = std::filesystem::path(self).parent_path();
+        for (const auto& candidate : {exe_dir / ".." / "lib" / "std", exe_dir / "lib" / "std",
+                                      exe_dir / ".." / ".." / "lib" / "std"}) {
+            if (std::filesystem::is_directory(candidate, error) && !error)
+                return candidate.string() + "/";
         }
     }
     if (readable("lib/std") || readable("lib/std/INDEX.aura"))

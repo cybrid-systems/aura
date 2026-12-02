@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Regressions for #5678, #5679, #5680 (AOT-C emit path)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "python"))
+
+from _aura_harness import AURA_BIN  # noqa: E402
+
+PROCESS_THEME = "aot-emit-fixes"
+PROCESS_TIER = "fast"
+PROCESS_TIMEOUT = 600
+CASES = (
+    (5678, "test_nested_relative_require", "TestAotEmitFixes.test_nested_relative_require"),
+    (5678, "test_missing_module_refuses_emit", "TestAotEmitFixes.test_missing_module_refuses_emit"),
+    (5680, "test_primitive_prefix_variable_names", "TestAotEmitFixes.test_primitive_prefix_variable_names"),
+    (5679, "test_long_string_append", "TestAotEmitFixes.test_long_string_append"),
+    (5679, "test_many_dynamic_strings", "TestAotEmitFixes.test_many_dynamic_strings"),
+)
+
+
+def run_aura(
+    args: list[str],
+    text: str = "",
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT"):
+        env.pop(key, None)
+    env["AURA_RUNTIME_DIR"] = str(ROOT)
+    # The release launcher exports the module root; the AOT prelude needs it
+    # to find std from a temporary project directory (#5670).
+    env["AURA_PATH"] = str(ROOT / "lib")
+    with tempfile.TemporaryDirectory() as tmp:
+        work = cwd if cwd is not None else Path(tmp)
+        return subprocess.run(
+            [str(AURA_BIN), *args],
+            input=text,
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+
+
+def emit_and_run(src_name: str, work: Path, out_name: str = "out") -> subprocess.CompletedProcess[str]:
+    emitted = run_aura(["--emit-c", src_name, out_name + ".c"], cwd=work)
+    if emitted.returncode != 0:
+        return emitted
+    cc = shutil.which("cc") or shutil.which("gcc")
+    if cc is None:
+        raise unittest.SkipTest("no C compiler")
+    runtime = sorted(str(p) for p in (ROOT / "lib" / "rt").glob("*.c"))
+    compiled = subprocess.run(
+        [
+            cc,
+            "-std=c17",
+            "-I",
+            str(ROOT / "lib" / "rt"),
+            str(work / (out_name + ".c")),
+            *runtime,
+            "-lm",
+            "-o",
+            str(work / out_name),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if compiled.returncode != 0:
+        raise AssertionError(compiled.stderr[-1000:])
+    return subprocess.run([str(work / out_name)], capture_output=True, text=True, timeout=60)
+
+
+class TestAotEmitFixes(unittest.TestCase):
+    def test_nested_relative_require(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "lib").mkdir()
+            (work / "main.aura").write_text('(require "./lib/a" all:)\n(write (a-fn))\n(newline)\n')
+            (work / "lib" / "a.aura").write_text('(require "./b" all:)\n(define (a-fn) (b-fn))\n')
+            (work / "lib" / "b.aura").write_text("(define (b-fn) 42)\n")
+            interp = run_aura(["main.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            self.assertEqual(interp.stdout, "42\n")
+            aot = emit_and_run("main.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, "42\n")
+            self.assertNotIn("cannot open module", aot.stderr)
+
+    def test_missing_module_refuses_emit(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "bad.aura").write_text('(require "./nope")\n(write 1)\n')
+            emitted = run_aura(["--emit-c", "bad.aura", "bad.c"], cwd=work)
+            self.assertNotEqual(emitted.returncode, 0, emitted.stdout)
+            self.assertIn("could not be inlined", emitted.stderr)
+            self.assertFalse((work / "bad.c").exists(), "a refused emit must not leave a C file")
+
+    def test_primitive_prefix_variable_names(self) -> None:
+        names = (
+            "hash-rows",
+            "string-rows",
+            "vector-rows",
+            "char-rows",
+            "bytes-total",
+            "read-buffer",
+            "workspace-name",
+            "query-cache",
+            "bus-count",
+            "llm-model",
+        )
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            for name in names:
+                (work / "p.aura").write_text(f"(define {name} 100)\n(write {name})\n(newline)\n")
+                emitted = run_aura(["--emit-c", "p.aura", "p.c"], cwd=work)
+                self.assertEqual(emitted.returncode, 0, (name, emitted.stderr[-600:]))
+                self.assertNotIn("cannot emit", emitted.stderr, name)
+
+    def test_long_string_append(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            src = (
+                "(define (repeat-chars n ch)\n"
+                '  (let loop ((i 0) (out ""))\n'
+                "    (if (>= i n) out (loop (+ i 1) (string-append out ch)))))\n"
+                '(write (string-length (repeat-chars 4096 "x")))\n'
+                "(newline)\n"
+            )
+            (work / "big.aura").write_text(src)
+            interp = run_aura(["big.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            aot = emit_and_run("big.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, interp.stdout)
+            self.assertEqual(aot.stdout.strip(), "4096")
+
+    def test_many_dynamic_strings(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            src = (
+                "(define (make-strings n)\n"
+                "  (let loop ((i 0) (acc '()))\n"
+                "    (if (>= i n) (length acc)\n"
+                '        (loop (+ i 1) (cons (string-append "s" (number->string i)) acc)))))\n'
+                "(write (make-strings 200))\n"
+                "(newline)\n"
+            )
+            (work / "many.aura").write_text(src)
+            interp = run_aura(["many.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            aot = emit_and_run("many.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, interp.stdout)
+            self.assertEqual(aot.stdout.strip(), "200")

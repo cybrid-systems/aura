@@ -2726,7 +2726,7 @@ static int run_sync_serve(const OneshotLaunch& launch) {
     return 0;
 }
 
-static void inline_emit_module_sources(std::string& input) {
+static bool inline_emit_module_sources(std::string& input, const std::string& from_path) {
     // ── Resolve import/require: prepend module source (recursive) ──
     // Replace (import "std/name") / (require "std/name") with the
     // module's source code so defines are processed inline by eval_ir.
@@ -2734,6 +2734,7 @@ static void inline_emit_module_sources(std::string& input) {
     // block is self-contained and doesn't re-execute requires at
     // runtime (which would re-load modules, leak module arenas, and
     // can segfault the IR pipeline on CI).
+    bool ok = true;
     {
         static const std::string std_root = aura::compiler::paths::resolve_stdlib_root();
 
@@ -2780,11 +2781,32 @@ static void inline_emit_module_sources(std::string& input) {
         };
 
         // Resolve "std/name" or sym-like-name to a file path.
-        // name is string_view — materialize before operator+ with literals.
-        auto resolve_path = [&](std::string_view name) -> std::string {
+        // Issue #5678: a nested require is relative to the file that
+        // contains it, exactly like the interpreter. The old rule joined
+        // every non-std name to the cwd, so lib/a.aura's (require "./b")
+        // looked for <cwd>/b.aura and the module was dropped.
+        auto resolve_path = [&](std::string_view name, const std::string& from) -> std::string {
             if (name.starts_with("std/"))
                 return std_root + std::string(name.substr(4)) + ".aura";
-            return std::string(name) + ".aura";
+            std::string base(name);
+            std::error_code ec;
+            if (!from.empty()) {
+                const auto dir = std::filesystem::path(from).parent_path();
+                if (!dir.empty()) {
+                    const auto beside = dir / (base + ".aura");
+                    if (std::filesystem::is_regular_file(beside, ec) && !ec)
+                        return beside.string();
+                }
+            }
+            const auto cwd_candidate = std::filesystem::path(base + ".aura");
+            if (std::filesystem::is_regular_file(cwd_candidate, ec) && !ec)
+                return cwd_candidate.string();
+            if (!from.empty()) {
+                const auto dir = std::filesystem::path(from).parent_path();
+                if (!dir.empty())
+                    return (dir / (base + ".aura")).string();
+            }
+            return base + ".aura";
         };
 
         // Recursively inline a module file. Replaces nested
@@ -2798,6 +2820,10 @@ static void inline_emit_module_sources(std::string& input) {
             visited.insert(path);
             std::ifstream mf(path);
             if (!mf) {
+                // Issue #5678: a dropped module used to leave emit
+                // "successful" with a broken image. Record the failure and
+                // let the caller refuse the emit.
+                ok = false;
                 std::println(std::cerr, "warning: cannot open module '{}'", path);
                 return "";
             }
@@ -2867,7 +2893,7 @@ static void inline_emit_module_sources(std::string& input) {
                     if (arg.size() >= 2 && arg.front() == '"' && arg.back() == '"')
                         arg = arg.substr(1, arg.size() - 2);
                     if (!arg.empty()) {
-                        std::string nested = resolve_path(arg);
+                        std::string nested = resolve_path(arg, path);
                         out += inline_module(nested);
                         out += '\n';
                     }
@@ -2912,7 +2938,7 @@ static void inline_emit_module_sources(std::string& input) {
                 resolved += input.substr(found);
                 break;
             }
-            std::string module_path = resolve_path(module_name);
+            std::string module_path = resolve_path(module_name, from_path);
             visited.clear();
             resolved += inline_module(module_path);
             resolved += '\n';
@@ -2920,6 +2946,7 @@ static void inline_emit_module_sources(std::string& input) {
         }
         input = resolved;
     }
+    return ok;
 }
 
 // Issue #5547: a primitive the standalone image actually implements.
@@ -3979,7 +4006,15 @@ static int emit_c_translation(int argc, char** argv) {
         if (!lifted_requires.empty())
             prelude += lifted_requires;
         if (!prelude.empty()) {
-            inline_emit_module_sources(prelude);
+            // Issue #5678: a module the AOT prelude cannot open makes the
+            // image wrong at run time; refuse the emit instead of writing
+            // a file with the module silently missing.
+            if (!inline_emit_module_sources(prelude, src_path)) {
+                std::println(std::cerr,
+                             "error: cannot emit C: required module could not be inlined");
+                discard_new_output();
+                return 1;
+            }
             if (prelude.empty() || prelude.back() != '\n')
                 prelude.push_back('\n');
             input = prelude + user_body;

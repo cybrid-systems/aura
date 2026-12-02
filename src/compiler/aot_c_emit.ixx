@@ -531,9 +531,15 @@ static const char* aura_c_origin;
 static const char* aura_c_lit_lookup(uint64_t idx);
 static uint32_t aura_c_lit_count(void);
 static aura_v aura_c_arg_at(aura_v* base, uint32_t argc, uint32_t idx);
-static char aura_c_dyn_store[128][160];
-static uint32_t aura_c_dyn_len[128];
+/* Issue #5679: runtime strings grow instead of living in 128 fixed
+ * 160-byte slots. The payload is the literal count plus this table's
+ * index; mutable strings keep a separate index space above
+ * AURA_C_DYN_LIMIT so a growing table can never collide with them. */
+typedef struct { char* bytes; uint32_t len; } AuraCDynStr;
+static AuraCDynStr* aura_c_dyn;
 static uint32_t aura_c_dyn_n;
+static uint32_t aura_c_dyn_cap;
+#define AURA_C_DYN_LIMIT (1u << 24)
 static char aura_c_mut_store[64][160];
 static uint32_t aura_c_mut_len[64];
 static uint32_t aura_c_mut_n;
@@ -640,17 +646,17 @@ static const char* aura_c_bytes_n(aura_v val, size_t* len) {
         return lit;
     }
     idx -= aura_c_lit_count();
-    if (idx < 128u) {
-        if (idx >= aura_c_dyn_n) {
+    if (idx < AURA_C_DYN_LIMIT) {
+        if (idx >= aura_c_dyn_n || aura_c_dyn[idx].bytes == 0) {
             if (len != 0)
                 *len = 0;
             return 0;
         }
         if (len != 0)
-            *len = aura_c_dyn_len[idx];
-        return aura_c_dyn_store[idx];
+            *len = aura_c_dyn[idx].len;
+        return aura_c_dyn[idx].bytes;
     }
-    idx -= 128u;
+    idx -= AURA_C_DYN_LIMIT;
     if (is_str && idx < aura_c_mut_n) {
         if (len != 0)
             *len = aura_c_mut_len[idx];
@@ -663,30 +669,53 @@ static const char* aura_c_bytes_n(aura_v val, size_t* len) {
 
 static const char* aura_c_bytes(aura_v val) { return aura_c_bytes_n(val, 0); }
 
-/* allow_trunc keeps the historical full-pool alias. The host path passes 0
- * and turns a 0 return into an error instead of aliasing literal 0. */
+/* Issue #5679: grow the dynamic table. Each entry owns its bytes, so a
+ * caller can file any length (the old fixed 160-byte slot could not). */
+static int aura_c_dyn_reserve(uint32_t need) {
+    uint32_t cap;
+    AuraCDynStr* grown;
+    if (need <= aura_c_dyn_cap)
+        return 1;
+    cap = aura_c_dyn_cap == 0 ? 64u : aura_c_dyn_cap;
+    while (cap < need) {
+        if (cap > AURA_C_DYN_LIMIT / 2u)
+            return 0;
+        cap *= 2u;
+    }
+    grown = (AuraCDynStr*)realloc(aura_c_dyn, (size_t)cap * sizeof *grown);
+    if (grown == 0)
+        return 0;
+    aura_c_dyn = grown;
+    aura_c_dyn_cap = cap;
+    return 1;
+}
+
+/* Return 0 when the pool cannot grow; the caller turns that into a real
+ * "string pool exhausted" diagnostic. It must never alias literal 0. */
 static aura_v aura_c_intern_n(const char* text, size_t n, int allow_trunc) {
     uint32_t i;
+    char* copy;
+    (void)allow_trunc;
     if (text == 0) {
         text = "";
         n = 0;
     }
-    if (n >= 160u) {
-        if (!allow_trunc)
-            return 0;
-        n = 159u;
-    }
+    if (n > 0xFFFFFFFFu)
+        return 0;
     for (i = 0; i < aura_c_dyn_n; ++i) {
-        if (aura_c_dyn_len[i] == (uint32_t)n && memcmp(aura_c_dyn_store[i], text, n) == 0)
+        if (aura_c_dyn[i].len == (uint32_t)n && memcmp(aura_c_dyn[i].bytes, text, n) == 0)
             return AURA_C_MAKE_STRING(aura_c_lit_count() + i);
     }
-    if (aura_c_dyn_n >= 128u)
-        return allow_trunc ? AURA_C_MAKE_STRING(0) : 0;
+    if (aura_c_dyn_n >= AURA_C_DYN_LIMIT || !aura_c_dyn_reserve(aura_c_dyn_n + 1))
+        return 0;
+    copy = (char*)malloc(n + 1u);
+    if (copy == 0)
+        return 0;
     if (n > 0)
-        memcpy(aura_c_dyn_store[aura_c_dyn_n], text, n);
-    if (n < 160u)
-        aura_c_dyn_store[aura_c_dyn_n][n] = 0;
-    aura_c_dyn_len[aura_c_dyn_n] = (uint32_t)n;
+        memcpy(copy, text, n);
+    copy[n] = 0;
+    aura_c_dyn[aura_c_dyn_n].bytes = copy;
+    aura_c_dyn[aura_c_dyn_n].len = (uint32_t)n;
     i = aura_c_dyn_n++;
     return AURA_C_MAKE_STRING(aura_c_lit_count() + i);
 }
@@ -2588,6 +2617,9 @@ static void aura_c_use_runtime(void) {
     struct CovHit {
         CovKind kind = CovKind::Missing;
         std::string detail;
+        // Issue #5680: true when the hit came from a family prefix
+        // (hash-, string-, workspace, ...) rather than an exact row.
+        bool prefix = false;
     };
 
     struct CovPrefix {
@@ -2924,8 +2956,11 @@ static void aura_c_use_runtime(void) {
         if (const auto found = table.exact.find(std::string(name)); found != table.exact.end())
             return found->second;
         for (const auto& rule : table.prefixes) {
-            if (!rule.prefix.empty() && name.starts_with(rule.prefix))
-                return rule.hit;
+            if (!rule.prefix.empty() && name.starts_with(rule.prefix)) {
+                CovHit hit = rule.hit;
+                hit.prefix = true;
+                return hit;
+            }
         }
         return {};
     }
@@ -2961,6 +2996,12 @@ static void aura_c_use_runtime(void) {
             return;
         const auto hit = lookup_cov(table, name);
         if (hit.kind == CovKind::Native)
+            return;
+        // Issue #5680: a family prefix only covers primitives. A top-level
+        // user define named hash-rows / string-rows / workspace-name is a
+        // binding, not an unimplemented primitive; only an actual primitive
+        // name (has_slot) may be refused through the prefix rule.
+        if (hit.prefix && !has_slot)
             return;
         if (hit.kind == CovKind::Reject) {
             note_refusal(result, saw_unbound, saw_other, site, false,
@@ -3586,11 +3627,9 @@ static const char* aura_c_host_bytes(int64_t val, size_t* len) { return aura_c_b
 
 static int64_t aura_c_host_string(const char* text, size_t len) {
     aura_v made;
-    if (len >= 160u)
-        return aura_c_type_error("string: too long");
     made = aura_c_intern_n(text, len, 0);
     if (made == 0)
-        return aura_c_type_error("string pool full");
+        return aura_c_type_error("string pool exhausted");
     return made;
 }
 
@@ -3606,7 +3645,7 @@ static int64_t aura_c_host_string_mut(const char* text, size_t len) {
     if (len < 160u)
         aura_c_mut_store[slot][len] = 0;
     aura_c_mut_len[slot] = (uint32_t)len;
-    return AURA_C_MAKE_STRING(aura_c_lit_count() + 128u + slot);
+    return AURA_C_MAKE_STRING(aura_c_lit_count() + AURA_C_DYN_LIMIT + slot);
 }
 
 static int aura_c_host_store(int64_t val, const char* text, size_t len) {
@@ -3634,17 +3673,21 @@ static int aura_c_host_store(int64_t val, const char* text, size_t len) {
         return 0;
     }
     idx -= aura_c_lit_count();
-    if (idx < 128u) {
+    if (idx < AURA_C_DYN_LIMIT) {
+        char* grown;
         if (idx >= aura_c_dyn_n)
             return -1;
+        grown = (char*)realloc(aura_c_dyn[idx].bytes, len + 1u);
+        if (grown == 0)
+            return -1;
         if (len > 0)
-            memcpy(aura_c_dyn_store[idx], text, len);
-        if (len < 160u)
-            aura_c_dyn_store[idx][len] = 0;
-        aura_c_dyn_len[idx] = (uint32_t)len;
+            memcpy(grown, text, len);
+        grown[len] = 0;
+        aura_c_dyn[idx].bytes = grown;
+        aura_c_dyn[idx].len = (uint32_t)len;
         return 0;
     }
-    idx -= 128u;
+    idx -= AURA_C_DYN_LIMIT;
     if (idx >= aura_c_mut_n)
         return -1;
     if (len > 0)

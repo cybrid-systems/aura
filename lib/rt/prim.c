@@ -828,10 +828,17 @@ static int64_t p_str_cmp(int64_t* a, uint32_t n, int kind) {
     return p_bool(cmp >= 0);
 }
 
+/* Issue #5679: the result used to live in a 160-byte stack buffer, so any
+ * append over 159 bytes failed. Grow a heap buffer instead; the host string
+ * callback stores it in the image's dynamic pool. */
 static int64_t p_string_append(int64_t* a, uint32_t n) {
-    char buf[160];
     size_t used = 0;
+    size_t cap = 64;
+    char* buf;
     uint32_t i;
+    buf = (char*)malloc(cap);
+    if (buf == 0)
+        return p_err("string-append: out of memory");
     buf[0] = 0;
     for (i = 0; i < n; ++i) {
         size_t len = 0;
@@ -841,13 +848,31 @@ static int64_t p_string_append(int64_t* a, uint32_t n) {
         s = p_bytes(a[i], &len);
         if (s == 0)
             continue;
-        if (used + len >= sizeof buf)
-            return p_err("string-append: result does not fit");
+        if (len > SIZE_MAX - used - 1u) {
+            free(buf);
+            return p_err("string-append: result too large");
+        }
+        if (used + len + 1u > cap) {
+            size_t want = used + len + 1u;
+            char* grown;
+            while (cap < want)
+                cap *= 2u;
+            grown = (char*)realloc(buf, cap);
+            if (grown == 0) {
+                free(buf);
+                return p_err("string-append: out of memory");
+            }
+            buf = grown;
+        }
         memcpy(buf + used, s, len);
         used += len;
     }
     buf[used] = 0;
-    return p_str_new(buf, used);
+    {
+        const int64_t out = p_str_new(buf, used);
+        free(buf);
+        return out;
+    }
 }
 
 static int64_t p_substring(int64_t* a, uint32_t n) {
