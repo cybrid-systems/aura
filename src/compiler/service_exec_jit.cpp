@@ -22,7 +22,61 @@ import std;
 
 namespace aura::compiler {
 
+// Issue #5686: the primitive-value allowlist lives in service.ixx next to
+// the dispatch it guards; the C shim keeps this TU independent of the
+// module-internal helper.
+extern "C" int aura_jit_prim_value_dispatch_safe(const char* name, std::size_t len);
+
 namespace {
+
+    // Issue #5686: lowering represents a primitive name used as a value
+    // (append, map, modulo, string?, ...) as an OpPrimitive constant; the
+    // call then reaches the native primitive-VALUE dispatch. When that
+    // dispatch refuses the name, the #4084 sentinel makes exec_jit re-run
+    // the whole program in the IR interpreter, so every earlier top-level
+    // form's output prints a second time. Find that shape before anything
+    // runs and take the IR path once instead.
+    //
+    // Conservative: a slot is tracked through OpPrimitive/Local only. A
+    // miss just keeps the old (replaying) behaviour; a false positive
+    // costs the native tier, never correctness.
+    bool ir_calls_refused_primitive_value(const aura::ir::IRModule& mod, const Primitives& prims) {
+        for (const auto& fn : mod.functions) {
+            std::unordered_map<std::uint32_t, std::uint32_t> prim_of_slot;
+            for (const auto& block : fn.blocks) {
+                for (const auto& inst : block.instructions) {
+                    switch (inst.opcode) {
+                        case aura::ir::IROpcode::Primitive:
+                            prim_of_slot[inst.operands[0]] = inst.operands[1];
+                            break;
+                        case aura::ir::IROpcode::Local: {
+                            const auto it = prim_of_slot.find(inst.operands[1]);
+                            if (it != prim_of_slot.end())
+                                prim_of_slot[inst.operands[0]] = it->second;
+                            else
+                                prim_of_slot.erase(inst.operands[0]);
+                            break;
+                        }
+                        case aura::ir::IROpcode::Call: {
+                            const auto it = prim_of_slot.find(inst.operands[0]);
+                            if (it == prim_of_slot.end())
+                                break;
+                            const std::size_t slot = it->second;
+                            if (slot >= prims.slot_count())
+                                return true;
+                            const std::string& name = prims.name_for_slot(slot);
+                            if (aura_jit_prim_value_dispatch_safe(name.c_str(), name.size()) == 0)
+                                return true;
+                            break;
+                        }
+                        default:
+                            break;
+                    }
+                }
+            }
+        }
+        return false;
+    }
 
     // Issue #5568: map a proven static TypeTag to the JIT's shape code.
     // 0 means "no shape assumption": records/variants and every unknown
@@ -493,6 +547,17 @@ namespace {
 
         // ── Run escape analysis pass ───────────────────────
         escape_pass.run(ir_mod);
+
+        // Issue #5686: do not start a native run that is known to leave
+        // native mid-program. Running the IR once is the issue's
+        // "refuse before executing" option; the alternative replays the
+        // program and duplicates every side effect already performed.
+        if (ir_calls_refused_primitive_value(ir_mod, evaluator_.primitives())) {
+            if (std::getenv("AURA_JIT_COMPILE_TRACE") != nullptr)
+                std::println(std::cerr, "[jit] fallback: refused primitive value call");
+            mutate_read.release();
+            return eval_ir(input);
+        }
 
         if (ir_mod.functions.empty()) {
             return EvalResult(types::make_void());

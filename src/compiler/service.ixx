@@ -911,6 +911,10 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
     return kSafe.contains(name);
 }
 
+extern "C" int aura_jit_prim_value_dispatch_safe(const char* name, std::size_t len) {
+    return jit_prim_value_dispatch_safe(std::string_view(name, len)) ? 1 : 0;
+}
+
 // Issue #5640: dynamic primitive dispatch by the primitive VALUE's slot (the
 // IR `Primitive` opcode index), not the kPrimNameTable PrimId the OpPrimCall
 // fast path uses. The interpreter's Call arm resolves a RefPrimitive callee
