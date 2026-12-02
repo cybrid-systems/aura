@@ -58,6 +58,34 @@ NATIVE = frozenset(
         "error",
         "error?",
         "raise",
+        # Issue #5682: registered pure primitives now implemented by lib/rt.
+        "bitwise-and",
+        "bitwise-ior",
+        "bitwise-xor",
+        "bitwise-not",
+        "bit-count",
+        "integer-length",
+        "arithmetic-shift",
+        "string-upcase",
+        "string-downcase",
+        "string-fnv1-32",
+        "string-split-words",
+        "caaaar",
+        "caaadr",
+        "caadar",
+        "caaddr",
+        "cadaar",
+        "cadadr",
+        "caddar",
+        "cadddr",
+        "cdaaar",
+        "cdaadr",
+        "cdadar",
+        "cdaddr",
+        "cddaar",
+        "cddadr",
+        "cdddar",
+        "cddddr",
     }
 )
 
@@ -87,6 +115,24 @@ NON_TARGET: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
         ("workspace", "ws:"),
     ),
     ("query", frozenset({"query"}), ("query:", "query-")),
+    # Issue #5682: names that exist only inside the compiler/runtime or are
+    # deliberately random; AOT-C refuses them with a located refusal.
+    (
+        "internal",
+        frozenset(
+            {
+                "%csv-parse",
+                "%pso-advance",
+                "%url-decode",
+                "%url-encode",
+                "aot:freeze-host",
+                "top-ref",
+                "eof-object",
+            }
+        ),
+        ("%", "aot:"),
+    ),
+    ("uuid", frozenset({"uuid-v4", "uuid-v4-compact"}), ("uuid-",)),
 )
 
 # (batch, exact names, prefixes). Applied after native and non-target.
@@ -362,6 +408,8 @@ NON_TARGET_CATEGORIES = (
     "llm",
     "workspace",
     "query",
+    "internal",
+    "uuid",
 )
 
 INVENTORY_BUCKETS = (

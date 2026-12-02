@@ -299,6 +299,22 @@ def run_strict_checks(all_names: list[str], stats_names: list[str]) -> int:
     public_stats = public_stats_via_add(all_names)
     buckets = classify_public(all_names)
 
+    # Issue #5682: the stored inventory must be the freshly scanned registry.
+    # A stale inventory silently drops names from the AOT-C coverage table.
+    if INVENTORY_PATH.is_file():
+        stored = set(json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))["names"])
+        fresh = set(all_names)
+        missing = sorted(stored - fresh)
+        added = sorted(fresh - stored)
+        if missing or added:
+            print("inventory is stale vs the registered primitives")
+            if added:
+                print(f"  registered but absent from inventory ({len(added)}): {', '.join(added[:12])}")
+            if missing:
+                print(f"  in inventory but no longer registered ({len(missing)}): {', '.join(missing[:12])}")
+            print("  run: python3 scripts/coverage/checks/check_primitive_surface.py --write")
+            rc = 1
+
     print("── SlimSurface --strict (Issue #1448 / #1449) ──")
     print(f"  public add() total : {public_count}")
     print(f"  core public count  : {core_count}  (excludes domain verticals)")

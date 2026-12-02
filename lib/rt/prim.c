@@ -462,7 +462,7 @@ static int64_t p_cxr(int64_t v, const char* ops) {
         int64_t out = 0;
         int rc = ops[i] == 'a' ? aura_rt_car(v, &out) : aura_rt_cdr(v, &out);
         if (rc != 0)
-            return p_err("cxr: expected a pair");
+            return p_void(); /* the evaluator's cxr yields void off-pair */
         v = out;
     }
     return v;
@@ -1507,7 +1507,258 @@ static int p_ascii_letter(int64_t n, int upper) {
     return n >= 97 && n <= 122;
 }
 
+/* Issue #5682: pure primitives the interpreter registers but lib/rt did
+ * not implement, so AOT-C refused programs that use them. */
+static int64_t p_bitwise(int64_t* a, uint32_t n, int op) {
+    int64_t acc;
+    uint32_t i;
+    if (op == 3) {
+        if (n == 0 || !p_is_int(a[0]))
+            return p_err("bitwise-not: expected an integer");
+        return p_box(~p_unbox(a[0]));
+    }
+    if (n == 0)
+        return p_box(op == 1 ? 0 : -1);
+    if (!p_is_int(a[0]))
+        return p_err("bitwise: expected integers");
+    acc = p_unbox(a[0]);
+    for (i = 1; i < n; ++i) {
+        if (!p_is_int(a[i]))
+            return p_err("bitwise: expected integers");
+        if (op == 0)
+            acc &= p_unbox(a[i]);
+        else if (op == 1)
+            acc |= p_unbox(a[i]);
+        else
+            acc ^= p_unbox(a[i]);
+    }
+    return p_box(acc);
+}
+
+static int64_t p_bit_count(int64_t* a, uint32_t n) {
+    uint64_t v;
+    int count = 0;
+    if (n == 0 || !p_is_int(a[0]))
+        return p_err("bit-count: expected an integer");
+    v = (uint64_t)p_unbox(a[0]);
+    while (v != 0) {
+        v &= v - 1u;
+        count++;
+    }
+    return p_box(count);
+}
+
+static int64_t p_integer_length(int64_t* a, uint32_t n) {
+    uint64_t v;
+    int len = 0;
+    if (n == 0 || !p_is_int(a[0]))
+        return p_err("integer-length: expected an integer");
+    v = (uint64_t)p_unbox(a[0]);
+    if (p_unbox(a[0]) < 0)
+        v = ~v;
+    while (v != 0) {
+        v >>= 1;
+        len++;
+    }
+    return p_box(len);
+}
+
+static int64_t p_arithmetic_shift(int64_t* a, uint32_t n) {
+    int64_t count;
+    if (n < 2 || !p_is_int(a[0]) || !p_is_int(a[1]))
+        return p_err("arithmetic-shift: expected (int count)");
+    count = p_unbox(a[1]);
+    if (count >= 64 || count <= -64)
+        return p_err("arithmetic-shift: shift out of range");
+    if (count >= 0)
+        return p_box((int64_t)((uint64_t)p_unbox(a[0]) << (uint32_t)count));
+    return p_box(p_unbox(a[0]) >> (uint32_t)(-count));
+}
+
+static int64_t p_string_case(int64_t* a, uint32_t n, int upper) {
+    const char* s;
+    size_t len = 0;
+    size_t i;
+    char* buf;
+    int64_t out;
+    if (n == 0 || !AURA_IS_STRING(a[0]))
+        return p_err(upper ? "string-upcase: not a string" : "string-downcase: not a string");
+    s = p_bytes(a[0], &len);
+    if (s == 0)
+        return p_err(upper ? "string-upcase: not a string" : "string-downcase: not a string");
+    buf = (char*)malloc(len == 0 ? 1u : len);
+    if (buf == 0)
+        return p_err("string-case: out of memory");
+    for (i = 0; i < len; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (upper && c >= 'a' && c <= 'z')
+            c = (unsigned char)(c - 32u);
+        else if (!upper && c >= 'A' && c <= 'Z')
+            c = (unsigned char)(c + 32u);
+        buf[i] = (char)c;
+    }
+    out = p_str_new(buf, len);
+    free(buf);
+    return out;
+}
+
+static int64_t p_string_fnv1_32(int64_t* a, uint32_t n) {
+    const char* s;
+    size_t len = 0;
+    size_t i = 0;
+    uint32_t h = 2166136261u;
+    if (n == 0 || !AURA_IS_STRING(a[0]))
+        return p_err("string-fnv1-32: expected a string");
+    s = p_bytes(a[0], &len);
+    if (s == 0)
+        return p_err("string-fnv1-32: expected a string");
+    /* The evaluator hashes code points with FNV-1 (add-then-multiply), not
+     * bytes with FNV-1a; match it so the faces agree. */
+    while (i < len) {
+        const unsigned char* b = (const unsigned char*)s;
+        unsigned char c = b[i];
+        uint32_t cp;
+        size_t step = 1;
+        if (c < 0x80u) {
+            cp = c;
+        } else if ((c & 0xE0u) == 0xC0u && i + 1u < len) {
+            cp = (uint32_t)(c & 0x1Fu) << 6u | (uint32_t)(b[i + 1u] & 0x3Fu);
+            step = 2;
+        } else if ((c & 0xF0u) == 0xE0u && i + 2u < len) {
+            cp = (uint32_t)(c & 0x0Fu) << 12u | (uint32_t)(b[i + 1u] & 0x3Fu) << 6u |
+                 (uint32_t)(b[i + 2u] & 0x3Fu);
+            step = 3;
+        } else if ((c & 0xF8u) == 0xF0u && i + 3u < len) {
+            cp = (uint32_t)(c & 0x07u) << 18u | (uint32_t)(b[i + 1u] & 0x3Fu) << 12u |
+                 (uint32_t)(b[i + 2u] & 0x3Fu) << 6u | (uint32_t)(b[i + 3u] & 0x3Fu);
+            step = 4;
+        } else {
+            cp = c;
+        }
+        h = (h + cp) * 16777619u;
+        i += step;
+    }
+    return p_box((int64_t)h);
+}
+
+static int p_is_space_byte(unsigned char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+}
+
+static int64_t p_string_split_words(int64_t* a, uint32_t n) {
+    const char* s;
+    size_t len = 0;
+    size_t i = 0;
+    size_t count = 0;
+    size_t* starts = 0;
+    size_t* lens = 0;
+    int64_t acc = AURA_V_VOID;
+    AuraRtFrame fr;
+    int64_t slot[2];
+    if (n == 0 || !AURA_IS_STRING(a[0]))
+        return p_err("string-split-words: expected a string");
+    s = p_bytes(a[0], &len);
+    if (s == 0)
+        return p_err("string-split-words: expected a string");
+    while (i < len) {
+        size_t start;
+        size_t* grown;
+        while (i < len && p_is_space_byte((unsigned char)s[i]))
+            i++;
+        if (i >= len)
+            break;
+        start = i;
+        while (i < len && !p_is_space_byte((unsigned char)s[i]))
+            i++;
+        grown = (size_t*)realloc(starts, (count + 1u) * sizeof *grown);
+        if (grown == 0) {
+            free(starts);
+            free(lens);
+            return p_err("string-split-words: out of memory");
+        }
+        starts = grown;
+        grown = (size_t*)realloc(lens, (count + 1u) * sizeof *grown);
+        if (grown == 0) {
+            free(starts);
+            free(lens);
+            return p_err("string-split-words: out of memory");
+        }
+        lens = grown;
+        starts[count] = start;
+        lens[count] = i - start;
+        count++;
+    }
+    slot[0] = acc;
+    slot[1] = AURA_V_VOID;
+    aura_rt_frame_push(&fr, slot, 2);
+    for (i = count; i > 0; --i) {
+        slot[1] = p_str_new(s + starts[i - 1u], lens[i - 1u]);
+        slot[0] = p_cons(slot[1], slot[0]);
+        if (p_is_err(slot[0]))
+            break;
+    }
+    acc = slot[0];
+    aura_rt_frame_pop(&fr);
+    free(starts);
+    free(lens);
+    return acc;
+}
+
 static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
+    if (strcmp(name, "bitwise-and") == 0)
+        return p_bitwise(a, n, 0);
+    if (strcmp(name, "bitwise-ior") == 0)
+        return p_bitwise(a, n, 1);
+    if (strcmp(name, "bitwise-xor") == 0)
+        return p_bitwise(a, n, 2);
+    if (strcmp(name, "bitwise-not") == 0)
+        return p_bitwise(a, n, 3);
+    if (strcmp(name, "bit-count") == 0)
+        return p_bit_count(a, n);
+    if (strcmp(name, "integer-length") == 0)
+        return p_integer_length(a, n);
+    if (strcmp(name, "arithmetic-shift") == 0)
+        return p_arithmetic_shift(a, n);
+    if (strcmp(name, "string-upcase") == 0)
+        return p_string_case(a, n, 1);
+    if (strcmp(name, "string-downcase") == 0)
+        return p_string_case(a, n, 0);
+    if (strcmp(name, "string-fnv1-32") == 0)
+        return p_string_fnv1_32(a, n);
+    if (strcmp(name, "string-split-words") == 0)
+        return p_string_split_words(a, n);
+    if (strcmp(name, "caaaar") == 0)
+        return n ? p_cxr(a[0], "aaaa") : p_err("cxr");
+    if (strcmp(name, "caaadr") == 0)
+        return n ? p_cxr(a[0], "aaad") : p_err("cxr");
+    if (strcmp(name, "caadar") == 0)
+        return n ? p_cxr(a[0], "aada") : p_err("cxr");
+    if (strcmp(name, "caaddr") == 0)
+        return n ? p_cxr(a[0], "aadd") : p_err("cxr");
+    if (strcmp(name, "cadaar") == 0)
+        return n ? p_cxr(a[0], "adaa") : p_err("cxr");
+    if (strcmp(name, "cadadr") == 0)
+        return n ? p_cxr(a[0], "adad") : p_err("cxr");
+    if (strcmp(name, "caddar") == 0)
+        return n ? p_cxr(a[0], "adda") : p_err("cxr");
+    if (strcmp(name, "cadddr") == 0)
+        return n ? p_cxr(a[0], "addd") : p_err("cxr");
+    if (strcmp(name, "cdaaar") == 0)
+        return n ? p_cxr(a[0], "daaa") : p_err("cxr");
+    if (strcmp(name, "cdaadr") == 0)
+        return n ? p_cxr(a[0], "daad") : p_err("cxr");
+    if (strcmp(name, "cdadar") == 0)
+        return n ? p_cxr(a[0], "dada") : p_err("cxr");
+    if (strcmp(name, "cdaddr") == 0)
+        return n ? p_cxr(a[0], "dadd") : p_err("cxr");
+    if (strcmp(name, "cddaar") == 0)
+        return n ? p_cxr(a[0], "ddaa") : p_err("cxr");
+    if (strcmp(name, "cddadr") == 0)
+        return n ? p_cxr(a[0], "ddad") : p_err("cxr");
+    if (strcmp(name, "cdddar") == 0)
+        return n ? p_cxr(a[0], "ddda") : p_err("cxr");
+    if (strcmp(name, "cddddr") == 0)
+        return n ? p_cxr(a[0], "dddd") : p_err("cxr");
     if (strcmp(name, "abs") == 0)
         return p_abs(a, n);
     if (strcmp(name, "acos") == 0)
@@ -2399,7 +2650,35 @@ static int p_known_name(const char* name) {
                                   "type?",
                                   "datum->string",
                                   "number->string",
-                                  "string->number"};
+                                  "string->number",
+                                  /* Issue #5682 */
+                                  "bitwise-and",
+                                  "bitwise-ior",
+                                  "bitwise-xor",
+                                  "bitwise-not",
+                                  "bit-count",
+                                  "integer-length",
+                                  "arithmetic-shift",
+                                  "string-upcase",
+                                  "string-downcase",
+                                  "string-fnv1-32",
+                                  "string-split-words",
+                                  "caaaar",
+                                  "caaadr",
+                                  "caadar",
+                                  "caaddr",
+                                  "cadaar",
+                                  "cadadr",
+                                  "caddar",
+                                  "cadddr",
+                                  "cdaaar",
+                                  "cdaadr",
+                                  "cdadar",
+                                  "cdaddr",
+                                  "cddaar",
+                                  "cddadr",
+                                  "cdddar",
+                                  "cddddr"};
     uint32_t i;
     if (name == 0)
         return 0;

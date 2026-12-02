@@ -1,30 +1,30 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 501,
+  "count": 417,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
-    "mutate": 4,
-    "other": 431,
-    "query": 37,
+    "mutate": 0,
+    "other": 403,
+    "query": 3,
     "stats-like": 0,
-    "workspace": 19
+    "workspace": 1
   },
   "classified_categories": {
     "compile": 2,
     "engine": 8,
-    "mutate": 4,
-    "other": 431,
-    "query": 37,
+    "mutate": 0,
+    "other": 403,
+    "query": 3,
     "stats-like": 0,
-    "workspace": 19
+    "workspace": 1
   },
   "progress": {
     "by_class": {
-      "native": 161,
-      "reject-nontarget": 145,
-      "todo": 195
+      "native": 183,
+      "reject-nontarget": 94,
+      "todo": 140
     },
     "by_batch": {
       "B1": 0,
@@ -34,21 +34,23 @@
       "B5": 0,
       "B6": 1,
       "E1": 18,
-      "host": 176
+      "host": 121
     },
     "by_nontarget": {
       "agent": 5,
-      "bus": 5,
+      "bus": 6,
       "channel": 5,
       "eval": 3,
       "evo": 4,
-      "fiber": 15,
+      "fiber": 5,
+      "internal": 14,
       "llm": 0,
-      "mutate": 13,
+      "mutate": 5,
       "offload": 5,
-      "orch": 29,
-      "query": 38,
-      "workspace": 23
+      "orch": 32,
+      "query": 4,
+      "uuid": 2,
+      "workspace": 4
     },
     "by_inventory_category": {
       "compile": {
@@ -63,17 +65,17 @@
       },
       "mutate": {
         "native": 0,
-        "reject-nontarget": 4,
+        "reject-nontarget": 0,
         "todo": 0
       },
       "other": {
-        "native": 161,
-        "reject-nontarget": 85,
-        "todo": 185
+        "native": 183,
+        "reject-nontarget": 90,
+        "todo": 130
       },
       "query": {
         "native": 0,
-        "reject-nontarget": 37,
+        "reject-nontarget": 3,
         "todo": 0
       },
       "stats-like": {
@@ -83,7 +85,7 @@
       },
       "workspace": {
         "native": 0,
-        "reject-nontarget": 19,
+        "reject-nontarget": 1,
         "todo": 0
       }
     }
@@ -203,6 +205,21 @@
       "class": "reject-nontarget",
       "category": "query",
       "prefix": "query-"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "internal",
+      "prefix": "%"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "internal",
+      "prefix": "aot:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "uuid",
+      "prefix": "uuid-"
     },
     {
       "class": "todo",
@@ -413,23 +430,43 @@
   "entries": [
     {
       "name": "%base64-decode",
-      "class": "todo",
-      "batch": "host"
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "%base64-encode",
-      "class": "todo",
-      "batch": "host"
+      "class": "reject-nontarget",
+      "category": "internal"
+    },
+    {
+      "name": "%csv-parse",
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "%hex-decode",
-      "class": "todo",
-      "batch": "host"
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "%hex-encode",
-      "class": "todo",
-      "batch": "host"
+      "class": "reject-nontarget",
+      "category": "internal"
+    },
+    {
+      "name": "%pso-advance",
+      "class": "reject-nontarget",
+      "category": "internal"
+    },
+    {
+      "name": "%url-decode",
+      "class": "reject-nontarget",
+      "category": "internal"
+    },
+    {
+      "name": "%url-encode",
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "*allow-macro-inline*",
@@ -472,24 +509,24 @@
       "category": "agent"
     },
     {
+      "name": "aot:freeze-host",
+      "class": "reject-nontarget",
+      "category": "internal"
+    },
+    {
       "name": "aot:reload",
-      "class": "todo",
-      "batch": "host"
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "aot:set-module-version",
-      "class": "todo",
-      "batch": "host"
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "aot:set-region-mask",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "api-reference",
-      "class": "todo",
-      "batch": "host"
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "append",
@@ -507,29 +544,9 @@
       "batch": "host"
     },
     {
-      "name": "arena-offset",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "arena:compact",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "arena:compact-with-policy",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "arena:request-defrag",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "arena:set-auto-compact-threshold",
-      "class": "todo",
-      "batch": "host"
+      "name": "arithmetic-shift",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "asin",
@@ -545,91 +562,6 @@
       "name": "assv",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
-    },
-    {
-      "name": "ast:compact-nodes",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:diff",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:generation",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:recycle-nodes",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:ref-deserialize",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:ref-get",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:ref-mutation-id",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:ref-serialize",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:ref-valid?",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:ref-workspace-id",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:restore",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:snapshot",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:snapshot-fail-reason",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:stable-ref",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:validate-nodes",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:validate-ownership",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ast:validate-post-restore",
-      "class": "todo",
-      "batch": "host"
     },
     {
       "name": "atan",
@@ -667,9 +599,29 @@
       "batch": "E1"
     },
     {
-      "name": "auto-rollback-on-panic",
-      "class": "todo",
-      "batch": "host"
+      "name": "bit-count",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "bitwise-and",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "bitwise-ior",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "bitwise-not",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "bitwise-xor",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "boolean?",
@@ -678,6 +630,11 @@
     },
     {
       "name": "broadcast",
+      "class": "reject-nontarget",
+      "category": "bus"
+    },
+    {
+      "name": "bus-call",
       "class": "reject-nontarget",
       "category": "bus"
     },
@@ -692,7 +649,27 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "caaaar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "caaadr",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
       "name": "caaar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "caadar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "caaddr",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
@@ -707,7 +684,27 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "cadaar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cadadr",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
       "name": "cadar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "caddar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cadddr",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
@@ -737,7 +734,27 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "cdaaar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cdaadr",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
       "name": "cdaar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cdadar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cdaddr",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
@@ -752,7 +769,27 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "cddaar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cddadr",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
       "name": "cddar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cdddar",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "cddddr",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
@@ -812,32 +849,7 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
-      "name": "char-alphabetic?",
-      "class": "native",
-      "diff": "tests/cross_mode/three_way/native_core.aura"
-    },
-    {
-      "name": "char-downcase",
-      "class": "native",
-      "diff": "tests/cross_mode/three_way/native_core.aura"
-    },
-    {
-      "name": "char-numeric?",
-      "class": "native",
-      "diff": "tests/cross_mode/three_way/native_core.aura"
-    },
-    {
       "name": "char-ready?",
-      "class": "native",
-      "diff": "tests/cross_mode/three_way/native_core.aura"
-    },
-    {
-      "name": "char-upcase",
-      "class": "native",
-      "diff": "tests/cross_mode/three_way/native_core.aura"
-    },
-    {
-      "name": "char-whitespace?",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
@@ -883,11 +895,6 @@
     },
     {
       "name": "check=",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "closure:free!",
       "class": "todo",
       "batch": "host"
     },
@@ -942,27 +949,12 @@
       "batch": "host"
     },
     {
-      "name": "define-strategy",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
       "name": "deserialize-workspace",
       "class": "reject-nontarget",
       "category": "workspace"
     },
     {
       "name": "diagnose",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "dirty:ppa-reasons",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "dirty:reasons",
       "class": "todo",
       "batch": "host"
     },
@@ -977,11 +969,6 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
-      "name": "edsl:define-struct",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
       "name": "engine:metrics",
       "class": "todo",
       "batch": "host"
@@ -990,6 +977,11 @@
       "name": "engine:surface",
       "class": "todo",
       "batch": "host"
+    },
+    {
+      "name": "eof-object",
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "eof-object?",
@@ -1030,11 +1022,6 @@
       "name": "eval:async",
       "class": "reject-nontarget",
       "category": "eval"
-    },
-    {
-      "name": "evaluator:compact-env-frames",
-      "class": "todo",
-      "batch": "host"
     },
     {
       "name": "evo:log-path",
@@ -1132,62 +1119,12 @@
       "category": "fiber"
     },
     {
-      "name": "fiber:overlay-begin",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-commit",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-conflict",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-define",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-get",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-has",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-pending",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-report",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-rollback",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:overlay-set!",
+      "name": "fiber:sleep",
       "class": "reject-nontarget",
       "category": "fiber"
     },
     {
       "name": "fiber:spawn",
-      "class": "reject-nontarget",
-      "category": "fiber"
-    },
-    {
-      "name": "fiber:spawn-backend",
       "class": "reject-nontarget",
       "category": "fiber"
     },
@@ -1342,26 +1279,6 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
-      "name": "hot-swap:fn",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "hygiene:allow-macro-mutate?",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "hygiene:protected?",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "hygiene:set-allow-macro-mutate!",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
       "name": "ihash-count",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
@@ -1427,6 +1344,11 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "integer-length",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
       "name": "integer?",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
@@ -1445,26 +1367,6 @@
       "name": "intend-history",
       "class": "reject-nontarget",
       "category": "orch"
-    },
-    {
-      "name": "ir-cache-v2:dependents",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "ir-cache-v2:dirty?",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "jit:deopt-fn?",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "jit:exception-fibers-clear",
-      "class": "todo",
-      "batch": "host"
     },
     {
       "name": "json-encode",
@@ -1647,47 +1549,7 @@
       "category": "mutate"
     },
     {
-      "name": "mutate: here — sole_guard / #3192 / #3828 gates fail it.\n    // Issue #2881 lineage: canonical NodeId-only residual-coverage example\n    // now lives with the add_mutate registration (still cites #2881 there).\n    (void)add;\n    (void)ev;\n}\n\n// Issue #909 compile part 35 (orig 2736-2875)\nvoid CompilePrims::register_compile_p35(PrimRegistrar add, Evaluator& ev) {}\n\n// Issue #909 compile part 36 (orig 2876-2965)\nvoid CompilePrims::register_compile_p36(PrimRegistrar add, Evaluator& ev) {\n\n    // Issue #318: (verify:coverage-holes [report-text]) —\n    // return a list of NodeIds that have\n    // kCoverageFeedbackDirty set (i.e. nodes whose coverpoint\n    // / covergroup simulation reports flagged as uncovered).\n    //\n    // Args:\n    //   report-text — optional string in the same format as\n    //                  (verify:parse-coverage-feedback)\n    //                  (newline-separated NodeIds). When\n    //                  provided, the primitive first marks the\n    //                  listed nodes dirty (same effect as the\n    //                  parse primitive) then returns the\n    //                  combined coverage-dirty list. When\n    //                  omitted, the primitive just returns\n    //                  whatever's already dirty.\n    //\n    // Returns: a pair-list of NodeIds (newest-first so the\n    //   caller can iterate left-to-right via (car / cdr) and\n    //   stop early if desired).\n    //\n    // Composes with (query :where :node-type ",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
-      "name": "mutate:check",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
-      "name": "mutate:set-agent-fingerprint",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
-      "name": "mutate:validate-reflected",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
-      "name": "mutation-lightweight-commit",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
-      "name": "mutation-lightweight-rollback",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
       "name": "mutation-log-compact",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
-      "name": "mutation-log:diff",
-      "class": "reject-nontarget",
-      "category": "mutate"
-    },
-    {
-      "name": "mutation-log:summary",
       "class": "reject-nontarget",
       "category": "mutate"
     },
@@ -1797,7 +1659,17 @@
       "category": "orch"
     },
     {
+      "name": "orch:cancel",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
       "name": "orch:compose-workflow",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:join",
       "class": "reject-nontarget",
       "category": "orch"
     },
@@ -1807,7 +1679,7 @@
       "category": "orch"
     },
     {
-      "name": "orch:parallel-intend",
+      "name": "orch:recv",
       "class": "reject-nontarget",
       "category": "orch"
     },
@@ -1857,12 +1729,17 @@
       "category": "orch"
     },
     {
-      "name": "orch:supervise-batch",
+      "name": "orch:send",
       "class": "reject-nontarget",
       "category": "orch"
     },
     {
-      "name": "orchestration:tune-gc-frequency",
+      "name": "orch:spawn",
+      "class": "reject-nontarget",
+      "category": "orch"
+    },
+    {
+      "name": "orch:supervise-batch",
       "class": "reject-nontarget",
       "category": "orch"
     },
@@ -1898,11 +1775,6 @@
     },
     {
       "name": "pin-stable-refs",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "pin-table-size",
       "class": "todo",
       "batch": "host"
     },
@@ -1968,176 +1840,6 @@
     },
     {
       "name": "query-type-of",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:as-stable-ref",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:by-marker",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:calls",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:calls-by-marker",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:code",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:defines",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:defines-by-marker",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:dirty-impact",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:dirty-nodes",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:dirty-subtree",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:effects",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:ensure-ref",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:filter",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:last-mutation-provenance",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:module-exports",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:mutation-impact",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:mutations-since",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:node-marker",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:node-provenance",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:node-type",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:node-types",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:pattern",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:provenance-of",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:provenance-of*",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:reaches",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:ref-valid?",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:result-fresh?",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:result-matches",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:root",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:schema",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:stable-ref",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:stable-ref-provenance",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:type-feedback",
-      "class": "reject-nontarget",
-      "category": "query"
-    },
-    {
-      "name": "query:where",
       "class": "reject-nontarget",
       "category": "query"
     },
@@ -2292,16 +1994,6 @@
       "batch": "host"
     },
     {
-      "name": "runtime:self-heal-on-drift",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "scheduler:pin",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
       "name": "security:check-effect",
       "class": "todo",
       "batch": "host"
@@ -2363,11 +2055,6 @@
     },
     {
       "name": "session-active?",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "session:create",
       "class": "todo",
       "batch": "host"
     },
@@ -2492,7 +2179,17 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "string-downcase",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
       "name": "string-fill!",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "string-fnv1-32",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
@@ -2517,12 +2214,17 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
-      "name": "string-pool:compact",
-      "class": "todo",
-      "batch": "host"
+      "name": "string-ref",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
-      "name": "string-ref",
+      "name": "string-split-words",
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "string-upcase",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
@@ -2582,26 +2284,6 @@
       "batch": "host"
     },
     {
-      "name": "syntax:get-provenance",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "syntax:propagate-marker",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "syntax:set-marker",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
-      "name": "syntax:set-provenance",
-      "class": "todo",
-      "batch": "host"
-    },
-    {
       "name": "synthesize:define",
       "class": "todo",
       "batch": "host"
@@ -2630,6 +2312,11 @@
       "name": "tan",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "top-ref",
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "trunc",
@@ -2695,6 +2382,16 @@
       "name": "use",
       "class": "todo",
       "batch": "E1"
+    },
+    {
+      "name": "uuid-v4",
+      "class": "reject-nontarget",
+      "category": "uuid"
+    },
+    {
+      "name": "uuid-v4-compact",
+      "class": "reject-nontarget",
+      "category": "uuid"
     },
     {
       "name": "vector",
@@ -2802,97 +2499,7 @@
       "category": "workspace"
     },
     {
-      "name": "workspace-persist-format-version",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
       "name": "workspace-persist-info",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace-state",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:can-write?",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:concurrent-mutation-policy",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:conflicts-with",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:delete",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:discard",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:find-define",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:memory-limit",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:memory-used",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:merge-3way",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:resolve-stable-ref",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:rollback-latest",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:rollback-to",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:set-concurrent-mutation-policy",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:set-memory-limit",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:snapshot",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "workspace:sync-from",
       "class": "reject-nontarget",
       "category": "workspace"
     },
@@ -2905,16 +2512,6 @@
       "name": "write-file",
       "class": "todo",
       "batch": "E1"
-    },
-    {
-      "name": "ws:try-mutation",
-      "class": "reject-nontarget",
-      "category": "workspace"
-    },
-    {
-      "name": "…",
-      "class": "todo",
-      "batch": "host"
     }
   ]
 }

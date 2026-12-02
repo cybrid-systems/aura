@@ -33,7 +33,7 @@ class AotCCoverage(unittest.TestCase):
     def test_every_inventory_name_is_classified(self):
         self.assertEqual(self.missing, [])
         self.assertEqual(self.document["count"], len(self.inventory["names"]))
-        self.assertEqual(self.document["count"], 501)
+        self.assertEqual(self.document["count"], 417)
 
     def test_categories_match_the_inventory_header(self):
         self.assertEqual(
@@ -41,11 +41,11 @@ class AotCCoverage(unittest.TestCase):
             {
                 "compile": 2,
                 "engine": 8,
-                "mutate": 4,
-                "other": 431,
-                "query": 37,
+                "mutate": 0,
+                "other": 403,
+                "query": 3,
                 "stats-like": 0,
-                "workspace": 19,
+                "workspace": 1,
             },
         )
         self.assertEqual(
@@ -64,7 +64,7 @@ class AotCCoverage(unittest.TestCase):
 
     def test_progress_covers_batches_and_categories(self):
         progress = self.document["progress"]
-        self.assertEqual(sum(progress["by_class"].values()), 501)
+        self.assertEqual(sum(progress["by_class"].values()), self.document["count"])
         self.assertEqual(
             set(progress["by_nontarget"]),
             set(self.mod.NON_TARGET_CATEGORIES),
