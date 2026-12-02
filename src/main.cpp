@@ -5917,6 +5917,7 @@ static int run_cli_health_server(int argc, char** argv, int health_port) {
         static std::atomic<bool> health_ready{true};
         aura::serve::http::HealthConfig cfg;
         cfg.ready = &health_ready;
+        cfg.metrics_prometheus = [] { return aura::serve::prometheus_scheduler_metrics(); };
         cfg.runtime_resolved = [] { return aura::serve::http::runtime_c_resolved(); };
         aura::serve::http::start_health_server(port, cfg);
     }

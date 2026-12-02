@@ -3,6 +3,7 @@
 
 #include "serve/fiber.h"
 #include "serve/scheduler.h"
+#include "core/perf_obs.hh" // Issue #5720: fiber offload wait duration tracking
 
 #include <exception>
 #include <utility>
@@ -100,6 +101,8 @@ void OffloadService::await(const std::shared_ptr<Ticket>& ticket) {
     auto* fiber = aura::serve::g_current_fiber;
     if (!fiber)
         return;
+    aura::perf_obs::FiberBlockScope block_scope(aura::perf_obs::BlockCategory::Offload,
+                                                "offload:wait");
     while (!terminal(ticket->status.load(std::memory_order_acquire))) {
         // Issue #5657: publish Intend before the state store and the final
         // status re-check. A completion that lands while this fiber is
@@ -126,6 +129,8 @@ bool OffloadService::await_for(const std::shared_ptr<Ticket>& ticket,
     auto* fiber = aura::serve::g_current_fiber;
     if (!fiber || timeout.count() <= 0)
         return terminal(ticket->status.load(std::memory_order_acquire));
+    aura::perf_obs::FiberBlockScope block_scope(aura::perf_obs::BlockCategory::Offload,
+                                                "offload:wait");
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (!terminal(ticket->status.load(std::memory_order_acquire))) {
         if (std::chrono::steady_clock::now() >= deadline)

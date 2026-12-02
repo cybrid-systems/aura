@@ -2540,6 +2540,19 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             return out;
         };
 
+        // Issue #5720: (engine:metrics 'perf) — structured performance
+        // observability snapshot (HDR pause histograms, per-type/call-site
+        // allocation stats, and fiber blocking durations). Also accepts
+        // :perf or "perf".
+        if (a.size() >= 1 && types::is_symbol(a[0])) {
+            const auto sidx = types::as_symbol_idx(a[0]);
+            const auto syms = ev.symbol_table_snapshot();
+            if (sidx < syms.size() && syms[sidx] == "perf") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:perf-stats"))
+                    return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
+            }
+        }
+
         // (engine:metrics "query:foo-stats" [args...]) → single stats value
         // Issue #1439: prefer internal stats impl table (public prims removed).
         // Issue #2054: forward optional filter args after the name so
@@ -2551,6 +2564,10 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 return make_void();
             const std::string& name = ev.string_at(sidx);
             const auto rest = a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{};
+            if (name == "perf") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:perf-stats"))
+                    return (*fn)(rest);
+            }
             if (auto fn = ObservabilityPrims::lookup_stats_impl(name))
                 return (*fn)(rest);
             // Issue #5094: a deprecated primitive is not a metrics key. Calling
@@ -2585,11 +2602,16 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             return build_hash(miss_kv);
         }
 
-        // Keyword sub-ops: :all | :prefix s | :group g
+        // Keyword sub-ops: :perf | :all | :prefix s | :group g
         if (a.size() >= 1 && types::is_keyword(a[0])) {
             std::string k = kw_str(a[0]);
             if (!k.empty() && k[0] == ':')
                 k = k.substr(1);
+
+            if (k == "perf") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:perf-stats"))
+                    return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
+            }
 
             // (engine:metrics :all) → stats name→value hash (+ schema)
             if (k == "all") {

@@ -22,6 +22,7 @@ module;
 #include "codec_inflight_roots.hh"      // Issue #5294: decode roots while a payload is built
 #include "tw_plain_park.h"              // Issue #5274: certified park across a blocking wait
 #include "observability/aura_probes.hh" // Issue #5409: USDT channel probes
+#include "core/perf_obs.hh"             // Issue #5720: fiber blocking duration observability
 
 #include <pthread.h>
 #include <unistd.h>
@@ -1180,6 +1181,11 @@ namespace {
         // Issue #4722: name the thread-backend body to orch recv/reply
         // (#4061 reply gate) — scheduler fibers use g_current_fiber.
         aura::messaging::g_cli_body_fiber_id = &current_fiber_body_id;
+        // Issue #5720: expose current fiber id to perf observability.
+        aura::perf_obs::set_current_fiber_id_fn(+[]() noexcept -> std::uint64_t {
+            const auto id = current_fiber_body_id();
+            return id > 0 ? static_cast<std::uint64_t>(id) : 0;
+        });
     }
 
 } // namespace
@@ -2520,6 +2526,8 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                     ev.primitive_error_counter_ptr());
             }
             auto* self = aura::serve::g_current_fiber;
+            aura::perf_obs::FiberBlockScope block_scope_5720(
+                aura::perf_obs::BlockCategory::Blocking, "fiber:sleep");
             const auto wake =
                 std::chrono::steady_clock::now() + std::chrono::milliseconds(as_int(a[0]));
             for (;;) {
@@ -3188,6 +3196,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         if (!channel_can_park_fiber())
             (void)aura_mutation_hold_release_before_block();
         if (fiber && channel_can_park_fiber()) {
+            aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
+                                                             "channel:send");
             ChannelView view{
                 &ch, ch.mtx, ch.cv, ch.queue, ch.buffer_size, ch.waiting_receivers, ch.closed};
             bool cancelled = false;
@@ -3197,6 +3207,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                                                     ev.primitive_error_counter_ptr());
             return make_bool(sent);
         }
+        aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
+                                                         "channel:send");
         TwPlainPark park_5274; // Issue #5274: certified park across the wait
         std::unique_lock ul(ch.mtx);
         ch.cv.wait(ul, [&]() {
@@ -3243,6 +3255,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         if (!channel_can_park_fiber())
             (void)aura_mutation_hold_release_before_block();
         if (fiber && channel_can_park_fiber()) {
+            aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
+                                                             "channel:recv");
             ChannelView view{
                 &ch, ch.mtx, ch.cv, ch.queue, ch.buffer_size, ch.waiting_receivers, ch.closed};
             bool cancelled = false;
@@ -3263,6 +3277,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         ChannelMessage msg;
         bool got_msg = false;
         {
+            aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
+                                                             "channel:recv");
             TwPlainPark park_5274;
             std::unique_lock ul(ch.mtx);
             // Issue #2483: announce waiting receiver so rendezvous send can proceed.

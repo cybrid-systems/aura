@@ -30,6 +30,21 @@ CASES = (
         "gc pause trace off and baseline schema",
         "alloc_stats.AllocStats.test_gc_pause_trace_off_and_baseline_schema",
     ),
+    (
+        5720,
+        "perf metrics hdr pause matches external trace",
+        "alloc_stats.AllocStats.test_perf_metrics_hdr_pause_matches_external_trace",
+    ),
+    (
+        5720,
+        "perf metrics alloc by type and callsite sampling",
+        "alloc_stats.AllocStats.test_perf_metrics_alloc_by_type_and_callsite_sampling",
+    ),
+    (
+        5720,
+        "perf metrics fiber blocking and prometheus endpoint",
+        "alloc_stats.AllocStats.test_perf_metrics_fiber_blocking_and_prometheus_endpoint",
+    ),
 )
 
 

@@ -12,6 +12,7 @@ module;
 #include <variant>
 #include <vector>
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
+#include "core/perf_obs.hh"      // Issue #5720: closure allocation accounting
 #include "observability_metrics.h"
 #include "value_tags.h" // kClosureIdHighBit #907
 export module aura.compiler.ir_executor;
@@ -266,6 +267,7 @@ public:
         shared_closure_cursor_ = c;
     }
     [[nodiscard]] std::uint64_t mint_closure_id_4764() noexcept {
+        aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Closure, 96);
         if (shared_closure_cursor_ == nullptr)
             return next_closure_id_++;
         auto cur = shared_closure_cursor_->load(std::memory_order_acquire);

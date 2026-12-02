@@ -3,6 +3,7 @@ AURA_CONFIG_ENTRY(AURA_ADAPTIVE_THR, "AURA_ADAPTIVE_THR", Integer, "", "Adaptive
 AURA_CONFIG_ENTRY(AURA_ADT_GOAL_TABLE_CAP, "AURA_ADT_GOAL_TABLE_CAP", Size, "", "Cap on the ADT goal table size in the type checker.")
 AURA_CONFIG_ENTRY(AURA_AGENT_MAX_NO_YIELD_MS, "AURA_AGENT_MAX_NO_YIELD_MS", Duration, "", "Longest an agent may run without yielding before the scheduler intervenes.")
 AURA_CONFIG_ENTRY(AURA_AGENT_SCOPE_CONCURRENT_ABORT, "AURA_AGENT_SCOPE_CONCURRENT_ABORT", Flag, "", "Abort an agent scope on concurrent overlapping mutation.")
+AURA_CONFIG_ENTRY(AURA_ALLOC_SAMPLE_RATE, "AURA_ALLOC_SAMPLE_RATE", Integer, "0", "Sample 1 out of N heap allocations with Aura call-site attribution (0=off, #5720).")
 AURA_CONFIG_ENTRY(AURA_ALLOW_AOS_BRIDGE, "AURA_ALLOW_AOS_BRIDGE", Flag, "", "Allow the array-of-structs (AoS) bridge in IR SoA lowering.")
 AURA_CONFIG_ENTRY(AURA_ALLOW_DURABLE_STICKY, "AURA_ALLOW_DURABLE_STICKY", Flag, "", "Allow durable sticky capability grants to survive reload.")
 AURA_CONFIG_ENTRY(AURA_ALLOW_SOFT_TYPE_GATE, "AURA_ALLOW_SOFT_TYPE_GATE", Flag, "", "Allow Soft (non-aborting) post-mutate type gate results.")

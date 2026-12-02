@@ -19,6 +19,7 @@ module;
 #include "core/gc_hooks.h" // Issue #2005: ffi_pin_defer_active + arm/release
 #include "core/moving_densify_health.hh"
 #include "core/ownership.hh" // #4936 c_alloc / c_free
+#include "core/perf_obs.hh"  // #5720: bytes allocation accounting
 
 module aura.compiler.ffi_primitives;
 
@@ -338,6 +339,7 @@ void FFIRuntime::register_opaque_primitives(RegisterFn add, ::aura::compiler::Lo
         if (size == 0)
             return make_int(0);
         auto* ptr = ::aura::core::c_calloc(1, size);
+        aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Bytes, size);
         // Issue #980: track allocation size for bounds checks. Record it
         // before the slot is published.
         opaque_sizes_[ptr] = size;

@@ -6214,6 +6214,7 @@ public:
     }
     void note_tw_closure_alloc() noexcept {
         tw_closure_allocs_.fetch_add(1, std::memory_order_relaxed);
+        aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Closure, 96);
     }
     // Issue #4697: pending thread-fiber body roots (CLI thread backend).
     // The tree-walker reclaim (reclaim_tw_unreachable) keeps every closure

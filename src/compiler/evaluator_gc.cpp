@@ -3382,6 +3382,7 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     ++file_heap_allocs_since_reclaim_;
+    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair, sizeof(Pair));
     while (!pair_reuse_freelist_.empty()) {
         const auto id = pair_reuse_freelist_.back();
         pair_reuse_freelist_.pop_back();
@@ -3422,6 +3423,9 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
 std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     ++file_heap_allocs_since_reclaim_;
+    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector,
+                                 sizeof(std::vector<types::EvalValue>) +
+                                     elems.size() * sizeof(types::EvalValue));
     while (!vector_reuse_freelist_.empty()) {
         const auto id = vector_reuse_freelist_.back();
         vector_reuse_freelist_.pop_back();
@@ -3457,6 +3461,9 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
 std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     ++file_heap_allocs_since_reclaim_;
+    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector,
+                                 sizeof(std::vector<types::EvalValue>) +
+                                     n * sizeof(types::EvalValue));
     while (!vector_reuse_freelist_.empty()) {
         const auto id = vector_reuse_freelist_.back();
         vector_reuse_freelist_.pop_back();

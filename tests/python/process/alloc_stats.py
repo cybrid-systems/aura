@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -265,3 +269,175 @@ class AllocStats(unittest.TestCase):
         self.assertEqual(baseline["pause"]["issue"], 5713)
         self.assertIn("linux-x86_64", baseline["pause"]["platforms"])
         self.assertIn("linux-aarch64", baseline["pause"]["platforms"])
+
+    def test_perf_metrics_hdr_pause_matches_external_trace(self) -> None:
+        """Issue #5720: S2 HDR pause histogram p99 agrees with external AURA_GC_TRACE within 10%."""
+        s2_src = (ROOT / "tests" / "bench" / "pause_s2_serve.aura").read_text() + (
+            '\n(let* ((perf (engine:metrics (quote perf)))\n'
+            '       (pause (hash-ref perf "pause"))\n'
+            '       (tot (hash-ref pause "total")))\n'
+            '  (display "PERF_SCHEMA=") (display (hash-ref perf "schema" 0)) (newline)\n'
+            '  (display "HDR_COUNT=") (display (hash-ref tot "count" 0)) (newline)\n'
+            '  (display "HDR_P50=") (display (hash-ref tot "p50-us" 0)) (newline)\n'
+            '  (display "HDR_P99=") (display (hash-ref tot "p99-us" 0)) (newline)\n'
+            '  (display "HDR_MAX=") (display (hash-ref tot "max-us" 0)) (newline))\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(s2_src)
+            src_path = sf.name
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as tf:
+            trace_path = tf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_GC_TRACE"] = trace_path
+        env["AURA_S2_LIVE"] = "50000"
+        env["AURA_S2_FIBERS"] = "2"
+        env["AURA_S2_REQS"] = "40"
+        try:
+            r = subprocess.run([str(AURA_BIN), src_path], capture_output=True, text=True, env=env, timeout=120)
+            trace_text = Path(trace_path).read_text()
+        finally:
+            os.unlink(src_path)
+            os.unlink(trace_path)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        self.assertEqual(int(kv["PERF_SCHEMA"]), 5720)
+        totals = sorted(
+            int(ev["dur_us"])
+            for ev in _json_lines(trace_text)
+            if ev.get("event") == "gc_stw" and ev.get("phase") == "total"
+        )
+        self.assertGreater(len(totals), 0)
+        self.assertEqual(int(kv["HDR_COUNT"]), len(totals))
+        ext_p99 = totals[min(len(totals) - 1, max(0, math.ceil(0.99 * len(totals)) - 1))]
+        hdr_p99 = int(kv["HDR_P99"])
+        if ext_p99 > 0:
+            rel_err = abs(hdr_p99 - ext_p99) / float(ext_p99)
+            self.assertLess(rel_err, 0.10, f"hdr_p99={hdr_p99} ext_p99={ext_p99} rel_err={rel_err:.4f}")
+
+    def test_perf_metrics_alloc_by_type_and_callsite_sampling(self) -> None:
+        """Issue #5720: (engine:metrics 'perf) reports per-type counts/bytes and sampled call sites."""
+        prog = (
+            '(require "std/ffi")\n'
+            "(define (hot-alloc-pairs n)\n"
+            "  (let ((i 0) (acc (quote ())))\n"
+            "    (while (< i n)\n"
+            "      (set! acc (cons i acc))\n"
+            "      (set! i (+ i 1)))\n"
+            "    (length acc)))\n"
+            "(hot-alloc-pairs 4000)\n"
+            '(define s (string-append "hello-" "world"))\n'
+            "(define v (make-vector 16 1))\n"
+            "(define fn (lambda (x) (+ x 1)))\n"
+            "(define buf (c-alloc 256))\n"
+            "(c-free buf)\n"
+            '(let* ((perf (engine:metrics (quote perf)))\n'
+            '       (alloc (hash-ref perf "alloc"))\n'
+            '       (bt (hash-ref alloc "by-type"))\n'
+            '       (cs (hash-ref alloc "by-callsite")))\n'
+            '  (display "PAIR_CNT=") (display (hash-ref (hash-ref bt "pair") "count" 0)) (newline)\n'
+            '  (display "STR_CNT=") (display (hash-ref (hash-ref bt "string") "count" 0)) (newline)\n'
+            '  (display "VEC_CNT=") (display (hash-ref (hash-ref bt "vector") "count" 0)) (newline)\n'
+            '  (display "CLO_CNT=") (display (hash-ref (hash-ref bt "closure") "count" 0)) (newline)\n'
+            '  (display "BYTES_CNT=") (display (hash-ref (hash-ref bt "bytes") "count" 0)) (newline)\n'
+            '  (display "BYTES_SZ=") (display (hash-ref (hash-ref bt "bytes") "bytes" 0)) (newline)\n'
+            '  (display "RATE=") (display (hash-ref alloc "sample-rate" 0)) (newline)\n'
+            '  (display "SAMPLES=") (display (hash-ref alloc "samples-total" 0)) (newline)\n'
+            '  (display "TOP_SITE=") (display (if (pair? cs) (hash-ref (car cs) "site" "") "")) (newline))\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_ALLOC_SAMPLE_RATE"] = "32"
+        try:
+            r = subprocess.run(
+                [str(AURA_BIN), "--grant", "ffi", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+            )
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        self.assertGreaterEqual(int(kv["PAIR_CNT"]), 4000)
+        self.assertGreater(int(kv["STR_CNT"]), 0)
+        self.assertGreater(int(kv["VEC_CNT"]), 0)
+        self.assertGreater(int(kv["CLO_CNT"]), 0)
+        self.assertGreaterEqual(int(kv["BYTES_CNT"]), 1)
+        self.assertGreaterEqual(int(kv["BYTES_SZ"]), 256)
+        self.assertEqual(int(kv["RATE"]), 32)
+        self.assertGreater(int(kv["SAMPLES"]), 50)
+        self.assertIn("hot-alloc-pairs", kv["TOP_SITE"])
+
+    def test_perf_metrics_fiber_blocking_and_prometheus_endpoint(self) -> None:
+        """Issue #5720: blocking sleep in fiber pinpoints prim + fiber-id and exposes Prometheus /metrics."""
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        prog = (
+            "(define fid (fiber:spawn (lambda () (fiber:sleep 35))))\n"
+            "(fiber:join fid)\n"
+            '(let* ((fb (hash-ref (engine:metrics (quote perf)) "fiber-block"))\n'
+            '       (entries (hash-ref fb "entries")))\n'
+            '  (display "SPAWNED_FID=") (display fid) (newline)\n'
+            "  (let loop ((xs entries))\n"
+            "    (if (pair? xs)\n"
+            "        (let ((e (car xs)))\n"
+            '          (if (and (= (hash-ref e "fiber-id" 0) fid)\n'
+            '                   (equal? (hash-ref e "prim" "") "fiber:sleep"))\n'
+            "              (begin\n"
+            '                (display "FOUND_PRIM=") (display (hash-ref e "prim")) (newline)\n'
+            '                (display "FOUND_CAT=") (display (hash-ref e "category")) (newline)\n'
+            '                (display "FOUND_US=") (display (hash-ref e "total-us")) (newline))\n'
+            "              (loop (cdr xs))))\n"
+            "        0)))\n"
+            "(fiber:sleep 1500)\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        prom_body = ""
+        try:
+            proc = subprocess.Popen(
+                [str(AURA_BIN), "--health-port", str(port), src_path],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=env,
+            )
+            for _ in range(40):
+                time.sleep(0.05)
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=1.0) as resp:
+                        body = resp.read().decode("utf-8", errors="replace")
+                        if 'prim="fiber:sleep"' in body:
+                            prom_body = body
+                            break
+                except Exception:
+                    pass
+            out, err = proc.communicate(timeout=30)
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, err[-800:])
+        kv = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+        self.assertEqual(kv.get("FOUND_PRIM"), "fiber:sleep", out)
+        self.assertEqual(kv.get("FOUND_CAT"), "blocking", out)
+        self.assertGreaterEqual(int(kv.get("FOUND_US", "0")), 30000)
+        self.assertIn("# TYPE aura_gc_pause_us histogram", prom_body)
+        self.assertIn("aura_gc_pause_quantile_us{phase=\"total\",quantile=\"0.99\"}", prom_body)
+        self.assertIn("aura_alloc_objects_total{type=\"pair\"}", prom_body)
+        self.assertIn("aura_alloc_bytes_total{type=\"string\"}", prom_body)
+        self.assertIn('aura_fiber_block_duration_us_total{category="blocking",prim="fiber:sleep"', prom_body)

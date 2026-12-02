@@ -19,6 +19,7 @@
 #ifndef AURA_CORE_GC_PAUSE_TRACE_HH
 #define AURA_CORE_GC_PAUSE_TRACE_HH
 
+#include "core/perf_obs.hh"
 #include "core/runtime_config.hh"
 
 #include <algorithm>
@@ -178,6 +179,7 @@ inline void record_stw_phase(const char* phase, const char* source, std::uint64_
                              std::int64_t wall_end_ms, std::uint64_t live = 0,
                              std::uint64_t freed = 0) noexcept {
     const std::uint64_t dur_us = end_us >= start_us ? (end_us - start_us) : 0;
+    aura::perf_obs::record_gc_pause_phase(phase, dur_us);
     auto& s = state();
     if (std::strcmp(phase, "safepoint") == 0)
         s.safepoint_us.fetch_add(dur_us, std::memory_order_relaxed);

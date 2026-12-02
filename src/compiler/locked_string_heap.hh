@@ -627,6 +627,8 @@ private:
                 hook_(hook_ctx_, idx);
             if (index)
                 index_slot_locked(idx);
+            aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
+                                         sizeof(std::string) + v_[idx].size());
             return static_cast<std::uint64_t>(idx);
         }
         const auto idx = v_.size();
@@ -636,6 +638,8 @@ private:
             hook_(hook_ctx_, idx);
         if (index)
             index_slot_locked(idx);
+        aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
+                                     sizeof(std::string) + v_[idx].size());
         return static_cast<std::uint64_t>(idx);
     }
 

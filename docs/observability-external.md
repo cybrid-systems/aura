@@ -55,8 +55,42 @@ readelf -n /path/to/aura | grep -A4 stapsdt
 Without a tracer the probe site is one NOP. On non-Linux targets the macros
 compile to nothing, so the same sources keep building.
 
+## 性能排查（Issue #5720）
+
+服务出现 p99 抖动、内存增长或 worker 吞吐下降时，可直接通过进程内指标与 Prometheus `/metrics` 定位到具体阶段、分配热点与阻塞 fiber：
+
+### 1. 结构化性能快照：`(engine:metrics 'perf)`
+
+```scheme
+(define p (engine:metrics 'perf))
+(hash-ref p "pause")       ; STW 各阶段与 arena 提升 HDR 直方图（1 us..10 s，含 p50/p99/p999/max）
+(hash-ref p "alloc")       ; 按类型（pair/string/vector/closure/bytes）分配次数与字节，及可选调用点采样
+(hash-ref p "fiber-block") ; 按类别（io/channel/offload/blocking）和 (fiber-id, prim) 统计的阻塞时长
+```
+
+- **排查 GC / 停顿来源**：查看 `pause.total` 及 `safepoint`、`roots`、`mark`、`sweep`、`compact`、`arena-promote` 的 `p99-us` / `max-us`，并结合 `AURA_GC_TRACE=1`（或 `AURA_GC_TRACE=/tmp/gc.jsonl`）获取逐次停顿与 >1 ms 扩容的 JSONL 时间线。
+- **排查分配热点**：先看 `alloc.by-type` 确认占比最高的对象类型；若需定位到具体 Aura 调用点，设置环境变量 `AURA_ALLOC_SAMPLE_RATE=64`（每 64 次分配采一次调用栈，默认关闭开销 < 1%，开启采样开销 < 2%），或在运行时调用 `(engine:metrics "query:perf-sample-rate" 64)`，再读取 `alloc.by-callsite` 查看按采样数排序的调用点与估算分配量。
+- **排查 fiber 阻塞**：读取 `fiber-block.by-category` 判断瓶颈属于 `io`、`channel`、`offload` 还是 `blocking`（如 `fiber:sleep` 或外部 FFI `ffi:<symbol>`），再查看 `fiber-block.entries` 直接定位 `fiber-id`、`prim`（原语名）、`total-us` 与 `max-us`。
+
+### 2. serve 模式 Prometheus `/metrics`
+
+启动服务时传入 `--health-port <PORT>`（或环境变量 `AURA_HTTP_PORT=<PORT>`），即可抓取 `http://<host>:<PORT>/metrics`（Prometheus text format 0.0.4）：
+
+| 指标族 | 类型 | 说明 |
+| --- | --- | --- |
+| `aura_gc_pause_us` | histogram | 按 `phase`（`total`/`safepoint`/`roots`/`mark`/`sweep`/`compact`/`arena_promote`）分桶（1 µs～10 s） |
+| `aura_gc_pause_quantile_us` | gauge | 各阶段 HDR `quantile="0.5|0.99|0.999|max"`（µs） |
+| `aura_alloc_objects_total` / `aura_alloc_bytes_total` | counter | 按 `type`（`pair`/`string`/`vector`/`closure`/`bytes`）累计分配对象数与字节数 |
+| `aura_alloc_callsite_samples_total` | counter | 开启采样后按 `site` 和 `type` 统计的采样命中数 |
+| `aura_fiber_block_us` | histogram | 按 `category`（`io`/`channel`/`offload`/`blocking`）统计阻塞耗时分布 |
+| `aura_fiber_block_duration_us_total` / `aura_fiber_block_events_total` / `aura_fiber_block_max_us` | counter / gauge | 按 `category`、`prim`、`fiber` 精确归因的阻塞时长、次数与最大单次阻塞 |
+
+OTLP 导出可由三方扩展包（如 `aura-otel`）直接消费上述 `(engine:metrics 'perf)` 或 `/metrics` 数据源。
+
 ## Regression
 
 `tests/python/process/test_observability_5409.py` checks the perf-map format
 and opt-in behavior, the probe notes in the linked binary, and the exported
-runtime symbols.
+runtime symbols. `tests/python/process/test_alloc_stats.py` covers `#5713`
+GC pause tracing and `#5720` HDR histograms, call-site allocation sampling,
+fiber blocking attribution, and `/metrics` Prometheus exposition.

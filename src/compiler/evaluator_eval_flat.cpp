@@ -2427,6 +2427,15 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
             const auto* ffi_dc = marshalled.dc.data();
             const int ffi_ni = marshalled.ni;
             const int ffi_nd = marshalled.nd;
+            // Issue #5720: track external FFI call blocking duration when running inside a fiber.
+            const bool track_ffi_block = aura::perf_obs::current_fiber_id() != 0;
+            std::string ffi_prim_name;
+            if (track_ffi_block) {
+                ffi_prim_name = "ffi:";
+                ffi_prim_name += ff.name;
+            }
+            aura::perf_obs::FiberBlockScope ffi_block_scope(aura::perf_obs::BlockCategory::Blocking,
+                                                            ffi_prim_name, track_ffi_block);
             if (ret_type == 2) {
                 return types::make_float(aura::compiler::pure::ffi_call_by_class<double>(
                     fn_ptr, ffi_ic, ffi_dc, ffi_ni, ffi_nd));
@@ -8701,6 +8710,7 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
         FastFlatScope5066(const FastFlatScope5066&) = delete;
         FastFlatScope5066& operator=(const FastFlatScope5066&) = delete;
     } fast_flat_scope_5066{&flat};
+    aura::perf_obs::AllocSiteTrampolineGuard alloc_site_guard_5720;
     if (c_stack_depth == 0) {
         tls_fast_i_clear_5066();
         // Closure ids and the apply epoch restart per CompilerService. A
@@ -11115,6 +11125,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             const auto nnote =
                 std::min(cargs.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
             feedback_enter_call(cid, cl.name, cargs.data(), static_cast<std::uint32_t>(nnote));
+        }
+        if (aura::perf_obs::alloc_sampling_enabled()) [[unlikely]] {
+            std::string_view site = cl.name;
+            if (site.empty() && callee.tag == aura::ast::NodeTag::Variable)
+                site = p->resolve(callee.sym_id);
+            aura::perf_obs::set_current_trampoline_site(site);
         }
         // Issue #4599: self-TCO reuses the frame. Pointers are
         // compared before any overwrite. A moved frame (pin)

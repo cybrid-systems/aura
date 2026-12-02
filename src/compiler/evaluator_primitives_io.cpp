@@ -65,6 +65,7 @@ module;
 #include "tw_plain_park.h"   // Issue #5274: certified park across a blocking recv/accept
 #include "serve/fiber.h"     // Issue #5727: parking socket recv/accept
 #include "serve/scheduler.h" // Issue #5727: Scheduler::await_fd_readable
+#include "core/perf_obs.hh"  // Issue #5720: fiber IO blocking duration tracking
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -1006,6 +1007,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 // Issue #5274: perform blocks for up to the whole timeout with
                 // this body's frames live. Certify the segment so a sibling's
                 // sweep is not frozen out for the length of a slow request.
+                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                         "http-get");
                 TwPlainPark park_5274;
                 res = get_curl().easy_perform(curl);
             }
@@ -1158,6 +1161,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             {
                 // Issue #5274: see the http-get perform above — a chat request
                 // can block for 20-60 s with this body's frames live.
+                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                         "http-post");
                 TwPlainPark park_5274;
                 res = get_curl().easy_perform(curl);
             }
@@ -1429,6 +1434,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         if (conn_ret < 0) {
             if (errno == EINPROGRESS) {
                 // Wait for connection with timeout
+                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                         "tcp-connect");
                 struct pollfd pfd = {fd, POLLOUT, 0};
                 conn_ret = ::poll(&pfd, 1, 8000);
                 if (conn_ret <= 0) {
@@ -1540,7 +1547,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         socklen_t plen = sizeof(peer);
         int cfd = -1;
         for (;;) {
-            const int wr = wait_readable(lfd, -1);
+            int wr = 0;
+            {
+                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                         "tcp-accept");
+                wr = wait_readable(lfd, -1);
+            }
             if (wr < 0)
                 return make_void();
             if (wr == 0) {
@@ -1592,7 +1604,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 now < deadline
                     ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()
                     : 0;
-            const int wr = wait_readable(lfd, static_cast<int>(left));
+            int wr = 0;
+            {
+                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                         "tcp-accept-timeout");
+                wr = wait_readable(lfd, static_cast<int>(left));
+            }
             if (wr < 0)
                 return make_void();
             if (wr == 0) {
@@ -1691,7 +1708,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     return ev.intern_symbol("timeout");
                 const auto left =
                     std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-                const int wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
+                int wr = 0;
+                {
+                    aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                             "tcp-recv");
+                    wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
+                }
                 if (wr < 0)
                     return make_void();
                 if (wr == 0) {
@@ -1749,7 +1771,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     return ev.intern_symbol("timeout");
                 const auto left =
                     std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-                const int wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
+                int wr = 0;
+                {
+                    aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                             "tcp-recv-timeout");
+                    wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
+                }
                 if (wr < 0)
                     return make_void();
                 if (wr == 0) {

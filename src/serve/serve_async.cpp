@@ -39,6 +39,8 @@ import aura.compiler.evaluator;
 import aura.diag; // #5240: stable kind_ident in async error lines
 import aura.compiler.value;
 
+extern "C" void aura_perf_obs_append_prometheus(void* out_str);
+
 namespace aura::serve {
 
 static Scheduler* g_metrics_scheduler = nullptr;
@@ -50,6 +52,8 @@ std::string prometheus_scheduler_metrics() {
     // Issue #4884: the offload pool is not part of the scheduler's metrics.
     if (aura::offload::OffloadService::instance().active())
         out += aura::offload::offload_metrics_prometheus();
+    // Issue #5720: pause HDR histograms, per-type/callsite alloc stats, fiber blocking durations.
+    aura_perf_obs_append_prometheus(&out);
     return out;
 }
 

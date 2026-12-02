@@ -41,6 +41,7 @@ module;
 #include "core/persistent_child_vector.hh" // Issue #2406: query:pcv-hotpath-stats
 #include "core/gc_hooks.h"
 #include "core/gc_pause_trace.hh" // Issue #5713: query:gc-pause-stats
+#include "core/perf_obs.hh"       // Issue #5720: (engine:metrics 'perf) / query:perf-stats
 #include "core/provenance_tracker.hh"
 #include "core/workspace_isolation.hh" // #2224: tenant-isolation-stats primitive
 #include "core/security_event_wal.hh"  // #2225: security-posture primitive
@@ -3053,6 +3054,147 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
         });
 }
 
+// Issue #5720: (engine:metrics 'perf) / (engine:metrics "query:perf-stats") —
+// HDR pause histograms (STW phases + arena promote), per-type & call-site
+// sampled allocation stats, and per-fiber / per-primitive blocking durations.
+void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
+    ObservabilityPrims::register_stats_impl(
+        "query:perf-stats", [&ev, &string_heap](const auto&) -> EvalValue {
+            auto make_hash_kv = [&](const std::vector<std::pair<std::string, EvalValue>>& kv) {
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(kv.size() + 2), kv);
+            };
+            auto hdr_to_hash = [&](const aura::perf_obs::HdrSnapshot& h) -> EvalValue {
+                const std::vector<std::pair<std::string, EvalValue>> kv = {
+                    {"count", make_int(static_cast<std::int64_t>(h.count))},
+                    {"sum-us", make_int(static_cast<std::int64_t>(h.sum_us))},
+                    {"max-us", make_int(static_cast<std::int64_t>(h.max_us))},
+                    {"p50-us", make_int(static_cast<std::int64_t>(h.p50_us))},
+                    {"p99-us", make_int(static_cast<std::int64_t>(h.p99_us))},
+                    {"p999-us", make_int(static_cast<std::int64_t>(h.p999_us))},
+                };
+                return make_hash_kv(kv);
+            };
+            auto mint_str = [&](std::string_view sv) -> EvalValue {
+                return make_string(string_heap.mint(std::string(sv)));
+            };
+
+            // 1. Pause histograms (STW phases + arena promotion + grow summary)
+            const auto pauses = aura::perf_obs::snapshot_pauses();
+            const auto gc_sum = aura::gc_trace::snapshot_summary();
+            std::vector<std::pair<std::string, EvalValue>> pause_kv;
+            pause_kv.reserve(aura::perf_obs::kPausePhaseCount + 6);
+            for (std::size_t i = 0; i < aura::perf_obs::kPausePhaseCount; ++i) {
+                const auto phase = static_cast<aura::perf_obs::PausePhase>(i);
+                pause_kv.emplace_back(aura::perf_obs::pause_phase_name(phase),
+                                      hdr_to_hash(pauses.phases[i]));
+            }
+            pause_kv.emplace_back("arena-promote-objects", make_int(static_cast<std::int64_t>(
+                                                               pauses.arena_promote_objects)));
+            pause_kv.emplace_back("arena-promote-bytes",
+                                  make_int(static_cast<std::int64_t>(pauses.arena_promote_bytes)));
+            pause_kv.emplace_back("grow-events-over-1ms",
+                                  make_int(static_cast<std::int64_t>(gc_sum.grow_events_over_1ms)));
+            pause_kv.emplace_back("grow-total-us",
+                                  make_int(static_cast<std::int64_t>(gc_sum.grow_total_us)));
+            pause_kv.emplace_back("grow-max-us",
+                                  make_int(static_cast<std::int64_t>(gc_sum.grow_max_us)));
+            EvalValue pause_hash = make_hash_kv(pause_kv);
+
+            // 2. Allocation stats (by type + optional sampled call-sites)
+            const auto alloc = aura::perf_obs::snapshot_alloc();
+            std::vector<std::pair<std::string, EvalValue>> by_type_kv;
+            by_type_kv.reserve(aura::perf_obs::kAllocTypeCount);
+            for (std::size_t i = 0; i < aura::perf_obs::kAllocTypeCount; ++i) {
+                const auto t = static_cast<aura::perf_obs::AllocType>(i);
+                const std::vector<std::pair<std::string, EvalValue>> tkv = {
+                    {"count", make_int(static_cast<std::int64_t>(alloc.by_type[i].count))},
+                    {"bytes", make_int(static_cast<std::int64_t>(alloc.by_type[i].bytes))},
+                };
+                by_type_kv.emplace_back(aura::perf_obs::alloc_type_name(t), make_hash_kv(tkv));
+            }
+            EvalValue callsite_list = make_void();
+            const std::size_t cs_limit = std::min<std::size_t>(alloc.callsites.size(), 64);
+            const std::uint64_t mult = alloc.sample_rate > 0 ? alloc.sample_rate : 1;
+            for (std::size_t i = cs_limit; i > 0; --i) {
+                const auto& cs = alloc.callsites[i - 1];
+                const std::vector<std::pair<std::string, EvalValue>> ckv = {
+                    {"site", mint_str(cs.site)},
+                    {"type", mint_str(aura::perf_obs::alloc_type_name(cs.type))},
+                    {"samples", make_int(static_cast<std::int64_t>(cs.samples))},
+                    {"estimated-count", make_int(static_cast<std::int64_t>(cs.samples * mult))},
+                    {"estimated-bytes",
+                     make_int(static_cast<std::int64_t>(cs.sampled_bytes * mult))},
+                };
+                EvalValue entry = make_hash_kv(ckv);
+                callsite_list =
+                    make_pair(ev.mint_pair(entry, callsite_list, /*check_quota=*/false));
+            }
+            const std::vector<std::pair<std::string, EvalValue>> alloc_kv = {
+                {"by-type", make_hash_kv(by_type_kv)},
+                {"sample-rate", make_int(static_cast<std::int64_t>(alloc.sample_rate))},
+                {"samples-total", make_int(static_cast<std::int64_t>(alloc.samples_total))},
+                {"by-callsite", callsite_list},
+            };
+            EvalValue alloc_hash = make_hash_kv(alloc_kv);
+
+            // 3. Fiber blocking durations (by category + per-(fiber, prim) entries)
+            const auto fb = aura::perf_obs::snapshot_fiber_block();
+            std::vector<std::pair<std::string, EvalValue>> cat_kv;
+            cat_kv.reserve(aura::perf_obs::kBlockCategoryCount);
+            for (std::size_t i = 0; i < aura::perf_obs::kBlockCategoryCount; ++i) {
+                const auto c = static_cast<aura::perf_obs::BlockCategory>(i);
+                cat_kv.emplace_back(aura::perf_obs::block_category_name(c),
+                                    hdr_to_hash(fb.by_category[i]));
+            }
+            EvalValue entries_list = make_void();
+            const std::size_t fb_limit = std::min<std::size_t>(fb.entries.size(), 128);
+            for (std::size_t i = fb_limit; i > 0; --i) {
+                const auto& e = fb.entries[i - 1];
+                const std::vector<std::pair<std::string, EvalValue>> ekv = {
+                    {"fiber-id", make_int(static_cast<std::int64_t>(e.fiber_id))},
+                    {"prim", mint_str(e.prim)},
+                    {"category", mint_str(aura::perf_obs::block_category_name(e.category))},
+                    {"count", make_int(static_cast<std::int64_t>(e.count))},
+                    {"total-us", make_int(static_cast<std::int64_t>(e.total_us))},
+                    {"max-us", make_int(static_cast<std::int64_t>(e.max_us))},
+                };
+                EvalValue entry = make_hash_kv(ekv);
+                entries_list = make_pair(ev.mint_pair(entry, entries_list, /*check_quota=*/false));
+            }
+            const std::vector<std::pair<std::string, EvalValue>> fb_kv = {
+                {"by-category", make_hash_kv(cat_kv)},
+                {"entries", entries_list},
+            };
+            EvalValue fb_hash = make_hash_kv(fb_kv);
+
+            const std::vector<std::pair<std::string, EvalValue>> top_kv = {
+                {"schema", make_int(5720)},
+                {"pause", pause_hash},
+                {"alloc", alloc_hash},
+                {"fiber-block", fb_hash},
+            };
+            return make_hash_kv(top_kv);
+        });
+
+    ObservabilityPrims::register_stats_impl(
+        "query:perf-sample-rate", [](std::span<const EvalValue> a) -> EvalValue {
+            if (!a.empty() && is_int(a[0])) {
+                const auto v = as_int(a[0]);
+                aura::perf_obs::set_alloc_sample_rate(v > 0 ? static_cast<std::uint64_t>(v) : 0);
+            }
+            return make_int(static_cast<std::int64_t>(aura::perf_obs::alloc_sample_rate()));
+        });
+}
+
+// Issue #5720: extern "C" bridge so serve_async.cpp can append Prometheus
+// perf metrics without pulling <algorithm>/<cmath> before `import std`.
+extern "C" void aura_perf_obs_append_prometheus(void* out_str) {
+    if (!out_str)
+        return;
+    *static_cast<std::string*>(out_str) += aura::perf_obs::to_prometheus();
+}
+
 // Issue #909 part 22 (orig lines 3291-3411)
 void ObservabilityPrims::register_eval_p22(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -3062,6 +3204,7 @@ void ObservabilityPrims::register_eval_p22(PrimRegistrar add, Evaluator& ev) {
     register_eval_p22_gc_compact_stats(ev, string_heap);
     register_eval_p22_gc_mark_size_stats(ev, string_heap);
     register_eval_p22_gc_pause_stats(ev, string_heap);
+    register_eval_p22_perf_stats(ev, string_heap);
     register_eval_p22_envframe_lifetime_stats(ev, string_heap);
 }
 
