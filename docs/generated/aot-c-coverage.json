@@ -22,9 +22,9 @@
   },
   "progress": {
     "by_class": {
-      "native": 183,
+      "native": 186,
       "reject-nontarget": 94,
-      "todo": 140
+      "todo": 137
     },
     "by_batch": {
       "B1": 0,
@@ -33,7 +33,7 @@
       "B4": 0,
       "B5": 0,
       "B6": 1,
-      "E1": 18,
+      "E1": 15,
       "host": 121
     },
     "by_nontarget": {
@@ -69,9 +69,9 @@
         "todo": 0
       },
       "other": {
-        "native": 183,
+        "native": 186,
         "reject-nontarget": 90,
-        "todo": 130
+        "todo": 127
       },
       "query": {
         "native": 0,
@@ -920,13 +920,13 @@
     },
     {
       "name": "current-time",
-      "class": "todo",
-      "batch": "E1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "current-time-ms",
-      "class": "todo",
-      "batch": "E1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "datum->string",
@@ -1540,8 +1540,8 @@
     },
     {
       "name": "monotonic-ms",
-      "class": "todo",
-      "batch": "E1"
+      "class": "native",
+      "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
       "name": "mutate",

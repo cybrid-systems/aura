@@ -86,6 +86,10 @@ NATIVE = frozenset(
         "cddadr",
         "cdddar",
         "cddddr",
+        # Issue #5690: wall/steady clocks.
+        "current-time",
+        "current-time-ms",
+        "monotonic-ms",
     }
 )
 

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 enum { PRIM_CAP = 64, F64_CAP = 19, IMM_CAP = 256, IMM_TY = 12u };
@@ -1704,7 +1705,31 @@ static int64_t p_string_split_words(int64_t* a, uint32_t n) {
     return acc;
 }
 
+/* Issue #5690: wall/steady clocks for the AOT image. Same semantics as
+ * the evaluator: current-time is seconds, the other two are milliseconds
+ * (monotonic-ms uses CLOCK_MONOTONIC, current-time-ms CLOCK_REALTIME). */
+static int64_t p_wall_seconds(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) != 0)
+        return p_err("current-time: clock_gettime failed");
+    return p_box((int64_t)ts.tv_sec);
+}
+
+static int64_t p_clock_ms(int monotonic) {
+    struct timespec ts;
+    if (clock_gettime(monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME, &ts) != 0)
+        return p_err(monotonic ? "monotonic-ms: clock_gettime failed"
+                               : "current-time-ms: clock_gettime failed");
+    return p_box((int64_t)ts.tv_sec * 1000 + (int64_t)ts.tv_nsec / 1000000);
+}
+
 static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
+    if (strcmp(name, "current-time") == 0)
+        return p_wall_seconds();
+    if (strcmp(name, "current-time-ms") == 0)
+        return p_clock_ms(0);
+    if (strcmp(name, "monotonic-ms") == 0)
+        return p_clock_ms(1);
     if (strcmp(name, "bitwise-and") == 0)
         return p_bitwise(a, n, 0);
     if (strcmp(name, "bitwise-ior") == 0)
@@ -2651,6 +2676,10 @@ static int p_known_name(const char* name) {
                                   "datum->string",
                                   "number->string",
                                   "string->number",
+                                  /* Issue #5690 */
+                                  "current-time",
+                                  "current-time-ms",
+                                  "monotonic-ms",
                                   /* Issue #5682 */
                                   "bitwise-and",
                                   "bitwise-ior",

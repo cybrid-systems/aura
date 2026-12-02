@@ -25,6 +25,7 @@ CASES = (
     (5680, "test_primitive_prefix_variable_names", "TestAotEmitFixes.test_primitive_prefix_variable_names"),
     (5681, "test_long_list_primitives", "TestAotEmitFixes.test_long_list_primitives"),
     (5683, "test_std_inline_is_pruned", "TestAotEmitFixes.test_std_inline_is_pruned"),
+    (5690, "test_time_primitives", "TestAotEmitFixes.test_time_primitives"),
     (5679, "test_long_string_append", "TestAotEmitFixes.test_long_string_append"),
     (5679, "test_many_dynamic_strings", "TestAotEmitFixes.test_many_dynamic_strings"),
 )
@@ -167,6 +168,22 @@ class TestAotEmitFixes(unittest.TestCase):
             # Before #5683 the whole std/list module was inlined: ~4.9 MB.
             self.assertLess(size, 400_000, f"emitted C is {size} bytes")
             aot = emit_and_run("small.aura", work, out_name="small2")
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, interp.stdout)
+
+    def test_time_primitives(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            src = (
+                "(write (if (> (current-time-ms) 0) 1 0)) (newline)\n"
+                "(write (if (> (current-time) 0) 1 0)) (newline)\n"
+                "(write (if (>= (monotonic-ms) 0) 1 0)) (newline)\n"
+            )
+            (work / "time.aura").write_text(src)
+            interp = run_aura(["time.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            self.assertEqual(interp.stdout, "1\n1\n1\n")
+            aot = emit_and_run("time.aura", work)
             self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
             self.assertEqual(aot.stdout, interp.stdout)
 

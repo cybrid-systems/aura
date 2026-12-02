@@ -407,3 +407,8 @@
 (write (cddadr cxr-tree)) (newline)
 (write (cdddar cxr-tree)) (newline)
 (write (cddddr cxr-tree)) (newline)
+; Issue #5690: wall/steady clocks. Normalise to booleans so the three-way
+; diff stays byte-identical across a run.
+(write (if (> (current-time) 0) 1 0)) (newline)
+(write (if (> (current-time-ms) 0) 1 0)) (newline)
+(write (if (>= (monotonic-ms) 0) 1 0)) (newline)
