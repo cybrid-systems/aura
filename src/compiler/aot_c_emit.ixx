@@ -88,7 +88,7 @@ public:
     // Issue #5569: emit native int64_t/double locals for slots whose
     // static type is proven. On by default; AURA_AOT_C_SPECIALIZE=0 (or
     // a test request) restores the generic aura_v body for a diff run.
-    void set_specialize_static(bool on) noexcept { specialize_static_ = on; }
+    void set_specialize_static(bool enabled) noexcept { specialize_static_ = enabled; }
     // Issue #5570: profile-selected hot functions. When active, only a
     // hot function takes the typed body; everything else stays generic.
     void set_profile_hot(std::vector<std::string> names) {
@@ -1842,25 +1842,26 @@ static void aura_c_use_runtime(void) {
         work.push_back({block_idx, instr_idx + 1, result_slot});
         int steps = 0;
         while (!work.empty() && steps < 16) {
-            const Step s = work.back();
+            const Step step = work.back();
             work.pop_back();
-            if (s.block >= func.blocks.size() || seen[s.block])
+            if (step.block >= func.blocks.size() || seen[step.block])
                 return false;
-            seen[s.block] = 1;
-            const auto& ins = func.blocks[s.block].instructions;
-            std::uint32_t slot = s.slot;
-            for (std::size_t i = s.index; i < ins.size(); ++i) {
+            seen[step.block] = 1;
+            const auto& ins = func.blocks[step.block].instructions;
+            std::uint32_t slot = step.slot;
+            for (std::size_t i = step.index; i < ins.size(); ++i) {
                 if (++steps > 16)
                     return false;
-                const auto& in = ins[i];
-                if (in.opcode == aura::ir::IROpcode::Return)
-                    return in.operands[0] == slot && work.empty();
-                if (in.opcode == aura::ir::IROpcode::Local && in.operands[1] == slot) {
-                    slot = in.operands[0];
+                const auto& instruction = ins[i];
+                if (instruction.opcode == aura::ir::IROpcode::Return)
+                    return instruction.operands[0] == slot && work.empty();
+                if (instruction.opcode == aura::ir::IROpcode::Local &&
+                    instruction.operands[1] == slot) {
+                    slot = instruction.operands[0];
                     continue;
                 }
-                if (in.opcode == aura::ir::IROpcode::Jump) {
-                    work.push_back({in.operands[0], 0, slot});
+                if (instruction.opcode == aura::ir::IROpcode::Jump) {
+                    work.push_back({instruction.operands[0], 0, slot});
                     break;
                 }
                 return false;
@@ -2351,7 +2352,7 @@ static void aura_c_use_runtime(void) {
                             return false;
                         const auto bits = static_cast<std::uint64_t>(ops[1]) |
                                           (static_cast<std::uint64_t>(ops[2]) << 32u);
-                        const double value = std::bit_cast<double>(bits);
+                        const auto value = std::bit_cast<double>(bits);
                         if (!std::isfinite(value))
                             return false;
                         auto literal = std::format("{:.17g}", value);
@@ -2385,7 +2386,8 @@ static void aura_c_use_runtime(void) {
                         if (!is_scalar(kind) || kind_of(lhs) != kind || kind_of(rhs) != kind)
                             return false;
                         if (kind == AotCNativeKind::Int) {
-                            const char* helper =
+                            const std::string_view helper =
+                                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
                                 inst.opcode == IROpcode::Add
                                     ? "aura_c_iadd"
                                     : (inst.opcode == IROpcode::Sub ? "aura_c_isub"
@@ -2396,10 +2398,12 @@ static void aura_c_use_runtime(void) {
                                 "aura_c_act->result; }} n_{} = aura_c_tmp; }}\n",
                                 helper, lhs, rhs, dst);
                         } else if (kind == AotCNativeKind::Float) {
-                            const char* op = inst.opcode == IROpcode::Add
-                                                 ? "+"
-                                                 : (inst.opcode == IROpcode::Sub ? "-" : "*");
-                            body += std::format("  n_{} = n_{} {} n_{};\n", dst, lhs, op, rhs);
+                            const std::string_view op_text =
+                                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
+                                inst.opcode == IROpcode::Add
+                                    ? "+"
+                                    : (inst.opcode == IROpcode::Sub ? "-" : "*");
+                            body += std::format("  n_{} = n_{} {} n_{};\n", dst, lhs, op_text, rhs);
                         } else {
                             return false;
                         }
@@ -2421,7 +2425,7 @@ static void aura_c_use_runtime(void) {
                         if (!is_scalar(kind) || kind_of(ops[2]) != kind ||
                             kind_of(ops[0]) != AotCNativeKind::Bool)
                             return false;
-                        const char* op =
+                        const std::string_view op_text =
                             inst.opcode == IROpcode::Eq
                                 ? "=="
                                 : (inst.opcode == IROpcode::Lt
@@ -2430,7 +2434,7 @@ static void aura_c_use_runtime(void) {
                                               ? ">"
                                               : (inst.opcode == IROpcode::Le ? "<=" : ">=")));
                         body += std::format("  n_{} = (n_{} {} n_{}) ? 1 : 0;\n", ops[0], ops[1],
-                                            op, ops[2]);
+                                            op_text, ops[2]);
                         break;
                     }
                     case IROpcode::Not:

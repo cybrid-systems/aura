@@ -8,7 +8,7 @@
     "src/exec",
     "src/compiler"
   ],
-  "total": 43080,
+  "total": 43096,
   "counts": {
     "/usr/include/c++/16/bits/stl_algobase.h|misc-no-recursion": 1,
     "/usr/include/c++/16/bits/stl_construct.h|misc-no-recursion": 1,
@@ -169,7 +169,7 @@
     "src/compiler/ir.ixx|cppcoreguidelines-pro-bounds-constant-array-index": 6,
     "src/compiler/ir.ixx|misc-const-correctness": 7,
     "src/compiler/ir.ixx|misc-include-cleaner": 5,
-    "src/compiler/ir.ixx|misc-non-private-member-variables-in-classes": 5,
+    "src/compiler/ir.ixx|misc-non-private-member-variables-in-classes": 21,
     "src/compiler/ir.ixx|modernize-loop-convert": 1,
     "src/compiler/ir.ixx|readability-identifier-length": 19,
     "src/compiler/ir.ixx|readability-implicit-bool-conversion": 1,

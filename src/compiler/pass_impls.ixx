@@ -125,8 +125,8 @@ public:
     // Issue #1574: DirtyAware + IncrementalPass — skip clean blocks when
     // define-level mask is wired via set_block_dirty_pred / define_cache.
     void set_block_dirty_pred(BlockDirtyPred pred) noexcept { block_dirty_pred_ = pred; }
-    void set_block_dirty_fn(bool (*fn)(std::uint32_t)) noexcept {
-        block_dirty_pred_ = BlockDirtyPred{.fn = fn};
+    void set_block_dirty_fn(bool (*function)(std::uint32_t)) noexcept {
+        block_dirty_pred_ = BlockDirtyPred{.fn = function};
     }
     [[nodiscard]] bool is_block_dirty(std::uint32_t block_id) const {
         return block_dirty_pred_(block_id);
@@ -154,15 +154,15 @@ public:
     // gate. Production passes a columnar BlockDirtyPred; setter stays tests.
     // Issue #3502: unwired pred under production skips (missing mask ≠ all).
     void run_on_dirty_blocks_only(aura::ir::IRFunction& func, BlockDirtyPred pred = {}) {
-        const BlockDirtyPred p = pred ? pred : block_dirty_pred_;
+        const BlockDirtyPred predicate = pred ? pred : block_dirty_pred_;
         bool any = false;
         for (std::size_t bi = 0; bi < func.blocks.size(); ++bi) {
-            if (p(static_cast<std::uint32_t>(bi))) {
+            if (predicate(static_cast<std::uint32_t>(bi))) {
                 any = true;
                 break;
             }
         }
-        if (!any && p.skip_if_none_dirty())
+        if (!any && predicate.skip_if_none_dirty())
             return;
         results_.push_back(aura::compiler::compute_kind(func));
     }
@@ -276,8 +276,8 @@ public:
 
     // Issue #1574: DirtyAware + IncrementalPass for define-mask wiring.
     void set_block_dirty_pred(BlockDirtyPred pred) noexcept { block_dirty_pred_ = pred; }
-    void set_block_dirty_fn(bool (*fn)(std::uint32_t)) noexcept {
-        block_dirty_pred_ = BlockDirtyPred{.fn = fn};
+    void set_block_dirty_fn(bool (*function)(std::uint32_t)) noexcept {
+        block_dirty_pred_ = BlockDirtyPred{.fn = function};
     }
     [[nodiscard]] bool is_block_dirty(std::uint32_t block_id) const {
         return block_dirty_pred_(block_id);
@@ -823,11 +823,13 @@ public:
         return all.size();
     }
 
-    bool has_error() const { return false; }
-    std::string_view name() const { return "type-check"; }
+    [[nodiscard]] bool has_error() const { return false; }
+    [[nodiscard]] std::string_view name() const { return "type-check"; }
 
     // Access stored diagnostics from last check_before_lowering call
-    std::span<const aura::diag::Diagnostic> diagnostics() const { return last_diags_; }
+    [[nodiscard]] std::span<const aura::diag::Diagnostic> diagnostics() const {
+        return last_diags_;
+    }
 
     // Issue #280: read the narrowing evidence bitmask captured
     // from the last check_before_lowering call. Lowering
@@ -1176,7 +1178,7 @@ public:
     // Map TypeId to CastOp type_tag (used by IR interpreter / JIT).
     // INT→0, STRING→1, BOOL→2, DYNAMIC→3, FLOAT→4.
     // Issue #1925: structural tags → Dynamic passthrough (same as lowering).
-    std::uint32_t type_tag_for_coercion(aura::core::TypeId tid) const {
+    [[nodiscard]] std::uint32_t type_tag_for_coercion(aura::core::TypeId tid) const {
         if (!type_reg_)
             return 3;
         auto tag = type_reg_->tag_of(tid);
@@ -3614,8 +3616,8 @@ public:
         // Issue #5571: differential debugging. The counters are also
         // exposed through closure_*_count() for tests.
         if (const char* trace = std::getenv("AURA_CLOSURE_ELIM_TRACE");
-            trace != nullptr && trace[0] == '1') {
-            std::fprintf(stderr, "closure-elim: cells=%zu applies=%zu dead=%zu\n",
+            trace != nullptr && *trace == '1') {
+            std::println(stderr, "closure-elim: cells={} applies={} dead={}",
                          closure_cell_promoted_, closure_apply_rewritten_, closure_eliminated_);
         }
     }
