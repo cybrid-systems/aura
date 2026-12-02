@@ -789,19 +789,28 @@ namespace {
         if (pname.empty())
             return 0;
 
-        auto pfn = prims->lookup(std::string(pname));
+        auto pfn = prims->lookup(pname);
         if (!pfn)
             return 0;
 
+        // Issue #5684: no heap on the primitive fast path. The old body
+        // built a std::string for the lookup and a std::vector for the
+        // args on EVERY vector-ref / vector-set! call, which dominated
+        // the dispatch (a tight vector-ref loop allocated 2x per call).
+        // The dispatcher already caps argc (kAuraPrimCallMaxArgs), so a
+        // fixed stack buffer is enough.
         // Issue #2575: convert string args JIT→eval; re-intern results eval→JIT.
-        std::vector<aura::compiler::types::EvalValue> eval_args;
-        eval_args.reserve(static_cast<std::size_t>(argc));
-        for (std::int32_t i = 0; i < argc; ++i) {
+        constexpr std::int32_t kMaxJitPrimArgs = 32;
+        std::array<aura::compiler::types::EvalValue, kMaxJitPrimArgs> arg_buf;
+        const std::int32_t nargs = argc < 0 ? 0 : (argc > kMaxJitPrimArgs ? kMaxJitPrimArgs : argc);
+        for (std::int32_t i = 0; i < nargs; ++i) {
             std::int64_t a = args[i];
             if (is_str_val(a))
                 a = convert_str_for_eval(a, prims);
-            eval_args.emplace_back(a);
+            arg_buf[static_cast<std::size_t>(i)] = aura::compiler::types::EvalValue(a);
         }
+        const std::span<const aura::compiler::types::EvalValue> eval_args(
+            arg_buf.data(), static_cast<std::size_t>(nargs));
 
         // Issue #3593: route through the same Evaluator choke point the
         // interpreter + IR use (#2152/#2583 dispatch require_effect, #3235
