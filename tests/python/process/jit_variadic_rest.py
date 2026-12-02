@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Regression for the dotted-rest inlining fix (#2578 follow-up, #5687).
+"""Regression for dotted-rest binding in the IR/JIT faces (#2578, #5222, #5687).
 
-The InlinePass inlined a variadic callee's body and bound its rest
-parameter to the single argument sitting at that slot, so
-((lambda (a . rest) (car rest)) 1 2) read rest = 2 instead of (2) under
---ir and --jit. The pass now refuses a variadic callee; the call path
-packs rest (IR #5421, JIT #5222).
+Two bugs kept ((lambda (a . rest) ...) 1 2) from seeing rest = (2):
 
-The JIT face still mishandles a variadic callee that returns or car's the
-bare rest slot (tracked separately), so the JIT assertion here covers the
-std/list sort shape, which is what #5687 needs.
+  * InlinePass inlined a variadic callee and bound the rest parameter to the
+    single argument in that slot (fixed: the pass refuses callee->variadic).
+  * The JIT dispatch cached the nominal arg_count args only, so a 3-arg call
+    to (define (f a . r) ...) packed (2 0), and an entry shape map
+    specialised the rest OpArg away (fixed: copy all actual args; keep
+    variadic entries generic).
+
+The interpreter is the reference for every case.
 """
 
 from __future__ import annotations
@@ -26,18 +27,26 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 
 from _aura_harness import AURA_BIN  # noqa: E402
 
-# (source, expected stdout, also assert on the --jit face)
-IR_CASES: list[tuple[str, str, bool]] = [
+CASES: list[tuple[str, str]] = [
+    # list rest directly, 2 and 3 arguments (the nominal arg_count is 2)
     (
-        "(define (f a . r) (list a r))\n(write (f 1 2 3)) (newline)\n(write (f 1)) (newline)\n",
-        "(1 (2 3))\n(1 ())\n",
-        False,
+        "(define (f a . r) (list a r))\n"
+        "(write (f 1 2)) (newline)\n"
+        "(write (f 1 2 3)) (newline)\n"
+        "(write (f 1)) (newline)\n",
+        "(1 (2))\n(1 (2 3))\n(1 ())\n",
     ),
+    # car of the rest list
     (
         "(define (g a . r) (car r))\n(write (g 1 2 3)) (newline)\n",
         "2\n",
-        False,
     ),
+    # direct lambda application
+    (
+        "(write ((lambda (a . rest) rest) 1 2)) (newline)\n",
+        "(2)\n",
+    ),
+    # std/list sort's exact shape: cond + list-sort over the rest comparator
     (
         "(define (mysort lst . less)\n"
         "  (cond ((null? lst) lst)\n"
@@ -46,7 +55,6 @@ IR_CASES: list[tuple[str, str, bool]] = [
         "(write (mysort (list 3 1 2) <)) (newline)\n"
         "(write (mysort < (list 3 1 2))) (newline)\n",
         "(1 2 3)\n(1 2 3)\n",
-        True,
     ),
 ]
 
@@ -68,20 +76,17 @@ def run_aura(args: list[str], timeout: float = 60) -> subprocess.CompletedProces
         )
 
 
-class TestDottedRestNotInlined(unittest.TestCase):
-    def test_ir_matches_interpreter(self) -> None:
-        for src, expect, check_jit in IR_CASES:
+class TestDottedRestBinding(unittest.TestCase):
+    def test_ir_and_jit_match_interpreter(self) -> None:
+        for src, expect in CASES:
             with self.subTest(src=src[:40]):
                 interp = run_aura(["-e", src])
-                ir = run_aura(["--ir", src])
                 self.assertEqual(interp.returncode, 0, interp.stderr)
                 self.assertEqual(interp.stdout, expect)
-                self.assertEqual(ir.returncode, 0, ir.stderr)
-                self.assertEqual(ir.stdout, expect, ir.stderr)
-                if check_jit:
-                    jit = run_aura(["--jit", src])
-                    self.assertEqual(jit.returncode, 0, jit.stderr + jit.stdout)
-                    self.assertEqual(jit.stdout, expect, jit.stderr)
+                for face in (["--ir"], ["--jit"]):
+                    run = run_aura([*face, src])
+                    self.assertEqual(run.returncode, 0, face[0] + ": " + run.stderr)
+                    self.assertEqual(run.stdout, expect, face[0] + ": " + run.stderr)
 
 
 if __name__ == "__main__":

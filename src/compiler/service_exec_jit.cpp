@@ -710,6 +710,17 @@ namespace {
                     std::println(std::cerr, "jit-spec fn={} decision=forced-generic", fn_name);
                 return false;
             }
+            // Issue #5222: a variadic entry's last slot is the packed rest
+            // LIST, not the caller's last argument. A shape map specialises
+            // that OpArg (guard + tree-walk resume) and the pack branch is
+            // skipped, so ((lambda (a . rest) (car rest)) 1 2) read rest =
+            // 2. Keep variadic entries generic; the pack must run in the
+            // body. (AURA_JIT_FORCE_GENERIC=1 is the same escape.)
+            if (ir_fn_->variadic) {
+                if (jit_spec_trace_enabled())
+                    std::println(std::cerr, "jit-spec fn={} decision=generic (variadic)", fn_name);
+                return false;
+            }
             std::vector<aura::compiler::feedback::ArgSlot> args;
             for (const auto& blk : ir_fn_->blocks) {
                 for (const auto& instr : blk.instructions) {

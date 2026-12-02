@@ -6427,7 +6427,16 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                     }
                 }
                 // Fast path: use snapshot (not live ce fields after gen check).
-                int32_t nargs = argc < arg_count ? static_cast<int32_t>(argc) : arg_count;
+                // Issue #5222: a variadic callee's OpArg rest pack reads
+                // every actual argument, so the copy must not stop at the
+                // nominal arg_count (a 3-arg call to (define (f a . r) ...)
+                // left locals[2] zeroed and packed (2 0)). A fixed callee
+                // ignores slots past its params; cap by the locals buffer.
+                const int32_t arg_cap = nlocals - env_count;
+                int32_t nargs =
+                    static_cast<int32_t>(argc) < arg_cap ? static_cast<int32_t>(argc) : arg_cap;
+                if (nargs < 0)
+                    nargs = 0;
 
                 std::array<int64_t, 64> stack_buf;
                 std::vector<int64_t> heap_buf;
@@ -6593,7 +6602,6 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     }
 
     // Place call arguments after env
-    int32_t nargs = argc < entry.arg_count ? static_cast<int32_t>(argc) : entry.arg_count;
     size_t env_count_check =
         slow_use_arena ? static_cast<size_t>(entry.env_count) : g_closure_envs[slow_cid].size();
     // Prefer actual freeable env size when smaller than env_count (partial capture).
@@ -6601,6 +6609,13 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
         env_count_check = std::min(env_count_check, g_arena_closure_env_sizes[slow_cid]);
     }
     int32_t env_offset = static_cast<int32_t>(env_count_check);
+    // Issue #5222: same as the fast path — copy every actual argument so a
+    // variadic rest pack sees them all; cap by the locals buffer.
+    const int32_t slow_arg_cap = nlocals - env_offset;
+    int32_t nargs =
+        static_cast<int32_t>(argc) < slow_arg_cap ? static_cast<int32_t>(argc) : slow_arg_cap;
+    if (nargs < 0)
+        nargs = 0;
     for (int32_t i = 0; i < nargs; ++i) {
         int32_t slot = env_offset + i;
         if (slot < nlocals)
