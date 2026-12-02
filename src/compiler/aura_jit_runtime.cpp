@@ -40,6 +40,263 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
                                             std::int32_t argc, std::int64_t* out)
     __attribute__((weak));
 
+// Issue #5717: fallback FFI closure dispatch (service.ixx) for Opaque/Handle
+// arguments, Opaque return, or interpreter-exact type error diagnostics.
+extern "C" int aura_jit_call_ffi_closure(std::uint64_t fidx, std::int64_t* args, std::int32_t argc,
+                                         std::int64_t* out) __attribute__((weak));
+
+extern "C" double aura_float_ref(std::int64_t val);
+extern "C" std::int64_t aura_alloc_float(double d);
+extern "C" const char* aura_jit_pool_string(std::size_t idx);
+extern "C" std::int64_t aura_alloc_string(const char* s);
+
+namespace {
+constexpr std::size_t kJitFfiFastCap = 256;
+constexpr int kJitFfiMaxInt = 16;
+constexpr int kJitFfiMaxSse = 8;
+constexpr int kJitFfiMaxArgs = kJitFfiMaxInt + kJitFfiMaxSse;
+
+struct JitFfiFastDesc {
+    std::atomic<std::uint32_t> seq{0}; // even = stable, odd = writer active
+    const void* owner_sh = nullptr;
+    void* fn_ptr = nullptr;
+    int ret_type = 0;
+    int nargs = 0;
+    std::array<int, kJitFfiMaxArgs> arg_types{};
+    bool fast_ok = false;
+};
+
+std::atomic<const void*> g_jit_ffi_fast_owner{nullptr};
+std::array<JitFfiFastDesc, kJitFfiFastCap> g_jit_ffi_fast_slots{};
+std::mutex g_jit_ffi_fast_write_mu;
+
+inline std::int64_t jit_ffi_call_i64(void* fn, const std::int64_t* ic, int ni, const double* dc,
+                                     int nd) {
+    if (nd == 0) {
+        switch (ni) {
+            case 0:
+                return reinterpret_cast<std::int64_t (*)()>(fn)();
+            case 1:
+                return reinterpret_cast<std::int64_t (*)(std::int64_t)>(fn)(ic[0]);
+            case 2:
+                return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t)>(fn)(ic[0],
+                                                                                          ic[1]);
+            case 3:
+                return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t)>(
+                    fn)(ic[0], ic[1], ic[2]);
+            case 4:
+                return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t,
+                                                         std::int64_t)>(fn)(ic[0], ic[1], ic[2],
+                                                                            ic[3]);
+            case 5:
+                return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t,
+                                                         std::int64_t, std::int64_t)>(fn)(
+                    ic[0], ic[1], ic[2], ic[3], ic[4]);
+            case 6:
+                return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t,
+                                                         std::int64_t, std::int64_t, std::int64_t)>(
+                    fn)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5]);
+            default:
+                return reinterpret_cast<std::int64_t (*)(
+                    std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+                    std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+                    std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+                    std::int64_t)>(fn)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7],
+                                       ic[8], ic[9], ic[10], ic[11], ic[12], ic[13], ic[14],
+                                       ic[15]);
+        }
+    }
+    if (ni == 0) {
+        switch (nd) {
+            case 1:
+                return reinterpret_cast<std::int64_t (*)(double)>(fn)(dc[0]);
+            case 2:
+                return reinterpret_cast<std::int64_t (*)(double, double)>(fn)(dc[0], dc[1]);
+            case 3:
+                return reinterpret_cast<std::int64_t (*)(double, double, double)>(fn)(dc[0], dc[1],
+                                                                                      dc[2]);
+            default:
+                return reinterpret_cast<std::int64_t (*)(double, double, double, double, double,
+                                                         double, double, double)>(fn)(
+                    dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
+        }
+    }
+    return reinterpret_cast<std::int64_t (*)(
+        std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+        std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+        std::int64_t, std::int64_t, std::int64_t, std::int64_t, double, double, double, double,
+        double, double, double, double)>(fn)(
+        ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7], ic[8], ic[9], ic[10], ic[11],
+        ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
+}
+
+inline double jit_ffi_call_f64(void* fn, const std::int64_t* ic, int ni, const double* dc, int nd) {
+    if (ni == 0) {
+        switch (nd) {
+            case 0:
+                return reinterpret_cast<double (*)()>(fn)();
+            case 1:
+                return reinterpret_cast<double (*)(double)>(fn)(dc[0]);
+            case 2:
+                return reinterpret_cast<double (*)(double, double)>(fn)(dc[0], dc[1]);
+            case 3:
+                return reinterpret_cast<double (*)(double, double, double)>(fn)(dc[0], dc[1],
+                                                                                dc[2]);
+            default:
+                return reinterpret_cast<double (*)(double, double, double, double, double, double,
+                                                   double, double)>(fn)(dc[0], dc[1], dc[2], dc[3],
+                                                                        dc[4], dc[5], dc[6], dc[7]);
+        }
+    }
+    if (nd == 0) {
+        switch (ni) {
+            case 1:
+                return reinterpret_cast<double (*)(std::int64_t)>(fn)(ic[0]);
+            case 2:
+                return reinterpret_cast<double (*)(std::int64_t, std::int64_t)>(fn)(ic[0], ic[1]);
+            default:
+                return reinterpret_cast<double (*)(
+                    std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+                    std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+                    std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+                    std::int64_t)>(fn)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7],
+                                       ic[8], ic[9], ic[10], ic[11], ic[12], ic[13], ic[14],
+                                       ic[15]);
+        }
+    }
+    return reinterpret_cast<double (*)(
+        std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+        std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
+        std::int64_t, std::int64_t, std::int64_t, std::int64_t, double, double, double, double,
+        double, double, double, double)>(fn)(
+        ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7], ic[8], ic[9], ic[10], ic[11],
+        ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
+}
+
+// Lock-free seqlock reader for hot Int/Float/String FFI calls (#5717).
+inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, std::int32_t argc,
+                                std::int64_t* out) {
+    if (fidx >= kJitFfiFastCap || out == nullptr)
+        return false;
+    const void* cur_owner = g_jit_ffi_fast_owner.load(std::memory_order_acquire);
+    if (cur_owner == nullptr)
+        return false;
+    const auto& slot = g_jit_ffi_fast_slots[static_cast<std::size_t>(fidx)];
+    const std::uint32_t s1 = slot.seq.load(std::memory_order_acquire);
+    if ((s1 & 1u) != 0u || !slot.fast_ok || slot.owner_sh != cur_owner || slot.fn_ptr == nullptr ||
+        slot.nargs != argc)
+        return false;
+    void* fn_ptr = slot.fn_ptr;
+    const int ret_type = slot.ret_type;
+    const int nargs = slot.nargs;
+    std::array<int, kJitFfiMaxArgs> arg_types = slot.arg_types;
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (slot.seq.load(std::memory_order_relaxed) != s1)
+        return false;
+
+    std::array<std::int64_t, kJitFfiMaxInt> ic{};
+    std::array<double, kJitFfiMaxSse> dc{};
+    int ni = 0;
+    int nd = 0;
+    for (int i = 0; i < nargs; ++i) {
+        const int at = arg_types[static_cast<std::size_t>(i)];
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        const std::int64_t a = args[i];
+        if (at == 1) { // Int
+            if ((a & 1) != 0)
+                return false; // let fallback produce canonical type error
+            ic[static_cast<std::size_t>(ni++)] = a >> 1;
+        } else if (at == 2) { // Float
+            if (aura::compiler::types::is_float_raw_v2(a))
+                dc[static_cast<std::size_t>(nd++)] = aura_float_ref(a);
+            else if ((a & 1) == 0)
+                dc[static_cast<std::size_t>(nd++)] = static_cast<double>(a >> 1);
+            else
+                return false;
+        } else if (at == 3) { // String
+            if (!aura::compiler::types::is_string_raw_v2(a))
+                return false;
+            const char* s = aura_jit_pool_string(
+                static_cast<std::size_t>(aura::compiler::types::string_idx_raw_v2(a)));
+            if (s == nullptr)
+                return false;
+            ic[static_cast<std::size_t>(ni++)] = reinterpret_cast<std::int64_t>(s);
+        } else {
+            return false;
+        }
+    }
+
+    switch (ret_type) {
+        case 0: // Void
+            (void)jit_ffi_call_i64(fn_ptr, ic.data(), ni, dc.data(), nd);
+            *out = aura::compiler::types::kSpecialVoid;
+            return true;
+        case 1: { // Int
+            const std::int64_t rv = jit_ffi_call_i64(fn_ptr, ic.data(), ni, dc.data(), nd);
+            if (rv > AURA_FIXNUM_MAX || rv < AURA_FIXNUM_MIN)
+                *out = aura_alloc_float(static_cast<double>(rv));
+            else
+                *out = static_cast<std::int64_t>(static_cast<std::uint64_t>(rv) << 1);
+            return true;
+        }
+        case 2: { // Float
+            const double rv = jit_ffi_call_f64(fn_ptr, ic.data(), ni, dc.data(), nd);
+            *out = aura_alloc_float(rv);
+            return true;
+        }
+        case 3: { // String
+            const std::int64_t raw = jit_ffi_call_i64(fn_ptr, ic.data(), ni, dc.data(), nd);
+            const char* s = reinterpret_cast<const char*>(static_cast<std::uintptr_t>(raw));
+            *out = s != nullptr ? aura_alloc_string(s) : aura::compiler::types::kSpecialVoid;
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+} // namespace
+
+extern "C" void aura_jit_set_ffi_fast_owner(const void* owner_sh) {
+    g_jit_ffi_fast_owner.store(owner_sh, std::memory_order_release);
+}
+
+extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint64_t fidx,
+                                                void* fn_ptr, int ret_type, const int* arg_types,
+                                                std::size_t nargs) {
+    if (fidx >= kJitFfiFastCap || nargs > static_cast<std::size_t>(kJitFfiMaxArgs))
+        return;
+    bool fast_ok = (fn_ptr != nullptr) && (ret_type >= 0 && ret_type <= 3);
+    int ni = 0;
+    int nd = 0;
+    for (std::size_t i = 0; i < nargs && fast_ok; ++i) {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        const int at = arg_types[i];
+        if (at == 2)
+            ++nd;
+        else if (at == 1 || at == 3)
+            ++ni;
+        else
+            fast_ok = false;
+    }
+    if (ni > kJitFfiMaxInt || nd > kJitFfiMaxSse)
+        fast_ok = false;
+
+    std::scoped_lock lock(g_jit_ffi_fast_write_mu);
+    auto& slot = g_jit_ffi_fast_slots[static_cast<std::size_t>(fidx)];
+    const std::uint32_t s = slot.seq.load(std::memory_order_relaxed);
+    slot.seq.store(s + 1u, std::memory_order_release);
+    slot.owner_sh = owner_sh;
+    slot.fn_ptr = fn_ptr;
+    slot.ret_type = ret_type;
+    slot.nargs = static_cast<int>(nargs);
+    for (std::size_t i = 0; i < nargs; ++i) {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        slot.arg_types[i] = arg_types[i];
+    }
+    slot.fast_ok = fast_ok;
+    slot.seq.store(s + 2u, std::memory_order_release);
+}
+
 namespace {
 constexpr std::uint64_t kIrBridgeIndexMask = aura::compiler::types::kClosureIdHighBit - 1;
 inline bool is_ir_bridge_cell(std::int64_t value) noexcept {
@@ -5949,6 +6206,25 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                                                         int64_t argc) {
     // Issue #4451: a prior direct refuse must not poison the next call.
     aura_jit_clear_prologue_deopt_sentinel();
+    // Issue #5717: direct native FFI closure dispatch (c-func procedures).
+    // FFI closure ids carry kFFIClosureIdHighBit (bit 49), distinct from both
+    // native closure slots and IR-bridge closures (bit 48). Hot Int/Float/String
+    // calls run lock-free straight to the C symbol; Opaque/Handle/error cases
+    // route through aura_jit_call_ffi_closure without leaving native.
+    if (closure_id >= 0 && aura::compiler::types::is_ref(closure_id) &&
+        aura::compiler::types::ref_type(closure_id) == aura::compiler::types::RefClosure &&
+        aura::compiler::types::is_ffi_closure_id(aura::compiler::types::ref_index(closure_id))) {
+        std::int64_t ffi_out = 0;
+        const auto fidx = aura::compiler::types::ffi_closure_id_index(
+            aura::compiler::types::ref_index(closure_id));
+        const auto ffi_argc = argc > 0 ? static_cast<std::int32_t>(argc) : 0;
+        if (jit_ffi_fast_invoke(fidx, args, ffi_argc, &ffi_out))
+            return ffi_out;
+        if (aura_jit_call_ffi_closure != nullptr &&
+            aura_jit_call_ffi_closure(fidx, args, ffi_argc, &ffi_out) != 0)
+            return ffi_out;
+        return closure_dispatch_leave_native();
+    }
     // Issue #5640: an IR closure riding an OSR handoff has no row in the
     // native closure table; run it on the interpreter that minted it.
     if (is_ir_bridge_closure(closure_id)) {

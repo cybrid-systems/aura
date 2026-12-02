@@ -36,6 +36,12 @@ namespace aura::compiler {
 using EvalValue = types::EvalValue;
 using namespace aura::compiler::types;
 
+// Issue #5717: publish FFI function descriptors to the JIT fast-dispatch table
+// (weak so non-JIT light targets link without aura_jit_runtime.cpp).
+extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint64_t fidx,
+                                                void* fn_ptr, int ret_type, const int* arg_types,
+                                                std::size_t nargs) __attribute__((weak));
+
 // Issue #3175: pin-count stays as a C++ body; SlimSurface scans add() only.
 template <typename... Ts> void sink_query_prim(std::string_view name, Ts&&...) {
     (void)name;
@@ -254,6 +260,12 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
         rec.arg_types = std::move(arg_types);
         rec.arg_handle_tags = std::move(handle_tags);
         funcs_.push_back(std::move(rec));
+        if (aura_jit_register_ffi_fast_desc != nullptr) {
+            const auto& saved = funcs_[fidx];
+            aura_jit_register_ffi_fast_desc(
+                static_cast<const void*>(sh), static_cast<std::uint64_t>(fidx), saved.fn_ptr,
+                saved.ret_type, saved.arg_types.data(), saved.arg_types.size());
+        }
         // Issue #4532: FFI ids carry their own namespace bit. The old
         // (1ULL << 63) tag died in the closure payload's pool shift — the
         // raw index then collided with TW closure ids in apply_closure.

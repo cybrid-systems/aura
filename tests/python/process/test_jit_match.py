@@ -96,6 +96,16 @@ CASES = (
         "jit_replay_5686.TestIssue5686NoReplayAfterLeaveNative.test_refused_primitive_value_runs_ir_once",
     ),
     (
+        5717,
+        "test_ffi_proc_value_vector_closure_and_no_replay",
+        "jit_replay_5686.TestIssue5686NoReplayAfterLeaveNative.test_ffi_proc_value_vector_closure_and_no_replay",
+    ),
+    (
+        5717,
+        "test_ffi_hot_loop_jit_stays_native",
+        "jit_replay_5686.TestIssue5686NoReplayAfterLeaveNative.test_ffi_hot_loop_jit_stays_native",
+    ),
+    (
         2578,
         "test_ir_and_jit_match_interpreter",
         "jit_variadic_rest.TestDottedRestBinding.test_ir_and_jit_match_interpreter",

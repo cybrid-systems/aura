@@ -927,9 +927,32 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "foldl",
         "map",
         "filter",
+        // Issue #5717: std/ffi primitives and FFI procedure construction stay
+        // native instead of forcing the whole module back to the interpreter.
+        "c-load",
+        "c-func",
+        "c-alloc",
+        "c-free",
+        "c-opaque",
+        "c-opaque?",
+        "c-opaque->int",
+        "c-struct-size",
+        "c-struct-set!",
+        "c-struct-ref",
+        "c-view",
+        "c-view?",
+        "c-view-length",
+        "c-view-ref",
+        "c-view-set!",
+        "c-handle",
+        "c-close!",
+        "c-handle-live?",
+        "c-handle-tag",
     };
     return kSafe.contains(name);
 }
+
+extern "C" void aura_jit_set_ffi_fast_owner(const void* owner_sh) __attribute__((weak));
 
 extern "C" int aura_jit_prim_value_dispatch_safe(const char* name, std::size_t len) {
     return jit_prim_value_dispatch_safe(std::string_view(name, len)) ? 1 : 0;
@@ -1050,6 +1073,43 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     auto result =
         owner->invoke_prim_with_telemetry(pname, eval_args, [&] { return (*pfn)(eval_args); });
     *out = is_str_val(result.val) ? convert_str_for_jit(result.val, prims) : result.val;
+    return 1;
+}
+
+// Issue #5717: fallback FFI closure dispatch for native JIT frames when an FFI
+// call uses Opaque/Handle arguments, returns Opaque, or needs interpreter-exact
+// argument type-error diagnostics. Hot Int/Float/String calls hit the lock-free
+// direct path in aura_jit_runtime.cpp without entering this function.
+extern "C" int aura_jit_call_ffi_closure(std::uint64_t fidx, std::int64_t* args, std::int32_t argc,
+                                         std::int64_t* out) {
+    if (!out)
+        return 0;
+    auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
+    auto* owner = owner_evaluator(prims);
+    if (!prims || !owner)
+        return 0;
+    const std::int32_t nargs = argc > 0 ? argc : 0;
+    constexpr std::int32_t kStackArgs = 24;
+    std::array<aura::compiler::types::EvalValue, kStackArgs> stack_args;
+    std::vector<aura::compiler::types::EvalValue> heap_args;
+    aura::compiler::types::EvalValue* buf = stack_args.data();
+    if (nargs > kStackArgs) {
+        heap_args.resize(static_cast<std::size_t>(nargs));
+        buf = heap_args.data();
+    }
+    for (std::int32_t i = 0; i < nargs; ++i) {
+        std::int64_t a = args[i];
+        if (is_str_val(a))
+            a = convert_str_for_eval(a, prims);
+        buf[static_cast<std::size_t>(i)] = aura::compiler::types::EvalValue(a);
+    }
+    const std::span<const aura::compiler::types::EvalValue> eval_args(
+        buf, static_cast<std::size_t>(nargs));
+    const auto cid = aura::compiler::types::make_ffi_closure_id(fidx);
+    auto res = owner->apply_closure(cid, eval_args);
+    if (!res)
+        return 0;
+    *out = is_str_val(res->val) ? convert_str_for_jit(res->val, prims) : res->val;
     return 1;
 }
 
@@ -11023,6 +11083,13 @@ public:
             g_jit_prim_ctx.store(prev_jit_prim_ctx_, std::memory_order_release);
             // Issue #3593: clear the owner with the ctx it belongs to.
             g_jit_prim_owner.store(prev_jit_prim_owner_, std::memory_order_release);
+            if (aura_jit_set_ffi_fast_owner != nullptr)
+                aura_jit_set_ffi_fast_owner(
+                    prev_jit_prim_ctx_ != nullptr
+                        ? static_cast<const void*>(
+                              &const_cast<aura::compiler::Primitives*>(prev_jit_prim_ctx_)
+                                   ->string_heap())
+                        : nullptr);
         }
         Evaluator::set_query_evaluator(static_cast<Evaluator*>(prev_query_evaluator_));
         pop_linear_hooks_for_eval(&evaluator_);
@@ -13991,6 +14058,9 @@ public:
         // Issue #3593: wire the owner Evaluator — aura_jit_prim_dispatch
         // routes through it (invoke_prim_with_telemetry choke point).
         g_jit_prim_owner.store(&evaluator_, std::memory_order_release);
+        if (aura_jit_set_ffi_fast_owner != nullptr)
+            aura_jit_set_ffi_fast_owner(
+                static_cast<const void*>(&evaluator_.primitives().string_heap()));
 
         // Issue #452: wire AOT bridge metrics pointer so
         // aura_reload_aot_module can bump the
