@@ -2029,6 +2029,14 @@ public:
         return gradual_permissiveness_;
     }
 
+    // Issue #5687: the --jit face inlines the std prelude. Type diagnostics
+    // whose location falls inside that prefix are not the user's code, so
+    // the face suppresses them; 0 means no floor.
+    void set_jit_type_warning_floor(std::uint32_t line) { jit_type_warning_floor_ = line; }
+    [[nodiscard]] std::uint32_t jit_type_warning_floor() const noexcept {
+        return jit_type_warning_floor_;
+    }
+
     // Issue #2993: AURA_TYPECHECK_METRICS=minimal|full (default minimal).
     void set_typecheck_metrics_tier(TypecheckMetricsTier t) {
         aura::compiler::set_typecheck_metrics_tier(t);
@@ -11924,6 +11932,8 @@ public:
     bool bidirectional_mode_ = true;
     // Issue #2992: default Balanced (env AURA_GRADUAL_PERMISSIVENESS).
     GradualPermissiveness gradual_permissiveness_ = gradual_permissiveness_from_env();
+    // Issue #5687: first line of the inlined --jit std prelude (0 = none).
+    std::uint32_t jit_type_warning_floor_ = 0;
 
     // Persistent JIT for --jit mode
     aura::jit::AuraJIT jit_;

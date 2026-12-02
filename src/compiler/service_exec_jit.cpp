@@ -65,8 +65,12 @@ namespace {
                             if (slot >= prims.slot_count())
                                 return true;
                             const std::string& name = prims.name_for_slot(slot);
-                            if (aura_jit_prim_value_dispatch_safe(name.c_str(), name.size()) == 0)
+                            if (aura_jit_prim_value_dispatch_safe(name.c_str(), name.size()) == 0) {
+                                if (std::getenv("AURA_JIT_COMPILE_TRACE") != nullptr)
+                                    std::println(std::cerr,
+                                                 "[jit] scan: refused primitive value {}", name);
                                 return true;
+                            }
                             break;
                         }
                         // Issue #5687: these prims mint lists on the
@@ -432,6 +436,11 @@ namespace {
             bool has_type_error = false;
             for (auto& d : diags.diagnostics()) {
                 if (d.kind == aura::diag::ErrorKind::TypeError) {
+                    // Issue #5687: skip diagnostics inside the inlined std
+                    // prefix — that is library code, not the user's.
+                    if (jit_type_warning_floor_ != 0 && d.location.file_id == 0 &&
+                        d.location.line <= jit_type_warning_floor_)
+                        continue;
                     std::println(std::cerr, "type warning (exec_jit): {}", d.format());
                     has_type_error = true;
                 }

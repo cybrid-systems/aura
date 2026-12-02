@@ -7069,6 +7069,7 @@ static int run_cli_jit(int argc, char** argv) {
         ::setenv("AURA_JIT_FORCE_GENERIC", "1", /*overwrite=*/0);
         ::aura::config::reload();
     }
+    std::string source_path;
     if (!positionals.empty()) {
         // Issue #5235: a positional that names a file is read as a file,
         // the same rule --typecheck and --ir already follow.
@@ -7076,6 +7077,8 @@ static int run_cli_jit(int argc, char** argv) {
         if (prog.missing)
             return cli_tool_missing_5171(prog);
         input = prog.text;
+        if (prog.from_file)
+            source_path = prog.path;
     } else {
         std::getline(std::cin, input);
     }
@@ -7094,20 +7097,50 @@ static int run_cli_jit(int argc, char** argv) {
     // closure-id calling convention cannot dispatch. The #4607
     // refuse sends the program to the tree walker, which resolves the
     // std binding the same way eval does.
+    // Issue #5687: lower the std definitions with the program instead of
+    // evaluating them into the tree walker. A separately evaluated prelude
+    // leaves every std binding unbound to the JIT lowerer, so #4607 refuses
+    // the whole program and --jit runs at interpreter speed. Inline the
+    // modules and keep only the defines the program reaches (#5683).
+    std::string jit_input = input;
     {
-        std::string prelude = build_lazy_oneshot_std_prelude(input);
-        if (!prelude.empty()) {
-            if (auto pre = cs.eval(prelude); !pre) {
-                std::println(std::cerr, "error: Soft oneshot std prelude failed: {}",
-                             pre.error().format_with_source(prelude));
-                return 1;
+        std::string user_body = input;
+        std::string lifted;
+        lift_top_level_module_forms(user_body, lifted);
+        std::string module_forms = build_lazy_oneshot_std_prelude(input);
+        module_forms += lifted;
+        // The #5570 PGO loop keys its rows by the user source; keep that
+        // face's shape (a profile of the inlined std would poison the rows).
+        if (!module_forms.empty() && profile_out.empty() &&
+            inline_emit_module_sources(module_forms, source_path)) {
+            if (module_forms.empty() || module_forms.back() != '\n')
+                module_forms.push_back('\n');
+            std::string combined = module_forms + user_body;
+            jit_input =
+                prune_unused_prelude_defines_5683(combined, combined.size() - user_body.size());
+        } else {
+            std::string prelude = build_lazy_oneshot_std_prelude(input);
+            if (!prelude.empty()) {
+                if (auto pre = cs.eval(prelude); !pre) {
+                    std::println(std::cerr, "error: Soft oneshot std prelude failed: {}",
+                                 pre.error().format_with_source(prelude));
+                    return 1;
+                }
             }
         }
+    }
+    // Issue #5687: diagnostics inside the inlined std prefix are library
+    // code, not the user's; suppress them on the --jit face.
+    if (jit_input.size() > input.size()) {
+        const auto prefix_len = jit_input.size() - input.size();
+        const auto lines =
+            std::count(jit_input.begin(), jit_input.begin() + prefix_len, static_cast<char>(10));
+        cs.set_jit_type_warning_floor(static_cast<std::uint32_t>(lines));
     }
 
 // Quick test: compile empty function and call it
 #ifdef AURA_HAVE_LLVM
-    auto result = cs.exec_jit(input);
+    auto result = cs.exec_jit(jit_input);
     // Issue #5570: the manual PGO loop exports the observed profile
     // after the run; a failed program still keeps its partial feedback.
     if (!profile_out.empty() && !pgo_write_profile(profile_out, input)) {
