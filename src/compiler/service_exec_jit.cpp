@@ -660,8 +660,15 @@ namespace {
                 fn_name, flat_fn.source_marker, flat_fn.local_count,
                 args.empty() ? nullptr : args.data(), static_cast<std::uint32_t>(args.size()),
                 shape_map_storage);
+            // Issue #5174 regression guard: a closure entry receives its
+            // captured environment before the user parameters, so slot 0
+            // is not the first declared parameter. The static column is
+            // sound for plain functions only; a closure keeps the
+            // feedback map (which observed the real, env-prefixed args)
+            // and never guesses from the declared parameter types.
             std::vector<std::uint8_t> static_map;
-            if (reg != nullptr)
+            const bool closure_entry = !ir_fn_->free_vars.empty();
+            if (reg != nullptr && !closure_entry)
                 static_map = static_shape_map_from_slots(*ir_fn_, *reg);
             const bool force_spec = jit_force_specialize_enabled();
             if (!have_feedback && static_map.empty() && shape_map_storage.empty() && !force_spec) {
