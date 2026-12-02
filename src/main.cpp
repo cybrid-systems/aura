@@ -2726,7 +2726,8 @@ static int run_sync_serve(const OneshotLaunch& launch) {
     return 0;
 }
 
-static bool inline_emit_module_sources(std::string& input, const std::string& from_path) {
+static bool inline_emit_module_sources(std::string& input, const std::string& from_path,
+                                       std::vector<std::string>* visited_modules = nullptr) {
     // ── Resolve import/require: prepend module source (recursive) ──
     // Replace (import "std/name") / (require "std/name") with the
     // module's source code so defines are processed inline by eval_ir.
@@ -2818,6 +2819,8 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
             if (visited.count(path))
                 return "";
             visited.insert(path);
+            if (visited_modules)
+                visited_modules->push_back(path);
             std::ifstream mf(path);
             if (!mf) {
                 // Issue #5678: a dropped module used to leave emit
@@ -6876,9 +6879,43 @@ static int run_cli_hot_swap(int argc, char** argv) {
     return 0;
 }
 
-static int run_cli_jit_session() {
+static int run_cli_jit_session(int argc, char** argv) {
 #ifdef AURA_HAVE_LLVM
     aura::compiler::CompilerService cs;
+    {
+        std::vector<std::string> cap_args;
+        cap_args.reserve(static_cast<std::size_t>(argc) + 1);
+        cap_args.emplace_back(argv[0]);
+        for (int i = 1; i < argc; ++i) {
+            const std::string_view a(argv[i]);
+            if (a == "--jit-session")
+                continue;
+            const int skip = cli_leading_option_5170(a);
+            if (skip == 2) {
+                cap_args.emplace_back(argv[i]);
+                if (i + 1 < argc)
+                    cap_args.emplace_back(argv[++i]);
+                continue;
+            }
+            if (skip == 1) {
+                cap_args.emplace_back(argv[i]);
+                continue;
+            }
+        }
+        if (cap_args.size() > 1) {
+            std::vector<char*> cap_argv;
+            cap_argv.reserve(cap_args.size() + 1);
+            for (auto& arg : cap_args)
+                cap_argv.push_back(arg.data());
+            cap_argv.push_back(nullptr);
+            const OneshotLaunch launch =
+                parse_oneshot_launch(static_cast<int>(cap_args.size()), cap_argv.data());
+            if (launch.status >= 0)
+                return launch.status;
+            if (const int rc = apply_oneshot_soft_session(cs, launch); rc != 0)
+                return rc;
+        }
+    }
     std::string line;
     int rc = 0;
     while (std::getline(std::cin, line)) {
@@ -7030,11 +7067,18 @@ static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t so
 
 static int run_cli_jit(int argc, char** argv) {
     aura::compiler::CompilerService cs;
-    std::string input;
+    // Issue #5718: honour --preset / --grant / --deny / --quiet via the same
+    // OneshotLaunch + soft-session path as the file and --ir faces so every
+    // mode enforces the exact same capability set.
+    const char* program = nullptr;
     std::string profile_out;
-    std::vector<char*> positionals;
-    for (int i = 2; i < argc; ++i) {
+    std::vector<std::string> cap_args;
+    cap_args.reserve(static_cast<std::size_t>(argc) + 1);
+    cap_args.emplace_back(argv[0]);
+    for (int i = 1; i < argc; ++i) {
         const std::string_view a(argv[i]);
+        if (a == "--jit")
+            continue;
         if (a == "--profile-out") {
             if (i + 1 >= argc) {
                 std::println(std::cerr, "error: --profile-out needs a path");
@@ -7047,17 +7091,57 @@ static int run_cli_jit(int argc, char** argv) {
             profile_out = std::string(a.substr(14));
             continue;
         }
-        if (a == "--preset" || a == "--grant" || a == "--deny" || a == "--worker-threads" ||
-            a == "--health-port") {
-            ++i;
+        const int skip = cli_leading_option_5170(a);
+        if (skip == 2) {
+            cap_args.emplace_back(argv[i]);
+            if (i + 1 < argc)
+                cap_args.emplace_back(argv[++i]);
             continue;
         }
-        if (a.starts_with("--preset=") || a.starts_with("--grant=") || a.starts_with("--deny=") ||
-            a.starts_with("--worker-threads=") || a.starts_with("--health-port="))
+        if (skip == 1) {
+            cap_args.emplace_back(argv[i]);
             continue;
-        if (a == "--quiet" || a == "--no-arena" || a == "--keep-going")
+        }
+        if (a == "--error-format") {
+            cap_args.emplace_back(argv[i]);
+            if (i + 1 < argc)
+                cap_args.emplace_back(argv[++i]);
             continue;
-        positionals.push_back(argv[i]);
+        }
+        if (a.starts_with("--error-format=") || a == "-h" || a == "--help" || a == "--help-all") {
+            cap_args.emplace_back(argv[i]);
+            continue;
+        }
+        if (!a.empty() && a.front() == '-') {
+            cap_args.emplace_back(argv[i]);
+            continue;
+        }
+        if (!program) {
+            program = argv[i];
+            continue;
+        }
+        cap_args.emplace_back(argv[i]);
+    }
+    bool program_is_file = false;
+    if (program) {
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(program, ec) && !ec) {
+            program_is_file = true;
+            cap_args.emplace_back(program);
+        }
+    }
+    OneshotLaunch launch;
+    {
+        std::vector<char*> cap_argv;
+        cap_argv.reserve(cap_args.size() + 1);
+        for (auto& arg : cap_args)
+            cap_argv.push_back(arg.data());
+        cap_argv.push_back(nullptr);
+        launch = parse_oneshot_launch(static_cast<int>(cap_args.size()), cap_argv.data());
+        if (launch.status >= 0)
+            return launch.status;
+        if (const int rc = apply_oneshot_soft_session(cs, launch); rc != 0)
+            return rc;
     }
     if (!profile_out.empty()) {
         // Issue #5570/#5674: the PGO rows come from the IR executor's entry
@@ -7069,18 +7153,24 @@ static int run_cli_jit(int argc, char** argv) {
         ::setenv("AURA_JIT_FORCE_GENERIC", "1", /*overwrite=*/0);
         ::aura::config::reload();
     }
+    std::string input = launch.all_input;
     std::string source_path;
-    if (!positionals.empty()) {
+    if (!input.empty()) {
+        if (program_is_file)
+            source_path = program;
+    } else if (program) {
         // Issue #5235: a positional that names a file is read as a file,
         // the same rule --typecheck and --ir already follow.
-        const CliToolProgram5171 prog = cli_tool_program_5171(positionals[0]);
+        const CliToolProgram5171 prog = cli_tool_program_5171(program);
         if (prog.missing)
             return cli_tool_missing_5171(prog);
         input = prog.text;
         if (prog.from_file)
             source_path = prog.path;
     } else {
-        std::getline(std::cin, input);
+        std::ostringstream buf;
+        buf << std::cin.rdbuf();
+        input = buf.str();
     }
     // Issue #4636: the --jit oneshot face must resolve the SAME std
     // bindings as the eval face (-e / file / pipe / --load): the lazy
@@ -7109,10 +7199,22 @@ static int run_cli_jit(int argc, char** argv) {
         lift_top_level_module_forms(user_body, lifted);
         std::string module_forms = build_lazy_oneshot_std_prelude(input);
         module_forms += lifted;
+        std::vector<std::string> inlined_modules;
         // The #5570 PGO loop keys its rows by the user source; keep that
         // face's shape (a profile of the inlined std would poison the rows).
         if (!module_forms.empty() && profile_out.empty() &&
-            inline_emit_module_sources(module_forms, source_path)) {
+            inline_emit_module_sources(module_forms, source_path, &inlined_modules)) {
+            // Issue #5718: inlining a std module bypasses Evaluator's require
+            // path, which normally installs deferred host prims (c-*, shell,
+            // tcp-*, http-*, file-*) and enforces std/ffi's load-time fence.
+            // Run the exact same gate for every inlined module before lowering.
+            for (const auto& mod_path : inlined_modules) {
+                const auto gate = cs.evaluator().ensure_std_host_prims(mod_path);
+                if (aura::compiler::types::is_error(gate)) {
+                    print_top_level_error(cs, gate, input);
+                    return exit_code_for_kind(cs.evaluator().error_value_kind(gate));
+                }
+            }
             if (module_forms.empty() || module_forms.back() != '\n')
                 module_forms.push_back('\n');
             std::string combined = module_forms + user_body;
@@ -7153,7 +7255,7 @@ static int run_cli_jit(int argc, char** argv) {
     }
     if (aura::compiler::types::is_error(*result)) {
         print_top_level_error(cs, *result, input);
-        return 1;
+        return exit_code_for_kind(cs.evaluator().error_value_kind(*result));
     }
     if (!is_void(*result))
         std::println("{}", fmt_val(*result, cs));
@@ -7916,7 +8018,7 @@ static int aura_main(int argc, char* argv[]) {
     //   ;;floatpool        — JIT float-pool size (#4570)
     // Output: one line per program (value or "error: ...").
     if (argc > 1 && std::string_view(argv[1]) == "--jit-session")
-        return run_cli_jit_session();
+        return run_cli_jit_session(argc, argv);
 
     // ── --jit: compile and execute via LLVM ORC JIT ─────────────
     if (argc > 1 && std::string_view(argv[1]) == "--jit")

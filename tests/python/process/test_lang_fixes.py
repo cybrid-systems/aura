@@ -142,6 +142,82 @@ class TestLangFixes(unittest.TestCase):
                 self.assertEqual(got.returncode, 0, (args, got.stderr[-800:]))
                 self.assertEqual(got.stdout.strip(), "3", (args, got.stdout, got.stderr[-400:]))
 
+    def test_jit_grants_and_denies_match_interpreter(self) -> None:
+        """Issue #5718: --jit honours --preset / --grant / --deny identically to interpreter."""
+        cases = [
+            (
+                "ffi",
+                "ffi",
+                '(require "std/ffi" all:)\n'
+                '(define libc (c-load "libc.so.6"))\n'
+                '(define c-abs (c-func libc "labs" "(Int) -> Int"))\n'
+                "(display (c-abs -7)) (newline)\n",
+                "7\n",
+                "ffi not granted",
+            ),
+            (
+                "exec",
+                "exec",
+                '(require "std/process" all:)\n(display (sh-ok? "true")) (newline)\n',
+                "#t\n",
+                "exec not granted",
+            ),
+            (
+                "network",
+                "network",
+                '(require "std/socket" all:)\n'
+                '(define l (tcp-listen 0 "127.0.0.1"))\n'
+                "(define p (tcp-local-port l))\n"
+                "(tcp-close l)\n"
+                "(display (> p 0)) (newline)\n",
+                "#t\n",
+                "network not granted",
+            ),
+            (
+                "io-write",
+                "write",
+                '(write-file "out.txt" "ok")\n(display "wrote") (newline)\n',
+                "wrote\n",
+                "write not granted",
+            ),
+        ]
+        for label, grant_tok, src, expected_out, deny_needle in cases:
+            with self.subTest(capability=label), tempfile.TemporaryDirectory() as td:
+                work = Path(td)
+                prog = work / f"{label}.aura"
+                prog.write_text(src)
+
+                # Denied without grant in both interpreter and --jit.
+                for face, args in (
+                    ("interp-deny", ["--quiet", prog.name]),
+                    ("jit-deny", ["--jit", "--quiet", prog.name]),
+                    ("jit-trail-deny", ["--quiet", "--jit", prog.name]),
+                ):
+                    got = run_aura(args, cwd=work)
+                    self.assertEqual(got.returncode, 4, (label, face, got.stdout, got.stderr[-800:]))
+                    self.assertIn(deny_needle, got.stderr, (label, face, got.stderr[-800:]))
+
+                # Granted with --grant <tok> in interpreter, leading --jit, and trailing --jit.
+                for face, args in (
+                    ("interp-grant", ["--quiet", "--preset", "dev", "--grant", grant_tok, prog.name]),
+                    ("jit-grant", ["--jit", "--quiet", "--preset", "dev", "--grant", grant_tok, prog.name]),
+                    ("jit-trail-grant", ["--quiet", "--preset", "dev", "--grant", grant_tok, "--jit", prog.name]),
+                ):
+                    out_file = work / "out.txt"
+                    if out_file.exists():
+                        out_file.unlink()
+                    got = run_aura(args, cwd=work)
+                    self.assertEqual(got.returncode, 0, (label, face, got.stdout, got.stderr[-800:]))
+                    self.assertEqual(got.stdout, expected_out, (label, face, got.stdout, got.stderr[-800:]))
+
+        # --preset prod rejects --grant under --jit, matching interpreter.
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "p.aura").write_text("(display 1)\n")
+            got = run_aura(["--jit", "--preset", "prod", "--grant", "ffi", "p.aura"], cwd=work)
+            self.assertNotEqual(got.returncode, 0)
+            self.assertIn("takes no --grant", got.stderr)
+
     def test_type_verdict_matches_across_faces(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
