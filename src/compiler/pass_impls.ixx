@@ -4272,6 +4272,14 @@ private:
             // unreachable here before Apply was rewritten to Call).
             if (!callee->free_vars.empty())
                 continue;
+            // Issue #2578 follow-up: a dotted-rest callee's last parameter
+            // is a LIST of the trailing actual arguments. The inline body
+            // copies parameters positionally, so inlining bound the rest
+            // slot to one actual argument — ((lambda (a . rest) (car rest))
+            // 1 2) read rest = 2 instead of (2). Refuse to inline; the
+            // normal call path packs rest (IR executor #5421, JIT #5222).
+            if (callee->variadic)
+                continue;
             // Check trivial-inlinable (pre-#197 fast path:
             // single-block + constant return + no params)
             if (is_trivial_inlinable(*callee)) {
