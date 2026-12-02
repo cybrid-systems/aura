@@ -1,5 +1,6 @@
 #include "aura_rt.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* Closures, cells, vectors, the float pool, and the program literal
@@ -37,8 +38,89 @@ static int64_t g_cells[AURA_RT_CELL_CAP];
 static uint32_t g_cell_n;
 static AuraRtVec g_vecs[AURA_RT_VEC_CAP];
 static uint32_t g_vec_n;
-static double g_floats[AURA_RT_FLOAT_CAP];
+/* Issue #5571: a float loop allocates one distinct accumulator value
+ * per iteration; the old fixed 4096-entry pool returned VOID once full,
+ * so a >4096-iteration loop failed with "runtime error". The pool now
+ * grows, with an open-addressing index so interning stays O(1). */
+static double* g_floats;
 static uint32_t g_float_n;
+static uint32_t g_float_cap;
+static uint32_t* g_float_slots; /* idx + 1; 0 = empty */
+static uint32_t g_float_slots_cap;
+
+static uint32_t aura_rt_float_hash(uint64_t bits) {
+    bits ^= bits >> 33;
+    bits *= 0xff51afd7ed558ccdull;
+    bits ^= bits >> 33;
+    return (uint32_t)bits;
+}
+
+static int aura_rt_float_index(uint64_t bits, uint32_t* out) {
+    uint32_t mask;
+    uint32_t at;
+    if (g_float_slots_cap == 0)
+        return 0;
+    mask = g_float_slots_cap - 1;
+    at = aura_rt_float_hash(bits) & mask;
+    while (g_float_slots[at] != 0) {
+        uint32_t idx = g_float_slots[at] - 1;
+        uint64_t got;
+        memcpy(&got, &g_floats[idx], sizeof got);
+        if (got == bits) {
+            *out = idx;
+            return 1;
+        }
+        at = (at + 1) & mask;
+    }
+    return 0;
+}
+
+static int aura_rt_float_reserve(void) {
+    if (g_float_slots_cap == 0) {
+        uint32_t cap = AURA_RT_FLOAT_CAP;
+        /* Keep the load factor <= 1/2: a full table has no empty
+         * bucket and a miss would spin forever. */
+        uint32_t slots = cap * 2u;
+        g_floats = (double*)malloc((size_t)cap * sizeof *g_floats);
+        g_float_slots = (uint32_t*)calloc((size_t)slots, sizeof *g_float_slots);
+        if (g_floats == 0 || g_float_slots == 0)
+            return 0;
+        g_float_cap = cap;
+        g_float_slots_cap = slots;
+        return 1;
+    }
+    if (g_float_n < g_float_cap)
+        return 1;
+    {
+        uint32_t new_cap = g_float_cap * 2u;
+        uint32_t new_slots = new_cap * 2u;
+        uint32_t* table = (uint32_t*)calloc((size_t)new_slots, sizeof *table);
+        double* grown;
+        uint32_t i;
+        if (table == 0)
+            return 0;
+        grown = (double*)realloc(g_floats, (size_t)new_cap * sizeof *grown);
+        if (grown == 0) {
+            free(table);
+            return 0;
+        }
+        g_floats = grown;
+        g_float_cap = new_cap;
+        free(g_float_slots);
+        g_float_slots = table;
+        g_float_slots_cap = new_slots;
+        for (i = 0; i < g_float_n; ++i) {
+            uint64_t got;
+            uint32_t at;
+            memcpy(&got, &g_floats[i], sizeof got);
+            at = aura_rt_float_hash(got) & (g_float_slots_cap - 1);
+            while (g_float_slots[at] != 0)
+                at = (at + 1) & (g_float_slots_cap - 1);
+            g_float_slots[at] = i + 1;
+        }
+    }
+    return 1;
+}
 static const char* const* g_lits;
 static uint32_t g_lit_n;
 
@@ -77,18 +159,22 @@ int64_t aura_rt_symbol_ref(uint32_t idx) {
 
 int64_t aura_rt_box_f64_bits(uint64_t bits) {
     double val;
-    uint64_t got;
     uint32_t idx;
-    memcpy(&val, &bits, sizeof val);
-    for (idx = 0; idx < g_float_n; ++idx) {
-        memcpy(&got, &g_floats[idx], sizeof got);
-        if (got == bits)
-            return AURA_MAKE_FLOAT(idx);
-    }
-    if (g_float_n >= AURA_RT_FLOAT_CAP)
+    if (aura_rt_float_index(bits, &idx))
+        return AURA_MAKE_FLOAT(idx);
+    if (!aura_rt_float_reserve())
         return AURA_V_VOID;
-    g_floats[g_float_n] = val;
-    return AURA_MAKE_FLOAT(g_float_n++);
+    memcpy(&val, &bits, sizeof val);
+    idx = g_float_n;
+    g_floats[idx] = val;
+    {
+        uint32_t at = aura_rt_float_hash(bits) & (g_float_slots_cap - 1);
+        while (g_float_slots[at] != 0)
+            at = (at + 1) & (g_float_slots_cap - 1);
+        g_float_slots[at] = idx + 1;
+    }
+    ++g_float_n;
+    return AURA_MAKE_FLOAT(idx);
 }
 
 int64_t aura_rt_box_f64(double val) {
@@ -249,6 +335,12 @@ void aura_rt_objects_reset(void) {
     g_cell_n = 0;
     g_vec_n = 0;
     g_float_n = 0;
+    free(g_floats);
+    free(g_float_slots);
+    g_floats = 0;
+    g_float_slots = 0;
+    g_float_cap = 0;
+    g_float_slots_cap = 0;
     g_lits = 0;
     g_lit_n = 0;
 }
