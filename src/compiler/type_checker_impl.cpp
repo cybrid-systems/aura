@@ -2156,6 +2156,15 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
         auto* m = static_cast<struct CompilerMetrics*>(metrics_);
         m->consistent_unify_total.fetch_add(1, std::memory_order_relaxed);
     }
+    // Issue #5688: unifying a type with itself is trivially true. Recording
+    // it as a delta constraint left a dirty CONSISTENT(String,String) entry
+    // that a later scoped solve prunes (not in the mutation cone) but never
+    // clears, so the post-mutate production gate failed with "solve_delta
+    // not SOLVED" for every rebind in a workspace that called string-index
+    // (its 2-String signature unifies String with String on the second
+    // pass). A self-unification carries no information; skip the record.
+    if (t1 == t2)
+        return true;
     const auto orig_lhs = t1;
     const auto orig_rhs = t2;
     if (delta_record_mode_)
@@ -5064,7 +5073,12 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     // runner's digest changed. Dyn matches the runtime (which formats any
     // number) and the format/string->number registrations above.
     register_primitive("number->string", {Dyn, Int}, String, true);
-    register_primitive("string-index", {String, String, Int}, Int);
+    // Issue #5688: the start offset is optional (2 or 3 args). Registering
+    // it as a required third argument made a 2-arg call an in-scope arity
+    // error, and the post-mutate production solve then rejected EVERY
+    // rebind in a workspace that called string-index. The trailing true
+    // marks the last parameter optional (same shape as hash-ref's default).
+    register_primitive("string-index", {String, String, Int}, Int, true);
     register_primitive("string->number", {String}, Dyn);
     register_primitive("string->number", {String, Int}, Int, true);
     // Issue #5056: (format template args…) -> String. It was unbound, so

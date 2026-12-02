@@ -18,6 +18,7 @@ PARTS = (
     "mutate_cache_ir",
     "mutate_vector_fill",
     "mutate_string_index",
+    "rebind_string_index",
 )
 CASES = (
     (
@@ -79,6 +80,21 @@ CASES = (
         5166,
         "test_uncaught_cli_is_a_type_error",
         "mutate_string_index.TestIssue5166StringIndexType.test_uncaught_cli_is_a_type_error",
+    ),
+    (
+        5688,
+        "test_unrelated_rebind_with_two_arg_string_index",
+        "rebind_string_index.TestIssue5688RebindWithStringIndex.test_unrelated_rebind_with_two_arg_string_index",
+    ),
+    (
+        5688,
+        "test_unrelated_rebind_with_three_arg_string_index",
+        "rebind_string_index.TestIssue5688RebindWithStringIndex.test_unrelated_rebind_with_three_arg_string_index",
+    ),
+    (
+        5688,
+        "test_rebind_the_string_index_define_itself",
+        "rebind_string_index.TestIssue5688RebindWithStringIndex.test_rebind_the_string_index_define_itself",
     ),
 )
 
