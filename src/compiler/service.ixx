@@ -8669,6 +8669,10 @@ public:
     [[nodiscard]] const std::unordered_map<std::uint32_t, std::string>& emit_c_var_names() const {
         return emit_c_var_names_;
     }
+    // Issue #5680: top-level define names for the --emit-c support walk.
+    [[nodiscard]] const std::unordered_set<std::string>& emit_c_defined_names() const {
+        return emit_c_defined_names_;
+    }
     // Issue #375: snapshot of the encoding stats computed when
     // last_ir_mod_ was set. Read by (compile:ir-stats) Aura
     // primitive + by C++ tests that need AoS-vs-compact numbers
@@ -10605,6 +10609,7 @@ private:
     std::vector<aura::compiler::CellSnapshot> last_cells_;
     std::optional<aura::ir::IRModule> last_ir_mod_;
     std::unordered_map<std::uint32_t, std::string> emit_c_var_names_;
+    std::unordered_set<std::string> emit_c_defined_names_;
     aura::ir::IRStatsSnapshot
         last_ir_stats_; // Issue #375: snapshot taken on last_ir_mod_ assignment
     std::vector<std::vector<std::uint8_t>> last_escape_maps_;

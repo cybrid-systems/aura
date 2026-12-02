@@ -31,6 +31,23 @@ void collect_emit_c_var_names(const aura::ast::FlatAST* flat, const aura::ast::S
     }
 }
 
+// Issue #5680: top-level define names (value and function defines), so the
+// AOT coverage walk can tell a user binding from a primitive family prefix.
+void collect_emit_c_defined_names(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
+                                  std::unordered_set<std::string>& out) {
+    out.clear();
+    if (flat == nullptr || pool == nullptr)
+        return;
+    for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+        const auto node = flat->get(id);
+        if (node.tag != aura::ast::NodeTag::Define)
+            continue;
+        const auto name = pool->resolve(node.sym_id);
+        if (!name.empty())
+            out.insert(std::string(name));
+    }
+}
+
 void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* flat) {
     if (flat == nullptr || mod.functions.empty())
         return;
@@ -341,6 +358,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         }
         stamp_entry_node_locs(ir_mod, flat_ptr);
         collect_emit_c_var_names(flat_ptr, pool_ptr, emit_c_var_names_);
+        collect_emit_c_defined_names(flat_ptr, pool_ptr, emit_c_defined_names_);
     }
 
     last_ir_mod_ = ir_mod;

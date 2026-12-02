@@ -79,6 +79,12 @@ public:
     void set_var_names(const std::unordered_map<std::uint32_t, std::string>* names) noexcept {
         var_names_ = names;
     }
+    // Issue #5680: names the user's source defines at the top level. A
+    // family prefix (hash-, workspace, ...) must not classify one of these
+    // as an unimplemented primitive.
+    void set_defined_names(const std::unordered_set<std::string>* names) noexcept {
+        defined_names_ = names;
+    }
     // Issue #5569: emit native int64_t/double locals for slots whose
     // static type is proven. On by default; AURA_AOT_C_SPECIALIZE=0 (or
     // a test request) restores the generic aura_v body for a diff run.
@@ -101,6 +107,9 @@ public:
     [[nodiscard]] const std::unordered_map<std::uint32_t, std::string>* var_names() const noexcept {
         return var_names_;
     }
+    [[nodiscard]] const std::unordered_set<std::string>* defined_names() const noexcept {
+        return defined_names_;
+    }
     [[nodiscard]] bool specialize_static() const noexcept { return specialize_static_; }
     [[nodiscard]] bool profile_active() const noexcept { return profile_active_; }
     [[nodiscard]] bool profile_hot(std::string_view name) const {
@@ -113,6 +122,7 @@ private:
     std::uint32_t prelude_lines_ = 0;
     std::vector<std::string> prim_names_;
     const std::unordered_map<std::uint32_t, std::string>* var_names_ = nullptr;
+    const std::unordered_set<std::string>* defined_names_ = nullptr;
     bool specialize_static_ = true;
     bool profile_active_ = false;
     std::unordered_set<std::string> profile_hot_;
@@ -2990,7 +3000,8 @@ static void aura_c_use_runtime(void) {
     }
 
     void consider_name(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
-                       const std::unordered_set<std::string>& slots, const CovTable& table,
+                       const std::unordered_set<std::string>& slots,
+                       const std::unordered_set<std::string>& user_defines, const CovTable& table,
                        const Site& site, std::string_view name, bool has_slot) {
         if (name.empty() || aot_c_kernel_prim(name))
             return;
@@ -3000,8 +3011,9 @@ static void aura_c_use_runtime(void) {
         // Issue #5680: a family prefix only covers primitives. A top-level
         // user define named hash-rows / string-rows / workspace-name is a
         // binding, not an unimplemented primitive; only an actual primitive
-        // name (has_slot) may be refused through the prefix rule.
-        if (hit.prefix && !has_slot)
+        // name (has_slot) may be refused through the prefix rule. An
+        // undefined name in call position still hits the rule below.
+        if (hit.prefix && !has_slot && user_defines.contains(std::string(name)))
             return;
         if (hit.kind == CovKind::Reject) {
             note_refusal(result, saw_unbound, saw_other, site, false,
@@ -3144,7 +3156,8 @@ static void aura_c_use_runtime(void) {
 
     void walk_function(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
                        const std::vector<std::string>& prim_names,
-                       const std::unordered_set<std::string>& known, const CovTable& table,
+                       const std::unordered_set<std::string>& known,
+                       const std::unordered_set<std::string>& user_defines, const CovTable& table,
                        const std::vector<std::string>& blockers,
                        const std::unordered_map<std::string, std::uint32_t>& user_funcs,
                        const std::unordered_map<std::uint32_t, std::string>* var_names,
@@ -3222,8 +3235,9 @@ static void aura_c_use_runtime(void) {
                                 loaded.defined_user = false;
                                 loaded.name = std::string(name);
                             } else if (named_in_support(table, known, name)) {
-                                consider_name(result, saw_unbound, saw_other, known, table,
-                                              where.site, name, known.contains(std::string(name)));
+                                consider_name(result, saw_unbound, saw_other, known, user_defines,
+                                              table, where.site, name,
+                                              known.contains(std::string(name)));
                             }
                         }
                         remember_slot(facts, ops[0], loaded);
@@ -3239,8 +3253,8 @@ static void aura_c_use_runtime(void) {
                         fact.defined_user = where.user;
                         remember_slot(facts, ops[0], fact);
                         if (where.user && !name.empty() && name != "top-ref")
-                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
-                                          name, true);
+                            consider_name(result, saw_unbound, saw_other, known, user_defines,
+                                          table, where.site, name, true);
                         break;
                     }
                     case aura::ir::IROpcode::PrimCall: {
@@ -3249,8 +3263,8 @@ static void aura_c_use_runtime(void) {
                         const auto pname = ir_prim_name(ops[0]);
                         if (pname.empty())
                             break;
-                        consider_name(result, saw_unbound, saw_other, known, table, where.site,
-                                      pname, known.contains(std::string(pname)));
+                        consider_name(result, saw_unbound, saw_other, known, user_defines, table,
+                                      where.site, pname, known.contains(std::string(pname)));
                         break;
                     }
                     case aura::ir::IROpcode::Call: {
@@ -3272,25 +3286,25 @@ static void aura_c_use_runtime(void) {
                             std::string blocker;
                             if (module_function(user_funcs, blockers, callee->name, blocker)) {
                                 if (!blocker.empty())
-                                    consider_name(result, saw_unbound, saw_other, known, table,
-                                                  where.site, blocker, true);
+                                    consider_name(result, saw_unbound, saw_other, known,
+                                                  user_defines, table, where.site, blocker, true);
                             } else {
-                                consider_name(result, saw_unbound, saw_other, known, table,
-                                              where.site, callee->name,
+                                consider_name(result, saw_unbound, saw_other, known, user_defines,
+                                              table, where.site, callee->name,
                                               known.contains(callee->name));
                             }
                             mark_top_reported(facts, callee->name);
                         } else if (callee != nullptr && callee->kind == SlotFact::Kind::Prim &&
                                    where.user && !callee->defined_user && !callee->name.empty() &&
                                    callee->name != "top-ref") {
-                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
-                                          callee->name, true);
+                            consider_name(result, saw_unbound, saw_other, known, user_defines,
+                                          table, where.site, callee->name, true);
                         } else if (callee != nullptr && callee->kind == SlotFact::Kind::Closure &&
                                    where.user && !callee->defined_user &&
                                    callee->func_id < blockers.size() &&
                                    !blockers[callee->func_id].empty()) {
-                            consider_name(result, saw_unbound, saw_other, known, table, where.site,
-                                          blockers[callee->func_id], true);
+                            consider_name(result, saw_unbound, saw_other, known, user_defines,
+                                          table, where.site, blockers[callee->func_id], true);
                         }
                         break;
                     }
@@ -3306,12 +3320,12 @@ static void aura_c_use_runtime(void) {
             std::string blocker;
             if (module_function(user_funcs, blockers, fact.name, blocker)) {
                 if (!blocker.empty())
-                    consider_name(result, saw_unbound, saw_other, known, table, fact.lookup,
-                                  blocker, true);
+                    consider_name(result, saw_unbound, saw_other, known, user_defines, table,
+                                  fact.lookup, blocker, true);
                 continue;
             }
-            consider_name(result, saw_unbound, saw_other, known, table, fact.lookup, fact.name,
-                          known.contains(fact.name));
+            consider_name(result, saw_unbound, saw_other, known, user_defines, table, fact.lookup,
+                          fact.name, known.contains(fact.name));
         }
     }
 
@@ -3330,6 +3344,9 @@ static void aura_c_use_runtime(void) {
         }
         const std::unordered_set<std::string> known(request.prim_names().begin(),
                                                     request.prim_names().end());
+        const std::unordered_set<std::string> no_user_defines;
+        const auto& user_defines =
+            request.defined_names() != nullptr ? *request.defined_names() : no_user_defines;
         bool saw_unbound = false;
         bool saw_other = false;
         const auto& mod = *request.module();
@@ -3338,9 +3355,9 @@ static void aura_c_use_runtime(void) {
             blockers[index] = blocked_prim_in(request.prim_names(), *table, mod.functions[index]);
         const auto user_funcs = user_functions(mod);
         for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
-            walk_function(result, saw_unbound, saw_other, request.prim_names(), known, *table,
-                          blockers, user_funcs, request.var_names(), mod, index, request.origin(),
-                          request.prelude_lines());
+            walk_function(result, saw_unbound, saw_other, request.prim_names(), known, user_defines,
+                          *table, blockers, user_funcs, request.var_names(), mod, index,
+                          request.origin(), request.prelude_lines());
         }
         if (saw_unbound)
             result.set_exit_code(4);

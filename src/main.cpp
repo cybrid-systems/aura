@@ -4073,6 +4073,7 @@ static int emit_c_translation(int argc, char** argv) {
     request.set_prelude_lines(prefix_lines);
     request.set_prim_names(std::move(prim_names));
     request.set_var_names(&cs.emit_c_var_names());
+    request.set_defined_names(&cs.emit_c_defined_names());
     // Issue #5569: AOT-C static-type specialization (on by default). The
     // env switch lets the diff gate emit the generic aura_v body from the
     // same source and compare the two images.
