@@ -1886,8 +1886,14 @@ lower_call_try(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
                         if (!var_name.empty()) {
                             state.scopes.back()[var_name] = Binding{BindingKind::Local, err_slot};
                         }
-                        auto handler_slot =
-                            lower_flat_expr(state, flat, pool, catch_v.child(2), cache, cache_hits);
+                        // Issue #5672: the catch body is a sequence like
+                        // begin. Lowering only child(2) dropped every
+                        // later form on the IR/JIT/AOT faces too.
+                        std::uint32_t handler_slot = 0;
+                        for (std::size_t hi = 2; hi < catch_v.children.size(); ++hi) {
+                            handler_slot = lower_flat_expr(state, flat, pool, catch_v.child(hi),
+                                                           cache, cache_hits);
+                        }
                         state.emit(IROpcode::Local, phi_slot, handler_slot);
                         caught = true;
                         break;

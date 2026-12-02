@@ -5934,6 +5934,11 @@ static int run_cli_ir(int argc, char** argv) {
     }
     if (!is_void(*result))
         std::println("{}", fmt_val(*result, cs));
+    // Issue #5674: an error value at the top level is a failed run on the
+    // file face; the IR face used to print it and exit 0, so a program
+    // could be rejected by the interpreter and "pass" under --ir.
+    if (aura::compiler::types::is_error(*result))
+        return 1;
     // Issue #5235: an error consumed by display fails the IR run, matching
     // the file and --jit faces.
     return aura_displayed_error_count() > 0 ? 1 : 0;
@@ -6825,11 +6830,15 @@ static int run_cli_jit(int argc, char** argv) {
             profile_out = std::string(a.substr(14));
             continue;
         }
-        if (a == "--preset" || a == "--grant" || a == "--deny") {
+        if (a == "--preset" || a == "--grant" || a == "--deny" || a == "--worker-threads" ||
+            a == "--health-port") {
             ++i;
             continue;
         }
-        if (a.starts_with("--preset=") || a.starts_with("--grant=") || a.starts_with("--deny="))
+        if (a.starts_with("--preset=") || a.starts_with("--grant=") || a.starts_with("--deny=") ||
+            a.starts_with("--worker-threads=") || a.starts_with("--health-port="))
+            continue;
+        if (a == "--quiet" || a == "--no-arena" || a == "--keep-going")
             continue;
         positionals.push_back(argv[i]);
     }
@@ -6884,6 +6893,10 @@ static int run_cli_jit(int argc, char** argv) {
     }
     if (!is_void(*result))
         std::println("{}", fmt_val(*result, cs));
+    // Issue #5674: same top-level error-value rule as --ir and the file
+    // face, so all four faces agree on the verdict.
+    if (aura::compiler::types::is_error(*result))
+        return 1;
     // Issue #4603: an error consumed by JIT-inlined display/write fails
     // the run, like the eval path's #4497 rule. `(car 5)` after the
     // non-pair deopt lands on aura_display_value's error arm, which
@@ -7383,8 +7396,11 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
 // may precede them. Two modes is an error; the old chain kept argv[1] and
 // dropped the other without a word.
 static bool cli_tool_mode_5170(std::string_view a) {
+    // Issue #5673: --jit sits beside --ir in the help and must accept the
+    // same leading --preset/--grant/--deny/--quiet options.
     return a == "--serve" || a == "--inspect" || a == "--typecheck" || a == "--ir" ||
-           a == "--query" || a == "--emit-c" || a == "--emit-binary" || a == "--doctor";
+           a == "--query" || a == "--emit-c" || a == "--emit-binary" || a == "--doctor" ||
+           a == "--jit" || a == "--jit-session";
 }
 
 static bool cli_dispatch_mode_5170(std::string_view a) {
@@ -7462,7 +7478,7 @@ static int normalize_tool_mode_5170(int& argc, char** argv) {
     // the way --serve and --ir do. Stripping them made the image ignore the
     // capability set the interpreter would have used.
     if (first.name == "--serve" || first.name == "--ir" || first.name == "--emit-c" ||
-        first.name == "--emit-binary")
+        first.name == "--emit-binary" || first.name == "--jit" || first.name == "--jit-session")
         return 0;
     int dst = 2;
     for (int i = 2; i < argc; ++i) {

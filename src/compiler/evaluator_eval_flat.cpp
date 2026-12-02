@@ -11609,8 +11609,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura:
                         // bare var form: (catch e handler)
                         var_name = std::string(p->resolve(var_form.sym_id));
                     }
-                    auto handler_id = cv.child(2);
-                    // Bind error value to var and evaluate handler
+                    // Bind error value to var and evaluate the handler.
                     Env catch_env(&eval_env);
                     catch_env.set_primitives(&primitives_);
                     catch_env.set_owner(this);
@@ -11620,11 +11619,22 @@ Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura:
                     // (Diagnostic failures previously skipped bind).
                     if (!var_name.empty())
                         catch_env.bind(var_name, err_val);
+                    // Issue #5672: a catch clause's body is a sequence,
+                    // like begin. Only child(2) used to run, silently
+                    // dropping every later form. Evaluate all of them;
+                    // a non-final first-class error aborts the sequence
+                    // the same way begin does.
+                    EvalResult last = EvalResult(make_void());
+                    for (std::size_t hi = 2; hi < cv.children.size(); ++hi) {
+                        last = eval_flat(*f, *p, cv.child(hi), catch_env,
+                                         /*allow_file_diag_arm=*/false);
+                        if (!last || (is_error(*last) && !is_string(*last)))
+                            return FlatStep::ret(std::move(last));
+                    }
                     // Issue #4838: a handler that raises
                     // again keeps that value for the
                     // joiner (fiber.rethrow-in-handler).
-                    return FlatStep::ret(eval_flat(*f, *p, handler_id, catch_env,
-                                                   /*allow_file_diag_arm=*/false));
+                    return FlatStep::ret(std::move(last));
                 }
             }
         }

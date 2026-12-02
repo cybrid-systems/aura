@@ -7323,6 +7323,28 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                     }
                 }
             }
+            // Issue #5674: a lambda argument's synthesized return type can
+            // stay unresolved when its body calls the enclosing recursive
+            // function, so the function-vs-function unify failed on return
+            // covariance even though every parameter lined up. A call site
+            // only constrains the parameter side; the lambda body checks its
+            // own returns. Accept when the arity and every parameter agree.
+            if (!arg_exp_unify) {
+                auto* actual_fn = reg_.func_of(cs_.find(arg_type));
+                auto* expected_fn = reg_.func_of(cs_.find(ft.args[i]));
+                if (actual_fn != nullptr && expected_fn != nullptr &&
+                    actual_fn->args.size() == expected_fn->args.size()) {
+                    bool params_ok = true;
+                    for (std::size_t pi = 0; pi < actual_fn->args.size(); ++pi) {
+                        if (!cs_.consistent_unify(expected_fn->args[pi], actual_fn->args[pi])) {
+                            params_ok = false;
+                            break;
+                        }
+                    }
+                    if (params_ok)
+                        arg_exp_unify = true;
+                }
+            }
             // Issue #5363: a Void argument carries no value information, so
             // "expected X, got Void" states nothing the caller can act on —
             // it is the fingerprint of an upstream expression that produced
