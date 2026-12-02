@@ -637,6 +637,52 @@ inline void reset_name(std::string_view name) {
         t.epoch.fetch_add(1, std::memory_order_release);
 }
 
+// Issue #5570: copy every published row into a plain snapshot. Used by
+// `aura --jit --profile-out` (the manual PGO loop) and by tests; the
+// returned values are a point-in-time read, never a live row handle.
+struct RowSnapshot {
+    std::string name;
+    std::uint32_t free_count = 0;
+    std::uint32_t arg_count = 0;
+    std::uint8_t arg_lat[kMaxUserArgs]{};
+    std::uint32_t entries = 0;
+    std::uint32_t back_edges = 0;
+    std::uint32_t site_count = 0;
+    std::uint8_t cooled = 0;
+};
+
+inline std::vector<RowSnapshot> snapshot_all() {
+    std::vector<std::shared_ptr<Row>> rows;
+    {
+        auto& t = detail::table();
+        std::scoped_lock lock(t.mu);
+        rows.reserve(t.rows.size());
+        for (auto& [k, row] : t.rows) {
+            (void)k;
+            if (row)
+                rows.push_back(row);
+        }
+    }
+    std::vector<RowSnapshot> out;
+    out.reserve(rows.size());
+    for (const auto& row : rows) {
+        RowSnapshot snap;
+        snap.name = row->name.empty() ? std::string() : row->name;
+        snap.free_count = row->free_count;
+        snap.arg_count = row->arg_count;
+        snap.entries = row->entries.load(std::memory_order_relaxed);
+        snap.back_edges = row->back_edges.load(std::memory_order_relaxed);
+        snap.site_count = row->site_count;
+        snap.cooled = row->cooled.load(std::memory_order_relaxed);
+        for (std::uint32_t i = 0; i < kMaxUserArgs; ++i)
+            snap.arg_lat[i] = row->arg_lat[i].load(std::memory_order_relaxed);
+        out.push_back(std::move(snap));
+    }
+    std::sort(out.begin(), out.end(),
+              [](const RowSnapshot& a, const RowSnapshot& b) { return a.name < b.name; });
+    return out;
+}
+
 inline std::string render(std::string_view name) {
     std::vector<std::shared_ptr<Row>> hits;
     {

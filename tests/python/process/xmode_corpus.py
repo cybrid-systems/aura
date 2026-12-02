@@ -164,13 +164,18 @@ def _archive_three_way(name: str, got: dict[str, str], detail: str) -> None:
     (root / f"{safe}.diff").write_text(detail)
 
 
-def _emit_c_run(path: Path, env: dict[str, str], keep_source: bool) -> dict[str, str]:
-    """Issue #5569: emit C under a caller-controlled environment and run it."""
+def _emit_c_run(
+    path: Path,
+    env: dict[str, str],
+    keep_source: bool,
+    extra_args: tuple[str, ...] = (),
+) -> dict[str, str]:
+    """Issue #5569/#5570: emit C under a caller-controlled environment and run it."""
     with tempfile.TemporaryDirectory(prefix="aura-aot-spec-") as td:
         out_c = str(Path(td) / "out.c")
         out_b = str(Path(td) / "out")
         emitted = subprocess.run(
-            [str(AURA_BIN), "--emit-c", str(path), out_c],
+            [str(AURA_BIN), "--emit-c", *extra_args, str(path), out_c],
             capture_output=True,
             text=True,
             env=env,
@@ -188,6 +193,7 @@ def _emit_c_run(path: Path, env: dict[str, str], keep_source: bool) -> dict[str,
                 "stderr": emitted.stderr or "",
                 "status": "rejected",
                 "source": source,
+                "emit_stderr": emitted.stderr or "",
             }
         compiled = subprocess.run(_cc_argv(out_c, out_b), capture_output=True, text=True, timeout=120)
         if compiled.returncode != 0:
@@ -207,6 +213,7 @@ def _emit_c_run(path: Path, env: dict[str, str], keep_source: bool) -> dict[str,
             "stderr": ran.stderr or "",
             "status": "ran",
             "source": source,
+            "emit_stderr": emitted.stderr or "",
         }
 
 
@@ -334,6 +341,55 @@ class CrossModeConsistency(unittest.TestCase):
                     if r[field] != base[field] and not _allowed(allow, prog.name, face, field):
                         failures.append(_diff(prog.name, face, field, base[field], r[field]) + r["stderr"][-600:])
         self.assertEqual(failures, [], "\n".join(failures))
+
+    def test_pgo_profile_gates_aot_c(self) -> None:
+        """#5570: a matching profile selects hot functions; stale is ignored."""
+        source = """
+(define (add (: x Int) (: y Int)) (+ x y))
+(define (run (: n Int))
+  (let loop ((i 0) (acc 0))
+    (if (= i n) acc (loop (+ i 1) (add acc i)))))
+(display (run 100))
+"""
+        with tempfile.TemporaryDirectory(prefix="aura-pgo-") as td:
+            prog = Path(td) / "pgo.aura"
+            prof = Path(td) / "pgo.profile"
+            prog.write_text(source)
+            env = _env(None)
+            jit = subprocess.run(
+                [str(AURA_BIN), "--jit", "--profile-out", str(prof), str(prog)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+            )
+            self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
+            self.assertEqual(jit.stdout.strip(), "4950")
+            profile_text = prof.read_text()
+            self.assertIn("aura-profile 1", profile_text)
+            self.assertIn("fn add ", profile_text)
+
+            base = _run(prog, None, "direct")
+            self.assertEqual(base["stdout"].strip(), "4950", base["stderr"][-400:])
+
+            hot = _emit_c_run(prog, env, keep_source=True, extra_args=("--profile", str(prof)))
+            self.assertEqual(hot["status"], "ran", hot["stderr"][-800:])
+            self.assertEqual(hot["stdout"], base["stdout"])
+            self.assertIn("profile-hot", hot["source"])
+
+            plain = _emit_c_run(prog, env, keep_source=True)
+            self.assertEqual(plain["status"], "ran", plain["stderr"][-800:])
+            self.assertIn("static-specialized", plain["source"])
+            self.assertNotIn("profile-hot", plain["source"])
+
+            stale_prog = Path(td) / "pgo-stale.aura"
+            stale_prog.write_text(source + "\n;; stale profile source\n")
+            stale = _emit_c_run(stale_prog, env, keep_source=True, extra_args=("--profile", str(prof)))
+            self.assertEqual(stale["status"], "ran", stale["stderr"][-800:])
+            self.assertEqual(stale["stdout"], base["stdout"])
+            self.assertIn("source hash mismatch", stale["emit_stderr"])
+            self.assertNotIn("profile-hot", stale["source"])
 
     def test_aot_c_static_specialization(self) -> None:
         """#5569: proven Int/Float/Bool functions get native C locals."""

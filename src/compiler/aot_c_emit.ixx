@@ -83,6 +83,14 @@ public:
     // static type is proven. On by default; AURA_AOT_C_SPECIALIZE=0 (or
     // a test request) restores the generic aura_v body for a diff run.
     void set_specialize_static(bool on) noexcept { specialize_static_ = on; }
+    // Issue #5570: profile-selected hot functions. When active, only a
+    // hot function takes the typed body; everything else stays generic.
+    void set_profile_hot(std::vector<std::string> names) {
+        profile_hot_.clear();
+        for (auto& name : names)
+            profile_hot_.insert(std::move(name));
+        profile_active_ = true;
+    }
 
     [[nodiscard]] const aura::ir::IRModule* module() const noexcept { return module_; }
     [[nodiscard]] std::string_view origin() const noexcept { return origin_; }
@@ -94,6 +102,10 @@ public:
         return var_names_;
     }
     [[nodiscard]] bool specialize_static() const noexcept { return specialize_static_; }
+    [[nodiscard]] bool profile_active() const noexcept { return profile_active_; }
+    [[nodiscard]] bool profile_hot(std::string_view name) const {
+        return profile_hot_.contains(std::string(name));
+    }
 
 private:
     const aura::ir::IRModule* module_ = nullptr;
@@ -102,6 +114,8 @@ private:
     std::vector<std::string> prim_names_;
     const std::unordered_map<std::uint32_t, std::string>* var_names_ = nullptr;
     bool specialize_static_ = true;
+    bool profile_active_ = false;
+    std::unordered_set<std::string> profile_hot_;
 };
 
 // Issue #5551: one located refusal from the coverage walk. `unbound` selects
@@ -2170,7 +2184,7 @@ static void aura_c_use_runtime(void) {
     }
 
     bool try_emit_typed_function(std::string& out, const aura::ir::IRFunction& func,
-                                 std::uint32_t index) {
+                                 std::uint32_t index, bool profile_hot = false) {
         using aura::ir::IROpcode;
         if (func.slot_type_tags.size() != func.local_count || func.local_count == 0)
             return false;
@@ -2237,8 +2251,8 @@ static void aura_c_use_runtime(void) {
             }
         }
         std::string body;
-        body += std::format("/* function {} {} (static-specialized) */\n", index,
-                            comment_text(func.name));
+        body += std::format("/* function {} {} (static-specialized{}) */\n", index,
+                            comment_text(func.name), profile_hot ? ", profile-hot" : "");
         body += std::format("static aura_v fn_{}(AuraCAct* aura_c_act) {{\n", index);
         body += "  aura_v aura_c_result = AURA_V_VOID;\n";
         body += "  aura_v* args = aura_c_pack;\n";
@@ -2455,7 +2469,8 @@ static void aura_c_use_runtime(void) {
 
     void emit_function(std::string& out, const aura::ir::IRModule& mod, std::string_view origin,
                        std::uint32_t index, AotCResult& result, std::uint32_t prelude_lines,
-                       bool specialize_static = true) {
+                       bool specialize_static = true, bool profile_active = false,
+                       bool profile_hot = false) {
         const auto& func = mod.functions[index];
         const auto site_for = [&](std::uint32_t node) {
             const auto packed = (static_cast<std::uint64_t>(index) << 32u) | node;
@@ -2476,7 +2491,10 @@ static void aura_c_use_runtime(void) {
         }
         // Issue #5569: prove the whole function first; the typed body is
         // buffered and only appended when every opcode/slot qualifies.
-        if (specialize_static && try_emit_typed_function(out, func, index))
+        // Issue #5570: a matching profile narrows this to its hot rows;
+        // cold statically-proven functions stay generic.
+        if (specialize_static && (!profile_active || profile_hot) &&
+            try_emit_typed_function(out, func, index, profile_hot))
             return;
         out += std::format("/* function {} {} */\n", index, comment_text(func.name));
         out += std::format("static aura_v fn_{}(AuraCAct* aura_c_act) {{\n", index);
@@ -3549,9 +3567,12 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
 }
 
 )DRV";
-    for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
+    for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
+        const bool profile_active = request.profile_active();
+        const bool profile_hot = profile_active && request.profile_hot(mod.functions[index].name);
         emit_function(body, mod, request.origin(), index, result, request.prelude_lines(),
-                      request.specialize_static());
+                      request.specialize_static(), profile_active, profile_hot);
+    }
     body += R"HOST(
 static const char* aura_c_host_bytes(int64_t val, size_t* len) { return aura_c_bytes_n(val, len); }
 

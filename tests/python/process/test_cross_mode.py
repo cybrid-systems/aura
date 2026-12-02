@@ -79,6 +79,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_aot_c_static_specialization",
     ),
     (
+        5570,
+        "test_pgo_profile_gates_aot_c",
+        "xmode_corpus.CrossModeConsistency.test_pgo_profile_gates_aot_c",
+    ),
+    (
         5561,
         "test_aot_host_so_reload",
         "xmode_corpus.CrossModeConsistency.test_aot_host_so_reload",

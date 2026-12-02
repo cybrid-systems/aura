@@ -3,6 +3,8 @@
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <thread>
 #include <sys/wait.h>
 #if defined(__linux__)
@@ -11,7 +13,8 @@
 #include "bus/transport.hh"        // #5422: the supervisor's spawn loop
 #include "../lib/aura_value_abi.h" // #4502: single encoding source
 #include "compiler/aura_jit.h"
-#include "compiler/cc_probe.h" // #5559: host cc probe
+#include "compiler/cc_probe.h"      // #5559: host cc probe
+#include "compiler/type_feedback.h" // #5570: PGO profile export
 #include "compiler/messaging_bridge.h"
 #include "compiler/process_exit.hh" // Issue #5436: exit status for the fiber drain
 #include "compiler/runtime_shared.h"
@@ -3612,6 +3615,7 @@ struct EmitArgs {
     std::vector<char*> positional;
     std::uint16_t granted = aura::compiler::security::kEffectRender;
     bool enforce = true;
+    std::string profile_path; // #5570: optional PGO profile
 };
 
 static bool aot_sandbox_off() {
@@ -3717,6 +3721,15 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
             continue;
         if (a == "--quiet" || a == "--keep-going" || a == "--no-arena")
             continue;
+        if (a == "--profile" || a.starts_with("--profile=")) {
+            std::string_view v;
+            if (!flag_value(i, a, "--profile", v)) {
+                std::println(std::cerr, "error: --profile needs a path");
+                return 1;
+            }
+            out.profile_path = std::string(v);
+            continue;
+        }
         if (a == "--preset" || a.starts_with("--preset=")) {
             std::string_view v;
             if (!flag_value(i, a, "--preset", v) || (v != "dev" && v != "ci" && v != "prod")) {
@@ -3863,6 +3876,18 @@ static int emit_read_positionals(const std::vector<char*>& pos, std::string& inp
 // inlined modules, eval_ir). The back half writes one C17 TU. Forms the
 // LLVM image refuses stay available here; an opcode the emitter cannot
 // translate is a file:line:col error instead.
+// Issue #5570: declarations live above the emit entry point; the full
+// profile reader/writer definitions are next to the JIT CLI.
+struct PgoProfileRead {
+    bool ok = false;
+    bool stale = false;
+    std::string error;
+    std::vector<std::string> hot;
+};
+
+static std::uint64_t pgo_fnv1a(std::string_view text);
+static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t source_hash);
+
 static int emit_c_translation(int argc, char** argv) {
     EmitArgs spec;
     if (const int parsed = parse_emit_args(argc, argv, spec); parsed != 0)
@@ -3973,6 +3998,20 @@ static int emit_c_translation(int argc, char** argv) {
         if (const char* env = std::getenv("AURA_AOT_C_SPECIALIZE"); env != nullptr && env[0] == '0')
             specialize = false;
         request.set_specialize_static(specialize);
+    }
+    // Issue #5570: a matching profile selects which statically-proven
+    // functions take the typed body. A stale hash is ignored; the
+    // static #5569 behaviour remains the fallback.
+    if (!spec.profile_path.empty()) {
+        auto prof = pgo_read_profile(spec.profile_path, pgo_fnv1a(user_source));
+        if (!prof.ok) {
+            std::println(std::cerr, "warning: profile ignored: {}", prof.error);
+        } else if (prof.stale) {
+            std::println(std::cerr,
+                         "warning: profile ignored: source hash mismatch (stale profile)");
+        } else {
+            request.set_profile_hot(std::move(prof.hot));
+        }
     }
     // Issue #5551: refuse from the coverage table before the TU is written.
     // Opcode refusals stay inside emit_aot_c. This walk is not that scanner.
@@ -6602,13 +6641,124 @@ static int run_cli_jit_session() {
 #endif
 }
 
+// ── Issue #5570: manual PGO profile export/import ─────────────
+// The file is deliberately line-oriented so the manual loop is easy to
+// inspect: header, source FNV-1a, then one row per observed function.
+static std::uint64_t pgo_fnv1a(std::string_view text) {
+    // The JIT face reads a file verbatim; the emit face appends one
+    // newline per concatenated source. Hash the canonical body so the
+    // manual loop does not call a matching profile stale.
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
+        text.remove_suffix(1);
+    std::uint64_t hash = 1469598103934665603ull;
+    for (unsigned char c : text) {
+        hash ^= c;
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+static bool pgo_write_profile(const std::string& path, std::string_view source) {
+    std::ofstream out(path, std::ios::trunc);
+    if (!out)
+        return false;
+    out << "aura-profile 1\n";
+    out << "origin jit\n";
+    out << "source " << std::hex << pgo_fnv1a(source) << std::dec << '\n';
+    for (const auto& row : aura::compiler::feedback::snapshot_all()) {
+        if (row.name.empty())
+            continue;
+        out << "fn " << row.name << ' ' << row.arg_count << ' ' << row.entries << ' '
+            << row.back_edges << ' ' << row.free_count;
+        for (std::uint32_t i = 0; i < aura::compiler::feedback::kMaxUserArgs; ++i)
+            out << ' ' << static_cast<unsigned>(row.arg_lat[i]);
+        out << ' ' << row.site_count << '\n';
+    }
+    return static_cast<bool>(out);
+}
+
+static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t source_hash) {
+    PgoProfileRead out;
+    std::ifstream in(path);
+    if (!in) {
+        out.error = "cannot open profile";
+        return out;
+    }
+    std::string line;
+    if (!std::getline(in, line) || line != "aura-profile 1") {
+        out.error = "unsupported profile header";
+        return out;
+    }
+    std::uint64_t hash = 0;
+    bool have_hash = false;
+    while (std::getline(in, line)) {
+        if (line.starts_with("source ")) {
+            hash = std::strtoull(line.c_str() + 7, nullptr, 16);
+            have_hash = true;
+            continue;
+        }
+        if (!line.starts_with("fn "))
+            continue;
+        std::istringstream row(line);
+        std::string tag;
+        std::string name;
+        std::uint32_t argc = 0;
+        std::uint32_t entries = 0;
+        std::uint32_t back_edges = 0;
+        std::uint32_t free_count = 0;
+        row >> tag >> name >> argc >> entries >> back_edges >> free_count;
+        if (!row || name.empty())
+            continue;
+        bool other = false;
+        for (std::uint32_t i = 0; i < aura::compiler::feedback::kMaxUserArgs; ++i) {
+            unsigned lat = 0;
+            row >> lat;
+            if (lat == 3 /* feedback::kOther */)
+                other = true;
+        }
+        if (!other && entries + back_edges > 0)
+            out.hot.push_back(std::move(name));
+    }
+    if (!have_hash) {
+        out.error = "profile has no source hash";
+        return out;
+    }
+    out.ok = true;
+    out.stale = hash != source_hash;
+    return out;
+}
+
 static int run_cli_jit(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string input;
-    if (argc > 2) {
+    std::string profile_out;
+    std::vector<char*> positionals;
+    for (int i = 2; i < argc; ++i) {
+        const std::string_view a(argv[i]);
+        if (a == "--profile-out") {
+            if (i + 1 >= argc) {
+                std::println(std::cerr, "error: --profile-out needs a path");
+                return 1;
+            }
+            profile_out = argv[++i];
+            continue;
+        }
+        if (a.starts_with("--profile-out=")) {
+            profile_out = std::string(a.substr(14));
+            continue;
+        }
+        if (a == "--preset" || a == "--grant" || a == "--deny") {
+            ++i;
+            continue;
+        }
+        if (a.starts_with("--preset=") || a.starts_with("--grant=") || a.starts_with("--deny="))
+            continue;
+        positionals.push_back(argv[i]);
+    }
+    if (!positionals.empty()) {
         // Issue #5235: a positional that names a file is read as a file,
         // the same rule --typecheck and --ir already follow.
-        const CliToolProgram5171 prog = cli_tool_program_5171(argv[2]);
+        const CliToolProgram5171 prog = cli_tool_program_5171(positionals[0]);
         if (prog.missing)
             return cli_tool_missing_5171(prog);
         input = prog.text;
@@ -6644,6 +6794,11 @@ static int run_cli_jit(int argc, char** argv) {
 // Quick test: compile empty function and call it
 #ifdef AURA_HAVE_LLVM
     auto result = cs.exec_jit(input);
+    // Issue #5570: the manual PGO loop exports the observed profile
+    // after the run; a failed program still keeps its partial feedback.
+    if (!profile_out.empty() && !pgo_write_profile(profile_out, input)) {
+        std::println(std::cerr, "warning: cannot write profile '{}'", profile_out);
+    }
     if (!result) {
         std::println(std::cerr, "error: {}", result.error().format());
         // Issue #5241: same #5240 bucket as the eval faces.
