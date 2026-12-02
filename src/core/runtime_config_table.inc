@@ -65,6 +65,7 @@ AURA_CONFIG_ENTRY(AURA_GC_DEFER_MAX_ARMED, "AURA_GC_DEFER_MAX_ARMED", Size, "", 
 AURA_CONFIG_ENTRY(AURA_GC_DEFER_OVERFLOW_POLICY, "AURA_GC_DEFER_OVERFLOW_POLICY", Text, "", "Action when the GC defer table overflows: drop|fail|grow.")
 AURA_CONFIG_ENTRY(AURA_GC_GATE_DRAIN_NOWAIT, "AURA_GC_GATE_DRAIN_NOWAIT", Flag, "", "Do not wait for the GC gate to drain.")
 AURA_CONFIG_ENTRY(AURA_GC_RECLAIM_OFF, "AURA_GC_RECLAIM_OFF", Flag, "", "Disable arena reclamation.")
+AURA_CONFIG_ENTRY(AURA_GC_TRACE, "AURA_GC_TRACE", Text, "", "Emit JSONL runtime GC/grow pause trace events to stderr (=1) or a file path (#5713).")
 AURA_CONFIG_ENTRY(AURA_GENERAL_OBJECT_PIN, "AURA_GENERAL_OBJECT_PIN", Flag, "", "Require general objects to be pinned.")
 AURA_CONFIG_ENTRY(AURA_GRADUAL_PERMISSIVENESS, "AURA_GRADUAL_PERMISSIVENESS", Text, "", "Gradual typing permissiveness level.")
 AURA_CONFIG_ENTRY(AURA_GRANT_EPOCH_RETAIN, "AURA_GRANT_EPOCH_RETAIN", Flag, "", "Retain capability grants across epoch changes.")

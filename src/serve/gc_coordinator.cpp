@@ -2,6 +2,7 @@
 #include "gc_coordinator.h"
 #include "scheduler.h"
 #include "core/gc_hooks.h"
+#include "core/gc_pause_trace.hh"       // Issue #5713: runtime STW pause trace
 #include "observability/aura_probes.hh" // Issue #5409: USDT gc probes
 
 import std;
@@ -124,6 +125,8 @@ bool GCCollector::collect() {
     }
 
     auto start = std::chrono::steady_clock::now();
+    const std::uint64_t trace_total_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_total_wall_start_ms = aura::gc_trace::now_wall_ms();
 
     // ── Phase 1a: Broadcast safepoint ─────────────────
     scheduler_->request_gc_safepoint();
@@ -151,9 +154,13 @@ bool GCCollector::collect() {
     }
 
     // ── Phase 1b: Wait for all workers to arrive ──────
+    const std::uint64_t trace_sp_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_sp_wall_start_ms = aura::gc_trace::now_wall_ms();
     auto safepoint_start = std::chrono::steady_clock::now();
     bool all_stopped = scheduler_->wait_for_safepoint(100);
     auto safepoint_end = std::chrono::steady_clock::now();
+    const std::uint64_t trace_sp_end_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_sp_wall_end_ms = aura::gc_trace::now_wall_ms();
 
     if (!all_stopped) {
         scheduler_->resume_from_gc();
@@ -180,9 +187,13 @@ bool GCCollector::collect() {
     auto safepoint_us =
         std::chrono::duration_cast<std::chrono::microseconds>(safepoint_end - safepoint_start)
             .count();
+    aura::gc_trace::record_stw_phase("safepoint", "serve_gc", trace_sp_start_us, trace_sp_end_us,
+                                     trace_sp_wall_start_ms, trace_sp_wall_end_ms);
 
     // Issue #1364: advertise STW window to mutators (in_gc_safepoint).
     // Scope covers mark+sweep until resume_from_gc below.
+    std::uint64_t trace_freed_total = 0;
+    std::uint64_t trace_root_total = 0;
     {
         aura::gc_hooks::ScopedSafepoint safepoint_active_guard;
         // Issue #5519: the old blocks of a grown hash table are retired, not
@@ -192,22 +203,31 @@ bool GCCollector::collect() {
         (void)aura_drain_retired_hash_tables();
 
         // ── Phase 2: Collect roots from all registered sources ──
+        const std::uint64_t trace_roots_start_us = aura::gc_trace::now_steady_us();
+        const std::int64_t trace_roots_wall_start_ms = aura::gc_trace::now_wall_ms();
         auto roots_start = std::chrono::steady_clock::now();
         GCRootSet roots;
         collect_roots(roots);
         auto roots_end = std::chrono::steady_clock::now();
+        const std::uint64_t trace_roots_end_us = aura::gc_trace::now_steady_us();
+        const std::int64_t trace_roots_wall_end_ms = aura::gc_trace::now_wall_ms();
         auto roots_us =
             std::chrono::duration_cast<std::chrono::microseconds>(roots_end - roots_start).count();
 
-        metrics_.root_count.store(
-            static_cast<int64_t>(
-                roots.string_roots.size() + roots.pair_roots.size() + roots.closure_roots.size() +
-                roots.fiber_result_roots.size() + roots.workspace_roots.size() +
-                roots.compiler_closure_roots.size() + roots.compiler_env_roots.size()),
-            std::memory_order_relaxed);
+        trace_root_total = static_cast<std::uint64_t>(
+            roots.string_roots.size() + roots.pair_roots.size() + roots.closure_roots.size() +
+            roots.fiber_result_roots.size() + roots.workspace_roots.size() +
+            roots.compiler_closure_roots.size() + roots.compiler_env_roots.size());
+        metrics_.root_count.store(static_cast<int64_t>(trace_root_total),
+                                  std::memory_order_relaxed);
         metrics_.root_collect_us.fetch_add(roots_us, std::memory_order_relaxed);
+        aura::gc_trace::record_stw_phase("roots", "serve_gc", trace_roots_start_us,
+                                         trace_roots_end_us, trace_roots_wall_start_ms,
+                                         trace_roots_wall_end_ms, trace_root_total, 0);
 
         // ── Phase 3: Mark from roots ──────────────────────
+        const std::uint64_t trace_mark_start_us = aura::gc_trace::now_steady_us();
+        const std::int64_t trace_mark_wall_start_ms = aura::gc_trace::now_wall_ms();
         auto mark_start = std::chrono::steady_clock::now();
         // Issue #2084: inject real heap sizes from the evaluator so the
         // MarkBitVectors cover the full current heap extent. Without
@@ -246,8 +266,14 @@ bool GCCollector::collect() {
             env_walk_fn_(env_roots);
             mark_env_frame_roots(env_roots.pair_roots, env_roots.closure_roots);
         }
+        aura::gc_trace::record_stw_phase("mark", "serve_gc", trace_mark_start_us,
+                                         aura::gc_trace::now_steady_us(), trace_mark_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms(),
+                                         static_cast<std::uint64_t>(s_size + p_size + c_size), 0);
 
         // ── Phase 4: Sweep (skeleton) ─────────────────────
+        const std::uint64_t trace_sweep_start_us = aura::gc_trace::now_steady_us();
+        const std::int64_t trace_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
         auto sweep_start = std::chrono::steady_clock::now();
         auto sweep_result = sweep();
         auto sweep_end = std::chrono::steady_clock::now();
@@ -260,6 +286,12 @@ bool GCCollector::collect() {
                                        std::memory_order_relaxed);
         metrics_.closures_freed.fetch_add(static_cast<int64_t>(sweep_result.closures_freed),
                                           std::memory_order_relaxed);
+        trace_freed_total = static_cast<std::uint64_t>(
+            sweep_result.strings_freed + sweep_result.pairs_freed + sweep_result.closures_freed +
+            sweep_result.fiber_results_freed);
+        aura::gc_trace::record_stw_phase("sweep", "serve_gc", trace_sweep_start_us,
+                                         aura::gc_trace::now_steady_us(), trace_sweep_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms(), 0, trace_freed_total);
 
     } // end ScopedSafepoint — clear active flag before resume
 
@@ -268,6 +300,10 @@ bool GCCollector::collect() {
 
     auto end = std::chrono::steady_clock::now();
     auto total_us = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+    aura::gc_trace::record_stw_phase("total", "serve_gc", trace_total_start_us,
+                                     aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
+                                     aura::gc_trace::now_wall_ms(), trace_root_total,
+                                     trace_freed_total);
 
     // Update metrics
     auto gc_idx = metrics_.gc_count.fetch_add(1, std::memory_order_relaxed);

@@ -784,6 +784,8 @@ constexpr auto kObservabilityStatsPrimitives = std::to_array<std::string_view>({
     // request_gc_safepoint() evaluator.ixx:4191 area via the C4
     // exponential-backoff heuristic (a)).
     "query:gc-safepoint-adaptive-stats",
+    // Issue #5713 — Runtime STW GC pause & >1 ms SoA/arena growth trace stats
+    "query:gc-pause-stats",
     // Issue #708 — AOT hot-reload refcount + checkpoint version
     "query:aot-reload-stats",
     "query:aot-checkpoint-version-stats",

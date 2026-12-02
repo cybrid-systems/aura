@@ -1,0 +1,83 @@
+;; Issue #5713 — Standard Pause Workload S3: sustained mutate :rebind + evo:trial loop.
+;; Measures GC pause stability and RSS slope across repeated rebinds & trials.
+;; Env knobs:
+;;   AURA_S3_ITERS (default 60)
+
+(require "std/evo-core" all:)
+
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define s3-iters (env-int "AURA_S3_ITERS" 60))
+
+(define (run-ref-loop n)
+  (let ((t0 (monotonic-ms))
+        (i 0)
+        (acc 0))
+    (while (< i n)
+      (set! acc (+ acc (modulo i 7)))
+      (set! i (+ i 1)))
+    (list (- (monotonic-ms) t0) acc)))
+
+(define ref-res (run-ref-loop 20000))
+
+(set-code "(define (score x) (+ x 1))")
+(eval-current)
+
+(define t-start (monotonic-ms))
+(define i 0)
+(define keeps 0)
+(define rollbacks 0)
+(while (< i s3-iters)
+  (let ((w0 (current-time-ms))
+        (m0 (monotonic-ms))
+        (new-fn (string-append "(lambda (x) (+ x " (number->string (+ 1 (modulo i 17))) "))")))
+    ;; Periodic rebind + eval-current.
+    (mutate :rebind "score" new-fn "s3-rebind")
+    (eval-current)
+    ;; Alternating evo:trial in an isolated child workspace.
+    (let* ((cand (hash "id" (string-append "s3-trial-" (number->string i))
+                       "delta" (+ 2 (modulo i 19))))
+           (trial-res (evo:trial
+                        cand
+                        (hash "apply" (lambda (ctx c)
+                                        (mutate :rebind "score"
+                                                (string-append "(lambda (x) (+ x "
+                                                               (number->string (hash-ref c "delta" 2))
+                                                               "))")
+                                                "s3-trial")
+                                        (eval-current)
+                                        #t)
+                              "evaluate" (lambda (c)
+                                           (hash "objectives" (hash "val" (score 10))
+                                                 "constraints" (hash)
+                                                 "behavior" (hash)))))))
+      (if (evo:trial-ok? trial-res)
+          (set! keeps (+ keeps 1))
+          (set! rollbacks (+ rollbacks 1))))
+    (let ((w1 (current-time-ms))
+          (d (- (monotonic-ms) m0)))
+      (display "ITER ")
+      (display i) (display " ")
+      (display w0) (display " ")
+      (display w1) (display " ")
+      (display d) (newline)))
+  (set! i (+ i 1)))
+
+(define wall-ms (- (monotonic-ms) t-start))
+(define gstats (engine:metrics "query:gc-pause-stats"))
+(display "SUMMARY iters=") (display s3-iters)
+(display " keeps=") (display keeps)
+(display " rollbacks=") (display rollbacks)
+(display " wall_ms=") (display wall-ms)
+(display " ref_ms=") (display (car ref-res))
+(display " gc_pauses=") (display (hash-ref gstats "gc-pause-count" 0))
+(display " gc_total_us=") (display (hash-ref gstats "gc-pause-total-us" 0))
+(display " gc_max_us=") (display (hash-ref gstats "gc-pause-max-us" 0))
+(display " gc_p99_us=") (display (hash-ref gstats "gc-pause-p99-us" 0))
+(display " grow_over1ms=") (display (hash-ref gstats "grow-events-over-1ms" 0))
+(newline)

@@ -1,0 +1,106 @@
+;; Issue #5713 — Standard Pause Workload S2: multi-fiber request workload.
+;; N fibers handle requests allocating ~60-120 KB of temporary objects (JSON
+;; parsing + string concatenation) while retaining 100k live objects.
+;; Env knobs:
+;;   AURA_S2_LIVE   (default 100000)
+;;   AURA_S2_FIBERS (default 4)
+;;   AURA_S2_REQS   (default 40 per fiber)
+
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define s2-live (env-int "AURA_S2_LIVE" 100000))
+(define s2-fibers (env-int "AURA_S2_FIBERS" 4))
+(define s2-reqs (env-int "AURA_S2_REQS" 40))
+
+;; In-process arithmetic control loop (#5637/#5713).
+(define (run-ref-loop n)
+  (let ((t0 (monotonic-ms))
+        (i 0)
+        (acc 0))
+    (while (< i n)
+      (set! acc (+ acc (modulo i 7)))
+      (set! i (+ i 1)))
+    (list (- (monotonic-ms) t0) acc)))
+
+(define ref-res (run-ref-loop 20000))
+
+;; Retain 100k live objects across requests.
+(define keep
+  (let ((i 0)
+        (acc '()))
+    (while (< i s2-live)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+
+(define sample-json
+  "{\"id\":42,\"user\":\"alice\",\"tags\":[\"alpha\",\"beta\",\"gamma\",\"delta\"],\"payload\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}")
+
+;; Allocate ~60-120 KB of temporary strings + parsed JSON objects per request.
+(define (handle-request req-id)
+  (let ((i 0)
+        (buf "")
+        (parsed #f))
+    (while (< i 32)
+      (set! parsed (json-parse sample-json))
+      (set! buf (string-append buf "req:" (number->string req-id) ":" (number->string i) ":0123456789abcdef0123456789abcdef;"))
+      (set! i (+ i 1)))
+    (+ (string-length buf) (if (hash? parsed) 1 0))))
+
+(define total-reqs (* s2-fibers s2-reqs))
+(define t-start (monotonic-ms))
+(define ch (channel:create (+ total-reqs 8)))
+
+(define (run-worker wid)
+  (let ((r 0))
+    (while (< r s2-reqs)
+      (let ((w0 (current-time-ms))
+            (m0 (monotonic-ms)))
+        (handle-request (+ (* wid 10000) r))
+        (let ((w1 (current-time-ms))
+              (d (- (monotonic-ms) m0)))
+          (channel:send ch (list wid r w0 w1 d))))
+      (set! r (+ r 1)))))
+
+(define handles '())
+(define f 0)
+(while (< f s2-fibers)
+  (let ((wid f))
+    (set! handles (cons (fiber:spawn (lambda () (run-worker wid))) handles)))
+  (set! f (+ f 1)))
+
+(define got 0)
+(while (< got total-reqs)
+  (let ((rec (channel:recv ch)))
+    (display "REQ ")
+    (display (car rec)) (display " ")
+    (display (cadr rec)) (display " ")
+    (display (caddr rec)) (display " ")
+    (display (cadddr rec)) (display " ")
+    (display (car (cddddr rec))) (newline))
+  (set! got (+ got 1)))
+
+(let ((hs handles))
+  (while (pair? hs)
+    (fiber:join (car hs))
+    (set! hs (cdr hs))))
+
+(define wall-ms (- (monotonic-ms) t-start))
+(define gstats (engine:metrics "query:gc-pause-stats"))
+(display "SUMMARY live=") (display s2-live)
+(display " fibers=") (display s2-fibers)
+(display " reqs=") (display total-reqs)
+(display " wall_ms=") (display wall-ms)
+(display " ref_ms=") (display (car ref-res))
+(display " gc_pauses=") (display (hash-ref gstats "gc-pause-count" 0))
+(display " gc_total_us=") (display (hash-ref gstats "gc-pause-total-us" 0))
+(display " gc_max_us=") (display (hash-ref gstats "gc-pause-max-us" 0))
+(display " gc_p99_us=") (display (hash-ref gstats "gc-pause-p99-us" 0))
+(display " grow_over1ms=") (display (hash-ref gstats "grow-events-over-1ms" 0))
+(newline)
+(if (pair? keep) 0 1)

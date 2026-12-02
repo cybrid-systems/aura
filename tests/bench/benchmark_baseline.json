@@ -3250,5 +3250,76 @@
         "typecheck": 0.0176
       }
     }
+  },
+  "pause": {
+    "schema": 1,
+    "issue": 5713,
+    "note": "Empty platform object means not measured. Do not fill estimates.",
+    "platforms": {
+      "linux-aarch64": {},
+      "linux-x86_64": {
+        "git_sha": "cde99e7bd4462f6d4115fd83d0a2540065125849",
+        "runs": 5,
+        "pin_core": 0,
+        "s1": {
+          "runs": 5,
+          "wall_ms": 9362.0,
+          "ref_ms": 218.0,
+          "wall_to_ref_ratio": 42.8028,
+          "batch_max_ms": 23.0,
+          "batch_over5": 500.0,
+          "batch_over15": 500.0,
+          "batch_over30": 0.0,
+          "peak_rss_bytes": 64843776.0,
+          "pause_count": 149.0,
+          "grow_events_over_1ms": 0.0,
+          "pause_p50_us": 2472.0,
+          "pause_p99_us": 2914.0,
+          "pause_p999_us": 2942.0,
+          "pause_max_us": 3029.0,
+          "pause_total_us": 248951.0,
+          "pause_ratio": 0.0266,
+          "attribution_counts_total": {
+            "external_noise": 2080,
+            "gc_stw:tw_reclaim": 420
+          }
+        },
+        "s2": {
+          "runs": 5,
+          "wall_ms": 163.0,
+          "ref_ms": 216.0,
+          "wall_to_ref_ratio": 0.7546,
+          "req_latency_p50_ms": 1.0,
+          "req_latency_p99_ms": 15.0,
+          "req_latency_p99_pause_ms": 2.23,
+          "peak_rss_bytes": 69783552.0,
+          "pause_count": 74.0,
+          "grow_events_over_1ms": 0.0,
+          "pause_p50_us": 315.0,
+          "pause_p99_us": 2239.0,
+          "pause_p999_us": 2239.0,
+          "pause_max_us": 2564.0,
+          "pause_total_us": 44419.0,
+          "pause_ratio": 0.2628
+        },
+        "s3": {
+          "runs": 5,
+          "wall_ms": 336.0,
+          "ref_ms": 289.0,
+          "wall_to_ref_ratio": 1.1626,
+          "peak_rss_bytes": 69783552.0,
+          "rss_slope_mb_per_min": 649.7057,
+          "rss_slope_mb_per_hour": 38982.3446,
+          "pause_count": 335.0,
+          "grow_events_over_1ms": 0.0,
+          "pause_p50_us": 132.0,
+          "pause_p99_us": 157.0,
+          "pause_p999_us": 185.0,
+          "pause_max_us": 198.0,
+          "pause_total_us": 45016.0,
+          "pause_ratio": 0.134
+        }
+      }
+    }
   }
 }

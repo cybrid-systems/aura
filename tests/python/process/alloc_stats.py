@@ -209,3 +209,59 @@ class AllocStats(unittest.TestCase):
             _sub(self.after, "name_res_by_node", "used"),
             _sub(self.before, "name_res_by_node", "used"),
         )
+
+    def test_gc_pause_trace_jsonl_and_metrics(self) -> None:
+        """Issue #5713: AURA_GC_TRACE=1 emits JSONL STW events and engine:metrics reports pause stats."""
+        prog = (
+            '(define (build n acc) (if (= n 0) acc (build (- n 1) (cons (string-append "s" "x") acc))))\n'
+            "(define keep (build 20000 '()))\n"
+            "(build 2000 '())\n"
+            '(let ((m (engine:metrics "query:gc-pause-stats")))\n'
+            '  (display "SCHEMA=") (display (hash-ref m "schema" 0)) (newline)\n'
+            '  (display "ENABLED=") (display (hash-ref m "trace-enabled" 0)) (newline)\n'
+            '  (display "COUNT=") (display (hash-ref m "gc-pause-count" 0)) (newline)\n'
+            '  (display "TOTAL=") (display (hash-ref m "gc-pause-total-us" 0)) (newline)\n'
+            '  (display "MAX=") (display (hash-ref m "gc-pause-max-us" 0)) (newline))\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
+            f.write(prog)
+            path = f.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_GC_TRACE"] = "1"
+        try:
+            r = subprocess.run([str(AURA_BIN), path], capture_output=True, text=True, env=env, timeout=60)
+        finally:
+            os.unlink(path)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        events = _json_lines(r.stderr)
+        self.assertGreater(len(events), 0, r.stderr[-800:])
+        phases = {e.get("phase") for e in events if e.get("event") == "gc_stw"}
+        self.assertTrue({"mark", "sweep", "total"}.issubset(phases), phases)
+        for ev in events:
+            self.assertIn("start_us", ev)
+            self.assertIn("end_us", ev)
+            self.assertIn("dur_us", ev)
+            self.assertGreaterEqual(int(ev["end_us"]), int(ev["start_us"]))
+        kv = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        self.assertEqual(int(kv["SCHEMA"]), 5713)
+        self.assertEqual(int(kv["ENABLED"]), 1)
+        self.assertGreater(int(kv["COUNT"]), 0)
+        self.assertGreaterEqual(int(kv["TOTAL"]), int(kv["MAX"]))
+
+    def test_gc_pause_trace_off_and_baseline_schema(self) -> None:
+        """Issue #5713: unset AURA_GC_TRACE emits no JSONL and baseline schema keeps unmeasured platforms empty."""
+        r = _run(
+            '(let ((m (engine:metrics "query:gc-pause-stats")))\n'
+            '  (display (hash-ref m "trace-enabled" -1)) (newline))\n'
+        )
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertEqual(r.stdout.strip(), "0")
+        self.assertEqual(_json_lines(r.stderr), [])
+        baseline = json.loads((ROOT / "tests" / "bench" / "benchmark_baseline.json").read_text())
+        self.assertIn("pause", baseline)
+        self.assertEqual(baseline["pause"]["issue"], 5713)
+        self.assertIn("linux-x86_64", baseline["pause"]["platforms"])
+        self.assertIn("linux-aarch64", baseline["pause"]["platforms"])

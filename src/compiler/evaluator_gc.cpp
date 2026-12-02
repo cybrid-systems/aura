@@ -15,6 +15,7 @@ module;
 #include "serve/gc_coordinator.h"
 #include "serve/fiber.h" // Issue #3438: scoped linear drain (g_current_fiber)
 #include "core/gc_hooks.h"
+#include "core/gc_pause_trace.hh"        // Issue #5713: runtime STW & >1 ms grow pause trace
 #include "core/provenance_tracker.hh"    // Issue #2026 / #2197: validate_linear_provenance
 #include "coercion_provenance_policy.hh" // Issue #2197: note_provenance_miss force-audit
 #include "lock_order_audit.h"            // Issue #2354: Closures rank
@@ -1273,6 +1274,8 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
     static_assert(sizeof(CompactSweepResult) == 4 * sizeof(std::size_t),
                   "CompactSweepResult must be 4×size_t (#1732 / #963)");
     CompactSweepResult result{};
+    const std::uint64_t trace_compact_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_compact_wall_start_ms = aura::gc_trace::now_wall_ms();
 
     // The opaque pointer is aura::serve::GCSweepBuffers* (set by
     // the serve_async.cpp callback or directly by the GC collector
@@ -1555,6 +1558,11 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
         (void)unified_restamp_after_boundary(UnifiedRestampSite::Densify);
     }
 
+    aura::gc_trace::record_stw_phase(
+        "compact", "compact_sweep", trace_compact_start_us, aura::gc_trace::now_steady_us(),
+        trace_compact_wall_start_ms, aura::gc_trace::now_wall_ms(), 0,
+        static_cast<std::uint64_t>(result.strings_freed + result.pairs_freed +
+                                   result.closures_freed + result.fiber_results_freed));
     return result;
 }
 
@@ -2076,6 +2084,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         ~HostGcEnd() { aura_host_gc_end(); }
     } host_gc_end;
     (void)host_gc_end;
+    const std::uint64_t trace_fm_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_fm_wall_start_ms = aura::gc_trace::now_wall_ms();
 
     // Issue #4854: snapshot the channel slots the mark may settle. A slot
     // closed and recycled after this point has a different Channel* and is
@@ -2430,6 +2440,11 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 break;
         }
     }
+    const std::uint64_t trace_fm_mark_end_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_fm_mark_wall_end_ms = aura::gc_trace::now_wall_ms();
+    aura::gc_trace::record_stw_phase("mark", "ir_reclaim", trace_fm_start_us, trace_fm_mark_end_us,
+                                     trace_fm_wall_start_ms, trace_fm_mark_wall_end_ms,
+                                     static_cast<std::uint64_t>(work.size()), 0);
 
     // Issue #4891: owner stamps of the closures swept below are dropped when
     // this goes out of scope — after the shard locks (never nested).
@@ -2644,6 +2659,12 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // Issue #4854: settle channels whose tagged id no live value names.
     (void)sweep_unreachable_channels_4854(channels_, channels_free_, channels_mtx_,
                                           channels_at_mark, std::move(live_channel_ids));
+    const std::uint64_t trace_fm_end_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_fm_wall_end_ms = aura::gc_trace::now_wall_ms();
+    aura::gc_trace::record_stw_phase("sweep", "ir_reclaim", trace_fm_mark_end_us, trace_fm_end_us,
+                                     trace_fm_mark_wall_end_ms, trace_fm_wall_end_ms);
+    aura::gc_trace::record_stw_phase("total", "ir_reclaim", trace_fm_start_us, trace_fm_end_us,
+                                     trace_fm_wall_start_ms, trace_fm_wall_end_ms);
     return true;
 }
 
@@ -2742,6 +2763,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         ~HostGcEnd() { aura_host_gc_end(); }
     } host_gc_end;
     (void)host_gc_end;
+    const std::uint64_t trace_fm_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_fm_wall_start_ms = aura::gc_trace::now_wall_ms();
 
     // Issue #4854: snapshot the channel slots the mark may settle (see the
     // file-mode reclaim for the snapshot-bound argument; this function runs
@@ -3089,6 +3112,12 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             break;
     }
 
+    const std::uint64_t trace_tw_mark_end_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_tw_mark_wall_end_ms = aura::gc_trace::now_wall_ms();
+    aura::gc_trace::record_stw_phase("mark", "tw_reclaim", trace_fm_start_us, trace_tw_mark_end_us,
+                                     trace_fm_wall_start_ms, trace_tw_mark_wall_end_ms,
+                                     static_cast<std::uint64_t>(work.size()), 0);
+
     // Issue #4891: owner stamps of the closures swept below are dropped when
     // this goes out of scope — after the shard locks (never nested).
     SweptClosureStamps swept_stamps(*this);
@@ -3316,6 +3345,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // Issue #4854: settle channels whose tagged id no live value names.
     (void)sweep_unreachable_channels_4854(channels_, channels_free_, channels_mtx_,
                                           channels_at_mark, std::move(live_channel_ids));
+    aura::gc_trace::record_stw_phase("sweep", "tw_reclaim", trace_tw_mark_end_us,
+                                     aura::gc_trace::now_steady_us(), trace_tw_mark_wall_end_ms,
+                                     aura::gc_trace::now_wall_ms());
     return true;
 }
 
@@ -3368,7 +3400,16 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + 1))
         return kFileHeapMintDenied;
     const auto id = pairs_.size();
-    pairs_.push_back({car, cdr});
+    const std::size_t old_cap = pairs_.capacity();
+    if (id == old_cap) {
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+        pairs_.push_back({car, cdr});
+        aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair", t0_us, w0_ms, old_cap,
+                                                pairs_.capacity());
+    } else {
+        pairs_.push_back({car, cdr});
+    }
     if (pair_on_freelist_.size() < pairs_.size())
         pair_on_freelist_.resize(pairs_.size(), 0);
     clear_pair_workspace_bit(id);
@@ -3394,7 +3435,16 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
     if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Vectors, vector_heap_.size() + 1))
         return kFileHeapMintDenied;
     const auto id = vector_heap_.size();
-    vector_heap_.push_back(std::move(elems));
+    const std::size_t old_cap = vector_heap_.capacity();
+    if (id == old_cap) {
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+        vector_heap_.push_back(std::move(elems));
+        aura::gc_trace::record_grow_if_over_1ms("vectors", "mint_vector", t0_us, w0_ms, old_cap,
+                                                vector_heap_.capacity());
+    } else {
+        vector_heap_.push_back(std::move(elems));
+    }
     if (vector_on_freelist_.size() < vector_heap_.size())
         vector_on_freelist_.resize(vector_heap_.size(), 0);
     clear_vector_workspace_bit(id);
@@ -3420,7 +3470,16 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
     if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Vectors, vector_heap_.size() + 1))
         return kFileHeapMintDenied;
     const auto id = vector_heap_.size();
-    vector_heap_.emplace_back(n, init);
+    const std::size_t old_cap = vector_heap_.capacity();
+    if (id == old_cap) {
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+        vector_heap_.emplace_back(n, init);
+        aura::gc_trace::record_grow_if_over_1ms("vectors", "mint_vector_fill", t0_us, w0_ms,
+                                                old_cap, vector_heap_.capacity());
+    } else {
+        vector_heap_.emplace_back(n, init);
+    }
     if (vector_on_freelist_.size() < vector_heap_.size())
         vector_on_freelist_.resize(vector_heap_.size(), 0);
     clear_vector_workspace_bit(id);

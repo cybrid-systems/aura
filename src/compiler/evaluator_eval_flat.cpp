@@ -31,6 +31,7 @@ module;
 #include "compiler/env_frame_arena.hh"        // Issue #5057: catchable arena exhaustion
 #include "compiler/cct_probe.hh"              // Issue #5122: live calling-context samples
 #include "compiler/ir_inflight_roots.hh"      // Issue #4617: IR in-flight roots for the TW sweep
+#include "core/gc_pause_trace.hh"             // Issue #5713: runtime STW pause trace
 #include "codec_inflight_roots.hh"            // Issue #5294: defer marks during a codec decode
 #include "core/ownership.hh"                  // #4936 immortal<T>
 #include "compiler/aot_host_abi.h"            // Issue #5561: host-slot dispatch
@@ -1978,6 +1979,8 @@ bool Evaluator::reclaim_tw_unreachable_now() {
         aura_gc_reclaim_off_note_tw_skip();
         return false;
     }
+    const std::uint64_t trace_total_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_total_wall_start_ms = aura::gc_trace::now_wall_ms();
     TwStwHandle stw;
     if (!tw_stw_begin(stw, kTwStwWaitBudget)) {
         // Issue #4713: a running body did not park inside the budget (or
@@ -1988,6 +1991,9 @@ bool Evaluator::reclaim_tw_unreachable_now() {
             file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
         return false;
     }
+    aura::gc_trace::record_stw_phase("safepoint", "tw_reclaim", trace_total_start_us,
+                                     aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
+                                     aura::gc_trace::now_wall_ms());
     std::vector<const Env*> envs;
     std::vector<types::EvalValue> held;
     TwRootSet* self_cur = t_tw_cur;
@@ -2034,6 +2040,11 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
     // Issue #4713: release every parked fiber only after the sweep.
     tw_stw_end(stw);
+    if (swept) {
+        aura::gc_trace::record_stw_phase("total", "tw_reclaim", trace_total_start_us,
+                                         aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms());
+    }
     return swept;
 }
 

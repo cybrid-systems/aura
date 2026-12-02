@@ -70,8 +70,9 @@
 #include <utility>
 #include <vector>
 
-#include "hash_meta.h"    // Issue #5146: FNV-1a content index
-#include "utf8_scalar.hh" // Issue #4548: code-point index cache
+#include "hash_meta.h"            // Issue #5146: FNV-1a content index
+#include "utf8_scalar.hh"         // Issue #4548: code-point index cache
+#include "core/gc_pause_trace.hh" // Issue #5713: >1 ms SoA/index grow trace
 
 namespace aura::compiler {
 
@@ -1140,6 +1141,9 @@ private:
     }
 
     void content_rehash(std::size_t min_cap) {
+        const std::size_t old_cap = content_.size();
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
         std::size_t cap = 16;
         while (cap < min_cap)
             cap *= 2;
@@ -1155,6 +1159,8 @@ private:
         }
         content_.swap(neu);
         content_fill_ = content_live_;
+        aura::gc_trace::record_grow_if_over_1ms("strings", "string_content_rehash", t0_us, w0_ms,
+                                                old_cap, cap);
     }
 
     // The load-factor rehash keeps an empty probe slot reachable; the

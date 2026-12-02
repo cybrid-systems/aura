@@ -40,6 +40,7 @@ module;
 #include "compiler/mutation_hold_budget.h" // Issue #2313
 #include "core/persistent_child_vector.hh" // Issue #2406: query:pcv-hotpath-stats
 #include "core/gc_hooks.h"
+#include "core/gc_pause_trace.hh" // Issue #5713: query:gc-pause-stats
 #include "core/provenance_tracker.hh"
 #include "core/workspace_isolation.hh" // #2224: tenant-isolation-stats primitive
 #include "core/security_event_wal.hh"  // #2225: security-posture primitive
@@ -3021,6 +3022,37 @@ void register_eval_p22_envframe_lifetime_stats(Evaluator& ev, auto& string_heap)
         });
 }
 
+// Issue #5713: (engine:metrics "query:gc-pause-stats") — runtime STW pause
+// percentiles, per-phase totals, and >1 ms SoA/arena growth counters.
+void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
+    ObservabilityPrims::register_stats_impl(
+        "query:gc-pause-stats", [&ev, &string_heap](const auto&) -> EvalValue {
+            const auto summary = aura::gc_trace::snapshot_summary();
+            primitives_detail::StatsKvTable insert_kv(
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(18)));
+            if (!insert_kv.ok())
+                return make_void();
+            insert_kv("schema", 5713);
+            insert_kv("trace-enabled", aura::gc_trace::trace_enabled() ? 1 : 0);
+            insert_kv("gc-pause-count", static_cast<std::int64_t>(summary.gc_pause_count));
+            insert_kv("gc-pause-total-us", static_cast<std::int64_t>(summary.gc_pause_total_us));
+            insert_kv("gc-pause-max-us", static_cast<std::int64_t>(summary.gc_pause_max_us));
+            insert_kv("gc-pause-p50-us", static_cast<std::int64_t>(summary.gc_pause_p50_us));
+            insert_kv("gc-pause-p99-us", static_cast<std::int64_t>(summary.gc_pause_p99_us));
+            insert_kv("gc-pause-p999-us", static_cast<std::int64_t>(summary.gc_pause_p999_us));
+            insert_kv("gc-pause-safepoint-us", static_cast<std::int64_t>(summary.safepoint_us));
+            insert_kv("gc-pause-roots-us", static_cast<std::int64_t>(summary.roots_us));
+            insert_kv("gc-pause-mark-us", static_cast<std::int64_t>(summary.mark_us));
+            insert_kv("gc-pause-sweep-us", static_cast<std::int64_t>(summary.sweep_us));
+            insert_kv("gc-pause-compact-us", static_cast<std::int64_t>(summary.compact_us));
+            insert_kv("grow-events-over-1ms",
+                      static_cast<std::int64_t>(summary.grow_events_over_1ms));
+            insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));
+            insert_kv("grow-max-us", static_cast<std::int64_t>(summary.grow_max_us));
+            return insert_kv.finish();
+        });
+}
+
 // Issue #909 part 22 (orig lines 3291-3411)
 void ObservabilityPrims::register_eval_p22(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -3029,6 +3061,7 @@ void ObservabilityPrims::register_eval_p22(PrimRegistrar add, Evaluator& ev) {
     register_eval_p22_gc_safepoint_deferral_stats(ev, string_heap);
     register_eval_p22_gc_compact_stats(ev, string_heap);
     register_eval_p22_gc_mark_size_stats(ev, string_heap);
+    register_eval_p22_gc_pause_stats(ev, string_heap);
     register_eval_p22_envframe_lifetime_stats(ev, string_heap);
 }
 
