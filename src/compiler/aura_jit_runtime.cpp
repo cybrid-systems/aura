@@ -8920,4 +8920,120 @@ extern "C" void aura_throw_exception(uint64_t payload) {
     _Unwind_RaiseException(&ex.header);
 }
 
+// Issue #5687: native list primitives over the JIT pair table. std/list's
+// sort hands its list to list-sort; the evaluator's list-sort reads pairs_
+// first and only falls back to g_pair_slots for ids past pairs_.size()
+// (#4567), so a JIT list whose ids are below that reads the wrong heap.
+// These implement the primitives on g_pair_slots, which is the heap the
+// compiled std code actually uses.
+//
+// A non-list input (or an improper list) answers kJitListSentinel; the
+// caller refuses the call instead of letting an evaluator primitive read a
+// JIT pair id out of pairs_. The driver's sentinel path re-runs the program
+// in the IR interpreter, which owns the error text for that input.
+static constexpr std::int64_t kJitListSentinel = std::numeric_limits<std::int64_t>::min();
+
+static bool jit_list_cell(std::int64_t v, std::int64_t* car, std::int64_t* cdr) {
+    if (!aura::compiler::types::is_ref(v) ||
+        aura::compiler::types::ref_type(v) != aura::compiler::types::RefPair)
+        return false;
+    const auto id = aura::compiler::types::ref_index(v);
+    if (id >= g_pair_slots.size() || g_pair_slots[id] == nullptr)
+        return false;
+    if (car)
+        *car = g_pair_slots[id]->car;
+    if (cdr)
+        *cdr = g_pair_slots[id]->cdr;
+    return true;
+}
+
+static bool jit_list_collect(std::int64_t lst, std::vector<std::int64_t>& out) {
+    std::int64_t v = lst;
+    while (v != aura::compiler::types::kSpecialVoid) {
+        std::int64_t car = 0;
+        std::int64_t cdr = 0;
+        if (!jit_list_cell(v, &car, &cdr))
+            return false;
+        out.push_back(car);
+        v = cdr;
+    }
+    return true;
+}
+
+static std::int64_t jit_list_build(const std::vector<std::int64_t>& elems) {
+    std::int64_t out = aura::compiler::types::kSpecialVoid;
+    for (auto it = elems.rbegin(); it != elems.rend(); ++it)
+        out = aura_alloc_pair(*it, out);
+    return out;
+}
+
+extern "C" std::int64_t aura_jit_list(const std::int64_t* args, std::int64_t n) {
+    std::int64_t out = aura::compiler::types::kSpecialVoid;
+    for (std::int64_t i = n - 1; i >= 0; --i)
+        out = aura_alloc_pair(args[i], out);
+    return out;
+}
+
+extern "C" std::int64_t aura_jit_list_length(std::int64_t lst) {
+    std::int64_t n = 0;
+    std::int64_t v = lst;
+    while (v != aura::compiler::types::kSpecialVoid) {
+        std::int64_t cdr = 0;
+        if (!jit_list_cell(v, nullptr, &cdr))
+            return kJitListSentinel;
+        v = cdr;
+        ++n;
+    }
+    return n << 1; // fixnum encoding
+}
+
+extern "C" std::int64_t aura_jit_list_append(const std::int64_t* args, std::int64_t n) {
+    if (n <= 0)
+        return aura::compiler::types::kSpecialVoid;
+    std::int64_t out = args[n - 1];
+    for (std::int64_t i = n - 2; i >= 0; --i) {
+        std::vector<std::int64_t> elems;
+        if (!jit_list_collect(args[i], elems))
+            return kJitListSentinel;
+        for (auto it = elems.rbegin(); it != elems.rend(); ++it)
+            out = aura_alloc_pair(*it, out);
+    }
+    return out;
+}
+
+extern "C" std::int64_t aura_jit_list_sort(std::int64_t a, std::int64_t b) {
+    // list-sort accepts both (list-sort list less?) and (list-sort less? list)
+    // (the evaluator swaps on "first is a procedure, second is not"). std's
+    // sort passes (list less?), but a direct call may pass either order.
+    std::vector<std::int64_t> buf;
+    std::int64_t less = b;
+    if (!jit_list_collect(a, buf)) {
+        buf.clear();
+        if (!jit_list_collect(b, buf))
+            return kJitListSentinel;
+        less = a;
+    }
+    bool failed = false;
+    const auto before = [&](std::int64_t x, std::int64_t y) {
+        if (failed)
+            return false;
+        std::int64_t argv[2] = {x, y};
+        const std::int64_t r = aura_closure_dispatch_native_checked(less, argv, 2);
+        if (aura_jit_take_prologue_deopt_sentinel() != 0) {
+            failed = true;
+            return false;
+        }
+        if (aura::compiler::types::is_ref(r) &&
+            aura::compiler::types::ref_type(r) == aura::compiler::types::RefError) {
+            failed = true;
+            return false;
+        }
+        return r != aura::compiler::types::kSpecialFalse;
+    };
+    std::stable_sort(buf.begin(), buf.end(), before);
+    if (failed)
+        return kJitListSentinel;
+    return jit_list_build(buf);
+}
+
 } // extern "C"

@@ -69,6 +69,19 @@ namespace {
                                 return true;
                             break;
                         }
+                        // Issue #5687: these prims mint lists on the
+                        // EVALUATOR heap. The JIT's car/cdr read g_pair_slots,
+                        // so (car (hash-keys h)) would read the wrong table
+                        // (0 instead of the key). Run the IR once instead.
+                        case aura::ir::IROpcode::PrimCall: {
+                            const auto prim = static_cast<aura::ir::PrimId>(inst.operands[0]);
+                            if (prim == aura::ir::PrimId::HashKeys ||
+                                prim == aura::ir::PrimId::HashValues ||
+                                prim == aura::ir::PrimId::ListReverse ||
+                                prim == aura::ir::PrimId::Read)
+                                return true;
+                            break;
+                        }
                         default:
                             break;
                     }

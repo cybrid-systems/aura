@@ -889,6 +889,12 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "inexact",
         "number->string",
         "string->number",
+        // Comparisons (list-sort's comparator arrives as a primitive value).
+        "<",
+        ">",
+        "=",
+        "<=",
+        ">=",
         // Strings and chars (the dispatch converts JIT string words both ways).
         "string-append",
         "string-length",
@@ -907,6 +913,11 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "display",
         "write",
         "newline",
+        // Issue #5687: served natively over the JIT pair table below.
+        "list",
+        "length",
+        "append",
+        "list-sort",
     };
     return kSafe.contains(name);
 }
@@ -922,6 +933,14 @@ extern "C" int aura_jit_prim_value_dispatch_safe(const char* name, std::size_t l
 // #4084 leave-native sentinel, which aborted the native frame and re-ran the
 // whole program interpreted (replaying every side effect before the call).
 // Same telemetry/effect choke as jit_prim_dispatch_impl.
+// Issue #5687: native list primitives over the JIT pair table
+// (aura_jit_runtime.cpp). The evaluator's list primitives read pairs_, a
+// different heap, so a compiled list cannot cross that boundary.
+extern "C" std::int64_t aura_jit_list(const std::int64_t* args, std::int64_t n);
+extern "C" std::int64_t aura_jit_list_length(std::int64_t lst);
+extern "C" std::int64_t aura_jit_list_append(const std::int64_t* args, std::int64_t n);
+extern "C" std::int64_t aura_jit_list_sort(std::int64_t lst, std::int64_t less);
+
 extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* args,
                                             std::int32_t argc, std::int64_t* out) {
     if (!out)
@@ -932,6 +951,37 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     const std::string& pname = prims->name_for_slot(static_cast<std::size_t>(slot));
     if (pname.empty())
         return 0;
+    const std::int32_t nargs = argc > 0 ? argc : 0;
+    // Issue #5687: the JIT pair table is not the evaluator's pairs_, so the
+    // evaluator's list primitives cannot read a compiled list. Serve the
+    // four std/list needs natively; kListSentinel means the input is not a
+    // proper list, so refuse instead of reading a JIT id out of pairs_.
+    constexpr std::int64_t kListSentinel = std::numeric_limits<std::int64_t>::min();
+    if (pname == "list") {
+        *out = aura_jit_list(args, nargs);
+        return 1;
+    }
+    if (pname == "length" && nargs == 1) {
+        const std::int64_t n = aura_jit_list_length(args[0]);
+        if (n == kListSentinel)
+            return 0;
+        *out = n;
+        return 1;
+    }
+    if (pname == "append") {
+        const std::int64_t r = aura_jit_list_append(args, nargs);
+        if (r == kListSentinel)
+            return 0;
+        *out = r;
+        return 1;
+    }
+    if (pname == "list-sort" && nargs == 2) {
+        const std::int64_t r = aura_jit_list_sort(args[0], args[1]);
+        if (r == kListSentinel)
+            return 0;
+        *out = r;
+        return 1;
+    }
     // Issue #5685: see jit_prim_value_dispatch_safe.
     if (!jit_prim_value_dispatch_safe(pname))
         return 0;
@@ -944,7 +994,6 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     // arithmetic shapes that reach a primitive value; larger arities
     // (string-append, list) keep the heap buffer.
     constexpr std::int32_t kStackArgs = 8;
-    const std::int32_t nargs = argc > 0 ? argc : 0;
     std::array<aura::compiler::types::EvalValue, kStackArgs> stack_args;
     std::vector<aura::compiler::types::EvalValue> heap_args;
     aura::compiler::types::EvalValue* buf = stack_args.data();
