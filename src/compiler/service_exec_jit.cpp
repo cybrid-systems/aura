@@ -133,6 +133,15 @@ namespace {
         std::vector<std::uint8_t> out;
         if (fn.slot_types.size() != fn.local_count)
             return out;
+        // An OpArg result is already covered by the profile feedback / entry
+        // guard. The #5567 column is useful for locals, but a stale or
+        // inference-only tag there can disagree with the actual argument
+        // shape and make the entry guard deopt every call to the IR face.
+        std::vector<std::uint8_t> is_arg(fn.local_count, 0);
+        for (const auto& block : fn.blocks)
+            for (const auto& instr : block.instructions)
+                if (instr.opcode == aura::ir::IROpcode::Arg && instr.operands[0] < fn.local_count)
+                    is_arg[instr.operands[0]] = 1;
         bool any = false;
         const bool have_tags = fn.slot_type_tags.size() == fn.local_count;
         for (std::uint32_t slot = 0; slot < fn.local_count; ++slot) {
@@ -147,6 +156,8 @@ namespace {
                         reg.tag_of(aura::core::TypeId{tid, reg.generation()}));
                 }
             }
+            if (is_arg[slot])
+                shape = 0;
             if (shape != 0)
                 any = true;
             out.push_back(shape);
@@ -170,6 +181,16 @@ namespace {
             return env != nullptr && *env != '\0' && *env != '0';
         }();
         return enabled;
+    }
+
+    // AURA_JIT_L1=0 is the documented baseline-lowering switch. The static
+    // shape map is L1 speculation, so it must not be installed then either.
+    bool jit_l1_disabled_by_env() {
+        static const bool disabled = [] {
+            const char* env = ::aura::config::raw(::aura::config::Key::AURA_JIT_L1);
+            return env != nullptr && *env == '0';
+        }();
+        return disabled;
     }
 
     bool jit_force_specialize_enabled() {
@@ -730,6 +751,11 @@ namespace {
             if (jit_force_generic_enabled()) {
                 if (jit_spec_trace_enabled())
                     std::println(std::cerr, "jit-spec fn={} decision=forced-generic", fn_name);
+                return false;
+            }
+            if (jit_l1_disabled_by_env()) {
+                if (jit_spec_trace_enabled())
+                    std::println(std::cerr, "jit-spec fn={} decision=baseline", fn_name);
                 return false;
             }
             // Issue #5222: a variadic entry's last slot is the packed rest

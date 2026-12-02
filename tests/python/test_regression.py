@@ -4432,7 +4432,6 @@ def test_aot_unimplemented_emit_5547():
         )
 
     refuse = [
-        ("upcase", '(display (string-upcase "ab"))\n', "string-upcase", 1, 11, None),
         ("eval", "(display (eval '(+ 1 2)))\n", "eval", 1, 11, None),
         ("getenv", '(display (getenv "HOME"))\n', "getenv", 1, 11, None),
         ("read", '(display (read-file "/etc/hostname"))\n', "read-file", 1, 11, None),
@@ -4511,6 +4510,7 @@ def test_aot_unimplemented_emit_5547():
     assert "unbound variable: file-exists?" in (exists_emit.stderr or ""), exists_emit.stderr
     assert not os.path.exists(exists_out), "exists: unbound name still wrote a binary"
 
+    match_row("upcase", '(display (string-upcase "ab"))\n', 0, "AB", "")
     match_row("sqrt", "(display (sqrt 16.0))\n", 0, "4.0", "")
     match_row("inexact", "(display (exact->inexact 1))\n", 0, "1.0", "")
     match_row(
