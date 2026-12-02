@@ -8,7 +8,7 @@
     "src/exec",
     "src/compiler"
   ],
-  "total": 43096,
+  "total": 43130,
   "counts": {
     "/usr/include/c++/16/bits/stl_algobase.h|misc-no-recursion": 1,
     "/usr/include/c++/16/bits/stl_construct.h|misc-no-recursion": 1,
@@ -818,6 +818,15 @@
     "src/serve/gc_coordinator.h|cppcoreguidelines-special-member-functions": 1,
     "src/serve/gc_coordinator.h|misc-non-private-member-variables-in-classes": 7,
     "src/serve/gc_coordinator.h|modernize-use-nodiscard": 1,
-    "src/serve/gc_coordinator.h|readability-identifier-length": 8
+    "src/serve/gc_coordinator.h|readability-identifier-length": 8,
+    "src/core/gc_pause_trace.hh|cert-err33-c": 4,
+    "src/core/gc_pause_trace.hh|cppcoreguidelines-owning-memory": 2,
+    "src/core/gc_pause_trace.hh|cppcoreguidelines-pro-bounds-constant-array-index": 1,
+    "src/core/gc_pause_trace.hh|cppcoreguidelines-pro-bounds-pointer-arithmetic": 3,
+    "src/core/gc_pause_trace.hh|cppcoreguidelines-pro-type-vararg": 2,
+    "src/core/gc_pause_trace.hh|misc-const-correctness": 4,
+    "src/core/gc_pause_trace.hh|portability-avoid-pragma-once": 1,
+    "src/core/gc_pause_trace.hh|readability-identifier-length": 11,
+    "src/core/gc_pause_trace.hh|readability-implicit-bool-conversion": 6
   }
 }
