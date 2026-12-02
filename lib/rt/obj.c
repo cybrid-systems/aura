@@ -13,11 +13,9 @@ enum {
     AURA_RT_TY_CLOSURE = 1u,
     AURA_RT_TY_CELL = 2u,
     AURA_RT_TY_VECTOR = 3u,
-    AURA_RT_CLOS_CAP = 4096u,
     AURA_RT_ENV_CAP = 32u,
-    AURA_RT_CELL_CAP = 4096u,
-    AURA_RT_VEC_CAP = 256u,
     AURA_RT_VEC_LEN = 64u,
+    /* Initial float-pool capacity; the pool grows past it (#5571). */
     AURA_RT_FLOAT_CAP = 4096u
 };
 
@@ -32,12 +30,67 @@ typedef struct AuraRtVec {
     uint32_t len;
 } AuraRtVec;
 
-static AuraRtClos g_clos[AURA_RT_CLOS_CAP];
+/* Issue #5689: the closure/cell/vector tables used to be fixed arrays
+ * (4096/4096/256) with no reclaim, so a long-running AOT image failed with
+ * a bare "runtime error" once a let-heavy loop crossed the cap. They now
+ * grow on demand; refs are indices, so a realloc is safe. */
+static AuraRtClos* g_clos;
 static uint32_t g_clos_n;
-static int64_t g_cells[AURA_RT_CELL_CAP];
+static uint32_t g_clos_cap;
+static int64_t* g_cells;
 static uint32_t g_cell_n;
-static AuraRtVec g_vecs[AURA_RT_VEC_CAP];
+static uint32_t g_cell_cap;
+static AuraRtVec* g_vecs;
 static uint32_t g_vec_n;
+static uint32_t g_vec_cap;
+
+static int aura_rt_clos_reserve(uint32_t need) {
+    uint32_t cap;
+    AuraRtClos* grown;
+    if (need <= g_clos_cap)
+        return 0;
+    cap = g_clos_cap == 0 ? 64u : g_clos_cap;
+    while (cap < need)
+        cap *= 2u;
+    grown = (AuraRtClos*)realloc(g_clos, (size_t)cap * sizeof *grown);
+    if (grown == 0)
+        return -1;
+    g_clos = grown;
+    g_clos_cap = cap;
+    return 0;
+}
+
+static int aura_rt_cell_reserve(uint32_t need) {
+    uint32_t cap;
+    int64_t* grown;
+    if (need <= g_cell_cap)
+        return 0;
+    cap = g_cell_cap == 0 ? 64u : g_cell_cap;
+    while (cap < need)
+        cap *= 2u;
+    grown = (int64_t*)realloc(g_cells, (size_t)cap * sizeof *grown);
+    if (grown == 0)
+        return -1;
+    g_cells = grown;
+    g_cell_cap = cap;
+    return 0;
+}
+
+static int aura_rt_vec_reserve(uint32_t need) {
+    uint32_t cap;
+    AuraRtVec* grown;
+    if (need <= g_vec_cap)
+        return 0;
+    cap = g_vec_cap == 0 ? 64u : g_vec_cap;
+    while (cap < need)
+        cap *= 2u;
+    grown = (AuraRtVec*)realloc(g_vecs, (size_t)cap * sizeof *grown);
+    if (grown == 0)
+        return -1;
+    g_vecs = grown;
+    g_vec_cap = cap;
+    return 0;
+}
 /* Issue #5571: a float loop allocates one distinct accumulator value
  * per iteration; the old fixed 4096-entry pool returned VOID once full,
  * so a >4096-iteration loop failed with "runtime error". The pool now
@@ -195,7 +248,7 @@ double aura_rt_float_of(int64_t val) {
 
 int aura_rt_closure_new(uint32_t func, uint32_t env_n, int64_t* out) {
     uint32_t slot;
-    if (out == 0 || g_clos_n >= AURA_RT_CLOS_CAP)
+    if (out == 0 || aura_rt_clos_reserve(g_clos_n + 1u) != 0)
         return -1;
     if (env_n > AURA_RT_ENV_CAP)
         env_n = AURA_RT_ENV_CAP;
@@ -234,7 +287,7 @@ int aura_rt_closure_open(int64_t clos, uint32_t* func, int64_t** env, uint32_t* 
 }
 
 int aura_rt_cell_new(int64_t* out) {
-    if (out == 0 || g_cell_n >= AURA_RT_CELL_CAP)
+    if (out == 0 || aura_rt_cell_reserve(g_cell_n + 1u) != 0)
         return -1;
     g_cells[g_cell_n] = AURA_V_VOID;
     *out = aura_rt_obj_ref(AURA_RT_TY_CELL, g_cell_n);
@@ -264,7 +317,7 @@ int aura_rt_cell_get(int64_t cell, int64_t* out) {
 
 int aura_rt_vec_new(const int64_t* items, uint32_t n, int64_t* out) {
     uint32_t idx;
-    if (out == 0 || g_vec_n >= AURA_RT_VEC_CAP)
+    if (out == 0 || aura_rt_vec_reserve(g_vec_n + 1u) != 0)
         return -1;
     if (n > AURA_RT_VEC_LEN)
         n = AURA_RT_VEC_LEN;

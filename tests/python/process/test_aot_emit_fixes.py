@@ -26,6 +26,7 @@ CASES = (
     (5681, "test_long_list_primitives", "TestAotEmitFixes.test_long_list_primitives"),
     (5683, "test_std_inline_is_pruned", "TestAotEmitFixes.test_std_inline_is_pruned"),
     (5690, "test_time_primitives", "TestAotEmitFixes.test_time_primitives"),
+    (5689, "test_growing_object_tables", "TestAotEmitFixes.test_growing_object_tables"),
     (5679, "test_long_string_append", "TestAotEmitFixes.test_long_string_append"),
     (5679, "test_many_dynamic_strings", "TestAotEmitFixes.test_many_dynamic_strings"),
 )
@@ -186,6 +187,39 @@ class TestAotEmitFixes(unittest.TestCase):
             aot = emit_and_run("time.aura", work)
             self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
             self.assertEqual(aot.stdout, interp.stdout)
+
+    def test_growing_object_tables(self) -> None:
+        # Issue #5689: cells/closures/vectors used to cap at 4096/4096/256
+        # with no reclaim, so a long-running image died with a bare
+        # "runtime error" once a let/closure/vector loop crossed the cap.
+        cell_src = (
+            "(define (g x) (let ((y x)) (+ y 1)))\n"
+            "(define (loop i acc) (if (= i 0) acc (loop (- i 1) (+ acc (g 1)))))\n"
+            "(display (loop 20000 0)) (newline)\n"
+        )
+        closure_src = (
+            "(define (mk x) (lambda (y) (+ x y)))\n"
+            "(define (loop i acc) (if (= i 0) acc (loop (- i 1) (+ acc ((mk i) 1)))))\n"
+            "(display (loop 20000 0)) (newline)\n"
+        )
+        vector_src = (
+            "(define (loop i acc) (if (= i 0) acc (let ((v (make-vector 3 i))) "
+            "(loop (- i 1) (+ acc (vector-ref v 0))))))\n"
+            "(display (loop 10000 0)) (newline)\n"
+        )
+        for name, src in (
+            ("cells.aura", cell_src),
+            ("closures.aura", closure_src),
+            ("vectors.aura", vector_src),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as td:
+                work = Path(td)
+                (work / name).write_text(src)
+                interp = run_aura([name], cwd=work)
+                self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+                aot = emit_and_run(name, work)
+                self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+                self.assertEqual(aot.stdout, interp.stdout)
 
     def test_long_string_append(self) -> None:
         with tempfile.TemporaryDirectory() as td:
