@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import platform as _platform
@@ -22,7 +23,6 @@ import resource
 import shutil
 import statistics
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -69,7 +69,7 @@ def linear_slope_per_sec(samples: list[tuple[float, float]]) -> float:
     ys = [y for _, y in samples]
     mx = sum(xs) / len(xs)
     my = sum(ys) / len(ys)
-    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
     den = sum((x - mx) ** 2 for x in xs)
     return (num / den) if den > 1e-12 else 0.0
 
@@ -177,10 +177,8 @@ def parse_summary_line(stdout: str) -> dict[str, int]:
             for tok in line.split()[1:]:
                 if "=" in tok:
                     k, v = tok.split("=", 1)
-                    try:
+                    with contextlib.suppress(ValueError):
                         out[k] = int(v)
-                    except ValueError:
-                        pass
             return out
     return {}
 
@@ -346,9 +344,7 @@ def run_s3_once(iters: int, pin_core: int | None, trace: bool) -> dict[str, Any]
 
 
 def median_report(runs: list[dict[str, Any]]) -> dict[str, Any]:
-    numeric_keys = [
-        k for k, v in runs[0].items() if isinstance(v, (int, float)) and not isinstance(v, bool)
-    ]
+    numeric_keys = [k for k, v in runs[0].items() if isinstance(v, (int, float)) and not isinstance(v, bool)]
     out: dict[str, Any] = {"runs": len(runs)}
     for k in numeric_keys:
         out[k] = round(float(statistics.median([r[k] for r in runs])), 4)
@@ -407,10 +403,7 @@ def main() -> int:
         s1_runs = [run_s1_once(args.s1_live, args.s1_batches, pin, trace=True) for _ in range(args.runs)]
         workloads["s1"] = median_report(s1_runs)
     if "s2" in wanted:
-        s2_runs = [
-            run_s2_once(args.s2_live, args.s2_fibers, args.s2_reqs, pin, trace=True)
-            for _ in range(args.runs)
-        ]
+        s2_runs = [run_s2_once(args.s2_live, args.s2_fibers, args.s2_reqs, pin, trace=True) for _ in range(args.runs)]
         workloads["s2"] = median_report(s2_runs)
     if "s3" in wanted:
         s3_runs = [run_s3_once(args.s3_iters, pin, trace=True) for _ in range(args.runs)]

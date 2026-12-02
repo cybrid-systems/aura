@@ -25,7 +25,11 @@ CASES = (
     (5636, "fiber nursery grows", "alloc_stats.AllocStats.test_fiber_grows"),
     (5636, "name res grows", "alloc_stats.AllocStats.test_name_res_grows"),
     (5713, "gc pause trace jsonl and metrics", "alloc_stats.AllocStats.test_gc_pause_trace_jsonl_and_metrics"),
-    (5713, "gc pause trace off and baseline schema", "alloc_stats.AllocStats.test_gc_pause_trace_off_and_baseline_schema"),
+    (
+        5713,
+        "gc pause trace off and baseline schema",
+        "alloc_stats.AllocStats.test_gc_pause_trace_off_and_baseline_schema",
+    ),
 )
 
 

@@ -39,6 +39,11 @@ CASES = (
         "test_recursive_hash_lambda_has_no_spurious_type_error",
         "TestLangFixes.test_recursive_hash_lambda_has_no_spurious_type_error",
     ),
+    (
+        5718,
+        "test_jit_grants_and_denies_match_interpreter",
+        "TestLangFixes.test_jit_grants_and_denies_match_interpreter",
+    ),
 )
 
 CATCH_PROGRAM = """(display (try (raise "boom")
@@ -254,3 +259,22 @@ class TestLangFixes(unittest.TestCase):
                 aot = emit_c_and_run(RIGHT_FOLDL, work)
                 self.assertEqual(aot.returncode, 0, aot.stderr[-800:])
                 self.assertEqual(aot.stdout, "2\n")
+
+
+def load_tests(loader, tests, pattern):
+    import importlib
+    import sys
+
+    suite = unittest.TestSuite()
+    for _issue, _title, spec in CASES:
+        bits = spec.split(".")
+        if len(bits) == 3:
+            mod = importlib.import_module(bits[0])
+            suite.addTest(getattr(mod, bits[1])(bits[2]))
+        else:
+            suite.addTest(getattr(sys.modules[__name__], bits[0])(bits[1]))
+    return suite
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -159,7 +159,9 @@ def main() -> int:
         report("AC4.no_clear_in_drop", False, "drop helper missing")
     call = rt.find(CALL_ENTRY)
     if call != -1:
-        cwin = rt[call : call + 6500]
+        # #5717 added the direct FFI fast path at the top of this dispatch,
+        # so the force-deopt consumption now sits deeper in the function.
+        cwin = rt[call : call + 20000]
         report(
             "AC4.call_consumes",
             cwin.find("g_closure_must_deopt[cid] = 0") != -1,
