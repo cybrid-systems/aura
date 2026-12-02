@@ -342,6 +342,47 @@ class CrossModeConsistency(unittest.TestCase):
                         failures.append(_diff(prog.name, face, field, base[field], r[field]) + r["stderr"][-600:])
         self.assertEqual(failures, [], "\n".join(failures))
 
+    def test_inline_closure_elimination(self) -> None:
+        """#5571: a non-escaping lambda loses MakeClosure; an escaping one keeps it."""
+        plain = "(display (let ((f (lambda (x) (+ x 1)))) (f 2)))"
+        escaping = "(define (make) (lambda (x) (+ x 1)))\n(display ((make) 2))\n"
+        with tempfile.TemporaryDirectory(prefix="aura-inline-") as td:
+            p1 = Path(td) / "plain.aura"
+            p2 = Path(td) / "escape.aura"
+            p1.write_text(plain)
+            p2.write_text(escaping)
+            base = _run(p1, None, "direct")
+            self.assertEqual(base["stdout"].strip(), "3", base["stderr"][-400:])
+
+            on = _emit_c_run(p1, _env(None), keep_source=True)
+            self.assertEqual(on["status"], "ran", on["stderr"][-800:])
+            self.assertEqual(on["stdout"], base["stdout"])
+
+            off_env = _env(None)
+            off_env["AURA_INLINE"] = "0"
+            off = _emit_c_run(p1, off_env, keep_source=True)
+            self.assertEqual(off["status"], "ran", off["stderr"][-800:])
+            self.assertEqual(off["stdout"], base["stdout"])
+            emitted_on = on["source"].count("aura_c_make_closure(")
+            emitted_off = off["source"].count("aura_c_make_closure(")
+            self.assertLess(emitted_on, emitted_off, (emitted_on, emitted_off))
+
+            escaped = _emit_c_run(p2, _env(None), keep_source=True)
+            self.assertEqual(escaped["status"], "ran", escaped["stderr"][-800:])
+            self.assertEqual(escaped["stdout"], base["stdout"])
+            self.assertGreater(escaped["source"].count("aura_c_make_closure("), emitted_on)
+
+            jit = subprocess.run(
+                [str(AURA_BIN), "--jit", str(p1)],
+                capture_output=True,
+                text=True,
+                env=_env(None),
+                timeout=120,
+                stdin=subprocess.DEVNULL,
+            )
+            self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
+            self.assertEqual(jit.stdout.strip(), "3")
+
     def test_pgo_profile_gates_aot_c(self) -> None:
         """#5570: a matching profile selects hot functions; stale is ignored."""
         source = """

@@ -84,6 +84,11 @@ CASES = (
         "xmode_corpus.CrossModeConsistency.test_pgo_profile_gates_aot_c",
     ),
     (
+        5571,
+        "test_inline_closure_elimination",
+        "xmode_corpus.CrossModeConsistency.test_inline_closure_elimination",
+    ),
+    (
         5561,
         "test_aot_host_so_reload",
         "xmode_corpus.CrossModeConsistency.test_aot_host_so_reload",

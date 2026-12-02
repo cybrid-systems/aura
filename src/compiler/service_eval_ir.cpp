@@ -306,6 +306,23 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         // count is already in metrics_ via cf_pass metrics.
     }
 
+    // ── Issue #5571: inline + closure elimination ─────────
+    // Runs after the pure pass pack, before escape analysis, so both the
+    // JIT and AOT-C consume the same transformed IR. AURA_INLINE=0 and
+    // AURA_CLOSURE_ELIM=0 are the differential switches.
+    {
+        const char* inline_env = std::getenv("AURA_INLINE");
+        const char* closure_env = std::getenv("AURA_CLOSURE_ELIM");
+        const bool inline_on = !(inline_env != nullptr && inline_env[0] == '0');
+        const bool closure_on = !(closure_env != nullptr && closure_env[0] == '0');
+        if (inline_on) {
+            aura::compiler::InlinePass inl;
+            inl.set_respect_macro_hygiene(evaluator_.get_inline_respect_macro_hygiene());
+            inl.set_enable_closure_elimination(closure_on);
+            inl.run(ir_mod);
+        }
+    }
+
     // ── Run escape analysis pass ───────────────────────
     EscapeAnalysisWrap escape_pass;
     escape_pass.run(ir_mod);

@@ -3553,6 +3553,12 @@ public:
     // path; the AoS fallback itself remains first-class).
     void run(aura::ir::IRModule& module) {
         inlined_count_ = 0;
+        closure_eliminated_ = 0;
+        closure_apply_rewritten_ = 0;
+        closure_cell_promoted_ = 0;
+        dormant_closures_.clear();
+        if (!enable_inlining_)
+            return;
         // Issue #197: bump the global per-run stats
         // (consumed by the (compile:inline-pass-stats)
         // Aura primitive). The total is the lifetime sum
@@ -3567,6 +3573,13 @@ public:
             func_index_.resize(module.functions.size());
             for (std::size_t i = 0; i < module.functions.size(); ++i)
                 func_index_[i] = &module.functions[i];
+        }
+        // Issue #5571: rewrite non-escaping, non-capturing closures
+        // from Apply to Call before the call graph is built, so the
+        // ordinary inliner sees them as normal direct calls.
+        if (enable_closure_elimination_) {
+            promote_local_cells(module);
+            rewrite_closure_applies(module);
         }
         // Issue #203: build the call graph and compute SCCs
         // for mutual-recursion detection. The inliner's
@@ -3595,6 +3608,15 @@ public:
             for (auto& block : func.blocks) {
                 run_on_block(func, block, slot_to_func, caller_fid);
             }
+        }
+        if (enable_closure_elimination_)
+            remove_dead_makeclosures(module);
+        // Issue #5571: differential debugging. The counters are also
+        // exposed through closure_*_count() for tests.
+        if (const char* trace = std::getenv("AURA_CLOSURE_ELIM_TRACE");
+            trace != nullptr && trace[0] == '1') {
+            std::fprintf(stderr, "closure-elim: cells=%zu applies=%zu dead=%zu\n",
+                         closure_cell_promoted_, closure_apply_rewritten_, closure_eliminated_);
         }
     }
 
@@ -3643,6 +3665,16 @@ public:
     //   → opt in to inlining macro-introduced code.
     void set_respect_macro_hygiene(bool v) { respect_macro_hygiene_ = v; }
     bool get_respect_macro_hygiene() const { return respect_macro_hygiene_; }
+    // Issue #5571: differential switches. Disabling inlining also skips
+    // closure elimination (MakeClosure removal depends on the inlined
+    // Apply). Disabling only closure elimination keeps direct Call
+    // inlining but leaves every closure allocation intact.
+    void set_enable_inlining(bool v) { enable_inlining_ = v; }
+    void set_enable_closure_elimination(bool v) { enable_closure_elimination_ = v; }
+    bool get_enable_inlining() const { return enable_inlining_; }
+    bool get_enable_closure_elimination() const { return enable_closure_elimination_; }
+    std::size_t closure_eliminated_count() const { return closure_eliminated_; }
+    std::size_t closure_apply_rewritten_count() const { return closure_apply_rewritten_; }
 
     // Issue #3064: User-level IRFunction may still carry MacroIntroduced
     // instructions (expanded body under a User wrapper). Soft/allow
@@ -3728,7 +3760,454 @@ public:
         return p.try_inline_branch_aware(caller, block, call_pos, callee, call_instr);
     }
 
+    // Issue #5571: does this instruction read the given slot
+    // (including the implicit Call/Apply/PrimCall argument ranges)?
+    static bool instruction_uses_slot(const aura::ir::IRInstruction& instr, std::uint32_t slot) {
+        auto in_range = [slot](std::uint32_t base, std::uint32_t count) {
+            return count != 0 && base <= slot && slot - base < count;
+        };
+        switch (instr.opcode) {
+            case aura::ir::IROpcode::Apply:
+                return instr.operands[0] == slot ||
+                       in_range(instr.operands[0] + 1, instr.operands[1]);
+            case aura::ir::IROpcode::Call:
+                return instr.operands[0] == slot || in_range(instr.operands[1], instr.operands[2]);
+            case aura::ir::IROpcode::PrimCall:
+                return in_range(instr.operands[1], instr.operands[2]);
+            case aura::ir::IROpcode::MakeClosure:
+            case aura::ir::IROpcode::Jump:
+            case aura::ir::IROpcode::Arg:
+            case aura::ir::IROpcode::ConstI64:
+            case aura::ir::IROpcode::ConstF64:
+            case aura::ir::IROpcode::ConstString:
+            case aura::ir::IROpcode::ConstBool:
+            case aura::ir::IROpcode::ConstVoid:
+                return false;
+            case aura::ir::IROpcode::Branch:
+            case aura::ir::IROpcode::Return:
+                return instr.operands[0] == slot;
+            case aura::ir::IROpcode::CellSet:
+                return instr.operands[0] == slot || instr.operands[1] == slot;
+            case aura::ir::IROpcode::CellGet:
+                return instr.operands[1] == slot;
+            case aura::ir::IROpcode::NewCell:
+                return false;
+            default:
+                break;
+        }
+        // Instructions with a result slot treat operands[0] as a
+        // definition, not a read. Constants/Arg are excluded above.
+        if (const auto* info = aura::ir::lookup_opcode(instr.opcode);
+            info != nullptr && info->has_result_slot) {
+            for (std::size_t i = 1; i < instr.operands.size(); ++i) {
+                if (instr.operands[i] == slot)
+                    return true;
+            }
+            return false;
+        }
+        for (auto op : instr.operands) {
+            if (op == slot)
+                return true;
+        }
+        return false;
+    }
+
+    // Issue #5571: does this instruction overwrite `slot` with a fresh
+    // value? After that point the old cell is dead; a later read of the
+    // same slot number is a read of the new value, not of the cell.
+    static bool instruction_defines_slot(const aura::ir::IRInstruction& instr, std::uint32_t slot) {
+        if (instr.opcode == aura::ir::IROpcode::NewCell ||
+            instr.opcode == aura::ir::IROpcode::CellGet ||
+            instr.opcode == aura::ir::IROpcode::Local)
+            return instr.operands[0] == slot;
+        if (const auto* info = aura::ir::lookup_opcode(instr.opcode);
+            info != nullptr && info->has_result_slot)
+            return instr.operands[0] == slot;
+        return false;
+    }
+
+    // Issue #5571: a let binding lowers as NewCell + one CellSet +
+    // CellGet reads so set! can find the cell. When the cell has exactly
+    // one set, every read follows it in the same block, and the cell is
+    // used by nothing else, the cell is just a local copy. Promote it to
+    // Local before closure analysis so a let-bound lambda is visible as
+    // a non-escaping closure.
+    void promote_local_cells(aura::ir::IRModule& module) {
+        for (auto& func : module.functions) {
+            for (std::size_t bi = 0; bi < func.blocks.size(); ++bi) {
+                auto& block = func.blocks[bi];
+                for (std::size_t ii = 0; ii < block.instructions.size(); ++ii) {
+                    auto& cell_instr = block.instructions[ii];
+                    if (cell_instr.opcode != aura::ir::IROpcode::NewCell)
+                        continue;
+                    const auto cell = cell_instr.operands[0];
+                    std::size_t set_at = block.instructions.size();
+                    std::uint32_t value_slot = 0;
+                    std::vector<std::size_t> get_at;
+                    bool unsafe = false;
+                    // Walk the cell's live range only. Slot numbers are
+                    // reused after the binding dies; a later read/write of
+                    // the same slot is a different value, not an escape.
+                    for (std::size_t j = ii + 1; j < block.instructions.size(); ++j) {
+                        const auto& instr = block.instructions[j];
+                        if (instr.opcode == aura::ir::IROpcode::CellSet &&
+                            instr.operands[0] == cell) {
+                            if (set_at != block.instructions.size()) {
+                                unsafe = true;
+                                break;
+                            }
+                            set_at = j;
+                            value_slot = instr.operands[1];
+                            continue;
+                        }
+                        if (instr.opcode == aura::ir::IROpcode::CellGet &&
+                            instr.operands[1] == cell) {
+                            get_at.push_back(j);
+                            continue;
+                        }
+                        if (instruction_defines_slot(instr, cell))
+                            break; // cell dead; slot reused for another value
+                        if (instruction_uses_slot(instr, cell)) {
+                            unsafe = true;
+                            break;
+                        }
+                    }
+                    if (unsafe || set_at == block.instructions.size() || get_at.empty())
+                        continue;
+                    bool ordered = true;
+                    for (auto j : get_at) {
+                        if (j < set_at) {
+                            ordered = false;
+                            break;
+                        }
+                    }
+                    if (!ordered)
+                        continue;
+                    // Every CellGet in the function for this cell must be
+                    // in this block; a later-block reader would see a
+                    // different value after promotion. Ignore blocks where
+                    // the slot is redefined before any use (slot reuse).
+                    for (std::size_t ob = 0; ob < func.blocks.size() && ordered; ++ob) {
+                        if (ob == bi)
+                            continue;
+                        for (const auto& instr : func.blocks[ob].instructions) {
+                            if ((instr.opcode == aura::ir::IROpcode::CellGet &&
+                                 instr.operands[1] == cell) ||
+                                (instr.opcode == aura::ir::IROpcode::CellSet &&
+                                 instr.operands[0] == cell)) {
+                                ordered = false;
+                                break;
+                            }
+                            if (instruction_uses_slot(instr, cell)) {
+                                ordered = false;
+                                break;
+                            }
+                            if (instruction_defines_slot(instr, cell))
+                                break; // slot reused; cell dead in this block
+                        }
+                    }
+                    if (!ordered)
+                        continue;
+                    block.instructions[set_at].opcode = aura::ir::IROpcode::Nop;
+                    block.instructions[set_at].operands = {0, 0, 0, 0};
+                    cell_instr.opcode = aura::ir::IROpcode::Nop;
+                    cell_instr.operands = {0, 0, 0, 0};
+                    for (auto j : get_at) {
+                        auto& get = block.instructions[j];
+                        get.opcode = aura::ir::IROpcode::Local;
+                        get.operands[1] = value_slot;
+                    }
+                    ++closure_cell_promoted_;
+                }
+            }
+        }
+    }
+
+    // Issue #5571: rewrite Apply(closure, ...) to Call(closure, args, ...)
+    // only when the closure has no captured environment and no use other
+    // than that Apply. The ordinary branch-aware inliner then turns the
+    // Call into the lambda body.
+    void rewrite_closure_applies(aura::ir::IRModule& module) {
+        for (std::size_t fi = 0; fi < module.functions.size(); ++fi) {
+            auto& func = module.functions[fi];
+            struct ClosureInfo {
+                std::uint32_t func_id = 0;
+                bool disallowed = false;
+                bool applied = false;
+            };
+            std::unordered_map<std::uint32_t, ClosureInfo> closures;
+            for (const auto& block : func.blocks) {
+                for (const auto& instr : block.instructions) {
+                    if (instr.opcode != aura::ir::IROpcode::MakeClosure)
+                        continue;
+                    const auto fid = instr.operands[1];
+                    if (instr.operands[2] != 0 || fid >= module.functions.size())
+                        continue;
+                    const auto& callee = module.functions[fid];
+                    if (!callee.free_vars.empty())
+                        continue;
+                    if (respect_macro_hygiene_ && (instr.source_marker == 1 || callee.marker == 1 ||
+                                                   body_has_macro_introduced(callee)))
+                        continue;
+                    closures[instr.operands[0]] = ClosureInfo{.func_id = fid};
+                }
+            }
+            if (closures.empty())
+                continue;
+            // Variables read through a binding lower as Local copies. Follow
+            // those copies so the closure slot and every local alias are
+            // treated as the same value.
+            std::unordered_map<std::uint32_t, std::unordered_set<std::uint32_t>> aliases;
+            std::unordered_map<std::uint32_t, std::uint32_t> alias_owner;
+            for (auto& [slot, info] : closures) {
+                aliases[slot].insert(slot);
+                alias_owner[slot] = slot;
+            }
+            bool changed = true;
+            while (changed) {
+                changed = false;
+                for (const auto& block : func.blocks) {
+                    for (const auto& instr : block.instructions) {
+                        if (instr.opcode != aura::ir::IROpcode::Local)
+                            continue;
+                        const auto src = instr.operands[1];
+                        const auto dst = instr.operands[0];
+                        for (auto& [slot, set] : aliases) {
+                            if (set.contains(src) && !set.contains(dst)) {
+                                set.insert(dst);
+                                alias_owner[dst] = slot;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            // Any use other than Apply with an alias as the callee, or a
+            // Local copy inside the alias set, is an escape.
+            for (const auto& block : func.blocks) {
+                for (const auto& instr : block.instructions) {
+                    for (auto& [slot, info] : closures) {
+                        const auto& set = aliases[slot];
+                        if (instr.opcode == aura::ir::IROpcode::MakeClosure &&
+                            instr.operands[0] == slot) {
+                            continue; // the definition itself
+                        }
+                        if (instr.opcode == aura::ir::IROpcode::Local &&
+                            set.contains(instr.operands[1])) {
+                            continue; // alias chain copy
+                        }
+                        // Issue #5571: a closure call lowers either as
+                        // Apply (dynamic) or as Call with the closure in
+                        // operands[0]. Both are non-escaping uses when the
+                        // callee slot is the closure or an alias of it.
+                        if ((instr.opcode == aura::ir::IROpcode::Apply ||
+                             instr.opcode == aura::ir::IROpcode::Call) &&
+                            set.contains(instr.operands[0])) {
+                            info.applied = true;
+                            continue;
+                        }
+                        bool used = false;
+                        for (auto alias : set) {
+                            if (instruction_uses_slot(instr, alias)) {
+                                used = true;
+                                break;
+                            }
+                        }
+                        if (used)
+                            info.disallowed = true;
+                    }
+                }
+            }
+            for (auto& block : func.blocks) {
+                for (auto& instr : block.instructions) {
+                    const bool is_apply = instr.opcode == aura::ir::IROpcode::Apply;
+                    const bool is_call = instr.opcode == aura::ir::IROpcode::Call;
+                    if (!is_apply && !is_call)
+                        continue;
+                    auto owner = alias_owner.find(instr.operands[0]);
+                    if (owner == alias_owner.end())
+                        continue;
+                    auto it = closures.find(owner->second);
+                    if (it == closures.end() || it->second.disallowed)
+                        continue;
+                    if (is_call) {
+                        // Already direct-call shaped; canonicalize the
+                        // callee slot to the MakeClosure result so the
+                        // inliner's slot→func map resolves it.
+                        instr.operands[0] = owner->second;
+                        ++closure_apply_rewritten_;
+                        continue;
+                    }
+                    const auto argc = instr.operands[1];
+                    const auto result = instr.operands[2];
+                    const auto alias = instr.operands[0];
+                    instr.opcode = aura::ir::IROpcode::Call;
+                    instr.operands[0] = owner->second; // original closure slot
+                    instr.operands[1] = alias + 1;     // arg base
+                    instr.operands[2] = argc;
+                    instr.operands[3] = result;
+                    ++closure_apply_rewritten_;
+                }
+            }
+            for (auto& [slot, info] : closures) {
+                if (!info.disallowed)
+                    dormant_closures_.push_back((static_cast<std::uint64_t>(fi) << 32u) | slot);
+            }
+        }
+    }
+
+    // Issue #5571: a non-escaping non-capturing MakeClosure whose Apply
+    // was inlined into a direct body no longer has any reader. Turn it
+    // into a Nop so the allocator path disappears from the IR/C image.
+    void remove_dead_makeclosures(aura::ir::IRModule& module) {
+        if (dormant_closures_.empty())
+            return;
+        std::unordered_set<std::uint64_t> dormant(dormant_closures_.begin(),
+                                                  dormant_closures_.end());
+        for (std::size_t fi = 0; fi < module.functions.size(); ++fi) {
+            auto& func = module.functions[fi];
+            // The closure value reaches Apply through one or more Local
+            // copies. Drop dead copies iteratively before checking the
+            // MakeClosure readers.
+            bool removed = true;
+            while (removed) {
+                removed = false;
+                for (auto& block : func.blocks) {
+                    for (auto& instr : block.instructions) {
+                        if (instr.opcode != aura::ir::IROpcode::Local)
+                            continue;
+                        bool used = false;
+                        for (const auto& other_block : func.blocks) {
+                            for (const auto& other : other_block.instructions) {
+                                if (&other == &instr)
+                                    continue;
+                                if (instruction_uses_slot(other, instr.operands[0])) {
+                                    used = true;
+                                    break;
+                                }
+                            }
+                            if (used)
+                                break;
+                        }
+                        if (used)
+                            continue;
+                        instr.opcode = aura::ir::IROpcode::Nop;
+                        instr.operands = {0, 0, 0, 0};
+                        removed = true;
+                    }
+                }
+            }
+            for (auto& block : func.blocks) {
+                for (auto& instr : block.instructions) {
+                    if (instr.opcode != aura::ir::IROpcode::MakeClosure)
+                        continue;
+                    const auto key = (static_cast<std::uint64_t>(fi) << 32u) | instr.operands[0];
+                    if (!dormant.contains(key))
+                        continue;
+                    bool used = false;
+                    for (const auto& other_block : func.blocks) {
+                        for (const auto& other : other_block.instructions) {
+                            if (&other == &instr)
+                                continue;
+                            if (instruction_uses_slot(other, instr.operands[0])) {
+                                used = true;
+                                break;
+                            }
+                        }
+                        if (used)
+                            break;
+                    }
+                    if (used)
+                        continue;
+                    instr.opcode = aura::ir::IROpcode::Nop;
+                    instr.operands = {0, 0, 0, 0};
+                    ++closure_eliminated_;
+                }
+            }
+        }
+        dormant_closures_.clear();
+    }
+
 private:
+    // Issue #5571: remap only the operands that actually hold slots.
+    // Constants keep their 64-bit payload in operands[1..2], MakeClosure
+    // keeps func_id/env, PrimCall keeps its arg count, Branch/Jump keep
+    // block ids. Remapping those as slots corrupted inlined bodies (a
+    // ConstI64 1 became the renamed slot of callee slot 1).
+    static void remap_inlined_instruction_slots(
+        aura::ir::IRInstruction& cp,
+        const std::unordered_map<std::uint32_t, std::uint32_t>& slot_rename) {
+        using aura::ir::IROpcode;
+        const auto remap = [&](std::size_t idx) {
+            auto it = slot_rename.find(cp.operands[idx]);
+            if (it != slot_rename.end())
+                cp.operands[idx] = it->second;
+        };
+        switch (cp.opcode) {
+            case IROpcode::Nop:
+            case IROpcode::Jump:
+            case IROpcode::TryBegin:
+            case IROpcode::ArenaPop:
+            case IROpcode::ConstI64:
+            case IROpcode::ConstF64:
+            case IROpcode::ConstBool:
+            case IROpcode::ConstVoid:
+                remap(0); // result slot only; operands[1..] are the payload
+                return;
+            case IROpcode::ConstString:
+            case IROpcode::MakeClosure: // result, func_id, env size
+            case IROpcode::Primitive:   // result, primitive id
+                remap(0);
+                return;
+            case IROpcode::Arg:
+                return;
+            case IROpcode::Branch:
+            case IROpcode::DropOp:
+                remap(0);
+                return;
+            case IROpcode::Return:
+                // The clone path replaces every trailing Return and
+                // remaps its source itself; remapping it here would
+                // apply slot_rename twice.
+                return;
+            case IROpcode::CellSet:
+                remap(0);
+                remap(1);
+                return;
+            case IROpcode::Apply: // callee, argc, result
+                remap(0);
+                remap(2);
+                return;
+            case IROpcode::Call: // callee, arg base, argc, result
+                remap(0);
+                remap(1);
+                remap(3);
+                return;
+            case IROpcode::Capture:
+            case IROpcode::CaptureRef: // closure, index, value
+                remap(0);
+                remap(2);
+                return;
+            case IROpcode::CastOp: // dst, src, kind id
+                remap(0);
+                remap(1);
+                return;
+            case IROpcode::PrimCall: // prim id, arg base, argc, dst
+                remap(1);
+                return;
+            case IROpcode::TopCellStore: // bank, value
+                remap(1);
+                return;
+            default:
+                break;
+        }
+        if (const auto* info = lookup_opcode(cp.opcode); info != nullptr && info->has_result_slot) {
+            remap(0);
+            for (std::uint8_t i = 1; i < info->operand_count; ++i)
+                remap(i);
+        }
+    }
+
     void run_on_block(aura::ir::IRFunction& caller, aura::ir::BasicBlock& block,
                       const std::unordered_map<std::uint32_t, std::uint32_t>& slot_to_func,
                       std::uint32_t caller_fid) {
@@ -3787,6 +4266,12 @@ private:
                 // instructions still carry MacroIntroduced.
                 continue;
             }
+            // Issue #5571: a closure with captured free variables reads
+            // them from its environment, not from caller slots. Inlining
+            // its body would drop the env (and any capturing callee was
+            // unreachable here before Apply was rewritten to Call).
+            if (!callee->free_vars.empty())
+                continue;
             // Check trivial-inlinable (pre-#197 fast path:
             // single-block + constant return + no params)
             if (is_trivial_inlinable(*callee)) {
@@ -3992,6 +4477,9 @@ private:
              callee.marker == 1 /*MacroIntroduced*/ || body_has_macro_introduced(callee))) {
             return false;
         }
+        // Issue #5571: captured free variables live in the closure env.
+        if (!callee.free_vars.empty())
+            return false;
         // arg_count must match callee.arg_count.
         std::uint32_t arg_count = call_instr.operands[2];
         std::uint32_t arg_base = call_instr.operands[1];
@@ -4067,40 +4555,35 @@ private:
         // Build the new instruction sequence.
         std::vector<aura::ir::IRInstruction> new_instrs;
         new_instrs.reserve(callee_block.instructions.size() + arg_count);
+        // 0. Map parameters to the slots the callee actually reads them
+        // from. Lowering emits explicit `Arg` instructions (result slot,
+        // param index); the old code assumed param i lives in slot i and
+        // remapped the param index as if it were a slot, which made an
+        // inlined closure read the caller's own args array.
+        std::vector<std::uint32_t> param_slot(arg_count, UINT32_MAX);
+        for (const auto& instr : callee_block.instructions) {
+            if (instr.opcode != aura::ir::IROpcode::Arg)
+                continue;
+            const auto idx = instr.operands[1];
+            if (idx < arg_count)
+                param_slot[idx] = instr.operands[0];
+        }
         // 1. Parameter copies.
         for (std::uint32_t i = 0; i < arg_count; ++i) {
+            const auto dst = param_slot[i] != UINT32_MAX ? param_slot[i] : i;
             aura::ir::IRInstruction local;
             local.opcode = aura::ir::IROpcode::Local;
-            local.operands[0] = slot_rename.at(i);
+            local.operands[0] = slot_rename.at(dst);
             local.operands[1] = arg_base + i;
             new_instrs.push_back(local);
         }
-        // 2. Inlined body (excluding trailing Return).
+        // 2. Inlined body (excluding trailing Return). The Arg reads are
+        // replaced by the parameter copies above.
         for (std::size_t k = 0; k + 1 < callee_block.instructions.size(); ++k) {
             auto cp = callee_block.instructions[k];
-            const auto* info = lookup_opcode(cp.opcode);
-            if (info && info->has_result_slot) {
-                auto it = slot_rename.find(cp.operands[0]);
-                if (it != slot_rename.end())
-                    cp.operands[0] = it->second;
-            }
-            if (cp.opcode == aura::ir::IROpcode::Branch) {
-                auto it = slot_rename.find(cp.operands[0]);
-                if (it != slot_rename.end())
-                    cp.operands[0] = it->second;
-            }
-            bool is_branch = (cp.opcode == aura::ir::IROpcode::Branch);
-            bool is_jump = (cp.opcode == aura::ir::IROpcode::Jump);
-            std::size_t remap_end = 4;
-            if (is_branch)
-                remap_end = 1;
-            if (is_jump)
-                remap_end = 0;
-            for (std::size_t op = 1; op < remap_end; ++op) {
-                auto it = slot_rename.find(cp.operands[op]);
-                if (it != slot_rename.end())
-                    cp.operands[op] = it->second;
-            }
+            if (cp.opcode == aura::ir::IROpcode::Arg)
+                continue;
+            remap_inlined_instruction_slots(cp, slot_rename);
             new_instrs.push_back(cp);
         }
         // 3. Final Return → Local(result_slot, return_source).
@@ -4219,10 +4702,21 @@ private:
         if (call_pos < block.instructions.size()) {
             block.instructions.resize(call_pos);
         }
+        std::vector<std::uint32_t> param_slot(arg_count, UINT32_MAX);
+        for (const auto& cb : callee.blocks) {
+            for (const auto& instr : cb.instructions) {
+                if (instr.opcode != aura::ir::IROpcode::Arg)
+                    continue;
+                const auto idx = instr.operands[1];
+                if (idx < arg_count)
+                    param_slot[idx] = instr.operands[0];
+            }
+        }
         for (std::uint32_t i = 0; i < arg_count; ++i) {
+            const auto dst = param_slot[i] != UINT32_MAX ? param_slot[i] : i;
             aura::ir::IRInstruction local;
             local.opcode = aura::ir::IROpcode::Local;
-            local.operands[0] = slot_rename.at(i);
+            local.operands[0] = slot_rename.at(dst);
             local.operands[1] = arg_base + i;
             block.instructions.push_back(local);
         }
@@ -4245,42 +4739,9 @@ private:
             const auto& cb = callee.blocks[j];
             for (std::size_t k = 0; k < cb.instructions.size(); ++k) {
                 auto cp = cb.instructions[k];
-                const auto* info = lookup_opcode(cp.opcode);
-                // Remap result slot if has_result_slot
-                // (opcodes like Local, Add, Const*, etc.).
-                if (info && info->has_result_slot) {
-                    auto it = slot_rename.find(cp.operands[0]);
-                    if (it != slot_rename.end())
-                        cp.operands[0] = it->second;
-                }
-                // For Branch, operands[0] is the cond slot
-                // (Branch has no result slot, so the
-                // has_result_slot check above skipped it).
-                // Remap operands[0] explicitly for Branch.
-                if (cp.opcode == aura::ir::IROpcode::Branch) {
-                    auto it = slot_rename.find(cp.operands[0]);
-                    if (it != slot_rename.end())
-                        cp.operands[0] = it->second;
-                }
-                // Remap slot-typed source operands only.
-                // Branch operands[1..2] are block ids, not
-                // slots. Jump operands[0] is a block id.
-                // For all other opcodes, operands[1..3] are
-                // slot-typed (and the remap is a no-op for
-                // operands that aren't in slot_rename, e.g.
-                // arg_base which is a caller slot).
-                bool is_branch = (cp.opcode == aura::ir::IROpcode::Branch);
-                bool is_jump = (cp.opcode == aura::ir::IROpcode::Jump);
-                std::size_t remap_end = 4;
-                if (is_branch)
-                    remap_end = 1; // only operands[0] is a slot
-                if (is_jump)
-                    remap_end = 0; // no slot operands
-                for (std::size_t op = 1; op < remap_end; ++op) {
-                    auto it = slot_rename.find(cp.operands[op]);
-                    if (it != slot_rename.end())
-                        cp.operands[op] = it->second;
-                }
+                if (cp.opcode == aura::ir::IROpcode::Arg)
+                    continue; // replaced by the parameter copies
+                remap_inlined_instruction_slots(cp, slot_rename);
                 clone.instructions.push_back(cp);
             }
             // The terminator (last instruction) needs
@@ -4370,6 +4831,12 @@ private:
     // Default true (skip inlining macro-introduced callees).
     // Not process-wide — see Evaluator::inline_respect_macro_hygiene_.
     bool respect_macro_hygiene_ = true;
+    bool enable_inlining_ = true;
+    bool enable_closure_elimination_ = true;
+    std::size_t closure_eliminated_ = 0;
+    std::size_t closure_cell_promoted_ = 0;
+    std::size_t closure_apply_rewritten_ = 0;
+    std::vector<std::uint64_t> dormant_closures_; // (func_index << 32) | slot
     // Issue #171: func_id → IRFunction* index for O(1) lookup.
     std::vector<const aura::ir::IRFunction*> func_index_;
     // Issue #203: SCC membership per func_id. Rebuilt on
