@@ -197,10 +197,16 @@ def is_blocked(name: str) -> bool:
     return blocked_category(name) is not None
 
 
+def strip_cpp_comments(text: str) -> str:
+    """Issue #5682: a commented-out add("...") must not enter the inventory."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", " ", text)
+
+
 def scan_registered_names() -> list[str]:
     names: set[str] = set()
     for path in sorted((ROOT / "src" / "compiler").glob("evaluator_primitives*.cpp")):
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = strip_cpp_comments(path.read_text(encoding="utf-8", errors="replace"))
         for m in ADD_RE.finditer(text):
             names.add(m.group(1))
         for m in REGISTER_PRIM_RE.finditer(text):
@@ -211,7 +217,7 @@ def scan_registered_names() -> list[str]:
 def scan_observability_registry() -> list[str]:
     if not OBS_CPP.exists():
         return []
-    text = OBS_CPP.read_text(encoding="utf-8", errors="replace")
+    text = strip_cpp_comments(OBS_CPP.read_text(encoding="utf-8", errors="replace"))
     m = STATS_LIST_RE.search(text)
     if not m:
         return []
