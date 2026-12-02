@@ -889,7 +889,12 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "inexact",
         "number->string",
         "string->number",
-        // Comparisons (list-sort's comparator arrives as a primitive value).
+        // Arithmetic combiners (foldl +) and comparisons (list-sort <)
+        // arrive as primitive values.
+        "+",
+        "-",
+        "*",
+        "/",
         "<",
         ">",
         "=",
@@ -918,6 +923,10 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "length",
         "append",
         "list-sort",
+        // Issue #5724: higher-order folds/maps over native closures.
+        "foldl",
+        "map",
+        "filter",
     };
     return kSafe.contains(name);
 }
@@ -940,6 +949,9 @@ extern "C" std::int64_t aura_jit_list(const std::int64_t* args, std::int64_t n);
 extern "C" std::int64_t aura_jit_list_length(std::int64_t lst);
 extern "C" std::int64_t aura_jit_list_append(const std::int64_t* args, std::int64_t n);
 extern "C" std::int64_t aura_jit_list_sort(std::int64_t lst, std::int64_t less);
+extern "C" std::int64_t aura_jit_foldl(std::int64_t fn, std::int64_t acc, std::int64_t lst);
+extern "C" std::int64_t aura_jit_map(std::int64_t fn, std::int64_t lst);
+extern "C" std::int64_t aura_jit_filter(std::int64_t pred, std::int64_t lst);
 
 extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* args,
                                             std::int32_t argc, std::int64_t* out) {
@@ -977,6 +989,21 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     }
     if (pname == "list-sort" && nargs == 2) {
         const std::int64_t r = aura_jit_list_sort(args[0], args[1]);
+        if (r == kListSentinel)
+            return 0;
+        *out = r;
+        return 1;
+    }
+    if (pname == "foldl" && nargs == 3) {
+        const std::int64_t r = aura_jit_foldl(args[0], args[1], args[2]);
+        if (r == kListSentinel)
+            return 0;
+        *out = r;
+        return 1;
+    }
+    if ((pname == "map" || pname == "filter") && nargs == 2) {
+        const std::int64_t r =
+            pname == "map" ? aura_jit_map(args[0], args[1]) : aura_jit_filter(args[0], args[1]);
         if (r == kListSentinel)
             return 0;
         *out = r;

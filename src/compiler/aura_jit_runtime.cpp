@@ -9036,4 +9036,75 @@ extern "C" std::int64_t aura_jit_list_sort(std::int64_t a, std::int64_t b) {
     return jit_list_build(buf);
 }
 
+// Issue #5724: native foldl over the JIT pair table. std/list's helpers
+// (sum/count/...) call the higher-order foldl primitive; the evaluator's
+// foldl would hand a JIT closure word to apply_closure, which cannot
+// dispatch it, so the whole program used to fall back to the IR. Walk
+// g_pair_slots and call the folding function through the native closure
+// dispatch instead.
+extern "C" std::int64_t aura_jit_foldl(std::int64_t fn, std::int64_t acc, std::int64_t lst) {
+    std::int64_t v = lst;
+    while (v != aura::compiler::types::kSpecialVoid) {
+        std::int64_t elem = 0;
+        std::int64_t cdr = 0;
+        if (!jit_list_cell(v, &elem, &cdr))
+            return kJitListSentinel;
+        std::int64_t argv[2] = {acc, elem};
+        acc = aura_closure_dispatch_native_checked(fn, argv, 2);
+        if (aura_jit_take_prologue_deopt_sentinel() != 0)
+            return kJitListSentinel;
+        if (aura::compiler::types::is_ref(acc) &&
+            aura::compiler::types::ref_type(acc) == aura::compiler::types::RefError)
+            return kJitListSentinel;
+        v = cdr;
+    }
+    return acc;
+}
+
+// Issue #5724: native map/filter over the JIT pair table. Like foldl, the
+// evaluator versions hand the list to apply_closure and cannot dispatch a
+// JIT closure.
+extern "C" std::int64_t aura_jit_map(std::int64_t fn, std::int64_t lst) {
+    std::vector<std::int64_t> out;
+    std::int64_t v = lst;
+    while (v != aura::compiler::types::kSpecialVoid) {
+        std::int64_t elem = 0;
+        std::int64_t cdr = 0;
+        if (!jit_list_cell(v, &elem, &cdr))
+            return kJitListSentinel;
+        std::int64_t argv[1] = {elem};
+        const std::int64_t r = aura_closure_dispatch_native_checked(fn, argv, 1);
+        if (aura_jit_take_prologue_deopt_sentinel() != 0)
+            return kJitListSentinel;
+        if (aura::compiler::types::is_ref(r) &&
+            aura::compiler::types::ref_type(r) == aura::compiler::types::RefError)
+            return kJitListSentinel;
+        out.push_back(r);
+        v = cdr;
+    }
+    return jit_list_build(out);
+}
+
+extern "C" std::int64_t aura_jit_filter(std::int64_t pred, std::int64_t lst) {
+    std::vector<std::int64_t> out;
+    std::int64_t v = lst;
+    while (v != aura::compiler::types::kSpecialVoid) {
+        std::int64_t elem = 0;
+        std::int64_t cdr = 0;
+        if (!jit_list_cell(v, &elem, &cdr))
+            return kJitListSentinel;
+        std::int64_t argv[1] = {elem};
+        const std::int64_t r = aura_closure_dispatch_native_checked(pred, argv, 1);
+        if (aura_jit_take_prologue_deopt_sentinel() != 0)
+            return kJitListSentinel;
+        if (aura::compiler::types::is_ref(r) &&
+            aura::compiler::types::ref_type(r) == aura::compiler::types::RefError)
+            return kJitListSentinel;
+        if (r != aura::compiler::types::kSpecialFalse)
+            out.push_back(elem);
+        v = cdr;
+    }
+    return jit_list_build(out);
+}
+
 } // extern "C"
