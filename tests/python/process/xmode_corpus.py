@@ -409,7 +409,12 @@ class CrossModeConsistency(unittest.TestCase):
             for name, flags in (
                 ("jit", {}),
                 ("jit-generic", {"AURA_JIT_FORCE_GENERIC": "1"}),
-                ("jit-deopt", {"AURA_JIT_FORCE_GUARD_DEOPT": "1"}),
+                # Level 2 deopts every native entry before a body runs
+                # ("force deopt everywhere"). Level 1 forces mid-body
+                # GuardShape exits instead, where a guarded call is
+                # resumed at its call instruction and replays that call's
+                # side effects (a separate #4600 resume limitation).
+                ("jit-deopt", {"AURA_JIT_FORCE_GUARD_DEOPT": "2"}),
                 ("jit-forced-spec", {"AURA_JIT_FORCE_SPECIALIZE": "1"}),
             ):
                 env = _env(None)

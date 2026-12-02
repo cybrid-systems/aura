@@ -882,24 +882,28 @@ NodeId parse_if(ParserState& s) {
     // (the next token is ')') is legal and stays legal.
     if (consume_malformed_token(s))
         return aura::ast::NULL_NODE;
-    // Check if the next token is the closing paren; if not, there are extra
-    // arguments that belong to the else branch. Wrap them in begin.
+    // Issue #5676: (if cond then else extra...) used to fold the extra
+    // forms into the else branch, silently changing the meaning when the
+    // condition was true. The operand count is part of the contract; reject
+    // with a located parse error instead. Wrap a multi-form else in begin.
     if (s.lex.peek().kind == TokenKind::RParen) {
         s.lex.consume(); // ')'
     } else {
-        std::vector<NodeId> extra = {e};
+        s.deferred_line = tok.line;
+        s.deferred_column = tok.column;
+        s.defer("(if cond then [else]) takes 2 or 3 operands; "
+                "wrap extra forms in (begin ...)");
         while (s.lex.peek().kind != TokenKind::RParen && !s.lex.eof()) {
             auto x = parse_expr(s);
             if (x == aura::ast::NULL_NODE) {
                 // Issue #5051: same guard for the extra-argument loop.
                 if (consume_malformed_token(s))
                     break;
-                continue; // a skipped form: keep the historical behaviour
             }
-            extra.push_back(x);
         }
-        s.lex.consume(); // ')'
-        e = (extra.size() == 1) ? extra[0] : s.flat.add_begin(extra);
+        if (s.lex.peek().kind == TokenKind::RParen)
+            s.lex.consume();
+        return aura::ast::NULL_NODE;
     }
     auto id = s.flat.add_if(c, t, e);
     s.flat.set_loc(id, tok.line, tok.column);

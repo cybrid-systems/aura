@@ -5831,6 +5831,21 @@ static int cli_tool_missing_5171(const CliToolProgram5171& prog) {
 // flag from the program token.
 static int cli_leading_option_5170(std::string_view a);
 
+// Issue #5675: an error value at the top level is a failed run, and the
+// user needs the same located diagnostic the file face prints instead of
+// a bare "<error>".
+static void print_top_level_error(aura::compiler::CompilerService& cs,
+                                  aura::compiler::types::EvalValue value, std::string_view source) {
+    auto& evaluator = cs.evaluator();
+    std::string message = evaluator.soft_error_message(value);
+    const auto maybe_location = evaluator.error_location(value);
+    const aura::diag::SourceLocation location =
+        maybe_location ? *maybe_location : aura::diag::SourceLocation{};
+    aura::diag::Diagnostic diagnostic{evaluator.error_value_kind(value), std::move(message),
+                                      location};
+    std::println(std::cerr, "error: {}", diagnostic.format_with_source(source));
+}
+
 static int run_cli_ir(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     // #5167: --preset / --grant / --deny mint the same soft session as the
@@ -5932,13 +5947,12 @@ static int run_cli_ir(int argc, char** argv) {
         std::println(std::cerr, "error: {}", result.error().format_with_source(source));
         return 1;
     }
+    if (aura::compiler::types::is_error(*result)) {
+        print_top_level_error(cs, *result, source);
+        return 1;
+    }
     if (!is_void(*result))
         std::println("{}", fmt_val(*result, cs));
-    // Issue #5674: an error value at the top level is a failed run on the
-    // file face; the IR face used to print it and exit 0, so a program
-    // could be rejected by the interpreter and "pass" under --ir.
-    if (aura::compiler::types::is_error(*result))
-        return 1;
     // Issue #5235: an error consumed by display fails the IR run, matching
     // the file and --jit faces.
     return aura_displayed_error_count() > 0 ? 1 : 0;
@@ -6842,6 +6856,16 @@ static int run_cli_jit(int argc, char** argv) {
             continue;
         positionals.push_back(argv[i]);
     }
+    if (!profile_out.empty()) {
+        // Issue #5570/#5674: the PGO rows come from the IR executor's entry
+        // and back-edge counters. A fully specialized entry can run the
+        // whole program natively and leave the profile empty, which made
+        // the manual loop produce a header-only file. Profiling exports
+        // hotness, not the specialization decision, so observe on the
+        // generic path; the program's control flow is unchanged.
+        ::setenv("AURA_JIT_FORCE_GENERIC", "1", /*overwrite=*/0);
+        ::aura::config::reload();
+    }
     if (!positionals.empty()) {
         // Issue #5235: a positional that names a file is read as a file,
         // the same rule --typecheck and --ir already follow.
@@ -6891,12 +6915,12 @@ static int run_cli_jit(int argc, char** argv) {
         // Issue #5241: same #5240 bucket as the eval faces.
         return exit_code_for_kind(result.error().kind);
     }
+    if (aura::compiler::types::is_error(*result)) {
+        print_top_level_error(cs, *result, input);
+        return 1;
+    }
     if (!is_void(*result))
         std::println("{}", fmt_val(*result, cs));
-    // Issue #5674: same top-level error-value rule as --ir and the file
-    // face, so all four faces agree on the verdict.
-    if (aura::compiler::types::is_error(*result))
-        return 1;
     // Issue #4603: an error consumed by JIT-inlined display/write fails
     // the run, like the eval path's #4497 rule. `(car 5)` after the
     // non-pair deopt lands on aura_display_value's error arm, which

@@ -608,36 +608,49 @@ lower_flat_set(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
     auto val_id = v.children.empty() ? NULL_NODE : v.child(0);
     auto val_slot = lower_flat_expr(state, flat, pool, val_id, cache, cache_hits);
 
-    // Issue #4865: a top-level value define is a live evaluator
-    // cell; write it before any captured/local scope binding can
-    // shadow it, otherwise force-soa silently drops the side effect.
-    if (state.value_cells) {
-        auto vc_it = state.value_cells->find(std::string(name));
-        if (vc_it != state.value_cells->end()) {
-            state.emit(IROpcode::TopCellStore, static_cast<std::uint32_t>(vc_it->second), val_slot);
-            return val_slot;
+    // Issue #5677: a lexical binding wins over a same-named top-level
+    // value cell. The old order wrote the global cell first, so
+    // (let ((sum 0)) (set! sum 7)) mutated the prelude's sum and the local
+    // read stayed 0. A *captured* free var that names a live top-level
+    // value cell still writes that cell (Issue #4865), because the
+    // captured slot is only a copy of the evaluator cell.
+    const auto value_cell_slot = [&](const std::string& key) -> std::optional<std::uint32_t> {
+        if (state.value_cells) {
+            auto vc_it = state.value_cells->find(key);
+            if (vc_it != state.value_cells->end())
+                return static_cast<std::uint32_t>(vc_it->second);
         }
-    }
-    if (const auto* slots = call_slot_cells_4681()) {
-        auto sit = slots->find(std::string(name));
-        if (sit != slots->end()) {
-            state.emit(IROpcode::TopCellStore, static_cast<std::uint32_t>(sit->second), val_slot);
-            return val_slot;
+        if (const auto* slots = call_slot_cells_4681()) {
+            auto sit = slots->find(key);
+            if (sit != slots->end())
+                return static_cast<std::uint32_t>(sit->second);
         }
-    }
-
+        return std::nullopt;
+    };
     for (auto it = state.scopes.rbegin(); it != state.scopes.rend(); ++it) {
         auto found = it->find(std::string(name));
-        if (found != it->end()) {
-            auto& binding = found->second;
-            if (binding.kind == BindingKind::Cell) {
-                state.emit(IROpcode::CellSet, binding.slot, val_slot);
-                return val_slot;
-            }
-            // For local vars, just update the slot value
-            state.emit(IROpcode::Local, binding.slot, val_slot);
+        if (found == it->end())
+            continue;
+        auto& binding = found->second;
+        if (binding.kind == BindingKind::Cell) {
+            state.emit(IROpcode::CellSet, binding.slot, val_slot);
             return val_slot;
         }
+        if (binding.kind == BindingKind::Captured) {
+            // #4865: the slot only mirrors the evaluator cell; keep the
+            // side effect on the cell the program will read next.
+            if (auto cell = value_cell_slot(std::string(name))) {
+                state.emit(IROpcode::TopCellStore, *cell, val_slot);
+                return val_slot;
+            }
+        }
+        // For local vars, just update the slot value
+        state.emit(IROpcode::Local, binding.slot, val_slot);
+        return val_slot;
+    }
+    if (auto cell = value_cell_slot(std::string(name))) {
+        state.emit(IROpcode::TopCellStore, *cell, val_slot);
+        return val_slot;
     }
     // Issue #3927: name not in lambda scopes (write-only free
     // var filtered out, or REPL value-define cell). Caller

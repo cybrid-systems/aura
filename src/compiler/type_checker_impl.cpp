@@ -7326,24 +7326,19 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
             // Issue #5674: a lambda argument's synthesized return type can
             // stay unresolved when its body calls the enclosing recursive
             // function, so the function-vs-function unify failed on return
-            // covariance even though every parameter lined up. A call site
-            // only constrains the parameter side; the lambda body checks its
-            // own returns. Accept when the arity and every parameter agree.
+            // covariance even though the arity matched. Report nothing: a
+            // call site only constrains the parameter side, and the lambda
+            // body checks its own returns. Keep the unifier untouched here
+            // (folding the params into the expected vars changed the static
+            // slot column and with it the JIT's specialization decisions).
+            bool lambda_arity_matches = false;
             if (!arg_exp_unify) {
-                auto* actual_fn = reg_.func_of(cs_.find(arg_type));
-                auto* expected_fn = reg_.func_of(cs_.find(ft.args[i]));
-                if (actual_fn != nullptr && expected_fn != nullptr &&
-                    actual_fn->args.size() == expected_fn->args.size()) {
-                    bool params_ok = true;
-                    for (std::size_t pi = 0; pi < actual_fn->args.size(); ++pi) {
-                        if (!cs_.consistent_unify(expected_fn->args[pi], actual_fn->args[pi])) {
-                            params_ok = false;
-                            break;
-                        }
-                    }
-                    if (params_ok)
-                        arg_exp_unify = true;
-                }
+                const auto arg_node = flat.get(arg_id);
+                const auto* actual_fn = reg_.func_of(cs_.find(arg_type));
+                const auto* expected_fn = reg_.func_of(cs_.find(ft.args[i]));
+                lambda_arity_matches = arg_node.tag == NodeTag::Lambda && actual_fn != nullptr &&
+                                       expected_fn != nullptr &&
+                                       actual_fn->args.size() == expected_fn->args.size();
             }
             // Issue #5363: a Void argument carries no value information, so
             // "expected X, got Void" states nothing the caller can act on —
@@ -7355,7 +7350,7 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
             // gradual; a genuine ground-vs-ground mismatch (e.g. String
             // passed to +) is unaffected.
             const bool arg_is_void = cs_.find(arg_type) == reg_.void_type();
-            if (!arg_exp_unify && !arg_is_void) {
+            if (!arg_exp_unify && !arg_is_void && !lambda_arity_matches) {
                 // Issue #79: tag the offending argument node with the error
                 // kind so AuraQuery `(has-error? N)` can find it directly.
                 flat.set_node_error(arg_id, static_cast<std::uint8_t>(ErrorKind::TypeError));
