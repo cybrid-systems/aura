@@ -3440,6 +3440,89 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
         return types::make_pair(pi);
     };
 
+    // Issue #5755: datum mode is what a legacy defmacro argument goes through
+    // (#4759): the template result is printed with datum->string and re-read
+    // as code. The binding-form encodings below - (let ("a" . 5) . body),
+    // (lambda ("a") . body), (if c t . e), (define "f" . v) - are the private
+    // shapes eval_data_as_code reads, not source. Re-read as code they lost
+    // the bindings: (id (let ((a 5)) (+ a 1))) gave 1 instead of 6, and an
+    // immediately applied lambda gave <unknown>. In datum mode build the
+    // source-shaped list instead, one per node, so the re-read flat is the
+    // same tree the caller wrote.
+    if (datum) {
+        const auto sym_5755 = [&](aura::ast::SymId id) -> EvalValue {
+            return intern_symbol(pool.resolve(id));
+        };
+        const auto child_5755 = [&](std::size_t i) -> EvalValue {
+            return ast_to_data(flat, pool, v.child(i), datum);
+        };
+        // Recurse first, then lock only for the pair pushes (#3703).
+        const auto list_5755 = [&](const std::vector<EvalValue>& items,
+                                   EvalValue tail) -> EvalValue {
+            std::scoped_lock lock(alloc_storage_lock_);
+            for (auto it = items.rbegin(); it != items.rend(); ++it) {
+                const auto pi = pairs_.size();
+                pairs_.push_back(Pair{*it, tail});
+                tail = make_pair(pi);
+            }
+            return tail;
+        };
+        switch (v.tag) {
+            case ast::NodeTag::IfExpr: {
+                if (v.children.size() < 2)
+                    break;
+                std::vector<EvalValue> items{intern_symbol("if"), child_5755(0), child_5755(1)};
+                // A missing else is NULL_NODE; printing it as () would turn
+                // the re-read (if c t) into (if c t '()).
+                if (v.children.size() > 2 && v.child(2) != ast::NULL_NODE)
+                    items.push_back(child_5755(2));
+                return list_5755(items, make_void());
+            }
+            case ast::NodeTag::Lambda: {
+                // Bit 0 of int_value is the dotted-rest flag (add_lambda):
+                // (lambda (a . rest) ...) and (lambda args ...).
+                const bool dotted = (v.int_value & 1) != 0;
+                std::vector<EvalValue> names;
+                names.reserve(v.params.size());
+                for (const auto pid : v.params)
+                    names.push_back(sym_5755(pid));
+                EvalValue params = make_void();
+                if (dotted && !names.empty()) {
+                    params = names.back();
+                    names.pop_back();
+                }
+                params = list_5755(names, params);
+                std::vector<EvalValue> items{intern_symbol("lambda"), params};
+                if (!v.children.empty() && v.child(0) != ast::NULL_NODE)
+                    items.push_back(child_5755(0));
+                return list_5755(items, make_void());
+            }
+            case ast::NodeTag::Define:
+            case ast::NodeTag::Set: {
+                if (v.children.empty())
+                    break;
+                const auto* head = v.tag == ast::NodeTag::Define ? "define" : "set!";
+                return list_5755({intern_symbol(head), sym_5755(v.sym_id), child_5755(0)},
+                                 make_void());
+            }
+            case ast::NodeTag::Let:
+            case ast::NodeTag::LetRec: {
+                if (v.children.size() < 2)
+                    break;
+                const auto* head = v.tag == ast::NodeTag::LetRec ? "letrec" : "let";
+                const auto body = child_5755(1);
+                // (let () body) is parsed as a Let with no name (#4359).
+                if (v.sym_id == ast::INVALID_SYM)
+                    return list_5755({intern_symbol(head), make_void(), body}, make_void());
+                const auto binding = list_5755({sym_5755(v.sym_id), child_5755(0)}, make_void());
+                const auto bindings = list_5755({binding}, make_void());
+                return list_5755({intern_symbol(head), bindings, body}, make_void());
+            }
+            default:
+                break;
+        }
+    }
+
     switch (v.tag) {
         case ast::NodeTag::LiteralInt:
             // Issue #4490: #t / #f are LiteralInt 1/0 with the BoolLiteral

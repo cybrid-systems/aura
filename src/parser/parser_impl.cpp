@@ -841,6 +841,13 @@ NodeId parse_list(ParserState& s) {
     return id;
 }
 
+// Issue #5752: AURA_COMPAT_IF_FOLD=1 reopens the old 4+-operand if fold
+// (into the else branch) with a warning, as a migration window for #5676.
+static bool if_fold_compat_5752() {
+    const char* env = std::getenv("AURA_COMPAT_IF_FOLD");
+    return env != nullptr && std::string_view(env) == "1";
+}
+
 // Issue #5051: parse_expr reports a malformed token (TokenKind::Error, e.g.
 // `#a` or a malformed `#\name`) by returning NULL_NODE WITHOUT consuming it —
 // the deferred error keeps the position (#4129). A caller that only checks
@@ -888,11 +895,37 @@ NodeId parse_if(ParserState& s) {
     // with a located parse error instead. Wrap a multi-form else in begin.
     if (s.lex.peek().kind == TokenKind::RParen) {
         s.lex.consume(); // ')'
+    } else if (e != aura::ast::NULL_NODE && if_fold_compat_5752()) {
+        // Issue #5752: opt-in transition window for the #5676 break. With
+        // AURA_COMPAT_IF_FOLD=1 the extra forms fold into the else branch,
+        // exactly what the old reader did - (if C T E1 E2) runs as
+        // (if C T (begin E1 E2)) - and every site warns on stderr. The
+        // default stays the located parse error.
+        const auto extra_line = s.lex.peek().line;
+        const auto extra_column = s.lex.peek().column;
+        std::vector<aura::ast::NodeId> else_forms{e};
+        while (s.lex.peek().kind != TokenKind::RParen && !s.lex.eof()) {
+            auto x = parse_expr(s);
+            if (x == aura::ast::NULL_NODE)
+                return aura::ast::NULL_NODE;
+            else_forms.push_back(x);
+        }
+        if (s.lex.peek().kind != TokenKind::RParen)
+            return aura::ast::NULL_NODE;
+        s.lex.consume(); // ')'
+        std::println(std::cerr,
+                     "warning: {}:{}: (if cond then else ...) with {} operands: the extra "
+                     "forms were folded into the else branch (AURA_COMPAT_IF_FOLD=1, "
+                     "deprecated); run aura --migrate-if --write <file> to rewrite them "
+                     "as (begin ...)",
+                     extra_line, extra_column, else_forms.size() + 2);
+        e = s.flat.add_begin(else_forms);
     } else {
         s.deferred_line = tok.line;
         s.deferred_column = tok.column;
         s.defer("(if cond then [else]) takes 2 or 3 operands; "
-                "wrap extra forms in (begin ...)");
+                "wrap extra forms in (begin ...) (aura --migrate-if --write <file> "
+                "rewrites every site)");
         while (s.lex.peek().kind != TokenKind::RParen && !s.lex.eof()) {
             auto x = parse_expr(s);
             if (x == aura::ast::NULL_NODE) {

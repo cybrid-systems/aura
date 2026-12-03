@@ -779,8 +779,19 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
                                                                "stack-cover-dies-at-return", alloc);
     // Issue #5374: phase timing (declared at function entry).
     auto pr = aura::parser::parse_to_flat(content, *flat_ptr, *pool_ptr);
-    if (!pr.success || pr.root == aura::ast::NULL_NODE)
-        return fail_module_parse(resolved, pr.error);
+    if (!pr.success || pr.root == aura::ast::NULL_NODE) {
+        // Issue #5751: the parser's location carries no file (file_id 0),
+        // and file_id 0 formats as the entry program. Name the module that
+        // failed instead: m.aura:5:7, not main.aura:5:7. The module's own
+        // id comes from the same table bind_flat_to_source_file uses below.
+        std::string located = pr.error;
+        if (!pr.errors.empty() && pr.errors.front().location.valid()) {
+            auto first = pr.errors.front();
+            first.location.file_id = aura::diag::register_source_file(resolved, content);
+            located = first.format();
+        }
+        return fail_module_parse(resolved, located);
+    }
     flat_ptr->root = pr.root;
     // Issue #4916: diagnostics produced by this module's code name this
     // file and quote its lines (not the entry file's same line number).
