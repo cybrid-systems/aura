@@ -280,18 +280,24 @@ void WorkerThread::enqueue(Fiber* fiber) {
     if (auto* m = worker_metrics_.load(std::memory_order_acquire)) {
         m->local_pushes.fetch_add(1, std::memory_order_relaxed);
     }
-    // Issue #5538: wake_evfd_ is not in any epoll set. The write on every
-    // enqueue was a syscall the worker only read once, just before park.
-    // wake_cv_ is the real wakeup, and the remote path still holds
-    // wake_mutex_ across notify_one (#4783 / #2573).
-    if (g_worker_ctx == &ctx_) {
-        wake_cv_.notify_one();
-    } else {
-        // Issue #4783: pair the remote notify with wake_mutex_ so it cannot
-        // land between the parker's predicate check and its sleep (lost
-        // wakeup → full 100 ms park). Same pairing as stop() (#2573).
+    // Issue #5538: wake_evfd_ is not in any epoll set. wake_cv_ is the real
+    // wakeup.
+    // Issue #5728: only a PARKED worker needs a futex wake. The owner path
+    // (this worker is executing) never does. The remote path holds
+    // wake_mutex_ across the notify so it cannot land between the parker's
+    // predicate check and its sleep (#4783 / #2573); when the worker is
+    // running, inject_pending_ is the hand-off and its next Phase-4
+    // predicate re-check sees the staged fiber. This coalesces a batch of
+    // remote enqueues into one wake.
+    if (g_worker_ctx != &ctx_) {
         std::scoped_lock<std::mutex> lock(wake_mutex_);
-        wake_cv_.notify_one();
+        if (parked_) {
+            // Claim the wake before notifying: the rest of this batch sees
+            // parked_ false and stages without another futex wake. The
+            // woken worker drains every staged fiber before it next parks.
+            parked_ = false;
+            wake_cv_.notify_one();
+        }
     }
 }
 
@@ -315,11 +321,13 @@ void WorkerThread::enqueue_fifo(Fiber* fiber) {
     if (auto* m = worker_metrics_.load(std::memory_order_acquire)) {
         m->local_pushes.fetch_add(1, std::memory_order_relaxed);
     }
-    if (g_worker_ctx == &ctx_) {
-        wake_cv_.notify_one();
-    } else {
+    // Issue #5728: coalesce, as in enqueue().
+    if (g_worker_ctx != &ctx_) {
         std::scoped_lock<std::mutex> lock(wake_mutex_);
-        wake_cv_.notify_one();
+        if (parked_) {
+            parked_ = false;
+            wake_cv_.notify_one();
+        }
     }
 }
 
@@ -986,13 +994,19 @@ void WorkerThread::run() {
             const auto park_ms = aura_hold_budget_cancel_armed() ? std::chrono::milliseconds(10)
                                                                  : std::chrono::milliseconds(100);
 
-            // Wait on condition variable
+            // Wait on condition variable. Issue #5728: publish parked_
+            // under the same mutex the remote enqueue takes; the predicate
+            // re-check makes a wake that landed before this point visible
+            // (inject_pending_ / pending owner push), so a remote enqueue
+            // that skipped notify_one cannot be lost.
             std::unique_lock<std::mutex> lock(wake_mutex_);
+            parked_ = true;
             wake_cv_.wait_for(lock, park_ms, [this]() {
                 return !local_queue_.empty_approx() ||
                        inject_pending_.load(std::memory_order_acquire) ||
                        !running_.load(std::memory_order_acquire);
             });
+            parked_ = false;
         } else {
             // Record busy time
             if (my_metrics && was_busy) {

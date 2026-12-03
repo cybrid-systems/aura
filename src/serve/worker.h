@@ -309,6 +309,13 @@ private:
     // Condition variable for sleep/wake
     std::mutex wake_mutex_;
     std::condition_variable wake_cv_;
+    // Issue #5728: true while the worker is inside the Phase-4 cv wait
+    // (set/cleared under wake_mutex_). A remote enqueue only notifies a
+    // parked worker; while it is running, inject_pending_ is the hand-off
+    // and the next Phase-4 predicate re-check observes it. This coalesces
+    // the wake storm when a batch of fibers is enqueued while the worker is
+    // already awake.
+    bool parked_ = false;
 
     // Remote-enqueue staging. local_queue_ (Chase-Lev) is owner-push-only;
     // foreign threads stage here under inject_mutex_ and the owner thread
