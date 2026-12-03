@@ -1050,7 +1050,10 @@ set_target_properties(aura_test_objects PROPERTIES
 # necessary to make aura_test_objects compile.
 aura_target_cxx_modules(aura_test_objects WITH_REFLECT WITH_TYPE_CONCEPTS WITH_TEST_STRATEGY)
 set_source_files_properties(src/reflect/reflect.ixx PROPERTIES COMPILE_FLAGS "${AURA_REFLECTION_FLAG}")
-target_include_directories(aura_test_objects PUBLIC ${CMAKE_SOURCE_DIR}/src)
+# Issue #5723: evaluator_primitives_vector.cpp includes lib/rt/hot_prims_core.h
+# root-relative, so the shared test objects need the source root too (the main
+# target already has it; unit / issue-farm builds compile through this lib).
+target_include_directories(aura_test_objects PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR})
 target_compile_features(aura_test_objects PUBLIC cxx_std_26)
 aura_test_compile_options(aura_test_objects)
 # Issue #273: enforce FlatAST hot-path contracts in issue tests.
