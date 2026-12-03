@@ -615,17 +615,30 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                                      TierSlot4682& slot, const std::string& name,
                                      std::uint32_t mk_self_cell) {
     using Op = aura::ir::IROpcode;
+    // Issue #5491: under the tier trace, name the structural refusal. The
+    // per-opcode refusal is named by the default arm of the scan below.
+    const auto tier_refuse_4682 = [&](const char* why) -> std::unique_ptr<TierJob4682> {
+        if (tier_jit_trace_4682_()) {
+            std::fprintf(stderr, "[tier4682] %s ineligible: %s", name.c_str(), why);
+            std::fputc(10, stderr);
+        }
+        return nullptr;
+    };
     const aura::ir::IRFunction* fnp = nullptr;
     for (const auto& f : mod.functions) {
         if (f.id == mod.entry_function_id)
             continue;
         if (fnp)
-            return nullptr; // more than one body (nested lambdas): out of scope
+            return tier_refuse_4682("more than one body (nested lambdas): out of scope");
         fnp = &f;
     }
-    if (!fnp || !fnp->free_vars.empty() || fnp->local_count == 0 ||
-        fnp->arg_count > fnp->local_count || fnp->marker == 1 || fnp->blocks.empty())
-        return nullptr;
+    if (!fnp)
+        return tier_refuse_4682("no body");
+    if (!fnp->free_vars.empty())
+        return tier_refuse_4682("free variables (closure env)");
+    if (fnp->local_count == 0 || fnp->arg_count > fnp->local_count || fnp->marker == 1 ||
+        fnp->blocks.empty())
+        return tier_refuse_4682("locals/args/marker/blocks");
     const auto& f = *fnp;
     std::uint32_t self_cell = UINT32_MAX;
     std::uint64_t self_calls = 0;
@@ -680,6 +693,12 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     ++self_calls;
                     break;
                 default:
+                    if (tier_jit_trace_4682_()) {
+                        std::fprintf(stderr, "[tier4682] %s ineligible: opcode %u at block %zu",
+                                     name.c_str(), static_cast<unsigned>(in.opcode),
+                                     static_cast<std::size_t>(&blk - f.blocks.data()));
+                        std::fputc(10, stderr);
+                    }
                     return nullptr;
             }
             // A slot written by anything but TopCellLoad is no longer
