@@ -30,14 +30,34 @@ PROCESS_THEME = "reader-macro-fixes"
 PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 600
 CASES = (
-    (5751, "test_required_module_parse_error_names_the_module", "TestModuleParseError.test_required_module_parse_error_names_the_module"),
-    (5751, "test_nested_require_names_the_deepest_module", "TestModuleParseError.test_nested_require_names_the_deepest_module"),
+    (
+        5751,
+        "test_required_module_parse_error_names_the_module",
+        "TestModuleParseError.test_required_module_parse_error_names_the_module",
+    ),
+    (
+        5751,
+        "test_nested_require_names_the_deepest_module",
+        "TestModuleParseError.test_nested_require_names_the_deepest_module",
+    ),
     (5752, "test_default_is_still_a_parse_error", "TestIfMigration.test_default_is_still_a_parse_error"),
     (5752, "test_migrate_reports_and_rewrites", "TestIfMigration.test_migrate_reports_and_rewrites"),
-    (5752, "test_migrate_keeps_data_comments_and_strings", "TestIfMigration.test_migrate_keeps_data_comments_and_strings"),
-    (5752, "test_compat_fold_warns_and_matches_migration", "TestIfMigration.test_compat_fold_warns_and_matches_migration"),
+    (
+        5752,
+        "test_migrate_keeps_data_comments_and_strings",
+        "TestIfMigration.test_migrate_keeps_data_comments_and_strings",
+    ),
+    (
+        5752,
+        "test_compat_fold_warns_and_matches_migration",
+        "TestIfMigration.test_compat_fold_warns_and_matches_migration",
+    ),
     (5755, "test_binding_forms_as_macro_arguments", "TestMacroBindingArgs.test_binding_forms_as_macro_arguments"),
-    (5755, "test_restricted_refuses_instead_of_wrong_value", "TestMacroBindingArgs.test_restricted_refuses_instead_of_wrong_value"),
+    (
+        5755,
+        "test_restricted_refuses_instead_of_wrong_value",
+        "TestMacroBindingArgs.test_restricted_refuses_instead_of_wrong_value",
+    ),
 )
 
 
@@ -48,8 +68,7 @@ def run_aura(
     drop: tuple[str, ...] = (),
 ) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
-    for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT",
-                "AURA_COMPAT_IF_FOLD", *drop):
+    for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT", "AURA_COMPAT_IF_FOLD", *drop):
         env.pop(key, None)
     env["AURA_RUNTIME_DIR"] = str(ROOT)
     if extra_env:
@@ -74,8 +93,7 @@ class TestModuleParseError(unittest.TestCase):
             (work / "mod.aura").write_text(MOD)
             (work / "main.aura").write_text('(require "mod" all:)\n(display (f 1))\n(newline)\n')
             (work / "sub").mkdir()
-            (work / "sub" / "broken.aura").write_text(
-                '(define (broken x) (if (> x 0) "a" "b" "EXTRA"))\n')
+            (work / "sub" / "broken.aura").write_text('(define (broken x) (if (> x 0) "a" "b" "EXTRA"))\n')
             (work / "m2.aura").write_text('(require "sub/broken" all:)\n(display "loaded")\n')
             got = run_aura(["--preset", "dev", "main.aura"], work)
             self.assertNotEqual(got.returncode, 0, got.stdout)
@@ -98,7 +116,7 @@ class TestModuleParseError(unittest.TestCase):
             self.assertNotIn("top.aura:5:7", got.stderr, got.stderr)
 
 
-LEGACY = '''; (if a b c d) in a comment stays
+LEGACY = """; (if a b c d) in a comment stays
 (define (f x)
   (if (> x 0) "pos" "neg" ; trailing comment
       (display "side")   #| block (if 1 2 3 4) |#
@@ -110,11 +128,11 @@ LEGACY = '''; (if a b c d) in a comment stays
 (display (f 1)) (display (f -1)) (display (g #f)) (display (g #t))
 (display q) (display qq) (display s)
 (newline)
-'''
+"""
 
 LEGACY_OUT = "possideEXTRA51(if a b c d)(if a b c 3)(if 1 2 3 4)"
 
-MIGRATED = '''; (if a b c d) in a comment stays
+MIGRATED = """; (if a b c d) in a comment stays
 (define (f x)
   (if (> x 0) "pos" (begin "neg" ; trailing comment
       (display "side")   #| block (if 1 2 3 4) |#
@@ -126,7 +144,7 @@ MIGRATED = '''; (if a b c d) in a comment stays
 (display (f 1)) (display (f -1)) (display (g #f)) (display (g #t))
 (display q) (display qq) (display s)
 (newline)
-'''
+"""
 
 
 class TestIfMigration(unittest.TestCase):
@@ -216,8 +234,20 @@ MACRO = """(defmacro (id x) x)
 """
 
 MACRO_OUT = [
-    "6", "6", "10", "5", "7", "3", "#t", "3", "3", "4", "40", "16",
-    "(let ((a 5)) (+ a 1))", "(lambda (a . r) r)",
+    "6",
+    "6",
+    "10",
+    "5",
+    "7",
+    "3",
+    "#t",
+    "3",
+    "3",
+    "4",
+    "40",
+    "16",
+    "(let ((a 5)) (+ a 1))",
+    "(lambda (a . r) r)",
 ]
 
 

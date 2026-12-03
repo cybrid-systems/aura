@@ -995,7 +995,7 @@ static std::string project_channel_4913() {
 // interface, no shell out, no new Aura primitive).
 #include "cli_fmt.inc" // Issue #5263: --fmt scanner / conservative reindent
 #include "cli_lsp_4911.inc"
-#include "cli_subset_c_5574.inc" // Issue #5574: --emit-c --no-runtime
+#include "cli_subset_c_5574.inc"   // Issue #5574: --emit-c --no-runtime
 #include "cli_migrate_if_5752.inc" // Issue #5752: --migrate-if (#5676 migration)
 
 // Write one template's files under dir, substituting {{name}} / {{channel}}.
@@ -4510,7 +4510,8 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "  --fmt reindents only: comments (';', '#| |#'), string and character "
                       "literals, and (define (f x) ...) are kept byte for byte");
     std::println(out, "  --unparse re-prints the AST instead: it drops comments and desugars");
-    std::println(out, "  --migrate-if [--write] PATH...   (if C T E1 E2) -> (if C T (begin E1 E2))");
+    std::println(out,
+                 "  --migrate-if [--write] PATH...   (if C T E1 E2) -> (if C T (begin E1 E2))");
     std::println(out, "  --typecheck | --auto-fix | --ir    diagnostics, fixes, evaluation");
     std::println(out, "  --query Q | --query-and-fix        queries over that same program");
     std::println(out, "  --evo-explain                 explain an evolution step (AURA_OBS=1)");

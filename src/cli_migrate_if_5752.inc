@@ -38,8 +38,10 @@ namespace detail {
     };
 
     class Scanner {
-      public:
-        explicit Scanner(std::string_view src) : s_(src), n_(src.size()) {}
+    public:
+        explicit Scanner(std::string_view src)
+            : s_(src)
+            , n_(src.size()) {}
 
         void run() {
             std::size_t i = 0;
@@ -78,7 +80,7 @@ namespace detail {
             return r;
         }
 
-      private:
+    private:
         static constexpr int kMaxDepth = 4096;
 
         std::string_view s_;
@@ -202,8 +204,8 @@ namespace detail {
                 const std::size_t end = datum(i, elem_code, depth + 1);
                 if (elems.empty()) {
                     const char hc = s_[start];
-                    head_is_atom = hc != '(' && hc != '[' && hc != '"' && hc != '\'' &&
-                                   hc != '`' && hc != ',' && hc != '#' && hc != '|';
+                    head_is_atom = hc != '(' && hc != '[' && hc != '"' && hc != '\'' && hc != '`' &&
+                                   hc != ',' && hc != '#' && hc != '|';
                     if (head_is_atom)
                         head = s_.substr(start, end - start);
                 }
@@ -319,8 +321,8 @@ inline int run(int argc, char** argv) {
         // another problem the user has to see first.
         std::string err;
         if (!cli_fmt_5263::parses(res.text, &err)) {
-            std::println(std::cerr, "error: {}: not rewritten, it still does not parse: {}",
-                         shown, err);
+            std::println(std::cerr, "error: {}: not rewritten, it still does not parse: {}", shown,
+                         err);
             failed = true;
             continue;
         }
