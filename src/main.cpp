@@ -996,6 +996,7 @@ static std::string project_channel_4913() {
 #include "cli_fmt.inc" // Issue #5263: --fmt scanner / conservative reindent
 #include "cli_lsp_4911.inc"
 #include "cli_subset_c_5574.inc" // Issue #5574: --emit-c --no-runtime
+#include "cli_migrate_if_5752.inc" // Issue #5752: --migrate-if (#5676 migration)
 
 // Write one template's files under dir, substituting {{name}} / {{channel}}.
 // Returns the file count, or -1 after printing the write error.
@@ -4509,6 +4510,7 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "  --fmt reindents only: comments (';', '#| |#'), string and character "
                       "literals, and (define (f x) ...) are kept byte for byte");
     std::println(out, "  --unparse re-prints the AST instead: it drops comments and desugars");
+    std::println(out, "  --migrate-if [--write] PATH...   (if C T E1 E2) -> (if C T (begin E1 E2))");
     std::println(out, "  --typecheck | --auto-fix | --ir    diagnostics, fixes, evaluation");
     std::println(out, "  --query Q | --query-and-fix        queries over that same program");
     std::println(out, "  --evo-explain                 explain an evolution step (AURA_OBS=1)");
@@ -7801,7 +7803,8 @@ static bool cli_dispatch_mode_5170(std::string_view a) {
            a == "--fmt" || a == "--unparse" || a == "--write" || a == "--cache" ||
            a == "--cache-open" || a == "--strategy" || a == "--hot-swap" || a == "--jit-session" ||
            a == "--jit" || a == "--freeze" || a == "--load" || a == "--emit-binary" ||
-           a == "--emit-c" || a == "--env" || a == "--env-json" || a == "--evo-explain";
+           a == "--emit-c" || a == "--env" || a == "--env-json" || a == "--evo-explain" ||
+           a == "--migrate-if";
 }
 
 // 0 = not one of the options that may sit in front of a tool mode.
@@ -8007,6 +8010,11 @@ static int aura_main(int argc, char* argv[]) {
     if (argc > 1 &&
         (std::string_view(argv[1]) == "--fmt" || std::string_view(argv[1]) == "--unparse"))
         return run_cli_fmt(argc, argv);
+
+    // ── --migrate-if: rewrite (if C T E1 E2 ...) for #5676 (#5752) ─
+    // Usage: ./aura --migrate-if [--write] PATH...
+    if (argc > 1 && std::string_view(argv[1]) == "--migrate-if")
+        return cli_migrate_if_5752::run(argc, argv);
 
     // ── --write: write stdin content to file ──────────────────────
     // Usage: ./aura --write <file>
