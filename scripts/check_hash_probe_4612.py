@@ -72,16 +72,29 @@ def read(path: Path) -> str:
 
 
 def prim_window(src: str, name: str) -> str:
-    """The body of ONE primitive registration (name -> next register_prim)."""
-    # The registration site is the '"<name>",' argument of register_prim --
-    # a plain '"<name>"' also shows up in prose comments.
+    """The body of ONE primitive registration, by paren matching.
+
+    A fixed "name -> next register_prim" slice is not enough: #5723 added
+    registrations that moved the next call thousands of characters away, so
+    the window swallowed the following primitive body (hash-keys scans by
+    design) and AC2 read it as hash-remove! scanning.
+    """
     at = src.find(f'"{name}",')
     if at < 0:
         return ""
-    stop = src.find("register_prim(", at)
-    if stop < 0:
-        stop = len(src)  # the last registration in the file
-    return src[at:stop]
+    start = src.rfind("register_prim(", 0, at)
+    if start < 0:
+        start = at
+    depth = 0
+    for i in range(start, len(src)):
+        c = src[i]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return src[start : i + 1]
+    return src[start:]
 
 
 def main() -> int:
