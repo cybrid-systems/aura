@@ -44,6 +44,19 @@ only relies on the JIT emitting them.
 - No mid-function deopt is introduced; the entry guard still falls back
   to the interpreter before the body starts.
 
+## Write barrier
+
+- A non-promoted `OpCellSet` lowers through `aura_cell_set_jit_lang` ->
+  `aura_cell_set_checked`, which records the old cell word with
+  `aura_gc_satb_write_barrier` before the store. The source checklist is
+  `test_native_cell_write_barrier_5749`.
+- A promoted / static-float cell is function-local and never enters the
+  shared heap; construction-time writes are exempt under #5736.
+- `MakePair` is construction, so it needs no barrier. Pair mutation is
+  not in the accepted subset, so this slice introduces no unbarriered
+  native pair write.
+- The frame root mirror is root publication, not a heap write.
+
 ## Probe and measurement
 
 ```lisp
@@ -98,6 +111,8 @@ again.
 - `tests/python/test_regression.py::test_tier_jit_local_cell_5749`
   creates a NewCell in the function frame, writes it before the self-call,
   and checks the native result against tier-off.
+- `tests/python/test_regression.py::test_native_cell_write_barrier_5749`
+  pins the JIT cell-set lowering to the checked SATB barrier seam.
 - `tests/suite/pair_scope_recycle.aura` adds the 300k build-and-traverse
   case under #5749 (runs with the tier on and off).
 - The named-let self-cell read (the #5491 cell shape) is already covered

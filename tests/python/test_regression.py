@@ -3232,6 +3232,31 @@ def test_tier_jit_local_cell_5749():
     print("  PASS: test_tier_jit_local_cell_5749")
 
 
+def test_native_cell_write_barrier_5749():
+    """Issue #5749: native cell writes go through the #5736 barrier seam.
+
+    The JIT lowers a non-promoted OpCellSet to aura_cell_set_jit_lang; that
+    wrapper calls aura_cell_set_checked, which records the old cell word via
+    aura_gc_satb_write_barrier before the store. A promoted/static-float cell
+    is function-local and never enters the shared heap (construction-time
+    exemption), and MakePair construction needs no barrier.
+    """
+    jit = (REPO / "src/compiler/aura_jit.cpp").read_text(encoding="utf-8")
+    assert "is_entry_bind ? fn_cell_set_jit_bind : fn_cell_set_lang" in jit, (
+        "#5749: OpCellSet no longer lowers to the barrier wrappers"
+    )
+    rt = (REPO / "src/compiler/aura_jit_runtime.cpp").read_text(encoding="utf-8")
+    lang = rt.split("void aura_cell_set_jit_lang", 1)
+    assert len(lang) == 2 and "aura_cell_set_checked" in lang[1].split("\n}", 1)[0], (
+        "#5749: aura_cell_set_jit_lang bypasses the checked seam"
+    )
+    checked = rt.split('extern "C" void aura_cell_set_checked', 1)
+    assert len(checked) == 2 and "aura_gc_satb_write_barrier" in checked[1].split("\n}", 1)[0], (
+        "#5749: cell-set no longer calls the SATB write barrier"
+    )
+    print("  PASS: test_native_cell_write_barrier_5749")
+
+
 def test_tc_infer_flat_in_rebind_count_4682():
     """Issue #4682: tc-infer per rebind must not grow with the rebind count.
 
@@ -6505,6 +6530,7 @@ for tf in [
     test_tier_jit_list_self_call_5749,
     test_tier_jit_list_ref_self_call_5749,
     test_tier_jit_local_cell_5749,
+    test_native_cell_write_barrier_5749,
     test_tc_infer_flat_in_rebind_count_4682,
     test_tw_reclaim_ir_frame_roots_4617,
     test_jit,
