@@ -11656,6 +11656,88 @@ Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura:
     return FlatStep::fall();
 }
 
+// Issue #5730: (guard (var clause...) body...) evaluated from the caller's
+// AST. A legacy defmacro expansion loses caller locals (identifiers become
+// strings), so a guard wrapping a blocking tcp-recv inside a fiber dropped
+// the connection. This mirrors eval_flat_on_try and evaluates the clause
+// tests/bodies with the caller's Variables intact.
+Evaluator::FlatStep Evaluator::eval_flat_on_guard(EvalFlatCursor& cur, const aura::ast::NodeView& v,
+                                                  const Env& eval_env, const std::string& cname,
+                                                  const aura::ast::NodeView& callee) {
+    auto& f = cur.f;
+    auto& p = cur.p;
+    (void)callee;
+    if (cname != "guard" || v.children.size() < 2)
+        return FlatStep::fall();
+    if (v.child(1) >= f->size())
+        return FlatStep::fall();
+    auto spec = f->get(v.child(1));
+    if (spec.children.empty())
+        return FlatStep::fall();
+    std::string var_name;
+    auto var_node = f->get(spec.child(0));
+    if (var_node.tag == aura::ast::NodeTag::Variable)
+        var_name = std::string(p->resolve(var_node.sym_id));
+    // Body sequence; any non-error value is the guard result.
+    EvalResult result = make_void();
+    for (std::size_t bi = 2; bi < v.children.size(); ++bi) {
+        result = eval_flat(*f, *p, v.child(bi), eval_env);
+        if (!result)
+            break;
+        if (is_error(*result))
+            break;
+    }
+    if (result && !is_error(*result))
+        return FlatStep::ret(result);
+    EvalValue err_val;
+    if (result && is_error(*result) && !is_string(*result)) {
+        const auto eidx = as_error_idx(*result);
+        if (eidx < error_values_.size())
+            err_val = error_values_[eidx];
+        else
+            err_val = *result;
+    } else if (result) {
+        err_val = *result;
+    } else {
+        auto sidx = push_string_heap(result.error().format());
+        err_val = make_string(sidx);
+    }
+    Env catch_env(&eval_env);
+    catch_env.set_primitives(&primitives_);
+    catch_env.set_owner(this);
+    if (p)
+        catch_env.set_pool(p);
+    if (!var_name.empty())
+        catch_env.bind(var_name, err_val);
+    for (std::size_t ci = 1; ci < spec.children.size(); ++ci) {
+        auto clause = f->get(spec.child(ci));
+        if (clause.children.empty())
+            continue;
+        auto test_node = f->get(clause.child(0));
+        const bool is_else = test_node.tag == aura::ast::NodeTag::Variable &&
+                             std::string(p->resolve(test_node.sym_id)) == "else";
+        if (!is_else) {
+            auto test = eval_flat(*f, *p, clause.child(0), catch_env);
+            if (!test)
+                return FlatStep::ret(test);
+            if (is_error(*test))
+                return FlatStep::ret(test);
+            if (!is_truthy(*test))
+                continue;
+        }
+        EvalResult last = make_void();
+        for (std::size_t hi = 1; hi < clause.children.size(); ++hi) {
+            last = eval_flat(*f, *p, clause.child(hi), catch_env);
+            if (!last)
+                return FlatStep::ret(last);
+            if (is_error(*last))
+                return FlatStep::ret(last);
+        }
+        return FlatStep::ret(last);
+    }
+    return FlatStep::ret(result);
+}
+
 Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                   const Env& eval_env, const std::string& cname,
                                                   const aura::ast::NodeView& callee) {
@@ -13184,6 +13266,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     std::string callee_name;
     if (callee.tag == aura::ast::NodeTag::Variable)
         callee_name = std::string(p->resolve(callee.sym_id));
+    // Issue #5730: guard is a stdlib macro, but the walker evaluates it as a
+    // special form from the caller's AST. Intercept BEFORE macro expansion;
+    // the legacy defmacro data path cannot preserve caller locals.
+    if (callee.tag == aura::ast::NodeTag::Variable) {
+        auto step = eval_flat_on_guard(cur, v, eval_env, callee_name, callee);
+        if (step.kind == FlatStep::Kind::Cont)
+            return FlatStep::cont();
+        if (step.kind == FlatStep::Kind::Ret)
+            return FlatStep::ret(std::move(*step.value));
+    }
     // Issue #4599 follow-up: an empty registry cannot match.
     // Every call used to pay a pool resolve + std::string +
     // hash-table probe here before the prim/closure paths.
@@ -13359,6 +13451,15 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
 
         {
             auto step = eval_flat_on_try(cur, v, eval_env, cname, callee);
+            if (step.kind == FlatStep::Kind::Cont)
+                return FlatStep::cont();
+            if (step.kind == FlatStep::Kind::Ret)
+                return FlatStep::ret(std::move(*step.value));
+        }
+
+        // Issue #5730: guard from the caller's AST.
+        {
+            auto step = eval_flat_on_guard(cur, v, eval_env, cname, callee);
             if (step.kind == FlatStep::Kind::Cont)
                 return FlatStep::cont();
             if (step.kind == FlatStep::Kind::Ret)
@@ -13558,8 +13659,9 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // safepoint per node is the park; the second pair used to repeat the
     // same two loads on the miss path (Issue #5532).
     tw_stw_safepoint();
-    if (tw_reclaim_due())
+    if (tw_reclaim_due()) {
         maybe_reclaim_tw_unreachable();
+    }
     if (aura::serve::g_current_fiber == nullptr && f != nullptr && p != nullptr &&
         !eval_env.is_shared_top_env()) {
         for (int i = 0; i < tls_fast_i_n_5066; ++i) {
@@ -14698,7 +14800,6 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
         }
         return make_void();
     }
-
 
     return std::nullopt;
 }

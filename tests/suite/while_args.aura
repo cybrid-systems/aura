@@ -1,0 +1,28 @@
+; tests/suite/while_args.aura — Issue #5731
+; The closure (EDSL) while takes a predicate and one or more body closures.
+; A non-closure extra argument used to be evaluated once and then silently
+; ignored; it is now rejected with a primitive error.
+
+(require "std/test" all:)
+
+(test-file "while_args.aura")
+
+(test-case "a non-closure body argument is rejected" (hash "issue" 5731)
+  (check= #t (try (while (lambda () #f) (lambda () 1) 7) (catch e #t)))
+  (check (string-contains? (format "~a" (try (while (lambda () #f) (lambda () 1) 7)
+                                             (catch e e)))
+                           "not a body closure")))
+
+(test-case "two closure arguments still loop" (hash "issue" 5731)
+  (let ((i 0))
+    (while (lambda () (< i 3)) (lambda () (set! i (+ i 1))))
+    (check= 3 i)))
+
+(test-case "several body closures still run in order" (hash "issue" 5731)
+  (let ((i 0) (s 0))
+    (while (lambda () (< i 3))
+      (lambda () (set! i (+ i 1)))
+      (lambda () (set! s (+ s 10))))
+    (check= 30 s)))
+
+(test-finish)

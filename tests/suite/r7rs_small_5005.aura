@@ -53,6 +53,11 @@
    (guard (e ((string? e) (list 'str e))) (error "bad")))
 (t-true "guard re-raises unmatched"
         (try (guard (e ((number? e) e)) (error "bad")) (catch e2 #t)))
+; Issue #5730: the guard body keeps the caller's let bindings (a legacy
+; defmacro expansion used to rewrite them as data and drop the let).
+(t= "guard over a let body" 'sent (guard (e (#t 'caught)) (let ((x 1)) 'sent)))
+(t= "guard over a let body in a fiber" 'sent
+   (fiber:join (fiber:spawn (lambda () (guard (e (#t 'caught)) (let ((x 2)) 'sent))))))
 (t= "with-exception-handler" 'handled
    (with-exception-handler (lambda (e) 'handled) (lambda () (error "boom"))))
 (t= "raise-continuable handler value" 42

@@ -82,6 +82,20 @@ void register_control_primitives(PrimRegistrar add, Evaluator& ev) {
     add("while", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !types::is_closure(a[0]) || !types::is_closure(a[1]))
             return make_void();
+        // Issue #5731: (while pred b1 b2 ...) applies every later closure as
+        // a body form. A non-closure argument — the shape a misplaced paren
+        // produces, e.g. (while pred (lambda () ...) (length out)) — was
+        // evaluated once by the call and then silently ignored here, so the
+        // loop ran and the enclosing form returned the pre-loop value.
+        // Reject it instead of running a silently wrong program.
+        for (std::size_t bi = 2; bi < a.size(); ++bi) {
+            if (!types::is_closure(a[bi])) {
+                return make_primitive_error(ev.string_heap_, ev.error_values_,
+                                            "while: argument " + std::to_string(bi + 1) +
+                                                " is not a body closure",
+                                            ev.primitive_error_counter_ptr());
+            }
+        }
         auto pred_cid = types::as_closure_id(a[0]);
         for (;;) {
             auto pred_result = ev.apply_closure(pred_cid, {});

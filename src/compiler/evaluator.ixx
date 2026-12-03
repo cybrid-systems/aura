@@ -7260,6 +7260,11 @@ private:
     [[nodiscard]] FlatStep eval_flat_on_try(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                             const Env& eval_env, const std::string& cname,
                                             const aura::ast::NodeView& callee);
+    // Issue #5730: guard is evaluated from the caller's AST, not from a
+    // legacy defmacro expansion (whose data cannot preserve caller locals).
+    [[nodiscard]] FlatStep eval_flat_on_guard(EvalFlatCursor& cur, const aura::ast::NodeView& v,
+                                              const Env& eval_env, const std::string& cname,
+                                              const aura::ast::NodeView& callee);
     [[nodiscard]] FlatStep eval_flat_on_while(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                               const Env& eval_env, const std::string& cname,
                                               const aura::ast::NodeView& callee);
