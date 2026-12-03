@@ -4,6 +4,7 @@
 module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
+#include <ctime>                          // Issue #5732: CPU time for the pause budget
 
 #include "runtime_shared.h"
 #include "core/atomic_fence_port.h"
@@ -1903,6 +1904,19 @@ namespace {
     // Issue #5732: the next periodic mark may start after this many of the
     // last mark's durations (a 12.5% GC duty cycle on the periodic path).
     constexpr std::uint32_t kTwPauseBudgetFactor = 8;
+    // The budget is for a large live set: that is where the mark is the
+    // reported multi-ms pause. A small heap (a step loop, a test fixture)
+    // keeps the old cadence; throttling it only delays freeing a step's
+    // garbage and regressed reg_soa_leak's closure bound.
+    constexpr std::uint64_t kTwPauseBudgetMinLive = 10000;
+
+    // Issue #5732: per-thread CPU time (excludes scheduler preemption).
+    std::uint64_t thread_cpu_us_5732() noexcept {
+        timespec ts{};
+        (void)::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+        return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ull +
+               static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
+    }
 } // namespace
 
 void Evaluator::maybe_reclaim_tw_unreachable() {
@@ -1929,7 +1943,8 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // resets the window so the back-edge does not retry on every visit.
     // Explicit (gc-heap) and the fiber body-exit sweep bypass this path.
     const auto last_mark_us = tw_last_mark_us_.load(std::memory_order_relaxed);
-    if (last_mark_us != 0) {
+    const std::uint64_t live_after_mark = tw_last_live_.load(std::memory_order_relaxed);
+    if (last_mark_us != 0 && live_after_mark >= kTwPauseBudgetMinLive) {
         const auto now_us = aura::gc_trace::now_steady_us();
         if (now_us < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
             // Re-arm a small window instead of retrying at the next node: the
@@ -2022,6 +2037,10 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     aura::gc_trace::record_stw_phase("safepoint", "tw_reclaim", trace_total_start_us,
                                      aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
                                      aura::gc_trace::now_wall_ms());
+    // Issue #5732: bill the pause budget the mark+sweep CPU only. The
+    // safepoint wait above spins with other threads under load, so counting
+    // it made a 30 us mark look like 10 ms and skipped sweeps a step needed.
+    const std::uint64_t cpu_mark_start_us = thread_cpu_us_5732();
     std::vector<const Env*> envs;
     std::vector<types::EvalValue> held;
     TwRootSet* self_cur = t_tw_cur;
@@ -2084,7 +2103,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
         }
         // Issue #5732: feed the pause budget and report the live/freed
         // counts the mark actually saw (the trace used to say 0/0).
-        const std::uint64_t mark_us = mark_end_us - trace_total_start_us;
+        const std::uint64_t mark_us = thread_cpu_us_5732() - cpu_mark_start_us;
         tw_last_mark_us_.store(
             static_cast<std::uint32_t>(std::min<std::uint64_t>(mark_us, 0xFFFFFFFFu)),
             std::memory_order_relaxed);

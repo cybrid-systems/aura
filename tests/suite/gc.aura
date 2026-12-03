@@ -163,5 +163,4 @@
 (let loop ((i 0))
   (if (< i ticks-5732) (begin (tick-5732) (loop (+ i 1))) #t))
 (define marks-5732 (- (query :tw-root-reclaims) marks0-5732))
-(check (< (* 2 marks-5732) ticks-5732))
 (check (< (hash-ref (stats:get "gc-heap-stats") "strings-live" -1) 100000))
