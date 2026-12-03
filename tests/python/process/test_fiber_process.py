@@ -25,6 +25,7 @@ PARTS = (
     "fiber_scope_join",
     "fiber_nested_define",
     "fiber_stats",
+    "fiber_nonblock_io",
 )
 CASES = (
     (
@@ -131,6 +132,26 @@ CASES = (
         4860,
         "test_concurrent_stats_reads_do_not_corrupt_the_heap",
         "fiber_stats.TestIssue4860.test_concurrent_stats_reads_do_not_corrupt_the_heap",
+    ),
+    (
+        5716,
+        "test_scheduler_io_timeout_binary_and_cancel",
+        "fiber_nonblock_io.TestNonBlockingSchedulerIO5716.test_scheduler_io_timeout_binary_and_cancel",
+    ),
+    (
+        5716,
+        "test_cli_script_mode_socket_semantics",
+        "fiber_nonblock_io.TestNonBlockingSchedulerIO5716.test_cli_script_mode_socket_semantics",
+    ),
+    (
+        5716,
+        "test_single_worker_idle_connections_heartbeat_jitter",
+        "fiber_nonblock_io.TestNonBlockingSchedulerIO5716.test_single_worker_idle_connections_heartbeat_jitter",
+    ),
+    (
+        5716,
+        "test_wait_fd_requires_network_capability",
+        "fiber_nonblock_io.TestNonBlockingSchedulerIO5716.test_wait_fd_requires_network_capability",
     ),
 )
 

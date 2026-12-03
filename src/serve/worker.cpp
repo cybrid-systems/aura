@@ -840,7 +840,8 @@ void WorkerThread::run() {
                 // eventfd that will never fire.
                 const bool session_owed = fiber->commit_park_handoff();
                 const bool offload_owed = fiber->commit_offload_park_handoff();
-                if (session_owed || offload_owed) {
+                const bool io_owed = fiber->commit_io_park_handoff();
+                if (session_owed || offload_owed || io_owed) {
                     fiber->set_queued();
                     pending_.fetch_add(1, std::memory_order_release);
                     ready_fifo_.push_back(fiber);

@@ -1778,6 +1778,53 @@ bool Fiber::commit_offload_park_handoff() noexcept {
     }
 }
 
+// Issue #5716: lock-free Intend/Parked/Owed hand-off for epoll wait_fd.
+void Fiber::begin_io_park_handoff() noexcept {
+    io_park_handoff_.store(1, std::memory_order_release); // Intend
+}
+
+void Fiber::cancel_io_park_handoff() noexcept {
+    io_park_handoff_.store(0, std::memory_order_release); // Idle
+}
+
+bool Fiber::note_io_park_ready() noexcept {
+    auto s = io_park_handoff_.load(std::memory_order_acquire);
+    for (;;) {
+        if (s == 2) { // Parked → caller enqueues
+            if (io_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
+                                                       std::memory_order_acquire))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → worker requeues
+            if (io_park_handoff_.compare_exchange_weak(s, 3, std::memory_order_acq_rel,
+                                                       std::memory_order_acquire))
+                return false;
+            continue;
+        }
+        return false;
+    }
+}
+
+bool Fiber::commit_io_park_handoff() noexcept {
+    auto s = io_park_handoff_.load(std::memory_order_acquire);
+    for (;;) {
+        if (s == 3) { // Owed → requeue
+            if (io_park_handoff_.compare_exchange_weak(s, 0, std::memory_order_acq_rel,
+                                                       std::memory_order_acquire))
+                return true;
+            continue;
+        }
+        if (s == 1) { // Intend → fully parked
+            if (io_park_handoff_.compare_exchange_weak(s, 2, std::memory_order_acq_rel,
+                                                       std::memory_order_acquire))
+                return false;
+            continue;
+        }
+        return false;
+    }
+}
+
 void Fiber::unmap_stack() noexcept {
     if (!stack_)
         return;

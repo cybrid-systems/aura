@@ -764,78 +764,18 @@ void Scheduler::unregister_fiber(int eventfd) {
     wait_map_.erase(eventfd);
 }
 
-// ── Issue #5727: fd readiness park ───────────────────
-//
-// epoll_event.data.ptr is either nullptr (stdin), a Fiber* (fiber eventfd)
-// or the offload token address. Every one of those is at least 4-byte
-// aligned, so a tagged fd with bit 0 set cannot collide with them.
-namespace {
-    constexpr std::uint64_t kFdWaitTag = 1ULL;
-    inline std::uint64_t fd_wait_token(int fd) noexcept {
-        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(fd)) << 1) | kFdWaitTag;
-    }
-} // namespace
-
-void Scheduler::wake_socket_waiter(int fd) noexcept {
-#if AURA_HAVE_EPOLL
-    if (fd < 0 || epoll_fd_ < 0)
-        return;
-    Fiber* fiber = nullptr;
-    {
-        ::aura::compiler::lock_order::AuditedMutexLock lock(
-            socket_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
-        auto it = socket_waiters_.find(fd);
-        if (it != socket_waiters_.end())
-            fiber = it->second;
-    }
-    auto drop_registration = [&] {
-        (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, fd, nullptr);
-        ::aura::compiler::lock_order::AuditedMutexLock lock(
-            socket_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
-        auto it = socket_waiters_.find(fd);
-        if (it != socket_waiters_.end() && it->second == fiber)
-            socket_waiters_.erase(it);
-    };
-    if (!fiber || !owned_fibers_end_contains(fiber) || fiber->is_done()) {
-        drop_registration();
-        return;
-    }
-    // The worker commits the park after Fiber::yield returns: until then
-    // queued_ is still set. A level-triggered registration is reported
-    // again on the next epoll turn, so dropping this one is safe.
-    if (fiber->state() != FiberState::Waiting || fiber->is_queued())
-        return;
-    // One-shot hand-off: the resumed waiter re-checks readiness with recv /
-    // poll and re-registers if the event was spurious.
-    drop_registration();
-    int wid = 0;
-    if (fiber->affinity() >= 0) {
-        wid = std::min(fiber->affinity(), static_cast<int>(workers_.size()) - 1);
-        if (wid < 0)
-            wid = 0;
-    } else {
-        wid = next_worker_id();
-    }
-    if (wid >= 0 && wid < static_cast<int>(workers_.size()))
-        workers_[wid]->enqueue(fiber);
-#else
-    (void)fd;
-#endif
-}
-
+// ── Issue #5727 / #5716: fd readiness park ───────────
+// Delegates to the unified wait_fd epoll reactor when called from a fiber
+// owned by this scheduler without a live mutation boundary; falls back to
+// blocking ::poll otherwise.
 int Scheduler::await_fd_readable(int fd, int timeout_ms) {
     if (fd < 0)
         return -1;
     Fiber* self = g_current_fiber;
-    // The caller must belong to THIS scheduler. A thread-backend fiber (or a
-    // fiber owned by another process-lifetime scheduler) cannot be woken by
-    // this epoll loop; it falls back to the blocking poll below.
     const bool can_park = self != nullptr && self->owner_sched() == this && epoll_fd_ >= 0 &&
                           aura_evaluator_mutation_boundary_depth() == 0 &&
                           aura_evaluator_mutation_boundary_held() == 0;
     if (!can_park) {
-        // Host thread (or a live mutation boundary, where a park is refused):
-        // block in poll with the same budget as the old recv shape.
         const auto deadline = timeout_ms < 0 ? std::chrono::steady_clock::time_point::max()
                                              : std::chrono::steady_clock::now() +
                                                    std::chrono::milliseconds(timeout_ms);
@@ -855,7 +795,6 @@ int Scheduler::await_fd_readable(int fd, int timeout_ms) {
             if (pr > 0)
                 return 1;
             if (pr == 0) {
-                // A zero budget still gets its one poll (Issue #5727).
                 if (timeout_ms < 0 || std::chrono::steady_clock::now() < deadline)
                     continue;
                 return 0;
@@ -864,69 +803,20 @@ int Scheduler::await_fd_readable(int fd, int timeout_ms) {
                 return -1;
         }
     }
-    const auto deadline =
-        timeout_ms < 0 ? std::chrono::steady_clock::time_point::max()
-                       : std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-    for (;;) {
-        struct pollfd pfd = {fd, POLLIN, 0};
-        const int pr = ::poll(&pfd, 1, 0);
-        if (pr > 0)
-            return 1;
-        if (pr < 0 && errno != EINTR)
-            return -1;
-        if (self->is_cancel_requested())
-            return 0;
-        int wait_ms = -1;
-        if (timeout_ms >= 0) {
-            const auto now = std::chrono::steady_clock::now();
-            if (now >= deadline)
-                return 0;
-            const auto left =
-                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-            wait_ms = left < 1 ? 1 : static_cast<int>(left);
-        }
-        {
-            ::aura::compiler::lock_order::AuditedMutexLock lock(
-                socket_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
-            socket_waiters_[fd] = self;
-        }
 #if AURA_HAVE_EPOLL
-        struct epoll_event ee{};
-        ee.events = EPOLLIN; // level-triggered; HUP/ERR are always reported
-        ee.data.u64 = fd_wait_token(fd);
-        if (::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, fd, &ee) != 0) {
-            if (errno != EEXIST || ::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee) != 0) {
-                ::aura::compiler::lock_order::AuditedMutexLock lock(
-                    socket_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
-                auto it = socket_waiters_.find(fd);
-                if (it != socket_waiters_.end() && it->second == self)
-                    socket_waiters_.erase(it);
-                return -1;
-            }
-        }
+    auto cancel_cb = +[](void* ctx) noexcept -> bool {
+        auto* f = static_cast<Fiber*>(ctx);
+        return f != nullptr && f->is_cancel_requested();
+    };
+    const auto st = wait_fd(fd, EPOLLIN, timeout_ms, cancel_cb, self, nullptr);
+    if (st == FdWaitStatus::Ready)
+        return 1;
+    if (st == FdWaitStatus::Timeout || st == FdWaitStatus::Cancelled)
+        return 0;
+    return -1;
+#else
+    return -1;
 #endif
-        // Publish Waiting before the swap so a wake that lands in this
-        // window observes a parkable fiber; queued_ still gates delivery.
-        self->set_state(FiberState::Waiting);
-        if (wait_ms >= 0)
-            self->set_park_deadline_ms(wait_ms);
-        Fiber::yield(YieldReason::BlockingIO);
-        if (wait_ms >= 0)
-            self->clear_park_deadline();
-        self->set_state(FiberState::Running);
-#if AURA_HAVE_EPOLL
-        (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, fd, nullptr);
-#endif
-        {
-            ::aura::compiler::lock_order::AuditedMutexLock lock(
-                socket_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
-            auto it = socket_waiters_.find(fd);
-            if (it != socket_waiters_.end() && it->second == self)
-                socket_waiters_.erase(it);
-        }
-        if (self->is_cancel_requested())
-            return 0;
-    }
 }
 
 // ── on_fiber_done — called by worker when fiber completes ──
@@ -1671,7 +1561,7 @@ void Scheduler::run() {
     int idle_ticks = 0;
 
 #if AURA_HAVE_EPOLL
-    struct epoll_event events[64];
+    struct epoll_event events[256];
 
     while (running_.load(std::memory_order_acquire)) {
         // Block on epoll_wait for events
@@ -1713,7 +1603,7 @@ void Scheduler::run() {
                     wait_ms = park_ms;
             }
         }
-        int n = ::epoll_wait(epoll_fd_, events, 64, wait_ms);
+        int n = ::epoll_wait(epoll_fd_, events, 256, wait_ms);
 
         if (!running_.load(std::memory_order_acquire))
             break;
@@ -1727,15 +1617,15 @@ void Scheduler::run() {
 
         // Process events
         for (int i = 0; i < n; ++i) {
-            // Issue #5727: a socket-readiness registration carries a tagged
-            // fd in data.u64 (low bit 1). Every other user of data.ptr is a
-            // pointer or nullptr, so bit 0 tells them apart.
-            if ((events[i].data.u64 & 1ULL) != 0) {
-                wake_socket_waiter(static_cast<int>(events[i].data.u64 >> 1));
-                continue;
-            }
             if (events[i].data.ptr == &offload_completion_token_) {
                 drain_offload_completions();
+                continue;
+            }
+            if ((events[i].data.u64 & kEpollFdTagBit) != 0) {
+                const int wfd = static_cast<int>(events[i].data.u64 & 0xFFFFFFFFULL);
+                const auto wgen =
+                    static_cast<std::uint32_t>((events[i].data.u64 >> 32) & 0x7FFFFFFFULL);
+                handle_fd_epoll_event(wfd, wgen, events[i].events);
                 continue;
             }
             if (events[i].data.ptr == nullptr) {
@@ -1886,15 +1776,8 @@ void Scheduler::run() {
             for (auto* fiber : expired) {
                 if (fiber->is_done() || fiber->is_queued())
                     continue;
-                int wid = 0;
-                if (fiber->affinity() >= 0) {
-                    wid = std::min(fiber->affinity(), static_cast<int>(workers_.size()) - 1);
-                    if (wid < 0)
-                        wid = 0;
-                } else {
-                    wid = next_worker_id();
-                }
-                workers_[wid]->enqueue(fiber);
+                fiber->cancel_io_park_handoff();
+                enqueue_fiber_from_io(fiber);
                 if (metrics_on_)
                     metrics_.io_events_processed.fetch_add(1, std::memory_order_relaxed);
             }
@@ -2097,6 +1980,352 @@ void Scheduler::resume_from_gc() {
         auto& gc = w->gc_state();
         gc.phase.store(GCPhase::None, std::memory_order_release);
     }
+}
+
+// ── Issue #5716 / #5702: Non-blocking epoll wait_fd reactor ──────────────
+
+void Scheduler::enqueue_fiber_from_io(Fiber* fiber) noexcept {
+    if (!fiber || fiber->is_done() || fiber->is_queued() || workers_.empty())
+        return;
+    int wid = 0;
+    if (fiber->affinity() >= 0) {
+        wid = std::min(fiber->affinity(), static_cast<int>(workers_.size()) - 1);
+        if (wid < 0)
+            wid = 0;
+    } else {
+        wid = next_worker_id();
+    }
+    workers_[wid]->enqueue(fiber);
+}
+
+void Scheduler::handle_fd_epoll_event(int fd, std::uint32_t gen, std::uint32_t ev) noexcept {
+#if AURA_HAVE_EPOLL
+    Fiber* wake_reader = nullptr;
+    Fiber* wake_writer = nullptr;
+    {
+        ::aura::compiler::lock_order::AuditedMutexLock lk(
+            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        auto it = fd_wait_map_.find(fd);
+        if (it == fd_wait_map_.end() || it->second.gen != gen)
+            return;
+        auto& slot = it->second;
+        const bool match_r =
+            slot.reader != nullptr && (ev & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) != 0;
+        const bool match_w = slot.writer != nullptr && (ev & (EPOLLOUT | EPOLLHUP | EPOLLERR)) != 0;
+        if (match_r) {
+            slot.reader->revents.store(ev, std::memory_order_release);
+            slot.reader->active.store(false, std::memory_order_release);
+            wake_reader = slot.reader->fiber;
+            slot.reader.reset();
+        }
+        if (match_w) {
+            slot.writer->revents.store(ev, std::memory_order_release);
+            slot.writer->active.store(false, std::memory_order_release);
+            if (slot.writer->fiber != wake_reader)
+                wake_writer = slot.writer->fiber;
+            slot.writer.reset();
+        }
+        if (!slot.reader && !slot.writer) {
+            if (slot.in_epoll && epoll_fd_ >= 0)
+                (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, fd, nullptr);
+            fd_wait_map_.erase(it);
+        } else if (epoll_fd_ >= 0) {
+            const std::uint32_t next_gen =
+                (fd_wait_gen_.fetch_add(1, std::memory_order_relaxed) & 0x7FFFFFFFu);
+            slot.gen = next_gen;
+            struct epoll_event ee{};
+            ee.events = EPOLLONESHOT | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+            if (slot.reader)
+                ee.events |= EPOLLIN;
+            if (slot.writer)
+                ee.events |= EPOLLOUT;
+            ee.data.u64 = kEpollFdTagBit | (static_cast<std::uint64_t>(next_gen) << 32) |
+                          static_cast<std::uint32_t>(fd);
+            (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
+        }
+    }
+    if (metrics_on_ && (wake_reader || wake_writer))
+        metrics_.io_events_processed.fetch_add(1, std::memory_order_relaxed);
+    if (wake_reader && wake_reader->note_io_park_ready())
+        enqueue_fiber_from_io(wake_reader);
+    if (wake_writer && wake_writer->note_io_park_ready())
+        enqueue_fiber_from_io(wake_writer);
+#else
+    (void)fd;
+    (void)gen;
+    (void)ev;
+#endif
+}
+
+void Scheduler::unwatch_fd(int fd) noexcept {
+#if AURA_HAVE_EPOLL
+    if (fd < 0)
+        return;
+    Fiber* wake_reader = nullptr;
+    Fiber* wake_writer = nullptr;
+    {
+        ::aura::compiler::lock_order::AuditedMutexLock lk(
+            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        auto it = fd_wait_map_.find(fd);
+        if (it == fd_wait_map_.end())
+            return;
+        auto& slot = it->second;
+        if (slot.reader) {
+            slot.reader->revents.store(EPOLLHUP | EPOLLERR, std::memory_order_release);
+            slot.reader->active.store(false, std::memory_order_release);
+            wake_reader = slot.reader->fiber;
+        }
+        if (slot.writer) {
+            slot.writer->revents.store(EPOLLHUP | EPOLLERR, std::memory_order_release);
+            slot.writer->active.store(false, std::memory_order_release);
+            if (slot.writer->fiber != wake_reader)
+                wake_writer = slot.writer->fiber;
+        }
+        if (slot.in_epoll && epoll_fd_ >= 0)
+            (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, fd, nullptr);
+        fd_wait_map_.erase(it);
+    }
+    if (wake_reader && wake_reader->note_io_park_ready())
+        enqueue_fiber_from_io(wake_reader);
+    if (wake_writer && wake_writer->note_io_park_ready())
+        enqueue_fiber_from_io(wake_writer);
+#else
+    (void)fd;
+#endif
+}
+
+FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_ms,
+                                FdCancelCheckFn cancel_check, void* cancel_ctx,
+                                std::uint32_t* out_revents) noexcept {
+#if AURA_HAVE_EPOLL
+    if (out_revents)
+        *out_revents = 0;
+    if (fd < 0 || epoll_fd_ < 0)
+        return FdWaitStatus::Error;
+    Fiber* fiber = g_current_fiber;
+    if (!fiber)
+        return FdWaitStatus::Error;
+    if (timeout_ms != 0 && cancel_check && cancel_check(cancel_ctx))
+        return FdWaitStatus::Cancelled;
+
+    const bool want_in = (epoll_events & EPOLLIN) != 0;
+    const bool want_out = (epoll_events & EPOLLOUT) != 0;
+    if (!want_in && !want_out)
+        return FdWaitStatus::Error;
+
+    // timeout_ms == 0 or live mutation boundary (where Fiber::yield is
+    // refused per #2200 / #5727): fall back to ::poll with the same budget.
+    const bool live_mutation_boundary = aura_evaluator_mutation_boundary_depth() != 0 ||
+                                        aura_evaluator_mutation_boundary_held() != 0;
+    if (timeout_ms == 0 || live_mutation_boundary) {
+        const auto deadline =
+            timeout_ms < 0
+                ? std::chrono::steady_clock::time_point::max()
+                : (std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms));
+        for (;;) {
+            int wait_ms = -1;
+            if (timeout_ms >= 0) {
+                const auto now = std::chrono::steady_clock::now();
+                const auto left =
+                    now < deadline
+                        ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now)
+                              .count()
+                        : 0;
+                wait_ms = left < 1 ? 0 : static_cast<int>(left);
+            }
+            struct pollfd pfd{};
+            pfd.fd = fd;
+            pfd.events = static_cast<short>((want_in ? POLLIN : 0) | (want_out ? POLLOUT : 0));
+            const int pr = ::poll(&pfd, 1, wait_ms);
+            if (pr > 0) {
+                if (out_revents) {
+                    std::uint32_t rev = 0;
+                    if (pfd.revents & POLLIN)
+                        rev |= EPOLLIN;
+                    if (pfd.revents & POLLOUT)
+                        rev |= EPOLLOUT;
+                    if (pfd.revents & POLLHUP)
+                        rev |= EPOLLHUP;
+                    if (pfd.revents & POLLERR)
+                        rev |= EPOLLERR;
+                    *out_revents = rev;
+                }
+                return FdWaitStatus::Ready;
+            }
+            if (pr == 0) {
+                if (timeout_ms < 0 || std::chrono::steady_clock::now() < deadline)
+                    continue;
+                return FdWaitStatus::Timeout;
+            }
+            if (errno == EINTR)
+                continue;
+            return FdWaitStatus::Error;
+        }
+    }
+
+    const bool has_deadline = timeout_ms > 0;
+    const auto deadline =
+        has_deadline ? (std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms))
+                     : std::chrono::steady_clock::time_point{};
+
+    auto entry = std::make_shared<FdWaitEntry>();
+    entry->fiber = fiber;
+
+    auto arm_fd = [&]() -> bool {
+        ::aura::compiler::lock_order::AuditedMutexLock lk(
+            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        auto& slot = fd_wait_map_[fd];
+        if (want_in)
+            slot.reader = entry;
+        if (want_out)
+            slot.writer = entry;
+        const std::uint32_t gen =
+            (fd_wait_gen_.fetch_add(1, std::memory_order_relaxed) & 0x7FFFFFFFu);
+        slot.gen = gen;
+        struct epoll_event ee{};
+        ee.events = EPOLLONESHOT | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+        if (slot.reader)
+            ee.events |= EPOLLIN;
+        if (slot.writer)
+            ee.events |= EPOLLOUT;
+        ee.data.u64 = kEpollFdTagBit | (static_cast<std::uint64_t>(gen) << 32) |
+                      static_cast<std::uint32_t>(fd);
+        int rc = ::epoll_ctl(epoll_fd_, slot.in_epoll ? EPOLL_CTL_MOD : EPOLL_CTL_ADD, fd, &ee);
+        if (rc != 0) {
+            if (errno == EEXIST)
+                rc = ::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
+            else if (errno == ENOENT)
+                rc = ::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, fd, &ee);
+        }
+        if (rc != 0) {
+            if (slot.reader == entry)
+                slot.reader.reset();
+            if (slot.writer == entry)
+                slot.writer.reset();
+            if (!slot.reader && !slot.writer)
+                fd_wait_map_.erase(fd);
+            return false;
+        }
+        slot.in_epoll = true;
+        return true;
+    };
+
+    auto disarm_fd = [&]() noexcept {
+        entry->active.store(false, std::memory_order_release);
+        ::aura::compiler::lock_order::AuditedMutexLock lk(
+            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        auto it = fd_wait_map_.find(fd);
+        if (it == fd_wait_map_.end())
+            return;
+        auto& slot = it->second;
+        if (slot.reader == entry)
+            slot.reader.reset();
+        if (slot.writer == entry)
+            slot.writer.reset();
+        if (!slot.reader && !slot.writer) {
+            if (slot.in_epoll && epoll_fd_ >= 0)
+                (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, fd, nullptr);
+            fd_wait_map_.erase(it);
+        } else if (epoll_fd_ >= 0) {
+            const std::uint32_t gen =
+                (fd_wait_gen_.fetch_add(1, std::memory_order_relaxed) & 0x7FFFFFFFu);
+            slot.gen = gen;
+            struct epoll_event ee{};
+            ee.events = EPOLLONESHOT | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+            if (slot.reader)
+                ee.events |= EPOLLIN;
+            if (slot.writer)
+                ee.events |= EPOLLOUT;
+            ee.data.u64 = kEpollFdTagBit | (static_cast<std::uint64_t>(gen) << 32) |
+                          static_cast<std::uint32_t>(fd);
+            (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
+        }
+    };
+
+    for (;;) {
+        if (cancel_check && cancel_check(cancel_ctx)) {
+            disarm_fd();
+            return FdWaitStatus::Cancelled;
+        }
+        if (const auto rev = entry->revents.load(std::memory_order_acquire); rev != 0) {
+            disarm_fd();
+            if (out_revents)
+                *out_revents = rev;
+            return FdWaitStatus::Ready;
+        }
+        int remaining_ms = -1;
+        if (has_deadline) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= deadline) {
+                disarm_fd();
+                return FdWaitStatus::Timeout;
+            }
+            const auto left =
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+            remaining_ms = left < 1 ? 1 : static_cast<int>(std::min<long long>(left, 3'600'000));
+        }
+
+        // Publish Intend BEFORE arming epoll so an instant readiness event
+        // sets Owed and the worker immediately re-queues without parking.
+        entry->active.store(true, std::memory_order_release);
+        fiber->begin_io_park_handoff();
+        if (!arm_fd()) {
+            fiber->cancel_io_park_handoff();
+            return FdWaitStatus::Error;
+        }
+        if (has_deadline)
+            fiber->set_park_deadline_ms(remaining_ms);
+        fiber->set_state(FiberState::Waiting);
+
+        if (entry->revents.load(std::memory_order_acquire) != 0 ||
+            (cancel_check && cancel_check(cancel_ctx))) {
+            if (has_deadline)
+                fiber->clear_park_deadline();
+            fiber->cancel_io_park_handoff();
+            fiber->set_state(FiberState::Running);
+            continue;
+        }
+
+        Fiber::yield(YieldReason::BlockingIO);
+
+        if (has_deadline)
+            fiber->clear_park_deadline();
+        fiber->cancel_io_park_handoff();
+        fiber->set_state(FiberState::Running);
+    }
+#else
+    (void)fd;
+    (void)epoll_events;
+    (void)timeout_ms;
+    (void)cancel_check;
+    (void)cancel_ctx;
+    (void)out_revents;
+    return FdWaitStatus::Error;
+#endif
+}
+
+FdWaitStatus scheduler_wait_fd(int fd, std::uint32_t epoll_events, int timeout_ms,
+                               FdCancelCheckFn cancel_check, void* cancel_ctx,
+                               std::uint32_t* out_revents) noexcept {
+    Fiber* fiber = g_current_fiber;
+    if (!fiber)
+        return FdWaitStatus::Error;
+    Scheduler* sched = fiber->owner_sched();
+    if (!sched)
+        sched = g_scheduler;
+    if (!sched)
+        return FdWaitStatus::Error;
+    return sched->wait_fd(fd, epoll_events, timeout_ms, cancel_check, cancel_ctx, out_revents);
+}
+
+void scheduler_unwatch_fd(int fd) noexcept {
+    Scheduler* sched = nullptr;
+    if (g_current_fiber)
+        sched = g_current_fiber->owner_sched();
+    if (!sched)
+        sched = g_scheduler;
+    if (sched)
+        sched->unwatch_fd(fd);
 }
 
 } // namespace aura::serve

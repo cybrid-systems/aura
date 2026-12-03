@@ -24,6 +24,16 @@ namespace aura::serve {
 // Forward declarations
 class GCCollector;
 
+// Issue #5716 / #5702: Result of non-blocking epoll fd wait on the scheduler.
+enum class FdWaitStatus : int {
+    Ready = 0,
+    Timeout = 1,
+    Cancelled = 2,
+    Error = 3,
+};
+
+using FdCancelCheckFn = bool (*)(void*) noexcept;
+
 // ── Scheduler — M:N fiber scheduler ────────────────────
 //
 // Manages N WorkerThreads and an IO event loop.
@@ -90,6 +100,18 @@ public:
     // already inside epoll_wait so it recomputes its timeout. Any thread.
     void note_park_deadline(Fiber* fiber, std::uint64_t deadline_ns,
                             std::uint64_t generation) noexcept;
+
+    // Issue #5716 / #5702: Park the current fiber on the scheduler's epoll
+    // instance until `fd` matches `epoll_events` (EPOLLIN / EPOLLOUT),
+    // `timeout_ms` elapses (<0 = infinite, 0 = probe once), or `cancel_check`
+    // fires. Never blocks the calling worker thread.
+    [[nodiscard]] FdWaitStatus wait_fd(int fd, std::uint32_t epoll_events, int timeout_ms,
+                                       FdCancelCheckFn cancel_check, void* cancel_ctx,
+                                       std::uint32_t* out_revents = nullptr) noexcept;
+
+    // Issue #5716: Unregister `fd` before ::close(fd) and wake any fiber
+    // currently parked on it with EPOLLHUP|EPOLLERR.
+    void unwatch_fd(int fd) noexcept;
 
     // Issue #4726: the idle auto-stop ("all fibers done, no spawn for ~3s →
     // self-destruct") is a SERVE-lifecycle convenience: it exists so a
@@ -380,14 +402,26 @@ private:
     std::unordered_map<int, Fiber*> wait_map_;
     mutable std::mutex wait_map_mutex_;
 
-    // Issue #5727: socket fd → parked Fiber for await_fd_readable. The fd
-    // sits in epoll_fd_ with a tagged data.u64 (low bit 1) so the dispatch
-    // can tell it from an eventfd Fiber* or the offload token. Level
-    // triggered: an event that lands while the fiber is still queued is
-    // simply delivered again once the park commits.
-    std::unordered_map<int, Fiber*> socket_waiters_;
-    mutable std::mutex socket_wait_mutex_;
-    void wake_socket_waiter(int fd) noexcept;
+    // Issue #5716 / #5702 / #5727: Non-blocking IO fd watcher table (supports
+    // concurrent reader + writer fibers on the same full-duplex socket; guarded
+    // under LockOrder Level::SocketWait).
+    struct FdWaitEntry {
+        Fiber* fiber = nullptr;
+        std::atomic<std::uint32_t> revents{0};
+        std::atomic<bool> active{true};
+    };
+    struct FdWaitSlot {
+        std::shared_ptr<FdWaitEntry> reader;
+        std::shared_ptr<FdWaitEntry> writer;
+        std::uint32_t gen = 0;
+        bool in_epoll = false;
+    };
+    static constexpr std::uint64_t kEpollFdTagBit = std::uint64_t{1} << 63;
+    std::unordered_map<int, FdWaitSlot> fd_wait_map_;
+    mutable std::mutex fd_wait_mutex_;
+    std::atomic<std::uint32_t> fd_wait_gen_{1};
+    void handle_fd_epoll_event(int fd, std::uint32_t gen, std::uint32_t ev) noexcept;
+    void enqueue_fiber_from_io(Fiber* fiber) noexcept;
 
     // Issue #63723: helper to check if a Fiber* is still
     // owned by owned_fibers_ (source of truth for live
@@ -549,6 +583,13 @@ private:
     mutable std::mutex agent_scope_observers_mutex_;
 };
 
+// Issue #5716 / #5702: Convenience entry points for the currently running
+// scheduler fiber (no-op / Error when called outside a scheduler fiber).
+[[nodiscard]] FdWaitStatus scheduler_wait_fd(int fd, std::uint32_t epoll_events, int timeout_ms,
+                                             FdCancelCheckFn cancel_check, void* cancel_ctx,
+                                             std::uint32_t* out_revents = nullptr) noexcept;
+void scheduler_unwatch_fd(int fd) noexcept;
+
 } // namespace aura::serve
 
 namespace aura::serve {
@@ -601,6 +642,7 @@ void record_safepoint_blocked_by_long_mutation_us(std::int64_t us) noexcept;
 // created.
 std::int64_t spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Func body,
                                     int worker_id, size_t stack_size = 2uz * 1024 * 1024);
+
 } // namespace aura::serve
 
 #endif // AURA_SERVE_SCHEDULER_H

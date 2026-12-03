@@ -1,10 +1,15 @@
 tcp-connect: Any Any -> Any
 tcp-send: Any Any ... -> Void
+tcp-send-bytes: Any Any ... -> Any
 tcp-recv: Any Any ... -> Any
 tcp-recv-timeout: Any Any Any -> Any
+tcp-recv-bytes: Any Any ... -> Any
+tcp-recv-bytes-timeout: Any Any Any -> Any
 tcp-close-graceful: Any Any -> Void
 tcp-close: Any -> Void
 tcp-listen: Any Any ... -> Any
 tcp-local-port: Any -> Any
 tcp-accept: Any -> Any
 tcp-accept-timeout: Any Any -> Any
+tcp-accept-timeout-ms: Any Any -> Any
+wait-fd: Any Any ... -> Any

@@ -65,7 +65,7 @@ infer_required_effects_from_name(std::string_view name) noexcept {
     if (name.starts_with("render:") || name.starts_with("render-"))
         return kEffectRender;
     if (name.starts_with("tcp-") || name.starts_with("http:") || name.starts_with("http-") ||
-        name.starts_with("net:") || name.starts_with("network:"))
+        name.starts_with("net:") || name.starts_with("network:") || name == "wait-fd")
         return kEffectNetwork;
     // Issue #4575: write-file's body checks Write only. Dispatch must
     // not also demand Exec, or --allow write cannot lift it while shell

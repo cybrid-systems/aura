@@ -22,6 +22,9 @@ module;
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <poll.h>
+#ifdef __linux__
+#include <sys/epoll.h>
+#endif
 #include <chrono>
 #include <fcntl.h>
 #include <dlfcn.h>
@@ -66,6 +69,8 @@ module;
 #include "serve/fiber.h"     // Issue #5727: parking socket recv/accept
 #include "serve/scheduler.h" // Issue #5727: Scheduler::await_fd_readable
 #include "core/perf_obs.hh"  // Issue #5720: fiber IO blocking duration tracking
+#include "serve/fiber.h"     // Issue #5716: g_current_fiber for scheduler epoll IO
+#include "serve/scheduler.h" // Issue #5716: scheduler_wait_fd / scheduler_unwatch_fd
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -75,6 +80,10 @@ import aura.compiler.value;
 
 // Issue #5274: drop an outermost mutation hold before blocking HTTP.
 extern "C" int aura_mutation_hold_release_before_block() noexcept;
+// Issue #5716: fiber cancellation & CLI fiber detection hooks (evaluator_primitives_messaging.cpp).
+extern "C" int aura_fiber_body_active() noexcept;
+extern "C" int aura_fiber_cancel_peek_current() noexcept;
+extern "C" int aura_fiber_cancel_take_current() noexcept;
 
 // Issue #5274: a thread blocked in accept/recv holds live tree-walker frames;
 // certify the segment for the wait so a sibling's sweep is not frozen out.
@@ -1346,181 +1355,302 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
 #undef HTTP_FAIL
 
 #if AURA_ENABLE_TCP
-    // ── TCP socket primitives ────────────────────────────────
-    // Issue #1975: client path (connect/send/recv/close).
-    //
-    // Issue #5727: a receive/accept that waits for the kernel used to block
-    // the whole worker OS thread inside the fiber, so an idle connection
-    // parked a worker and a fiber-per-connection server could not scale
-    // past num_workers. wait_readable parks the FIBER on the scheduler's
-    // epoll set instead (the IO thread wakes it), and falls back to one
-    // blocking poll on the thread backends / inside a live mutation
-    // boundary. 1 = readable, 0 = deadline / cancelled, -1 = error.
-    auto wait_readable = [](int fd, int timeout_ms) -> int {
-        // Only a fiber owned by a RUNNING Scheduler may park; the thread
-        // backend's fibers have no owner scheduler, and g_scheduler may be a
-        // process-lifetime orch holder that this fiber does not belong to.
-        if (auto* self = aura::serve::g_current_fiber;
-            self != nullptr && self->owner_sched() != nullptr) {
-            return self->owner_sched()->await_fd_readable(fd, timeout_ms);
+    // ── Issue #5716 / #5702: Non-blocking socket IO + shared wait_fd ─────────
+    auto set_fd_nonblock = [](int fd) noexcept {
+        if (fd < 0)
+            return;
+        const int fl = ::fcntl(fd, F_GETFL, 0);
+        if (fl >= 0 && (fl & O_NONBLOCK) == 0)
+            (void)::fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    };
+
+    // Issue #5716 / #5727: return the queryable 'cancelled symbol when woken
+    // by (fiber:cancel) during a blocking socket / wait-fd wait, so callers
+    // can inspect it (like 'timeout) and still run cleanup such as (tcp-close).
+    auto make_io_cancel_cond = [&ev]() -> EvalValue { return ev.intern_symbol("cancelled"); };
+
+    // Unified wait_fd helper:
+    //   1. Scheduler fiber: parks fiber on Scheduler::epoll_fd_ + timer min-heap
+    //      (zero worker thread occupancy; woken immediately by IO, timer, or fiber:cancel).
+    //   2. CLI std::thread fiber: cancellable 20 ms poll slices with TwPlainPark.
+    //   3. Outside any fiber (script mode): plain blocking ::poll(timeout_ms).
+    auto io_wait_fd = [](int fd, std::uint32_t want_events,
+                         int timeout_ms) noexcept -> aura::serve::FdWaitStatus {
+        using Status = aura::serve::FdWaitStatus;
+        if (timeout_ms != 0 && aura_fiber_cancel_peek_current() != 0)
+            return Status::Cancelled;
+        if (aura::serve::g_current_fiber != nullptr &&
+            aura::serve::g_current_fiber->owner_sched() != nullptr) {
+            auto cancel_cb =
+                +[](void*) noexcept -> bool { return aura_fiber_cancel_peek_current() != 0; };
+            return aura::serve::scheduler_wait_fd(fd, want_events, timeout_ms, cancel_cb, nullptr,
+                                                  nullptr);
         }
-        TwPlainPark park_5274; // #5274: a thread park holds live frames
-        const auto deadline = timeout_ms < 0 ? std::chrono::steady_clock::time_point::max()
-                                             : std::chrono::steady_clock::now() +
-                                                   std::chrono::milliseconds(timeout_ms);
-        for (;;) {
-            int wait_ms = -1;
-            if (timeout_ms >= 0) {
-                const auto now = std::chrono::steady_clock::now();
-                const auto left =
-                    now < deadline
-                        ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now)
-                              .count()
-                        : 0;
-                wait_ms = left < 1 ? 0 : static_cast<int>(left);
-            }
-            struct pollfd pfd = {fd, POLLIN, 0};
-            const int pr = ::poll(&pfd, 1, wait_ms);
-            if (pr > 0)
-                return 1;
-            if (pr == 0) {
-                // A zero budget still gets its one poll; only an elapsed
-                // deadline answers 0 after that poll (Issue #5727).
-                if (timeout_ms < 0 || std::chrono::steady_clock::now() < deadline)
+        short pevents = 0;
+#ifdef __linux__
+        if (want_events & EPOLLIN)
+            pevents |= POLLIN;
+        if (want_events & EPOLLOUT)
+            pevents |= POLLOUT;
+#else
+        if (want_events & 1u)
+            pevents |= POLLIN;
+        if (want_events & 2u)
+            pevents |= POLLOUT;
+#endif
+        const bool in_cli_fiber = aura_fiber_body_active() != 0;
+        if (!in_cli_fiber) {
+            for (;;) {
+                struct pollfd pfd = {fd, pevents, 0};
+                const int pr = ::poll(&pfd, 1, timeout_ms);
+                if (pr > 0)
+                    return Status::Ready;
+                if (pr == 0)
+                    return Status::Timeout;
+                if (errno == EINTR)
                     continue;
-                return 0;
+                return Status::Error;
             }
-            if (errno != EINTR)
-                return -1;
+        }
+        // CLI std::thread fiber: slice polls so (fiber:cancel) wakes promptly.
+        const bool has_deadline = timeout_ms >= 0;
+        const auto deadline =
+            has_deadline
+                ? (std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms))
+                : std::chrono::steady_clock::time_point{};
+        for (;;) {
+            if (aura_fiber_cancel_peek_current() != 0)
+                return Status::Cancelled;
+            int slice_ms = 20;
+            if (has_deadline) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline)
+                    return Status::Timeout;
+                const auto left =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                slice_ms = static_cast<int>(std::min<long long>(left, 20));
+            }
+            struct pollfd pfd = {fd, pevents, 0};
+            int pr = 0;
+            {
+                TwPlainPark park_5274;
+                pr = ::poll(&pfd, 1, slice_ms);
+            }
+            if (pr > 0)
+                return Status::Ready;
+            if (pr < 0 && errno != EINTR)
+                return Status::Error;
+            if (timeout_ms == 0)
+                return Status::Timeout;
         }
     };
-    // Issue #2771: server path (listen/accept/accept-timeout/local-port)
-    // for multi-host denseness (Hermes Phase 5 residual). Thin OS E —
-    // errors return void/() not process abort. FDs are plain ints;
-    // caller owns close for both listener and accepted sockets.
-    ev.defer_std_host_prim("tcp-connect", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.size() < 2 || !types::is_string(a[0]) || !types::is_int(a[1]))
-            return make_void();
-        // Issue #4642: the host bytes leave the heap into getaddrinfo (DNS
-        // + connect). Network is the dispatch effect - in-range before the
-        // copy, no second require_effect.
-        const auto hidx = types::as_string_idx(a[0]);
-        if (hidx >= ev.string_heap_.size())
-            return make_void();
-        if (!ev.inrange_string_tenant_allows(hidx, aura::compiler::security::kEffectNetwork,
-                                             "tcp-connect"))
-            return make_void();
-        auto host = ev.string_at(hidx);
-        auto port_str = std::to_string(types::as_int(a[1]));
-        struct addrinfo hints{}, *res;
-        hints.ai_family = AF_UNSPEC;
-        hints.ai_socktype = SOCK_STREAM;
-        if (::getaddrinfo(host.c_str(), port_str.c_str(), &hints, &res) != 0 || !res)
-            return make_void();
-        int fd = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-        if (fd < 0) {
-            ::freeaddrinfo(res);
-            return make_void();
-        }
-        struct timeval tv;
-        tv.tv_sec = 10;
-        tv.tv_usec = 0;
-        ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        // Non-blocking connect with 8s timeout
-        int flags = ::fcntl(fd, F_GETFL, 0);
-        ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-        int conn_ret = ::connect(fd, res->ai_addr, res->ai_addrlen);
-        if (conn_ret < 0) {
-            if (errno == EINPROGRESS) {
-                // Wait for connection with timeout
-                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
-                                                         "tcp-connect");
-                struct pollfd pfd = {fd, POLLOUT, 0};
-                conn_ret = ::poll(&pfd, 1, 8000);
-                if (conn_ret <= 0) {
-                    ::close(fd);
-                    ::freeaddrinfo(res);
-                    return make_void(); // timeout or error
-                }
-                // Check if connect succeeded
-                int so_error = 0;
-                socklen_t len = sizeof(so_error);
-                if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &len) < 0 || so_error != 0) {
-                    ::close(fd);
-                    ::freeaddrinfo(res);
-                    return make_void();
-                }
+
+#ifdef __linux__
+    constexpr std::uint32_t kIoReadMask = EPOLLIN;
+    constexpr std::uint32_t kIoWriteMask = EPOLLOUT;
+#else
+    constexpr std::uint32_t kIoReadMask = 1u;
+    constexpr std::uint32_t kIoWriteMask = 2u;
+#endif
+
+    // (wait-fd fd events [timeout-ms]) → 'ready | 'timeout | () | fiber-cancelled
+    // Issue #5716 / #5702: generic non-blocking fd wait entry point.
+    // events: 'read / "read" / 1, 'write / "write" / 2, 'read-write / "read-write" / 3.
+    ev.defer_std_host_prim(
+        "wait-fd",
+        [&ev, io_wait_fd, make_io_cancel_cond](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !types::is_int(a[0]))
+                return make_void();
+            const auto fd = static_cast<int>(types::as_int(a[0]));
+            if (fd < 0 || !minted_fd_tenant_allows(ev, fd, "wait-fd"))
+                return make_void();
+            std::uint32_t mask = 0;
+            if (types::is_int(a[1])) {
+                const auto bits = types::as_int(a[1]);
+                if (bits & 1)
+                    mask |= kIoReadMask;
+                if (bits & 2)
+                    mask |= kIoWriteMask;
             } else {
-                ::close(fd);
-                ::freeaddrinfo(res);
+                std::string evname;
+                if (types::is_string(a[1])) {
+                    const auto sidx = types::as_string_idx(a[1]);
+                    if (sidx < ev.string_heap_.size())
+                        evname = ev.string_at(sidx);
+                } else if (types::is_symbol(a[1])) {
+                    const auto sidx = types::as_symbol_idx(a[1]);
+                    const auto syms = ev.symbol_table_snapshot();
+                    if (sidx < syms.size())
+                        evname = syms[sidx];
+                }
+                if (evname == "read" || evname == "in")
+                    mask = kIoReadMask;
+                else if (evname == "write" || evname == "out")
+                    mask = kIoWriteMask;
+                else if (evname == "read-write" || evname == "rw" || evname == "both")
+                    mask = kIoReadMask | kIoWriteMask;
+            }
+            if (mask == 0)
+                return make_void();
+            int timeout_ms = -1;
+            if (a.size() >= 3 && types::is_int(a[2])) {
+                const auto t = types::as_int(a[2]);
+                timeout_ms = t < 0 ? -1 : static_cast<int>(std::min<std::int64_t>(t, 3'600'000));
+            }
+            aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io, "wait-fd");
+            const auto st = io_wait_fd(fd, mask, timeout_ms);
+            if (st == aura::serve::FdWaitStatus::Cancelled) {
+                (void)aura_fiber_cancel_take_current();
+                return make_io_cancel_cond();
+            }
+            if (st == aura::serve::FdWaitStatus::Timeout)
+                return ev.intern_symbol("timeout");
+            if (st == aura::serve::FdWaitStatus::Ready)
+                return ev.intern_symbol("ready");
+            return make_void();
+        });
+
+    // ── TCP socket primitives ────────────────────────────────
+    // Issue #1975: client path (connect/send/recv/close).
+    // Issue #2771: server path (listen/accept/accept-timeout/local-port)
+    // Issue #5716 / #5727: non-blocking O_NONBLOCK sockets integrated with Scheduler epoll.
+    ev.defer_std_host_prim(
+        "tcp-connect",
+        [&ev, set_fd_nonblock, io_wait_fd,
+         make_io_cancel_cond](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !types::is_string(a[0]) || !types::is_int(a[1]))
+                return make_void();
+            const auto hidx = types::as_string_idx(a[0]);
+            if (hidx >= ev.string_heap_.size())
+                return make_void();
+            if (!ev.inrange_string_tenant_allows(hidx, aura::compiler::security::kEffectNetwork,
+                                                 "tcp-connect"))
+                return make_void();
+            auto host = ev.string_at(hidx);
+            const auto port_num = types::as_int(a[1]);
+            if (port_num < 0 || port_num > 65535)
+                return make_void();
+
+            int fd = -1;
+            sockaddr_in sin{};
+            struct addrinfo* res = nullptr;
+            const sockaddr* sa = nullptr;
+            socklen_t salen = 0;
+
+            // Fast path for IPv4 literals (avoids getaddrinfo lock/syscall overhead).
+            if (::inet_pton(AF_INET, host.c_str(), &sin.sin_addr) == 1) {
+                sin.sin_family = AF_INET;
+                sin.sin_port = htons(static_cast<std::uint16_t>(port_num));
+                fd = ::socket(AF_INET, SOCK_STREAM, 0);
+                sa = reinterpret_cast<const sockaddr*>(&sin);
+                salen = sizeof(sin);
+            } else {
+                auto port_str = std::to_string(port_num);
+                struct addrinfo hints{};
+                hints.ai_family = AF_UNSPEC;
+                hints.ai_socktype = SOCK_STREAM;
+                if (::getaddrinfo(host.c_str(), port_str.c_str(), &hints, &res) != 0 || !res)
+                    return make_void();
+                fd = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+                sa = res->ai_addr;
+                salen = res->ai_addrlen;
+            }
+            if (fd < 0) {
+                if (res)
+                    ::freeaddrinfo(res);
                 return make_void();
             }
-        }
-        ::fcntl(fd, F_SETFL, flags); // restore blocking
-        ::freeaddrinfo(res);
-        stamp_minted_fd_tenant(ev, fd);
-        return types::make_int(static_cast<std::int64_t>(fd));
-    });
+            set_fd_nonblock(fd);
+            int conn_ret = ::connect(fd, sa, salen);
+            if (conn_ret < 0) {
+                if (errno == EINPROGRESS) {
+                    aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                             "tcp-connect");
+                    const auto wst = io_wait_fd(fd, kIoWriteMask, 8000);
+                    if (wst != aura::serve::FdWaitStatus::Ready) {
+                        aura::serve::scheduler_unwatch_fd(fd);
+                        ::close(fd);
+                        if (res)
+                            ::freeaddrinfo(res);
+                        if (wst == aura::serve::FdWaitStatus::Cancelled) {
+                            (void)aura_fiber_cancel_take_current();
+                            return make_io_cancel_cond();
+                        }
+                        return make_void();
+                    }
+                    int so_error = 0;
+                    socklen_t len = sizeof(so_error);
+                    if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &len) < 0 ||
+                        so_error != 0) {
+                        ::close(fd);
+                        if (res)
+                            ::freeaddrinfo(res);
+                        return make_void();
+                    }
+                } else {
+                    ::close(fd);
+                    if (res)
+                        ::freeaddrinfo(res);
+                    return make_void();
+                }
+            }
+            if (res)
+                ::freeaddrinfo(res);
+            stamp_minted_fd_tenant(ev, fd);
+            return types::make_int(static_cast<std::int64_t>(fd));
+        });
 
     // (tcp-listen port) → listener-fd | ()
     // (tcp-listen port host) → listener-fd | ()
-    // One argument binds 127.0.0.1 (loopback denseness host). The optional
-    // host is an IPv4 literal such as "0.0.0.0" or "127.0.0.1"; anything
-    // else is void. port 0 = ephemeral; use (tcp-local-port listener).
-    ev.defer_std_host_prim("tcp-listen", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.empty() || a.size() > 2 || !types::is_int(a[0]))
-            return make_void();
-        const auto port = types::as_int(a[0]);
-        if (port < 0 || port > 65535)
-            return make_void();
-        in_addr_t bind_addr = htonl(INADDR_LOOPBACK); // 127.0.0.1 denseness
-        if (a.size() == 2) {
-            if (!types::is_string(a[1]))
+    ev.defer_std_host_prim(
+        "tcp-listen", [&ev, set_fd_nonblock](std::span<const EvalValue> a) -> EvalValue {
+            if (a.empty() || a.size() > 2 || !types::is_int(a[0]))
                 return make_void();
-            const auto hidx = types::as_string_idx(a[1]);
-            if (hidx >= ev.string_heap_.size())
+            const auto port = types::as_int(a[0]);
+            if (port < 0 || port > 65535)
                 return make_void();
-            // Same fence as tcp-connect: the host bytes leave the heap.
-            if (!ev.inrange_string_tenant_allows(hidx, aura::compiler::security::kEffectNetwork,
-                                                 "tcp-listen"))
+            in_addr_t bind_addr = htonl(INADDR_LOOPBACK);
+            if (a.size() == 2) {
+                if (!types::is_string(a[1]))
+                    return make_void();
+                const auto hidx = types::as_string_idx(a[1]);
+                if (hidx >= ev.string_heap_.size())
+                    return make_void();
+                if (!ev.inrange_string_tenant_allows(hidx, aura::compiler::security::kEffectNetwork,
+                                                     "tcp-listen"))
+                    return make_void();
+                in_addr parsed{};
+                if (::inet_pton(AF_INET, ev.string_at(hidx).c_str(), &parsed) != 1)
+                    return make_void();
+                bind_addr = parsed.s_addr;
+            }
+            int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+            if (fd < 0)
                 return make_void();
-            in_addr parsed{};
-            if (::inet_pton(AF_INET, ev.string_at(hidx).c_str(), &parsed) != 1)
+            int yes = 1;
+            ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+            set_fd_nonblock(fd);
+            sockaddr_in addr{};
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons(static_cast<std::uint16_t>(port));
+            addr.sin_addr.s_addr = bind_addr;
+            if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
+                ::close(fd);
                 return make_void();
-            bind_addr = parsed.s_addr;
-        }
-        int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (fd < 0)
-            return make_void();
-        int yes = 1;
-        ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-        sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(static_cast<std::uint16_t>(port));
-        addr.sin_addr.s_addr = bind_addr;
-        if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
-            ::close(fd);
-            return make_void();
-        }
-        // Issue #5451: the old fixed backlog of 16 overflowed on a burst
-        // of webhook callbacks and the client saw a reset. Let the kernel's
-        // configured maximum queue pending handshakes instead.
-        if (::listen(fd, SOMAXCONN) < 0) {
-            ::close(fd);
-            return make_void();
-        }
-        stamp_minted_fd_tenant(ev, fd);
-        return types::make_int(static_cast<std::int64_t>(fd));
-    });
+            }
+            if (::listen(fd, SOMAXCONN) < 0) {
+                ::close(fd);
+                return make_void();
+            }
+            stamp_minted_fd_tenant(ev, fd);
+            return types::make_int(static_cast<std::int64_t>(fd));
+        });
 
     // (tcp-local-port sock) → port | ()  — getsockname for ephemeral listeners.
     ev.defer_std_host_prim("tcp-local-port", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !types::is_int(a[0]))
             return make_void();
         auto fd = static_cast<int>(types::as_int(a[0]));
-        // Issue #4644: the bound port of a listener is tenant state. Probe it
-        // only when this tenant owns the fd; a foreign listener stays opaque.
         if (!minted_fd_tenant_allows(ev, fd, "tcp-local-port"))
             return make_void();
         sockaddr_in addr{};
@@ -1530,211 +1660,298 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         return types::make_int(static_cast<std::int64_t>(ntohs(addr.sin_port)));
     });
 
-    // (tcp-accept listener) → client-fd | ()  — accept, fiber-parked.
-    // Issue #5727: the wait for a pending connection parks the fiber (the
-    // listener fd is in the scheduler epoll set), so a server loop does not
-    // occupy a worker while the listener is idle.
-    auto tcp_accept_prim = [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
-        if (a.empty() || !types::is_int(a[0]))
-            return make_void();
-        auto lfd = static_cast<int>(types::as_int(a[0]));
-        // Issue #4644: refuse a foreign listener before ::accept so another
-        // tenant's listen queue is never drained and the accepted client fd
-        // is never stamped to this tenant.
-        if (!minted_fd_tenant_allows(ev, lfd, "tcp-accept"))
-            return make_void();
-        sockaddr_in peer{};
-        socklen_t plen = sizeof(peer);
-        int cfd = -1;
+    // Shared non-blocking accept helper (timeout_ms < 0 = infinite).
+    auto accept_with_timeout_ms = [&ev, set_fd_nonblock, io_wait_fd, make_io_cancel_cond](
+                                      int lfd, int timeout_ms, const char* op_name) -> EvalValue {
+        set_fd_nonblock(lfd);
+        const bool has_deadline = timeout_ms >= 0;
+        const auto deadline =
+            has_deadline
+                ? (std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms))
+                : std::chrono::steady_clock::time_point{};
         for (;;) {
-            int wr = 0;
-            {
-                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
-                                                         "tcp-accept");
-                wr = wait_readable(lfd, -1);
+            if (timeout_ms != 0 && aura_fiber_cancel_peek_current() != 0) {
+                (void)aura_fiber_cancel_take_current();
+                return make_io_cancel_cond();
             }
-            if (wr < 0)
-                return make_void();
-            if (wr == 0) {
-                if (aura::serve::g_current_fiber != nullptr &&
-                    aura::serve::g_current_fiber->is_cancel_requested())
-                    return make_void();
-                continue;
-            }
-            plen = sizeof(peer);
-            cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &plen);
-            if (cfd >= 0)
-                break;
-            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
-                continue;
-            return make_void();
-        }
-        struct timeval tv;
-        tv.tv_sec = 10;
-        tv.tv_usec = 0;
-        ::setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        stamp_minted_fd_tenant(ev, cfd);
-        return types::make_int(static_cast<std::int64_t>(cfd));
-    };
-    ev.defer_std_host_prim("tcp-accept", tcp_accept_prim);
-
-    // (tcp-accept-timeout listener sec) → client-fd | ()
-    // sec is integer seconds (0 = poll once). The wait parks the fiber
-    // (#5727) for at most sec; accept is attempted only once readable.
-    auto tcp_accept_timeout_prim = [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
-        if (a.size() < 2 || !types::is_int(a[0]) || !types::is_int(a[1]))
-            return make_void();
-        auto lfd = static_cast<int>(types::as_int(a[0]));
-        auto sec = types::as_int(a[1]);
-        if (sec < 0)
-            sec = 0;
-        if (sec > 3600)
-            sec = 3600;
-        // Issue #4644: refuse a foreign listener before ::poll + ::accept.
-        if (!minted_fd_tenant_allows(ev, lfd, "tcp-accept-timeout"))
-            return make_void();
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(static_cast<std::int64_t>(sec) * 1000);
-        sockaddr_in peer{};
-        socklen_t plen = sizeof(peer);
-        for (;;) {
-            const auto now = std::chrono::steady_clock::now();
-            const auto left =
-                now < deadline
-                    ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()
-                    : 0;
-            int wr = 0;
-            {
-                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
-                                                         "tcp-accept-timeout");
-                wr = wait_readable(lfd, static_cast<int>(left));
-            }
-            if (wr < 0)
-                return make_void();
-            if (wr == 0) {
-                if (now >= deadline)
-                    return make_void(); // timeout
-                if (aura::serve::g_current_fiber != nullptr &&
-                    aura::serve::g_current_fiber->is_cancel_requested())
-                    return make_void();
-                continue;
-            }
-            plen = sizeof(peer);
+            sockaddr_in peer{};
+            socklen_t plen = sizeof(peer);
             const int cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &plen);
-            if (cfd < 0) {
-                if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
-                    if (std::chrono::steady_clock::now() >= deadline)
-                        return make_void();
-                    continue;
-                }
-                return make_void();
+            if (cfd >= 0) {
+                set_fd_nonblock(cfd);
+                stamp_minted_fd_tenant(ev, cfd);
+                return types::make_int(static_cast<std::int64_t>(cfd));
             }
-            struct timeval tv;
-            tv.tv_sec = 10;
-            tv.tv_usec = 0;
-            ::setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-            ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-            stamp_minted_fd_tenant(ev, cfd);
-            return types::make_int(static_cast<std::int64_t>(cfd));
+            if (errno == EINTR)
+                continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK)
+                return make_void();
+            int left_ms = -1;
+            if (has_deadline) {
+                if (timeout_ms == 0)
+                    return make_void();
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline)
+                    return make_void();
+                left_ms = static_cast<int>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+                if (left_ms < 1)
+                    left_ms = 1;
+            }
+            aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io, op_name);
+            const auto wst = io_wait_fd(lfd, kIoReadMask, left_ms);
+            if (wst == aura::serve::FdWaitStatus::Cancelled) {
+                (void)aura_fiber_cancel_take_current();
+                return make_io_cancel_cond();
+            }
+            if (wst != aura::serve::FdWaitStatus::Ready)
+                return make_void();
         }
     };
-    ev.defer_std_host_prim("tcp-accept-timeout", tcp_accept_timeout_prim);
 
-    ev.defer_std_host_prim("tcp-send", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.size() < 2 || !types::is_int(a[0]) || !types::is_string(a[1]))
-            return make_int(-1);
-        auto fd = static_cast<int>(types::as_int(a[0]));
-        auto sidx = types::as_string_idx(a[1]);
-        if (sidx >= ev.string_heap_.size())
-            return types::make_int(0);
-        // Issue #4559: Network pays for the send, not for reading another
-        // principal's stamped string into the socket buffer. In-range
-        // before the fd fence so the data fence denies with its own row.
-        if (!ev.inrange_string_tenant_allows(sidx, aura::compiler::security::kEffectNetwork,
-                                             "tcp-send"))
-            return types::make_int(-1);
-        if (!minted_fd_tenant_allows(ev, fd, "tcp-send"))
-            return types::make_int(-1);
-        auto& data = ev.mutable_string_at(sidx);
-        // Issue #5448: an optional third argument sends from a byte offset.
-        // A partial send can then resume without a byte-index walk in Aura
-        // or a substring copy of the remaining body.
-        std::int64_t start = 0;
-        if (a.size() >= 3 && types::is_int(a[2]))
-            start = types::as_int(a[2]);
-        if (start < 0)
-            return types::make_int(-1);
-        const auto begin = static_cast<std::size_t>(start);
-        if (begin > data.size())
-            return types::make_int(0);
-        auto sent = ::send(fd, data.data() + begin, data.size() - begin, MSG_NOSIGNAL);
-        return types::make_int(static_cast<std::int64_t>(sent));
-    });
-
-    // (tcp-recv socket [maxlen]) → string | 'timeout | ()
-    // Issue #5727: the wait for bytes parks the calling fiber (the socket fd
-    // is in the scheduler epoll set) instead of blocking the worker thread.
-    // The 10 s budget matches the old SO_RCVTIMEO, but an expiry now answers
-    // the symbol 'timeout instead of the () that also means "peer closed".
+    // (tcp-accept listener) → client-fd | () | fiber-cancelled
     ev.defer_std_host_prim(
-        "tcp-recv", [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
+        "tcp-accept", [&ev, accept_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
             if (a.empty() || !types::is_int(a[0]))
                 return make_void();
-            auto fd = static_cast<int>(types::as_int(a[0]));
+            const auto lfd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, lfd, "tcp-accept"))
+                return make_void();
+            return accept_with_timeout_ms(lfd, -1, "tcp-accept");
+        });
+
+    // (tcp-accept-timeout listener sec) → client-fd | () | fiber-cancelled
+    ev.defer_std_host_prim(
+        "tcp-accept-timeout",
+        [&ev, accept_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !types::is_int(a[0]) || !types::is_int(a[1]))
+                return make_void();
+            const auto lfd = static_cast<int>(types::as_int(a[0]));
+            auto sec = types::as_int(a[1]);
+            if (sec < 0)
+                sec = 0;
+            if (sec > 3600)
+                sec = 3600;
+            if (!minted_fd_tenant_allows(ev, lfd, "tcp-accept-timeout"))
+                return make_void();
+            return accept_with_timeout_ms(lfd, static_cast<int>(sec * 1000), "tcp-accept-timeout");
+        });
+
+    // (tcp-accept-timeout-ms listener ms) → client-fd | () | fiber-cancelled (#5716)
+    ev.defer_std_host_prim(
+        "tcp-accept-timeout-ms",
+        [&ev, accept_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !types::is_int(a[0]) || !types::is_int(a[1]))
+                return make_void();
+            const auto lfd = static_cast<int>(types::as_int(a[0]));
+            auto ms = types::as_int(a[1]);
+            if (ms < 0)
+                ms = 0;
+            if (ms > 3'600'000)
+                ms = 3'600'000;
+            if (!minted_fd_tenant_allows(ev, lfd, "tcp-accept-timeout-ms"))
+                return make_void();
+            return accept_with_timeout_ms(lfd, static_cast<int>(ms), "tcp-accept-timeout-ms");
+        });
+
+    // Shared non-blocking send helper.
+    auto send_buf_nonblock = [set_fd_nonblock, io_wait_fd,
+                              make_io_cancel_cond](int fd, const char* ptr, std::size_t len,
+                                                   const char* op_name) -> EvalValue {
+        if (len == 0)
+            return types::make_int(0);
+        set_fd_nonblock(fd);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
+        for (;;) {
+            if (aura_fiber_cancel_peek_current() != 0) {
+                (void)aura_fiber_cancel_take_current();
+                return make_io_cancel_cond();
+            }
+            const ssize_t sent = ::send(fd, ptr, len, MSG_NOSIGNAL | MSG_DONTWAIT);
+            if (sent >= 0)
+                return types::make_int(static_cast<std::int64_t>(sent));
+            if (errno == EINTR)
+                continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK)
+                return types::make_int(-1);
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= deadline)
+                return types::make_int(-1);
+            const int left_ms = static_cast<int>(std::max<long long>(
+                1, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()));
+            aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io, op_name);
+            const auto wst = io_wait_fd(fd, kIoWriteMask, left_ms);
+            if (wst == aura::serve::FdWaitStatus::Cancelled) {
+                (void)aura_fiber_cancel_take_current();
+                return make_io_cancel_cond();
+            }
+            if (wst != aura::serve::FdWaitStatus::Ready)
+                return types::make_int(-1);
+        }
+    };
+
+    ev.defer_std_host_prim(
+        "tcp-send", [&ev, send_buf_nonblock](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !types::is_int(a[0]) || !types::is_string(a[1]))
+                return make_int(-1);
+            const auto fd = static_cast<int>(types::as_int(a[0]));
+            const auto sidx = types::as_string_idx(a[1]);
+            if (sidx >= ev.string_heap_.size())
+                return types::make_int(0);
+            if (!ev.inrange_string_tenant_allows(sidx, aura::compiler::security::kEffectNetwork,
+                                                 "tcp-send"))
+                return types::make_int(-1);
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-send"))
+                return types::make_int(-1);
+            std::string data = ev.string_at(sidx); // snapshot before potential fiber yield
+            std::int64_t start = 0;
+            if (a.size() >= 3 && types::is_int(a[2]))
+                start = types::as_int(a[2]);
+            if (start < 0)
+                return types::make_int(-1);
+            const auto begin = static_cast<std::size_t>(start);
+            if (begin > data.size())
+                return types::make_int(0);
+            return send_buf_nonblock(fd, data.data() + begin, data.size() - begin, "tcp-send");
+        });
+
+    // (tcp-send-bytes sock bytes [offset]) → bytes-sent | -1 | fiber-cancelled (#5716)
+    // Accepts either an Aura bytevector #(bytevector b0 b1 ...) or a byte string.
+    ev.defer_std_host_prim(
+        "tcp-send-bytes", [&ev, send_buf_nonblock](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !types::is_int(a[0]))
+                return make_int(-1);
+            const auto fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-send-bytes"))
+                return types::make_int(-1);
+            std::int64_t start = 0;
+            if (a.size() >= 3 && types::is_int(a[2]))
+                start = types::as_int(a[2]);
+            if (start < 0)
+                return types::make_int(-1);
+            std::string raw;
+            if (types::is_string(a[1])) {
+                const auto sidx = types::as_string_idx(a[1]);
+                if (sidx >= ev.string_heap_.size())
+                    return types::make_int(0);
+                if (!ev.inrange_string_tenant_allows(sidx, aura::compiler::security::kEffectNetwork,
+                                                     "tcp-send-bytes"))
+                    return types::make_int(-1);
+                raw = ev.string_at(sidx);
+            } else if (types::is_vector(a[1])) {
+                const auto vidx = static_cast<std::size_t>(types::as_vector_idx(a[1]));
+                std::vector<EvalValue> elems;
+                {
+                    std::scoped_lock lk(ev.alloc_storage_lock_);
+                    if (vidx >= ev.vector_heap_.size())
+                        return types::make_int(-1);
+                    elems = ev.vector_heap_[vidx];
+                }
+                const auto bv_sym = ev.intern_symbol("bytevector");
+                const std::size_t offset0 = (!elems.empty() && elems[0] == bv_sym) ? 1 : 0;
+                raw.reserve(elems.size() - offset0);
+                for (std::size_t i = offset0; i < elems.size(); ++i) {
+                    if (!types::is_int(elems[i]))
+                        return types::make_int(-1);
+                    raw.push_back(static_cast<char>(types::as_int(elems[i]) & 0xFF));
+                }
+            } else {
+                return types::make_int(-1);
+            }
+            const auto begin = static_cast<std::size_t>(start);
+            if (begin > raw.size())
+                return types::make_int(0);
+            return send_buf_nonblock(fd, raw.data() + begin, raw.size() - begin, "tcp-send-bytes");
+        });
+
+    // Shared non-blocking recv helper:
+    //   return_timeout_sym: true -> returns 'timeout on timeout; false -> returns () on timeout.
+    //   as_bytes: true -> returns bytevector #(bytevector b0 ...); false -> returns string.
+    auto recv_with_timeout_ms = [&ev, set_fd_nonblock, io_wait_fd,
+                                 make_io_cancel_cond](int fd, std::size_t maxlen, int timeout_ms,
+                                                      bool return_timeout_sym, bool as_bytes,
+                                                      const char* op_name) -> EvalValue {
+        set_fd_nonblock(fd);
+        const bool has_deadline = timeout_ms >= 0;
+        const auto deadline =
+            has_deadline
+                ? (std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms))
+                : std::chrono::steady_clock::time_point{};
+        std::string buf(maxlen, '\0');
+        for (;;) {
+            if (timeout_ms != 0 && aura_fiber_cancel_peek_current() != 0) {
+                (void)aura_fiber_cancel_take_current();
+                return make_io_cancel_cond();
+            }
+            const ssize_t n = ::recv(fd, buf.data(), maxlen, MSG_DONTWAIT);
+            if (n > 0) {
+                const auto got = static_cast<std::size_t>(n);
+                if (as_bytes) {
+                    std::vector<EvalValue> elems;
+                    elems.reserve(got + 1);
+                    elems.push_back(ev.intern_symbol("bytevector"));
+                    for (std::size_t i = 0; i < got; ++i) {
+                        elems.push_back(types::make_int(static_cast<std::uint8_t>(buf[i])));
+                    }
+                    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Bytes, got);
+                    const auto vid = ev.mint_vector(std::move(elems), true);
+                    return types::make_vector(vid);
+                }
+                buf.resize(got);
+                const auto sidx = ev.string_heap_.mint(std::move(buf));
+                return types::make_string(sidx);
+            }
+            if (n == 0)
+                return make_void(); // EOF
+            if (errno == EINTR)
+                continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK)
+                return make_void();
+            int left_ms = -1;
+            if (has_deadline) {
+                if (timeout_ms == 0)
+                    return return_timeout_sym ? ev.intern_symbol("timeout") : make_void();
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline)
+                    return return_timeout_sym ? ev.intern_symbol("timeout") : make_void();
+                left_ms = static_cast<int>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+                if (left_ms < 1)
+                    left_ms = 1;
+            }
+            aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io, op_name);
+            const auto wst = io_wait_fd(fd, kIoReadMask, left_ms);
+            if (wst == aura::serve::FdWaitStatus::Cancelled) {
+                (void)aura_fiber_cancel_take_current();
+                return make_io_cancel_cond();
+            }
+            if (wst == aura::serve::FdWaitStatus::Timeout)
+                return return_timeout_sym ? ev.intern_symbol("timeout") : make_void();
+            if (wst != aura::serve::FdWaitStatus::Ready)
+                return make_void();
+        }
+    };
+
+    ev.defer_std_host_prim(
+        "tcp-recv", [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
+            if (a.empty() || !types::is_int(a[0]))
+                return make_void();
+            const auto fd = static_cast<int>(types::as_int(a[0]));
             if (!minted_fd_tenant_allows(ev, fd, "tcp-recv"))
                 return make_void();
             auto maxlen = static_cast<std::size_t>(
                 a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+            if (maxlen == 0)
+                maxlen = 1;
             if (maxlen > 65536)
                 maxlen = 65536;
-            std::string buf(maxlen, '\0');
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-            for (;;) {
-                const ssize_t n = ::recv(fd, buf.data(), maxlen, MSG_DONTWAIT);
-                if (n > 0) {
-                    buf.resize(static_cast<std::size_t>(n));
-                    auto sidx = ev.string_heap_.mint(std::move(buf));
-                    return types::make_string(sidx);
-                }
-                if (n == 0)
-                    return make_void(); // peer closed
-                if (errno == EINTR)
-                    continue;
-                if (errno != EAGAIN && errno != EWOULDBLOCK)
-                    return make_void();
-                const auto now = std::chrono::steady_clock::now();
-                if (now >= deadline)
-                    return ev.intern_symbol("timeout");
-                const auto left =
-                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-                int wr = 0;
-                {
-                    aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
-                                                             "tcp-recv");
-                    wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
-                }
-                if (wr < 0)
-                    return make_void();
-                if (wr == 0) {
-                    if (std::chrono::steady_clock::now() >= deadline)
-                        return ev.intern_symbol("timeout");
-                    if (aura::serve::g_current_fiber != nullptr &&
-                        aura::serve::g_current_fiber->is_cancel_requested())
-                        return make_void();
-                    // spurious or early wake: re-check the socket
-                }
-            }
+            return recv_with_timeout_ms(fd, maxlen, 10000, /*return_timeout_sym=*/true,
+                                        /*as_bytes=*/false, "tcp-recv");
         });
 
-    // (tcp-recv-timeout socket maxlen ms) → string | 'timeout | ()
-    // Issue #5450: std/webhook needs a total read budget for the request
-    // head and body. tcp-recv's () conflates EOF with its per-call
-    // SO_RCVTIMEO; poll here gives the caller the budget and 'timeout
-    // distinguishes a deadline from the peer closing.
-    // Issue #5727: the wait parks the fiber instead of blocking the worker.
+    // (tcp-recv-timeout socket maxlen ms) → string | 'timeout | () | fiber-cancelled
     ev.defer_std_host_prim(
-        "tcp-recv-timeout", [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
+        "tcp-recv-timeout", [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
             if (a.size() < 3 || !types::is_int(a[0]) || !types::is_int(a[2]))
                 return make_void();
             const auto fd = static_cast<int>(types::as_int(a[0]));
@@ -1751,86 +1968,91 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 ms = 0;
             if (ms > 3'600'000)
                 ms = 3'600'000;
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-            std::string buf(maxlen, '\0');
-            for (;;) {
-                const ssize_t n = ::recv(fd, buf.data(), maxlen, MSG_DONTWAIT);
-                if (n > 0) {
-                    buf.resize(static_cast<std::size_t>(n));
-                    auto sidx = ev.string_heap_.mint(std::move(buf));
-                    return types::make_string(sidx);
-                }
-                if (n == 0)
-                    return make_void(); // peer closed
-                if (errno == EINTR)
-                    continue;
-                if (errno != EAGAIN && errno != EWOULDBLOCK)
-                    return make_void();
-                const auto now = std::chrono::steady_clock::now();
-                if (now >= deadline)
-                    return ev.intern_symbol("timeout");
-                const auto left =
-                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-                int wr = 0;
-                {
-                    aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
-                                                             "tcp-recv-timeout");
-                    wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
-                }
-                if (wr < 0)
-                    return make_void();
-                if (wr == 0) {
-                    if (std::chrono::steady_clock::now() >= deadline)
-                        return ev.intern_symbol("timeout");
-                    if (aura::serve::g_current_fiber != nullptr &&
-                        aura::serve::g_current_fiber->is_cancel_requested())
-                        return make_void();
-                    // spurious or early wake: re-check the socket
-                }
-            }
+            return recv_with_timeout_ms(fd, maxlen, static_cast<int>(ms),
+                                        /*return_timeout_sym=*/true,
+                                        /*as_bytes=*/false, "tcp-recv-timeout");
         });
 
+    // (tcp-recv-bytes socket maxlen) → bytevector | () | fiber-cancelled (#5716)
+    ev.defer_std_host_prim(
+        "tcp-recv-bytes", [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
+            if (a.empty() || !types::is_int(a[0]))
+                return make_void();
+            const auto fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-bytes"))
+                return make_void();
+            auto maxlen = static_cast<std::size_t>(
+                a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+            if (maxlen == 0)
+                maxlen = 1;
+            if (maxlen > 65536)
+                maxlen = 65536;
+            return recv_with_timeout_ms(fd, maxlen, 10000, /*return_timeout_sym=*/true,
+                                        /*as_bytes=*/true, "tcp-recv-bytes");
+        });
+
+    // (tcp-recv-bytes-timeout socket maxlen ms) → bytevector | 'timeout | () | fiber-cancelled
+    // (#5716)
+    ev.defer_std_host_prim("tcp-recv-bytes-timeout",
+                           [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
+                               if (a.size() < 3 || !types::is_int(a[0]) || !types::is_int(a[2]))
+                                   return make_void();
+                               const auto fd = static_cast<int>(types::as_int(a[0]));
+                               if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-bytes-timeout"))
+                                   return make_void();
+                               auto maxlen = static_cast<std::size_t>(
+                                   types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+                               if (maxlen == 0)
+                                   maxlen = 1;
+                               if (maxlen > 65536)
+                                   maxlen = 65536;
+                               auto ms = types::as_int(a[2]);
+                               if (ms < 0)
+                                   ms = 0;
+                               if (ms > 3'600'000)
+                                   ms = 3'600'000;
+                               return recv_with_timeout_ms(
+                                   fd, maxlen, static_cast<int>(ms), /*return_timeout_sym=*/true,
+                                   /*as_bytes=*/true, "tcp-recv-bytes-timeout");
+                           });
+
     // (tcp-close-graceful socket grace-ms) → void
-    // Issue #5450: a refusal response (408/413/431/501/503) is written while
-    // request bytes may still sit in the receive buffer; a plain close then
-    // makes the kernel send RST and the client loses the status line/body.
-    // Shut the write side down (FIN after the response), discard the peer's
-    // remaining bytes for at most grace-ms, then close.
-    ev.defer_std_host_prim("tcp-close-graceful", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.empty() || !types::is_int(a[0]))
+    ev.defer_std_host_prim(
+        "tcp-close-graceful", [&ev, io_wait_fd](std::span<const EvalValue> a) -> EvalValue {
+            if (a.empty() || !types::is_int(a[0]))
+                return make_void();
+            const auto fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-close-graceful"))
+                return make_void();
+            (void)::shutdown(fd, SHUT_WR);
+            auto grace_ms = (a.size() >= 2 && types::is_int(a[1])) ? types::as_int(a[1]) : 250;
+            if (grace_ms < 0)
+                grace_ms = 0;
+            if (grace_ms > 10'000)
+                grace_ms = 10'000;
+            const auto deadline =
+                std::chrono::steady_clock::now() + std::chrono::milliseconds(grace_ms);
+            char buf[65536];
+            for (;;) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline)
+                    break;
+                auto left =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                if (left < 0)
+                    left = 0;
+                const auto wst = io_wait_fd(fd, kIoReadMask, static_cast<int>(left));
+                if (wst != aura::serve::FdWaitStatus::Ready)
+                    break;
+                const ssize_t n = ::recv(fd, buf, sizeof(buf), MSG_DONTWAIT);
+                if (n <= 0)
+                    break;
+            }
+            aura::serve::scheduler_unwatch_fd(fd);
+            ::close(fd);
+            erase_minted_fd_tenant(ev, fd);
             return make_void();
-        const auto fd = static_cast<int>(types::as_int(a[0]));
-        if (!minted_fd_tenant_allows(ev, fd, "tcp-close-graceful"))
-            return make_void();
-        (void)::shutdown(fd, SHUT_WR);
-        auto grace_ms = (a.size() >= 2 && types::is_int(a[1])) ? types::as_int(a[1]) : 250;
-        if (grace_ms < 0)
-            grace_ms = 0;
-        if (grace_ms > 10'000)
-            grace_ms = 10'000;
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(grace_ms);
-        char buf[65536];
-        for (;;) {
-            const auto now = std::chrono::steady_clock::now();
-            if (now >= deadline)
-                break;
-            auto left =
-                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-            if (left < 0)
-                left = 0;
-            struct pollfd pfd = {fd, POLLIN, 0};
-            const int pr = ::poll(&pfd, 1, static_cast<int>(left));
-            if (pr <= 0)
-                break;
-            const ssize_t n = ::recv(fd, buf, sizeof(buf), MSG_DONTWAIT);
-            if (n <= 0)
-                break;
-        }
-        ::close(fd);
-        erase_minted_fd_tenant(ev, fd);
-        return make_void();
-    });
+        });
 
     ev.defer_std_host_prim("tcp-close", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !types::is_int(a[0]))
@@ -1838,6 +2060,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         const auto fd = static_cast<int>(types::as_int(a[0]));
         if (!minted_fd_tenant_allows(ev, fd, "tcp-close"))
             return make_void();
+        aura::serve::scheduler_unwatch_fd(fd);
         ::close(fd);
         erase_minted_fd_tenant(ev, fd);
         return make_void();

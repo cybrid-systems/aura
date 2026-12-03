@@ -214,7 +214,7 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
     for (auto& [name, fn] : deferred_std_prims_) {
         bool match = false;
         if (want == (1u << 1))
-            match = name.starts_with("tcp-") || name.starts_with("http-");
+            match = name.starts_with("tcp-") || name.starts_with("http-") || name == "wait-fd";
         else if (want == (1u << 2))
             match = name.starts_with("git-");
         else if (want == (1u << 3))

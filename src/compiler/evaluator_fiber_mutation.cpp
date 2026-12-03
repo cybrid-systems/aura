@@ -2740,6 +2740,7 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
 
     std::uint64_t hint_env = 0;
     std::uint64_t expected_epoch = 0;
+    bool had_layout_mismatch = false;
     void* fb_void = fiber_void != nullptr ? fiber_void : g_current_fiber_void;
     if (fb_void != nullptr) {
         auto* fiber = static_cast<aura::serve::Fiber*>(fb_void);
@@ -2754,6 +2755,7 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
             // Issue #2519: is_fully_fresh / operator== — all 8 fields.
             const bool mismatch = !stored.is_fully_fresh(cur);
             if (mismatch) {
+                had_layout_mismatch = true;
                 if (auto* mm = static_cast<CompilerMetrics*>(compiler_metrics_)) {
                     mm->layout_stamp_resume_mismatch_total.fetch_add(1, std::memory_order_relaxed);
                     // Issue #2255: dedicated shape_version fence counter
@@ -2780,38 +2782,80 @@ void Evaluator::refresh_after_fiber_migration(void* fiber_void) noexcept {
         fiber->clear_resume_layout_stamp();
     }
 
-    // 2) EnvFrame dual-epoch refresh under resume hints.
-    const auto refreshed = refresh_stale_frames_after_steal(hint_env, expected_epoch);
-    // Issue #2362: close EnvFrameRef ownership across fiber steal —
-    // iterate production live set; OOB → drop, gen advanced → transfer_to
-    // restamp. Empty set (Soft / no-hold) is free. Runs after dual-epoch
-    // refresh so stamps compare against post-steal env_generation.
-    sync_live_env_frame_refs_ownership();
-    // 4a) Linear probe/repin (before pin restamp for ownership probes).
-    probe_and_repin_linear_on_steal();
+    // Issue #5716: O(1) quiescent resume fast-path. When no linear ownership
+    // state has ever been written (#4683), no resume hint or layout mismatch
+    // occurred, and the 8-field LayoutStamp, bridge epoch, and workspace
+    // pointer/size are all unchanged since this worker's last full post-resume
+    // sweep on this Evaluator, zero closures, EnvFrames, or macro nodes can
+    // have become stale. Preserve every O(1) counter bump and invariant check
+    // while skipping the four O(N) full-heap scans (critical for 10k+ parked
+    // IO fibers where scanning all closures/env-frames per resume made every
+    // wake take O(N) ms).
+    struct QuiescentResumeCache {
+        const Evaluator* ev = nullptr;
+        decltype(std::declval<const Evaluator&>().current_layout_stamp()) stamp{};
+        std::uint64_t bridge = 0;
+        const void* ws = nullptr;
+        std::size_t ws_size = 0;
+    };
+    thread_local QuiescentResumeCache tls_qcache{};
+    const auto cur_stamp = current_layout_stamp();
+    const auto cur_bridge = current_bridge_epoch();
+    const auto* cur_ws = workspace_flat();
+    const std::size_t cur_ws_size = cur_ws ? cur_ws->size() : 0;
+    const bool quiescent_fast_path =
+        fb_void != nullptr && hint_env == 0 && expected_epoch == 0 && !had_layout_mismatch &&
+        !linear_rt::state_ever_written() && !pending_panic_checkpoint() && tls_qcache.ev == this &&
+        tls_qcache.bridge == cur_bridge && tls_qcache.ws == cur_ws &&
+        tls_qcache.ws_size == cur_ws_size && tls_qcache.stamp.is_fully_fresh(cur_stamp);
 
-    // Issue #1908 / #3260: post-steal repin MacroIntroduced boundary
-    // counters. Dual-write file-level C-API so both surfaces match.
-    bump_macro_provenance_repin_on_steal_total();
-    aura_bump_macro_provenance_repin_on_steal_total(1);
-    bump_hygiene_violation_prevented_on_boundary_total();
-    aura_bump_hygiene_violation_prevented_on_boundary_total(1);
-    (void)refreshed;
-
-    // 3) Issue #3019: unified restamp after steal (node gen → stable → pin).
-    // Soft with no wrap/budget stays stable-only (no extra walk).
-    (void)unified_restamp_after_boundary(UnifiedRestampSite::StealComplete);
-    // Issue #1612: MacroIntroduced marker + provenance refresh on resume/steal.
-    (void)refresh_stale_macro_frames(hint_env, expected_epoch);
-    probe_and_repin_macro_provenance();
-
-    // 4b) Linear ownership closed-loop (pairs with Guard-exit enforce).
-    if (hint_env != 0 && hint_env != static_cast<std::uint64_t>(NULL_ENV_ID)) {
-        (void)linear_post_mutate_enforce(static_cast<EnvId>(hint_env));
-    } else if (refreshed > 0) {
-        (void)linear_post_mutate_enforce_all();
-    } else {
+    if (quiescent_fast_path) {
+        post_steal_refresh_count_.fetch_add(1, std::memory_order_relaxed);
+        sync_live_env_frame_refs_ownership();
+        bump_macro_provenance_repin_on_steal_total();
+        aura_bump_macro_provenance_repin_on_steal_total(1);
+        bump_hygiene_violation_prevented_on_boundary_total();
+        aura_bump_hygiene_violation_prevented_on_boundary_total(1);
+        macro_refresh_invoke_count_.fetch_add(1, std::memory_order_relaxed);
         bump_linear_post_mutate_enforcement();
+    } else {
+        // 2) EnvFrame dual-epoch refresh under resume hints.
+        const auto refreshed = refresh_stale_frames_after_steal(hint_env, expected_epoch);
+        // Issue #2362: close EnvFrameRef ownership across fiber steal —
+        // iterate production live set; OOB → drop, gen advanced → transfer_to
+        // restamp. Empty set (Soft / no-hold) is free. Runs after dual-epoch
+        // refresh so stamps compare against post-steal env_generation.
+        sync_live_env_frame_refs_ownership();
+        // 4a) Linear probe/repin (before pin restamp for ownership probes).
+        probe_and_repin_linear_on_steal();
+
+        // Issue #1908 / #3260: post-steal repin MacroIntroduced boundary
+        // counters. Dual-write file-level C-API so both surfaces match.
+        bump_macro_provenance_repin_on_steal_total();
+        aura_bump_macro_provenance_repin_on_steal_total(1);
+        bump_hygiene_violation_prevented_on_boundary_total();
+        aura_bump_hygiene_violation_prevented_on_boundary_total(1);
+        (void)refreshed;
+
+        // 3) Issue #3019: unified restamp after steal (node gen → stable → pin).
+        // Soft with no wrap/budget stays stable-only (no extra walk).
+        (void)unified_restamp_after_boundary(UnifiedRestampSite::StealComplete);
+        // Issue #1612: MacroIntroduced marker + provenance refresh on resume/steal.
+        (void)refresh_stale_macro_frames(hint_env, expected_epoch);
+        probe_and_repin_macro_provenance();
+
+        // 4b) Linear ownership closed-loop (pairs with Guard-exit enforce).
+        if (hint_env != 0 && hint_env != static_cast<std::uint64_t>(NULL_ENV_ID)) {
+            (void)linear_post_mutate_enforce(static_cast<EnvId>(hint_env));
+        } else if (refreshed > 0) {
+            (void)linear_post_mutate_enforce_all();
+        } else {
+            bump_linear_post_mutate_enforcement();
+        }
+
+        if (fb_void != nullptr && !linear_rt::state_ever_written() && !had_layout_mismatch) {
+            tls_qcache = QuiescentResumeCache{this, cur_stamp, cur_bridge, cur_ws, cur_ws_size};
+        }
     }
 
     // Issue #2310 AC2: re-sample snapshot post-migration. If still

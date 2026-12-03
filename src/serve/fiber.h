@@ -996,6 +996,11 @@ public:
     // True when the worker must requeue immediately (completion arrived
     // while the fiber was still swapping out).
     [[nodiscard]] bool commit_offload_park_handoff() noexcept;
+    // Issue #5716: same four-state Intend/Parked/Owed hand-off for epoll wait_fd.
+    void begin_io_park_handoff() noexcept;
+    void cancel_io_park_handoff() noexcept;
+    [[nodiscard]] bool note_io_park_ready() noexcept;
+    [[nodiscard]] bool commit_io_park_handoff() noexcept;
     [[nodiscard]] bool epoll_armed() const noexcept {
         return epoll_armed_.load(std::memory_order_acquire);
     }
@@ -1638,6 +1643,8 @@ private:
     std::atomic<std::uint8_t> park_handoff_{0};
     // Issue #5657: same four states for an offload:await park.
     std::atomic<std::uint8_t> offload_park_handoff_{0};
+    // Issue #5716: same four states for epoll wait_fd IO park.
+    std::atomic<std::uint8_t> io_park_handoff_{0};
     Func func_;
 
     static std::atomic<uint64_t> next_id_;

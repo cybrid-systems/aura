@@ -164,6 +164,39 @@ extern "C" int aura_fiber_body_active() noexcept {
     return fiber_body_id_4778() != 0 ? 1 : 0;
 }
 
+// Issue #5716: non-destructive peek and destructive take of pending fiber
+// cancellation for non-blocking socket IO / wait-fd safepoints.
+extern "C" int aura_fiber_cancel_peek_current() noexcept {
+    const auto fid = current_fiber_body_id();
+    if (fid != 0) {
+        std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
+        auto it = s_fiber_cancel.find(fid);
+        if (it != s_fiber_cancel.end() && it->second == FiberCancelState::kPending)
+            return 1;
+    }
+    if (aura::serve::g_current_fiber != nullptr &&
+        aura::serve::g_current_fiber->is_cancel_requested())
+        return 1;
+    return 0;
+}
+
+extern "C" int aura_fiber_cancel_take_current() noexcept {
+    bool cancelled = false;
+    const auto fid = current_fiber_body_id();
+    if (fid != 0) {
+        std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
+        auto it = s_fiber_cancel.find(fid);
+        if (it != s_fiber_cancel.end() && it->second == FiberCancelState::kPending) {
+            it->second = FiberCancelState::kDelivered;
+            cancelled = true;
+        }
+    }
+    if (!cancelled && aura::serve::g_current_fiber != nullptr &&
+        aura::serve::g_current_fiber->is_cancel_requested())
+        cancelled = true;
+    return cancelled ? 1 : 0;
+}
+
 // #5066: 0 keeps the historical unlimited thread-per-fiber default.
 // Called from aura_main once --worker-threads has been parsed. Module
 // scope so the CLI entry point and the anonymous-namespace permit share it.
@@ -2441,6 +2474,9 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
             // write to its eventfd (the scheduler wake protocol). A
             // spurious wake is legal -- the parking loops re-check their
             // predicate after every wake (#4176).
+            // Issue #5716: also poke io_park_handoff so a fiber mid-yield into
+            // wait_fd re-queues immediately via Owed instead of parking.
+            (void)target->note_io_park_ready();
             const int evfd = target->eventfd();
             if (evfd >= 0) {
                 std::uint64_t one = 1;

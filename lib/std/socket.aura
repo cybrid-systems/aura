@@ -32,7 +32,9 @@
 
 (export tcp-connect tcp-send tcp-recv tcp-close
         tcp-recv-timeout tcp-close-graceful
-        tcp-listen tcp-local-port tcp-accept tcp-accept-timeout)
+        tcp-listen tcp-local-port tcp-accept tcp-accept-timeout tcp-accept-timeout-ms
+        tcp-send-bytes tcp-recv-bytes tcp-recv-bytes-timeout
+        wait-fd)
 
 (define tcp-connect tcp-connect)
 (define tcp-send tcp-send)
@@ -44,3 +46,8 @@
 (define tcp-local-port tcp-local-port)
 (define tcp-accept tcp-accept)
 (define tcp-accept-timeout tcp-accept-timeout)
+(define tcp-accept-timeout-ms tcp-accept-timeout-ms)
+(define tcp-send-bytes tcp-send-bytes)
+(define tcp-recv-bytes tcp-recv-bytes)
+(define tcp-recv-bytes-timeout tcp-recv-bytes-timeout)
+(define wait-fd wait-fd)

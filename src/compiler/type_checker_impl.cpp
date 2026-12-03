@@ -5411,13 +5411,19 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("tcp-local-port", {Dyn}, Dyn);
     register_primitive("tcp-accept", {Dyn}, Dyn);
     register_primitive("tcp-accept-timeout", {Dyn, Int}, Dyn);
+    // Issue #5716: millisecond accept timeout + binary bytevector IO + generic wait-fd.
+    register_primitive("tcp-accept-timeout-ms", {Dyn, Int}, Dyn);
     // Issue #5448: optional third arg is the byte offset to send from.
     register_primitive("tcp-send", {Dyn, String}, Void, true);
+    register_primitive("tcp-send-bytes", {Dyn, Dyn}, Dyn, true);
     // Issue #4545: optional maxlen (evaluator_primitives_io reads a[1]).
     // Issue #5727: an expiry answers 'timeout, so the result is not String.
     register_primitive("tcp-recv", {Dyn, Int}, Dyn, true);
     // Issue #5450: a total read deadline; answers a string, 'timeout, or ().
     register_primitive("tcp-recv-timeout", {Dyn, Int, Int}, Dyn);
+    register_primitive("tcp-recv-bytes", {Dyn, Int}, Dyn, true);
+    register_primitive("tcp-recv-bytes-timeout", {Dyn, Int, Int}, Dyn);
+    register_primitive("wait-fd", {Dyn, Dyn, Int}, Dyn, true);
     // Issue #5450: shutdown(SHUT_WR) + drain + close for refusal responses.
     register_primitive("tcp-close-graceful", {Dyn, Int}, Void);
     register_primitive("tcp-close", {Dyn}, Void);
