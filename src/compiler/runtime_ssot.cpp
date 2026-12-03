@@ -261,12 +261,35 @@ extern "C" std::uint64_t aura_gc_reclaim_off_skips_tw_total() noexcept {
 // sweep it runs).
 std::atomic<int> g_fiber_bodies_running{0};
 std::atomic<bool> g_file_heap_sweep_active{false};
+// Issue #5729: a sweep that stood down because another body/walker was not
+// certifiable leaves this process-global request. The next walker that finds
+// itself alone retries even when its own allocation window is below the
+// trigger, so a fiber's garbage is not stranded behind a sibling loop that
+// only does arithmetic (the original #5729 repro). One flag, not a table:
+// it carries no object ownership and is cleared by the sweep that serves it.
+std::atomic<bool> g_gc_pending_reclaim{false};
 namespace {
 thread_local int t_fiber_body_depth = 0;
 // Issue #5274: this body is inside a certified park (aura_fiber_body_park).
 thread_local int t_fiber_body_parked = 0;
 thread_local bool t_sweep_gate_owner = false;
 } // namespace
+
+extern "C" void aura_gc_note_pending_reclaim() noexcept {
+    // The stand-down paths can call this on every node while a sibling walks.
+    // Once the flag is set, keep the shared line read-only instead of taking
+    // it for an exclusive store on each retry.
+    if (!g_gc_pending_reclaim.load(std::memory_order_relaxed))
+        g_gc_pending_reclaim.store(true, std::memory_order_release);
+}
+
+extern "C" bool aura_gc_pending_reclaim() noexcept {
+    return g_gc_pending_reclaim.load(std::memory_order_acquire);
+}
+
+extern "C" void aura_gc_clear_pending_reclaim() noexcept {
+    g_gc_pending_reclaim.store(false, std::memory_order_release);
+}
 
 extern "C" bool aura_gc_sweep_try_begin() noexcept {
     if (t_sweep_gate_owner)

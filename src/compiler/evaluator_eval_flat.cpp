@@ -80,6 +80,12 @@ extern "C" int aura_fiber_bodies_running_other() noexcept;
 extern "C" int aura_fiber_body_park() noexcept;
 extern "C" void aura_fiber_body_unpark() noexcept;
 extern "C" void aura_gc_sweep_wait_parked_walker() noexcept;
+// Issue #5729: the process-global pending-reclaim request. A sweep that stands
+// down because a sibling body/walker is not certifiable leaves this set; the
+// next walker that finds itself alone retries without allocation pressure.
+extern "C" void aura_gc_note_pending_reclaim() noexcept;
+extern "C" bool aura_gc_pending_reclaim() noexcept;
+extern "C" void aura_gc_clear_pending_reclaim() noexcept;
 // Issue #4078: production expand deny must not eval the require import form.
 extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 extern "C" const char* aura_macro_hygiene_last_limit_reason_string(void) noexcept;
@@ -1164,6 +1170,11 @@ namespace {
     thread_local int t_tw_plain_park_depth = 0;
     thread_local bool t_tw_plain_parked = false;
     thread_local bool t_tw_plain_body_parked = false;
+    // Issue #5729: poll the process-global pending-reclaim flag once per this
+    // many node visits. The allocation trigger still checks every node; this
+    // is only the fallback path for a sibling that allocates nothing.
+    constexpr std::uint32_t kTwPendingPollStride = 1024;
+    thread_local std::uint32_t t_tw_pending_poll = 0;
 
     TwRootSet& tw_new_segment(bool fiber_owned) {
         auto sp = std::make_shared<TwRootSet>();
@@ -1926,8 +1937,11 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // note_live_set_for_reclaim_trigger), so a large live heap amortizes
     // the full-heap mark instead of paying it every 128 allocations. The
     // floor keeps the #4459 small-heap cadence unchanged.
-    if (tw_closure_allocs_.load(std::memory_order_relaxed) < tw_closure_allocs_trigger_ &&
-        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) < file_heap_allocs_trigger_)
+    const bool due =
+        tw_closure_allocs_.load(std::memory_order_relaxed) >= tw_closure_allocs_trigger_ ||
+        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
+            file_heap_allocs_trigger_;
+    if (!due && !aura_gc_pending_reclaim())
         return;
     // Issue #5294: a channel payload decode builds its value in a C++ frame.
     // Its own mints charge this window, so without the deferral the mark
@@ -2010,8 +2024,10 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const int foreign_ir_drains = aura_ir_active_drains_total() - local_ir_drivers;
     if (aura_tw_plain_walkers_other() > 0 || foreign_ir_drains > 0 ||
         (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
-        aura_fiber_bodies_running_other() > 0)
+        aura_fiber_bodies_running_other() > 0) {
+        aura_gc_note_pending_reclaim();
         return false;
+    }
     // Issue #4768: same knob, same point as the IR-side sweep: after the
     // trigger and after the stand-down checks. Both halves now mean what the
     // knob says they mean; the skip counters are the probe that BOTH were
@@ -2019,6 +2035,9 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     if (::aura::config::raw(::aura::config::Key::AURA_GC_RECLAIM_OFF) != nullptr) {
         tw_closure_allocs_.store(0, std::memory_order_relaxed);
         reset_file_heap_allocs_since_reclaim();
+        // A disarmed collector cannot serve the process-global request; do
+        // not leave every walker retrying it.
+        aura_gc_clear_pending_reclaim();
         aura_gc_reclaim_off_note_tw_skip();
         return false;
     }
@@ -2034,6 +2053,11 @@ bool Evaluator::reclaim_tw_unreachable_now() {
             file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
         return false;
     }
+    // This sweep is the one the process-global request waited for. Clear at
+    // the commit point (after the gate and stand-down checks): a request that
+    // arrives while the mark runs sets the flag again and survives for the
+    // next walker.
+    aura_gc_clear_pending_reclaim();
     aura::gc_trace::record_stw_phase("safepoint", "tw_reclaim", trace_total_start_us,
                                      aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
                                      aura::gc_trace::now_wall_ms());
@@ -13761,7 +13785,11 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // safepoint per node is the park; the second pair used to repeat the
     // same two loads on the miss path (Issue #5532).
     tw_stw_safepoint();
-    if (tw_reclaim_due()) {
+    // Issue #5729: the allocation window is the primary trigger; the
+    // process-global pending flag is polled on a stride so a sibling loop
+    // that allocates nothing still serves a sweep a fiber exit asked for.
+    if (tw_reclaim_due() ||
+        (((++t_tw_pending_poll) % kTwPendingPollStride) == 0 && aura_gc_pending_reclaim())) {
         maybe_reclaim_tw_unreachable();
     }
     if (aura::serve::g_current_fiber == nullptr && f != nullptr && p != nullptr &&

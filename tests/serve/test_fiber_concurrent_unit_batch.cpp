@@ -2175,6 +2175,10 @@ using aura::test::g_passed;
 extern "C" std::uint64_t aura_gc_reclaim_off_skips_ir_total() noexcept;
 extern "C" std::uint64_t aura_gc_reclaim_off_skips_tw_total() noexcept;
 extern "C" std::uint64_t aura_tw_registry_reclaim_total() noexcept;
+// Issue #5729: process-global pending-reclaim flag (runtime_ssot.cpp).
+extern "C" void aura_gc_note_pending_reclaim() noexcept;
+extern "C" bool aura_gc_pending_reclaim() noexcept;
+extern "C" void aura_gc_clear_pending_reclaim() noexcept;
 
 namespace {
     std::string read_src_4768(const char* rel) {
@@ -2318,6 +2322,26 @@ bad
     CHECK(v && is_int(*v), "[#4768] SL AC2 returns a count");
     CHECK(v && is_int(*v) && as_int(*v) == 0,
           "[#4768] SL AC2 every concurrent (string->list) has its full length");
+    return g_failed ? 1 : 0;
+}
+
+// Issue #5729 residual: a sweep that stands down because a sibling body or
+// plain walker is not certifiable leaves a process-global request. A walker
+// that later finds itself alone serves it without any allocation pressure -
+// the original repro's busy sibling loop allocates nothing.
+int run_5729_pending_reclaim_signal() {
+    std::println("\n=== #5729: process-global pending reclaim ===");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    // Settle any setup sweep so the counter below is a clean baseline.
+    (void)ev.reclaim_tw_unreachable_now();
+    const auto runs0 = aura_tw_registry_reclaim_total();
+    aura_gc_note_pending_reclaim();
+    CHECK(aura_gc_pending_reclaim(), "[#5729] the request is process-global");
+    ev.maybe_reclaim_tw_unreachable();
+    CHECK(aura_tw_registry_reclaim_total() > runs0,
+          "[#5729] a pending request wakes the sweep with no allocation pressure");
+    CHECK(!aura_gc_pending_reclaim(), "[#5729] the serving sweep clears the request");
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave66_4768
@@ -2629,6 +2653,8 @@ int main() {
     if (int rc = aura_fiber_run_wave66_4768::run_4768_reclaim_off_both_sweeps(); rc != 0)
         return rc;
     if (int rc = aura_fiber_run_wave66_4768::run_4768_string_list_two_fibers(); rc != 0)
+        return rc;
+    if (int rc = aura_fiber_run_wave66_4768::run_5729_pending_reclaim_signal(); rc != 0)
         return rc;
 
     return 0;

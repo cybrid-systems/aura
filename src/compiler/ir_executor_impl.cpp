@@ -78,6 +78,11 @@ extern "C" void aura_gc_sweep_end() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
 extern "C" void aura_ir_drain_begin() noexcept;
 extern "C" void aura_ir_drain_end() noexcept;
+// Issue #5729: the process-global pending-reclaim request shared by both
+// file-heap sweeps (runtime_ssot.cpp).
+extern "C" void aura_gc_note_pending_reclaim() noexcept;
+extern "C" bool aura_gc_pending_reclaim() noexcept;
+extern "C" void aura_gc_clear_pending_reclaim() noexcept;
 
 namespace aura::compiler {
 
@@ -3446,7 +3451,8 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                                              : kFileReclaimAllocs;
             if (allocs_since_reclaim_ >= reclaim_trigger ||
                 ((opcode_poll_n % kHoldBudgetOpcodePollStride) == 0 && context_.evaluator &&
-                 context_.evaluator->file_heap_allocs_since_reclaim() >= reclaim_trigger))
+                 (context_.evaluator->file_heap_allocs_since_reclaim() >= reclaim_trigger ||
+                  aura_gc_pending_reclaim())))
                 maybe_reclaim_unreachable();
 
             // Issue #259: track type propagation coverage.
@@ -3875,7 +3881,7 @@ void IRInterpreter::maybe_reclaim_unreachable() {
     // clamped) — the IR-local counter keeps its own floor.
     const auto trigger = ev->file_heap_allocs_trigger();
     if (allocs_since_reclaim_ < kFileReclaimAllocs &&
-        ev->file_heap_allocs_since_reclaim() < trigger)
+        ev->file_heap_allocs_since_reclaim() < trigger && !aura_gc_pending_reclaim())
         return;
     // Issue #5294: a channel payload decode is building a value in a C++
     // frame; its mints charged that window. Defer to the next allocation
@@ -3936,6 +3942,10 @@ bool IRInterpreter::reclaim_unreachable_now() {
     // lifetime. Any foreign body stands the sweep down.
     if (aura_tw_plain_walkers_other() > 0 || foreign_drains > 0 ||
         aura_fiber_bodies_running_other() > 0) {
+        // Issue #5729: leave the process-global request for the walker that
+        // is still running: once it is alone it retries even though this
+        // stand-down zeroed the allocation window.
+        aura_gc_note_pending_reclaim();
         allocs_since_reclaim_ = 0;
         ev->reset_file_heap_allocs_since_reclaim();
         return false;
@@ -3950,9 +3960,15 @@ bool IRInterpreter::reclaim_unreachable_now() {
     if (::aura::config::raw(::aura::config::Key::AURA_GC_RECLAIM_OFF) != nullptr) {
         allocs_since_reclaim_ = 0;
         ev->reset_file_heap_allocs_since_reclaim();
+        // A disarmed collector cannot serve the process-global request.
+        aura_gc_clear_pending_reclaim();
         aura_gc_reclaim_off_note_ir_skip();
         return false;
     }
+    // This sweep serves the process-global request. Clear at the commit point
+    // (gate held, stand-down checks passed); a request that arrives while the
+    // mark runs sets it again for the next walker.
+    aura_gc_clear_pending_reclaim();
     struct Guard {
         bool& flag;
         explicit Guard(bool& f)
