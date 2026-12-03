@@ -18,6 +18,7 @@ Verifies:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 import subprocess
@@ -131,8 +132,9 @@ _FUNC_SUITE_SRC = r"""
 """
 
 
-def _run_aura(args: list[str], source: str, env_extra: dict[str, str] | None = None,
-              timeout: float = 30.0) -> subprocess.CompletedProcess[str]:
+def _run_aura(
+    args: list[str], source: str, env_extra: dict[str, str] | None = None, timeout: float = 30.0
+) -> subprocess.CompletedProcess[str]:
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(source)
         path = f.name
@@ -284,10 +286,8 @@ class TestNonBlockingSchedulerIO5716(unittest.TestCase):
                 self.assertLessEqual(jitter, 15, f"excessive heartbeat jitter: {jitter}ms")
             finally:
                 for s in socks:
-                    try:
+                    with contextlib.suppress(OSError):
                         s.close()
-                    except OSError:
-                        pass
 
             out, _ = proc.communicate(timeout=15)
             self.assertEqual(proc.returncode, 0, f"server output:\n{out}")

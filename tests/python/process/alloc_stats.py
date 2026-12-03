@@ -273,7 +273,7 @@ class AllocStats(unittest.TestCase):
     def test_perf_metrics_hdr_pause_matches_external_trace(self) -> None:
         """Issue #5720: S2 HDR pause histogram p99 agrees with external AURA_GC_TRACE within 10%."""
         s2_src = (ROOT / "tests" / "bench" / "pause_s2_serve.aura").read_text() + (
-            '\n(let* ((perf (engine:metrics (quote perf)))\n'
+            "\n(let* ((perf (engine:metrics (quote perf)))\n"
             '       (pause (hash-ref perf "pause"))\n'
             '       (tot (hash-ref pause "total")))\n'
             '  (display "PERF_SCHEMA=") (display (hash-ref perf "schema" 0)) (newline)\n'
@@ -333,7 +333,7 @@ class AllocStats(unittest.TestCase):
             "(define fn (lambda (x) (+ x 1)))\n"
             "(define buf (c-alloc 256))\n"
             "(c-free buf)\n"
-            '(let* ((perf (engine:metrics (quote perf)))\n'
+            "(let* ((perf (engine:metrics (quote perf)))\n"
             '       (alloc (hash-ref perf "alloc"))\n'
             '       (bt (hash-ref alloc "by-type"))\n'
             '       (cs (hash-ref alloc "by-callsite")))\n'
@@ -437,9 +437,9 @@ class AllocStats(unittest.TestCase):
         self.assertEqual(kv.get("FOUND_CAT"), "blocking", out)
         self.assertGreaterEqual(int(kv.get("FOUND_US", "0")), 30000)
         self.assertIn("# TYPE aura_gc_pause_us histogram", prom_body)
-        self.assertIn("aura_gc_pause_quantile_us{phase=\"total\",quantile=\"0.99\"}", prom_body)
-        self.assertIn("aura_alloc_objects_total{type=\"pair\"}", prom_body)
-        self.assertIn("aura_alloc_bytes_total{type=\"string\"}", prom_body)
+        self.assertIn('aura_gc_pause_quantile_us{phase="total",quantile="0.99"}', prom_body)
+        self.assertIn('aura_alloc_objects_total{type="pair"}', prom_body)
+        self.assertIn('aura_alloc_bytes_total{type="string"}', prom_body)
         self.assertIn('aura_fiber_block_duration_us_total{category="blocking",prim="fiber:sleep"', prom_body)
 
     def test_request_arena_escape_promotion_and_poison(self) -> None:
@@ -567,8 +567,12 @@ class AllocStats(unittest.TestCase):
         env["AURA_ARENA_POISON"] = "1"
         try:
             r_interp = subprocess.run([str(AURA_BIN), src_path], capture_output=True, text=True, env=env, timeout=60)
-            r_ir = subprocess.run([str(AURA_BIN), "--ir", src_path], capture_output=True, text=True, env=env, timeout=60)
-            r_jit = subprocess.run([str(AURA_BIN), "--jit", src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_ir = subprocess.run(
+                [str(AURA_BIN), "--ir", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
+            r_jit = subprocess.run(
+                [str(AURA_BIN), "--jit", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
             r_emit = subprocess.run(
                 [str(AURA_BIN), "--emit-binary", src_path, bin_path],
                 capture_output=True,
