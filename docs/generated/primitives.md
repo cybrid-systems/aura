@@ -6,7 +6,7 @@
 Both registration channels are covered (Issue #5008): `register_prim` / `add(...)` in `src/**/*.cpp` **and** the evaluator ctor hot table in `src/compiler/evaluator_primitives_builtins.cpp` (`+ - * / = < > <= >= not and or eq?` live only there).
 Runtime canonical list: `(query :api-reference)` (includes `*deprecated*` section).
 Tiers (Issue #5008): one list, `docs/stdlib/primitive-tiers.json`; criterion + gate in [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
-**kernel** 430 · **stdlib-candidate** 0 · **delete** 1 · **unclassified** 1
+**kernel** 431 · **stdlib-candidate** 0 · **delete** 1
 Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:metrics)`.
 
 **Authoring (Issue #2915)**: prefer `register_prim` in `src/compiler/prim_registrar_scaffold.hh`; full contract [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md) + [contributing.md](../contributing.md).
@@ -376,7 +376,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `while` *[core]* `kernel` — `src/compiler/evaluator_primitives_control.cpp`
 - `with-capability` *[core]* `kernel` — `src/compiler/evaluator_primitives_policy.cpp`
 - `with-pinned` *[core]* `kernel` — `src/compiler/evaluator_primitives_mutate.cpp`
-- `with-request-arena` *[core]* `unclassified` — `src/compiler/evaluator_primitives_memory.cpp`
+- `with-request-arena` *[core]* `kernel` — `src/compiler/evaluator_primitives_memory.cpp`
 - `workspace` *[core]* `kernel` — `src/compiler/evaluator_primitives_workspace.cpp`
 - `workspace-persist-info` *[mutation-safety]* `kernel` — `src/compiler/evaluator_primitives_persist.cpp`
 - `write` *[core]* `kernel` — `src/compiler/evaluator_primitives_runtime.cpp`
@@ -958,7 +958,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `while` `kernel` — `src/compiler/evaluator_primitives_control.cpp`
 - `with-capability` `kernel` — `src/compiler/evaluator_primitives_policy.cpp`
 - `with-pinned` `kernel` — `src/compiler/evaluator_primitives_mutate.cpp`
-- `with-request-arena` `unclassified` — `src/compiler/evaluator_primitives_memory.cpp`
+- `with-request-arena` `kernel` — `src/compiler/evaluator_primitives_memory.cpp`
 - `workspace` `kernel` — `src/compiler/evaluator_primitives_workspace.cpp`
 - `write` `kernel` — `src/compiler/evaluator_primitives_runtime.cpp`
 - `write-file` `kernel` — `src/compiler/evaluator_primitives_file.cpp`
@@ -971,7 +971,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 
 Criterion: a name stays **kernel** only when Aura code cannot implement it without losing atomicity or a host effect. **stdlib-candidate** names are pure value->value functions Aura can host; **delete** names duplicate another registered name. See [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
 
-### kernel (430)
+### kernel (431)
 
 - `%base64-decode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
@@ -1399,6 +1399,7 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `while` *[K-CTRL]* — `src/compiler/evaluator_primitives_control.cpp`
 - `with-capability` *[K-GOV]* — `src/compiler/evaluator_primitives_policy.cpp`
 - `with-pinned` *[K-WS]* — `src/compiler/evaluator_primitives_mutate.cpp`
+- `with-request-arena` *[K-EXC-5714]* — `src/compiler/evaluator_primitives_memory.cpp`
 - `workspace` *[K-WS]* — `src/compiler/evaluator_primitives_workspace.cpp`
 - `workspace-persist-info` *[K-WS]* — `src/compiler/evaluator_primitives_persist.cpp`
 - `write` *[K-CTRL]* — `src/compiler/evaluator_primitives_runtime.cpp`
@@ -1407,7 +1408,3 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 ### delete (1)
 
 - `primitives:contract-probe` *[D-ALIAS]* — `src/compiler/evaluator_primitives_test.cpp`
-
-### unclassified (1)
-
-- `with-request-arena` *[]* — `src/compiler/evaluator_primitives_memory.cpp`
