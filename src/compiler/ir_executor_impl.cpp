@@ -2611,6 +2611,18 @@ namespace {
                                                         st.context.evaluator))
                         return IrFlow::ret_eval(std::unexpected(std::move(*arity)));
 
+                    // Issue #5491: a hot body compiled by the service runs
+                    // native here. The hook re-checks every argument and the
+                    // self word; nullopt means interpret exactly as before.
+                    if (st.context.native_func_fn) {
+                        if (auto native = st.context.native_func_fn(
+                                static_cast<std::uint32_t>(closure.func_id), callee_val,
+                                std::span<const EvalValue>(call_args))) {
+                            locals[ops[3]] = *native;
+                            break;
+                        }
+                    }
+
                     // Issue #5421: direct IR calls need the same dotted-rest
                     // packing as call_closure / the JIT.
                     std::vector<EvalValue> packed_args;

@@ -165,6 +165,14 @@ export struct IRContext {
     // Call arm hands the id over instead of failing the body.
     std::function<std::optional<types::EvalValue>(std::uint64_t, std::span<const types::EvalValue>)>
         dispatch_closure_fn;
+    // Issue #5491: native tier dispatch for a hot IR function. The service
+    // installs it once a body has been compiled (exact guards inside); the
+    // Call arm prefers the native result and falls back to the interpreter
+    // when the hook is unset or answers nullopt. self_word is the callee
+    // closure value (the #4682 self-call guard compares against it).
+    std::function<std::optional<types::EvalValue>(std::uint32_t, types::EvalValue,
+                                                  std::span<const types::EvalValue>)>
+        native_func_fn;
 
     // References must be bound at construction. The caller passes
     // the primitives reference; type_registry and metrics are
