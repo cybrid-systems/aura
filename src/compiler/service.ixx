@@ -7890,7 +7890,13 @@ public:
                 cells.push_back(b.bound_closure);
             }
             auto job = tier_snapshot_4682_(b.module, b.bound_closure, slot, name, self_cell);
-            if (!job) {
+            // The define tier exists for direct self-recursion. A body with
+            // no self-call (e.g. a pure accessor returning a pair) would run
+            // natively but its result crosses back through the evaluator,
+            // where a freshly built JIT pair must survive every consumer;
+            // don't take that route for functions the tier cannot keep
+            // native end-to-end. The IR named-let path keeps its own check.
+            if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
                 if (cell_reuse) {
                     cells[self_cell] = cell_prev;
                 } else if (cells.size() == self_cell + 1u) {

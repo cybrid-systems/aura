@@ -1,8 +1,11 @@
 # #5749 first slice: native list/pair loops and frame roots
 
 Status: the per-binding tier now accepts list/pair bodies (`MakePair`,
-`Car`, `Cdr`, `ConstVoid`, and `PrimCall` only for `pair?`/`null?`),
-passes pair and empty-list arguments/results, and runs them natively.
+`Car`, `Cdr`, `ConstVoid`, and `PrimCall` only for the pure list reads
+`pair?`, `null?`, `length` and `list-ref`), passes pair and empty-list
+arguments/results, and runs them natively. A `list-ref` bounds error is a
+`RefError` result, which the runner rejects and re-runs on the
+interpreter.
 The existing JIT root mode (#5518 phase 2) supplies the frame root
 information: every tagged local slot is mirrored into one contiguous
 shadow array registered for the native frame. The collector's
@@ -52,6 +55,7 @@ aarch64:
 | probe | tier off | tier on | speedup |
 |---|---:|---:|---:|
 | 1,000,000 pair build + traverse | 1.481 s | 0.235 s | 6.3x |
+| 200,000 `list-ref` calls on a 1,000-pair list | 1.099 s | 1.147 s | 0.96x |
 
 For the GC proof, 300,000 pairs crosses the allocation seam. With
 `AURA_PAIR_GC_TRACE=1` the native run prints:
@@ -65,11 +69,26 @@ and the interpreted caller still traverses the chain to 44,999,850,000.
 Tier-off prints the same sum and no native seam. A missing root would
 collect the chain or make the traversal diverge.
 
+The `list-ref` row is neutral: the native self-call no longer pays the
+interpreter dispatch, but `list-ref` itself is a runtime call and
+dominates the loop. It is accepted for self-recursive bodies; the
+define tier still requires at least one self-call. A pure accessor such
+as aura-runner's `pxs` therefore stays interpreted: allowing it made the
+define tier compile a no-self body whose pair result crossed back into
+the evaluator, and the runner workload corrupted its course output.
+That gate is deliberate, not a missed optimization. With the gate the
+aura-runner PHYS_COURSES=4 wall time is neutral: tier on 3.037 s vs
+tier off 3.029 s (min of three), and the course output is byte-identical
+again.
+
 ## Tests
 
 - `tests/python/test_regression.py::test_tier_jit_list_self_call_5749`
   asserts both functions queue/compile, the output matches tier-off, and
   the native GC seam reports `frames=1 roots=1`.
+- `tests/python/test_regression.py::test_tier_jit_list_ref_self_call_5749`
+  covers `length`/`list-ref`-shaped reads (`ref-sum` calls `list-ref`
+  on every self-call).
 - `tests/suite/pair_scope_recycle.aura` adds the 300k build-and-traverse
   case under #5749 (runs with the tier on and off).
 - The named-let self-cell read (the #5491 cell shape) is already covered

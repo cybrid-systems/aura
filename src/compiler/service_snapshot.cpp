@@ -717,7 +717,10 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 // Issue #5749 (list/pair slice): the JIT has native
                 // MakePair/Car/Cdr lowering; root mode mirrors every
                 // tagged slot, and pair reads do not mutate. PrimCall is
-                // allowed only for the pure type predicates below.
+                // allowed only for pure list reads: pair?/null? for
+                // traversal and length/list-ref for indexed reads. A
+                // list-ref bounds error is a RefError result, which the
+                // runner rejects and re-runs on the interpreter.
                 case Op::MakePair:
                 case Op::Car:
                 case Op::Cdr:
@@ -725,8 +728,11 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     break;
                 case Op::PrimCall:
                     if (in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::PairP) &&
-                        in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::NullP))
-                        return tier_refuse_4682("PrimCall outside the pure list-predicate subset");
+                        in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::NullP) &&
+                        in.operands[0] !=
+                            static_cast<std::uint32_t>(aura::ir::PrimId::ListLength) &&
+                        in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::ListRef))
+                        return tier_refuse_4682("PrimCall outside the pure list-read subset");
                     break;
                 case Op::MakeClosure:
                     // TW tier: the self reference is rewritten to a load

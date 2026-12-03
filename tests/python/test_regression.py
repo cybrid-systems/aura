@@ -3166,6 +3166,39 @@ def test_tier_jit_list_self_call_5749():
     print("  PASS: test_tier_jit_list_self_call_5749")
 
 
+def test_tier_jit_list_ref_self_call_5749():
+    """Issue #5749: list-ref/length are pure list reads in the tier.
+
+    ref-sum calls list-ref on every self-call; the pair stays rooted in the
+    native frame and the bounds/type guards still fall back on mismatch.
+    """
+    prog = (
+        "(set-code \"(define (build-list n) (let loop ((i 0) (acc '())) "
+        "(if (>= i n) acc (loop (+ i 1) (cons i acc)))))\\n"
+        '(define (ref-sum n xs) (if (<= n 0) 0 (+ (list-ref xs 500) (ref-sum (- n 1) xs))))")\n'
+        "(eval-current)\n"
+        "(display (ref-sum 200000 (build-list 1000)))\n(newline)\n"
+    )
+
+    def run(val):
+        env = {k: v for k, v in os.environ.items() if k != "AURA_TIER_JIT"}
+        env["AURA_TIER_JIT_TRACE"] = "1"
+        env["AURA_TIER_JIT_SYNC"] = "1"
+        env["AURA_SANDBOX"] = "off"
+        if val is not None:
+            env["AURA_TIER_JIT"] = val
+        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        assert r.returncode == 0, (r.stderr or "")[-500:]
+        return (r.stdout or "").strip(), (r.stderr or "")
+
+    on_out, on_err = run(None)
+    off_out, off_err = run("0")
+    assert on_out == off_out == "99800000", f"tier list-ref differs: {on_out!r} vs {off_out!r}"
+    assert "queued as" in on_err and "compiled" in on_err, f"list-ref define never reached the tier: {on_err[-800:]!r}"
+    assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
+    print("  PASS: test_tier_jit_list_ref_self_call_5749")
+
+
 def test_tc_infer_flat_in_rebind_count_4682():
     """Issue #4682: tc-infer per rebind must not grow with the rebind count.
 
@@ -6437,6 +6470,7 @@ for tf in [
     test_tier_jit_default_on_4679,
     test_tier_jit_float_self_call_5747,
     test_tier_jit_list_self_call_5749,
+    test_tier_jit_list_ref_self_call_5749,
     test_tc_infer_flat_in_rebind_count_4682,
     test_tw_reclaim_ir_frame_roots_4617,
     test_jit,
