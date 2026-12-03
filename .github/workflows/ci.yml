@@ -1190,10 +1190,39 @@ jobs:
         if-no-files-found: warn
         retention-days: 7
 
+  perf-gate:
+    needs: aura-bin
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/download-artifact@v8
+      with:
+        name: aura-compiler
+        path: .aura-compiler
+    - run: bash scripts/ci/install_aura_compiler.sh
+    - name: Fast performance gate (#5721)
+      timeout-minutes: 5
+      run: |
+        python3 tests/bench/test_perf_gate.py
+        python3 tests/bench/perf_gate.py --markdown "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: perf-pr
+        path: perf-report.json
+        if-no-files-found: warn
+        retention-days: 7
+
   ci-ok:
     name: ci-ok
     runs-on: ubuntu-latest
-    needs: [gate, build-test, issue-farm, clang-module-arm64, emacs-ert, cross-mode]
+    needs: [gate, build-test, issue-farm, clang-module-arm64, emacs-ert, cross-mode, aura-bin, perf-gate]
     if: always()
     steps:
     - name: Aggregate gate + build-test + issue-farm + arm64 + emacs + cross-mode
@@ -1206,6 +1235,9 @@ jobs:
         emacs="${{ needs.emacs-ert.result }}"
         xm="${{ needs.cross-mode.result }}"
         echo "gate=$gate build-test=$bt issue-farm=$farm clang-module-arm64=$arm emacs-ert=$emacs cross-mode=$xm"
+        if [ "${{ github.event_name }}" = pull_request ] && [ "${{ needs.aura-bin.result }}" != skipped ]; then
+          test "${{ needs.perf-gate.result }}" = success || { echo "Performance gate failed or incomplete"; exit 1; }
+        fi
         if [ "$gate" != "success" ]; then
           echo "❌ gate did not succeed ($gate)"
           exit 1

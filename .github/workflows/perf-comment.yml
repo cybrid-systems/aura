@@ -1,0 +1,63 @@
+# The benchmark itself runs with read-only permissions, including for forks.
+# This default-branch workflow only reads numeric rows from that run's artifact.
+name: Comment on performance regressions
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/github-script@v8
+      id: lookup
+      with:
+        script: |
+          const run = context.payload.workflow_run
+          const repo = context.repo
+          const {data} = await github.rest.actions.listWorkflowRunArtifacts({...repo, run_id: run.id, name: 'perf-pr'})
+          if (!data.artifacts.some(a => !a.expired)) return
+          const {data: prs} = await github.rest.pulls.list({
+            ...repo, state: 'open', base: 'main', head: run.head_repository.owner.login + ':' + run.head_branch
+          })
+          const pr = prs.find(p => p.head.sha === run.head_sha && p.head.repo?.id === run.head_repository.id)
+          if (pr) core.setOutput('pr', pr.number)
+    - uses: actions/download-artifact@v8
+      if: steps.lookup.outputs.pr
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ github.event.workflow_run.id }}
+        name: perf-pr
+        path: performance
+    - uses: actions/github-script@v8
+      if: steps.lookup.outputs.pr
+      env:
+        PR: ${{ steps.lookup.outputs.pr }}
+      with:
+        script: |
+          const fs = require('node:fs')
+          const report = JSON.parse(fs.readFileSync('performance/perf-report.json', 'utf8'))
+          const rows = report.results.filter(r => r.status === 'regression')
+          if (!rows.length) return
+          const lines = rows.map(r => {
+            const d = r.direction
+            if (!/^[a-z0-9_.]{1,70}$/.test(r.metric) || !['min','max'].includes(d) ||
+                ![r.value, r.baseline.median, r.baseline[d]].every(Number.isFinite)) {
+              throw new Error('Invalid regression row')
+            }
+            return `| ${r.metric} | ${r.value.toPrecision(5)} | ${r.baseline.median.toPrecision(5)} | ${d} ${r.baseline[d].toPrecision(5)} |`
+          })
+          const run = context.payload.workflow_run
+          const body = [
+            '### Performance regression · ' + run.head_sha.slice(0, 12), '',
+            '| Metric | Observed | Baseline median | Limit |', '|---|---:|---:|---:|', ...lines,
+            '', `[Benchmark report](${run.html_url})`
+          ].join('\n')
+          await github.rest.issues.createComment({...context.repo, issue_number: Number(process.env.PR), body})

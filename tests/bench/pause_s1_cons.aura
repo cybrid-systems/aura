@@ -64,6 +64,7 @@
 (display "SUMMARY live=") (display s1-live)
 (display " batches=") (display s1-batches)
 (display " wall_ms=") (display t-churn-ms)
+(display " start_ms=") (display t-churn-start)
 (display " ref_ms=") (display (car ref-res))
 (display " max_ms=") (display max-ms)
 (display " over5=") (display over5)

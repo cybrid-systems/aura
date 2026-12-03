@@ -68,7 +68,7 @@
             (with-request-arena (lambda () (handle-request (+ (* wid 10000) r)))))
         (let ((w1 (current-time-ms))
               (d (- (monotonic-ms) m0)))
-          (channel:send ch (list wid r w0 w1 d))))
+          (channel:send ch (list wid r w0 w1 d m0))))
       (set! r (+ r 1)))))
 
 (define handles '())
@@ -86,7 +86,8 @@
     (display (cadr rec)) (display " ")
     (display (caddr rec)) (display " ")
     (display (cadddr rec)) (display " ")
-    (display (car (cddddr rec))) (newline))
+    (display (car (cddddr rec))) (display " ")
+    (display (cadr (cddddr rec))) (newline))
   (set! got (+ got 1)))
 
 (let ((hs handles))
@@ -100,6 +101,7 @@
 (display " fibers=") (display s2-fibers)
 (display " reqs=") (display total-reqs)
 (display " wall_ms=") (display wall-ms)
+(display " start_ms=") (display t-start)
 (display " ref_ms=") (display (car ref-res))
 (display " gc_pauses=") (display (hash-ref gstats "gc-pause-count" 0))
 (display " req_gc_pauses=") (display (- (hash-ref gstats "gc-pause-count" 0) gc-pauses-before-reqs))

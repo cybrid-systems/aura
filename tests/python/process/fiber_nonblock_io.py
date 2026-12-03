@@ -18,16 +18,17 @@ Verifies:
 
 from __future__ import annotations
 
-import contextlib
 import os
-import socket
 import subprocess
+import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "bench"))
+from heartbeat_bench import measure_heartbeat  # noqa: E402
+
 AURA_BIN = ROOT / "build" / "aura"
 
 _FUNC_SUITE_SRC = r"""
@@ -180,118 +181,7 @@ class TestNonBlockingSchedulerIO5716(unittest.TestCase):
         self.assertIn("TOP=hello-top", p2.stdout)
 
     def test_single_worker_idle_connections_heartbeat_jitter(self) -> None:
-        target = 500
-        with tempfile.TemporaryDirectory() as tmp:
-            port_file = Path(tmp) / "srv.port"
-            hb_file = Path(tmp) / "srv.hb"
-            srv_file = Path(tmp) / "srv.aura"
-            srv_file.write_text(f"""
-(require "std/socket")
-(require "std/fs")
-(define target {target})
-(define lfd (tcp-listen 0 "127.0.0.1"))
-(define port (tcp-local-port lfd))
-(write-file "{port_file}" (format "~a" port))
-(define accepted 0)
-(define active 0)
-(define closed 0)
-(define max-jitter 0)
-(define samples 0)
-(define (spawn-conn cfd)
-  (fiber:spawn (lambda ()
-    (set! active (+ active 1))
-    (wait-fd cfd 'read -1)
-    (tcp-recv-timeout cfd 64 100)
-    (tcp-close cfd)
-    (set! active (- active 1))
-    (set! closed (+ closed 1)))))
-(define hb-f (fiber:spawn (lambda ()
-  (while (< active target) (fiber:sleep 15))
-  (fiber:sleep 50)
-  (define prev (monotonic-ms))
-  (define now 0)
-  (define dt 0)
-  (define diff 0)
-  (while (< samples 15)
-    (fiber:sleep 20)
-    (set! now (monotonic-ms))
-    (set! dt (- now prev))
-    (set! prev now)
-    (set! diff (if (>= dt 20) (- dt 20) (- 20 dt)))
-    (if (> diff max-jitter) (set! max-jitter diff))
-    (set! samples (+ samples 1)))
-  (write-file "{hb_file}" (format "OK active=~a jitter=~a" active max-jitter)))))
-(define cfd ())
-(while (< accepted target)
-  (set! cfd (tcp-accept-timeout-ms lfd 10000))
-  (if (not (null? cfd))
-      (begin (set! accepted (+ accepted 1)) (spawn-conn cfd))
-      (error "accept timeout")))
-(fiber:join hb-f)
-(tcp-close lfd)
-(define t0 (monotonic-ms))
-(while (and (< closed target) (< (- (monotonic-ms) t0) 10000))
-  (fiber:sleep 20))
-(display (format "DRAIN closed=~a active=~a\\n" closed active))
-""")
-            env = dict(os.environ)
-            env["AURA_SANDBOX"] = "off"
-            proc = subprocess.Popen(
-                [str(AURA_BIN), "--serve-async-bench", str(srv_file), "--worker-threads=1"],
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-            socks: list[socket.socket] = []
-            try:
-                deadline = time.monotonic() + 10.0
-                port = None
-                while time.monotonic() < deadline:
-                    if proc.poll() is not None:
-                        self.fail(f"server exited early: {proc.stdout.read()}")
-                    if port_file.exists() and port_file.read_text().strip().isdigit():
-                        port = int(port_file.read_text().strip())
-                        break
-                    time.sleep(0.02)
-                self.assertIsNotNone(port, "server did not publish port")
-
-                for _ in range(target):
-                    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                    s.connect(("127.0.0.1", port))
-                    socks.append(s)
-
-                hb_deadline = time.monotonic() + 15.0
-                hb_txt = ""
-                while time.monotonic() < hb_deadline:
-                    if proc.poll() is not None:
-                        self.fail(f"server exited before heartbeat: {proc.stdout.read()}")
-                    if hb_file.exists():
-                        hb_txt = hb_file.read_text().strip()
-                        if hb_txt:
-                            break
-                    time.sleep(0.02)
-
-                # Verify single-worker thread count (not per-connection OS threads).
-                status_path = Path(f"/proc/{proc.pid}/status")
-                if status_path.exists():
-                    for ln in status_path.read_text().splitlines():
-                        if ln.startswith("Threads:"):
-                            threads = int(ln.split()[1])
-                            self.assertLessEqual(threads, 8, f"too many OS threads: {threads}")
-                            break
-
-                self.assertIn(f"active={target}", hb_txt, f"bad heartbeat: {hb_txt}")
-                jitter = int(hb_txt.split("jitter=")[1])
-                self.assertLessEqual(jitter, 15, f"excessive heartbeat jitter: {jitter}ms")
-            finally:
-                for s in socks:
-                    with contextlib.suppress(OSError):
-                        s.close()
-
-            out, _ = proc.communicate(timeout=15)
-            self.assertEqual(proc.returncode, 0, f"server output:\n{out}")
-            self.assertIn(f"DRAIN closed={target} active=0", out)
+        self.assertLessEqual(measure_heartbeat(500, AURA_BIN), 15)
 
     def test_wait_fd_requires_network_capability(self) -> None:
         src = '(require "std/socket")\n(display (wait-fd 0 \'read 0))\n'

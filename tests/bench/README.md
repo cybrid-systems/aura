@@ -31,6 +31,7 @@ Usage:
 ## Language / pipeline benches (Python harness)
 
 - `benchmark.py` + `benchmark_cases.py` + fixtures under `tests/fixtures/benchmark/`
+- [Performance gate design and local commands](../../docs/performance-gates.md) (#5721).
 - `alloc_bench.py` — Issue #5637: S2 RSS/minflt, S1 define slope, S3 binarytrees wall ratio, S4 fiber speedup (`python3 tests/bench/alloc_bench.py --check`; nightly, not the PR gate).
 - `aot_c_faces.py` — Issues #5563/#5572: interpreter, `--ir`, `--jit`, generic and specialized AOT-C `-O2` images (gcc/clang, GNU extensions on/off), and hand-written C17 references compiled with gcc/clang `-O2`. Rounds rotate face order and the report is a median plus a bootstrap interval. `emit-c` and `cc` are timed outside the rounds. `python3 tests/bench/aot_c_faces.py`; the CI smoke theme runs one short kernel.
 - Shootout-style `.aura` ports: `binarytrees_{cons,while,array}.aura`, `fasta.aura`, `fannkuchredux.aura`, `nbody.aura`, `pidigits.aura`, `regexredux.aura`, `revcomp.aura`

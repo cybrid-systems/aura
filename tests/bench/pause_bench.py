@@ -94,6 +94,7 @@ def run_aura_measured(
     pin_core: int | None = 0,
     sample_rss: bool = False,
     timeout: int = 300,
+    rss_interval: float = 0.05,
 ) -> dict[str, Any]:
     env = os.environ.copy()
     env["AURA_SANDBOX"] = "off"
@@ -124,7 +125,7 @@ def run_aura_measured(
             rss = read_proc_rss_bytes(proc.pid)
             if rss is not None:
                 rss_samples.append((time.monotonic(), float(rss)))
-            stop_flag.wait(0.05)
+            stop_flag.wait(rss_interval)
 
     sampler_thread: threading.Thread | None = None
     if sample_rss:
@@ -133,6 +134,10 @@ def run_aura_measured(
 
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        raise
     finally:
         stop_flag.set()
         if sampler_thread is not None:
@@ -152,6 +157,7 @@ def run_aura_measured(
         "rss_slope_mb_per_min": (slope_b_per_s * 60.0) / (1024.0 * 1024.0),
         "rss_slope_mb_per_hour": (slope_b_per_s * 3600.0) / (1024.0 * 1024.0),
         "rss_sample_count": len(rss_samples),
+        "rss_sample_span_s": rss_samples[-1][0] - rss_samples[0][0] if rss_samples else 0,
     }
 
 
@@ -234,6 +240,52 @@ def summarize_pause_events(events: list[dict[str, Any]], wall_ms: int) -> dict[s
     }
 
 
+def window_metrics(events: list[dict], summary: dict, requests: list[tuple[int, int]]) -> dict:
+    """Measure the churn/serving window on the same steady clock as the trace."""
+    begin = summary["start_ms"] * 1000
+    end = begin + summary["wall_ms"] * 1000
+    if end <= begin or summary["ref_ms"] <= 0:
+        raise ValueError("missing workload/control time")
+    totals = [e for e in events if e["event"] == "gc_stw" and e["phase"] == "total"]
+    # Setup also triggers collection. A missing/truncated trace must not look
+    # like an arena that avoided all collections during the serving window.
+    if not totals or len(totals) < summary["gc_pauses"]:
+        raise ValueError("missing or incomplete GC trace")
+    pauses = []
+    intervals = []
+    for event in events:
+        gc = event["event"] == "gc_stw" and event["phase"] == "total"
+        if not gc and event["event"] != "grow":
+            continue
+        left, right = max(begin, event["start_us"]), min(end, event["end_us"])
+        if left < right:
+            intervals.append((left, right))
+            if gc:
+                pauses.append(right - left)
+    merged = []
+    for left, right in sorted(intervals):
+        if merged and left <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(right, merged[-1][1]))
+        else:
+            merged.append((left, right))
+    ref_us = summary["ref_ms"] * 1000
+    result = {
+        "p99_to_ref": percentile(pauses, 0.99) / ref_us,
+        "max_to_ref": max(pauses, default=0) / ref_us,
+        "pause_fraction": sum(right - left for left, right in merged) / (end - begin),
+    }
+    if requests:
+        # Attribute the pause component to each individual request. Millisecond
+        # boundaries reflect the resolution of Aura's monotonic clock.
+        overlap = [
+            sum(max(0, min((start + duration) * 1000, right) - max(start * 1000, left)) for left, right in merged)
+            for start, duration in requests
+        ]
+        result["request_p99_pause_to_ref"] = percentile(overlap, 0.99) / ref_us
+        result["collections_per_request"] = summary["req_gc_pauses"] / len(requests)
+    return result
+
+
 def run_s1_once(live: int, batches: int, pin_core: int | None, trace: bool) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as td:
         trace_file = Path(td) / "s1.jsonl"
@@ -262,6 +314,7 @@ def run_s1_once(live: int, batches: int, pin_core: int | None, trace: bool) -> d
             "wall_ms": wall_ms,
             "ref_ms": ref_ms,
             "wall_to_ref_ratio": round(wall_ms / ref_ms, 4),
+            **(window_metrics(events, summary, []) if trace else {}),
             "batch_max_ms": summary.get("max_ms", 0),
             "batch_over5": summary.get("over5", 0),
             "batch_over15": summary.get("over15", 0),
@@ -288,23 +341,28 @@ def run_s2_once(live: int, fibers: int, reqs: int, pin_core: int | None, trace: 
             raise RuntimeError(f"S2 failed rc={res['returncode']}: {res['stderr'][-600:]}")
         summary = parse_summary_line(res["stdout"])
         events = parse_trace_jsonl(trace_file) if trace else []
+        requests = []
         req_durs: list[float] = []
         req_pause_durs: list[float] = []
         for line in res["stdout"].splitlines():
             if line.startswith("REQ "):
                 parts = line.split()
-                if len(parts) >= 6:
+                if len(parts) == 7:
                     w0, w1, d = int(parts[3]), int(parts[4]), float(parts[5])
                     _, rt_us = attribute_window(w0, w1, events)
+                    requests.append((int(parts[6]), int(d)))
                     req_durs.append(d)
                     req_pause_durs.append(min(d, rt_us / 1000.0))
         pause = summarize_pause_events(events, summary.get("wall_ms", int(res["wall_s"] * 1000)))
         ref_ms = max(1, summary.get("ref_ms", 1))
         wall_ms = summary.get("wall_ms", int(res["wall_s"] * 1000))
+        if len(requests) != fibers * reqs:
+            raise ValueError("incomplete S2 request stream")
         return {
             "wall_ms": wall_ms,
             "ref_ms": ref_ms,
             "wall_to_ref_ratio": round(wall_ms / ref_ms, 4),
+            **(window_metrics(events, summary, requests) if trace else {}),
             "req_latency_p50_ms": round(percentile(req_durs, 0.50), 2),
             "req_latency_p99_ms": round(percentile(req_durs, 0.99), 2),
             "req_latency_p99_pause_ms": round(percentile(req_pause_durs, 0.99), 2),

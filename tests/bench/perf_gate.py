@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Issue #5721: PR and nightly performance regression gate."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+
+import alloc_bench
+import pause_bench as pause
+from heartbeat_bench import measure_heartbeat
+from perf_micro import measure_micro
+
+PAUSE_KEYS = ("p99_to_ref", "max_to_ref", "pause_fraction")
+REQUEST_KEYS = ("request_p99_pause_to_ref", "collections_per_request")
+FLOORS = {"jit.primitive_speedup", "jit.ffi_speedup", "aot.speedup_over_jit", "alloc.speedup_8"}
+PENDING = {"ext.call_ratio": 5699}
+
+
+def measure_pauses(name, core, details, full=False):
+    if name.startswith("s1"):
+        runs = [pause.run_s1_once(200000 if full else 40000, 500 if full else 40, core, True) for _ in range(5)]
+        keys = PAUSE_KEYS
+    else:
+        runs = [pause.run_s2_once(100000, 4, 40, core, True) for _ in range(5)]
+        keys = PAUSE_KEYS + REQUEST_KEYS
+    # Keep the actual milliseconds and their paired controls for diagnosis.
+    details[name] = [
+        {
+            "ref_ms": r["ref_ms"],
+            "p99_ms": r["p99_to_ref"] * r["ref_ms"],
+            "max_ms": r["max_to_ref"] * r["ref_ms"],
+            **({"request_p99_pause_ms": r["request_p99_pause_to_ref"] * r["ref_ms"]} if name == "s2" else {}),
+        }
+        for r in runs
+    ]
+    return {f"{name}.{key}": statistics.median(r[key] for r in runs) for key in keys}
+
+
+def measure_arena(core):
+    # #5714's single-fiber case exposes collections hidden by concurrent
+    # workers. Count collections during the requests only.
+    sample = pause.run_s2_once(50000, 1, 250, core, True)
+    return {"arena.collections_per_request": sample["collections_per_request"]}
+
+
+def measure_soak(seconds, core, details):
+    interval = min(30, seconds / 20)
+    res = pause.run_aura_measured(
+        pause.BENCH / "pause_s3_rebind_evo.aura",
+        extra_env={"AURA_S3_SECONDS": str(seconds)},
+        pin_core=core,
+        sample_rss=True,
+        rss_interval=interval,
+        timeout=seconds + 120,
+    )
+    summary = pause.parse_summary_line(res["stdout"])
+    if (
+        res["returncode"]
+        or summary.get("wall_ms", 0) < seconds * 1000
+        or summary.get("iters", 0) <= 0
+        or summary.get("keeps") != summary["iters"]
+        or res["rss_sample_count"] < 0.9 * seconds / interval
+        or res["rss_sample_span_s"] < 0.9 * seconds
+    ):
+        raise ValueError(f"incomplete S3 soak: {summary} {res['stderr'][-400:]}")
+    details["s3"] = {
+        "iterations": summary["iters"],
+        "wall_ms": summary["wall_ms"],
+        "rss_sample_count": res["rss_sample_count"],
+        "rss_sample_span_s": res["rss_sample_span_s"],
+    }
+    return res["rss_slope_mb_per_hour"]
+
+
+def measure_scaling():
+    scaling = alloc_bench.run_s4()
+    if scaling["exit"] or not scaling["totals_ok"] or min(scaling["walls_ms"].values()) <= 0:
+        raise ValueError("incomplete #5637 allocation scaling workload")
+    return {"alloc.speedup_8": scaling["speedup"]["8"]}
+
+
+def compare(values, limits):
+    rows = []
+    for key, value in values.items():
+        if not math.isfinite(value):
+            raise ValueError(f"{key}: non-finite measurement")
+        rule = limits.get(key)
+        direction = "min" if key in FLOORS else "max"
+        status = "record-only"
+        if rule is not None:
+            limit = rule[direction]
+            if not math.isfinite(limit):
+                raise ValueError(f"{key}: non-finite baseline")
+            failed = value < limit if direction == "min" else value > limit
+            status = "regression" if failed else "pass"
+        rows.append({"metric": key, "value": value, "direction": direction, "baseline": rule, "status": status})
+    return rows
+
+
+def check_workload(measure, limits, confirm):
+    rows = compare(measure(), limits)
+    failures = {r["metric"]: r["value"] for r in rows if r["status"] == "regression"}
+    if confirm and failures:
+        second = {r["metric"]: r for r in compare(measure(), limits)}
+        for i, row in enumerate(rows):
+            key = row["metric"]
+            if key in failures:
+                rows[i] = {**second[key], "first_value": failures[key]}
+    return rows
+
+
+def calibrated_platform(reports):
+    """Generate a candidate stanza; changing a checked-in limit requires review."""
+    first = reports[0]
+    identity = ("schema", "profile", "platform", "git_sha", "aura_version")
+    minimum = 20 if first["profile"] == "pr" else 1
+    if len(reports) < minimum or any(
+        any(r[k] != first[k] for k in identity) or r.get("errors") or r.get("complete") is False for r in reports
+    ):
+        raise ValueError(f"need {minimum} complete reports with the same revision, binary, platform and profile")
+    series = {}
+    expected = {f"s1.{key}" for key in PAUSE_KEYS} | {f"s2.{key}" for key in PAUSE_KEYS + REQUEST_KEYS}
+    expected.update(
+        (
+            "arena.collections_per_request",
+            "jit.primitive_speedup",
+            "jit.ffi_speedup",
+            "aot.speedup_over_jit",
+            "ffi.call_ratio",
+        )
+    )
+    exclusive = {f"s1_full.{key}" for key in PAUSE_KEYS} | {
+        "alloc.speedup_8",
+        "io.jitter_fraction",
+        "s3.rss_mib_per_hour",
+    }
+    if first["profile"] == "nightly":
+        expected.update(exclusive)
+    for report in reports:
+        sample = {row["metric"]: row["value"] for row in report["results"]}
+        if sample.keys() != expected:
+            raise ValueError("inconsistent metric set in calibration reports")
+        for key, value in sample.items():
+            if not math.isfinite(value):
+                raise ValueError(f"{key}: non-finite measurement")
+            series.setdefault(key, []).append(value)
+    limits = {}
+    for key, values in series.items():
+        if first["profile"] == "nightly" and key not in exclusive:
+            continue
+        floor = key in FLOORS
+        edge = min(values) if floor else max(values)
+        # Use the measured envelope and #5637's ratio headroom. In particular,
+        # a negative RSS slope must move upward when adding upper-bound slack.
+        slack = abs(edge) * alloc_bench.RATIO_RANGE
+        limits[key] = {
+            "median": statistics.median(values),
+            ("min" if floor else "max"): edge - slack if floor else edge + slack,
+        }
+    return {
+        first["profile"]: {
+            "git_sha": first["git_sha"],
+            "aura_version": first["aura_version"],
+            "runs": len(reports),
+            "limits": limits,
+        }
+    }
+
+
+def markdown(report):
+    lines = [
+        f"### Performance gate · {report['platform']} · {report['profile']}",
+        "",
+        "| Metric | Observed | Baseline median | Limit | Result |",
+        "|---|---:|---:|---:|---|",
+    ]
+    for r in report["results"]:
+        rule, d = r["baseline"], r["direction"]
+        median = f"{rule['median']:.5g}" if rule else "—"
+        limit = f"{d} {rule[d]:.5g}" if rule else "—"
+        lines.append(f"| {r['metric']} | {r['value']:.5g} | {median} | {limit} | {r['status']} |")
+    for profile, sha in report["baselines"].items():
+        lines.append(f"\n{profile} baseline `{sha}`, tested `{report['git_sha']}`.")
+    for row in report["results"]:
+        if "first_value" in row:
+            lines.append(f"\n{row['metric']} first measured {row['first_value']:.5g}; the table shows the repeat.")
+    for name, error in report.get("errors", {}).items():
+        lines.append(f"\nMeasurement failed for {name}: {error}")
+    lines.extend(f"\nPending {key} (#{issue})." for key, issue in PENDING.items())
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--profile", choices=["pr", "nightly"], default="pr")
+    parser.add_argument(
+        "--calibrate",
+        type=Path,
+        nargs="+",
+        metavar="REPORT",
+        help="print a platform baseline candidate from repeated saved reports",
+    )
+    parser.add_argument("--output", type=Path, default=Path("perf-report.json"))
+    parser.add_argument("--markdown", type=Path)
+    args = parser.parse_args()
+    if args.calibrate:
+        print(json.dumps(calibrated_platform([json.loads(p.read_text()) for p in args.calibrate]), indent=2))
+        return 0
+    platform = pause.platform_tag()
+    baseline = json.loads(pause.BASELINE_FILE.read_text())["performance"]["platforms"].get(platform, {})
+    profiles = ["pr", "nightly"] if args.profile == "nightly" else ["pr"]
+    limits = {key: rule for profile in profiles for key, rule in baseline.get(profile, {}).get("limits", {}).items()}
+    version = subprocess.check_output([pause.AURA, "--version"], text=True).strip()
+    core = min(os.sched_getaffinity(0))
+    report = {
+        "schema": 1,
+        "profile": args.profile,
+        "platform": platform,
+        "git_sha": pause.git_sha(),
+        "aura_version": version,
+        "pin_core": core,
+        "pending": PENDING,
+        "samples": {},
+        "errors": {},
+        "baselines": {profile: baseline[profile]["git_sha"] for profile in profiles if profile in baseline},
+        "complete": False,
+        "results": [],
+    }
+    details = report["samples"]
+
+    def heartbeat():
+        jitter = measure_heartbeat(10000, pause.AURA)
+        details["heartbeat"] = {"connections": 10000, "interval_ms": 20, "max_jitter_ms": jitter}
+        return {"io.jitter_fraction": jitter / 20}
+
+    measurements = [
+        ("S1", lambda: measure_pauses("s1", core, details)),
+        ("S2", lambda: measure_pauses("s2", core, details)),
+        ("request arena", lambda: measure_arena(core)),
+        ("JIT/AOT/FFI", lambda: measure_micro(core, details)),
+    ]
+    if args.profile == "nightly":
+        measurements.extend(
+            [
+                ("S1 full", lambda: measure_pauses("s1_full", core, details, full=True)),
+                ("8 fibers", measure_scaling),
+                ("10000 idle connections", heartbeat),
+                ("2h S3", lambda: {"s3.rss_mib_per_hour": measure_soak(7200, core, details)}),
+            ]
+        )
+    for name, measure in measurements:
+        try:
+            rows = check_workload(measure, limits, args.profile == "pr")
+            report["results"].extend(rows)
+        except (ValueError, KeyError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            report["errors"][name] = str(exc)
+            print(f"{name}: {exc}", file=sys.stderr, flush=True)
+        # Preserve earlier workloads even if the runner interrupts the soak.
+        args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    report["complete"] = not report["errors"]
+    args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    body = markdown(report)
+    if args.markdown:
+        args.markdown.write_text(body)
+    print(body)
+    return int(
+        bool(report["errors"]) or (args.profile == "pr" and any(r["status"] == "regression" for r in report["results"]))
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

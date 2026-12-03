@@ -22,6 +22,35 @@ env:
   CCACHE_DISABLE: 1
 
 jobs:
+  performance:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 200
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+      options: --ulimit nofile=65536:65536
+    steps:
+    - uses: actions/checkout@v7
+    - uses: ./.github/actions/ci-krb5
+    - name: Build the revision under test with JIT
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        cmake -S . -B build -G Ninja -Wno-author \
+          -Werror=experimental -Wpolicy -Wdeprecated -Wstrict -Wnon-target-directive \
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo -DAURA_REQUIRE_LLVM=ON "-DAURA_BUILD_GIT_SHA=${GITHUB_SHA}"
+        ninja -C build -j3 aura
+    - name: Full performance report (#5721)
+      run: python3 tests/bench/perf_gate.py --profile nightly --markdown "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: perf-nightly-${{ runner.arch }}
+        path: perf-report.json
+        if-no-files-found: warn
+
   # Issue #5211: the fiber guard overflow test must run on arm64, where the
   # guard is 64 KiB (GCC's default stack-clash probe assumption) and the
   # worker alternate signal stack is what keeps the AURA CRASH banner from

@@ -3321,5 +3321,83 @@
         }
       }
     }
+  },
+  "performance": {
+    "schema": 1,
+    "platforms": {
+      "linux-aarch64": {},
+      "linux-x86_64": {
+        "pr": {
+          "git_sha": "d38010dc0da9b2a26050295b3db0977e9267cb4e",
+          "aura_version": "aura nightly (d38010dc0da9b2a26050295b3db0977e9267cb4e)",
+          "runs": 20,
+          "limits": {
+            "s1.p99_to_ref": {
+              "median": 0.007994790219505419,
+              "max": 0.08660384615384616
+            },
+            "s1.max_to_ref": {
+              "median": 0.05475058185467512,
+              "max": 0.1299082508250825
+            },
+            "s1.pause_fraction": {
+              "median": 0.05742135191490989,
+              "max": 0.10577146946564886
+            },
+            "s2.p99_to_ref": {
+              "median": 0.018267241379310344,
+              "max": 0.037370542635658914
+            },
+            "s2.max_to_ref": {
+              "median": 0.02204075682382134,
+              "max": 0.037370542635658914
+            },
+            "s2.pause_fraction": {
+              "median": 0.025369528776308437,
+              "max": 0.05196296296296296
+            },
+            "s2.request_p99_pause_to_ref": {
+              "median": 0.0,
+              "max": 0.0
+            },
+            "s2.collections_per_request": {
+              "median": 0.00625,
+              "max": 0.0071875
+            },
+            "arena.collections_per_request": {
+              "median": 0.008,
+              "max": 0.0092
+            },
+            "jit.primitive_speedup": {
+              "median": 2.5283922096151596,
+              "min": 0.7018447837150127
+            },
+            "jit.ffi_speedup": {
+              "median": 3.320552202667052,
+              "min": 1.9243654822335023
+            },
+            "aot.speedup_over_jit": {
+              "median": 8.499148845621875,
+              "min": 4.70647098065377
+            },
+            "ffi.call_ratio": {
+              "median": 0.917832334395787,
+              "max": 1.5307432432432433
+            }
+          }
+        },
+        "nightly": {
+          "git_sha": "fff41deb82f25e4cbe568438e79749cb7c55f6a1",
+          "aura_version": "aura nightly (fff41deb82f25e4cbe568438e79749cb7c55f6a1)",
+          "runs": 1,
+          "limits": {
+            "s3.rss_mib_per_hour": {
+              "median": 505.1575784560841,
+              "max": 580.9312152244967
+            }
+          }
+        }
+      }
+    }
   }
 }

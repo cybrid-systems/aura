@@ -2,6 +2,7 @@
 ;; Measures GC pause stability and RSS slope across repeated rebinds & trials.
 ;; Env knobs:
 ;;   AURA_S3_ITERS (default 60)
+;;   AURA_S3_SECONDS (positive selects one continuous time-bounded soak)
 
 (require "std/evo-core" all:)
 
@@ -12,6 +13,7 @@
           (if (number? v) v fallback))
         fallback)))
 
+(define soak-seconds (env-int "AURA_S3_SECONDS" 0))
 (define s3-iters (env-int "AURA_S3_ITERS" 60))
 
 (define (run-ref-loop n)
@@ -32,7 +34,7 @@
 (define i 0)
 (define keeps 0)
 (define rollbacks 0)
-(while (< i s3-iters)
+(while (if (> soak-seconds 0) (< (- (monotonic-ms) t-start) (* soak-seconds 1000)) (< i s3-iters))
   (let ((w0 (current-time-ms))
         (m0 (monotonic-ms))
         (new-fn (string-append "(lambda (x) (+ x " (number->string (+ 1 (modulo i 17))) "))")))
@@ -59,18 +61,19 @@
       (if (evo:trial-ok? trial-res)
           (set! keeps (+ keeps 1))
           (set! rollbacks (+ rollbacks 1))))
-    (let ((w1 (current-time-ms))
-          (d (- (monotonic-ms) m0)))
-      (display "ITER ")
-      (display i) (display " ")
-      (display w0) (display " ")
-      (display w1) (display " ")
-      (display d) (newline)))
+    (if (= soak-seconds 0)
+        (let ((w1 (current-time-ms))
+              (d (- (monotonic-ms) m0)))
+          (display "ITER ")
+          (display i) (display " ")
+          (display w0) (display " ")
+          (display w1) (display " ")
+          (display d) (newline))))
   (set! i (+ i 1)))
 
 (define wall-ms (- (monotonic-ms) t-start))
 (define gstats (engine:metrics "query:gc-pause-stats"))
-(display "SUMMARY iters=") (display s3-iters)
+(display "SUMMARY iters=") (display i)
 (display " keeps=") (display keeps)
 (display " rollbacks=") (display rollbacks)
 (display " wall_ms=") (display wall-ms)

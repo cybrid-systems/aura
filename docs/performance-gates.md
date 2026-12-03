@@ -1,0 +1,49 @@
+# #5721 性能门禁设计
+
+PR 复用本次构建的 `aura-compiler`。快速子集在一个独立 job 中运行，测量步骤限时 5 分钟，结果进入 `ci-ok`。Nightly 用同一提交在 x86_64 和 arm64 上各自构建，分别保存完整报告。发布流程只依赖 main 的 CI，nightly 的性能回归保留在报告中。
+
+## 负载与判定
+
+| 运行时机 | 被测路径 | 指标和边界 |
+|---|---|---|
+| PR、nightly | S1 保留 4 万个对象，执行 40 批 cons 分配 | GC 停顿 p99 / 对照耗时、最大停顿 / 对照耗时、停顿时间占比，各设上限 |
+| PR、nightly | S2 保留 10 万个对象，4 个 fiber 各处理 40 个请求 | 同 S1，另检查每个请求与停顿重叠的时长的 p99 / 对照耗时，以及服务窗口内每请求回收次数 |
+| PR、nightly | #5714 单 fiber，保留 5 万个对象，处理 250 个请求 | 每请求回收次数上限，用于捕捉请求 arena 失效 |
+| PR、nightly | #5717 的原语和 libc `labs` 热循环 | 解释执行每次迭代耗时 / JIT 每次迭代耗时，两种循环各设下限 |
+| PR、nightly | 将同一原语循环编译成 C 并用 `cc -O2` 链接 | JIT 每次迭代耗时 / AOT-C 每次迭代耗时，下限 |
+| PR、nightly | 同一 JIT 进程内运行 FFI 循环和等价原语循环 | FFI 每次迭代耗时 / 原语每次迭代耗时，上限 |
+| nightly | 完整 S1，20 万存活对象、500 批分配 | 独立记录完整负载的三项上限 |
+| nightly | #5637 的 1/2/4/8 fiber 逃逸 pair 负载 | 8 × 单 fiber 耗时 / 8 fiber 耗时，下限，校验分配总数 |
+| nightly | #5716 的单 worker 调度器，1 万个本地 TCP 连接各有一个挂起的 fiber | 全部挂起后，15 次 20 ms 心跳中最大间隔偏差 / 20 ms，上限，同时检查线程数和连接排空 |
+| nightly | S3 单进程连续运行 rebind 和 evo:trial 两小时 | 每 30 秒读子进程 VmRSS，舍弃前 25% 样本，对剩余点做最小二乘拟合，比较 MiB/h 斜率上限 |
+
+S1/S2 固定在进程可用的一个 CPU 上，各执行 5 次，先在每次运行内计算分位数和比值，再逐项取中位数。分母来自同一进程、同一份负载里的算术对照循环。报告保留每轮的原始毫秒数。组建存活集期间的 GC 不计入服务窗口。计算停顿占比和请求归因时，采集器裁剪 GC total 和扩容事件，并对重叠区间取并集。GC 的 mark、sweep 子阶段已经包含在 total 中。请求窗口使用毫秒精度的单调时钟，trace 使用同一时钟的微秒时间戳。
+
+跨执行模式的循环按相同公式计算并校验结果。读钟在程序内部，进程启动、加载 libc 和 C 编译均在计时区间之外。AOT-C 多做迭代以越过时钟分辨率，每个比值都先按调用次数折算。
+
+## 基线与报告
+
+`tests/bench/benchmark_baseline.json` 的 `performance.platforms` 按 Linux 架构保存源码提交、二进制版本、重复次数和各指标的中位数与边界。每个负载大小有独立的指标名。空平台或缺少某项基线时，该项状态为 `record-only`。子进程退出异常、计时缺失、校验和错误、负载未完整运行均是测量失败。
+
+快速指标用同一平台、二进制和代码的 20 份完整 PR 报告生成候选基线。nightly 专属指标可从首份完整 nightly 报告建立初值，后续可用多份报告扩大样本。两组各自记录来源与样本数。上限取观测最大值加 15% 余量，下限取观测最小值减 15% 余量，沿用 #5637 的比值余量。负斜率的余量按绝对值计算。更新基线时应审阅样本，保留其他平台与另一组指标，并用独立样本检验误报。CI 没有自动改写基线的权限。
+
+PR 首次越线时仅重跑受影响的负载，同一指标再次越线才阻断。JSON 保留初测值，Markdown 显示复测值和基线。独立的 `workflow_run` 从本次 CI 的工件中读取数值，在当前提交对应的 PR 上评论。该流程支持 fork PR，只使用默认分支的工作流。Nightly 每完成一个负载就保存结果，后续负载失败时仍可查看已采集的指标。
+
+## 本地复现
+
+在仓库根目录运行。需要 Linux、带 LLVM 的 Aura、C 编译器和 Python。可用 `AURA_BIN` 指向其他构建。完整心跳负载需要至少 20,128 个文件描述符，CI 容器配置为 65,536。
+
+```sh
+python3 tests/bench/perf_gate.py --output pr.json --markdown pr.md
+AURA_REQUEST_ARENA=0 AURA_S2_USE_ARENA=0 python3 tests/bench/perf_gate.py --output arena-off.json
+python3 tests/bench/perf_gate.py --profile nightly --output nightly.json
+python3 tests/bench/perf_gate.py --calibrate qualification/*.json
+```
+
+最后一条命令向标准输出写入当前平台的 `pr` 或 `nightly` 子项，合入对应平台即可。nightly 始终复用 `pr` 中共有指标的边界，自己的子项只保存完整 S1、扩展比、心跳和浸泡的边界。
+
+## 后续依赖
+
+- `aura_ext` 注册原语的同进程调用开销依赖 #5699 的公开 ABI。报告将该项列为 pending。ABI 落地后，以注册的等价一元函数替换 FFI 调用，复用原语对照、结果校验与上限判定。
+- #5739 / S4 提供每 tick 的停顿次数和停顿 p50 增长率。#5735、#5736 提供私有堆提升率和编译期消除写入的比例。#5738 提供 region 碎片率和空闲后的 RSS 回落。各生产者落地后加入 nightly 的指标集与平台基线。
+- 8 fiber 扩展比已接入。#5743 的 W1–W5 套件合并后接入 Aura 侧的指标，JVM 对照值仅供报告展示。
