@@ -1298,7 +1298,9 @@ int run_test_mutate_type_gate() {
         CHECK(impl.find("register_primitive(\"hash-ref\", {Dyn, Dyn, Dyn}, Dyn, true)") !=
                   std::string::npos,
               "std/hash hash-ref optional default");
-        CHECK(impl.find("register_primitive(\"tcp-recv\", {Dyn, Int}, String, true)") !=
+        // Issue #5727: a tcp-recv expiry answers 'timeout, so the result is
+        // no longer statically String.
+        CHECK(impl.find("register_primitive(\"tcp-recv\", {Dyn, Int}, Dyn, true)") !=
                   std::string::npos,
               "tcp-recv optional maxlen");
         // Issue #5318: number->string takes a number, not a fixnum. With an
@@ -1326,7 +1328,7 @@ int run_test_mutate_type_gate() {
         auto sock_sig = read_file("lib/std/socket.aura-type");
         CHECK(hash_sig.find("hash-ref: Any Any Any ... -> Any") != std::string::npos,
               "hash.aura-type hash-ref");
-        CHECK(sock_sig.find("tcp-recv: Any Any ... -> String") != std::string::npos,
+        CHECK(sock_sig.find("tcp-recv: Any Any ... -> Any") != std::string::npos,
               "socket.aura-type tcp-recv");
 
         reset_for_test();

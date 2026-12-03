@@ -143,7 +143,10 @@ enum class Level : std::uint8_t {
     // Issue #5449: Scheduler::park_deadlines_mutex_ (timed-park min-heap).
     // Append-only: leaf lock, taken alone; no lower level is acquired under it.
     ParkDeadline = 14,
-    kCount = 15,
+    // Issue #5727: Scheduler::socket_wait_mutex_ (fd readiness waiters).
+    // Leaf lock, taken alone; no other audited lock is acquired under it.
+    SocketWait = 15,
+    kCount = 16,
 };
 
 // Process-wide observability (mirrored into CompilerMetrics by Agents).
@@ -234,6 +237,8 @@ inline std::atomic<int> g_lock_order_mode{0};
             return "Module";
         case Level::ParkDeadline:
             return "ParkDeadline";
+        case Level::SocketWait:
+            return "SocketWait";
         default:
             return "Unknown";
     }

@@ -63,6 +63,8 @@ module;
 #include "messaging_bridge.h"
 #include "core/ownership.hh" // Issue #4936: NoCopy
 #include "tw_plain_park.h"   // Issue #5274: certified park across a blocking recv/accept
+#include "serve/fiber.h"     // Issue #5727: parking socket recv/accept
+#include "serve/scheduler.h" // Issue #5727: Scheduler::await_fd_readable
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -1341,6 +1343,52 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
 #if AURA_ENABLE_TCP
     // ── TCP socket primitives ────────────────────────────────
     // Issue #1975: client path (connect/send/recv/close).
+    //
+    // Issue #5727: a receive/accept that waits for the kernel used to block
+    // the whole worker OS thread inside the fiber, so an idle connection
+    // parked a worker and a fiber-per-connection server could not scale
+    // past num_workers. wait_readable parks the FIBER on the scheduler's
+    // epoll set instead (the IO thread wakes it), and falls back to one
+    // blocking poll on the thread backends / inside a live mutation
+    // boundary. 1 = readable, 0 = deadline / cancelled, -1 = error.
+    auto wait_readable = [](int fd, int timeout_ms) -> int {
+        // Only a fiber owned by a RUNNING Scheduler may park; the thread
+        // backend's fibers have no owner scheduler, and g_scheduler may be a
+        // process-lifetime orch holder that this fiber does not belong to.
+        if (auto* self = aura::serve::g_current_fiber;
+            self != nullptr && self->owner_sched() != nullptr) {
+            return self->owner_sched()->await_fd_readable(fd, timeout_ms);
+        }
+        TwPlainPark park_5274; // #5274: a thread park holds live frames
+        const auto deadline = timeout_ms < 0 ? std::chrono::steady_clock::time_point::max()
+                                             : std::chrono::steady_clock::now() +
+                                                   std::chrono::milliseconds(timeout_ms);
+        for (;;) {
+            int wait_ms = -1;
+            if (timeout_ms >= 0) {
+                const auto now = std::chrono::steady_clock::now();
+                const auto left =
+                    now < deadline
+                        ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now)
+                              .count()
+                        : 0;
+                wait_ms = left < 1 ? 0 : static_cast<int>(left);
+            }
+            struct pollfd pfd = {fd, POLLIN, 0};
+            const int pr = ::poll(&pfd, 1, wait_ms);
+            if (pr > 0)
+                return 1;
+            if (pr == 0) {
+                // A zero budget still gets its one poll; only an elapsed
+                // deadline answers 0 after that poll (Issue #5727).
+                if (timeout_ms < 0 || std::chrono::steady_clock::now() < deadline)
+                    continue;
+                return 0;
+            }
+            if (errno != EINTR)
+                return -1;
+        }
+    };
     // Issue #2771: server path (listen/accept/accept-timeout/local-port)
     // for multi-host denseness (Hermes Phase 5 residual). Thin OS E —
     // errors return void/() not process abort. FDs are plain ints;
@@ -1475,8 +1523,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         return types::make_int(static_cast<std::int64_t>(ntohs(addr.sin_port)));
     });
 
-    // (tcp-accept listener) → client-fd | ()  — blocking accept.
-    ev.defer_std_host_prim("tcp-accept", [&ev](std::span<const EvalValue> a) -> EvalValue {
+    // (tcp-accept listener) → client-fd | ()  — accept, fiber-parked.
+    // Issue #5727: the wait for a pending connection parks the fiber (the
+    // listener fd is in the scheduler epoll set), so a server loop does not
+    // occupy a worker while the listener is idle.
+    auto tcp_accept_prim = [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !types::is_int(a[0]))
             return make_void();
         auto lfd = static_cast<int>(types::as_int(a[0]));
@@ -1487,15 +1538,25 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_void();
         sockaddr_in peer{};
         socklen_t plen = sizeof(peer);
-        int cfd;
-        {
-            // Issue #5274: a blocking accept can last for the whole lifetime of
-            // a server. Certify this thread's frames for the wait.
-            TwPlainPark park_5274;
+        int cfd = -1;
+        for (;;) {
+            const int wr = wait_readable(lfd, -1);
+            if (wr < 0)
+                return make_void();
+            if (wr == 0) {
+                if (aura::serve::g_current_fiber != nullptr &&
+                    aura::serve::g_current_fiber->is_cancel_requested())
+                    return make_void();
+                continue;
+            }
+            plen = sizeof(peer);
             cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &plen);
-        }
-        if (cfd < 0)
+            if (cfd >= 0)
+                break;
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+                continue;
             return make_void();
+        }
         struct timeval tv;
         tv.tv_sec = 10;
         tv.tv_usec = 0;
@@ -1503,11 +1564,13 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
         stamp_minted_fd_tenant(ev, cfd);
         return types::make_int(static_cast<std::int64_t>(cfd));
-    });
+    };
+    ev.defer_std_host_prim("tcp-accept", tcp_accept_prim);
 
     // (tcp-accept-timeout listener sec) → client-fd | ()
-    // sec is integer seconds (0 = poll once). Uses poll then accept.
-    ev.defer_std_host_prim("tcp-accept-timeout", [&ev](std::span<const EvalValue> a) -> EvalValue {
+    // sec is integer seconds (0 = poll once). The wait parks the fiber
+    // (#5727) for at most sec; accept is attempted only once readable.
+    auto tcp_accept_timeout_prim = [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !types::is_int(a[0]) || !types::is_int(a[1]))
             return make_void();
         auto lfd = static_cast<int>(types::as_int(a[0]));
@@ -1519,23 +1582,47 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         // Issue #4644: refuse a foreign listener before ::poll + ::accept.
         if (!minted_fd_tenant_allows(ev, lfd, "tcp-accept-timeout"))
             return make_void();
-        struct pollfd pfd = {lfd, POLLIN, 0};
-        int pr = ::poll(&pfd, 1, static_cast<int>(sec * 1000));
-        if (pr <= 0)
-            return make_void(); // timeout or error
+        const auto deadline = std::chrono::steady_clock::now() +
+                              std::chrono::milliseconds(static_cast<std::int64_t>(sec) * 1000);
         sockaddr_in peer{};
         socklen_t plen = sizeof(peer);
-        int cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &plen);
-        if (cfd < 0)
-            return make_void();
-        struct timeval tv;
-        tv.tv_sec = 10;
-        tv.tv_usec = 0;
-        ::setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-        stamp_minted_fd_tenant(ev, cfd);
-        return types::make_int(static_cast<std::int64_t>(cfd));
-    });
+        for (;;) {
+            const auto now = std::chrono::steady_clock::now();
+            const auto left =
+                now < deadline
+                    ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()
+                    : 0;
+            const int wr = wait_readable(lfd, static_cast<int>(left));
+            if (wr < 0)
+                return make_void();
+            if (wr == 0) {
+                if (now >= deadline)
+                    return make_void(); // timeout
+                if (aura::serve::g_current_fiber != nullptr &&
+                    aura::serve::g_current_fiber->is_cancel_requested())
+                    return make_void();
+                continue;
+            }
+            plen = sizeof(peer);
+            const int cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &plen);
+            if (cfd < 0) {
+                if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) {
+                    if (std::chrono::steady_clock::now() >= deadline)
+                        return make_void();
+                    continue;
+                }
+                return make_void();
+            }
+            struct timeval tv;
+            tv.tv_sec = 10;
+            tv.tv_usec = 0;
+            ::setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+            stamp_minted_fd_tenant(ev, cfd);
+            return types::make_int(static_cast<std::int64_t>(cfd));
+        }
+    };
+    ev.defer_std_host_prim("tcp-accept-timeout", tcp_accept_timeout_prim);
 
     ev.defer_std_host_prim("tcp-send", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !types::is_int(a[0]) || !types::is_string(a[1]))
@@ -1568,71 +1655,113 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         return types::make_int(static_cast<std::int64_t>(sent));
     });
 
-    ev.defer_std_host_prim("tcp-recv", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.empty() || !types::is_int(a[0]))
-            return make_void();
-        auto fd = static_cast<int>(types::as_int(a[0]));
-        if (!minted_fd_tenant_allows(ev, fd, "tcp-recv"))
-            return make_void();
-        auto maxlen = static_cast<std::size_t>(
-            a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
-        if (maxlen > 65536)
-            maxlen = 65536;
-        std::string buf(maxlen, '\0');
-        ssize_t n;
-        {
-            // Issue #5274: the receive blocks (up to SO_RCVTIMEO) with live
-            // frames; certify the segment so a sibling's sweep can run.
-            TwPlainPark park_5274;
-            n = ::recv(fd, buf.data(), maxlen, 0);
-        }
-        if (n <= 0)
-            return make_void();
-        buf.resize(static_cast<std::size_t>(n));
-        auto sidx = ev.string_heap_.mint(std::move(buf));
-        return types::make_string(sidx);
-    });
+    // (tcp-recv socket [maxlen]) → string | 'timeout | ()
+    // Issue #5727: the wait for bytes parks the calling fiber (the socket fd
+    // is in the scheduler epoll set) instead of blocking the worker thread.
+    // The 10 s budget matches the old SO_RCVTIMEO, but an expiry now answers
+    // the symbol 'timeout instead of the () that also means "peer closed".
+    ev.defer_std_host_prim(
+        "tcp-recv", [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
+            if (a.empty() || !types::is_int(a[0]))
+                return make_void();
+            auto fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-recv"))
+                return make_void();
+            auto maxlen = static_cast<std::size_t>(
+                a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+            if (maxlen > 65536)
+                maxlen = 65536;
+            std::string buf(maxlen, '\0');
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            for (;;) {
+                const ssize_t n = ::recv(fd, buf.data(), maxlen, MSG_DONTWAIT);
+                if (n > 0) {
+                    buf.resize(static_cast<std::size_t>(n));
+                    auto sidx = ev.string_heap_.mint(std::move(buf));
+                    return types::make_string(sidx);
+                }
+                if (n == 0)
+                    return make_void(); // peer closed
+                if (errno == EINTR)
+                    continue;
+                if (errno != EAGAIN && errno != EWOULDBLOCK)
+                    return make_void();
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline)
+                    return ev.intern_symbol("timeout");
+                const auto left =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                const int wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
+                if (wr < 0)
+                    return make_void();
+                if (wr == 0) {
+                    if (std::chrono::steady_clock::now() >= deadline)
+                        return ev.intern_symbol("timeout");
+                    if (aura::serve::g_current_fiber != nullptr &&
+                        aura::serve::g_current_fiber->is_cancel_requested())
+                        return make_void();
+                    // spurious or early wake: re-check the socket
+                }
+            }
+        });
 
     // (tcp-recv-timeout socket maxlen ms) → string | 'timeout | ()
     // Issue #5450: std/webhook needs a total read budget for the request
     // head and body. tcp-recv's () conflates EOF with its per-call
     // SO_RCVTIMEO; poll here gives the caller the budget and 'timeout
     // distinguishes a deadline from the peer closing.
-    ev.defer_std_host_prim("tcp-recv-timeout", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.size() < 3 || !types::is_int(a[0]) || !types::is_int(a[2]))
-            return make_void();
-        const auto fd = static_cast<int>(types::as_int(a[0]));
-        if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-timeout"))
-            return make_void();
-        auto maxlen = static_cast<std::size_t>(types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
-        if (maxlen == 0)
-            maxlen = 1;
-        if (maxlen > 65536)
-            maxlen = 65536;
-        auto ms = types::as_int(a[2]);
-        if (ms < 0)
-            ms = 0;
-        if (ms > 3'600'000)
-            ms = 3'600'000;
-        struct pollfd pfd = {fd, POLLIN, 0};
-        const int pr = ::poll(&pfd, 1, static_cast<int>(ms));
-        if (pr == 0)
-            return ev.intern_symbol("timeout");
-        if (pr < 0)
-            return make_void();
-        std::string buf(maxlen, '\0');
-        ssize_t n;
-        {
-            // Issue #5274: the receive can block briefly with live frames.
-            TwPlainPark park_5274;
-            n = ::recv(fd, buf.data(), maxlen, 0);
-        }
-        if (n <= 0)
-            return make_void();
-        buf.resize(static_cast<std::size_t>(n));
-        auto sidx = ev.string_heap_.mint(std::move(buf));
-        return types::make_string(sidx);
-    });
+    // Issue #5727: the wait parks the fiber instead of blocking the worker.
+    ev.defer_std_host_prim(
+        "tcp-recv-timeout", [&ev, wait_readable](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 3 || !types::is_int(a[0]) || !types::is_int(a[2]))
+                return make_void();
+            const auto fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-timeout"))
+                return make_void();
+            auto maxlen =
+                static_cast<std::size_t>(types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+            if (maxlen == 0)
+                maxlen = 1;
+            if (maxlen > 65536)
+                maxlen = 65536;
+            auto ms = types::as_int(a[2]);
+            if (ms < 0)
+                ms = 0;
+            if (ms > 3'600'000)
+                ms = 3'600'000;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+            std::string buf(maxlen, '\0');
+            for (;;) {
+                const ssize_t n = ::recv(fd, buf.data(), maxlen, MSG_DONTWAIT);
+                if (n > 0) {
+                    buf.resize(static_cast<std::size_t>(n));
+                    auto sidx = ev.string_heap_.mint(std::move(buf));
+                    return types::make_string(sidx);
+                }
+                if (n == 0)
+                    return make_void(); // peer closed
+                if (errno == EINTR)
+                    continue;
+                if (errno != EAGAIN && errno != EWOULDBLOCK)
+                    return make_void();
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline)
+                    return ev.intern_symbol("timeout");
+                const auto left =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                const int wr = wait_readable(fd, left < 1 ? 1 : static_cast<int>(left));
+                if (wr < 0)
+                    return make_void();
+                if (wr == 0) {
+                    if (std::chrono::steady_clock::now() >= deadline)
+                        return ev.intern_symbol("timeout");
+                    if (aura::serve::g_current_fiber != nullptr &&
+                        aura::serve::g_current_fiber->is_cancel_requested())
+                        return make_void();
+                    // spurious or early wake: re-check the socket
+                }
+            }
+        });
 
     // (tcp-close-graceful socket grace-ms) → void
     // Issue #5450: a refusal response (408/413/431/501/503) is written while

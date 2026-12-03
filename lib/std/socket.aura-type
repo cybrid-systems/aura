@@ -1,6 +1,6 @@
 tcp-connect: Any Any -> Any
 tcp-send: Any Any ... -> Void
-tcp-recv: Any Any ... -> String
+tcp-recv: Any Any ... -> Any
 tcp-recv-timeout: Any Any Any -> Any
 tcp-close-graceful: Any Any -> Void
 tcp-close: Any -> Void

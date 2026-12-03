@@ -157,11 +157,10 @@ out.
 
 - Not a web framework or a reverse proxy: put TLS and routing prefixes in
   front of it.
-- **Thread backend only** (`aura file`, `--load`, `--serve`). Under
-  `--serve-async` the `tcp-*` primitives block the scheduler's worker
-  thread: a request can hold a worker for its read budget (`"read-timeout-ms"`,
-  2 s by default) because the blocking `tcp-recv-timeout` cannot park.
-  Use the thread backend until the transport gets a parking receive.
+- **Both backends.** On `--serve-async` the transport's accept and
+  receive waits park the calling fiber in the scheduler's epoll set
+  (#5727), so an idle connection or listener does not hold a worker.
+  `tcp-connect` and `tcp-send` still block their fiber for the kernel call.
 - **Stop the server before the process exits.** A server fiber that
   outlives the evaluator is detached at teardown and then touches freed
   state: measured as a `SIGSEGV` in `StringPool::intern_epoch` after the

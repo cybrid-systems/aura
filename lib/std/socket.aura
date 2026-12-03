@@ -6,7 +6,7 @@
 ; Client (#1975):
 ;   (tcp-connect host port) → socket-fd | ()
 ;   (tcp-send sock data)    → bytes-sent | -1
-;   (tcp-recv sock maxlen)  → string | ()
+;   (tcp-recv sock maxlen)  → string | 'timeout | ()  ; #5727: parks the fiber
 ;   (tcp-recv-timeout sock maxlen ms) → string | 'timeout | ()  ; poll+recv deadline (#5450)
 ;   (tcp-close-graceful sock ms) → void  ; shutdown(SHUT_WR), drain, close (#5450)
 ;   (tcp-close sock)        → void   (also closes listeners)
@@ -15,7 +15,7 @@
 ;   (tcp-listen port)              → listener-fd | ()  ; 127.0.0.1; port 0 = ephemeral
 ;   (tcp-listen port host)         → listener-fd | ()  ; IPv4 literal, e.g. "0.0.0.0"
 ;   (tcp-local-port sock)          → port | ()         ; getsockname (ephemeral)
-;   (tcp-accept listener)          → client-fd | ()    ; blocking
+;   (tcp-accept listener)          → client-fd | ()    ; parks the fiber (#5727)
 ;   (tcp-accept-timeout l sec)     → client-fd | ()    ; poll+accept; 0 = try once
 ;
 ; Ownership: caller closes both listener and accepted client fds.

@@ -41,7 +41,8 @@
         "Closures = 12",
         "Module = 13",
         "ParkDeadline = 14",
-        "kCount = 15"
+        "SocketWait = 15",
+        "kCount = 16"
       ]
     },
     {

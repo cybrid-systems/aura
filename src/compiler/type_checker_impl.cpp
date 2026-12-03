@@ -5414,7 +5414,8 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     // Issue #5448: optional third arg is the byte offset to send from.
     register_primitive("tcp-send", {Dyn, String}, Void, true);
     // Issue #4545: optional maxlen (evaluator_primitives_io reads a[1]).
-    register_primitive("tcp-recv", {Dyn, Int}, String, true);
+    // Issue #5727: an expiry answers 'timeout, so the result is not String.
+    register_primitive("tcp-recv", {Dyn, Int}, Dyn, true);
     // Issue #5450: a total read deadline; answers a string, 'timeout, or ().
     register_primitive("tcp-recv-timeout", {Dyn, Int, Int}, Dyn);
     // Issue #5450: shutdown(SHUT_WR) + drain + close for refusal responses.

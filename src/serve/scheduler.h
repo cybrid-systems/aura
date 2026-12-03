@@ -131,6 +131,19 @@ public:
     // Thread-safe.
     void unregister_fiber(int eventfd);
 
+    // ── Issue #5727: fd readiness park ───────────────
+    // Park the calling fiber until the fd is readable or the deadline
+    // passes. The fd is registered in the scheduler's epoll set
+    // (level-triggered), so the worker thread stays free for other fibers.
+    // Returns:
+    //   1  readable
+    //   0  deadline expired (or the fiber was cancelled)
+    //  -1  error / registration failed
+    // timeout_ms < 0 waits without a deadline. A host-thread caller (no
+    // scheduler fiber) or a live mutation boundary falls back to one
+    // blocking poll of the same budget, preserving the old shape.
+    int await_fd_readable(int fd, int timeout_ms);
+
     // ── Callbacks for workers ───────────────────────
     // Notify scheduler that a fiber is done.
     // Thread-safe.
@@ -366,6 +379,15 @@ private:
     // eventfd → Fiber mapping (protected by mutex)
     std::unordered_map<int, Fiber*> wait_map_;
     mutable std::mutex wait_map_mutex_;
+
+    // Issue #5727: socket fd → parked Fiber for await_fd_readable. The fd
+    // sits in epoll_fd_ with a tagged data.u64 (low bit 1) so the dispatch
+    // can tell it from an eventfd Fiber* or the offload token. Level
+    // triggered: an event that lands while the fiber is still queued is
+    // simply delivered again once the park commits.
+    std::unordered_map<int, Fiber*> socket_waiters_;
+    mutable std::mutex socket_wait_mutex_;
+    void wake_socket_waiter(int fd) noexcept;
 
     // Issue #63723: helper to check if a Fiber* is still
     // owned by owned_fibers_ (source of truth for live
