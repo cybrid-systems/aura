@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 417,
+  "count": 418,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 403,
+    "other": 404,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 403,
+    "other": 404,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -23,7 +23,7 @@
   "progress": {
     "by_class": {
       "native": 186,
-      "reject-nontarget": 94,
+      "reject-nontarget": 95,
       "todo": 137
     },
     "by_batch": {
@@ -43,7 +43,7 @@
       "eval": 3,
       "evo": 4,
       "fiber": 5,
-      "internal": 14,
+      "internal": 15,
       "llm": 0,
       "mutate": 5,
       "offload": 5,
@@ -70,7 +70,7 @@
       },
       "other": {
         "native": 186,
-        "reject-nontarget": 90,
+        "reject-nontarget": 91,
         "todo": 127
       },
       "query": {
@@ -2492,6 +2492,11 @@
       "name": "with-pinned",
       "class": "todo",
       "batch": "host"
+    },
+    {
+      "name": "with-request-arena",
+      "class": "reject-nontarget",
+      "category": "internal"
     },
     {
       "name": "workspace",

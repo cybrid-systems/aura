@@ -130,6 +130,7 @@ NON_TARGET: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
                 "%url-decode",
                 "%url-encode",
                 "aot:freeze-host",
+                "with-request-arena",
                 "top-ref",
                 "eof-object",
             }
