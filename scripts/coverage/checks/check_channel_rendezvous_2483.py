@@ -54,10 +54,8 @@ def main() -> int:
     sbody = msg[spos : spos + 3400] if spos >= 0 else ""
     must_not("ch.buffer_size == 0 || ch.queue.size()", "AC2", sbody)
     # Issue #5714: the rendezvous predicate moved into the cooperative-send
-    # helper; scan it as part of the send implementation.
-    hpos = msg.find("channel_send_cooperative")
-    impl = sbody + (msg[hpos : hpos + 4000] if hpos >= 0 else "")
-    must("waiting_receivers", "AC2", impl)
+    # helper; assert its shape over the whole file (no extra fixed window).
+    must("waiting_receivers > 0 && ch.queue.empty()", "AC2", msg)
     must("ch_ptr", "AC3", sbody)
 
     rpos = msg.find('add("channel:recv"')
