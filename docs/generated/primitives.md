@@ -2,11 +2,11 @@
 
 # Primitives (generated)
 
-**432** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
+**444** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
 Both registration channels are covered (Issue #5008): `register_prim` / `add(...)` in `src/**/*.cpp` **and** the evaluator ctor hot table in `src/compiler/evaluator_primitives_builtins.cpp` (`+ - * / = < > <= >= not and or eq?` live only there).
 Runtime canonical list: `(query :api-reference)` (includes `*deprecated*` section).
 Tiers (Issue #5008): one list, `docs/stdlib/primitive-tiers.json`; criterion + gate in [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
-**kernel** 431 · **stdlib-candidate** 0 · **delete** 1
+**kernel** 431 · **stdlib-candidate** 0 · **delete** 1 · **unclassified** 12
 Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:metrics)`.
 
 **Authoring (Issue #2915)**: prefer `register_prim` in `src/compiler/prim_registrar_scaffold.hh`; full contract [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md) + [contributing.md](../contributing.md).
@@ -14,7 +14,7 @@ Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:me
 **Classification (Issue #559)**:
 
 - **mutation-safety**: 17 primitives (4%)
-- **core**: 414 primitives (96%)
+- **core**: 426 primitives (96%)
 - **internal-observable**: 0 primitives (0%)
 - **convenience**: 1 primitives (0%)
 
@@ -387,6 +387,13 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `_agent:list` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `_agent:spawn` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 
+## Ac: (4)
+
+- `ac:build` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:find-all` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:pattern-count` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:release!` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+
 ## Aot: (4)
 
 - `aot:freeze-host` *[core]* `kernel` — `src/compiler/evaluator_primitives_obs_jit.cpp`
@@ -514,6 +521,17 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `type:set-gradual-permissiveness` *[core]* `kernel` — `src/compiler/evaluator_primitives_compile.cpp`
 - `type:set-typecheck-metrics-tier` *[core]* `kernel` — `src/compiler/evaluator_primitives_compile.cpp`
 
+## Vec: (8)
+
+- `vec:cosine` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f32-matrix` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f32-pack` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f64-matrix` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f64-pack` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:l2` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:release!` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:top-k` *[core]* `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+
 ## Verify: (7)
 
 - `verify:assertion-failed` *[core]* `kernel` — `src/compiler/evaluator_primitives_compile.cpp`
@@ -546,7 +564,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `panic-safe-source` `kernel` — `src/compiler/evaluator_primitives_obs_eval.cpp`
 - `workspace-persist-info` `kernel` — `src/compiler/evaluator_primitives_persist.cpp`
 
-### Core builtins (must remain primitive) (414)
+### Core builtins (must remain primitive) (426)
 
 - `%base64-decode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
@@ -569,6 +587,10 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `_agent:list` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `_agent:spawn` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `abs` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
+- `ac:build` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:find-all` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:pattern-count` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:release!` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
 - `acos` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
 - `agent:recover-from-error` `kernel` — `src/compiler/evaluator_primitives_diagnostic.cpp`
 - `agent:running?` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
@@ -938,6 +960,14 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `use` `kernel` — `src/compiler/evaluator_primitives_module.cpp`
 - `uuid-v4` `kernel` — `src/compiler/evaluator_primitives_misc.cpp`
 - `uuid-v4-compact` `kernel` — `src/compiler/evaluator_primitives_misc.cpp`
+- `vec:cosine` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f32-matrix` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f32-pack` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f64-matrix` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f64-pack` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:l2` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:release!` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:top-k` `unclassified` — `src/compiler/evaluator_primitives_vector.cpp`
 - `vector` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `vector->list` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `vector-copy` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
@@ -1408,3 +1438,18 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 ### delete (1)
 
 - `primitives:contract-probe` *[D-ALIAS]* — `src/compiler/evaluator_primitives_test.cpp`
+
+### unclassified (12)
+
+- `ac:build` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:find-all` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:pattern-count` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `ac:release!` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:cosine` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f32-matrix` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f32-pack` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f64-matrix` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:f64-pack` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:l2` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:release!` *[]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `vec:top-k` *[]* — `src/compiler/evaluator_primitives_vector.cpp`

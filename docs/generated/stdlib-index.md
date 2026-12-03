@@ -2,7 +2,7 @@
 
 # Standard library index (generated)
 
-**119** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**120** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
@@ -116,11 +116,12 @@
 | `std/synthesize-v2` | `synthesize:test-driven` `synthesize:debug` `synthesize:project` `synthesize:compose` `synthesize:run-tests` `synthesize:eval-test` | lib/std/synthesize-v2.aura -- Synthesize Pipeline v2 |
 | `std/synthesize` | `synthesize:list-templates` `synthesize:list-help` | lib/std/synthesize.aura — synthesize: namespace stdlib wrappers |
 | `std/test` | `check-success` `test-suite` `test-file` `test-case` `test-case-run` `test-finish` `test-record` `check` … (+3) | Aura Testing Framework |
+| `std/text` | `ac:build` `ac:find-all` `ac:pattern-count` `ac:release!` `ac:find-all-ref` | lib/std/text.aura — Issue #5723: Aho-Corasick multi-pattern text matching |
 | `std/time` | `current-second` `current-jiffy` `jiffies-per-second` | lib/std/time.aura — R7RS (scheme time) (Issue #5005) |
 | `std/uuid` | `uuid` `uuid-compact` `uuid-nil` | lib/std/uuid.aura — UUID v4 generation |
 | `std/validate` | `json-type` `err` `check` `validate` `valid?` `error-count` | Aura JSON Schema Validator — 纯函数式 |
 | `std/validation` | `val:schema` `val:help` `val:ok?` `val:error?` `val:reason` `val:split` `val:split?` `val:split-folds` … (+18) | — |
-| `std/vector-math` | `vec:map` `vec:zip` `vec:fold` `vec:sum` `vec:prod` `vec:mean` `vec:dot` `vec:norm` … (+26) | lib/std/vector-math.aura — Numerical vector operations |
+| `std/vector-math` | `vec:map` `vec:zip` `vec:fold` `vec:sum` `vec:prod` `vec:mean` `vec:dot` `vec:norm` … (+35) | lib/std/vector-math.aura — Numerical vector operations |
 | `std/vector` | `vector?` `make-vector` `vector-length` `vector-ref` `vector-set!` `vector->list` `list->vector` `vector-fill!` … (+16) | lib/std/vector.aura — SRFI-133 vector library (Issue #5003) |
 | `std/verify` | `verify-output` | verify.aura — Output-verified code checking |
 | `std/webhook` | `webhook:make` `webhook:route!` `webhook:start!` `webhook:stop!` `webhook:port` `webhook:stats` `webhook:audit` `webhook:token-auth` … (+1) | lib/std/webhook.aura — an inbound HTTP/webhook server (#5415) |
@@ -132,7 +133,7 @@ Low-level capabilities are **not** stdlib modules; they are C++ `PrimRegistrar` 
 
 - `(require "std/primitives" all:)` → `primitives:help` / `primitives:list` / `primitives:discover`
 - `(require "std/INDEX" all:)` → `(stdlib:help "primitives")`
-- Full name catalog: [primitives.md](primitives.md) (432 scanned registrations)
+- Full name catalog: [primitives.md](primitives.md) (444 scanned registrations)
 - Registry map: [primitives-registry.md](primitives-registry.md)
 - Authoring scaffold (#2915): [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md)
 
