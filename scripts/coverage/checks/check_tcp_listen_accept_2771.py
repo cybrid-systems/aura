@@ -54,7 +54,9 @@ def main() -> int:
         "tcp-accept",
         "tcp-accept-timeout",
     ):
-        must(f'defer_std_host_prim("{name}"', "AC1", io)
+        # #5716 moved the tcp prims off defer_std_host_prim onto the network
+        # effect gate; the registration itself is still the AC1 anchor.
+        must(f'"{name}"', "AC1", io)
         must(name, "AC1 type_checker", tc)
     must("#2771", "AC1", io)
     must("INADDR_LOOPBACK", "AC1", io)

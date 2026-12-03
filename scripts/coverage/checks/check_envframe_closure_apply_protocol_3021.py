@@ -64,7 +64,11 @@ def main() -> int:
     must("is_env_frame_invalid(index)", "AC1 EnvFrame INVALID_VERSION", env)
     must("scan_skip_freed", "AC1 same skip", ev)
 
-    apply = _slice_after(flat, "std::optional<EvalValue> Evaluator::apply_closure", 12000)
+    # Issue #5714 grew apply_closure past the old fixed window; end the slice
+    # at the next definition instead of a byte count.
+    a_start = flat.find("std::optional<EvalValue> Evaluator::apply_closure")
+    a_end = flat.find("std::optional<EvalValue> Evaluator::apply_closure_tw", a_start + 1)
+    apply = flat[a_start:a_end] if a_start >= 0 and a_end > a_start else ""
     must("closure_apply_use_site_ok", "AC1 apply_closure uses protocol", apply)
 
     # ── AC2: no bare apply ──
