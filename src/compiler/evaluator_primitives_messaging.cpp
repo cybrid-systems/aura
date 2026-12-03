@@ -2808,6 +2808,13 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                                     "in production; check the fiber scheduler hook installation.");
             // Issue #2869: unlock CLI body mutex while waiting (nested join).
             CliBodyLockJoinGuard body_join_guard;
+            // Issue #5729: this joiner reads and writes no EvalValue until the
+            // loop exits, so its plain tree-walker segment is certifiable for
+            // the whole wait. Without the park a fiber body's sweep stands
+            // down for as long as the join blocks (the #5274 shape), so the
+            // body's allocations are never reclaimed while it runs. Declared
+            // before the lock guard so the mutex is released before unpark.
+            TwPlainPark park_5729;
             std::unique_lock<std::mutex> lock(s_fiber_results_mtx);
             // Issue #4708: the wait is cancellation-aware -- a cancelled
             // joiner returns the catchable condition instead of sitting on
@@ -2864,6 +2871,10 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                     aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
                 }
             } else {
+                // Issue #5729: same certified park as the fallback branch
+                // above: a plain CLI main thread joining a thread-backend
+                // fiber must not block that fiber's file-heap sweeps.
+                TwPlainPark park_5729;
                 std::unique_lock<std::mutex> lock(s_fiber_results_mtx);
                 // Issue #4708: the wait is cancellation-aware -- a cancelled
                 // joiner returns the catchable condition instead of sitting on

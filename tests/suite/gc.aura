@@ -124,3 +124,22 @@
 (set-code "(+ 1 2)")
 (check= 3 (eval-current))
 (check= 99 99)
+
+; ── 20. Issue #5729: a long-lived thread-backend fiber's string garbage is
+; reclaimed WHILE it runs. The join below used to sit on the condvar without a
+; certified park, so the joiner counted as a plain walker for the whole wait
+; and the body's file-heap sweep stood down every time: 300k strings stayed
+; live (RSS 170+ MB) and no sweep ever ran. The wait is now a #5274 park.
+(define reclaims-5729 (query :tw-root-reclaims))
+(define live-inside-5729
+  (let ((f (fiber:spawn
+             (lambda ()
+               (let ((i 0) (s "x"))
+                 (while (lambda () (< i 50000))
+                   (lambda ()
+                     (set! s (string-append "key-" (number->string i)))
+                     (set! i (+ i 1))))
+                 (hash-ref (stats:get "gc-heap-stats") "strings-live" -1))))))
+    (fiber:join f)))
+(check (< live-inside-5729 20000))
+(check (< reclaims-5729 (query :tw-root-reclaims)))
