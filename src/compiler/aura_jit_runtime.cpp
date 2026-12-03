@@ -70,6 +70,9 @@ std::atomic<const void*> g_jit_ffi_fast_owner{nullptr};
 std::array<JitFfiFastDesc, kJitFfiFastCap> g_jit_ffi_fast_slots{};
 std::mutex g_jit_ffi_fast_write_mu;
 
+// This trampoline indexes the caller's flat int/double argv arrays by design;
+// bounds are checked by the caller's argc switch before it is called.
+// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 inline std::int64_t jit_ffi_call_i64(void* fn_ptr, const std::int64_t* ic, int ni, const double* dc,
                                      int nd) {
     if (nd == 0) {
@@ -174,6 +177,7 @@ inline double jit_ffi_call_f64(void* fn_ptr, const std::int64_t* ic, int ni, con
         ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7], ic[8], ic[9], ic[10], ic[11],
         ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
 }
+// NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
 // Lock-free seqlock reader for hot Int/Float/String FFI calls (#5717).
 inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, std::int32_t argc,
