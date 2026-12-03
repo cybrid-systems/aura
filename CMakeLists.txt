@@ -544,9 +544,16 @@ message(STATUS "m4-* domain: AURA_ENABLE_M4=${_AURA_ENABLE_M4_VAL} (#1976)")
 target_compile_options(aura PRIVATE ${AURA_CONTRACT_FLAG})
 
 # LLVM JIT (optional, skipped if not found)
+# Issue #5491: a JIT variant asset must not silently degrade to an
+# interpreter-only binary when the toolchain image lacks LLVM. Set
+# AURA_REQUIRE_LLVM=ON for that build; the default stays optional so a
+# source checkout without LLVM still builds.
+option(AURA_REQUIRE_LLVM "Fail the configure when LLVM is not found (#5491)" OFF)
 find_package(LLVM QUIET CONFIG)
 if(LLVM_FOUND)
     message(STATUS "LLVM JIT: ${LLVM_PACKAGE_VERSION}")
+    file(WRITE "${CMAKE_BINARY_DIR}/aura-jit-info.txt" "jit: llvm ${LLVM_PACKAGE_VERSION}
+")
     llvm_map_components_to_libnames(llvm_libs core orcjit native nativecodegen mc)
     target_sources(aura PRIVATE src/compiler/aura_jit.cpp src/compiler/aura_jit_runtime.cpp)
     target_include_directories(aura PRIVATE ${LLVM_INCLUDE_DIRS})
@@ -561,7 +568,14 @@ if(LLVM_FOUND)
     # hex addresses, not source locations. Cost: ~5-10% binary size,
     # worth it for a Debug build with crash diagnostics.
 else()
+    if(AURA_REQUIRE_LLVM)
+        message(FATAL_ERROR
+            "AURA_REQUIRE_LLVM=ON but find_package(LLVM CONFIG) failed. "
+            "Install llvm-dev and pass -DLLVM_DIR=$(llvm-config --cmakedir).")
+    endif()
     message(STATUS "LLVM JIT: disabled (not found)")
+    file(WRITE "${CMAKE_BINARY_DIR}/aura-jit-info.txt" "jit: none (no LLVM at configure time)
+")
     target_sources(aura PRIVATE src/compiler/aura_jit.cpp src/compiler/aura_jit_runtime.cpp)
     set_source_files_properties(src/compiler/aura_jit.cpp PROPERTIES COMPILE_FLAGS "-fno-rtti")
     set_source_files_properties(src/compiler/aura_jit_runtime.cpp PROPERTIES COMPILE_FLAGS "-fno-rtti")

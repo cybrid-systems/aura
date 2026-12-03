@@ -1,0 +1,69 @@
+# Issue #5491: the `aura-jit` variant asset.
+#
+# The regular dist build runs in the aura-ci image, which has no LLVM, so
+# find_package(LLVM QUIET CONFIG) silently disables the JIT and the nightly
+# answers "JIT not available — rebuild with LLVM". This dispatch-only job
+# installs LLVM, configures with AURA_REQUIRE_LLVM=ON (a missing LLVM fails
+# the build instead of shipping an interpreter-only binary), proves --jit
+# runs native code, and uploads aura-jit-<version>-linux-<arch>.tar.gz.
+#
+# It is dispatch-only on purpose: it does not gate main, and the regular
+# nightly keeps its current size until the variant is adopted.
+name: dist-jit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VER: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'nightly' }}
+
+jobs:
+  build-jit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/ci-krb5
+      - name: Install LLVM
+        run: |
+          if command -v llvm-config >/dev/null 2>&1; then
+            llvm-config --version
+          else
+            apt-get update
+            apt-get install -y --no-install-recommends llvm-dev
+          fi
+          echo "LLVM_DIR=$(llvm-config --cmakedir)" >> "$GITHUB_ENV"
+      - name: Build aura with JIT
+        run: |
+          git config --global --add safe.directory '*'
+          cmake -S . -B build -G Ninja -Wno-author \
+            -Werror=experimental -Wpolicy -Wdeprecated -Wstrict -Wnon-target-directive \
+            -DCMAKE_BUILD_TYPE=Release "-DAURA_BUILD_VERSION=${VER#v}" \
+            "-DAURA_BUILD_GIT_SHA=${GITHUB_SHA}" \
+            -DAURA_REQUIRE_LLVM=ON -DLLVM_DIR="$LLVM_DIR"
+          ninja -C build -j3 aura
+      - name: Prove --jit runs native code
+        run: |
+          out=$(./build/aura --jit -e '(display (+ 1 2))' 2>&1)
+          echo "$out"
+          test "$out" = "3"
+          cat build/aura-jit-info.txt
+      - name: Bundle
+        run: scripts/tools/bundle.sh build "${VER#v}"
+      - name: Show BUILD-INFO
+        run: tar -xOzf dist/aura-*-linux-${{ matrix.arch }}.tar.gz --wildcards '*/BUILD-INFO'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aura-jit-linux-${{ matrix.arch }}
+          path: dist/

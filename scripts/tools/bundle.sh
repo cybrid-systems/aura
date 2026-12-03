@@ -71,6 +71,12 @@ COMMIT=$(AURA_ROOT="$ROOT" "$ROOT/scripts/tools/resolve_git_sha.sh" "$ROOT")
 {
   echo "aura $VERSION linux-$ARCH"
   echo "commit $COMMIT"
+  # Issue #5491: say whether this artifact can run native code. A nightly
+  # without LLVM answers "JIT not available — rebuild with LLVM" and the
+  # bundle had no way to tell the two apart.
+  if [ -f "$BUILD/aura-jit-info.txt" ]; then
+    cat "$BUILD/aura-jit-info.txt"
+  fi
   echo "bundled glibc $(ldd --version | head -1 | awk '{print $NF}') (host glibc does not matter)"
   echo "host requirement: Linux kernel >= 3.2, $ARCH"
 } > "$STAGE/BUILD-INFO"
