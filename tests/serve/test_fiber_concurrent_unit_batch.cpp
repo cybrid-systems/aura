@@ -11,6 +11,7 @@
 // the serve-async runtime installs).
 #include "serve/scheduler.h"
 #include "compiler/messaging_bridge.h"
+#include "compiler/native_value_abi.h"
 
 #include <atomic>
 #include <cstdlib> // Issue #4768: setenv/unsetenv for the control-arm probe
@@ -2335,13 +2336,42 @@ int run_5729_pending_reclaim_signal() {
     auto& ev = cs.evaluator();
     // Settle any setup sweep so the counter below is a clean baseline.
     (void)ev.reclaim_tw_unreachable_now();
-    const auto runs0 = aura_tw_registry_reclaim_total();
+    const auto slices0 = ev.inc_gc_slices_total();
     aura_gc_note_pending_reclaim();
     CHECK(aura_gc_pending_reclaim(), "[#5729] the request is process-global");
-    ev.maybe_reclaim_tw_unreachable();
-    CHECK(aura_tw_registry_reclaim_total() > runs0,
-          "[#5729] a pending request wakes the sweep with no allocation pressure");
-    CHECK(!aura_gc_pending_reclaim(), "[#5729] the serving sweep clears the request");
+    // #5715 made the tree-walker sweep incremental: one call may step only
+    // a slice (and can stand down if another cycle owns the gate). Retry
+    // at the same no-allocation safepoint a bounded number of times; a
+    // served request either clears the flag or is a real regression.
+    bool served = false;
+    for (int attempt = 0; attempt < 64 && !served; ++attempt) {
+        ev.maybe_reclaim_tw_unreachable();
+        served = !aura_gc_pending_reclaim();
+    }
+    CHECK(served, "[#5729] the serving sweep clears the request");
+    CHECK(ev.inc_gc_slices_total() > slices0,
+          "[#5729] a pending request wakes an incremental slice without allocation pressure");
+    return g_failed ? 1 : 0;
+}
+
+namespace {
+    extern "C" std::int64_t aura_native_abi_probe_5746(const std::int64_t* args,
+                                                       std::uint32_t argc) noexcept {
+        return argc == 0 ? AURA_V_VOID : args[0];
+    }
+} // namespace
+
+// Issue #5746: the tagged native call convention carries the ABI-4 word
+// unchanged (fixnum, bool, boxed float/string/symbol all stay one int64).
+int run_native_value_abi_5746() {
+    std::println("\n=== #5746: tagged native value ABI ===");
+    using aura::compiler::native_value_t;
+    using aura::compiler::NativeValueFn;
+    NativeValueFn fn = &aura_native_abi_probe_5746;
+    const native_value_t values[] = {2468,        AURA_V_TRUE,        AURA_V_FALSE,
+                                     AURA_V_VOID, AURA_MAKE_FLOAT(7), AURA_MAKE_STRING(9)};
+    for (const auto value : values)
+        CHECK(fn(&value, 1) == value, "[#5746] tagged native call round-trips the ABI word");
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave66_4768
@@ -2655,6 +2685,8 @@ int main() {
     if (int rc = aura_fiber_run_wave66_4768::run_4768_string_list_two_fibers(); rc != 0)
         return rc;
     if (int rc = aura_fiber_run_wave66_4768::run_5729_pending_reclaim_signal(); rc != 0)
+        return rc;
+    if (int rc = aura_fiber_run_wave66_4768::run_native_value_abi_5746(); rc != 0)
         return rc;
 
     return 0;

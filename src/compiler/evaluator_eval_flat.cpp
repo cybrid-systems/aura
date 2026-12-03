@@ -2097,9 +2097,18 @@ bool Evaluator::reclaim_tw_step_incremental() {
     bool cycle_done = false;
     std::uint64_t cycle_gc_us = 0;
     const std::uint64_t budget_us = inc_gc_slice_budget_us_5715();
+    // Issue #5729: the incremental path is now the one that serves a
+    // process-global request. Clear before the slice so a request arriving
+    // during the mark survives; if the slice stands down, leave the request
+    // for the next walker.
+    const bool had_pending = aura_gc_pending_reclaim();
+    if (had_pending)
+        aura_gc_clear_pending_reclaim();
     const bool stepped =
         reclaim_tw_incremental_step(envs, held, trace_total_start_us, trace_total_wall_start_ms,
                                     budget_us, cycle_done, cycle_gc_us);
+    if (had_pending && !stepped)
+        aura_gc_note_pending_reclaim();
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
     if (cycle_done)
         g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
