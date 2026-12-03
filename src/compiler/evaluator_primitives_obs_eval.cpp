@@ -3031,7 +3031,7 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
         "query:gc-pause-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             const auto summary = aura::gc_trace::snapshot_summary();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(28)));
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(40)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", 5713);
@@ -3062,6 +3062,26 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
             insert_kv("gc-heap-bytes-since-reclaim",
                       static_cast<std::int64_t>(ev.file_heap_bytes_since_reclaim()));
+            insert_kv("gc-pacer-enabled", ev.gc_pacer_enabled() ? 1 : 0);
+            insert_kv("gc-pacer-target-cpu-pct",
+                      static_cast<std::int64_t>(ev.gc_pacer_target_cpu_pct()));
+            insert_kv("gc-pacer-target-pause-us",
+                      static_cast<std::int64_t>(ev.gc_pacer_target_pause_us()));
+            insert_kv("gc-pacer-trigger-allocs",
+                      static_cast<std::int64_t>(ev.file_heap_allocs_trigger_for_test()));
+            insert_kv("gc-pacer-trigger-bytes",
+                      static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
+            insert_kv("gc-pacer-assist-stride",
+                      static_cast<std::int64_t>(ev.gc_pacer_assist_stride()));
+            insert_kv("gc-pacer-assists", static_cast<std::int64_t>(ev.gc_pacer_assists_total()));
+            insert_kv("gc-sched-yield-slices",
+                      static_cast<std::int64_t>(ev.gc_sched_yield_slices_total()));
+            insert_kv("gc-sched-idle-slices",
+                      static_cast<std::int64_t>(ev.gc_sched_idle_slices_total()));
+            insert_kv("gc-sched-idle-reclaimed",
+                      static_cast<std::int64_t>(ev.gc_sched_idle_reclaimed_total()));
+            insert_kv("gc-pacer-ewma-cycle-us",
+                      static_cast<std::int64_t>(ev.gc_pacer_ewma_cycle_us()));
             insert_kv("grow-events-over-1ms",
                       static_cast<std::int64_t>(summary.grow_events_over_1ms));
             insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));

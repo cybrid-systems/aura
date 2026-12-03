@@ -75,6 +75,16 @@ CASES = (
         "precise scan three object classes four mode parity",
         "alloc_stats.AllocStats.test_precise_scan_three_object_classes_four_mode_parity",
     ),
+    (
+        5739,
+        "gc pacer cpu budget and burst recovery",
+        "alloc_stats.AllocStats.test_gc_pacer_cpu_budget_and_burst_recovery",
+    ),
+    (
+        5739,
+        "scheduler cooperative gc yield idle and heartbeat",
+        "alloc_stats.AllocStats.test_scheduler_cooperative_gc_yield_idle_and_heartbeat",
+    ),
 )
 
 

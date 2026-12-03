@@ -2551,6 +2551,10 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:perf-stats"))
                     return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
             }
+            if (sidx < syms.size() && syms[sidx] == "gc") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-pause-stats"))
+                    return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
+            }
         }
 
         // (engine:metrics "query:foo-stats" [args...]) → single stats value
@@ -2566,6 +2570,10 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             const auto rest = a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{};
             if (name == "perf") {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:perf-stats"))
+                    return (*fn)(rest);
+            }
+            if (name == "gc") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-pause-stats"))
                     return (*fn)(rest);
             }
             if (auto fn = ObservabilityPrims::lookup_stats_impl(name))
@@ -2610,6 +2618,10 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
 
             if (k == "perf") {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:perf-stats"))
+                    return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
+            }
+            if (k == "gc") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-pause-stats"))
                     return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
             }
 

@@ -6323,12 +6323,40 @@ public:
     void maybe_reclaim_tw_unreachable();
     // Issue #4816: sweep now, no trigger. True = ran, false = stood down.
     bool reclaim_tw_unreachable_now();
-    // Issue #5715: incremental tri-color mark + SATB write barrier + bounded-slice sweep.
-    bool reclaim_tw_step_incremental();
-    [[nodiscard]] bool reclaim_tw_incremental_step(
-        std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
-        std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms,
-        std::uint64_t slice_budget_us, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us);
+    // Issue #5715 / #5739: incremental tri-color mark + SATB write barrier +
+    // bounded-slice sweep + scheduler-cooperative pacer & mark assist.
+    // sched_mode: -1 = mutator/assist, 0 = scheduler yield/done boundary, 1 = worker idle.
+    bool reclaim_tw_step_incremental(int sched_mode = -1, std::uint64_t budget_override_us = 0);
+    [[nodiscard]] bool gc_pacer_enabled() const noexcept;
+    [[nodiscard]] std::uint32_t gc_pacer_target_cpu_pct() const noexcept;
+    [[nodiscard]] std::uint64_t gc_pacer_target_pause_us() const noexcept;
+    [[nodiscard]] std::uint64_t gc_pacer_assist_stride() const noexcept {
+        return gc_pacer_assist_stride_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_pacer_assists_total() const noexcept {
+        return gc_pacer_assists_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sched_yield_slices_total() const noexcept {
+        return gc_sched_yield_slices_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sched_idle_slices_total() const noexcept {
+        return gc_sched_idle_slices_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sched_idle_reclaimed_total() const noexcept {
+        return gc_sched_idle_reclaimed_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_pacer_ewma_cycle_us() const noexcept {
+        return gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool reclaim_tw_incremental_step(std::span<const Env* const> stack_envs,
+                                                   std::span<const types::EvalValue> held,
+                                                   std::uint64_t slice_start_us,
+                                                   std::int64_t slice_wall_start_ms,
+                                                   std::uint64_t slice_budget_us, bool have_roots,
+                                                   bool more_root_chunks, bool& out_cycle_done,
+                                                   std::uint64_t& out_cycle_gc_us);
+    [[nodiscard]] bool inc_gc_needs_roots() const noexcept;
+    [[nodiscard]] bool inc_gc_in_root_scan() const noexcept;
     void inc_gc_abort() noexcept;
     [[nodiscard]] bool gc_satb_marking_active() const noexcept {
         return inc_gc_marking_.load(std::memory_order_acquire);
@@ -10422,6 +10450,13 @@ private:
     std::atomic<std::uint64_t> gc_nopointers_hashes_skipped_{0};
     std::atomic<std::uint64_t> gc_immkey_hashes_scanned_{0};
     std::atomic<std::uint64_t> gc_pair_chain_fast_marked_{0};
+    // Issue #5739: Go-style adaptive GC pacer + scheduler yield/idle slice counters.
+    std::atomic<std::uint64_t> gc_pacer_assist_stride_{4096};
+    std::atomic<std::uint64_t> gc_pacer_assists_total_{0};
+    std::atomic<std::uint64_t> gc_sched_yield_slices_total_{0};
+    std::atomic<std::uint64_t> gc_sched_idle_slices_total_{0};
+    std::atomic<std::uint64_t> gc_sched_idle_reclaimed_total_{0};
+    std::atomic<std::uint64_t> gc_pacer_ewma_cycle_us_{0};
     // Issue #4580: shared across registering threads — register_active_closure
     // and the flat-eval sites draw the id BEFORE taking the closures shard
     // lock, and evaluator_primitives_memory reads it for gc_safe_closure_id_.

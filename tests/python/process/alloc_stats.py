@@ -845,7 +845,9 @@ class AllocStats(unittest.TestCase):
         env["AURA_PIPELINE_STRICT"] = "0"
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
-            proc = subprocess.run([str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120)
+            proc = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120
+            )
         finally:
             os.unlink(src_path)
         self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
@@ -893,10 +895,22 @@ class AllocStats(unittest.TestCase):
         env["AURA_PIPELINE_STRICT"] = "0"
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
-            r_interp = subprocess.run([str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=60)
-            r_ir = subprocess.run([str(AURA_BIN), "--quiet", "--ir", src_path], capture_output=True, text=True, env=env, timeout=60)
-            r_jit = subprocess.run([str(AURA_BIN), "--quiet", "--jit", src_path], capture_output=True, text=True, env=env, timeout=60)
-            r_emit = subprocess.run([str(AURA_BIN), "--emit-binary", src_path, bin_path], capture_output=True, text=True, env=env, timeout=90)
+            r_interp = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
+            r_ir = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--ir", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
+            r_jit = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--jit", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
+            r_emit = subprocess.run(
+                [str(AURA_BIN), "--emit-binary", src_path, bin_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=90,
+            )
             self.assertEqual(r_emit.returncode, 0, r_emit.stderr[-800:])
             r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env, timeout=60)
         finally:
@@ -910,3 +924,215 @@ class AllocStats(unittest.TestCase):
         self.assertEqual(r_ir.stdout.strip(), expected)
         self.assertEqual(r_jit.stdout.strip(), expected)
         self.assertEqual(r_aot.stdout.strip(), expected)
+
+    def test_gc_pacer_cpu_budget_and_burst_recovery(self) -> None:
+        """Issue #5739: Go-style GC pacer curbs #5732 pause frequency/CPU, bounds 10x bursts, and supports off fallback."""
+        prog = r"""
+;; Build 30k live working set so GC mark cost is non-trivial.
+(define live '())
+(define k 0)
+(while (< k 30000)
+  (set! live (cons k live))
+  (set! k (+ k 1)))
+
+(define sample-json "{\"tick\":1,\"hp\":95,\"pos\":[12,34],\"flags\":{\"a\":1,\"b\":2,\"c\":3}}")
+(define state (hash))
+(define m-start (engine:metrics 'gc))
+(define pauses-0 (hash-ref m-start "gc-pause-count" 0))
+(define gc-us-0 (hash-ref m-start "gc-pause-total-us" 0))
+(define wall-0 (monotonic-ms))
+(define early-ms 0)
+(define late-ms 0)
+(define t 0)
+(define parsed #f)
+(define h #f)
+(define i 0)
+(while (< t 500)
+  (if (= t 250) (set! early-ms (- (monotonic-ms) wall-0)) 0)
+  (set! parsed (json-parse sample-json))
+  (set! h (hash))
+  (set! i 0)
+  (while (< i 60)
+    (hash-set! h i (+ t i))
+    (set! i (+ i 1)))
+  (set! state h)
+  (set! t (+ t 1)))
+(define wall-ms (max 1 (- (monotonic-ms) wall-0)))
+(set! late-ms (- wall-ms early-ms))
+(define m-tick (engine:metrics 'gc))
+(define tick-pauses (- (hash-ref m-tick "gc-pause-count" 0) pauses-0))
+(define tick-gc-us (- (hash-ref m-tick "gc-pause-total-us" 0) gc-us-0))
+
+;; 10x allocation-rate burst over 200k live set to exercise mark assist & pause budget.
+(define live2 live)
+(set! k 0)
+(while (< k 170000)
+  (set! live2 (cons k live2))
+  (set! k (+ k 1)))
+(define b 0)
+(define trash '())
+(while (< b 40)
+  (set! trash '())
+  (set! i 0)
+  (while (< i 12000)
+    (set! trash (cons i trash))
+    (set! i (+ i 1)))
+  (set! b (+ b 1)))
+
+(define m-end (engine:metrics 'gc))
+(display (format "OK=1 PACE_EN=~a CPU_PCT=~a PAUSE_BUDGET=~a TICK_PAUSES=~a TICK_GC_US=~a WALL_MS=~a EARLY_MS=~a LATE_MS=~a P99_US=~a ASSISTS=~a STRIDE=~a\n"
+  (hash-ref m-end "gc-pacer-enabled" -1)
+  (hash-ref m-end "gc-pacer-target-cpu-pct" 0)
+  (hash-ref m-end "gc-pacer-target-pause-us" 0)
+  tick-pauses
+  tick-gc-us
+  wall-ms
+  early-ms
+  late-ms
+  (hash-ref m-end "gc-pause-p99-us" 0)
+  (hash-ref m-end "gc-pacer-assists" 0)
+  (hash-ref m-end "gc-pacer-assist-stride" 0)))
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        try:
+            env = dict(os.environ)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_PIPELINE_STRICT"] = "0"
+            env["AURA_PATH"] = str(ROOT / "lib")
+            env["AURA_GC_PACE"] = "cpu=5,pause=1500"
+            proc = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("OK=1")]
+            self.assertTrue(lines, proc.stdout[-400:])
+            kv = {tok.split("=")[0]: int(tok.split("=")[1]) for tok in lines[0].split() if "=" in tok}
+            self.assertEqual(kv["PACE_EN"], 1, kv)
+            self.assertEqual(kv["CPU_PCT"], 5, kv)
+            self.assertEqual(kv["PAUSE_BUDGET"], 1500, kv)
+            # #5732 AC: <= 1 pause/tick and GC CPU < 10%.
+            self.assertLessEqual(kv["TICK_PAUSES"], 500, f"expected <= 1 pause/tick: {kv}")
+            gc_cpu_pct = (kv["TICK_GC_US"] / (kv["WALL_MS"] * 1000.0)) * 100.0
+            self.assertLess(gc_cpu_pct, 10.0, f"expected GC CPU < 10%, got {gc_cpu_pct:.2f}%: {kv}")
+            # 10x burst AC: p99 pause < 2x target pause budget (3000us) and mark assists active.
+            self.assertLess(kv["P99_US"], 3000, f"expected p99 < 2x budget (3000us): {kv}")
+            self.assertGreater(kv["ASSISTS"], 0, f"expected mark assists under burst: {kv}")
+
+            # Verify AURA_GC_PACE=off fallback cleanly disables pacer.
+            env_off = dict(env)
+            env_off["AURA_GC_PACE"] = "off"
+            proc_off = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env_off, timeout=120
+            )
+            self.assertEqual(proc_off.returncode, 0, proc_off.stderr[-800:])
+            lines_off = [ln for ln in proc_off.stdout.splitlines() if ln.startswith("OK=1")]
+            self.assertTrue(lines_off, proc_off.stdout[-400:])
+            kv_off = {tok.split("=")[0]: int(tok.split("=")[1]) for tok in lines_off[0].split() if "=" in tok}
+            self.assertEqual(kv_off["PACE_EN"], 0, kv_off)
+        finally:
+            os.unlink(src_path)
+
+    def test_scheduler_cooperative_gc_yield_idle_and_heartbeat(self) -> None:
+        """Issue #5739: single-worker scheduler runs cooperative GC yield/idle slices, preserves heartbeat & #5510."""
+        prog = r"""
+(define n-idle 1000)
+(define ch-stop (channel:create 1))
+(define parked 0)
+(define i 0)
+(while (< i n-idle)
+  (fiber:spawn (lambda ()
+    (set! parked (+ parked 1))
+    (channel:recv ch-stop)))
+  (set! i (+ i 1)))
+(while (< parked n-idle) (fiber:sleep 5))
+
+(define live '())
+(define k 0)
+(while (< k 30000)
+  (set! live (cons k live))
+  (set! k (+ k 1)))
+
+(define hb-stop #f)
+(define max-jitter 0)
+(define hb-samples 0)
+(define hb-f (fiber:spawn (lambda ()
+  (define prev (monotonic-ms))
+  (define now 0)
+  (define dt 0)
+  (define diff 0)
+  (while (not hb-stop)
+    (fiber:sleep 20)
+    (set! now (monotonic-ms))
+    (set! dt (- now prev))
+    (set! prev now)
+    (set! diff (if (>= dt 20) (- dt 20) (- 20 dt)))
+    (if (> diff max-jitter) (set! max-jitter diff))
+    (set! hb-samples (+ hb-samples 1)))
+  max-jitter)))
+
+(define alloc-f (fiber:spawn (lambda ()
+  (define r 0)
+  (define trash '())
+  (define j 0)
+  (while (< r 150)
+    (set! trash '())
+    (set! j 0)
+    (while (< j 100)
+      (set! trash (cons j trash))
+      (set! j (+ j 1)))
+    (fiber:sleep 2)
+    (set! r (+ r 1)))
+  (length live))))
+
+(define live-len (fiber:join alloc-f))
+(set! hb-stop #t)
+(fiber:join hb-f)
+
+;; #5510 regression check: explicit (gc-heap) inside a fiber must pass safepoint cleanly.
+(define gc-f (fiber:spawn (lambda () (gc-heap))))
+(define gc-res (fiber:join gc-f))
+
+(define j 0)
+(while (< j n-idle)
+  (channel:send ch-stop 1)
+  (set! j (+ j 1)))
+
+(define m (engine:metrics 'gc))
+(display (format "OK=1 LIVE=~a HB_SAMPLES=~a MAX_JITTER_MS=~a GC_IN_FIBER=~a YIELD_SLICES=~a IDLE_SLICES=~a P99_US=~a\n"
+  live-len
+  hb-samples
+  max-jitter
+  (if (not (null? gc-res)) 1 0)
+  (hash-ref m "gc-sched-yield-slices" 0)
+  (hash-ref m "gc-sched-idle-slices" 0)
+  (hash-ref m "gc-pause-p99-us" 0)))
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_GC_PACE"] = "cpu=5,pause=1500"
+        try:
+            proc = subprocess.run(
+                [str(AURA_BIN), "--serve-async-bench", src_path, "--worker-threads=1"],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+            )
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("OK=1")]
+        self.assertTrue(lines, proc.stdout[-400:])
+        kv = {tok.split("=")[0]: int(tok.split("=")[1]) for tok in lines[0].split() if "=" in tok}
+        self.assertEqual(kv["LIVE"], 30000, kv)
+        self.assertEqual(kv["GC_IN_FIBER"], 1, kv)
+        self.assertGreaterEqual(kv["HB_SAMPLES"], 5, kv)
+        self.assertGreater(kv["YIELD_SLICES"] + kv["IDLE_SLICES"], 0, f"expected scheduler GC slices: {kv}")
+        self.assertLess(kv["MAX_JITTER_MS"], 15, f"expected low heartbeat jitter: {kv}")

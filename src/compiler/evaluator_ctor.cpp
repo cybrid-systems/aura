@@ -96,6 +96,18 @@ namespace {
         if (g_pair_gc_evaluator_5518)
             (void)g_pair_gc_evaluator_5518->reclaim_tw_unreachable_now();
     }
+
+    // Issue #5739: scheduler-cooperative incremental GC hook (yield/idle slices).
+    // Shared/unique lock ensures ~Evaluator() never races a worker running a slice.
+    std::shared_mutex g_sched_gc_eval_mu_5739;
+    Evaluator* g_sched_gc_evaluator_5739 = nullptr;
+
+    bool sched_gc_step_hook_5739(int mode, std::uint64_t budget_us) noexcept {
+        std::shared_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739, std::try_to_lock);
+        if (!lk.owns_lock() || g_sched_gc_evaluator_5739 == nullptr)
+            return false;
+        return g_sched_gc_evaluator_5739->reclaim_tw_step_incremental(mode, budget_us);
+    }
 } // namespace
 
 // Issue #5518 phase 2: called from ~Evaluator so the runtime hook never
@@ -105,6 +117,14 @@ extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
         g_pair_gc_evaluator_5518 = nullptr;
         aura_set_pair_gc_hook(nullptr);
     }
+    {
+        std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739);
+        if (g_sched_gc_evaluator_5739 == ev) {
+            g_sched_gc_evaluator_5739 = nullptr;
+            aura_gc_set_scheduler_step_hook(nullptr);
+            aura_gc_set_scheduler_work_pending(false);
+        }
+    }
 }
 
 Evaluator::Evaluator() {
@@ -112,6 +132,11 @@ Evaluator::Evaluator() {
     // collection hook (a no-op unless AURA_PAIR_GC arms root mode).
     g_pair_gc_evaluator_5518 = this;
     aura_set_pair_gc_hook(&pair_gc_hook_5518);
+    {
+        std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739);
+        g_sched_gc_evaluator_5739 = this;
+        aura_gc_set_scheduler_step_hook(&sched_gc_step_hook_5739);
+    }
     // Issue #4854: live for the per-fiber slab body-exit release.
     fiber_slab_owner_register();
     // Issue #3554: self-upgrade lock_order mode + hold-budget reject

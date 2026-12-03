@@ -340,6 +340,30 @@ extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out) {
     g_aura_gc_satb_buf.clear();
 }
 
+// Issue #5739: scheduler-cooperative incremental GC hook (yield & worker-idle).
+std::atomic<bool> g_aura_gc_sched_work_pending{false};
+namespace {
+using GcSchedStepFn = bool (*)(int mode, std::uint64_t budget_us) noexcept;
+std::atomic<GcSchedStepFn> g_aura_gc_sched_step_hook{nullptr};
+} // namespace
+
+extern "C" void aura_gc_set_scheduler_step_hook(GcSchedStepFn fn) noexcept {
+    g_aura_gc_sched_step_hook.store(fn, std::memory_order_release);
+}
+
+extern "C" void aura_gc_set_scheduler_work_pending(bool pending) noexcept {
+    g_aura_gc_sched_work_pending.store(pending, std::memory_order_release);
+}
+
+extern "C" bool aura_gc_scheduler_step(int mode, std::uint64_t budget_us) noexcept {
+    if (!g_aura_gc_sched_work_pending.load(std::memory_order_acquire))
+        return false;
+    auto fn = g_aura_gc_sched_step_hook.load(std::memory_order_acquire);
+    if (!fn)
+        return false;
+    return fn(mode, budget_us);
+}
+
 // Issue #4791: how often a body start (body enter or IR drain begin) found a
 // sweep holding the gate - i.e. how often the check-then-act window was hit.
 // Before #4791 a drain begin in this state minted straight under the release.

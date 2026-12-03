@@ -67,6 +67,7 @@ AURA_CONFIG_ENTRY(AURA_GC_DEFER_MAX_ARMED, "AURA_GC_DEFER_MAX_ARMED", Size, "", 
 AURA_CONFIG_ENTRY(AURA_GC_DEFER_OVERFLOW_POLICY, "AURA_GC_DEFER_OVERFLOW_POLICY", Text, "", "Action when the GC defer table overflows: drop|fail|grow.")
 AURA_CONFIG_ENTRY(AURA_GC_GATE_DRAIN_NOWAIT, "AURA_GC_GATE_DRAIN_NOWAIT", Flag, "", "Do not wait for the GC gate to drain.")
 AURA_CONFIG_ENTRY(AURA_GC_INCREMENTAL, "AURA_GC_INCREMENTAL", Text, "1", "Enable incremental tri-color mark and bounded-slice sweep for long-lived heaps (#5715).")
+AURA_CONFIG_ENTRY(AURA_GC_PACE, "AURA_GC_PACE", Text, "", "Adaptive GC pacer: off | cpu=<pct>[,pause=<us>] (default cpu=5,pause=1500; #5739).")
 AURA_CONFIG_ENTRY(AURA_GC_RECLAIM_OFF, "AURA_GC_RECLAIM_OFF", Flag, "", "Disable arena reclamation.")
 AURA_CONFIG_ENTRY(AURA_GC_SLICE_US, "AURA_GC_SLICE_US", Duration, "1500", "Target per-slice STW budget in microseconds for incremental GC (#5715).")
 AURA_CONFIG_ENTRY(AURA_GC_TRACE, "AURA_GC_TRACE", Text, "", "Emit JSONL runtime GC/grow pause trace events to stderr (=1) or a file path (#5713).")

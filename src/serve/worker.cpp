@@ -154,6 +154,14 @@ static inline void call_steal_complete(Fiber* stolen) noexcept {
 extern "C" void aura_test_call_steal_complete(void* stolen) noexcept {
     call_steal_complete(static_cast<Fiber*>(stolen));
 }
+// Issue #5739: weak C trampolines to the evaluator's incremental GC slice hook
+// (strong definitions in runtime_ssot.cpp / evaluator_ctor.cpp). Light-link
+// scheduler unit tests without the evaluator skip cleanly.
+extern "C" bool aura_gc_scheduler_step(int mode, std::uint64_t budget_us) noexcept
+    __attribute__((weak));
+static inline bool call_scheduler_gc_step(int mode, std::uint64_t budget_us) noexcept {
+    return aura_gc_scheduler_step ? aura_gc_scheduler_step(mode, budget_us) : false;
+}
 static inline void call_steal_deferred_violation() noexcept {
     if (aura_evaluator_bump_steal_deferred_violation)
         aura_evaluator_bump_steal_deferred_violation();
@@ -822,6 +830,8 @@ void WorkerThread::run() {
                 fiber->clear_queued();
                 pending_.fetch_sub(1, std::memory_order_release);
                 notify_fiber_done(fiber);
+                // Issue #5739: cooperative micro-slice at fiber completion boundary.
+                (void)call_scheduler_gc_step(/*mode=*/0, /*budget_us=*/250);
                 continue;
             }
 
@@ -856,6 +866,8 @@ void WorkerThread::run() {
                     if (my_metrics) {
                         my_metrics->fibers_waiting.fetch_add(1, std::memory_order_relaxed);
                     }
+                    // Issue #5739: cooperative micro-slice at IO/channel/sleep park boundary.
+                    (void)call_scheduler_gc_step(/*mode=*/0, /*budget_us=*/250);
                 }
             } else {
                 // Non-Waiting yield: keep scheduling.
@@ -988,6 +1000,18 @@ void WorkerThread::run() {
             // (scheduler idle already polls #3071). Happy path: one
             // acquire. Never drops unique_lock from this thread.
             (void)aura_hold_budget_poll_inbody_window();
+
+            // Issue #5739: worker is idle (no runnable fibers); opportunistically
+            // drain pending incremental GC slices before parking so requests pay
+            // less GC latency. Stop immediately if a fiber arrives.
+            for (int gc_idle_it = 0; gc_idle_it < 4; ++gc_idle_it) {
+                if (!local_queue_.empty_approx() ||
+                    inject_pending_.load(std::memory_order_acquire) ||
+                    !running_.load(std::memory_order_acquire))
+                    break;
+                if (!call_scheduler_gc_step(/*mode=*/1, /*budget_us=*/1000))
+                    break;
+            }
 
             // Issue #3071/#3325: when hold-budget cancel is armed, shrink
             // park wait so the watchdog polls well inside 2×SLO (match

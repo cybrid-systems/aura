@@ -1111,6 +1111,11 @@ struct TwRootSet {
     // segment, so a collector on another thread can certify it instead of
     // standing the whole sweep down.
     std::atomic<bool> plain_walking{false};
+    // Issue #5739: set on every fiber resume (aura_tw_roots_attach) and cleared
+    // on quiescent segments after the initial root snapshot so Final Remark only
+    // re-scans fibers that actually ran during the GC cycle (skipping thousands
+    // of idle parked fibers).
+    std::atomic<bool> dirty_since_mark{true};
 
     [[nodiscard]] bool empty() const noexcept {
         return frames.empty() && results.empty() && vecs.empty() && spans.empty();
@@ -1146,6 +1151,11 @@ namespace {
 
     std::mutex g_tw_reg_mu;
     std::vector<std::shared_ptr<TwRootSet>> g_tw_registry;
+    // Issue #5739: incremental root-scan chunk state (guarded by g_tw_collect_mu)
+    // so scanning 10k+ parked fibers is bounded to O(kRootScanChunk) per slice.
+    std::vector<std::shared_ptr<TwRootSet>> g_inc_root_scan_segs;
+    std::size_t g_inc_root_scan_cursor = 0;
+    constexpr std::size_t kIncRootScanChunk = 1024;
     std::atomic<std::uint64_t> g_tw_stw_epoch{0};
     std::atomic<std::uint64_t> g_tw_stw_release{0};
     std::mutex g_tw_collect_mu;
@@ -1735,23 +1745,55 @@ namespace {
 
     void tw_stw_end(TwStwHandle& h);
 
-    bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget) {
+    // Snapshot modes for tw_stw_begin (#5739):
+    //   0 = active-only (Marking/Sweeping slices: skip cloning quiescent segments)
+    //   1 = full snapshot (Idle root snapshot: all markable segments)
+    //   2 = dirty-only snapshot (Remark: active + fibers resumed since Idle)
+    bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget, int snap_mode = 1) {
         if (!g_tw_collect_mu.try_lock())
             return false;
         TwRootSet* self_cur = t_tw_cur;
         TwRootSet* self_def = t_tw_default.seg;
         h.epoch = g_tw_stw_epoch.fetch_add(1, std::memory_order_seq_cst) + 1;
         h.requested = true;
-        // Issue #5754: snapshot AFTER the bump. A plain segment registered
-        // before a walker read an older epoch in tw_plain_walk_handshake is
-        // then guaranteed to be in the snapshot (registration and this
-        // snapshot are ordered by g_tw_reg_mu).
-        {
-            std::scoped_lock<std::mutex> lk(g_tw_reg_mu);
-            h.snapshot = g_tw_registry;
-        }
         // This thread must never park on its own epoch.
         t_tw_stw_owner = true;
+        // Issue #5754: snapshot AFTER the seq_cst epoch bump so any walking
+        // plain segment that read an older epoch in tw_plain_walk_handshake is
+        // guaranteed to appear in g_tw_registry.
+        {
+            std::scoped_lock<std::mutex> lk(g_tw_reg_mu);
+            if (snap_mode == 1) {
+                h.snapshot = g_tw_registry;
+            } else {
+                h.snapshot.clear();
+                for (const auto& sp : g_tw_registry) {
+                    TwRootSet* set = sp.get();
+                    if (set == self_cur || set == self_def)
+                        continue;
+                    if (set->dead.load(std::memory_order_acquire))
+                        continue;
+                    const bool plain_walk =
+                        !set->fiber_owned && set->plain_walking.load(std::memory_order_seq_cst);
+                    if (!tw_segment_markable(set) && !plain_walk)
+                        continue;
+                    const bool active_now =
+                        plain_walk || (set->parked_epoch.load(std::memory_order_acquire) < h.epoch);
+                    if (snap_mode == 0) {
+                        if (active_now)
+                            h.snapshot.push_back(sp);
+                    } else {
+                        // snap_mode == 2 (Remark): include active segments
+                        // (including walking plain segments, #5754), plain
+                        // parked segments, and any parked fiber that resumed
+                        // since the initial root snapshot.
+                        if (active_now || !set->fiber_owned ||
+                            set->dirty_since_mark.load(std::memory_order_acquire))
+                            h.snapshot.push_back(sp);
+                    }
+                }
+            }
+        }
         const auto t0 = std::chrono::steady_clock::now();
         bool ready = true;
         for (const auto& sp : h.snapshot) {
@@ -1832,6 +1874,7 @@ extern "C" void aura_tw_roots_attach(void* state) noexcept {
             break;
         }
     }
+    set->dirty_since_mark.store(true, std::memory_order_release);
     t_tw_cur = set;
 }
 
@@ -2000,9 +2043,18 @@ namespace {
                static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
     }
 
-    // Issue #5715: incremental slice pacing while a mark/sweep cycle is active.
+    // Issue #5715 / #5739: incremental slice pacing & Go-style adaptive GC pacer.
     constexpr std::uint64_t kIncSliceAllocStride = 4096;
     constexpr std::uint64_t kIncSliceClosureStride = 64;
+    constexpr std::uint64_t kPacerMinStride = 1024;
+    constexpr std::uint64_t kPacerMaxStride = 4096;
+    constexpr std::uint64_t kPacerMinCycleUsForCooldown = 150;
+
+    struct GcPaceConfig5739 {
+        bool enabled = true;
+        std::uint32_t target_cpu_pct = 5;     // default <5% GC CPU share (#5739)
+        std::uint64_t target_pause_us = 1500; // default 1.5 ms per slice
+    };
 
     [[nodiscard]] bool inc_gc_enabled_5715() noexcept {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_INCREMENTAL);
@@ -2012,21 +2064,80 @@ namespace {
         return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
     }
 
+    [[nodiscard]] GcPaceConfig5739 gc_pace_config_5739() noexcept {
+        GcPaceConfig5739 cfg;
+        const char* raw_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+        bool explicit_slice = false;
+        if (raw_slice && raw_slice[0] != '\0') {
+            char* end = nullptr;
+            const unsigned long long parsed = std::strtoull(raw_slice, &end, 10);
+            if (end != raw_slice && parsed > 0) {
+                cfg.target_pause_us =
+                    std::clamp<std::uint64_t>(static_cast<std::uint64_t>(parsed), 200, 10000);
+                explicit_slice = true;
+            }
+        }
+        const char* raw_pace = ::aura::config::raw(::aura::config::Key::AURA_GC_PACE);
+        if (!raw_pace || raw_pace[0] == '\0')
+            return cfg;
+        const std::string_view v(raw_pace);
+        if (v == "0" || v == "off" || v == "OFF" || v == "false" || v == "FALSE") {
+            cfg.enabled = false;
+            return cfg;
+        }
+        // Parse comma-separated key=value pairs: e.g. "cpu=5,pause=1500"
+        std::size_t pos = 0;
+        while (pos < v.size()) {
+            const std::size_t comma = v.find(',', pos);
+            const std::string_view tok =
+                v.substr(pos, comma == std::string_view::npos ? v.size() - pos : comma - pos);
+            const std::size_t eq = tok.find('=');
+            if (eq != std::string_view::npos) {
+                const std::string_view key = tok.substr(0, eq);
+                const std::string_view val = tok.substr(eq + 1);
+                char buf[32]{};
+                const std::size_t n = std::min(val.size(), sizeof(buf) - 1);
+                std::memcpy(buf, val.data(), n);
+                char* end = nullptr;
+                const unsigned long long num = std::strtoull(buf, &end, 10);
+                if (end != buf && num > 0) {
+                    if (key == "cpu" || key == "cpu_pct") {
+                        cfg.target_cpu_pct =
+                            static_cast<std::uint32_t>(std::clamp<unsigned long long>(num, 1, 50));
+                    } else if ((key == "pause" || key == "pause_us" || key == "slice_us") &&
+                               !explicit_slice) {
+                        cfg.target_pause_us =
+                            std::clamp<std::uint64_t>(static_cast<std::uint64_t>(num), 200, 10000);
+                    }
+                }
+            }
+            if (comma == std::string_view::npos)
+                break;
+            pos = comma + 1;
+        }
+        return cfg;
+    }
+
     [[nodiscard]] std::uint64_t inc_gc_slice_budget_us_5715() noexcept {
-        const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
-        if (!raw || raw[0] == '\0')
-            return 1500;
-        char* end = nullptr;
-        const unsigned long long parsed = std::strtoull(raw, &end, 10);
-        if (end == raw || parsed == 0)
-            return 1500;
-        return std::clamp<std::uint64_t>(static_cast<std::uint64_t>(parsed), 200, 10000);
+        return gc_pace_config_5739().target_pause_us;
     }
 } // namespace
 
+bool Evaluator::gc_pacer_enabled() const noexcept {
+    return gc_pace_config_5739().enabled;
+}
+
+std::uint32_t Evaluator::gc_pacer_target_cpu_pct() const noexcept {
+    return gc_pace_config_5739().target_cpu_pct;
+}
+
+std::uint64_t Evaluator::gc_pacer_target_pause_us() const noexcept {
+    return gc_pace_config_5739().target_pause_us;
+}
+
 void Evaluator::maybe_reclaim_tw_unreachable() {
-    // Issue #5715: if an incremental mark/sweep cycle is already in progress,
-    // advance one bounded time-slice once the slice allocation stride elapses.
+    // Issue #5715 / #5739: if an incremental mark/sweep cycle is already in progress,
+    // advance one bounded mark-assist time-slice once the pacer stride elapses.
     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
                 inc_next_slice_alloc_.load(std::memory_order_relaxed) &&
@@ -2035,63 +2146,69 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             return;
         if (codec_inflight_roots::active())
             return;
-        (void)reclaim_tw_step_incremental();
+        if (reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
+            gc_pacer_assists_total_.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    // Issue #4474: dynamic triggers — after a mark, the next reclaim waits
-    // for allocations proportional to the live set found (live/32, floored
-    // at 128, capped by the heap-scaled ceiling max(32768, live/4) — see
-    // note_live_set_for_reclaim_trigger), so a large live heap amortizes
-    // the full-heap mark instead of paying it every 128 allocations. The
-    // floor keeps the #4459 small-heap cadence unchanged.
     const bool due =
         tw_closure_allocs_.load(std::memory_order_relaxed) >= tw_closure_allocs_trigger_ ||
         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
             file_heap_allocs_trigger_ ||
         file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
             file_heap_bytes_trigger_.load(std::memory_order_relaxed);
-    if (!due && !aura_gc_pending_reclaim())
+    const bool pending_reclaim = aura_gc_pending_reclaim();
+    if (!due && !pending_reclaim)
         return;
-    // Issue #5294: a channel payload decode builds its value in a C++ frame.
-    // Its own mints charge this window, so without the deferral the mark
-    // below can free the table/list the receiver is still filling. The
-    // triggers stay loaded, so the next allocation outside the decode runs
-    // the mark.
     if (codec_inflight_roots::active())
         return;
-    // Issue #5732: pause budget. The window is in allocation units, so a tick
-    // that parses JSON and rebuilds a hash table fills it every tick and the
-    // process pays a full O(live) mark per tick. Once a mark costs real time,
-    // the next periodic mark waits a multiple of that duration; a snooze
-    // resets the window so the back-edge does not retry on every visit.
-    // Explicit (gc-heap) and the fiber body-exit sweep bypass this path.
+
+    // Issue #5732 / #5739: Go-style adaptive CPU-budget pacer.
+    // Prevents high-allocation ticks from thrashing into per-tick full GCs while
+    // overriding cooldown under genuine hard memory pressure (10x burst / closure flood)
+    // or a process-global #5729 pending reclaim request.
+    const auto pace = gc_pace_config_5739();
     const auto last_mark_us = tw_last_mark_us_.load(std::memory_order_relaxed);
     const std::uint64_t live_after_mark = tw_last_live_.load(std::memory_order_relaxed);
-    if (last_mark_us != 0 && live_after_mark >= kTwPauseBudgetMinLive) {
-        const auto now_us = aura::gc_trace::now_steady_us();
-        if (now_us < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
-            // Re-arm a small window instead of retrying at the next node: the
-            // due check stays false for ~128 allocations, so the clock is not
-            // read per node, and a burst still re-checks it every window.
-            const auto next_window =
-                file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) +
-                kReclaimTriggerFloor;
-            tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
-            file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
-            file_heap_bytes_trigger_.store(
-                file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) + kReclaimBytesFloor,
-                std::memory_order_relaxed);
-            return;
+    const bool pacer_cooldown_applies =
+        !pending_reclaim &&
+        (pace.enabled ? (last_mark_us >= kPacerMinCycleUsForCooldown)
+                      : (last_mark_us != 0 && live_after_mark >= kTwPauseBudgetMinLive));
+    if (pacer_cooldown_applies) {
+        const auto cur_allocs = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+        const auto cur_cl = tw_closure_allocs_.load(std::memory_order_relaxed);
+        const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+        const auto trig_allocs = file_heap_allocs_trigger_.load(std::memory_order_relaxed);
+        const auto trig_cl = tw_closure_allocs_trigger_.load(std::memory_order_relaxed);
+        const auto trig_bytes = file_heap_bytes_trigger_.load(std::memory_order_relaxed);
+        const std::uint64_t hard_bytes_cap =
+            std::max<std::uint64_t>(2ull * 1024ull * 1024ull, trig_bytes * 4);
+        const std::uint64_t hard_allocs_cap =
+            std::max<std::uint64_t>(32768ull, static_cast<std::uint64_t>(trig_allocs) * 4);
+        const bool hard_pressure = cur_bytes >= hard_bytes_cap || cur_allocs >= hard_allocs_cap ||
+                                   cur_cl >= static_cast<std::uint64_t>(trig_cl) * 4;
+        if (!hard_pressure) {
+            const auto now_us = aura::gc_trace::now_steady_us();
+            if (now_us < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
+                // Signal idle workers that opportunistic GC work is ready without
+                // stealing mutator CPU time from active requests (#5739).
+                aura_gc_set_scheduler_work_pending(true);
+                const auto next_window = cur_allocs + kReclaimTriggerFloor;
+                tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+                file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+                file_heap_bytes_trigger_.store(cur_bytes + kReclaimBytesFloor,
+                                               std::memory_order_relaxed);
+                return;
+            }
         }
     }
     if (inc_gc_enabled_5715()) {
-        (void)reclaim_tw_step_incremental();
+        (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
     } else {
         (void)reclaim_tw_unreachable_now();
     }
 }
 
-bool Evaluator::reclaim_tw_step_incremental() {
+bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget_override_us) {
     struct SweepGate4768 {
         bool held;
         SweepGate4768()
@@ -2107,6 +2224,19 @@ bool Evaluator::reclaim_tw_step_incremental() {
     } sweep_gate_4768;
     if (!sweep_gate_4768.held)
         return false;
+    // Scheduler idle/yield entry: only run if an incremental cycle is active or
+    // sufficient pending work has accumulated; never churn an empty heap.
+    if (sched_mode >= 0 && !inc_gc_active_.load(std::memory_order_relaxed)) {
+        const bool any_due = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
+                                 kReclaimTriggerFloor ||
+                             file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
+                                 (kReclaimBytesFloor / 2) ||
+                             aura_gc_pending_reclaim();
+        if (!any_due) {
+            aura_gc_set_scheduler_work_pending(false);
+            return false;
+        }
+    }
     if (!inc_gc_active_.load(std::memory_order_relaxed))
         aura_gc_sweep_publish_closure_hi(closure_id_watermark());
     const int local_ir_drivers = ir_inflight::distinct_drivers();
@@ -2123,14 +2253,23 @@ bool Evaluator::reclaim_tw_step_incremental() {
     }
     const std::uint64_t trace_total_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_total_wall_start_ms = aura::gc_trace::now_wall_ms();
+    const bool in_root_scan = inc_gc_in_root_scan();
+    const bool needs_roots = inc_gc_needs_roots();
+    const bool is_remark =
+        needs_roots && !in_root_scan && inc_gc_active_.load(std::memory_order_relaxed);
+    // snap_mode: 0 = active-only (Marking/Sweeping/RootScan continuation),
+    //            1 = full snapshot (Idle start), 2 = dirty-only (Remark).
+    const int snap_mode = (!needs_roots || in_root_scan) ? 0 : (is_remark ? 2 : 1);
     TwStwHandle stw;
-    if (!tw_stw_begin(stw, kTwStwWaitBudget)) {
-        if (stw.requested) {
+    const auto stw_wait = (sched_mode >= 0) ? std::chrono::milliseconds(1) : kTwStwWaitBudget;
+    if (!tw_stw_begin(stw, stw_wait, snap_mode)) {
+        if (stw.requested && sched_mode < 0) {
             if (inc_gc_active_.load(std::memory_order_relaxed)) {
                 const auto cur_allocs =
                     file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
-                inc_next_slice_alloc_.store(cur_allocs + kIncSliceAllocStride,
-                                            std::memory_order_relaxed);
+                inc_next_slice_alloc_.store(
+                    cur_allocs + gc_pacer_assist_stride_.load(std::memory_order_relaxed),
+                    std::memory_order_relaxed);
             } else {
                 file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
             }
@@ -2142,36 +2281,134 @@ bool Evaluator::reclaim_tw_step_incremental() {
                                      aura::gc_trace::now_wall_ms());
     std::vector<const Env*> envs;
     std::vector<types::EvalValue> held;
-    TwRootSet* self_cur = t_tw_cur;
-    TwRootSet* self_def = t_tw_default.seg;
-    if (self_cur) {
-        envs.reserve(self_cur->frames.size() * 2 + 4);
-        collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
-                                self_cur->spans, envs, held);
-    }
-    if (self_def && self_def != self_cur)
-        collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
-                                self_def->spans, envs, held);
-    for (const auto& sp : stw.snapshot) {
-        TwRootSet* set = sp.get();
-        if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
-            continue;
-        if (set->dead.load(std::memory_order_acquire))
-            continue;
-        collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs, held);
-        g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
-    }
-    std::vector<std::int64_t> ir_roots;
-    if (local_ir_drivers > 0)
-        (void)ir_inflight::collect_closure_envs(ir_roots);
-    if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
-        held.reserve(held.size() + ir_roots.size());
-        for (const auto raw : ir_roots)
-            held.push_back(types::EvalValue(raw));
+    bool more_root_chunks = false;
+    if (needs_roots) {
+        TwRootSet* self_cur = t_tw_cur;
+        TwRootSet* self_def = t_tw_default.seg;
+        if (!in_root_scan && !is_remark) {
+            // Phase::Idle — start root scan. If there are > kIncRootScanChunk
+            // segments (e.g. 10k idle fibers), stash the snapshot and scan in
+            // bounded chunks across cooperative slices (#5739).
+            g_inc_root_scan_segs.clear();
+            g_inc_root_scan_cursor = 0;
+            if (self_cur) {
+                collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
+                                        self_cur->spans, envs, held);
+            }
+            if (self_def && self_def != self_cur)
+                collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
+                                        self_def->spans, envs, held);
+            if (stw.snapshot.size() > kIncRootScanChunk) {
+                g_inc_root_scan_segs = std::move(stw.snapshot);
+                const std::size_t end = std::min(g_inc_root_scan_segs.size(), kIncRootScanChunk);
+                envs.reserve(end * 2 + 16);
+                for (std::size_t idx = 0; idx < end; ++idx) {
+                    TwRootSet* set = g_inc_root_scan_segs[idx].get();
+                    if (set == self_cur || set == self_def ||
+                        !tw_segment_markable_at(set, stw.epoch))
+                        continue;
+                    if (set->dead.load(std::memory_order_acquire))
+                        continue;
+                    collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
+                                            held);
+                    if (set->fiber_owned &&
+                        set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) {
+                        set->dirty_since_mark.store(false, std::memory_order_release);
+                    }
+                    g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
+                }
+                g_inc_root_scan_cursor = end;
+                more_root_chunks = (g_inc_root_scan_cursor < g_inc_root_scan_segs.size());
+                if (!more_root_chunks)
+                    g_inc_root_scan_segs.clear();
+            } else {
+                envs.reserve(stw.snapshot.size() * 2 + 16);
+                for (const auto& sp : stw.snapshot) {
+                    TwRootSet* set = sp.get();
+                    if (set == self_cur || set == self_def ||
+                        !tw_segment_markable_at(set, stw.epoch))
+                        continue;
+                    if (set->dead.load(std::memory_order_acquire))
+                        continue;
+                    collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
+                                            held);
+                    if (set->fiber_owned &&
+                        set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) {
+                        set->dirty_since_mark.store(false, std::memory_order_release);
+                    }
+                    g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+            std::vector<std::int64_t> ir_roots;
+            if (local_ir_drivers > 0)
+                (void)ir_inflight::collect_closure_envs(ir_roots);
+            if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
+                held.reserve(held.size() + ir_roots.size());
+                for (const auto raw : ir_roots)
+                    held.push_back(types::EvalValue(raw));
+            }
+        } else if (in_root_scan) {
+            // Phase::RootScan continuation — scan the next chunk of parked fibers.
+            const std::size_t end =
+                std::min(g_inc_root_scan_segs.size(), g_inc_root_scan_cursor + kIncRootScanChunk);
+            envs.reserve((end - g_inc_root_scan_cursor) * 2 + 16);
+            for (std::size_t idx = g_inc_root_scan_cursor; idx < end; ++idx) {
+                TwRootSet* set = g_inc_root_scan_segs[idx].get();
+                if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
+                    continue;
+                if (set->dead.load(std::memory_order_acquire))
+                    continue;
+                collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
+                                        held);
+                if (set->fiber_owned &&
+                    set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) {
+                    set->dirty_since_mark.store(false, std::memory_order_release);
+                }
+                g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
+            }
+            g_inc_root_scan_cursor = end;
+            more_root_chunks = (g_inc_root_scan_cursor < g_inc_root_scan_segs.size());
+            if (!more_root_chunks) {
+                g_inc_root_scan_segs.clear();
+                g_inc_root_scan_cursor = 0;
+            }
+        } else {
+            // Phase::Remark — dirty-only snapshot (only fibers that ran since Idle
+            // plus any walking/parked plain segments, #5739/#5754).
+            envs.reserve(stw.snapshot.size() * 2 + 16);
+            if (self_cur) {
+                collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
+                                        self_cur->spans, envs, held);
+            }
+            if (self_def && self_def != self_cur)
+                collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
+                                        self_def->spans, envs, held);
+            for (const auto& sp : stw.snapshot) {
+                TwRootSet* set = sp.get();
+                if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
+                    continue;
+                if (set->dead.load(std::memory_order_acquire))
+                    continue;
+                collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
+                                        held);
+                g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
+            }
+            std::vector<std::int64_t> ir_roots;
+            if (local_ir_drivers > 0)
+                (void)ir_inflight::collect_closure_envs(ir_roots);
+            if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
+                held.reserve(held.size() + ir_roots.size());
+                for (const auto raw : ir_roots)
+                    held.push_back(types::EvalValue(raw));
+            }
+        }
     }
     bool cycle_done = false;
     std::uint64_t cycle_gc_us = 0;
-    const std::uint64_t budget_us = inc_gc_slice_budget_us_5715();
+    const auto pace = gc_pace_config_5739();
+    const std::uint64_t target_pause_us = inc_gc_slice_budget_us_5715();
+    const std::uint64_t budget_us =
+        (budget_override_us > 0) ? std::min(budget_override_us, target_pause_us) : target_pause_us;
     // Issue #5729: the incremental path is now the one that serves a
     // process-global request. Clear before the slice so a request arriving
     // during the mark survives; if the slice stands down, leave the request
@@ -2179,9 +2416,9 @@ bool Evaluator::reclaim_tw_step_incremental() {
     const bool had_pending = aura_gc_pending_reclaim();
     if (had_pending)
         aura_gc_clear_pending_reclaim();
-    const bool stepped =
-        reclaim_tw_incremental_step(envs, held, trace_total_start_us, trace_total_wall_start_ms,
-                                    budget_us, cycle_done, cycle_gc_us);
+    const bool stepped = reclaim_tw_incremental_step(
+        envs, held, trace_total_start_us, trace_total_wall_start_ms, budget_us, needs_roots,
+        more_root_chunks, cycle_done, cycle_gc_us);
     if (had_pending && !stepped)
         aura_gc_note_pending_reclaim();
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
@@ -2189,6 +2426,10 @@ bool Evaluator::reclaim_tw_step_incremental() {
         g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
     tw_stw_end(stw);
     if (stepped) {
+        if (sched_mode == 0)
+            gc_sched_yield_slices_total_.fetch_add(1, std::memory_order_relaxed);
+        else if (sched_mode == 1)
+            gc_sched_idle_slices_total_.fetch_add(1, std::memory_order_relaxed);
         const std::uint64_t live_rec =
             cycle_done ? tw_last_live_.load(std::memory_order_relaxed) : 0;
         const std::uint64_t freed_rec =
@@ -2197,6 +2438,9 @@ bool Evaluator::reclaim_tw_step_incremental() {
                                          trace_total_wall_start_ms, aura::gc_trace::now_wall_ms(),
                                          live_rec, freed_rec);
         if (cycle_done) {
+            aura_gc_set_scheduler_work_pending(false);
+            if (sched_mode == 1 && freed_rec > 0)
+                gc_sched_idle_reclaimed_total_.fetch_add(freed_rec, std::memory_order_relaxed);
             const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
             const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
             if (freed >= 512 &&
@@ -2206,16 +2450,36 @@ bool Evaluator::reclaim_tw_step_incremental() {
             }
             const std::uint64_t total_cycle_us =
                 cycle_gc_us > 0 ? cycle_gc_us : (slice_end_us - trace_total_start_us);
+            const std::uint64_t prev_ewma = gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
+            const std::uint64_t next_ewma =
+                (prev_ewma == 0) ? total_cycle_us : ((prev_ewma * 3 + total_cycle_us) / 4);
+            gc_pacer_ewma_cycle_us_.store(next_ewma, std::memory_order_relaxed);
             tw_last_mark_us_.store(
                 static_cast<std::uint32_t>(std::min<std::uint64_t>(total_cycle_us, 0xFFFFFFFFu)),
                 std::memory_order_relaxed);
-            tw_next_mark_ok_us_.store(slice_end_us + total_cycle_us * kTwPauseBudgetFactor,
+            const std::uint64_t duty_factor =
+                pace.enabled
+                    ? static_cast<std::uint64_t>((100u - pace.target_cpu_pct) /
+                                                 std::max<std::uint32_t>(1u, pace.target_cpu_pct))
+                    : static_cast<std::uint64_t>(kTwPauseBudgetFactor);
+            tw_next_mark_ok_us_.store(slice_end_us + total_cycle_us * duty_factor,
                                       std::memory_order_relaxed);
+            // Adapt mark-assist stride smoothly: tighten under high-churn bursts,
+            // relax back to kPacerMaxStride in steady state (#5739).
+            std::uint64_t next_stride = kPacerMaxStride;
+            if (pace.enabled && freed > live_rec && freed > 16384)
+                next_stride = kPacerMinStride;
+            else if (pace.enabled && freed * 2 > live_rec && freed > 8192)
+                next_stride = 2048;
+            gc_pacer_assist_stride_.store(next_stride, std::memory_order_relaxed);
         } else {
+            aura_gc_set_scheduler_work_pending(true);
             const auto cur_allocs = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
             const auto cur_cl = tw_closure_allocs_.load(std::memory_order_relaxed);
-            inc_next_slice_alloc_.store(cur_allocs + kIncSliceAllocStride,
-                                        std::memory_order_relaxed);
+            const std::uint64_t stride =
+                pace.enabled ? gc_pacer_assist_stride_.load(std::memory_order_relaxed)
+                             : kIncSliceAllocStride;
+            inc_next_slice_alloc_.store(cur_allocs + stride, std::memory_order_relaxed);
             inc_next_slice_closure_.store(cur_cl + kIncSliceClosureStride,
                                           std::memory_order_relaxed);
         }
