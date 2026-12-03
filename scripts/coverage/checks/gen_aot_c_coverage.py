@@ -260,6 +260,10 @@ TODO: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
         ("vector", "hash", "ihash-", "f64vector", "bytes"),
     ),
     ("B6", frozenset({"format"}), ()),
+    # Issue #5723: Aho-Corasick and vector host primitives (ac:*, vec:*).
+    # They are native library code, not AOT-C emittable; refused with a
+    # located refusal until lib/rt grows a body for them.
+    ("B7", frozenset(), ("ac:", "vec:")),
     (
         "E1",
         frozenset(

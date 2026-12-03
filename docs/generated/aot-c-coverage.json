@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 418,
+  "count": 430,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 404,
+    "other": 416,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 404,
+    "other": 416,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -24,7 +24,7 @@
     "by_class": {
       "native": 186,
       "reject-nontarget": 95,
-      "todo": 137
+      "todo": 149
     },
     "by_batch": {
       "B1": 0,
@@ -33,6 +33,7 @@
       "B4": 0,
       "B5": 0,
       "B6": 1,
+      "B7": 12,
       "E1": 15,
       "host": 121
     },
@@ -71,7 +72,7 @@
       "other": {
         "native": 186,
         "reject-nontarget": 91,
-        "todo": 127
+        "todo": 139
       },
       "query": {
         "native": 0,
@@ -265,6 +266,16 @@
       "class": "todo",
       "batch": "B4",
       "prefix": "bytes"
+    },
+    {
+      "class": "todo",
+      "batch": "B7",
+      "prefix": "ac:"
+    },
+    {
+      "class": "todo",
+      "batch": "B7",
+      "prefix": "vec:"
     },
     {
       "class": "todo",
@@ -487,6 +498,26 @@
       "name": "abs",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
+    },
+    {
+      "name": "ac:build",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "ac:find-all",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "ac:pattern-count",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "ac:release!",
+      "class": "todo",
+      "batch": "B7"
     },
     {
       "name": "acos",
@@ -2392,6 +2423,46 @@
       "name": "uuid-v4-compact",
       "class": "reject-nontarget",
       "category": "uuid"
+    },
+    {
+      "name": "vec:cosine",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:f32-matrix",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:f32-pack",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:f64-matrix",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:f64-pack",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:l2",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:release!",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:top-k",
+      "class": "todo",
+      "batch": "B7"
     },
     {
       "name": "vector",
