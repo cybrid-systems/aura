@@ -1692,6 +1692,8 @@ private:
     // move between threads, so a lock frame / tenant bound before a yield is
     // still the fiber's own after a cross-worker resume (#4716 stress AC).
     void* fiber_ctx_ = nullptr;
+    // Issue #5714: per-fiber request-level arena stack (follows fiber across yields/steals).
+    void* request_arena_stack_ = nullptr;
     // Issue #2727: per-Fiber evaluator identity (set on Guard enter,
     // cleared on Guard exit / cancel). Replaces the prior
     // mutation_stack_ptr() proxy (see #2721 follow-up note). Atomic

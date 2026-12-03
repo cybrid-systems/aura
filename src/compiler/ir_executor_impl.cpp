@@ -17,6 +17,7 @@ module;
 #include <variant>
 #include <vector>
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
+#include "core/request_arena.hh" // Issue #5714: request-level arena IR ArenaPush/Pop
 #include "compiler/cct_probe.hh" // Issue #5122: live calling-context samples
 #include "runtime_shared.h"
 #include "compiler/value_tags.h" // Issue #5640: bridged cell index mask
@@ -3220,16 +3221,44 @@ namespace {
             }
 
             case IROpcode::ArenaPush: {
-                // ArenaPush(result_slot, size) — push frame, save offset
-                tl_arena_push(&g_tl_arena);
+                // ArenaPush(result_slot, size, request_flag) — push frame
+                if (ops[2] == 1 && st.context.evaluator) {
+                    (void)st.context.evaluator->enter_request_arena();
+                } else {
+                    tl_arena_push(&g_tl_arena);
+                }
                 locals[ops[0]] = types::make_int(0);
                 break;
             }
             case IROpcode::ArenaPop: {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::ArenaPop);
-                // ArenaPop(saved_slot) — pop frame
-                tl_arena_pop(&g_tl_arena);
+                // ArenaPop(saved_or_result_slot, 0, request_flag) — pop frame
+                if (ops[2] == 1 && st.context.evaluator) {
+                    auto& res = locals[ops[0]];
+                    // Promote captured environment of IR closures before exit.
+                    if (is_closure(res)) {
+                        const auto cid = as_closure_id(res);
+                        auto it = st.runtime_closures.find(cid);
+                        if (it != st.runtime_closures.end()) {
+                            for (const auto& ev_cap : it->second.env) {
+                                st.context.evaluator->arena_promote_value(ev_cap, "return");
+                                if (is_cell(ev_cap)) {
+                                    const auto cell_id =
+                                        as_cell_id(ev_cap) &
+                                        (aura::compiler::types::kClosureIdHighBit - 1);
+                                    if (cell_id < st.cell_heap.size())
+                                        st.context.evaluator->arena_promote_value(
+                                            st.cell_heap[cell_id], "return");
+                                }
+                            }
+                        }
+                    }
+                    if (auto* f = aura::req_arena::active_stack().raw_top())
+                        res = st.context.evaluator->exit_request_arena(f, res);
+                } else {
+                    tl_arena_pop(&g_tl_arena);
+                }
                 break;
             }
             default:
@@ -3519,6 +3548,8 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                                        (aura::compiler::types::kClosureIdHighBit - 1);
                         if (cell_heap_.size() <= cell_id)
                             cell_heap_.resize(cell_id + 1, make_void());
+                        if (aura::req_arena::current_frame() != nullptr && context_.evaluator)
+                            context_.evaluator->arena_promote_value(locals[ops[1]], "global-set");
                         cell_heap_[cell_id] = locals[ops[1]];
                     }
                     break;

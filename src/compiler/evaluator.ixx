@@ -578,11 +578,13 @@ export struct CapSnapshot;
 
 export class Env final {
 public:
-    Env() = default;
+    Env()
+        : arena_frame_id_(aura::req_arena::active_frame_id()) {}
     explicit Env(const Env* p)
         : parent_(p)
         , owner_(p ? p->owner_ : nullptr)
-        , parent_id_(p ? p->parent_id_ : NULL_ENV_ID) {}
+        , parent_id_(p ? p->parent_id_ : NULL_ENV_ID)
+        , arena_frame_id_(aura::req_arena::active_frame_id()) {}
     // Issue #4717: pool_/pool_epoch_ are published atomics (the shared top
     // env's pool is flipped by set_pool while bodies read pool()), and the
     // legacy-use counter is a relaxed atomic, so copy/assign are explicit.
@@ -605,6 +607,7 @@ public:
         , workspace_root_(o.workspace_root_)
         , parent_id_(o.parent_id_)
         , env_version_(o.env_version_)
+        , arena_frame_id_(o.arena_frame_id_)
         , bindings_legacy_uses_(o.bindings_legacy_uses_.load(std::memory_order_relaxed)) {}
     Env& operator=(const Env& o) {
         if (this == &o)
@@ -627,6 +630,7 @@ public:
         workspace_root_ = o.workspace_root_;
         parent_id_ = o.parent_id_;
         env_version_ = o.env_version_;
+        arena_frame_id_ = o.arena_frame_id_;
         bindings_legacy_uses_.store(o.bindings_legacy_uses_.load(std::memory_order_relaxed),
                                     std::memory_order_relaxed);
         return *this;
@@ -654,6 +658,7 @@ public:
         , workspace_root_(other.workspace_root_)
         , parent_id_(other.parent_id_)
         , env_version_(other.env_version_)
+        , arena_frame_id_(other.arena_frame_id_)
         , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed)) {}
     Env& operator=(Env&& other) noexcept {
         if (this == &other)
@@ -677,6 +682,7 @@ public:
         workspace_root_ = other.workspace_root_;
         parent_id_ = other.parent_id_;
         env_version_ = other.env_version_;
+        arena_frame_id_ = other.arena_frame_id_;
         bindings_legacy_uses_.store(other.bindings_legacy_uses_.load(std::memory_order_relaxed),
                                     std::memory_order_relaxed);
         return *this;
@@ -1054,6 +1060,8 @@ private:
     // materialize_call_env and skip re-walking already-validated
     // subchains.
     std::uint64_t env_version_ = 0;
+    // Issue #5714: non-zero when allocated inside an active request arena.
+    std::uint64_t arena_frame_id_ = 0;
     // Issue #207 (Cycle 1): bindings_legacy_uses_ counter.
     // Bumped on every access to the legacy bindings() accessor.
     // Provides observability for the migration from
@@ -1063,6 +1071,8 @@ private:
     mutable std::atomic<std::size_t> bindings_legacy_uses_{0};
 
 public:
+    [[nodiscard]] std::uint64_t arena_frame_id() const noexcept { return arena_frame_id_; }
+    void set_arena_frame_id(std::uint64_t id) noexcept { arena_frame_id_ = id; }
     // Issue #207: accessors for the metric.
     [[nodiscard]] std::size_t bindings_legacy_uses() const noexcept {
         return bindings_legacy_uses_.load(std::memory_order_relaxed);
@@ -1864,6 +1874,8 @@ export struct Closure {
         ~std::uint64_t{0}; // NOLINT(misc-non-private-member-variables-in-classes)
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
     std::uint64_t workspace_epoch = kNoWorkspaceEpoch;
+    // Issue #5714: non-zero when allocated inside an active request arena.
+    std::uint64_t arena_frame_id = 0;
 
     Closure() = default;
     ~Closure() = default;
@@ -7349,7 +7361,9 @@ private:
         // so push_back never returns the buffer; the freelist stops
         // the vector (and its buffer) from tracking a file-mode loop.
         std::scoped_lock lock(alloc_storage_lock_);
-        file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+        auto* req_frame = aura::req_arena::current_frame();
+        if (!req_frame)
+            file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
         while (!cell_reuse_eval_.empty()) {
             const auto id = cell_reuse_eval_.back();
             cell_reuse_eval_.pop_back();
@@ -7363,15 +7377,34 @@ private:
                 cell_nil_assigned_[id] = 0;
             cells_[id] = v;
             clear_workspace_cell_bit(id);
+            if (cell_arena_owner_.size() <= id)
+                cell_arena_owner_.resize(id + 1, 0);
+            if (req_frame) {
+                cell_arena_owner_[id] = req_frame->id;
+                req_frame->push_slot(req_frame->cells_head, id);
+                req_frame->note_alloc(sizeof(types::EvalValue));
+            } else {
+                cell_arena_owner_[id] = 0;
+            }
             return id;
         }
+        const auto id = cells_.size();
         cells_.push_back(v);
         if (cell_on_freelist_eval_.size() < cells_.size())
             cell_on_freelist_eval_.resize(cells_.size(), 0);
-        if (cells_.size() - 1 < cell_nil_assigned_.size())
-            cell_nil_assigned_[cells_.size() - 1] = 0;
-        clear_workspace_cell_bit(cells_.size() - 1);
-        return cells_.size() - 1;
+        if (id < cell_nil_assigned_.size())
+            cell_nil_assigned_[id] = 0;
+        clear_workspace_cell_bit(id);
+        if (cell_arena_owner_.size() < cells_.size())
+            cell_arena_owner_.resize(cells_.size(), 0);
+        if (req_frame) {
+            cell_arena_owner_[id] = req_frame->id;
+            req_frame->push_slot(req_frame->cells_head, id);
+            req_frame->note_alloc(sizeof(types::EvalValue));
+        } else {
+            cell_arena_owner_[id] = 0;
+        }
+        return id;
     }
 
 public:
@@ -7402,6 +7435,15 @@ public:
         // named-let binding reports "cannot call: loop". Serialize the store
         // with the grow (recursive: alloc_cell may already hold it).
         bool root = false;
+        bool escapes_arena = false;
+        if (auto* req_frame = aura::req_arena::current_frame()) {
+            std::scoped_lock lock(alloc_storage_lock_);
+            const std::uint64_t owner = ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
+            if (owner != req_frame->id)
+                escapes_arena = true;
+        }
+        if (escapes_arena)
+            arena_promote_value(v, "global-set");
         {
             std::scoped_lock lock(alloc_storage_lock_);
             cells_[ci] = v;
@@ -7434,6 +7476,52 @@ public:
         }
         return value;
     }
+    // Issue #5714: Request-level arena API (escape promotion + bulk reclaim).
+    void arena_promote_value(const types::EvalValue& v, const char* site);
+    [[nodiscard]] aura::req_arena::RequestArenaFrame* enter_request_arena() noexcept;
+    types::EvalValue exit_request_arena(aura::req_arena::RequestArenaFrame* frame,
+                                        types::EvalValue result);
+    [[nodiscard]] std::uint64_t arena_owner_for_pair(std::size_t idx) const noexcept {
+        std::scoped_lock lock(alloc_storage_lock_);
+        return idx < pair_arena_owner_.size() ? pair_arena_owner_[idx] : 0;
+    }
+    [[nodiscard]] std::uint64_t arena_owner_for_vector(std::size_t idx) const noexcept {
+        std::scoped_lock lock(alloc_storage_lock_);
+        return idx < vector_arena_owner_.size() ? vector_arena_owner_[idx] : 0;
+    }
+    [[nodiscard]] std::uint64_t arena_owner_for_hash(std::size_t hidx) const noexcept {
+        std::scoped_lock hlock(hash_tables_mtx_);
+        return hidx < hash_arena_owner_.size() ? hash_arena_owner_[hidx] : 0;
+    }
+    void note_arena_closure_alloc(ClosureId cid, std::uint64_t frame_id) noexcept {
+        if (auto* f = aura::req_arena::current_frame(); f && f->id == frame_id) {
+            f->push_slot(f->closures_head, cid);
+            f->note_alloc(96);
+        }
+    }
+
+    [[nodiscard]] static bool request_arena_auto_wrap_enabled() noexcept {
+        return aura::req_arena::auto_wrap_enabled();
+    }
+
+    struct RequestArenaScope {
+        Evaluator& ev;
+        aura::req_arena::RequestArenaFrame* frame = nullptr;
+        types::EvalValue result = types::make_void();
+        explicit RequestArenaScope(Evaluator& e, bool enabled = true) noexcept
+            : ev(e) {
+            if (enabled)
+                frame = ev.enter_request_arena();
+        }
+        void set_result(types::EvalValue r) noexcept { result = r; }
+        ~RequestArenaScope() {
+            if (frame)
+                (void)ev.exit_request_arena(frame, result);
+        }
+        RequestArenaScope(const RequestArenaScope&) = delete;
+        RequestArenaScope& operator=(const RequestArenaScope&) = delete;
+    };
+
     // Issue #5190. Public so module load, Env::bind, and the hash/vector/pair
     // writers can publish a value that just became reachable from a workspace.
     void seal_workspace_value(const types::EvalValue& v);
@@ -10179,6 +10267,12 @@ private:
     // publishes the value being stored. Fresh mints clear the bit.
     std::vector<std::uint8_t> vector_workspace_reachable_;
     std::vector<std::uint8_t> pair_workspace_reachable_;
+    // Issue #5714: per-slot request-arena owner frame id (0 = global heap).
+    std::vector<std::uint64_t> pair_arena_owner_;
+    std::vector<std::uint64_t> vector_arena_owner_;
+    std::vector<std::uint64_t> string_arena_owner_;
+    std::vector<std::uint64_t> cell_arena_owner_;
+    std::vector<std::uint64_t> hash_arena_owner_;
     // Issue #4613: the number of hash tables the reclaim released (the
     // runtime door: the free list holds at most a couple of slots, so
     // the release COUNT is what a mint-and-drop loop pins).
@@ -11127,14 +11221,23 @@ public:
     // that returns a String) never reached the reclaim trigger, so
     // the string heap grew by one slot per minted string.
     void note_inrange_string_mint(std::size_t idx) noexcept {
-        if (!tenant_stamps_observable()) {
+        auto* req_frame = aura::req_arena::current_frame();
+        if (req_frame && idx != 0) {
+            if (string_arena_owner_.size() <= idx)
+                string_arena_owner_.resize(idx + 1, 0);
+            string_arena_owner_[idx] = req_frame->id;
+            req_frame->push_slot(req_frame->strings_head, idx);
+            req_frame->note_alloc(sizeof(std::string) + 32);
+        } else {
+            if (idx < string_arena_owner_.size())
+                string_arena_owner_[idx] = 0;
             file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
-            return;
         }
+        if (!tenant_stamps_observable())
+            return;
         if (string_slot_tenants_.size() <= idx)
             string_slot_tenants_.resize(idx + 1, 0);
         string_slot_tenants_[idx] = capability_tenant_id_ + 1;
-        file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
     }
     // Issue #4608: release the string slots the reclaim proved
     // unreachable. seen_string[i] != 0 means slot i is still
@@ -11146,7 +11249,15 @@ public:
     std::size_t release_unreachable_string_slots(const std::vector<std::uint8_t>& seen_string,
                                                  const std::vector<std::uint8_t>& free_at_mark) {
         std::scoped_lock lock(alloc_storage_lock_);
-        const auto live = string_heap_.release_unmarked(seen_string, free_at_mark);
+        // Issue #5714: protect slots currently owned by a live request arena
+        // from global STW sweep — the arena bulk-releases them on pop.
+        std::vector<std::uint8_t> effective_seen = seen_string;
+        const std::size_t lim = std::min(effective_seen.size(), string_arena_owner_.size());
+        for (std::size_t i = 0; i < lim; ++i) {
+            if (string_arena_owner_[i] != 0)
+                effective_seen[i] = 1;
+        }
+        const auto live = string_heap_.release_unmarked(effective_seen, free_at_mark);
         const auto n = std::min(string_slot_tenants_.size(), string_heap_.size());
         for (std::size_t i = 0; i < n; ++i) {
             if (string_heap_.slot_is_free(i))
@@ -11232,9 +11343,19 @@ public:
         // reclaim was supposed to bound. The real footprint keeps the
         // bytes-between-marks budget the same as for the other heaps.
         const std::uint64_t bytes = FlatHashTable::total_bytes(ht->capacity);
-        const std::uint64_t units = (bytes + kReclaimWindowUnitBytes - 1) / kReclaimWindowUnitBytes;
-        file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(units > 0 ? units : 1),
-                                                  std::memory_order_relaxed);
+        if (hash_arena_owner_.size() <= hidx)
+            hash_arena_owner_.resize(hidx + 1, 0);
+        if (auto* req_frame = aura::req_arena::current_frame()) {
+            hash_arena_owner_[hidx] = req_frame->id;
+            req_frame->push_slot(req_frame->hashes_head, hidx);
+            req_frame->note_alloc(bytes);
+        } else {
+            hash_arena_owner_[hidx] = 0;
+            const std::uint64_t units =
+                (bytes + kReclaimWindowUnitBytes - 1) / kReclaimWindowUnitBytes;
+            file_heap_allocs_since_reclaim_.fetch_add(
+                static_cast<std::uint32_t>(units > 0 ? units : 1), std::memory_order_relaxed);
+        }
         ++hash_tables_minted_total_;
         return hidx;
     }
@@ -11273,6 +11394,9 @@ public:
                 continue; // not this evaluator's table
             if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
                 continue; // already released
+            // Issue #5714: owned by an active request arena — bulk-released on arena pop.
+            if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
+                continue;
             if (g_hash_tables[i] != at_mark[i])
                 continue; // re-minted since the mark - not the table the mark saw
             // Issue #5294: minted after this mark collected its roots, so

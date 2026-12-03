@@ -715,11 +715,19 @@ void RegSplitParts::register_vector_core_primitives(
                 Evaluator& ev;
                 EvalValue value{};
                 bool armed = false;
+                EvalValue promote_val{};
+                bool promote_armed = false;
                 void arm(const EvalValue& v) {
                     value = v;
                     armed = true;
                 }
+                void arm_promote(const EvalValue& v) {
+                    promote_val = v;
+                    promote_armed = true;
+                }
                 ~SealOnReturn() {
+                    if (promote_armed)
+                        ev.arena_promote_value(promote_val, "vector-set");
                     if (armed)
                         ev.seal_workspace_value(value);
                 }
@@ -745,6 +753,10 @@ void RegSplitParts::register_vector_core_primitives(
             vector_heap[idx][pos] = a[2];
             if (ev.vector_is_workspace_reachable(idx))
                 seal_on_return.arm(a[2]);
+            if (auto* req_frame = aura::req_arena::current_frame()) {
+                if (ev.arena_owner_for_vector(idx) != req_frame->id)
+                    seal_on_return.arm_promote(a[2]);
+            }
             return make_void();
         },
         mutate_general(3, "(vector int any) -> void", "Set vector element at index."));
@@ -1034,11 +1046,19 @@ void RegSplitParts::register_vector_seq_primitives(
                 Evaluator& ev;
                 EvalValue value{};
                 bool armed = false;
+                EvalValue promote_val{};
+                bool promote_armed = false;
                 void arm(const EvalValue& v) {
                     value = v;
                     armed = true;
                 }
+                void arm_promote(const EvalValue& v) {
+                    promote_val = v;
+                    promote_armed = true;
+                }
                 ~SealOnReturn() {
+                    if (promote_armed)
+                        ev.arena_promote_value(promote_val, "vector-set");
                     if (armed)
                         ev.seal_workspace_value(value);
                 }
@@ -1064,6 +1084,10 @@ void RegSplitParts::register_vector_seq_primitives(
                 slot = a[1];
             if (ev.vector_is_workspace_reachable(idx))
                 seal_on_return.arm(a[1]);
+            if (auto* req_frame = aura::req_arena::current_frame()) {
+                if (ev.arena_owner_for_vector(idx) != req_frame->id)
+                    seal_on_return.arm_promote(a[1]);
+            }
             return a[0];
         },
         mutate_general(2, "(vector any) -> vector", "Fill every slot of a vector with a value."));
@@ -1291,15 +1315,32 @@ void RegSplitParts::register_vector_mutate_primitives(
                 Evaluator& ev;
                 EvalValue value{};
                 bool armed = false;
+                EvalValue promote_val{};
+                bool promote_armed = false;
                 void arm(const EvalValue& v) {
                     value = v;
                     armed = true;
                 }
+                void arm_promote(const EvalValue& v) {
+                    promote_val = v;
+                    promote_armed = true;
+                }
                 ~SealOnReturn() {
+                    if (promote_armed)
+                        ev.arena_promote_value(promote_val, "vector-set");
                     if (armed)
                         ev.seal_workspace_value(value);
                 }
             } seal_on_return{ev};
+            // Issue #5714: write barrier — writing into a hash table that
+            // outlives the current request arena promotes both key and value.
+            if (auto* req_frame = aura::req_arena::current_frame()) {
+                if (ev.arena_owner_for_hash(static_cast<std::size_t>(as_hash_idx(a[0]))) !=
+                    req_frame->id) {
+                    ev.arena_promote_value(a[1], "hash-set");
+                    ev.arena_promote_value(a[2], "hash-set");
+                }
+            }
             // Issue #2652: aether:stats-bump! path — concurrent hash-set! + string
             // key compare must not race g_hash_tables or string_heap_ (empty ""
             // keys / zero counters under overnight fanout).

@@ -45,6 +45,16 @@ CASES = (
         "perf metrics fiber blocking and prometheus endpoint",
         "alloc_stats.AllocStats.test_perf_metrics_fiber_blocking_and_prometheus_endpoint",
     ),
+    (
+        5714,
+        "request arena escape promotion and poison",
+        "alloc_stats.AllocStats.test_request_arena_escape_promotion_and_poison",
+    ),
+    (
+        5714,
+        "request arena three way diff and s2 pause reduction",
+        "alloc_stats.AllocStats.test_request_arena_three_way_diff_and_s2_pause_reduction",
+    ),
 )
 
 

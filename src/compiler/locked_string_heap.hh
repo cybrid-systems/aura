@@ -73,6 +73,7 @@
 #include "hash_meta.h"            // Issue #5146: FNV-1a content index
 #include "utf8_scalar.hh"         // Issue #4548: code-point index cache
 #include "core/gc_pause_trace.hh" // Issue #5713: >1 ms SoA/index grow trace
+#include "core/request_arena.hh"  // Issue #5714: request-arena string bulk release
 
 namespace aura::compiler {
 
@@ -625,7 +626,7 @@ private:
             // tenant (the hook runs on the reuse path too).
             if (hook && hook_)
                 hook_(hook_ctx_, idx);
-            if (index)
+            if (index && aura::req_arena::active_frame_id() == 0)
                 index_slot_locked(idx);
             aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
                                          sizeof(std::string) + v_[idx].size());
@@ -636,7 +637,7 @@ private:
         slot_free_.push_back(0);
         if (hook && hook_)
             hook_(hook_ctx_, idx);
-        if (index)
+        if (index && aura::req_arena::active_frame_id() == 0)
             index_slot_locked(idx);
         aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
                                      sizeof(std::string) + v_[idx].size());
@@ -702,6 +703,31 @@ public:
         if (v_.size() > n)
             live += (v_.size() - n);
         return live;
+    }
+
+    // Issue #5714: bulk-release unpromoted request-arena string slots in a
+    // single lock acquisition, optionally poisoning string bytes before drop.
+    std::size_t release_arena_slots(std::span<const std::size_t> ids, bool do_poison) {
+        Guard g(mu_, lock_observer_);
+        std::size_t released = 0;
+        for (const std::size_t i : ids) {
+            if (i == 0 || i >= v_.size())
+                continue;
+            if (i < slot_free_.size() && slot_free_[i])
+                continue;
+            if (slot_is_claimed(i))
+                continue;
+            unindex_slot_locked(i);
+            if (do_poison && !v_[i].empty())
+                std::memset(v_[i].data(), aura::req_arena::kPoisonByte, v_[i].size());
+            std::string().swap(v_[i]);
+            invalidate_cp_index_locked(i);
+            if (i < slot_free_.size())
+                slot_free_[i] = 1;
+            free_slots_.push_back(i);
+            ++released;
+        }
+        return released;
     }
 
     // Number of slots currently on the free list (reusable).

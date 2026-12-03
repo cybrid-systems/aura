@@ -23,6 +23,7 @@ module;
 #include "tw_plain_park.h"              // Issue #5274: certified park across a blocking wait
 #include "observability/aura_probes.hh" // Issue #5409: USDT channel probes
 #include "core/perf_obs.hh"             // Issue #5720: fiber blocking duration observability
+#include "core/request_arena.hh" // Issue #5714: request-level arena write barriers & fiber wrap
 
 #include <pthread.h>
 #include <unistd.h>
@@ -2111,6 +2112,10 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
     // serve-async / epoll. Sequential-yield fanout remains a supported
     // denseness surrogate when spawn is denied by capability/sandbox.
     add("fiber:spawn", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        // Issue #5714: write barrier — a spawned fiber's closure (and its
+        // captured environment) can outlive the spawner's request arena.
+        if (!a.empty() && aura::req_arena::current_frame() != nullptr)
+            ev.arena_promote_value(a[0], "fiber-spawn");
         if (a.empty() || !is_closure(a[0]))
             return make_bool(false);
         // Issue #1294 Phase 1: capability gate for fiber primitives.
@@ -2180,6 +2185,12 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // (cli_main_body_lock_acquire_impl); a body never touches it, so
             // the wait/join handoff helpers below become no-ops on the body
             // path (s_tls_cli_body_lock() stays null).
+            // Note (#5714 / #5729): do NOT auto-wrap an entire fiber:spawn
+            // body in a single request arena — a spawned fiber may be a
+            // long-lived event loop or worker whose temporary garbage must be
+            // reclaimed by periodic GC while the fiber is still running.
+            // Bounded request boundaries use serve_async exec auto-wrap or
+            // explicit (with-request-arena thunk).
             *result_ptr = ev.apply_closure(cid, {});
             // Issue #4699: publish the body end so a sibling body that is
             // waiting for its turn (a cooperative yield) does not stall on
@@ -2246,8 +2257,9 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // a decode is in flight anywhere in the process - the next
             // allocation outside the decode runs it.
             if (result_published && aura_fiber_bodies_running_other() == 0 &&
-                !codec_inflight_roots::active())
+                !codec_inflight_roots::active()) {
                 (void)ev.reclaim_tw_unreachable_now();
+            }
         };
         // Issue #4842: a fiber:spawn body started from inside an orch agent
         // body inherits the agent-apply waiver. The parent body holds the
@@ -3146,6 +3158,9 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
     add("channel:send", [&ev, channel_encode_4763](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !is_int(a[0]))
             return make_bool(false);
+        // Issue #5714: write barrier — promote values escaping across channels.
+        if (aura::req_arena::current_frame() != nullptr)
+            ev.arena_promote_value(a[1], "channel-send");
         // Issue #4494: a non-string used to return #f silently, so the
         // paired channel:recv blocked forever.
         // Issue #4744: an IMMEDIATE payload (number / boolean / void /

@@ -20,6 +20,7 @@
 #include "core/gc_hooks.h"              // Issue #1364
 #include "core/lifetime_pin.hh"         // Issue #3023: post-join linear_roots unpin
 #include "core/fiber_context.hh"        // Issue #4716: per-fiber evaluator execution context
+#include "core/request_arena.hh"        // Issue #5714: per-fiber request arena stack migration
 #include "core/ownership.hh"            // Issue #4936: immortal<T>
 #include "observability/aura_probes.hh" // Issue #5409: USDT fiber probes
 
@@ -1813,6 +1814,10 @@ void Fiber::release_done_resources() noexcept {
     aura::core::fiber_ctx::aura_fiber_ctx_destroy(
         static_cast<aura::core::fiber_ctx::Context*>(fiber_ctx_));
     fiber_ctx_ = nullptr;
+    if (request_arena_stack_) {
+        delete static_cast<aura::req_arena::RequestArenaStack*>(request_arena_stack_);
+        request_arena_stack_ = nullptr;
+    }
     unmap_stack();
     func_ = nullptr;
     // Issue #4890: the body has returned and resume() is back on the
@@ -1843,6 +1848,10 @@ Fiber::~Fiber() {
     aura::core::fiber_ctx::aura_fiber_ctx_destroy(
         static_cast<aura::core::fiber_ctx::Context*>(fiber_ctx_));
     fiber_ctx_ = nullptr;
+    if (request_arena_stack_) {
+        delete static_cast<aura::req_arena::RequestArenaStack*>(request_arena_stack_);
+        request_arena_stack_ = nullptr;
+    }
     // Issue #2726: unregister Fiber* from the process-wide registry
     // first (before any teardown that might race an in-flight
     // force-degrade reference). After this point, any concurrent
@@ -2015,6 +2024,10 @@ void Fiber::resume() {
         fiber_ctx_ = aura::core::fiber_ctx::aura_fiber_ctx_create(id_);
     aura::core::fiber_ctx::aura_fiber_ctx_attach(
         static_cast<aura::core::fiber_ctx::Context*>(fiber_ctx_));
+    if (!request_arena_stack_)
+        request_arena_stack_ = new aura::req_arena::RequestArenaStack();
+    auto* prev_arena_stack = aura::req_arena::swap_active_stack(
+        static_cast<aura::req_arena::RequestArenaStack*>(request_arena_stack_));
     aura_fiber_install_tenant_scope_for_resume(this);
     // Issue #2184 / #2346 / #2518 / #2677: post-sync resume invariant.
     // #2677 consolidation: single call site checks BOTH resume-safety-ticket
@@ -2031,6 +2044,7 @@ void Fiber::resume() {
         g_current_fiber = prev;
         // Issue #4716: this resume never ran the body — drop the context
         // pointer so the worker keeps running on its plain fallback.
+        (void)aura::req_arena::swap_active_stack(prev_arena_stack);
         (void)aura::core::fiber_ctx::aura_fiber_ctx_detach();
         return;
     }
@@ -2091,6 +2105,7 @@ void Fiber::resume() {
     // point where the cached pointer goes back to the worker's fallback. A
     // later resume of this fiber (possibly on another worker) attaches the
     // same context again.
+    (void)aura::req_arena::swap_active_stack(prev_arena_stack);
     (void)aura::core::fiber_ctx::aura_fiber_ctx_detach();
 
     // Issue #453: panic checkpoint transfer on fiber migration.

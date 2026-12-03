@@ -1452,6 +1452,8 @@ public:
     llvm::Function* fn_exception_top_payload = nullptr;
     llvm::Function* fn_arena_push = nullptr;
     llvm::Function* fn_arena_pop = nullptr;
+    llvm::Function* fn_request_arena_push = nullptr;
+    llvm::Function* fn_request_arena_pop = nullptr;
     llvm::Function* fn_alloc_float = nullptr;
     llvm::Function* fn_float_ref = nullptr;
     llvm::Function* fn_alloc_string = nullptr;
@@ -1848,6 +1850,12 @@ public:
         fn_arena_pop =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
                                    llvm::Function::ExternalLinkage, "aura_arena_pop", mod);
+        fn_request_arena_push =
+            llvm::Function::Create(llvm::FunctionType::get(void_ty, false),
+                                   llvm::Function::ExternalLinkage, "aura_request_arena_push", mod);
+        fn_request_arena_pop =
+            llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
+                                   llvm::Function::ExternalLinkage, "aura_request_arena_pop", mod);
 
         // String functions
         fn_alloc_string =
@@ -5026,15 +5034,25 @@ public:
             }
 
             case OpArenaPush: {
-                // ArenaPush(result_slot, size) — push TL arena frame
-                irb->CreateCall(llvm::FunctionCallee(fn_arena_push));
+                // ArenaPush(result_slot, size, request_flag) — push arena frame
+                if (inst.ops[2] == 1)
+                    irb->CreateCall(llvm::FunctionCallee(fn_request_arena_push));
+                else
+                    irb->CreateCall(llvm::FunctionCallee(fn_arena_push));
                 store(inst.ops[0], c64(0));
                 return true;
             }
             case OpArenaPop: {
                 linear_safety_probe();
-                // ArenaPop(saved_offset_slot) — pop TL arena frame
-                irb->CreateCall(llvm::FunctionCallee(fn_arena_pop));
+                // ArenaPop(saved_or_res_slot, 0, request_flag) — pop arena frame
+                if (inst.ops[2] == 1) {
+                    auto* rv = load(inst.ops[0]);
+                    auto* promoted =
+                        irb->CreateCall(llvm::FunctionCallee(fn_request_arena_pop), {rv});
+                    store(inst.ops[0], promoted);
+                } else {
+                    irb->CreateCall(llvm::FunctionCallee(fn_arena_pop));
+                }
                 return true;
             }
 
@@ -5607,6 +5625,8 @@ void aura_drop_closure(int64_t) {}
 // Arena push/pop wrappers (defined in aura_jit_runtime.cpp)
 void aura_arena_push();
 void aura_arena_pop();
+void aura_request_arena_push();
+int64_t aura_request_arena_pop(int64_t raw_res);
 int64_t aura_alloc_closure_arena(int64_t);
 int64_t aura_arena_offset();
 }
@@ -5960,6 +5980,8 @@ struct AuraJIT::Impl {
         reg("aura_jit_unpin_linear_root", (void*)aura_jit_unpin_linear_root);
         reg("aura_arena_push", (void*)aura_arena_push);
         reg("aura_arena_pop", (void*)aura_arena_pop);
+        reg("aura_request_arena_push", (void*)aura_request_arena_push);
+        reg("aura_request_arena_pop", (void*)aura_request_arena_pop);
         reg("aura_arena_offset", (void*)aura_arena_offset);
         reg("aura_alloc_closure_arena", (void*)aura_alloc_closure_arena);
 

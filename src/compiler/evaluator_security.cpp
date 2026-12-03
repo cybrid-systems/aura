@@ -22,6 +22,7 @@ module;
 #include "core/provenance_tracker.hh"
 #include "core/security_event.hh"     // #2075: shared SecurityEvent surface
 #include "core/security_event_wal.hh" // #2225: durable SecurityEvent side-car WAL
+#include "core/request_arena.hh"      // #5714: promote arena values on workspace publish
 #include "observability_metrics.h"
 // Issue #2883: resume_had_mismatch / g_current_fiber for hard principal deny.
 #include "serve/fiber.h"
@@ -3755,6 +3756,12 @@ void Evaluator::seal_workspace_value(const types::EvalValue& root) {
 void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
     if (roots.empty())
         return;
+    // Issue #5714: publishing any value into workspace/mutate promotes it out
+    // of any active request arena first so it survives arena exit.
+    if (aura::req_arena::current_frame() != nullptr) {
+        for (const auto& r : roots)
+            arena_promote_value(r, "mutate");
+    }
     std::vector<types::EvalValue> work;
     work.reserve(roots.size());
     for (const auto& r : roots)

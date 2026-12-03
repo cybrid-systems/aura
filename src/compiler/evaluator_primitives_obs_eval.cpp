@@ -42,6 +42,7 @@ module;
 #include "core/gc_hooks.h"
 #include "core/gc_pause_trace.hh" // Issue #5713: query:gc-pause-stats
 #include "core/perf_obs.hh"       // Issue #5720: (engine:metrics 'perf) / query:perf-stats
+#include "core/request_arena.hh"  // Issue #5714: query:request-arena-stats
 #include "core/provenance_tracker.hh"
 #include "core/workspace_isolation.hh" // #2224: tenant-isolation-stats primitive
 #include "core/security_event_wal.hh"  // #2225: security-posture primitive
@@ -3184,6 +3185,50 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
                 aura::perf_obs::set_alloc_sample_rate(v > 0 ? static_cast<std::uint64_t>(v) : 0);
             }
             return make_int(static_cast<std::int64_t>(aura::perf_obs::alloc_sample_rate()));
+        });
+
+    // Issue #5714: (engine:metrics "query:request-arena-stats") — request-level
+    // arena allocation, bulk reclaim, escape promotion counts/bytes by site,
+    // poison runs, and high-promotion diagnostics.
+    ObservabilityPrims::register_stats_impl(
+        "query:request-arena-stats", [&ev, &string_heap](const auto&) -> EvalValue {
+            const auto st = aura::req_arena::snapshot_stats();
+            auto make_hash_kv = [&](const std::vector<std::pair<std::string, EvalValue>>& kv) {
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(kv.size() + 2), kv);
+            };
+            std::vector<std::pair<std::string, EvalValue>> site_kv;
+            site_kv.reserve(aura::req_arena::kEscapeSiteCount);
+            for (std::size_t i = 0; i < aura::req_arena::kEscapeSiteCount; ++i) {
+                const auto s = static_cast<aura::req_arena::EscapeSite>(i);
+                site_kv.emplace_back(aura::req_arena::escape_site_name(s),
+                                     make_int(static_cast<std::int64_t>(st.by_site[i])));
+            }
+            const std::uint64_t rate_bp =
+                st.arena_allocs_total > 0
+                    ? (st.arena_promoted_total * 10000) / st.arena_allocs_total
+                    : 0;
+            const std::vector<std::pair<std::string, EvalValue>> kv = {
+                {"schema", make_int(5714)},
+                {"auto-wrap-enabled", make_int(aura::req_arena::auto_wrap_enabled() ? 1 : 0)},
+                {"poison-enabled", make_int(aura::req_arena::poison_enabled() ? 1 : 0)},
+                {"arenas-entered", make_int(static_cast<std::int64_t>(st.arenas_entered))},
+                {"arenas-exited", make_int(static_cast<std::int64_t>(st.arenas_exited))},
+                {"arena-allocs", make_int(static_cast<std::int64_t>(st.arena_allocs_total))},
+                {"arena-alloc-bytes",
+                 make_int(static_cast<std::int64_t>(st.arena_alloc_bytes_total))},
+                {"arena-reclaimed", make_int(static_cast<std::int64_t>(st.arena_reclaimed_total))},
+                {"arena-promoted", make_int(static_cast<std::int64_t>(st.arena_promoted_total))},
+                {"arena-promoted-bytes",
+                 make_int(static_cast<std::int64_t>(st.arena_promoted_bytes_total))},
+                {"promotion-rate-bp", make_int(static_cast<std::int64_t>(rate_bp))},
+                {"high-promotion-warnings",
+                 make_int(static_cast<std::int64_t>(st.high_promotion_warnings))},
+                {"poison-runs", make_int(static_cast<std::int64_t>(st.poison_runs))},
+                {"by-site", make_hash_kv(site_kv)},
+                {"last-diagnostic", make_string(string_heap.mint(st.last_diagnostic))},
+            };
+            return make_hash_kv(kv);
         });
 }
 

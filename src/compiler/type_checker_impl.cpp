@@ -5529,6 +5529,7 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
 
     // ── Capability primitives ──
     register_primitive("with-capability", {String, Dyn}, Dyn);
+    register_primitive("with-request-arena", {Dyn}, Dyn);
     register_primitive("capability?", {String}, Bool);
     register_primitive("check-capability", {String}, Bool);
     register_primitive("capability-stack", {}, Dyn);

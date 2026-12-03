@@ -16,6 +16,8 @@ module;
 #include "serve/fiber.h" // Issue #3438: scoped linear drain (g_current_fiber)
 #include "core/gc_hooks.h"
 #include "core/gc_pause_trace.hh"        // Issue #5713: runtime STW & >1 ms grow pause trace
+#include "core/request_arena.hh"         // Issue #5714: request-level bump arena
+#include "compiler/value_tags.h"         // Issue #4532: is_ffi_closure_id
 #include "core/provenance_tracker.hh"    // Issue #2026 / #2197: validate_linear_provenance
 #include "coercion_provenance_policy.hh" // Issue #2197: note_provenance_miss force-audit
 #include "lock_order_audit.h"            // Issue #2354: Closures rank
@@ -2460,7 +2462,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
                 const auto id = it->first;
                 if (pending_pins(id) || id >= closure_hi_at_mark || live_tw.contains(id) ||
-                    seen_ir.contains(id)) {
+                    seen_ir.contains(id) || it->second.arena_frame_id != 0) {
                     ++it;
                     continue;
                 }
@@ -2551,7 +2553,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         // Issue #4474: reachable counts drive the dynamic reclaim triggers.
         std::size_t live_pairs = 0;
         for (std::size_t i = 0; i < pair_n; ++i) {
-            if (seen_pair[i]) {
+            if (seen_pair[i] || (i < pair_arena_owner_.size() && pair_arena_owner_[i] != 0)) {
+                seen_pair[i] = 1;
                 pair_on_freelist_[i] = 0;
                 ++live_pairs;
                 continue;
@@ -2611,7 +2614,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         const auto vec_n = std::min(n_vecs, vector_heap_.size());
         std::size_t live_vecs = 0;
         for (std::size_t i = 0; i < vec_n; ++i) {
-            if (seen_vec[i]) {
+            if (seen_vec[i] || (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
                 vector_on_freelist_[i] = 0;
                 ++live_vecs;
                 continue;
@@ -3133,7 +3136,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
                 const auto id = it->first;
                 if (pending_pins(id) || id >= closure_hi_at_mark || live_tw.contains(id) ||
-                    seen_ir.contains(id)) {
+                    seen_ir.contains(id) || it->second.arena_frame_id != 0) {
                     ++it;
                     continue;
                 }
@@ -3224,7 +3227,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         std::size_t live_pairs = 0;
         std::size_t live_vecs = 0;
         for (std::size_t i = 0; i < cell_n; ++i) {
-            if (i < seen_ev_cell.size() && seen_ev_cell[i]) {
+            if ((i < seen_ev_cell.size() && seen_ev_cell[i]) ||
+                (i < cell_arena_owner_.size() && cell_arena_owner_[i] != 0)) {
                 cell_on_freelist_eval_[i] = 0;
                 ++live_cells;
                 continue;
@@ -3239,7 +3243,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         pair_reuse_freelist_.clear();
         const auto pair_n = std::min(n_pairs, pairs_.size());
         for (std::size_t i = 0; i < pair_n; ++i) {
-            if (seen_pair[i]) {
+            if (seen_pair[i] || (i < pair_arena_owner_.size() && pair_arena_owner_[i] != 0)) {
+                seen_pair[i] = 1;
                 pair_on_freelist_[i] = 0;
                 ++live_pairs;
                 continue;
@@ -3298,7 +3303,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         vector_reuse_freelist_.clear();
         const auto vec_n = std::min(n_vecs, vector_heap_.size());
         for (std::size_t i = 0; i < vec_n; ++i) {
-            if (seen_vec[i]) {
+            if (seen_vec[i] || (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
                 vector_on_freelist_[i] = 0;
                 ++live_vecs;
                 continue;
@@ -3381,8 +3386,21 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
 
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
-    ++file_heap_allocs_since_reclaim_;
+    auto* req_frame = aura::req_arena::current_frame();
+    if (!req_frame)
+        ++file_heap_allocs_since_reclaim_;
     aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair, sizeof(Pair));
+    auto finish_pair_owner = [&](std::size_t id) {
+        if (pair_arena_owner_.size() <= id)
+            pair_arena_owner_.resize(id + 1, 0);
+        if (req_frame) {
+            pair_arena_owner_[id] = req_frame->id;
+            req_frame->push_slot(req_frame->pairs_head, id);
+            req_frame->note_alloc(sizeof(Pair));
+        } else {
+            pair_arena_owner_[id] = 0;
+        }
+    };
     while (!pair_reuse_freelist_.empty()) {
         const auto id = pair_reuse_freelist_.back();
         pair_reuse_freelist_.pop_back();
@@ -3398,6 +3416,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
         }
         clear_pair_workspace_bit(id);
         note_inrange_pair_mint(id);
+        finish_pair_owner(id);
         return id;
     }
     if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + 1))
@@ -3417,15 +3436,29 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
         pair_on_freelist_.resize(pairs_.size(), 0);
     clear_pair_workspace_bit(id);
     note_inrange_pair_mint(id);
+    finish_pair_owner(id);
     return id;
 }
 
 std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
-    ++file_heap_allocs_since_reclaim_;
-    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector,
-                                 sizeof(std::vector<types::EvalValue>) +
-                                     elems.size() * sizeof(types::EvalValue));
+    auto* req_frame = aura::req_arena::current_frame();
+    if (!req_frame)
+        ++file_heap_allocs_since_reclaim_;
+    const std::uint64_t vec_bytes =
+        sizeof(std::vector<types::EvalValue>) + elems.size() * sizeof(types::EvalValue);
+    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector, vec_bytes);
+    auto finish_vec_owner = [&](std::size_t id) {
+        if (vector_arena_owner_.size() <= id)
+            vector_arena_owner_.resize(id + 1, 0);
+        if (req_frame) {
+            vector_arena_owner_[id] = req_frame->id;
+            req_frame->push_slot(req_frame->vectors_head, id);
+            req_frame->note_alloc(vec_bytes);
+        } else {
+            vector_arena_owner_[id] = 0;
+        }
+    };
     while (!vector_reuse_freelist_.empty()) {
         const auto id = vector_reuse_freelist_.back();
         vector_reuse_freelist_.pop_back();
@@ -3436,6 +3469,7 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
         vector_heap_[id].assign(elems.begin(), elems.end());
         clear_vector_workspace_bit(id);
         note_inrange_vector_mint(id);
+        finish_vec_owner(id);
         return id;
     }
     if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Vectors, vector_heap_.size() + 1))
@@ -3455,15 +3489,29 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
         vector_on_freelist_.resize(vector_heap_.size(), 0);
     clear_vector_workspace_bit(id);
     note_inrange_vector_mint(id);
+    finish_vec_owner(id);
     return id;
 }
 
 std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
-    ++file_heap_allocs_since_reclaim_;
-    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector,
-                                 sizeof(std::vector<types::EvalValue>) +
-                                     n * sizeof(types::EvalValue));
+    auto* req_frame = aura::req_arena::current_frame();
+    if (!req_frame)
+        ++file_heap_allocs_since_reclaim_;
+    const std::uint64_t vec_bytes =
+        sizeof(std::vector<types::EvalValue>) + n * sizeof(types::EvalValue);
+    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector, vec_bytes);
+    auto finish_vec_owner = [&](std::size_t id) {
+        if (vector_arena_owner_.size() <= id)
+            vector_arena_owner_.resize(id + 1, 0);
+        if (req_frame) {
+            vector_arena_owner_[id] = req_frame->id;
+            req_frame->push_slot(req_frame->vectors_head, id);
+            req_frame->note_alloc(vec_bytes);
+        } else {
+            vector_arena_owner_[id] = 0;
+        }
+    };
     while (!vector_reuse_freelist_.empty()) {
         const auto id = vector_reuse_freelist_.back();
         vector_reuse_freelist_.pop_back();
@@ -3474,6 +3522,7 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
         vector_heap_[id].assign(n, init);
         clear_vector_workspace_bit(id);
         note_inrange_vector_mint(id);
+        finish_vec_owner(id);
         return id;
     }
     if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Vectors, vector_heap_.size() + 1))
@@ -3493,6 +3542,7 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
         vector_on_freelist_.resize(vector_heap_.size(), 0);
     clear_vector_workspace_bit(id);
     note_inrange_vector_mint(id);
+    finish_vec_owner(id);
     return id;
 }
 
@@ -3631,6 +3681,395 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
             rowv = cons(make_string(sids[i]), rowv);
         result = cons(rowv, result);
     }
+    return result;
+}
+
+extern "C" std::size_t aura_jit_closure_env_snapshot(std::uint64_t cid,
+                                                     std::int64_t** out_ptr) noexcept
+    __attribute__((weak));
+
+// ── Issue #5714: Request-level arena enter / escape promotion / bulk exit ──
+
+aura::req_arena::RequestArenaFrame* Evaluator::enter_request_arena() noexcept {
+    return aura::req_arena::push_frame();
+}
+
+void Evaluator::arena_promote_value(const types::EvalValue& root, const char* site) {
+    auto* frame = aura::req_arena::active_stack().raw_top();
+    if (!frame)
+        return;
+    // Fast skip for immediates that cannot reference arena slots.
+    if (types::is_int(root) || types::is_bool(root) || types::is_void(root) ||
+        types::is_symbol(root) || types::is_keyword(root) || types::is_float(root) ||
+        types::is_primitive(root))
+        return;
+
+    aura::req_arena::GlobalAllocGuard suppress_arena;
+    const auto escape_site =
+        aura::req_arena::escape_site_from_name(site ? std::string_view(site) : "other");
+
+    std::vector<types::EvalValue> work;
+    work.push_back(root);
+    std::unordered_set<std::uint64_t> seen_pair;
+    std::unordered_set<std::uint64_t> seen_vec;
+    std::unordered_set<std::uint64_t> seen_hash;
+    std::unordered_set<std::uint64_t> seen_closure;
+    std::unordered_set<std::uint64_t> seen_cell;
+    std::unordered_set<std::uint32_t> seen_frame;
+
+    std::uint64_t promoted_objs = 0;
+    std::uint64_t promoted_bytes = 0;
+
+    auto push_env_frame = [&](auto&& self, EnvId eid, int hops) -> void {
+        if (hops > 64 || eid == NULL_ENV_ID || !is_valid_env_id(eid))
+            return;
+        if (!seen_frame.insert(static_cast<std::uint32_t>(eid)).second)
+            return;
+        std::vector<types::EvalValue> bound;
+        EnvId parent = NULL_ENV_ID;
+        {
+            std::shared_lock<std::shared_mutex> lk(env_frame_shard_mu(env_frame_shard_index(eid)));
+            if (!is_valid_env_id(eid))
+                return;
+            const EnvFrame& fr = env_frames_[eid];
+            bound.reserve(fr.bindings_.size() + fr.bindings_symid_.size());
+            for (const auto& b : fr.bindings_)
+                bound.push_back(b.second);
+            for (const auto& b : fr.bindings_symid_)
+                bound.push_back(b.second);
+            parent = fr.parent_id;
+        }
+        for (const auto& b : bound)
+            work.push_back(b);
+        self(self, parent, hops + 1);
+    };
+
+    for (std::size_t wi = 0; wi < work.size(); ++wi) {
+        const auto v = work[wi];
+        if (types::is_string(v)) {
+            const auto sidx = static_cast<std::size_t>(types::as_string_idx(v));
+            std::scoped_lock lock(alloc_storage_lock_);
+            if (sidx < string_arena_owner_.size() && string_arena_owner_[sidx] != 0) {
+                string_arena_owner_[sidx] = 0;
+                ++promoted_objs;
+                const std::size_t slen = sidx < string_heap_.size() ? string_heap_[sidx].size() : 0;
+                promoted_bytes += sizeof(std::string) + slen;
+                file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+            }
+            continue;
+        }
+        if (types::is_pair(v)) {
+            const auto idx = static_cast<std::size_t>(types::as_pair_idx(v));
+            if (!seen_pair.insert(idx).second)
+                continue;
+            types::EvalValue car = types::make_void();
+            types::EvalValue cdr = types::make_void();
+            bool walk_children = false;
+            {
+                std::scoped_lock lock(alloc_storage_lock_);
+                if (idx < pair_arena_owner_.size() && pair_arena_owner_[idx] != 0) {
+                    pair_arena_owner_[idx] = 0;
+                    ++promoted_objs;
+                    promoted_bytes += sizeof(Pair);
+                    file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                }
+                if (idx < pairs_.size()) {
+                    car = pairs_[idx].car;
+                    cdr = pairs_[idx].cdr;
+                    walk_children = true;
+                } else if (idx < g_pair_slots.size() && g_pair_slots[idx] != nullptr) {
+                    car = types::EvalValue(g_pair_slots[idx]->car);
+                    cdr = types::EvalValue(g_pair_slots[idx]->cdr);
+                    walk_children = true;
+                }
+            }
+            if (walk_children) {
+                work.push_back(car);
+                work.push_back(cdr);
+            }
+            continue;
+        }
+        if (types::is_vector(v)) {
+            const auto idx = static_cast<std::size_t>(types::as_vector_idx(v));
+            if (!seen_vec.insert(idx).second)
+                continue;
+            std::vector<types::EvalValue> elems;
+            {
+                std::scoped_lock lock(alloc_storage_lock_);
+                if (idx < vector_arena_owner_.size() && vector_arena_owner_[idx] != 0) {
+                    vector_arena_owner_[idx] = 0;
+                    ++promoted_objs;
+                    const std::size_t n = idx < vector_heap_.size() ? vector_heap_[idx].size() : 0;
+                    promoted_bytes +=
+                        sizeof(std::vector<types::EvalValue>) + n * sizeof(types::EvalValue);
+                    file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                }
+                if (idx < vector_heap_.size())
+                    elems = vector_heap_[idx];
+            }
+            for (const auto& el : elems)
+                work.push_back(el);
+            continue;
+        }
+        if (types::is_hash(v)) {
+            const auto hidx = static_cast<std::size_t>(types::as_hash_idx(v));
+            if (!seen_hash.insert(hidx).second)
+                continue;
+            std::vector<types::EvalValue> children;
+            {
+                std::scoped_lock hlock(hash_tables_mtx_);
+                if (hidx < hash_arena_owner_.size() && hash_arena_owner_[hidx] != 0) {
+                    hash_arena_owner_[hidx] = 0;
+                    ++promoted_objs;
+                    std::uint64_t hbytes = 560;
+                    if (hidx < g_hash_tables.size() && g_hash_tables[hidx])
+                        hbytes = FlatHashTable::total_bytes(g_hash_tables[hidx]->capacity);
+                    promoted_bytes += hbytes;
+                    const std::uint64_t units =
+                        (hbytes + kReclaimWindowUnitBytes - 1) / kReclaimWindowUnitBytes;
+                    file_heap_allocs_since_reclaim_.fetch_add(
+                        static_cast<std::uint32_t>(units > 0 ? units : 1),
+                        std::memory_order_relaxed);
+                }
+                if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
+                    auto* ht = g_hash_tables[hidx];
+                    const auto* meta = ht->metadata();
+                    const auto* keys = ht->keys();
+                    const auto* vals = ht->values();
+                    children.reserve(static_cast<std::size_t>(ht->size) * 2);
+                    for (std::uint64_t s = 0; s < ht->capacity; ++s) {
+                        if (aura::compiler::hash::hash_slot_is_live(meta[s])) {
+                            children.push_back(types::EvalValue(keys[s]));
+                            children.push_back(types::EvalValue(vals[s]));
+                        }
+                    }
+                }
+            }
+            for (const auto& c : children)
+                work.push_back(c);
+            continue;
+        }
+        if (types::is_cell(v)) {
+            const auto ci = static_cast<std::size_t>(types::as_cell_id(v));
+            if (!seen_cell.insert(ci).second)
+                continue;
+            types::EvalValue inner = types::make_void();
+            bool have = false;
+            {
+                std::scoped_lock lock(alloc_storage_lock_);
+                if (ci < cell_arena_owner_.size() && cell_arena_owner_[ci] != 0) {
+                    cell_arena_owner_[ci] = 0;
+                    ++promoted_objs;
+                    promoted_bytes += sizeof(types::EvalValue);
+                    file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                }
+                if (ci < cells_.size()) {
+                    inner = cells_[ci];
+                    have = true;
+                }
+            }
+            if (have)
+                work.push_back(inner);
+            continue;
+        }
+        if (types::is_closure(v)) {
+            const auto cid = types::as_closure_id(v);
+            if (types::is_ffi_closure_id(cid) || !seen_closure.insert(cid).second)
+                continue;
+            EnvId cap_id = NULL_ENV_ID;
+            bool found_tw = false;
+            {
+                std::unique_lock<std::shared_mutex> wlock(
+                    closures_shards_[closures_shard_index(cid)].mu);
+                auto& cmap = closures_shards_[closures_shard_index(cid)].map;
+                auto it = cmap.find(cid);
+                if (it != cmap.end()) {
+                    found_tw = true;
+                    if (it->second.arena_frame_id != 0) {
+                        it->second.arena_frame_id = 0;
+                        ++promoted_objs;
+                        promoted_bytes += 96;
+                        tw_closure_allocs_.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    cap_id = it->second.env_id;
+                }
+            }
+            if (cap_id != NULL_ENV_ID)
+                push_env_frame(push_env_frame, cap_id, 0);
+            if (!found_tw && aura_jit_closure_env_snapshot != nullptr) {
+                std::int64_t* env_ptr = nullptr;
+                const std::size_t n = aura_jit_closure_env_snapshot(cid, &env_ptr);
+                if (env_ptr != nullptr) {
+                    for (std::size_t ei = 0; ei < n; ++ei)
+                        work.push_back(types::EvalValue(env_ptr[ei]));
+                }
+            }
+            continue;
+        }
+    }
+
+    if (promoted_objs > 0)
+        frame->note_promote(escape_site, promoted_objs, promoted_bytes);
+}
+
+types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFrame* frame,
+                                               types::EvalValue result) {
+    if (!frame)
+        return result;
+    const std::uint64_t fid = frame->id;
+    const bool do_poison = aura::req_arena::poison_enabled();
+
+    // 1. Promote return value out of this arena before releasing dead slots.
+    const std::uint64_t t0_us = aura::perf_obs::now_steady_us();
+    arena_promote_value(result, "return");
+    const std::uint64_t promote_dur_us = aura::perf_obs::now_steady_us() - t0_us;
+
+    // 2. Bulk-reclaim all remaining unpromoted slots owned by `fid`.
+    std::uint64_t reclaimed = 0;
+    std::vector<std::size_t> dead_strings;
+
+    {
+        std::scoped_lock lock(alloc_storage_lock_);
+        const auto voidv = types::make_void();
+
+        // Pairs
+        for (auto* c = frame->pairs_head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto id = static_cast<std::size_t>(c->ids[i]);
+                if (id < pair_arena_owner_.size() && pair_arena_owner_[id] == fid) {
+                    pair_arena_owner_[id] = 0;
+                    if (id < pairs_.size()) {
+                        pairs_[id].car = voidv;
+                        pairs_[id].cdr = voidv;
+                        if (id < g_pair_slots.size() && g_pair_slots[id]) {
+                            g_pair_slots[id]->car = voidv.val;
+                            g_pair_slots[id]->cdr = voidv.val;
+                        }
+                        if (pair_on_freelist_.size() <= id)
+                            pair_on_freelist_.resize(id + 1, 0);
+                        if (!pair_on_freelist_[id]) {
+                            pair_on_freelist_[id] = 1;
+                            pair_reuse_freelist_.push_back(id);
+                            ++reclaimed;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Vectors
+        for (auto* c = frame->vectors_head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto id = static_cast<std::size_t>(c->ids[i]);
+                if (id < vector_arena_owner_.size() && vector_arena_owner_[id] == fid) {
+                    vector_arena_owner_[id] = 0;
+                    if (id < vector_heap_.size()) {
+                        vector_heap_[id].clear();
+                        if (vector_on_freelist_.size() <= id)
+                            vector_on_freelist_.resize(id + 1, 0);
+                        if (!vector_on_freelist_[id]) {
+                            vector_on_freelist_[id] = 1;
+                            vector_reuse_freelist_.push_back(id);
+                            ++reclaimed;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Cells
+        for (auto* c = frame->cells_head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto id = static_cast<std::size_t>(c->ids[i]);
+                if (id < cell_arena_owner_.size() && cell_arena_owner_[id] == fid) {
+                    cell_arena_owner_[id] = 0;
+                    if (id < cells_.size()) {
+                        cells_[id] = voidv;
+                        if (cell_on_freelist_eval_.size() <= id)
+                            cell_on_freelist_eval_.resize(id + 1, 0);
+                        if (!cell_on_freelist_eval_[id]) {
+                            cell_on_freelist_eval_[id] = 1;
+                            cell_reuse_eval_.push_back(id);
+                            ++reclaimed;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Collect dead string slot ids while clearing string_arena_owner_.
+        for (auto* c = frame->strings_head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto id = static_cast<std::size_t>(c->ids[i]);
+                if (id != 0 && id < string_arena_owner_.size() && string_arena_owner_[id] == fid) {
+                    string_arena_owner_[id] = 0;
+                    dead_strings.push_back(id);
+                    if (id < string_slot_tenants_.size())
+                        string_slot_tenants_[id] = 0;
+                }
+            }
+        }
+        if (!dead_strings.empty()) {
+            reclaimed += string_heap_.release_arena_slots(dead_strings, do_poison);
+        }
+    }
+
+    // Hash tables (lock order: hash_tables_mtx_ before alloc_storage_lock_)
+    if (frame->hashes_head != nullptr) {
+        std::scoped_lock hlock(hash_tables_mtx_);
+        std::scoped_lock lock(alloc_storage_lock_);
+        for (auto* c = frame->hashes_head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto hidx = static_cast<std::size_t>(c->ids[i]);
+                if (hidx < hash_arena_owner_.size() && hash_arena_owner_[hidx] == fid) {
+                    hash_arena_owner_[hidx] = 0;
+                    if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
+                        auto* ht = g_hash_tables[hidx];
+                        g_hash_tables[hidx] = nullptr;
+                        if (do_poison) {
+                            std::memset(ht->metadata(), aura::req_arena::kPoisonByte,
+                                        static_cast<std::size_t>(ht->capacity));
+                        }
+                        FlatHashTable::destroy(ht);
+                        if (hash_on_freelist_.size() <= hidx)
+                            hash_on_freelist_.resize(hidx + 1, 0);
+                        if (!hash_on_freelist_[hidx]) {
+                            hash_on_freelist_[hidx] = 1;
+                            hash_reuse_freelist_.push_back(hidx);
+                            ++hash_tables_released_;
+                            ++reclaimed;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Closures (each shard locked independently)
+    if (frame->closures_head != nullptr) {
+        bool erased_any = false;
+        for (auto* c = frame->closures_head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto cid = static_cast<ClosureId>(c->ids[i]);
+                auto& shard = closures_shards_[closures_shard_index(cid)];
+                std::unique_lock<std::shared_mutex> wlock(shard.mu);
+                auto it = shard.map.find(cid);
+                if (it != shard.map.end() && it->second.arena_frame_id == fid) {
+                    invalidate_closure_lifetime(it->second);
+                    shard.map.erase(it);
+                    erased_any = true;
+                    ++reclaimed;
+                }
+            }
+        }
+        if (erased_any) {
+            bump_closures_apply_epoch();
+            drop_apply_closure_tls();
+        }
+    }
+
+    // 3. Record stats, high-promotion diagnostics, poison bump chunks, pop frame.
+    aura::req_arena::finish_and_pop_frame(frame, reclaimed, promote_dur_us);
     return result;
 }
 

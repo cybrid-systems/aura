@@ -44,10 +44,11 @@ namespace aura::compiler {
             return false;
         }
         static bool syntax_callee(std::string_view n) {
-            return n == "list" || n == "with-arena" || n == "performance-region" ||
-                   n == "evolution-region" || n == "try" || n == "require" || n == "import" ||
-                   n == "hash-ref" || n == "hash-remove!" || n == "hash-set!" || n == "cond" ||
-                   n == "not" || n == "and" || n == "or" || n == "while";
+            return n == "list" || n == "with-arena" || n == "with-request-arena" ||
+                   n == "performance-region" || n == "evolution-region" || n == "try" ||
+                   n == "require" || n == "import" || n == "hash-ref" || n == "hash-remove!" ||
+                   n == "hash-set!" || n == "cond" || n == "not" || n == "and" || n == "or" ||
+                   n == "while";
         }
         void note_var(std::string nm) {
             if (!resolvable(nm))

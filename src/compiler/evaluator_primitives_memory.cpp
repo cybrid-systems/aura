@@ -23,6 +23,7 @@ module;
 #include <sys/resource.h>
 
 #include "core/alloc_account.hh"
+#include "core/request_arena.hh" // Issue #5714: with-request-arena primitive
 #include "serve/metrics.h"
 
 module aura.compiler.evaluator;
@@ -2344,6 +2345,26 @@ void register_memory_primitives(PrimRegistrar add, Evaluator& ev,
     RegSplitParts::register_memory_pressure_primitives(add, ev, destroy_defuse_index);
     RegSplitParts::register_memory_arena_threshold_primitives(add, ev);
     RegSplitParts::register_memory_closure_free_primitives(add, ev);
+
+    // Issue #5714: (with-request-arena thunk) — run a 0-arg thunk inside a
+    // request-level bump arena; promote escaping values & return value on
+    // write barriers / exit, and bulk-release all remaining dead allocations
+    // without triggering global STW mark/sweep.
+    add("with-request-arena", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !types::is_closure(a[0])) {
+            return make_primitive_error(ev.string_heap_, ev.error_values_,
+                                        "with-request-arena: expected a 0-argument thunk closure",
+                                        ev.primitive_error_counter_ptr());
+        }
+        const auto cid = types::as_closure_id(a[0]);
+        auto* frame = ev.enter_request_arena();
+        tl_arena_push(&g_tl_arena);
+        auto res = ev.apply_closure(cid, {});
+        EvalValue out = res ? *res : types::make_void();
+        out = ev.exit_request_arena(frame, out);
+        tl_arena_pop(&g_tl_arena);
+        return out;
+    });
 }
 
 

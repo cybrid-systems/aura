@@ -1109,9 +1109,17 @@ namespace {
                         aura::messaging::CliMainEvalBodyLock exec_body_lock(
                             aura::messaging::CliMainEvalBodyLock::kParkForFiber);
                         auto captured = capture_stdout_during([&] {
-                            return detail::eval_top_level_forms(
-                                split.forms,
-                                [&](std::string_view form) { return cs.exec_with_cache(form); });
+                            return detail::eval_top_level_forms(split.forms, [&](std::string_view
+                                                                                     form) {
+                                // Issue #5714: auto-wrap serve requests in a request-level arena.
+                                aura::compiler::Evaluator::RequestArenaScope req_scope(
+                                    cs.evaluator(),
+                                    aura::compiler::Evaluator::request_arena_auto_wrap_enabled());
+                                auto r = cs.exec_with_cache(form);
+                                if (r)
+                                    req_scope.set_result(*r);
+                                return r;
+                            });
                         });
                         if (!captured) {
                             // Issue #4229: capture setup failed —

@@ -3245,11 +3245,14 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
                 if (string_intern_by_sym_.lookup(v.sym_id, cached))
                     return cached;
             }
-            auto name = std::string(pool.resolve(v.sym_id));
-            auto idx = push_string_heap(std::move(name));
-            auto val = make_string(idx);
-            string_intern_by_sym_.set(v.sym_id, val);
-            return val;
+            {
+                aura::req_arena::GlobalAllocGuard global_intern_guard;
+                auto name = std::string(pool.resolve(v.sym_id));
+                auto idx = push_string_heap(std::move(name));
+                auto val = make_string(idx);
+                string_intern_by_sym_.set(v.sym_id, val);
+                return val;
+            }
         }
         case ast::NodeTag::Variable: {
             auto name = std::string(pool.resolve(v.sym_id));
@@ -3287,6 +3290,7 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
                 return make_string(static_cast<std::int64_t>(hit));
             }
             // Cache key must use name before move (empty-key bug #2568).
+            aura::req_arena::GlobalAllocGuard global_intern_guard;
             const bool cache_short = name.size() <= 6;
             std::string key = cache_short ? name : std::string();
             const auto idx = static_cast<std::int32_t>(string_heap_.mint(std::move(name)));
@@ -9093,8 +9097,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         }
     };
     // Fallback 1: direct binding in current env
+    const auto active_arena_id = aura::req_arena::active_frame_id();
     for (auto& b : const_cast<Env&>(eval_env).bindings()) {
         if (b.first == name) {
+            if (active_arena_id != 0 && eval_env.arena_frame_id() != active_arena_id)
+                arena_promote_value(*val, "env-set");
             b.second = *val;
             sync_symid_mirror(const_cast<Env&>(eval_env));
             return FlatStep::ret(*val);
@@ -9106,6 +9113,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         while (e) {
             for (auto& b : const_cast<Env&>(*e).bindings()) {
                 if (b.first == name) {
+                    if (active_arena_id != 0 && e->arena_frame_id() != active_arena_id)
+                        arena_promote_value(*val, "env-set");
                     b.second = *val;
                     sync_symid_mirror(const_cast<Env&>(*e));
                     return FlatStep::ret(*val);
@@ -9130,6 +9139,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                     if (ci < cells_.size())
                         store_cell_value(ci, *val);
                 } else {
+                    if (active_arena_id != 0 && e.arena_frame_id() != active_arena_id)
+                        arena_promote_value(*val, "env-set");
                     it->second = *val;
                 }
                 return true;
@@ -10130,16 +10141,21 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
     // the shard lock (the registry lock is never taken under
     // a closures-shard lock in the other direction).
     auto eval_program_owner = eval_program_for_pool(p);
+    const auto req_arena_fid = aura::req_arena::active_frame_id();
     {
         std::unique_lock<std::shared_mutex> wlock(closures_shards_[closures_shard_index(cid)].mu);
         Closure cl{"", std::move(params), f, p, body_id, cap_id, dotted, target};
         cl.program = eval_program_owner;
+        cl.arena_frame_id = req_arena_fid;
         // Issue #1365: stamp bridge_epoch at construction
         stamp_closure_bridge_epoch(cl);
         // Issue #5532: a fresh cid is not in any TLS cache.
         publish_closure_locked(cid, std::move(cl));
     }
-    note_tw_closure_alloc();
+    if (req_arena_fid != 0)
+        note_arena_closure_alloc(cid, req_arena_fid);
+    else
+        note_tw_closure_alloc();
     // Issue #2676: shared_lock to serialize with closures_ write
     // (P0 multi-fiber race — see block above).
     {
@@ -10490,6 +10506,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_literalint_literalfloat_literalstrin
             return FlatStep::ret(it->second);
         }
     }
+    aura::req_arena::GlobalAllocGuard global_intern_guard;
     std::string raw(raw_sv);
     auto sid = push_string_heap(std::move(raw));
     auto val = make_string(sid);

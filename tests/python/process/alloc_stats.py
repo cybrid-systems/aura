@@ -441,3 +441,189 @@ class AllocStats(unittest.TestCase):
         self.assertIn("aura_alloc_objects_total{type=\"pair\"}", prom_body)
         self.assertIn("aura_alloc_bytes_total{type=\"string\"}", prom_body)
         self.assertIn('aura_fiber_block_duration_us_total{category="blocking",prim="fiber:sleep"', prom_body)
+
+    def test_request_arena_escape_promotion_and_poison(self) -> None:
+        """Issue #5714: request-level arena promotes all escape paths cleanly under poison mode."""
+        prog = (
+            "(define global-box (quote ()))\n"
+            "(define global-hash (hash))\n"
+            "(define global-vec (make-vector 4 0))\n"
+            "(define global-pair (cons 0 0))\n"
+            "(define ch (channel:create 8))\n"
+            "(define escaped-closure\n"
+            "  (with-request-arena\n"
+            "    (lambda ()\n"
+            '      (let ((i 0) (tmp ""))\n'
+            "        (while (< i 40)\n"
+            '          (set! tmp (string-append "tmp-" (number->string i)))\n'
+            "          (set! i (+ i 1))))\n"
+            '      (set! global-box (list "from-global" (string-append "g" "-val") 42))\n'
+            '      (hash-set! global-hash (string-append "k" "-1") (list (string-append "v" "-1") 99))\n'
+            '      (vector-set! global-vec 2 (string-append "vec" "-item"))\n'
+            '      (set-car! global-pair (string-append "p" "-car"))\n'
+            '      (set-cdr! global-pair (list (string-append "p" "-cdr")))\n'
+            '      (channel:send ch (list (string-append "ch" "-msg") 777))\n'
+            '      (let ((fiber-msg (string-append "cross" "-fiber")))\n'
+            '        (let ((fid (fiber:spawn (lambda () (string-append fiber-msg "-ok")))))\n'
+            '          (hash-set! global-hash "fiber-res" (fiber:join fid))))\n'
+            '      (let ((captured (list (string-append "cap" "-str") 123)))\n'
+            "        (lambda (x) (list (car captured) (+ (cadr captured) x)))))))\n"
+            "(with-request-arena\n"
+            "  (lambda ()\n"
+            '    (let ((j 0) (s ""))\n'
+            "      (while (< j 80)\n"
+            '        (set! s (string-append "noise-" (number->string j)))\n'
+            "        (set! j (+ j 1)))\n"
+            "      (string-length s))))\n"
+            "(define ch-got (channel:recv ch))\n"
+            "(define clo-got (escaped-closure 7))\n"
+            '(display "GLOBAL=") (display global-box) (newline)\n'
+            '(display "HASH=") (display (hash-ref global-hash "k-1")) (newline)\n'
+            '(display "FIBER=") (display (hash-ref global-hash "fiber-res")) (newline)\n'
+            '(display "VEC=") (display (vector-ref global-vec 2)) (newline)\n'
+            '(display "PAIR=") (display global-pair) (newline)\n'
+            '(display "CHAN=") (display ch-got) (newline)\n'
+            '(display "CLOS=") (display clo-got) (newline)\n'
+            "(define big-h (hash))\n"
+            "(with-request-arena\n"
+            "  (lambda ()\n"
+            "    (let ((k 0))\n"
+            "      (while (< k 80)\n"
+            '        (hash-set! big-h (number->string k) (cons k (string-append "v" (number->string k))))\n'
+            "        (set! k (+ k 1)))\n"
+            "      k)))\n"
+            '(let ((as (engine:metrics "query:request-arena-stats")))\n'
+            '  (display "SCHEMA=") (display (hash-ref as "schema" 0)) (newline)\n'
+            '  (display "POISON=") (display (hash-ref as "poison-enabled" 0)) (newline)\n'
+            '  (display "RECLAIMED=") (display (hash-ref as "arena-reclaimed" 0)) (newline)\n'
+            '  (display "PROMOTED=") (display (hash-ref as "arena-promoted" 0)) (newline)\n'
+            '  (display "HIGH_WARN=") (display (hash-ref as "high-promotion-warnings" 0)) (newline)\n'
+            '  (display "DIAG=") (display (hash-ref as "last-diagnostic" "")) (newline))\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_ARENA_POISON"] = "1"
+        try:
+            r = subprocess.run([str(AURA_BIN), src_path], capture_output=True, text=True, env=env, timeout=60)
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        self.assertEqual(kv["GLOBAL"], "(from-global g-val 42)")
+        self.assertEqual(kv["HASH"], "(v-1 99)")
+        self.assertEqual(kv["FIBER"], "cross-fiber-ok")
+        self.assertEqual(kv["VEC"], "vec-item")
+        self.assertEqual(kv["PAIR"], "(p-car p-cdr)")
+        self.assertEqual(kv["CHAN"], "(ch-msg 777)")
+        self.assertEqual(kv["CLOS"], "(cap-str 130)")
+        self.assertEqual(int(kv["SCHEMA"]), 5714)
+        self.assertEqual(int(kv["POISON"]), 1)
+        self.assertGreater(int(kv["RECLAIMED"]), 100)
+        self.assertGreater(int(kv["PROMOTED"]), 50)
+        self.assertGreaterEqual(int(kv["HIGH_WARN"]), 1)
+        self.assertIn("hash-set", kv["DIAG"])
+
+    def test_request_arena_three_way_diff_and_s2_pause_reduction(self) -> None:
+        """Issue #5714: interp/--ir/--jit/--emit-binary parity and >=80% S2 serving GC pause reduction."""
+        prog = (
+            "(define g-box (quote ()))\n"
+            "(define g-hash (hash))\n"
+            "(define g-vec (make-vector 3 0))\n"
+            "(define fn\n"
+            "  (with-request-arena\n"
+            "    (lambda ()\n"
+            '      (let ((i 0) (s ""))\n'
+            "        (while (< i 20)\n"
+            '          (set! s (string-append "t" (number->string i)))\n'
+            "          (set! i (+ i 1))))\n"
+            '      (set! g-box (list "g" (string-append "a" "b") 10))\n'
+            '      (hash-set! g-hash (string-append "k" "1") (list "hv" 20))\n'
+            '      (vector-set! g-vec 1 (string-append "v" "1"))\n'
+            '      (let ((cap (list (string-append "c" "1") 30)))\n'
+            "        (lambda (d) (list (car cap) (+ (cadr cap) d)))))))\n"
+            "(with-request-arena\n"
+            "  (lambda ()\n"
+            '    (let ((j 0) (z ""))\n'
+            "      (while (< j 30)\n"
+            '        (set! z (string-append "n" (number->string j)))\n'
+            "        (set! j (+ j 1)))\n"
+            "      (string-length z))))\n"
+            '(display (list g-box (hash-ref g-hash "k1") (vector-ref g-vec 1) (fn 5)))\n'
+            "(newline)\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        bin_path = src_path + ".bin"
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_ARENA_POISON"] = "1"
+        try:
+            r_interp = subprocess.run([str(AURA_BIN), src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_ir = subprocess.run([str(AURA_BIN), "--ir", src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_jit = subprocess.run([str(AURA_BIN), "--jit", src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_emit = subprocess.run(
+                [str(AURA_BIN), "--emit-binary", src_path, bin_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=90,
+            )
+            self.assertEqual(r_emit.returncode, 0, r_emit.stderr[-800:])
+            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env, timeout=60)
+        finally:
+            os.unlink(src_path)
+            if os.path.exists(bin_path):
+                os.unlink(bin_path)
+        self.assertEqual(r_interp.returncode, 0, r_interp.stderr[-800:])
+        self.assertEqual(r_ir.returncode, 0, r_ir.stderr[-800:])
+        self.assertEqual(r_jit.returncode, 0, r_jit.stderr[-800:])
+        self.assertEqual(r_aot.returncode, 0, r_aot.stderr[-800:])
+        expected = "((g ab 10) (hv 20) v1 (c1 35))"
+        self.assertEqual(r_interp.stdout.strip(), expected)
+        self.assertEqual(r_ir.stdout.strip(), expected)
+        self.assertEqual(r_jit.stdout.strip(), expected)
+        self.assertEqual(r_aot.stdout.strip(), expected)
+
+        # S2 pause reduction verification: >=80% reduction in serving-window GC pauses & p99 < 5 ms.
+        def _run_s2(arena_on: bool) -> dict[str, int]:
+            e = dict(env)
+            e["AURA_ARENA_POISON"] = "0"
+            e["AURA_REQUEST_ARENA"] = "1" if arena_on else "0"
+            e["AURA_S2_USE_ARENA"] = "1" if arena_on else "0"
+            e["AURA_S2_LIVE"] = "50000"
+            e["AURA_S2_FIBERS"] = "1"
+            e["AURA_S2_REQS"] = "250"
+            r = subprocess.run(
+                [str(AURA_BIN), str(ROOT / "tests" / "bench" / "pause_s2_serve.aura")],
+                capture_output=True,
+                text=True,
+                env=e,
+                timeout=120,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            sum_lines = [ln for ln in r.stdout.splitlines() if ln.startswith("SUMMARY ")]
+            self.assertTrue(sum_lines, r.stdout[-400:])
+            out: dict[str, int] = {}
+            for tok in sum_lines[0].split()[1:]:
+                if "=" in tok:
+                    k, v = tok.split("=", 1)
+                    out[k] = int(v)
+            return out
+
+        off = _run_s2(False)
+        on = _run_s2(True)
+        self.assertGreater(off["req_gc_pauses"], 5)
+        self.assertLessEqual(
+            on["req_gc_pauses"],
+            off["req_gc_pauses"] * 0.2,
+            f"expected >=80% drop: off={off} on={on}",
+        )
+        self.assertLess(on["gc_p99_us"], 5000, f"expected p99 < 5ms: on={on}")

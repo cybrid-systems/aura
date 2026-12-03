@@ -1,5 +1,6 @@
 module;
 #include "core/ownership.hh"                // Issue #4936: immortal<T>
+#include "core/request_arena.hh"            // Issue #5714: request-level arena JIT bridge
 #include "rebind_phase_stats.h"             // per-phase rebind timing (opt-in)
 #include "compiler/security_capabilities.h" // Issue #4876: macro deny text
 #include <algorithm>
@@ -1074,6 +1075,51 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
         owner->invoke_prim_with_telemetry(pname, eval_args, [&] { return (*pfn)(eval_args); });
     *out = is_str_val(result.val) ? convert_str_for_jit(result.val, prims) : result.val;
     return 1;
+}
+
+// Issue #5714: JIT bridge for request-level arena push/pop + write-barrier promotion.
+extern "C" void aura_jit_ev_req_arena_push() {
+    auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
+    auto* owner = owner_evaluator(prims);
+    if (owner)
+        (void)owner->enter_request_arena();
+}
+
+extern "C" std::int64_t aura_jit_ev_req_arena_pop(std::int64_t raw_res) {
+    auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
+    auto* owner = owner_evaluator(prims);
+    if (!owner)
+        return raw_res;
+    auto* frame = aura::req_arena::active_stack().raw_top();
+    if (!frame)
+        return raw_res;
+    const auto promoted =
+        owner->exit_request_arena(frame, aura::compiler::types::EvalValue(raw_res));
+    return promoted.val;
+}
+
+extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const char* site) {
+    if (!aura::req_arena::current_frame())
+        return;
+    auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
+    auto* owner = owner_evaluator(prims);
+    if (owner)
+        owner->arena_promote_value(aura::compiler::types::EvalValue(raw_val), site);
+}
+
+extern "C" void aura_jit_ev_req_arena_promote_hash(std::uint64_t hidx, std::int64_t raw_key,
+                                                   std::int64_t raw_val) {
+    auto* frame = aura::req_arena::current_frame();
+    if (!frame)
+        return;
+    auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
+    auto* owner = owner_evaluator(prims);
+    if (!owner)
+        return;
+    if (owner->arena_owner_for_hash(static_cast<std::size_t>(hidx)) != frame->id) {
+        owner->arena_promote_value(aura::compiler::types::EvalValue(raw_key), "hash-set");
+        owner->arena_promote_value(aura::compiler::types::EvalValue(raw_val), "hash-set");
+    }
 }
 
 // Issue #5717: fallback FFI closure dispatch for native JIT frames when an FFI

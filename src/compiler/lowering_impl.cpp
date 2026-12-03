@@ -2059,6 +2059,28 @@ static std::uint32_t lower_call_with_arena(
     return result_slot;
 }
 
+// Issue #5714: Lower (with-request-arena thunk) reusing ArenaPush/ArenaPop
+// (ops[2] == 1 marks request-arena mode; ArenaPop receives result_slot in
+// ops[0] so inliner slot renaming and liveness keep it exact).
+static std::uint32_t lower_call_with_request_arena(
+    LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id, const NodeView& v,
+    const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
+                             aura::core::TransparentStringHash, std::equal_to<>>* cache,
+    std::vector<std::string>* cache_hits) {
+    (void)id;
+    auto result_slot = state.alloc_local();
+    if (v.children.size() < 2) {
+        state.emit(IROpcode::ConstVoid, result_slot);
+        return result_slot;
+    }
+    auto thunk_slot = lower_flat_expr(state, flat, pool, v.child(1), cache, cache_hits);
+    auto saved_slot = state.alloc_local();
+    state.emit(IROpcode::ArenaPush, saved_slot, 65536, 1, 0);
+    state.emit(IROpcode::Call, thunk_slot, 0, 0, result_slot);
+    state.emit(IROpcode::ArenaPop, result_slot, 0, 1, 0);
+    return result_slot;
+}
+
 // Lower when and unless.
 static std::uint32_t
 lower_call_when(LoweringState& state, const FlatAST& flat, StringPool& pool, NodeId id,
@@ -2313,6 +2335,11 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
             return lower_call_with_arena(state, flat, pool, id, v, cache, cache_hits);
         }
 
+        // ── (with-request-arena thunk) (#5714) ────────────────
+        if (callee_name == "with-request-arena") {
+            return lower_call_with_request_arena(state, flat, pool, id, v, cache, cache_hits);
+        }
+
         // ── (performance-region body ...) → set region flag ──────
         if (callee_name == "performance-region") {
             return lower_call_region(state, flat, pool, id, v, cache, cache_hits,
@@ -2424,7 +2451,7 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
                 {"reverse", PrimId::ListReverse},
                 {"pair?", PrimId::PairP},
                 {"null?", PrimId::NullP},
-        };
+            };
         // Hash operations: emit inline opcodes (avoid PrimCall dispatch).
         // Issue #2569: (hash-ref h k default) has 4 children but must NOT
         // share the MakePair packing used by (hash-set! h k v) — that

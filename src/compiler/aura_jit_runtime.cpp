@@ -2647,6 +2647,17 @@ static ClosureEnvCellSpan closure_env_cells_for_densify_(std::size_t cid) noexce
     return {};
 }
 
+// Issue #5714: expose JIT closure capture cells to Evaluator::arena_promote_value
+// so arena-allocated strings/vectors/hashes captured by a JIT closure are promoted.
+extern "C" std::size_t aura_jit_closure_env_snapshot(std::uint64_t cid,
+                                                     std::int64_t** out_ptr) noexcept {
+    if (!out_ptr)
+        return 0;
+    const auto span = closure_env_cells_for_densify_(static_cast<std::size_t>(cid));
+    *out_ptr = span.data;
+    return span.n;
+}
+
 // Issue #2297: rewrite capture cells through densify object_remap.
 // Cells are int64_t; raw create-object pointers stored as bit patterns
 // match remap keys exactly. Non-pointer values never hit the map → skip.
@@ -7317,8 +7328,13 @@ extern "C" int aura_jit_owner_require_effect(std::uint16_t bits, const char* op)
 // Issue #4093: explicit-context cell write — the #4018 Mutate choke stays in
 // the production wrapper (hook-driven, #3720-covered); the checked seam
 // isolates the owner-compare semantics for light-link tests.
+extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const char* site)
+    __attribute__((weak));
+
 extern "C" void aura_cell_set_checked(int64_t cell_id, int64_t val, std::uint64_t caller_tenant,
                                       int sandbox_mode) {
+    if (aura_jit_ev_req_arena_promote_val != nullptr)
+        aura_jit_ev_req_arena_promote_val(val, "global-set");
     // Issue #5640: write through to the interpreter cell (OSR handoff).
     if (is_ir_bridge_cell(cell_id)) {
         if (aura_ir_bridge_cell_set != nullptr &&
@@ -7950,11 +7966,20 @@ extern "C" void aura_set_hash_str_convert_callback(int64_t (*fn)(int64_t)) {
 // Issue #3720 / #4018: aura_jit_owner_require_effect declared above
 // aura_cell_set (same owner as aura_jit_prim_dispatch).
 
+extern "C" void aura_jit_ev_req_arena_promote_hash(std::uint64_t hidx, std::int64_t raw_key,
+                                                   std::int64_t raw_val) __attribute__((weak));
+
 // Issue #4093: explicit-context hash write — the #3720 Mutate choke stays in
 // the production wrapper (hook-driven); the checked seam isolates the
 // owner-compare semantics for light-link tests.
 extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                                          std::uint64_t caller_tenant, int sandbox_mode) {
+    if (aura_jit_ev_req_arena_promote_hash != nullptr) {
+        const auto hidx_p = static_cast<std::uint64_t>(static_cast<uint64_t>(hash_val) >> 6);
+        const int64_t pk = aura_pair_car(pair_val);
+        const int64_t pv = aura_pair_cdr(pair_val);
+        aura_jit_ev_req_arena_promote_hash(hidx_p, pk, pv);
+    }
     // Issue #157 Phase 2: write lock — writes g_hash_tables[hidx]
     // and the FlatHashTable internals (resize via rebuild,
     // metadata, keys, values mutations). Must be exclusive vs
@@ -8908,11 +8933,54 @@ const char* aura_jit_string_content(std::int64_t val) {
 }
 
 // ── Arena push/pop wrappers (no pointer arg needed for JIT) ──
+extern "C" void aura_jit_ev_req_arena_push() __attribute__((weak));
+extern "C" int64_t aura_jit_ev_req_arena_pop(int64_t raw_res) __attribute__((weak));
+
 void aura_arena_push() {
     tl_arena_push(&g_tl_arena);
 }
 void aura_arena_pop() {
     tl_arena_pop(&g_tl_arena);
+}
+extern "C" void aura_request_arena_push() {
+    if (aura_jit_ev_req_arena_push != nullptr)
+        aura_jit_ev_req_arena_push();
+}
+extern "C" int64_t aura_request_arena_pop(int64_t raw_res) {
+    // Issue #5714: OpMakeClosure in LLVM JIT returns an untagged closure table
+    // index (0..N-1), while tagged RefClosure values carry kTagClosure. Walk
+    // the JIT closure's captured env cells before popping the Evaluator arena
+    // so captured pairs/strings/vectors/hashes are promoted cleanly.
+    if (aura_jit_ev_req_arena_promote_val != nullptr) {
+        auto promote_jit_cid = [](std::size_t cid) {
+            std::shared_lock<std::shared_mutex> rlock(g_closure_table_mtx);
+            const auto span = closure_env_cells_for_densify_(cid);
+            std::vector<int64_t> cells;
+            cells.reserve(span.n);
+            for (std::size_t i = 0; i < span.n; ++i)
+                cells.push_back(span.data[i]);
+            rlock.unlock();
+            for (int64_t ev : cells) {
+                aura_jit_ev_req_arena_promote_val(ev, "return");
+                if (ev >= 0 && static_cast<std::size_t>(ev) < g_cell_heap.size()) {
+                    const int64_t cv = g_cell_heap[static_cast<std::size_t>(ev)];
+                    aura_jit_ev_req_arena_promote_val(cv, "return");
+                }
+            }
+        };
+        if (raw_res >= 0 && static_cast<std::size_t>(raw_res) < g_closure_envs.size()) {
+            promote_jit_cid(static_cast<std::size_t>(raw_res));
+        } else if (aura::compiler::types::is_ref(raw_res) &&
+                   aura::compiler::types::ref_type(raw_res) == aura::compiler::types::RefClosure) {
+            const auto cid = aura::compiler::types::ref_index(raw_res);
+            if (!aura::compiler::types::is_ffi_closure_id(cid))
+                promote_jit_cid(static_cast<std::size_t>(cid));
+        }
+    }
+    int64_t out = raw_res;
+    if (aura_jit_ev_req_arena_pop != nullptr)
+        out = aura_jit_ev_req_arena_pop(raw_res);
+    return out;
 }
 int64_t aura_arena_offset() {
     return static_cast<int64_t>(g_tl_arena.offset);

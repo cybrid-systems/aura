@@ -16,6 +16,7 @@
 (define s2-live (env-int "AURA_S2_LIVE" 100000))
 (define s2-fibers (env-int "AURA_S2_FIBERS" 4))
 (define s2-reqs (env-int "AURA_S2_REQS" 40))
+(define s2-use-arena (env-int "AURA_S2_USE_ARENA" 1))
 
 ;; In-process arithmetic control loop (#5637/#5713).
 (define (run-ref-loop n)
@@ -53,6 +54,7 @@
     (+ (string-length buf) (if (hash? parsed) 1 0))))
 
 (define total-reqs (* s2-fibers s2-reqs))
+(define gc-pauses-before-reqs (hash-ref (engine:metrics "query:gc-pause-stats") "gc-pause-count" 0))
 (define t-start (monotonic-ms))
 (define ch (channel:create (+ total-reqs 8)))
 
@@ -61,7 +63,9 @@
     (while (< r s2-reqs)
       (let ((w0 (current-time-ms))
             (m0 (monotonic-ms)))
-        (handle-request (+ (* wid 10000) r))
+        (if (= s2-use-arena 0)
+            (handle-request (+ (* wid 10000) r))
+            (with-request-arena (lambda () (handle-request (+ (* wid 10000) r)))))
         (let ((w1 (current-time-ms))
               (d (- (monotonic-ms) m0)))
           (channel:send ch (list wid r w0 w1 d))))
@@ -98,6 +102,7 @@
 (display " wall_ms=") (display wall-ms)
 (display " ref_ms=") (display (car ref-res))
 (display " gc_pauses=") (display (hash-ref gstats "gc-pause-count" 0))
+(display " req_gc_pauses=") (display (- (hash-ref gstats "gc-pause-count" 0) gc-pauses-before-reqs))
 (display " gc_total_us=") (display (hash-ref gstats "gc-pause-total-us" 0))
 (display " gc_max_us=") (display (hash-ref gstats "gc-pause-max-us" 0))
 (display " gc_p99_us=") (display (hash-ref gstats "gc-pause-p99-us" 0))

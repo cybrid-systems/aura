@@ -1,0 +1,462 @@
+// request_arena.hh — Issue #5714: Request-level bump arena with escape
+// promotion metrics, bulk release without global STW mark, fiber-safe stack
+// migration, and debug-mode memory poisoning.
+#pragma once
+#ifndef AURA_CORE_REQUEST_ARENA_HH
+#define AURA_CORE_REQUEST_ARENA_HH
+
+#include "core/perf_obs.hh"
+#include "core/runtime_config.hh"
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <string_view>
+
+namespace aura::req_arena {
+
+inline constexpr std::uint8_t kPoisonByte = 0xDE;
+inline constexpr std::size_t kDefaultChunkBytes = 64uz * 1024;
+inline constexpr std::size_t kMaxNestingDepth = 16;
+
+// Escape site categories for metrics & high-promotion diagnostics.
+enum class EscapeSite : std::uint8_t {
+    Return = 0,
+    GlobalSet = 1,
+    EnvSet = 2,
+    HashSet = 3,
+    VectorSet = 4,
+    PairSet = 5,
+    ChannelSend = 6,
+    FiberSpawn = 7,
+    Mutate = 8,
+    CrossFiber = 9,
+    Count = 10,
+};
+
+inline constexpr std::size_t kEscapeSiteCount = static_cast<std::size_t>(EscapeSite::Count);
+
+inline constexpr const char* escape_site_name(EscapeSite s) noexcept {
+    switch (s) {
+        case EscapeSite::Return:
+            return "return";
+        case EscapeSite::GlobalSet:
+            return "global-set";
+        case EscapeSite::EnvSet:
+            return "env-set";
+        case EscapeSite::HashSet:
+            return "hash-set";
+        case EscapeSite::VectorSet:
+            return "vector-set";
+        case EscapeSite::PairSet:
+            return "pair-set";
+        case EscapeSite::ChannelSend:
+            return "channel-send";
+        case EscapeSite::FiberSpawn:
+            return "fiber-spawn";
+        case EscapeSite::Mutate:
+            return "mutate";
+        case EscapeSite::CrossFiber:
+            return "cross-fiber";
+        case EscapeSite::Count:
+            break;
+    }
+    return "other";
+}
+
+inline EscapeSite escape_site_from_name(std::string_view name) noexcept {
+    if (name == "return")
+        return EscapeSite::Return;
+    if (name == "global-set")
+        return EscapeSite::GlobalSet;
+    if (name == "env-set")
+        return EscapeSite::EnvSet;
+    if (name == "hash-set")
+        return EscapeSite::HashSet;
+    if (name == "vector-set")
+        return EscapeSite::VectorSet;
+    if (name == "pair-set")
+        return EscapeSite::PairSet;
+    if (name == "channel-send")
+        return EscapeSite::ChannelSend;
+    if (name == "fiber-spawn")
+        return EscapeSite::FiberSpawn;
+    if (name == "mutate")
+        return EscapeSite::Mutate;
+    if (name == "cross-fiber")
+        return EscapeSite::CrossFiber;
+    return EscapeSite::GlobalSet;
+}
+
+// ── Configuration knobs ─────────────────────────────────────────────────
+
+inline bool auto_wrap_enabled() noexcept {
+    const char* raw = ::aura::config::raw(::aura::config::Key::AURA_REQUEST_ARENA);
+    if (!raw || raw[0] == '\0')
+        return true; // Default ON (#5714)
+    const std::string_view v(raw);
+    return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
+}
+
+inline bool poison_enabled() noexcept {
+    const char* raw = ::aura::config::raw(::aura::config::Key::AURA_ARENA_POISON);
+    if (raw && raw[0] != '\0') {
+        const std::string_view v(raw);
+        return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
+    }
+#ifndef NDEBUG
+    return true; // Debug builds poison freed request-arena memory by default
+#else
+    return false;
+#endif
+}
+
+// ── Bump allocator chunk + slot tracking chunk ──────────────────────────
+
+struct BumpChunk {
+    BumpChunk* prev = nullptr;
+    std::size_t cap = 0;
+    std::size_t used = 0;
+    alignas(16) std::uint8_t data[1];
+
+    static BumpChunk* create(std::size_t cap_bytes, BumpChunk* prev_chunk) noexcept {
+        const std::size_t total = offsetof(BumpChunk, data) + cap_bytes;
+        auto* c = static_cast<BumpChunk*>(std::malloc(total));
+        if (!c)
+            return nullptr;
+        c->prev = prev_chunk;
+        c->cap = cap_bytes;
+        c->used = 0;
+        return c;
+    }
+};
+
+struct SlotChunk {
+    static constexpr std::size_t kCap = 128;
+    SlotChunk* prev = nullptr;
+    std::uint32_t count = 0;
+    std::uint64_t ids[kCap]{};
+};
+
+// One active request arena frame. Recycled across requests on the same
+// fiber/thread so steady-state request enter/exit performs zero malloc/free.
+struct RequestArenaFrame {
+    std::uint64_t id = 0;
+    BumpChunk* head_chunk = nullptr; // primary bump chunk (reused across requests)
+    BumpChunk* extra_chunks = nullptr;
+
+    SlotChunk* pairs_head = nullptr;
+    SlotChunk* vectors_head = nullptr;
+    SlotChunk* strings_head = nullptr;
+    SlotChunk* hashes_head = nullptr;
+    SlotChunk* closures_head = nullptr;
+    SlotChunk* cells_head = nullptr;
+
+    std::uint64_t alloc_objs = 0;
+    std::uint64_t alloc_bytes = 0;
+    std::uint64_t promoted_objs = 0;
+    std::uint64_t promoted_bytes = 0;
+    std::array<std::uint64_t, kEscapeSiteCount> site_promotions{};
+    EscapeSite dominant_site = EscapeSite::Return;
+
+    ~RequestArenaFrame() { destroy_chunks(); }
+
+    void destroy_chunks() noexcept {
+        while (extra_chunks) {
+            BumpChunk* p = extra_chunks->prev;
+            std::free(extra_chunks);
+            extra_chunks = p;
+        }
+        if (head_chunk) {
+            std::free(head_chunk);
+            head_chunk = nullptr;
+        }
+    }
+
+    void* bump_alloc(std::size_t bytes, std::size_t align = 8) noexcept {
+        if (align == 0)
+            align = 8;
+        BumpChunk* cur = extra_chunks ? extra_chunks : head_chunk;
+        if (!cur) {
+            head_chunk = BumpChunk::create(kDefaultChunkBytes, nullptr);
+            cur = head_chunk;
+            if (!cur)
+                return nullptr;
+        }
+        const std::size_t aligned = (cur->used + align - 1) & ~(align - 1);
+        if (aligned + bytes <= cur->cap) {
+            void* ptr = cur->data + aligned;
+            cur->used = aligned + bytes;
+            return ptr;
+        }
+        const std::size_t next_cap = bytes > kDefaultChunkBytes ? bytes + 4096 : kDefaultChunkBytes;
+        BumpChunk* nc = BumpChunk::create(next_cap, extra_chunks);
+        if (!nc)
+            return nullptr;
+        extra_chunks = nc;
+        nc->used = bytes;
+        return nc->data;
+    }
+
+    void push_slot(SlotChunk*& head, std::uint64_t slot_id) noexcept {
+        if (!head || head->count >= SlotChunk::kCap) {
+            auto* sc = static_cast<SlotChunk*>(bump_alloc(sizeof(SlotChunk), alignof(SlotChunk)));
+            if (!sc)
+                return;
+            sc->prev = head;
+            sc->count = 0;
+            head = sc;
+        }
+        head->ids[head->count++] = slot_id;
+    }
+
+    void note_alloc(std::uint64_t bytes) noexcept {
+        ++alloc_objs;
+        alloc_bytes += bytes;
+    }
+
+    void note_promote(EscapeSite site, std::uint64_t objs, std::uint64_t bytes) noexcept {
+        promoted_objs += objs;
+        promoted_bytes += bytes;
+        const auto si = static_cast<std::size_t>(site);
+        site_promotions[si] += objs;
+        if (site_promotions[si] >= site_promotions[static_cast<std::size_t>(dominant_site)])
+            dominant_site = site;
+    }
+
+    void begin(std::uint64_t new_id) noexcept {
+        id = new_id;
+        pairs_head = nullptr;
+        vectors_head = nullptr;
+        strings_head = nullptr;
+        hashes_head = nullptr;
+        closures_head = nullptr;
+        cells_head = nullptr;
+        alloc_objs = 0;
+        alloc_bytes = 0;
+        promoted_objs = 0;
+        promoted_bytes = 0;
+        site_promotions.fill(0);
+        dominant_site = EscapeSite::Return;
+        if (head_chunk)
+            head_chunk->used = 0;
+    }
+
+    void reset_and_maybe_poison(bool do_poison) noexcept {
+        while (extra_chunks) {
+            BumpChunk* p = extra_chunks->prev;
+            if (do_poison && extra_chunks->used > 0)
+                std::memset(extra_chunks->data, kPoisonByte, extra_chunks->used);
+            std::free(extra_chunks);
+            extra_chunks = p;
+        }
+        if (head_chunk) {
+            if (do_poison && head_chunk->used > 0)
+                std::memset(head_chunk->data, kPoisonByte, head_chunk->used);
+            head_chunk->used = 0;
+        }
+        id = 0;
+        pairs_head = nullptr;
+        vectors_head = nullptr;
+        strings_head = nullptr;
+        hashes_head = nullptr;
+        closures_head = nullptr;
+        cells_head = nullptr;
+    }
+};
+
+// Per-fiber / per-thread stack of nested request arenas.
+struct RequestArenaStack {
+    std::array<RequestArenaFrame, kMaxNestingDepth> frames{};
+    std::size_t depth = 0;
+    std::uint32_t global_alloc_suppress = 0;
+
+    [[nodiscard]] RequestArenaFrame* top() noexcept {
+        if (depth == 0 || global_alloc_suppress > 0)
+            return nullptr;
+        return &frames[depth - 1];
+    }
+
+    [[nodiscard]] RequestArenaFrame* raw_top() noexcept {
+        return depth == 0 ? nullptr : &frames[depth - 1];
+    }
+};
+
+// ── Process-wide metrics & high-promotion diagnostics ───────────────────
+
+struct RequestArenaStats {
+    std::uint64_t arenas_entered = 0;
+    std::uint64_t arenas_exited = 0;
+    std::uint64_t arena_allocs_total = 0;
+    std::uint64_t arena_alloc_bytes_total = 0;
+    std::uint64_t arena_reclaimed_total = 0;
+    std::uint64_t arena_promoted_total = 0;
+    std::uint64_t arena_promoted_bytes_total = 0;
+    std::uint64_t high_promotion_warnings = 0;
+    std::uint64_t poison_runs = 0;
+    std::array<std::uint64_t, kEscapeSiteCount> by_site{};
+    std::string last_diagnostic;
+};
+
+struct GlobalState {
+    std::atomic<std::uint64_t> next_frame_id{1};
+    std::atomic<std::uint64_t> arenas_entered{0};
+    std::atomic<std::uint64_t> arenas_exited{0};
+    std::atomic<std::uint64_t> arena_allocs_total{0};
+    std::atomic<std::uint64_t> arena_alloc_bytes_total{0};
+    std::atomic<std::uint64_t> arena_reclaimed_total{0};
+    std::atomic<std::uint64_t> arena_promoted_total{0};
+    std::atomic<std::uint64_t> arena_promoted_bytes_total{0};
+    std::atomic<std::uint64_t> high_promotion_warnings{0};
+    std::atomic<std::uint64_t> poison_runs{0};
+    std::array<std::atomic<std::uint64_t>, kEscapeSiteCount> by_site{};
+    std::mutex diag_mu;
+    std::string last_diagnostic;
+};
+
+inline GlobalState& global_state() noexcept {
+    static GlobalState* g = new GlobalState();
+    return *g;
+}
+
+inline std::uint64_t next_frame_id() noexcept {
+    return global_state().next_frame_id.fetch_add(1, std::memory_order_relaxed);
+}
+
+// ── Thread/Fiber-local active stack pointer ─────────────────────────────
+
+inline RequestArenaStack& thread_default_stack() noexcept {
+    thread_local RequestArenaStack s;
+    return s;
+}
+
+inline RequestArenaStack*& tls_active_stack_slot() noexcept {
+    thread_local RequestArenaStack* ptr = nullptr;
+    return ptr;
+}
+
+inline RequestArenaStack& active_stack() noexcept {
+    auto*& ptr = tls_active_stack_slot();
+    if (!ptr)
+        ptr = &thread_default_stack();
+    return *ptr;
+}
+
+// Swap the active stack when switching scheduler fibers across worker threads.
+inline RequestArenaStack* swap_active_stack(RequestArenaStack* next) noexcept {
+    auto*& ptr = tls_active_stack_slot();
+    RequestArenaStack* prev = ptr;
+    ptr = next;
+    return prev;
+}
+
+inline RequestArenaFrame* current_frame() noexcept {
+    return active_stack().top();
+}
+
+inline std::uint64_t active_frame_id() noexcept {
+    if (auto* f = current_frame())
+        return f->id;
+    return 0;
+}
+
+inline RequestArenaFrame* push_frame() noexcept {
+    auto& st = active_stack();
+    if (st.depth >= kMaxNestingDepth)
+        return nullptr;
+    RequestArenaFrame& f = st.frames[st.depth++];
+    f.begin(next_frame_id());
+    global_state().arenas_entered.fetch_add(1, std::memory_order_relaxed);
+    return &f;
+}
+
+inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_objs,
+                                 std::uint64_t promote_dur_us) noexcept {
+    auto& st = active_stack();
+    if (!f || st.depth == 0 || &st.frames[st.depth - 1] != f)
+        return;
+
+    auto& g = global_state();
+    g.arenas_exited.fetch_add(1, std::memory_order_relaxed);
+    g.arena_allocs_total.fetch_add(f->alloc_objs, std::memory_order_relaxed);
+    g.arena_alloc_bytes_total.fetch_add(f->alloc_bytes, std::memory_order_relaxed);
+    g.arena_reclaimed_total.fetch_add(reclaimed_objs, std::memory_order_relaxed);
+    g.arena_promoted_total.fetch_add(f->promoted_objs, std::memory_order_relaxed);
+    g.arena_promoted_bytes_total.fetch_add(f->promoted_bytes, std::memory_order_relaxed);
+    for (std::size_t i = 0; i < kEscapeSiteCount; ++i) {
+        if (f->site_promotions[i] > 0)
+            g.by_site[i].fetch_add(f->site_promotions[i], std::memory_order_relaxed);
+    }
+
+    if (f->promoted_objs > 0 || promote_dur_us > 0) {
+        aura::perf_obs::record_arena_promote(promote_dur_us, f->promoted_objs, f->promoted_bytes);
+    }
+
+    // High-promotion diagnostic: if >= 50% of >= 64 arena objects escaped,
+    // record a diagnostic pointing to the dominant escape site.
+    if (f->alloc_objs >= 64 && f->promoted_objs * 2 >= f->alloc_objs) {
+        g.high_promotion_warnings.fetch_add(1, std::memory_order_relaxed);
+        const std::uint64_t pct = (f->promoted_objs * 100) / f->alloc_objs;
+        const char* site = escape_site_name(f->dominant_site);
+        std::string msg = "request-arena: high promotion rate (" +
+                          std::to_string(f->promoted_objs) + "/" + std::to_string(f->alloc_objs) +
+                          " objects, " + std::to_string(pct) + "%) dominant escape site=" + site;
+        {
+            std::scoped_lock lk(g.diag_mu);
+            g.last_diagnostic = msg;
+        }
+    }
+
+    const bool do_poison = poison_enabled();
+    if (do_poison)
+        g.poison_runs.fetch_add(1, std::memory_order_relaxed);
+    f->reset_and_maybe_poison(do_poison);
+    --st.depth;
+}
+
+// Suppresses request-arena tagging inside a scope (e.g., permanent AST string
+// literal intern caches, module tables, or during escape promotion).
+struct GlobalAllocGuard {
+    RequestArenaStack* stack = nullptr;
+    GlobalAllocGuard() noexcept
+        : stack(&active_stack()) {
+        ++stack->global_alloc_suppress;
+    }
+    ~GlobalAllocGuard() noexcept {
+        if (stack && stack->global_alloc_suppress > 0)
+            --stack->global_alloc_suppress;
+    }
+    GlobalAllocGuard(const GlobalAllocGuard&) = delete;
+    GlobalAllocGuard& operator=(const GlobalAllocGuard&) = delete;
+};
+
+inline RequestArenaStats snapshot_stats() {
+    auto& g = global_state();
+    RequestArenaStats out;
+    out.arenas_entered = g.arenas_entered.load(std::memory_order_relaxed);
+    out.arenas_exited = g.arenas_exited.load(std::memory_order_relaxed);
+    out.arena_allocs_total = g.arena_allocs_total.load(std::memory_order_relaxed);
+    out.arena_alloc_bytes_total = g.arena_alloc_bytes_total.load(std::memory_order_relaxed);
+    out.arena_reclaimed_total = g.arena_reclaimed_total.load(std::memory_order_relaxed);
+    out.arena_promoted_total = g.arena_promoted_total.load(std::memory_order_relaxed);
+    out.arena_promoted_bytes_total = g.arena_promoted_bytes_total.load(std::memory_order_relaxed);
+    out.high_promotion_warnings = g.high_promotion_warnings.load(std::memory_order_relaxed);
+    out.poison_runs = g.poison_runs.load(std::memory_order_relaxed);
+    for (std::size_t i = 0; i < kEscapeSiteCount; ++i)
+        out.by_site[i] = g.by_site[i].load(std::memory_order_relaxed);
+    {
+        std::scoped_lock lk(g.diag_mu);
+        out.last_diagnostic = g.last_diagnostic;
+    }
+    return out;
+}
+
+} // namespace aura::req_arena
+
+#endif // AURA_CORE_REQUEST_ARENA_HH

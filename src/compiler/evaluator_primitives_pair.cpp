@@ -1122,11 +1122,19 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                 Evaluator& ev;
                 EvalValue value{};
                 bool armed = false;
+                EvalValue promote_val{};
+                bool promote_armed = false;
                 void arm(const EvalValue& v) {
                     value = v;
                     armed = true;
                 }
+                void arm_promote(const EvalValue& v) {
+                    promote_val = v;
+                    promote_armed = true;
+                }
                 ~SealOnReturn() {
+                    if (promote_armed)
+                        ev.arena_promote_value(promote_val, "pair-set");
                     if (armed)
                         ev.seal_workspace_value(value);
                 }
@@ -1150,6 +1158,10 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                 pairs[idx].car = a[1];
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
+                if (auto* req_frame = aura::req_arena::current_frame()) {
+                    if (ev.arena_owner_for_pair(idx) != req_frame->id)
+                        seal_on_return.arm_promote(a[1]);
+                }
             } else if (idx < g_pair_slots.size() && g_pair_slots[idx]) {
                 // Issue #4057: g_pair_slots index space is process-shared — a
                 // foreign tenant's JIT pair can land at idx >= pairs_.size()
@@ -1196,11 +1208,19 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                 Evaluator& ev;
                 EvalValue value{};
                 bool armed = false;
+                EvalValue promote_val{};
+                bool promote_armed = false;
                 void arm(const EvalValue& v) {
                     value = v;
                     armed = true;
                 }
+                void arm_promote(const EvalValue& v) {
+                    promote_val = v;
+                    promote_armed = true;
+                }
                 ~SealOnReturn() {
+                    if (promote_armed)
+                        ev.arena_promote_value(promote_val, "pair-set");
                     if (armed)
                         ev.seal_workspace_value(value);
                 }
@@ -1221,6 +1241,10 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                 pairs[idx].cdr = a[1];
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
+                if (auto* req_frame = aura::req_arena::current_frame()) {
+                    if (ev.arena_owner_for_pair(idx) != req_frame->id)
+                        seal_on_return.arm_promote(a[1]);
+                }
             } else if (idx < g_pair_slots.size() && g_pair_slots[idx]) {
                 // Issue #4057: same cross-tenant arm as set-car! — the
                 // process-shared slot's owner stamp must equal the caller

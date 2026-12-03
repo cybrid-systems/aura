@@ -788,6 +788,8 @@ constexpr auto kObservabilityStatsPrimitives = std::to_array<std::string_view>({
     "query:gc-pause-stats",
     // Issue #5720 — Performance observability (HDR pause histograms, alloc stats, fiber blocking)
     "query:perf-stats",
+    // Issue #5714 — Request-level arena stats & escape promotion diagnostics
+    "query:request-arena-stats",
     // Issue #708 — AOT hot-reload refcount + checkpoint version
     "query:aot-reload-stats",
     "query:aot-checkpoint-version-stats",
