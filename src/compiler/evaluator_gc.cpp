@@ -159,6 +159,7 @@ using types::opaque_slot_index;
 // remap tells us if that id is live (and what its new
 // index is) or freed (-1).
 std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
+    inc_gc_abort();
     const std::size_t n_old = pairs_.size();
     pair_remap_.clear();
     pair_remap_.reserve(n_old);
@@ -310,6 +311,7 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_
 // PrimitiveContext::string_heap_ which is a `std::pmr::vector<std::string>*`.
 // The pmr backing (runtime_resource_) is preserved on shrink/move.
 std::size_t Evaluator::compact_strings(const std::vector<bool>& live_mask) {
+    inc_gc_abort();
     const std::size_t n_old = string_heap_.size();
     string_remap_.clear();
     string_remap_.reserve(n_old);
@@ -1269,6 +1271,7 @@ void Evaluator::collect_compiler_managed_gc_roots(std::vector<std::int64_t>& clo
 static int run_envframe_lifetime_guard_compact_sweep_helper(Evaluator& ev);
 
 Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
+    inc_gc_abort();
     // Issue #3679: EnvFrame Guard/scan moved below (post-compact, before restamp).
     // Issue #1732: typed CompactSweepResult (by value) — no void* cast
     // at call sites. Layout is 4×size_t, matching messaging_bridge.h
@@ -2065,6 +2068,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
         has_panic_checkpoint())
         return false;
+    inc_gc_abort();
     struct Active {
         bool& flag;
         explicit Active(bool& f)
@@ -3082,7 +3086,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         },
         &mark_ctx);
     std::unordered_set<std::uint64_t> expanded;
-    std::size_t traced = 0;
+    std::size_t marked_count = 0;
     // Issue #4613: the hash-table slot snapshot (the table pointer per
     // slot) taken under the mark's own hash lock. The release compares
     // the slot's table against it, so a table re-minted (or grown)
@@ -3098,8 +3102,11 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
                 hash_snapshot_taken = true;
             }
-            while (traced < work.size()) {
-                file_reclaim_mark_value(work[traced++], mark_ctx);
+            while (!work.empty()) {
+                const EvalValue cur_v = work.back();
+                work.pop_back();
+                ++marked_count;
+                file_reclaim_mark_value(cur_v, mark_ctx);
             }
         }
         std::vector<EnvId> more;
@@ -3109,9 +3116,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                      [](std::uint64_t id) { return closures_shard_index(id); });
         if (more.empty() && pending_closures.empty())
             break;
-        const auto work_mark = work.size();
         absorb(more);
-        if (work.size() == work_mark && pending_closures.empty())
+        if (work.empty() && pending_closures.empty())
             break;
     }
 
@@ -3119,7 +3125,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     const std::int64_t trace_tw_mark_wall_end_ms = aura::gc_trace::now_wall_ms();
     aura::gc_trace::record_stw_phase("mark", "tw_reclaim", trace_fm_start_us, trace_tw_mark_end_us,
                                      trace_fm_wall_start_ms, trace_tw_mark_wall_end_ms,
-                                     static_cast<std::uint64_t>(work.size()), 0);
+                                     static_cast<std::uint64_t>(marked_count), 0);
 
     // Issue #4891: owner stamps of the closures swept below are dropped when
     // this goes out of scope — after the shard locks (never nested).
@@ -3358,7 +3364,983 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     return true;
 }
 
+// ── Issue #5715: Incremental Tri-Color Mark + SATB Write Barrier + Bounded-Slice Sweep ──
+//
+// Persistent state across bounded STW slices for long-lived heaps (e.g., 2M+ live
+// objects). Buffers retain capacity across cycles to eliminate per-cycle mmap/page-fault
+// latency, and the gray worklist uses a LIFO stack so deep linked lists consume O(1)
+// scratch space instead of O(N).
+struct Evaluator::IncGcState {
+    enum class Phase : std::uint8_t {
+        Idle = 0,
+        Marking = 1,
+        Sweeping = 2,
+    };
+
+    Phase phase = Phase::Idle;
+    bool satb_registered = false;
+    bool pair_reused_in_cycle = false;
+
+    // Snapshot bounds at cycle start.
+    std::size_t n_pairs = 0;
+    std::size_t n_vecs = 0;
+    std::size_t n_cells = 0;
+    std::size_t n_errs = 0;
+    std::size_t n_strings = 0;
+    std::size_t n_floats = 0;
+    std::size_t n_frames = 0;
+    std::size_t n_hashes = 0;
+    std::uint64_t closure_hi_at_mark = 0;
+    std::uint64_t hash_mint_limit = 0;
+    std::uint64_t float_mint_limit = 0;
+    std::uint32_t mints_at_mark = 0;
+    std::uint64_t cycle_gc_us = 0;
+    std::size_t marked_count = 0;
+
+    // Persistent mark & free-at-mark buffers (capacity reused across cycles).
+    std::vector<std::uint8_t> seen_pair;
+    std::vector<std::uint8_t> pair_free_at_mark;
+    std::vector<std::uint8_t> seen_jit_pair;
+    std::vector<std::uint8_t> seen_vec;
+    std::vector<std::uint8_t> vec_free_at_mark;
+    std::vector<std::uint8_t> seen_ev_cell;
+    std::vector<std::uint8_t> cell_free_at_mark;
+    std::vector<std::uint8_t> seen_err;
+    std::vector<std::uint8_t> seen_string;
+    std::vector<std::uint8_t> free_at_mark;
+    std::vector<std::uint8_t> seen_float;
+    std::vector<std::uint8_t> float_free_at_mark;
+    std::vector<std::uint8_t> seen_hash;
+    std::vector<FlatHashTable*> hash_at_mark;
+    std::vector<std::uint8_t> seen_opaque;
+    std::vector<std::uint32_t> opaque_gen;
+    std::vector<std::uint8_t> live_frame;
+    std::vector<std::uint8_t> frame_scanned;
+    std::vector<std::uint8_t> env_frame_free_at_mark;
+    std::vector<EnvId> dead_snaps;
+
+    std::unordered_set<std::uint64_t> seen_ir;
+    std::unordered_set<std::uint64_t> live_tw;
+    std::unordered_set<std::uint64_t> expanded;
+    std::unordered_set<std::int64_t> live_channel_ids;
+    std::vector<const void*> channels_at_mark;
+
+    // LIFO gray worklist & pending closure expansion queue.
+    std::vector<EvalValue> work;
+    std::vector<std::uint64_t> pending_closures;
+
+    // Leaf-locked SATB buffer populated by mutators between mark slices.
+    std::mutex satb_mtx;
+    std::vector<EvalValue> satb_buf;
+
+    // Incremental sweep cursor & running totals.
+    int sweep_stage = 0;
+    std::size_t sweep_cursor = 0;
+    std::size_t live_pairs = 0;
+    std::size_t live_strings = 0;
+    std::size_t live_vecs = 0;
+    std::size_t live_cells = 0;
+    std::size_t live_hash_units = 0;
+    std::size_t live_floats = 0;
+    std::size_t freed_pairs = 0;
+    std::size_t freed_strings = 0;
+    std::size_t freed_vecs = 0;
+    std::size_t freed_cells = 0;
+    std::size_t freed_floats = 0;
+
+    void set_satb_active(bool on) noexcept {
+        if (on && !satb_registered) {
+            g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
+            satb_registered = true;
+        } else if (!on && satb_registered) {
+            g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
+            satb_registered = false;
+        }
+    }
+
+    ~IncGcState() { set_satb_active(false); }
+};
+
+void Evaluator::IncGcDeleter::operator()(IncGcState* p) const noexcept {
+    delete p;
+}
+
+void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
+    if (!inc_gc_marking_.load(std::memory_order_acquire))
+        return;
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr)
+        return;
+    try {
+        std::scoped_lock lock(st->satb_mtx);
+        if (inc_gc_marking_.load(std::memory_order_relaxed)) {
+            st->satb_buf.push_back(old_val);
+            inc_gc_satb_writes_total_.fetch_add(1, std::memory_order_relaxed);
+        }
+    } catch (...) {
+    }
+}
+
+void Evaluator::inc_gc_note_pair_reuse(std::size_t id) noexcept {
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr || st->phase == IncGcState::Phase::Idle)
+        return;
+    st->pair_reused_in_cycle = true;
+    if (id < st->seen_pair.size())
+        st->seen_pair[id] = 1;
+}
+
+void Evaluator::inc_gc_note_vec_reuse(std::size_t id) noexcept {
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr || st->phase == IncGcState::Phase::Idle)
+        return;
+    if (id < st->seen_vec.size())
+        st->seen_vec[id] = 1;
+}
+
+void Evaluator::inc_gc_note_cell_reuse(std::size_t id) noexcept {
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr || st->phase == IncGcState::Phase::Idle)
+        return;
+    if (id < st->seen_ev_cell.size())
+        st->seen_ev_cell[id] = 1;
+}
+
+void Evaluator::inc_gc_note_frame_reuse(EnvId id) noexcept {
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr || st->phase == IncGcState::Phase::Idle)
+        return;
+    if (id != NULL_ENV_ID && static_cast<std::size_t>(id) < st->live_frame.size())
+        st->live_frame[id] = 1;
+}
+
+void Evaluator::inc_gc_abort() noexcept {
+    inc_gc_marking_.store(false, std::memory_order_release);
+    inc_gc_active_.store(false, std::memory_order_release);
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr)
+        return;
+    st->set_satb_active(false);
+    st->phase = IncGcState::Phase::Idle;
+    st->work.clear();
+    st->pending_closures.clear();
+    {
+        std::scoped_lock lock(st->satb_mtx);
+        st->satb_buf.clear();
+    }
+}
+
+bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_envs,
+                                            std::span<const types::EvalValue> held,
+                                            std::uint64_t slice_start_us,
+                                            std::int64_t slice_wall_start_ms,
+                                            std::uint64_t slice_budget_us, bool& out_cycle_done,
+                                            std::uint64_t& out_cycle_gc_us) {
+    out_cycle_done = false;
+    out_cycle_gc_us = 0;
+
+    if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
+        has_panic_checkpoint() ||
+        aura::core::envframe_lifetime::should_block_compact_for_guards()) {
+        if (has_panic_checkpoint())
+            inc_gc_abort();
+        if (!inc_gc_active_.load(std::memory_order_relaxed)) {
+            tw_closure_allocs_.store(0, std::memory_order_relaxed);
+            reset_file_heap_allocs_since_reclaim();
+            tw_closure_allocs_trigger_ = kReclaimTriggerFloor;
+            file_heap_allocs_trigger_ = kReclaimTriggerFloor;
+        }
+        return false;
+    }
+
+    struct Active {
+        bool& flag;
+        explicit Active(bool& f)
+            : flag(f) {
+            flag = true;
+        }
+        Active(const Active&) = delete;
+        Active& operator=(const Active&) = delete;
+        Active(Active&&) = delete;
+        Active& operator=(Active&&) = delete;
+        ~Active() { flag = false; }
+    } active(file_reclaim_active_);
+
+    if (!aura_host_gc_begin())
+        return false;
+    struct HostGcEnd {
+        ~HostGcEnd() { aura_host_gc_end(); }
+    } host_gc_end;
+    (void)host_gc_end;
+
+    if (!inc_gc_)
+        inc_gc_.reset(new IncGcState());
+    IncGcState& st = *inc_gc_;
+    const std::uint64_t deadline_us = slice_start_us + slice_budget_us;
+
+    auto push_env_to = [&](const Env& e, std::vector<EvalValue>& dst) {
+        auto bind_guard = e.lock_bindings_shared();
+        const auto named = e.bindings();
+        const auto sym = e.bindings_symid();
+        if (named.size() == sym.size()) {
+            for (const auto& b : sym)
+                dst.push_back(b.second);
+        } else {
+            for (const auto& b : named)
+                dst.push_back(b.second);
+            for (const auto& b : sym)
+                dst.push_back(b.second);
+        }
+    };
+
+    auto absorb_frames = [&](std::vector<EnvId>& ids) {
+        if (ids.empty())
+            return;
+        std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
+        for (std::size_t i = 0; i < kEnvFramesShardCount; ++i)
+            rlock[i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[i].mu);
+        std::vector<EnvId> queue;
+        queue.swap(ids);
+        for (std::size_t qi = 0; qi < queue.size(); ++qi) {
+            const EnvId id = queue[qi];
+            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= st.n_frames)
+                continue;
+            if (st.frame_scanned[id])
+                continue;
+            st.frame_scanned[id] = 1;
+            st.live_frame[id] = 1;
+            const EnvFrame& fr = env_frames_[id];
+            if (fr.bindings_.size() == fr.bindings_symid_.size()) {
+                for (const auto& b : fr.bindings_symid_)
+                    st.work.push_back(b.second);
+            } else {
+                for (const auto& b : fr.bindings_)
+                    st.work.push_back(b.second);
+                for (const auto& b : fr.bindings_symid_)
+                    st.work.push_back(b.second);
+            }
+            const EnvId parent = fr.parent_id;
+            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < st.n_frames &&
+                !st.frame_scanned[parent])
+                queue.push_back(parent);
+        }
+    };
+
+    auto collect_roots_into = [&](bool initial_snapshot, const PendingClosurePins& pending_pins) {
+        std::vector<EnvId> pending;
+        auto note_frame = [&](EnvId id) {
+            if (id != NULL_ENV_ID)
+                pending.push_back(id);
+        };
+        if (st.n_frames > 0)
+            note_frame(static_cast<EnvId>(0));
+        note_frame(top_.parent_id());
+
+        for (const Env* root : stack_envs) {
+            const Env* cur = root;
+            const Env* seen_ptr[64]{};
+            int hops = 0;
+            while (cur && hops < 64) {
+                bool cycle = false;
+                for (int i = 0; i < hops; ++i) {
+                    if (seen_ptr[i] == cur) {
+                        cycle = true;
+                        break;
+                    }
+                }
+                if (cycle)
+                    break;
+                seen_ptr[hops++] = cur;
+                push_env_to(*cur, st.work);
+                note_frame(cur->parent_id());
+                if (const auto& snap = cur->cap_snapshot()) {
+                    int sh = 0;
+                    for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                        if (sp->bindings_.size() == sp->bindings_symid_.size()) {
+                            for (const auto& b : sp->bindings_symid_)
+                                st.work.push_back(b.second);
+                        } else {
+                            for (const auto& b : sp->bindings_)
+                                st.work.push_back(b.second);
+                            for (const auto& b : sp->bindings_symid_)
+                                st.work.push_back(b.second);
+                        }
+                        note_frame(sp->source_frame);
+                        note_frame(sp->parent_id);
+                    }
+                }
+                cur = cur->parent();
+            }
+        }
+        push_env_to(top_env(), st.work);
+        if (require_inject_env_)
+            push_env_to(*require_inject_env_, st.work);
+        for (Env* m : modules_) {
+            if (m)
+                push_env_to(*m, st.work);
+        }
+        for (const auto& h : held)
+            st.work.push_back(h);
+        {
+            std::vector<std::int64_t> fiber_results;
+            if (fiber_result_roots::collect(fiber_results) > 0) {
+                for (const auto raw : fiber_results)
+                    st.work.push_back(EvalValue(raw));
+            }
+            std::vector<std::int64_t> overlay_pending;
+            if (fiber_overlay_roots::collect(overlay_pending) > 0) {
+                for (const auto raw : overlay_pending)
+                    st.work.push_back(EvalValue(raw));
+            }
+            std::vector<std::int64_t> metrics_keys;
+            if (metrics_intern_roots::collect(metrics_keys) > 0) {
+                for (const auto raw : metrics_keys)
+                    st.work.push_back(EvalValue(raw));
+            }
+        }
+        {
+            codec_inflight_roots::RegistryLock codec_registry;
+            if (initial_snapshot)
+                st.hash_mint_limit = hash_mint_serial_next_.load(std::memory_order_acquire);
+            std::vector<std::int64_t> codec_values;
+            if (codec_inflight_roots::collect(codec_values) > 0) {
+                for (const auto raw : codec_values)
+                    st.work.push_back(EvalValue(raw));
+            }
+            if (initial_snapshot) {
+                st.n_strings = string_heap_.size();
+                string_heap_.free_slot_snapshot_into(st.free_at_mark);
+                st.n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
+                aura_float_pool_free_snapshot(st.float_free_at_mark);
+                st.float_mint_limit = aura_float_pool_mint_limit();
+                {
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    st.n_pairs = pairs_.size();
+                    st.n_vecs = vector_heap_.size();
+                    st.n_cells = cells_.size();
+                    st.n_errs = error_values_.size();
+                    st.pair_free_at_mark.assign(pair_on_freelist_.begin(), pair_on_freelist_.end());
+                    st.vec_free_at_mark.assign(vector_on_freelist_.begin(),
+                                               vector_on_freelist_.end());
+                    st.cell_free_at_mark.assign(cell_on_freelist_eval_.begin(),
+                                                cell_on_freelist_eval_.end());
+                    const auto gens = ffi_runtime_.opaque_generations();
+                    st.opaque_gen.assign(gens.begin(), gens.end());
+                    st.seen_opaque.assign(opaque_heap_.size(), 0);
+                }
+            }
+        }
+        {
+            std::scoped_lock lock(alloc_storage_lock_);
+            for (const auto& entry : short_str_cache_)
+                st.work.push_back(entry.second);
+            string_intern_by_sym_.for_each_live([&](const EvalValue& v) { st.work.push_back(v); });
+            keyword_intern_by_sym_.for_each_live([&](const EvalValue& v) { st.work.push_back(v); });
+            float_intern_by_node_.for_each_live([&](const EvalValue& v) { st.work.push_back(v); });
+            if (last_eval_current_result_)
+                st.work.push_back(*last_eval_current_result_);
+        }
+        for (const auto& snap : switch_define_snaps_) {
+            for (const auto& e : snap.entries)
+                st.work.push_back(e.value);
+        }
+        absorb_frames(pending);
+        seed_pinned_closures_5535(closures_shards_, pending_pins, st.pending_closures);
+    };
+
+    auto drain_satb = [&]() {
+        {
+            std::scoped_lock lock(st.satb_mtx);
+            if (!st.satb_buf.empty()) {
+                st.work.insert(st.work.end(), st.satb_buf.begin(), st.satb_buf.end());
+                st.satb_buf.clear();
+            }
+        }
+        std::vector<std::int64_t> global_satb;
+        aura_gc_satb_drain(global_satb);
+        if (!global_satb.empty()) {
+            st.work.reserve(st.work.size() + global_satb.size());
+            for (const auto raw : global_satb)
+                st.work.push_back(EvalValue(raw));
+        }
+    };
+
+    // ── Phase 1: Idle -> StartCycle (Root Snapshot STW) ────────────────────
+    if (st.phase == IncGcState::Phase::Idle) {
+        const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
+        const std::int64_t roots_w0 = aura::gc_trace::now_wall_ms();
+
+        st.closure_hi_at_mark = aura_gc_sweep_published_closure_hi() != 0
+                                    ? aura_gc_sweep_published_closure_hi()
+                                    : closure_id_watermark();
+        st.mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+        st.cycle_gc_us = 0;
+        st.marked_count = 0;
+        st.pair_reused_in_cycle = false;
+
+        st.live_channel_ids.clear();
+        st.channels_at_mark.clear();
+        {
+            std::scoped_lock lk(channels_mtx_);
+            st.channels_at_mark.reserve(channels_.size());
+            for (const auto& c : channels_)
+                st.channels_at_mark.push_back(c.get());
+        }
+        {
+            std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
+            for (std::size_t i = 0; i < kEnvFramesShardCount; ++i)
+                rlock[i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[i].mu);
+            std::shared_lock<std::shared_mutex> flk(env_frames_mtx_);
+            st.n_frames = env_frames_.size();
+            st.env_frame_free_at_mark.assign(env_frame_on_freelist_.begin(),
+                                             env_frame_on_freelist_.end());
+        }
+        st.live_frame.assign(st.n_frames, 0);
+        st.frame_scanned.assign(st.n_frames, 0);
+        st.seen_ir.clear();
+        st.live_tw.clear();
+        st.expanded.clear();
+        st.work.clear();
+        st.pending_closures.clear();
+        {
+            std::scoped_lock lock(st.satb_mtx);
+            st.satb_buf.clear();
+        }
+        {
+            std::vector<std::int64_t> stale_satb;
+            aura_gc_satb_drain(stale_satb);
+        }
+
+        const PendingClosurePins pending_pins(*this);
+        collect_roots_into(/*initial_snapshot=*/true, pending_pins);
+
+        // Size mark bitmaps reusing existing vector capacities (pure memset).
+        st.seen_pair.assign(st.n_pairs, 0);
+        st.seen_jit_pair.assign(
+            static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base()), 0);
+        st.seen_vec.assign(st.n_vecs, 0);
+        st.seen_ev_cell.assign(st.n_cells, 0);
+        st.seen_err.assign(st.n_errs, 0);
+        st.seen_string.assign(st.n_strings, 0);
+        st.seen_float.assign(st.n_floats, 0);
+        {
+            std::scoped_lock hash_lock(hash_tables_mtx_);
+            st.hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
+            st.n_hashes = st.hash_at_mark.size();
+            st.seen_hash.assign(st.n_hashes, 0);
+        }
+
+        FileModeReclaimView view;
+        FileModeMarkContext init_ctx{
+            st.work,         st.seen_pair,   st.seen_jit_pair, st.seen_vec,        st.seen_hash,
+            st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
+            pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
+            st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
+        init_ctx.pending_closures = &st.pending_closures;
+        aura_pair_roots_scan_all(
+            [](std::int64_t raw, void* ud) {
+                file_reclaim_mark_child(types::EvalValue{raw},
+                                        *static_cast<FileModeMarkContext*>(ud));
+            },
+            &init_ctx);
+        aura_host_gc_for_each_snapshot(
+            [](std::int64_t raw, void* ud) {
+                file_reclaim_mark_child(types::EvalValue{raw},
+                                        *static_cast<FileModeMarkContext*>(ud));
+            },
+            &init_ctx);
+
+        st.phase = IncGcState::Phase::Marking;
+        st.set_satb_active(true);
+        inc_gc_marking_.store(true, std::memory_order_release);
+        inc_gc_active_.store(true, std::memory_order_release);
+
+        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0,
+                                         aura::gc_trace::now_steady_us(), roots_w0,
+                                         aura::gc_trace::now_wall_ms());
+    }
+
+    // ── Phase 2: Incremental Mark Slice (+ Final Remark when drained) ──────
+    if (st.phase == IncGcState::Phase::Marking) {
+        const std::uint64_t mark_t0 = aura::gc_trace::now_steady_us();
+        const std::int64_t mark_w0 = aura::gc_trace::now_wall_ms();
+        std::size_t slice_marked = 0;
+
+        drain_satb();
+
+        FileModeReclaimView view;
+        FileModeMarkContext mark_ctx{
+            st.work,         st.seen_pair,   st.seen_jit_pair, st.seen_vec,        st.seen_hash,
+            st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
+            pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
+            st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
+        mark_ctx.pending_closures = &st.pending_closures;
+
+        const PendingClosurePins pending_pins(*this);
+        constexpr std::size_t kMarkCheckBatch = 1024;
+        bool budget_exhausted = false;
+
+        for (int guard = 0; guard < 1000000; ++guard) {
+            {
+                std::scoped_lock hash_lock(hash_tables_mtx_);
+                if (st.seen_hash.size() < g_hash_tables.size())
+                    st.seen_hash.resize(g_hash_tables.size(), 0);
+                std::size_t batch = 0;
+                while (!st.work.empty()) {
+                    const EvalValue cur_v = st.work.back();
+                    st.work.pop_back();
+                    ++slice_marked;
+                    ++st.marked_count;
+                    file_reclaim_mark_value(cur_v, mark_ctx);
+                    if (++batch >= kMarkCheckBatch) {
+                        batch = 0;
+                        if (aura::gc_trace::now_steady_us() >= deadline_us) {
+                            budget_exhausted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (budget_exhausted)
+                break;
+            if (st.pending_closures.empty())
+                break;
+            std::vector<EnvId> more;
+            expand_pending_closures_5535(closures_shards_, st.pending_closures, st.expanded,
+                                         pending_pins, st.live_tw, st.seen_ir, more,
+                                         [](std::uint64_t id) { return closures_shard_index(id); });
+            if (!more.empty())
+                absorb_frames(more);
+            if (aura::gc_trace::now_steady_us() >= deadline_us) {
+                budget_exhausted = true;
+                break;
+            }
+            if (st.work.empty() && st.pending_closures.empty())
+                break;
+        }
+
+        if (slice_marked > 0) {
+            aura::gc_trace::record_stw_phase(
+                "mark", "tw_inc_gc", mark_t0, aura::gc_trace::now_steady_us(), mark_w0,
+                aura::gc_trace::now_wall_ms(), static_cast<std::uint64_t>(slice_marked), 0);
+        }
+
+        // If worklist & pending closures are empty and budget permits (or this
+        // slice started with an empty worklist), run Final Remark STW and enter Sweep.
+        if (st.work.empty() && st.pending_closures.empty() &&
+            (!budget_exhausted || slice_marked == 0)) {
+            const std::uint64_t rem_t0 = aura::gc_trace::now_steady_us();
+            const std::int64_t rem_w0 = aura::gc_trace::now_wall_ms();
+
+            const PendingClosurePins remark_pins(*this);
+            collect_roots_into(/*initial_snapshot=*/false, remark_pins);
+            drain_satb();
+            aura_pair_roots_scan_all(
+                [](std::int64_t raw, void* ud) {
+                    file_reclaim_mark_child(types::EvalValue{raw},
+                                            *static_cast<FileModeMarkContext*>(ud));
+                },
+                &mark_ctx);
+            aura_host_gc_for_each_snapshot(
+                [](std::int64_t raw, void* ud) {
+                    file_reclaim_mark_child(types::EvalValue{raw},
+                                            *static_cast<FileModeMarkContext*>(ud));
+                },
+                &mark_ctx);
+
+            for (int guard = 0; guard < 1000000; ++guard) {
+                {
+                    std::scoped_lock hash_lock(hash_tables_mtx_);
+                    if (st.seen_hash.size() < g_hash_tables.size())
+                        st.seen_hash.resize(g_hash_tables.size(), 0);
+                    while (!st.work.empty()) {
+                        const EvalValue cur_v = st.work.back();
+                        st.work.pop_back();
+                        ++st.marked_count;
+                        file_reclaim_mark_value(cur_v, mark_ctx);
+                    }
+                }
+                if (st.pending_closures.empty())
+                    break;
+                std::vector<EnvId> more;
+                expand_pending_closures_5535(
+                    closures_shards_, st.pending_closures, st.expanded, remark_pins, st.live_tw,
+                    st.seen_ir, more, [](std::uint64_t id) { return closures_shard_index(id); });
+                if (!more.empty())
+                    absorb_frames(more);
+                if (st.work.empty() && st.pending_closures.empty())
+                    break;
+            }
+
+            inc_gc_marking_.store(false, std::memory_order_release);
+            st.set_satb_active(false);
+            st.phase = IncGcState::Phase::Sweeping;
+            st.sweep_stage = 0;
+            st.sweep_cursor = 0;
+            st.live_pairs = 0;
+            st.live_strings = 0;
+            st.live_vecs = 0;
+            st.live_cells = 0;
+            st.live_hash_units = 0;
+            st.live_floats = 0;
+            st.freed_pairs = 0;
+            st.freed_strings = 0;
+            st.freed_vecs = 0;
+            st.freed_cells = 0;
+            st.freed_floats = 0;
+
+            aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0,
+                                             aura::gc_trace::now_steady_us(), rem_w0,
+                                             aura::gc_trace::now_wall_ms());
+        }
+    }
+
+    // ── Phase 3: Incremental Bounded-Slice Sweep ───────────────────────────
+    if (st.phase == IncGcState::Phase::Sweeping) {
+        const std::uint64_t sweep_t0 = aura::gc_trace::now_steady_us();
+        const std::int64_t sweep_w0 = aura::gc_trace::now_wall_ms();
+        bool did_sweep_work = false;
+        constexpr std::size_t kSweepChunk = 8192;
+        constexpr std::size_t kHashSweepChunk = 4096;
+        const auto voidv = types::make_void();
+
+        while (st.phase == IncGcState::Phase::Sweeping) {
+            if (did_sweep_work && aura::gc_trace::now_steady_us() >= deadline_us)
+                break;
+
+            if (st.sweep_stage == 0) {
+                // Stage 0: pairs_
+                std::scoped_lock lock(alloc_storage_lock_);
+                const std::size_t pair_n = std::min(st.n_pairs, pairs_.size());
+                if (pair_on_freelist_.size() < pair_n)
+                    pair_on_freelist_.resize(pair_n, 0);
+                const std::size_t end = std::min(pair_n, st.sweep_cursor + kSweepChunk);
+                for (std::size_t i = st.sweep_cursor; i < end; ++i) {
+                    if (st.seen_pair[i] ||
+                        (i < pair_arena_owner_.size() && pair_arena_owner_[i] != 0)) {
+                        st.seen_pair[i] = 1;
+                        pair_on_freelist_[i] = 0;
+                        ++st.live_pairs;
+                        continue;
+                    }
+                    if ((i < st.pair_free_at_mark.size() && st.pair_free_at_mark[i]) ||
+                        pair_on_freelist_[i])
+                        continue;
+                    pairs_[i].car = voidv;
+                    pairs_[i].cdr = voidv;
+                    if (i < g_pair_slots.size() && g_pair_slots[i]) {
+                        g_pair_slots[i]->car = voidv.val;
+                        g_pair_slots[i]->cdr = voidv.val;
+                    }
+                    pair_on_freelist_[i] = 1;
+                    pair_reuse_freelist_.push_back(i);
+                    ++st.freed_pairs;
+                }
+                st.sweep_cursor = end;
+                did_sweep_work = true;
+                if (st.sweep_cursor >= pair_n) {
+                    if (pairs_.size() > st.n_pairs)
+                        st.live_pairs += (pairs_.size() - st.n_pairs);
+                    if (!st.pair_reused_in_cycle)
+                        trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
+                    st.sweep_stage = 1;
+                    st.sweep_cursor = 1;
+                }
+            } else if (st.sweep_stage == 1) {
+                // Stage 1: string_heap_
+                std::scoped_lock lock(alloc_storage_lock_);
+                const std::size_t str_n = std::min(st.n_strings, string_heap_.size());
+                const std::size_t end = std::min(str_n, st.sweep_cursor + kSweepChunk);
+                const auto [chunk_live, chunk_freed] = string_heap_.release_unmarked_range(
+                    st.seen_string, st.free_at_mark, st.sweep_cursor, end, &string_slot_tenants_,
+                    &string_arena_owner_);
+                st.live_strings += chunk_live;
+                st.freed_strings += chunk_freed;
+                st.sweep_cursor = end;
+                did_sweep_work = true;
+                if (st.sweep_cursor >= str_n) {
+                    if (string_heap_.size() > st.n_strings)
+                        st.live_strings += (string_heap_.size() - st.n_strings);
+                    st.sweep_stage = 2;
+                    st.sweep_cursor = 0;
+                }
+            } else if (st.sweep_stage == 2) {
+                // Stage 2: vector_heap_
+                std::scoped_lock lock(alloc_storage_lock_);
+                const std::size_t vec_n = std::min(st.n_vecs, vector_heap_.size());
+                if (vector_on_freelist_.size() < vec_n)
+                    vector_on_freelist_.resize(vec_n, 0);
+                const std::size_t end = std::min(vec_n, st.sweep_cursor + kSweepChunk);
+                for (std::size_t i = st.sweep_cursor; i < end; ++i) {
+                    if (st.seen_vec[i] ||
+                        (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
+                        vector_on_freelist_[i] = 0;
+                        ++st.live_vecs;
+                        continue;
+                    }
+                    if ((i < st.vec_free_at_mark.size() && st.vec_free_at_mark[i]) ||
+                        vector_on_freelist_[i])
+                        continue;
+                    vector_heap_[i].clear();
+                    vector_on_freelist_[i] = 1;
+                    vector_reuse_freelist_.push_back(i);
+                    ++st.freed_vecs;
+                }
+                st.sweep_cursor = end;
+                did_sweep_work = true;
+                if (st.sweep_cursor >= vec_n) {
+                    if (vector_heap_.size() > st.n_vecs)
+                        st.live_vecs += (vector_heap_.size() - st.n_vecs);
+                    st.sweep_stage = 3;
+                    st.sweep_cursor = 0;
+                }
+            } else if (st.sweep_stage == 3) {
+                // Stage 3: cells_
+                std::scoped_lock lock(alloc_storage_lock_);
+                const std::size_t cell_n = std::min(st.n_cells, cells_.size());
+                if (cell_on_freelist_eval_.size() < cell_n)
+                    cell_on_freelist_eval_.resize(cell_n, 0);
+                const std::size_t end = std::min(cell_n, st.sweep_cursor + kSweepChunk);
+                for (std::size_t i = st.sweep_cursor; i < end; ++i) {
+                    if ((i < st.seen_ev_cell.size() && st.seen_ev_cell[i]) ||
+                        (i < cell_arena_owner_.size() && cell_arena_owner_[i] != 0)) {
+                        cell_on_freelist_eval_[i] = 0;
+                        ++st.live_cells;
+                        continue;
+                    }
+                    if ((i < st.cell_free_at_mark.size() && st.cell_free_at_mark[i]) ||
+                        cell_on_freelist_eval_[i])
+                        continue;
+                    cells_[i] = voidv;
+                    cell_on_freelist_eval_[i] = 1;
+                    cell_reuse_eval_.push_back(i);
+                    ++st.freed_cells;
+                }
+                st.sweep_cursor = end;
+                did_sweep_work = true;
+                if (st.sweep_cursor >= cell_n) {
+                    if (cells_.size() > st.n_cells)
+                        st.live_cells += (cells_.size() - st.n_cells);
+                    st.sweep_stage = 4;
+                    st.sweep_cursor = 0;
+                }
+            } else if (st.sweep_stage == 4) {
+                // Stage 4: g_hash_tables
+                std::scoped_lock hlock(hash_tables_mtx_);
+                std::scoped_lock lock(alloc_storage_lock_);
+                const std::size_t hash_n =
+                    std::min({st.seen_hash.size(), st.hash_at_mark.size(), g_hash_tables.size()});
+                const std::size_t end = std::min(hash_n, st.sweep_cursor + kHashSweepChunk);
+                for (std::size_t i = st.sweep_cursor; i < end; ++i) {
+                    if (st.seen_hash[i]) {
+                        if (g_hash_tables[i] != nullptr) {
+                            st.live_hash_units +=
+                                (FlatHashTable::total_bytes(g_hash_tables[i]->capacity) +
+                                 kReclaimWindowUnitBytes - 1) /
+                                kReclaimWindowUnitBytes;
+                        }
+                        continue;
+                    }
+                    if (i >= hash_owned_.size() || !hash_owned_[i])
+                        continue;
+                    if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
+                        continue;
+                    if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
+                        continue;
+                    if (g_hash_tables[i] != st.hash_at_mark[i])
+                        continue;
+                    if (i < hash_mint_serial_.size() && hash_mint_serial_[i] > st.hash_mint_limit)
+                        continue;
+                    if (codec_inflight_roots::is_hash_slot_protected(i))
+                        continue;
+                    if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
+                        continue;
+                    auto* ht = g_hash_tables[i];
+                    g_hash_tables[i] = nullptr;
+                    if (ht)
+                        FlatHashTable::destroy(ht);
+                    if (i < g_hash_tenants.size())
+                        g_hash_tenants[i] = 0;
+                    hash_owned_[i] = 0;
+                    if (hash_on_freelist_.size() <= i)
+                        hash_on_freelist_.resize(i + 1, 0);
+                    hash_on_freelist_[i] = 1;
+                    hash_reuse_freelist_.push_back(i);
+                    ++hash_tables_released_;
+                }
+                st.sweep_cursor = end;
+                did_sweep_work = true;
+                if (st.sweep_cursor >= hash_n) {
+                    st.sweep_stage = 5;
+                    st.sweep_cursor = 0;
+                }
+            } else if (st.sweep_stage == 5) {
+                // Stage 5: float pool
+                const std::size_t end = std::min(st.n_floats, st.sweep_cursor + kSweepChunk);
+                std::uint64_t chunk_freed = 0;
+                st.live_floats = static_cast<std::size_t>(aura_float_pool_release_unmarked_range(
+                    st.seen_float, st.float_free_at_mark, st.float_mint_limit,
+                    capability_tenant_id_, st.sweep_cursor, end, &chunk_freed));
+                st.freed_floats += static_cast<std::size_t>(chunk_freed);
+                st.sweep_cursor = end;
+                did_sweep_work = true;
+                if (st.sweep_cursor >= st.n_floats) {
+                    st.sweep_stage = 6;
+                    st.sweep_cursor = 0;
+                }
+            } else {
+                // Stage 6: closures, env_frames, JIT pairs, opaques, channels & cycle finalize
+                const PendingClosurePins pending_pins(*this);
+                SweptClosureStamps swept_stamps(*this);
+                {
+                    aura::compiler::lock_order::AuditScope lo_closures(
+                        aura::compiler::lock_order::Level::Closures);
+                    std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
+                    for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
+                        cl_lock[cl_i] =
+                            std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
+                    bump_closures_apply_epoch();
+                    drop_apply_closure_tls();
+                    for (auto& cl_sh : closures_shards_) {
+                        for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
+                            const auto id = it->first;
+                            if (pending_pins(id) || id >= st.closure_hi_at_mark ||
+                                st.live_tw.contains(id) || st.seen_ir.contains(id) ||
+                                it->second.arena_frame_id != 0) {
+                                ++it;
+                                continue;
+                            }
+                            invalidate_closure_lifetime(it->second);
+                            swept_stamps.note(it->first);
+                            it = cl_sh.map.erase(it);
+                        }
+                    }
+                }
+                (void)prune_closure_tenant_stamps();
+
+                st.dead_snaps.clear();
+                {
+                    std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount>
+                        ef_barrier;
+                    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
+                        ef_barrier[ef_i] =
+                            std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
+                    std::unique_lock<std::shared_mutex> wlock(env_frames_mtx_);
+                    const std::size_t ef_n = std::min(st.n_frames, env_frames_.size());
+                    if (env_frame_on_freelist_.size() < env_frames_.size())
+                        env_frame_on_freelist_.resize(env_frames_.size(), 0);
+                    std::size_t newly = 0;
+                    for (std::size_t i = 0; i < ef_n; ++i) {
+                        const bool live = i < st.live_frame.size() && st.live_frame[i] != 0;
+                        if (live) {
+                            env_frame_on_freelist_[i] = 0;
+                            continue;
+                        }
+                        if ((i < st.env_frame_free_at_mark.size() &&
+                             st.env_frame_free_at_mark[i]) ||
+                            env_frame_on_freelist_[i])
+                            continue;
+                        EnvFrame& fr = env_frames_[i];
+                        fr.bindings_.clear();
+                        fr.bindings_symid_.clear();
+                        fr.bindings_linear_ownership_state_.clear();
+                        fr.pool_ = nullptr;
+                        fr.live_safe_top_ = false;
+                        fr.version_ = INVALID_VERSION;
+                        env_frame_on_freelist_[i] = 1;
+                        const auto id = static_cast<EnvId>(i);
+                        env_frame_reuse_.push_back(id);
+                        st.dead_snaps.push_back(id);
+                        ++newly;
+                    }
+                    env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
+                }
+                if (!st.dead_snaps.empty()) {
+                    std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
+                    for (const EnvId id : st.dead_snaps)
+                        cap_snap_cache_.erase(id);
+                }
+
+                {
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    if (aura_pair_gc_armed() &&
+                        aura_jit_frames_active() == aura_pair_roots_total_depth()) {
+                        const std::uint64_t jit_base = aura_pair_jit_base();
+                        const std::size_t jit_n = std::min<std::size_t>(
+                            static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
+                            st.seen_jit_pair.size());
+                        for (std::size_t jx = 0; jx < jit_n; ++jx) {
+                            if (st.seen_jit_pair[jx])
+                                continue;
+                            const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
+                            PairSlot* jit_slot = g_pair_slots[id];
+                            if (!jit_slot)
+                                continue;
+                            if (g_pair_slots.load_tenant(id) != capability_tenant_id_)
+                                continue;
+                            if (g_pair_slots.release(id, jit_slot)) {
+                                aura_pair_slot_free(jit_slot);
+                                aura_pair_id_recycle(id);
+                            }
+                        }
+                    }
+
+                    file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
+                    const std::size_t dead_high_water =
+                        reclaim_dead_slots(st.n_pairs, st.live_pairs) +
+                        reclaim_dead_slots(st.n_vecs, st.live_vecs) +
+                        reclaim_dead_slots(st.n_strings, st.live_strings) +
+                        reclaim_dead_slots(st.n_cells, st.live_cells) +
+                        reclaim_dead_slots(st.n_floats, st.live_floats);
+                    const std::size_t live_mark = st.live_pairs + st.live_vecs + st.live_cells +
+                                                  st.live_strings + st.live_hash_units +
+                                                  st.live_floats;
+                    tw_last_live_.store(live_mark, std::memory_order_relaxed);
+                    tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
+                    note_live_set_for_reclaim_trigger(live_mark, st.mints_at_mark, dead_high_water);
+                }
+
+                tw_closure_allocs_.store(0, std::memory_order_relaxed);
+                ++file_heap_reclaim_runs_;
+
+                std::vector<std::pair<void*, void*>> native_fins;
+                {
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    ffi_runtime_.mark_live_view_owners(st.seen_opaque);
+                    native_fins =
+                        ffi_runtime_.take_unreachable_handles(opaque_heap_, st.seen_opaque);
+                }
+                for (const auto& fp : native_fins)
+                    FFIRuntime::run_native_finalizer(fp.first, fp.second);
+                (void)sweep_unreachable_channels_4854(channels_, channels_free_, channels_mtx_,
+                                                      st.channels_at_mark,
+                                                      std::move(st.live_channel_ids));
+
+                st.phase = IncGcState::Phase::Idle;
+                inc_gc_active_.store(false, std::memory_order_release);
+                inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
+                out_cycle_done = true;
+                did_sweep_work = true;
+            }
+        }
+
+        if (did_sweep_work) {
+            aura::gc_trace::record_stw_phase("sweep", "tw_inc_gc", sweep_t0,
+                                             aura::gc_trace::now_steady_us(), sweep_w0,
+                                             aura::gc_trace::now_wall_ms());
+        }
+    }
+
+    const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
+    st.cycle_gc_us += (slice_end_us >= slice_start_us ? (slice_end_us - slice_start_us) : 0);
+    inc_gc_slices_total_.fetch_add(1, std::memory_order_relaxed);
+    if (out_cycle_done)
+        out_cycle_gc_us = st.cycle_gc_us;
+    return true;
+}
+
 void Evaluator::abandon_file_heap_freelists() {
+    inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
     pair_reuse_freelist_.clear();
     pair_on_freelist_.clear();
@@ -3369,12 +4351,14 @@ void Evaluator::abandon_file_heap_freelists() {
 }
 
 void Evaluator::abandon_vector_reuse_freelist() {
+    inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
     vector_reuse_freelist_.clear();
     vector_on_freelist_.clear();
 }
 
 void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_n) {
+    inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
     if (pair_on_freelist_.size() > pairs_n)
         pair_on_freelist_.resize(pairs_n);
@@ -3416,6 +4400,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
         }
         clear_pair_workspace_bit(id);
         note_inrange_pair_mint(id);
+        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+            inc_gc_note_pair_reuse(id);
         finish_pair_owner(id);
         return id;
     }
@@ -3469,6 +4455,8 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
         vector_heap_[id].assign(elems.begin(), elems.end());
         clear_vector_workspace_bit(id);
         note_inrange_vector_mint(id);
+        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+            inc_gc_note_vec_reuse(id);
         finish_vec_owner(id);
         return id;
     }
@@ -3522,6 +4510,8 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
         vector_heap_[id].assign(n, init);
         clear_vector_workspace_bit(id);
         note_inrange_vector_mint(id);
+        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+            inc_gc_note_vec_reuse(id);
         finish_vec_owner(id);
         return id;
     }
@@ -4007,6 +4997,13 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                     if (id < string_slot_tenants_.size())
                         string_slot_tenants_[id] = 0;
                 }
+            }
+        }
+        if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr) [[unlikely]] {
+            // Protect slots released by arena pop mid-cycle if re-minted before sweep.
+            for (const std::size_t sid : dead_strings) {
+                if (sid < inc_gc_->free_at_mark.size())
+                    inc_gc_->free_at_mark[sid] = 1;
             }
         }
         if (!dead_strings.empty()) {

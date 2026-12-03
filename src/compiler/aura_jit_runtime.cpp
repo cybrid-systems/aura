@@ -7364,6 +7364,7 @@ extern "C" void aura_cell_set_checked(int64_t cell_id, int64_t val, std::uint64_
                 return;
             }
         }
+        aura_gc_satb_write_barrier(g_cell_heap[static_cast<size_t>(cell_id)]);
         g_cell_heap[static_cast<size_t>(cell_id)] = val;
         note_cell_heap_write_(); // Issue #4601: invalidate JIT cell-read caches
     }
@@ -8045,6 +8046,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                 uint8_t m = meta[slot];
                 if (m == HASH_OCCUPIED) {
                     if (keys[slot] == key) {
+                        aura_gc_satb_write_barrier(vals[slot]);
                         vals[slot] = val;
                         aura_unlock_workspace_write();
                         return 0; // updated existing
@@ -8133,6 +8135,8 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
                 // this slot (reusing the deleted entry's probe
                 // distance). If no insert follows, the slot stays
                 // a tombstone until rebuild.
+                aura_gc_satb_write_barrier(keys[slot]);
+                aura_gc_satb_write_barrier(ht->values()[slot]);
                 meta[slot] = HASH_TOMBSTONE;
                 --ht->size;
                 result = 1;
@@ -8843,6 +8847,39 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked(
             g_float_on_freelist[i] = 1;
         g_float_free_list.push_back(i);
     }
+    const std::size_t live = g_float_pool.size() > g_float_free_list.size()
+                                 ? g_float_pool.size() - g_float_free_list.size()
+                                 : 0;
+    return static_cast<std::uint64_t>(live);
+}
+
+// Issue #5715: bounded-range float pool sweep for incremental GC slices.
+extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
+    const std::vector<std::uint8_t>& seen, // NOLINT(bugprone-easily-swappable-parameters)
+    const std::vector<std::uint8_t>& free_at_mark, std::uint64_t mint_limit,
+    std::uint64_t owner_tenant, std::size_t begin_idx, std::size_t end_idx,
+    std::uint64_t* out_freed) {
+    std::scoped_lock lock(g_float_pool_mtx);
+    const std::size_t n = std::min({end_idx, seen.size(), g_float_pool.size()});
+    std::uint64_t freed = 0;
+    for (std::size_t i = begin_idx; i < n; ++i) {
+        if (seen[i])
+            continue;
+        if (i < g_float_tenants.size() && g_float_tenants[i] != owner_tenant)
+            continue;
+        if (i < free_at_mark.size() && free_at_mark[i])
+            continue;
+        if (i < g_float_on_freelist.size() && g_float_on_freelist[i])
+            continue;
+        if (i < g_float_mint_serial.size() && g_float_mint_serial[i] > mint_limit)
+            continue;
+        if (i < g_float_on_freelist.size())
+            g_float_on_freelist[i] = 1;
+        g_float_free_list.push_back(i);
+        ++freed;
+    }
+    if (out_freed != nullptr)
+        *out_freed = freed;
     const std::size_t live = g_float_pool.size() > g_float_free_list.size()
                                  ? g_float_pool.size() - g_float_free_list.size()
                                  : 0;

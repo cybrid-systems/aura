@@ -3031,7 +3031,7 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
         "query:gc-pause-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             const auto summary = aura::gc_trace::snapshot_summary();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(18)));
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(22)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", 5713);
@@ -3047,6 +3047,9 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-pause-mark-us", static_cast<std::int64_t>(summary.mark_us));
             insert_kv("gc-pause-sweep-us", static_cast<std::int64_t>(summary.sweep_us));
             insert_kv("gc-pause-compact-us", static_cast<std::int64_t>(summary.compact_us));
+            insert_kv("gc-incremental-slices", static_cast<std::int64_t>(ev.inc_gc_slices_total()));
+            insert_kv("gc-incremental-cycles", static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
+            insert_kv("gc-satb-writes", static_cast<std::int64_t>(ev.inc_gc_satb_writes_total()));
             insert_kv("grow-events-over-1ms",
                       static_cast<std::int64_t>(summary.grow_events_over_1ms));
             insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));

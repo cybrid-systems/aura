@@ -1179,6 +1179,8 @@ bool Env::unbind_local(std::string_view n) {
     bool removed = false;
     for (std::size_t i = bindings_.size(); i > 0; --i) {
         if (bindings_[i - 1].first == n) {
+            if (owner_ != nullptr)
+                owner_->gc_satb_write(bindings_[i - 1].second);
             bindings_.erase(bindings_.begin() + static_cast<std::ptrdiff_t>(i - 1));
             removed = true;
             break;
@@ -1212,6 +1214,8 @@ bool Env::unbind_local_symid(aura::ast::SymId s) {
     bool removed = false;
     for (std::size_t i = bindings_symid_.size(); i > 0; --i) {
         if (bindings_symid_[i - 1].first == s) {
+            if (owner_ != nullptr)
+                owner_->gc_satb_write(bindings_symid_[i - 1].second);
             bindings_symid_.erase(bindings_symid_.begin() + static_cast<std::ptrdiff_t>(i - 1));
             if (i - 1 < bindings_linear_ownership_state_.size())
                 bindings_linear_ownership_state_.erase(bindings_linear_ownership_state_.begin() +
@@ -1761,6 +1765,8 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
             continue;
         if (id < env_frame_on_freelist_.size())
             env_frame_on_freelist_[id] = 0;
+        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+            inc_gc_note_frame_reuse(id);
         // Issue #4790: a reused slot is ALREADY PUBLISHED, so the restamp
         // below rewrites memory a shard-locked reader may be reading. Every
         // reader of a published slot (lookup / materialize_call_env, the

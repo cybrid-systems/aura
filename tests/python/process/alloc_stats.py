@@ -631,3 +631,146 @@ class AllocStats(unittest.TestCase):
             f"expected >=80% drop: off={off} on={on}",
         )
         self.assertLess(on["gc_p99_us"], 5000, f"expected p99 < 5ms: on={on}")
+
+    def test_incremental_gc_satb_mutation_correctness(self) -> None:
+        """Issue #5715: incremental tri-color GC + SATB barrier preserves live mutated graphs."""
+        prog = r"""
+(define (build-chain n acc)
+  (if (= n 0)
+      acc
+      (build-chain (- n 1) (cons (string-append "k" (number->string (modulo n 97))) acc))))
+
+;; Large live set to force multi-slice incremental mark & sweep.
+(define ballast (build-chain 120000 '()))
+
+;; Mutable containers whose edges will be overwritten mid-mark while moving
+;; children into newborn containers (classic Yuasa SATB write-barrier stress).
+(define p-box (cons (cons "p-car-orig" (list 1 2 3)) (cons "p-cdr-orig" (list 4 5 6))))
+(define v-box (make-vector 64 #f))
+(define h-box (hash))
+(define c-val (list "cell-orig" (string-append "c" "0")))
+(define saved '())
+
+(let ((i 0))
+  (while (< i 64)
+    (vector-set! v-box i (cons (string-append "v" (number->string i)) i))
+    (hash-set! h-box (string-append "hk" (number->string i))
+               (cons (string-append "hv" (number->string i)) i))
+    (set! i (+ i 1))))
+
+;; Churn allocations while performing SATB-sensitive edge moves across pairs,
+;; vectors, hashes, and mutable cells.
+(let ((iter 0))
+  (while (< iter 80)
+    ;; Allocate temporary garbage to advance incremental GC slices.
+    (build-chain 1500 '())
+    ;; Move pair children to newborn cons and overwrite original slots.
+    (let ((old-car (car p-box))
+          (old-cdr (cdr p-box)))
+      (set! saved (cons (cons old-car old-cdr) saved))
+      (set-car! p-box (cons (string-append "pc-" (number->string iter)) iter))
+      (set-cdr! p-box (cons (string-append "pd-" (number->string iter)) iter)))
+    ;; Move vector element and overwrite with vector-set! / periodic vector-fill!.
+    (let* ((idx (modulo iter 64))
+           (old-v (vector-ref v-box idx)))
+      (set! saved (cons old-v saved))
+      (vector-set! v-box idx (cons (string-append "vn-" (number->string iter)) iter)))
+    (if (= (modulo iter 25) 12)
+        (let ((v-tmp (make-vector 8 (cons (string-append "vf-" (number->string iter)) iter))))
+          (set! saved (cons (vector-ref v-tmp 0) saved))
+          (vector-fill! v-tmp #f))
+        0)
+    ;; Move hash entry, overwrite, and remove old key.
+    (let* ((k (string-append "hk" (number->string (modulo iter 64))))
+           (old-h (hash-ref h-box k #f)))
+      (if (pair? old-h) (set! saved (cons old-h saved)) 0)
+      (hash-set! h-box k (cons (string-append "hn-" (number->string iter)) iter))
+      (if (= (modulo iter 7) 0)
+          (let ((rk (string-append "hk" (number->string (modulo (+ iter 3) 64)))))
+            (let ((rem-v (hash-ref h-box rk #f)))
+              (if (pair? rem-v) (set! saved (cons rem-v saved)) 0))
+            (hash-remove! h-box rk))
+          0))
+    ;; Move cell value to saved and overwrite cell.
+    (set! saved (cons c-val saved))
+    (set! c-val (list (string-append "cell-" (number->string iter)) iter))
+    ;; Exercise explicit synchronous (gc-heap) once mid-loop.
+    (if (= iter 40) (gc-heap) 0)
+    (set! iter (+ iter 1))))
+
+;; Verify every single saved object survived intact (no UAF, no void overwrite).
+(define ok #t)
+(define cur saved)
+(define checked 0)
+(while (pair? cur)
+  (let ((x (car cur)))
+    (if (not (pair? x)) (set! ok #f) 0)
+    (set! checked (+ checked 1)))
+  (set! cur (cdr cur)))
+
+(define gstats (engine:metrics "query:gc-pause-stats"))
+(display "OK=") (display (if (and ok (pair? ballast) (> checked 250)) 1 0))
+(display " CHECKED=") (display checked)
+(display " SLICES=") (display (hash-ref gstats "gc-incremental-slices" 0))
+(display " CYCLES=") (display (hash-ref gstats "gc-incremental-cycles" 0))
+(display " SATB=") (display (hash-ref gstats "gc-satb-writes" 0))
+(newline)
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_GC_INCREMENTAL"] = "1"
+        env["AURA_GC_SLICE_US"] = "250"
+        try:
+            proc = subprocess.run([str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120)
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        line = [ln for ln in proc.stdout.splitlines() if ln.startswith("OK=")]
+        self.assertTrue(line, proc.stdout[-400:])
+        kv = {tok.split("=")[0]: int(tok.split("=")[1]) for tok in line[0].split() if "=" in tok}
+        self.assertEqual(kv["OK"], 1, f"SATB integrity failed: {kv}")
+        self.assertGreaterEqual(kv["CYCLES"], 1, f"expected >=1 incremental cycle: {kv}")
+        self.assertGreater(kv["SLICES"], kv["CYCLES"], f"expected multi-slice incremental GC: {kv}")
+        self.assertGreater(kv["SATB"], 0, f"expected SATB barrier writes during marking: {kv}")
+
+    def test_incremental_gc_large_live_pause_budget(self) -> None:
+        """Issue #5715: large live set keeps STW p99 < 5 ms and max < 20 ms under incremental GC."""
+        with tempfile.TemporaryDirectory() as td:
+            trace_path = Path(td) / "inc_s1.jsonl"
+            env = dict(os.environ)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_PIPELINE_STRICT"] = "0"
+            env["AURA_PATH"] = str(ROOT / "lib")
+            env["AURA_S1_LIVE"] = "400000"
+            env["AURA_S1_BATCHES"] = "120"
+            env["AURA_GC_INCREMENTAL"] = "1"
+            env["AURA_GC_SLICE_US"] = "1500"
+            env["AURA_GC_TRACE"] = str(trace_path)
+            proc = subprocess.run(
+                [str(AURA_BIN), "--quiet", str(ROOT / "tests" / "bench" / "pause_s1_cons.aura")],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            events = [
+                json.loads(ln)
+                for ln in trace_path.read_text().splitlines()
+                if ln.strip().startswith("{")
+            ]
+            totals = sorted(
+                int(e["dur_us"])
+                for e in events
+                if e.get("event") == "gc_stw" and e.get("phase") == "total"
+            )
+            self.assertGreater(len(totals), 10, f"expected incremental slices in trace: n={len(totals)}")
+            p99 = totals[min(len(totals) - 1, int(0.99 * (len(totals) - 1)))]
+            mx = totals[-1]
+            self.assertLess(p99, 5000, f"expected STW p99 < 5ms, got {p99}us (max={mx}us)")
+            self.assertLess(mx, 20000, f"expected STW max < 20ms, got {mx}us (p99={p99}us)")

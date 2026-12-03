@@ -751,6 +751,7 @@ void RegSplitParts::register_vector_core_primitives(
                     "vector-set!: cross-tenant vector slot write denied (#4298)",
                     aura::diag::ErrorKind::EffectDenied);
             }
+            ev.gc_satb_write(vector_heap[idx][pos]);
             vector_heap[idx][pos] = a[2];
             if (ev.vector_is_workspace_reachable(idx))
                 seal_on_return.arm(a[2]);
@@ -1081,6 +1082,10 @@ void RegSplitParts::register_vector_seq_primitives(
                     "vector-fill!: cross-tenant vector slot write denied (#4298)",
                     aura::diag::ErrorKind::EffectDenied);
             }
+            if (ev.gc_satb_marking_active()) [[unlikely]] {
+                for (const auto& slot : vector_heap[idx])
+                    ev.gc_satb_write(slot);
+            }
             for (auto& slot : vector_heap[idx])
                 slot = a[1];
             if (ev.vector_is_workspace_reachable(idx))
@@ -1381,6 +1386,7 @@ void RegSplitParts::register_vector_mutate_primitives(
             const auto slot =
                 eval_hash_probe(ht, kh, a[1], string_heap, &pairs, &vector_heap, &ev, "hash-set!");
             if (slot != kNoHashSlot) {
+                ev.gc_satb_write(EvalValue{ht->values()[slot]});
                 ht->values()[slot] = a[2].val;
                 if (aura_hash_is_workspace_reachable(hidx) != 0)
                     seal_on_return.arm(a[2]);
@@ -1718,6 +1724,8 @@ void RegSplitParts::register_hash_mutate_primitives(
             // Issue #4612: tombstone, NOT an empty slot. An empty slot
             // ends the probe chain and would hide the keys that were
             // displaced past the hole.
+            ev.gc_satb_write(EvalValue{ht->keys()[slot]});
+            ev.gc_satb_write(EvalValue{ht->values()[slot]});
             ht->metadata()[slot] = ::aura::compiler::hash::kTombstoneSlot;
             ht->size--;
             return make_bool(true);

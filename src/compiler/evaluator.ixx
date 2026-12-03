@@ -743,6 +743,10 @@ public:
     // pool was set). Rebuilds binding_index_ for O(1) lookup.
     void replace_string_bindings(std::span<const std::pair<std::string, types::EvalValue>> bs) {
         const auto guard = lock_bindings_exclusive(); // Issue #4717: top_ rewrite
+        if (g_aura_gc_satb_active.load(std::memory_order_acquire) != 0) [[unlikely]] {
+            for (const auto& old_b : bindings_)
+                aura_gc_satb_record_slow(old_b.second.val);
+        }
         bindings_.assign(bs.begin(), bs.end());
         binding_index_.clear();
         for (std::size_t i = 0; i < bindings_.size(); ++i)
@@ -6315,9 +6319,49 @@ public:
     void maybe_reclaim_tw_unreachable();
     // Issue #4816: sweep now, no trigger. True = ran, false = stood down.
     bool reclaim_tw_unreachable_now();
+    // Issue #5715: incremental tri-color mark + SATB write barrier + bounded-slice sweep.
+    bool reclaim_tw_step_incremental();
+    [[nodiscard]] bool reclaim_tw_incremental_step(
+        std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
+        std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms,
+        std::uint64_t slice_budget_us, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us);
+    void inc_gc_abort() noexcept;
+    [[nodiscard]] bool gc_satb_marking_active() const noexcept {
+        return inc_gc_marking_.load(std::memory_order_acquire);
+    }
+    inline void gc_satb_write(types::EvalValue old_val) noexcept {
+        if (!inc_gc_marking_.load(std::memory_order_acquire)) [[likely]]
+            return;
+        if (types::is_bool(old_val) || types::is_void(old_val) || types::is_unspecified(old_val) ||
+            types::is_primitive(old_val) || types::is_symbol(old_val))
+            return;
+        if (types::is_int(old_val) && types::as_int(old_val) < (std::int64_t{1} << 40))
+            return;
+        gc_satb_record_slow(old_val);
+    }
+    void gc_satb_record_slow(types::EvalValue old_val) noexcept;
+    void inc_gc_note_pair_reuse(std::size_t id) noexcept;
+    void inc_gc_note_vec_reuse(std::size_t id) noexcept;
+    void inc_gc_note_cell_reuse(std::size_t id) noexcept;
+    void inc_gc_note_frame_reuse(EnvId id) noexcept;
+    [[nodiscard]] std::uint64_t inc_gc_slices_total() const noexcept {
+        return inc_gc_slices_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t inc_gc_cycles_total() const noexcept {
+        return inc_gc_cycles_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t inc_gc_satb_writes_total() const noexcept {
+        return inc_gc_satb_writes_total_.load(std::memory_order_relaxed);
+    }
     // Issue #4599 follow-up: the per-opcode call site checks the same
     // counters the function opens with, so an idle trip is two loads.
     [[nodiscard]] bool tw_reclaim_due() const noexcept {
+        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
+            return file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
+                       inc_next_slice_alloc_.load(std::memory_order_relaxed) ||
+                   tw_closure_allocs_.load(std::memory_order_relaxed) >=
+                       inc_next_slice_closure_.load(std::memory_order_relaxed);
+        }
         return tw_closure_allocs_.load(std::memory_order_relaxed) >= tw_closure_allocs_trigger_ ||
                file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
                    file_heap_allocs_trigger_;
@@ -7377,6 +7421,8 @@ private:
                 cell_nil_assigned_[id] = 0;
             cells_[id] = v;
             clear_workspace_cell_bit(id);
+            if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                inc_gc_note_cell_reuse(id);
             if (cell_arena_owner_.size() <= id)
                 cell_arena_owner_.resize(id + 1, 0);
             if (req_frame) {
@@ -7446,6 +7492,7 @@ public:
             arena_promote_value(v, "global-set");
         {
             std::scoped_lock lock(alloc_storage_lock_);
+            gc_satb_write(cells_[ci]);
             cells_[ci] = v;
             if (types::is_void(v))
                 note_cell_nil_assigned(ci);
@@ -10313,6 +10360,19 @@ private:
     // also returns the free pages to the OS (malloc_trim, glibc only).
     std::atomic<std::uint64_t> tw_last_trim_us_{0};
     bool file_reclaim_active_ = false;
+    // Issue #5715: incremental tri-color mark + SATB write barrier + incremental sweep state.
+    struct IncGcState;
+    struct IncGcDeleter {
+        void operator()(IncGcState* p) const noexcept;
+    };
+    std::unique_ptr<IncGcState, IncGcDeleter> inc_gc_;
+    std::atomic<bool> inc_gc_active_{false};
+    std::atomic<bool> inc_gc_marking_{false};
+    std::atomic<std::uint64_t> inc_next_slice_alloc_{0};
+    std::atomic<std::uint64_t> inc_next_slice_closure_{0};
+    std::atomic<std::uint64_t> inc_gc_slices_total_{0};
+    std::atomic<std::uint64_t> inc_gc_cycles_total_{0};
+    std::atomic<std::uint64_t> inc_gc_satb_writes_total_{0};
     // Issue #4580: shared across registering threads — register_active_closure
     // and the flat-eval sites draw the id BEFORE taking the closures shard
     // lock, and evaluator_primitives_memory reads it for gc_safe_closure_id_.

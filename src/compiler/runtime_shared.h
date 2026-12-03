@@ -231,6 +231,21 @@ extern "C" std::uint64_t
 aura_float_pool_release_unmarked(const std::vector<std::uint8_t>& seen,
                                  const std::vector<std::uint8_t>& free_at_mark,
                                  std::uint64_t mint_limit, std::uint64_t owner_tenant);
+// Issue #5715: bounded-range float pool sweep for incremental GC slices.
+extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
+    const std::vector<std::uint8_t>& seen, const std::vector<std::uint8_t>& free_at_mark,
+    std::uint64_t mint_limit, std::uint64_t owner_tenant, std::size_t begin_idx,
+    std::size_t end_idx, std::uint64_t* out_freed);
+
+// Issue #5715: process-wide SATB write-barrier hook for incremental tri-color GC.
+// SSOT definitions live in runtime_ssot.cpp (libaura_tl_arena.so).
+extern std::atomic<std::uint32_t> g_aura_gc_satb_active;
+extern "C" void aura_gc_satb_record_slow(std::int64_t raw_val) noexcept;
+extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out);
+inline void aura_gc_satb_write_barrier(std::int64_t old_raw) noexcept {
+    if (g_aura_gc_satb_active.load(std::memory_order_acquire) != 0) [[unlikely]]
+        aura_gc_satb_record_slow(old_raw);
+}
 
 // ── Flags ──
 extern bool g_use_arena;

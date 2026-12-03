@@ -660,6 +660,57 @@ public:
         return slot_free_;
     }
 
+    // Issue #5715: copy slot_free_ into a caller-owned buffer reusing its
+    // capacity to avoid per-cycle mmap/page-fault pauses on multi-million heaps.
+    void free_slot_snapshot_into(std::vector<std::uint8_t>& out) const {
+        Guard g(mu_, lock_observer_);
+        out.assign(slot_free_.begin(), slot_free_.end());
+    }
+
+    // Issue #5715: bounded-slice string sweep for incremental GC.
+    // Sweeps slots in [max(1, begin_idx), min(end_idx, seen.size(), v_.size())).
+    // Returns {live_in_range, freed_in_range}.
+    std::pair<std::size_t, std::size_t>
+    release_unmarked_range(const std::vector<std::uint8_t>& seen,
+                           const std::vector<std::uint8_t>& free_at_mark, std::size_t begin_idx,
+                           std::size_t end_idx, std::vector<std::uint64_t>* tenants = nullptr,
+                           const std::vector<std::uint64_t>* arena_owners = nullptr) {
+        Guard g(mu_, lock_observer_);
+        const auto limit = std::min({end_idx, seen.size(), v_.size()});
+        const auto start = std::max<std::size_t>(1, begin_idx);
+        std::size_t live = 0;
+        std::size_t freed = 0;
+        for (std::size_t i = start; i < limit; ++i) {
+            if (seen[i] ||
+                (arena_owners != nullptr && i < arena_owners->size() && (*arena_owners)[i] != 0)) {
+                ++live;
+                continue;
+            }
+            if (i < free_at_mark.size() && free_at_mark[i]) {
+                if (tenants != nullptr && i < tenants->size() && slot_is_free(i))
+                    (*tenants)[i] = 0;
+                continue;
+            }
+            if (i < slot_free_.size() && slot_free_[i]) {
+                if (tenants != nullptr && i < tenants->size())
+                    (*tenants)[i] = 0;
+                continue;
+            }
+            if (slot_is_claimed(i))
+                continue;
+            unindex_slot_locked(i);
+            std::string().swap(v_[i]);
+            invalidate_cp_index_locked(i);
+            if (i < slot_free_.size())
+                slot_free_[i] = 1;
+            if (tenants != nullptr && i < tenants->size())
+                (*tenants)[i] = 0;
+            free_slots_.push_back(i);
+            ++freed;
+        }
+        return {live, freed};
+    }
+
     // Release the slots the reclaim found unreachable: seen[i] != 0
     // means slot i is still referenced. Slots that were already free
     // at snapshot time are left alone (they are on the free list

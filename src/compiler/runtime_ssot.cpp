@@ -309,6 +309,34 @@ extern "C" void aura_gc_sweep_end() noexcept {
     g_file_heap_sweep_active.store(false, std::memory_order_seq_cst);
 }
 
+// Issue #5715: process-wide SATB write-barrier state for incremental tri-color GC.
+// When g_aura_gc_satb_active == 0 (GC idle or sweeping), JIT/runtime write sites
+// pay only a single acquire load with a predicted-not-taken branch.
+std::atomic<std::uint32_t> g_aura_gc_satb_active{0};
+namespace {
+std::mutex g_aura_gc_satb_mtx;
+std::vector<std::int64_t> g_aura_gc_satb_buf;
+} // namespace
+
+extern "C" void aura_gc_satb_record_slow(std::int64_t raw_val) noexcept {
+    if (g_aura_gc_satb_active.load(std::memory_order_acquire) == 0)
+        return;
+    try {
+        std::scoped_lock lock(g_aura_gc_satb_mtx);
+        if (g_aura_gc_satb_active.load(std::memory_order_relaxed) != 0)
+            g_aura_gc_satb_buf.push_back(raw_val);
+    } catch (...) {
+    }
+}
+
+extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out) {
+    std::scoped_lock lock(g_aura_gc_satb_mtx);
+    if (g_aura_gc_satb_buf.empty())
+        return;
+    out.insert(out.end(), g_aura_gc_satb_buf.begin(), g_aura_gc_satb_buf.end());
+    g_aura_gc_satb_buf.clear();
+}
+
 // Issue #4791: how often a body start (body enter or IR drain begin) found a
 // sweep holding the gate - i.e. how often the check-then-act window was hit.
 // Before #4791 a drain begin in this state minted straight under the release.

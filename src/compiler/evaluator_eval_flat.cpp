@@ -1928,9 +1928,45 @@ namespace {
         return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ull +
                static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
     }
+
+    // Issue #5715: incremental slice pacing while a mark/sweep cycle is active.
+    constexpr std::uint64_t kIncSliceAllocStride = 4096;
+    constexpr std::uint64_t kIncSliceClosureStride = 64;
+
+    [[nodiscard]] bool inc_gc_enabled_5715() noexcept {
+        const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_INCREMENTAL);
+        if (!raw || raw[0] == '\0')
+            return true;
+        const std::string_view v(raw);
+        return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
+    }
+
+    [[nodiscard]] std::uint64_t inc_gc_slice_budget_us_5715() noexcept {
+        const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+        if (!raw || raw[0] == '\0')
+            return 1500;
+        char* end = nullptr;
+        const unsigned long long parsed = std::strtoull(raw, &end, 10);
+        if (end == raw || parsed == 0)
+            return 1500;
+        return std::clamp<std::uint64_t>(static_cast<std::uint64_t>(parsed), 200, 10000);
+    }
 } // namespace
 
 void Evaluator::maybe_reclaim_tw_unreachable() {
+    // Issue #5715: if an incremental mark/sweep cycle is already in progress,
+    // advance one bounded time-slice once the slice allocation stride elapses.
+    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
+        if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                inc_next_slice_alloc_.load(std::memory_order_relaxed) &&
+            tw_closure_allocs_.load(std::memory_order_relaxed) <
+                inc_next_slice_closure_.load(std::memory_order_relaxed))
+            return;
+        if (codec_inflight_roots::active())
+            return;
+        (void)reclaim_tw_step_incremental();
+        return;
+    }
     // Issue #4474: dynamic triggers — after a mark, the next reclaim waits
     // for allocations proportional to the live set found (live/32, floored
     // at 128, capped by the heap-scaled ceiling max(32768, live/4) — see
@@ -1972,7 +2008,135 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             return;
         }
     }
-    (void)reclaim_tw_unreachable_now();
+    if (inc_gc_enabled_5715()) {
+        (void)reclaim_tw_step_incremental();
+    } else {
+        (void)reclaim_tw_unreachable_now();
+    }
+}
+
+bool Evaluator::reclaim_tw_step_incremental() {
+    struct SweepGate4768 {
+        bool held;
+        SweepGate4768()
+            : held(aura_gc_sweep_try_begin()) {}
+        ~SweepGate4768() {
+            if (held)
+                aura_gc_sweep_end();
+        }
+        SweepGate4768(const SweepGate4768&) = delete;
+        SweepGate4768& operator=(const SweepGate4768&) = delete;
+        SweepGate4768(SweepGate4768&&) = delete;
+        SweepGate4768& operator=(SweepGate4768&&) = delete;
+    } sweep_gate_4768;
+    if (!sweep_gate_4768.held)
+        return false;
+    if (!inc_gc_active_.load(std::memory_order_relaxed))
+        aura_gc_sweep_publish_closure_hi(closure_id_watermark());
+    const int local_ir_drivers = ir_inflight::distinct_drivers();
+    const int foreign_ir_drains = aura_ir_active_drains_total() - local_ir_drivers;
+    if (aura_tw_plain_walkers_other() > 0 || foreign_ir_drains > 0 ||
+        (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
+        aura_fiber_bodies_running_other() > 0)
+        return false;
+    if (::aura::config::raw(::aura::config::Key::AURA_GC_RECLAIM_OFF) != nullptr) {
+        inc_gc_abort();
+        tw_closure_allocs_.store(0, std::memory_order_relaxed);
+        reset_file_heap_allocs_since_reclaim();
+        aura_gc_reclaim_off_note_tw_skip();
+        return false;
+    }
+    const std::uint64_t trace_total_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t trace_total_wall_start_ms = aura::gc_trace::now_wall_ms();
+    TwStwHandle stw;
+    if (!tw_stw_begin(stw, kTwStwWaitBudget)) {
+        if (stw.requested) {
+            if (inc_gc_active_.load(std::memory_order_relaxed)) {
+                const auto cur_allocs =
+                    file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                inc_next_slice_alloc_.store(cur_allocs + kIncSliceAllocStride,
+                                            std::memory_order_relaxed);
+            } else {
+                file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
+            }
+        }
+        return false;
+    }
+    aura::gc_trace::record_stw_phase("safepoint", "tw_inc_gc", trace_total_start_us,
+                                     aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
+                                     aura::gc_trace::now_wall_ms());
+    std::vector<const Env*> envs;
+    std::vector<types::EvalValue> held;
+    TwRootSet* self_cur = t_tw_cur;
+    TwRootSet* self_def = t_tw_default.seg;
+    if (self_cur) {
+        envs.reserve(self_cur->frames.size() * 2 + 4);
+        collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
+                                self_cur->spans, envs, held);
+    }
+    if (self_def && self_def != self_cur)
+        collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
+                                self_def->spans, envs, held);
+    for (const auto& sp : stw.snapshot) {
+        TwRootSet* set = sp.get();
+        if (set == self_cur || set == self_def || !tw_segment_markable(set))
+            continue;
+        if (set->dead.load(std::memory_order_acquire))
+            continue;
+        collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs, held);
+        g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
+    }
+    std::vector<std::int64_t> ir_roots;
+    if (local_ir_drivers > 0)
+        (void)ir_inflight::collect_closure_envs(ir_roots);
+    if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
+        held.reserve(held.size() + ir_roots.size());
+        for (const auto raw : ir_roots)
+            held.push_back(types::EvalValue(raw));
+    }
+    bool cycle_done = false;
+    std::uint64_t cycle_gc_us = 0;
+    const std::uint64_t budget_us = inc_gc_slice_budget_us_5715();
+    const bool stepped =
+        reclaim_tw_incremental_step(envs, held, trace_total_start_us, trace_total_wall_start_ms,
+                                    budget_us, cycle_done, cycle_gc_us);
+    const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
+    if (cycle_done)
+        g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
+    tw_stw_end(stw);
+    if (stepped) {
+        const std::uint64_t live_rec =
+            cycle_done ? tw_last_live_.load(std::memory_order_relaxed) : 0;
+        const std::uint64_t freed_rec =
+            cycle_done ? tw_last_freed_.load(std::memory_order_relaxed) : 0;
+        aura::gc_trace::record_stw_phase("total", "tw_inc_gc", trace_total_start_us, slice_end_us,
+                                         trace_total_wall_start_ms, aura::gc_trace::now_wall_ms(),
+                                         live_rec, freed_rec);
+        if (cycle_done) {
+            const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
+            const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
+            if (freed >= 512 &&
+                trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
+                tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
+                ::malloc_trim(0);
+            }
+            const std::uint64_t total_cycle_us =
+                cycle_gc_us > 0 ? cycle_gc_us : (slice_end_us - trace_total_start_us);
+            tw_last_mark_us_.store(
+                static_cast<std::uint32_t>(std::min<std::uint64_t>(total_cycle_us, 0xFFFFFFFFu)),
+                std::memory_order_relaxed);
+            tw_next_mark_ok_us_.store(slice_end_us + total_cycle_us * kTwPauseBudgetFactor,
+                                      std::memory_order_relaxed);
+        } else {
+            const auto cur_allocs = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+            const auto cur_cl = tw_closure_allocs_.load(std::memory_order_relaxed);
+            inc_next_slice_alloc_.store(cur_allocs + kIncSliceAllocStride,
+                                        std::memory_order_relaxed);
+            inc_next_slice_closure_.store(cur_cl + kIncSliceClosureStride,
+                                          std::memory_order_relaxed);
+        }
+    }
+    return stepped;
 }
 
 // Issue #4816: the tree-walker sweep without the allocation trigger, shared
@@ -2107,6 +2271,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
         for (const auto raw : ir_roots)
             held.push_back(types::EvalValue(raw));
     }
+    inc_gc_abort();
     const bool swept = reclaim_tw_unreachable(envs, held);
     const std::uint64_t mark_end_us = aura::gc_trace::now_steady_us();
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);

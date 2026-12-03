@@ -55,6 +55,16 @@ CASES = (
         "request arena three way diff and s2 pause reduction",
         "alloc_stats.AllocStats.test_request_arena_three_way_diff_and_s2_pause_reduction",
     ),
+    (
+        5715,
+        "incremental gc satb mutation correctness",
+        "alloc_stats.AllocStats.test_incremental_gc_satb_mutation_correctness",
+    ),
+    (
+        5715,
+        "incremental gc large live pause budget",
+        "alloc_stats.AllocStats.test_incremental_gc_large_live_pause_budget",
+    ),
 )
 
 

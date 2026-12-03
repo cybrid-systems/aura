@@ -1155,6 +1155,7 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                                                "denied (#4298)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
+                ev.gc_satb_write(pairs[idx].car);
                 pairs[idx].car = a[1];
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
@@ -1191,6 +1192,7 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                                                "denied (#4057)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
+                ev.gc_satb_write(EvalValue{g_pair_slots[idx]->car});
                 g_pair_slots[idx]->car = a[1].val;
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
@@ -1238,6 +1240,7 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                                                "denied (#4298)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
+                ev.gc_satb_write(pairs[idx].cdr);
                 pairs[idx].cdr = a[1];
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
@@ -1266,6 +1269,7 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
                                                "denied (#4057)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
+                ev.gc_satb_write(EvalValue{g_pair_slots[idx]->cdr});
                 g_pair_slots[idx]->cdr = a[1].val;
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
