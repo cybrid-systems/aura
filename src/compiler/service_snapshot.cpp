@@ -714,6 +714,20 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     break;
                 case Op::IsError:
                     break;
+                // Issue #5749 (list/pair slice): the JIT has native
+                // MakePair/Car/Cdr lowering; root mode mirrors every
+                // tagged slot, and pair reads do not mutate. PrimCall is
+                // allowed only for the pure type predicates below.
+                case Op::MakePair:
+                case Op::Car:
+                case Op::Cdr:
+                case Op::ConstVoid:
+                    break;
+                case Op::PrimCall:
+                    if (in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::PairP) &&
+                        in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::NullP))
+                        return tier_refuse_4682("PrimCall outside the pure list-predicate subset");
+                    break;
                 case Op::MakeClosure:
                     // TW tier: the self reference is rewritten to a load
                     // of a private cell holding the TW closure word.
@@ -757,6 +771,10 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 in.operands[0] < f.local_count)
                 self_slot[in.operands[0]] = 0;
             if (in.opcode == Op::Call && in.operands[3] < f.local_count)
+                self_slot[in.operands[3]] = 0;
+            // PrimCall's slots are (prim_id, arg_base, arg_count, result);
+            // the generic reset above read the prim id as its zero operand.
+            if (in.opcode == Op::PrimCall && in.operands[3] < f.local_count)
                 self_slot[in.operands[3]] = 0;
         }
     }

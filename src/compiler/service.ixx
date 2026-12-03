@@ -7942,8 +7942,11 @@ public:
         // carries it without conversion; the JIT's numeric arms unbox it.
         if (args.size() != slot.arg_count || aura_jit_deopt_frame_host_armed() != 0)
             return std::nullopt;
+        // Issue #5749 (list/pair slice): a pair or the empty list is a
+        // tagged ref; root mode publishes it for the whole native call.
         for (const auto& a : args)
-            if (!types::is_int(a) && !types::is_float(a))
+            if (!types::is_int(a) && !types::is_float(a) && !types::is_pair(a) &&
+                !types::is_void(a))
                 return std::nullopt;
         auto self_ok = [&]() {
             return slot.self_cell == UINT32_MAX ||
@@ -7980,9 +7983,11 @@ public:
         const bool deopted = aura_jit_take_prologue_deopt_sentinel() != 0;
         const types::EvalValue rv(raw);
         // Issue #5747: a float result is a boxed immediate word; bool/void
-        // keep their special tags (3 = #f, 7 = #t).
+        // keep their special tags (3 = #f, 7 = #t). Issue #5749: a pair
+        // result is a rooted ref returned into the caller's slot.
         if (deopted || !self_ok() ||
-            !(types::is_int(rv) || types::is_float(rv) || raw == 3 || raw == 7)) {
+            !(types::is_int(rv) || types::is_float(rv) || types::is_pair(rv) ||
+              types::is_void(rv) || raw == 3 || raw == 7)) {
             // A prologue deopt (native depth ceiling, stale epoch, forced
             // deopt) is not transient for this published body: interpret it
             // from now on instead of re-entering native at every level.

@@ -60,3 +60,19 @@
   ; The #5631 shape: a frame-held pair must survive a collection.
   (check (= 43 (hold-local 21))))
 
+; Issue #5749: the native tier's root mirror. This loop builds 300k pairs
+; (crossing the 2^18 allocation seam, so aura_maybe_collect_pairs runs)
+; while the accumulator chain lives only in the native frame, then the
+; interpreted caller traverses it. A missing root would collect the chain
+; or make the sum diverge.
+(define (build-list-5749 n)
+  (let loop ((i 0) (acc '()))
+    (if (>= i n) acc (loop (+ i 1) (cons i acc)))))
+
+(define (sum-list-5749 xs acc)
+  (if (null? xs) acc (sum-list-5749 (cdr xs) (+ acc (car xs)))))
+
+(test-case "pair-scope:native list survives allocation-seam GC"
+  (hash "issue" 5749 "tags" (list "jit" "gc"))
+  (check (= 44999850000 (sum-list-5749 (build-list-5749 300000) 0))))
+

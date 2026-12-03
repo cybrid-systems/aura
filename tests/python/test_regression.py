@@ -3129,6 +3129,43 @@ def test_tier_jit_float_self_call_5747():
     print("  PASS: test_tier_jit_float_self_call_5747")
 
 
+def test_tier_jit_list_self_call_5749():
+    """Issue #5749 (list/pair slice): a native list loop roots every pair.
+
+    build-list allocates 300k pairs, crossing the 2^18 allocation seam, so
+    aura_maybe_collect_pairs runs while the accumulator chain lives only in
+    the native frame. The native root mirror must keep the chain alive; the
+    interpreted caller then traverses it (sum-list also goes native).
+    """
+    prog = (
+        "(set-code \"(define (build-list n) (let loop ((i 0) (acc '())) "
+        "(if (>= i n) acc (loop (+ i 1) (cons i acc)))))\\n"
+        '(define (sum-list xs acc) (if (null? xs) acc (sum-list (cdr xs) (+ acc (car xs)))))")\n'
+        "(eval-current)\n"
+        "(display (sum-list (build-list 300000) 0))\n(newline)\n"
+    )
+
+    def run(val):
+        env = {k: v for k, v in os.environ.items() if k != "AURA_TIER_JIT"}
+        env["AURA_TIER_JIT_TRACE"] = "1"
+        env["AURA_TIER_JIT_SYNC"] = "1"
+        env["AURA_PAIR_GC_TRACE"] = "1"
+        env["AURA_SANDBOX"] = "off"
+        if val is not None:
+            env["AURA_TIER_JIT"] = val
+        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        assert r.returncode == 0, (r.stderr or "")[-500:]
+        return (r.stdout or "").strip(), (r.stderr or "")
+
+    on_out, on_err = run(None)
+    off_out, off_err = run("0")
+    assert on_out == off_out == "44999850000", f"tier list differs: {on_out!r} vs {off_out!r}"
+    assert "queued as" in on_err and "compiled" in on_err, f"list define never reached the tier: {on_err[-800:]!r}"
+    assert "frames=1 roots=1" in on_err, f"no native-frame GC seam: {on_err[-800:]!r}"
+    assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
+    print("  PASS: test_tier_jit_list_self_call_5749")
+
+
 def test_tc_infer_flat_in_rebind_count_4682():
     """Issue #4682: tc-infer per rebind must not grow with the rebind count.
 
@@ -6399,6 +6436,7 @@ for tf in [
     test_rebind_cascade_linear_4615,
     test_tier_jit_default_on_4679,
     test_tier_jit_float_self_call_5747,
+    test_tier_jit_list_self_call_5749,
     test_tc_infer_flat_in_rebind_count_4682,
     test_tw_reclaim_ir_frame_roots_4617,
     test_jit,
