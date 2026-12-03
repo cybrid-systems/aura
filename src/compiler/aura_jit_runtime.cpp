@@ -9291,6 +9291,10 @@ static bool jit_list_cell(std::int64_t v, std::int64_t* car, std::int64_t* cdr) 
     return true;
 }
 
+extern "C" int aura_jit_pair_car_cdr(std::int64_t v, std::int64_t* car, std::int64_t* cdr) {
+    return jit_list_cell(v, car, cdr) ? 1 : 0;
+}
+
 static bool jit_list_collect(std::int64_t lst, std::vector<std::int64_t>& out) {
     std::int64_t v = lst;
     while (v != aura::compiler::types::kSpecialVoid) {

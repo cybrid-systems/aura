@@ -1,0 +1,53 @@
+; lib/std/text.aura — Issue #5723: Aho-Corasick multi-pattern text matching
+;
+; Native core primitives (immutable, fiber-safe handles; atomic replacement):
+;   (ac:build patterns [flags ...]) → handle:int
+;     flags: 'case-fold / 'fullwidth (or list/hash of flags)
+;   (ac:find-all handle text)       → list of (codepoint-pos . pattern-id)
+;   (ac:pattern-count handle)       → int
+;   (ac:release! handle)            → bool
+;
+; Pure-Aura reference for differential testing:
+;   (ac:find-all-ref patterns text) → list of (codepoint-pos . pattern-id)
+
+(export ac:build ac:find-all ac:pattern-count ac:release! ac:find-all-ref)
+
+(define ac:build ac:build)
+(define ac:find-all ac:find-all)
+(define ac:pattern-count ac:pattern-count)
+(define ac:release! ac:release!)
+
+; Pure-Aura reference implementation (exact UTF-8 codepoint matching,
+; ordered by (end-pos asc, start-pos asc, pattern-id asc) to match
+; Aho-Corasick's longest-suffix-first dictionary-link emission order).
+(define (ac:find-all-ref patterns text)
+  (let* ((pats (if (vector? patterns) patterns (apply vector patterns)))
+         (np (vector-length pats))
+         (tlen (string-length text))
+         (res (list)))
+    (let loop-end ((end 1))
+      (if (> end tlen)
+          (reverse res)
+          (begin
+            (let ((at-end (list)))
+              (let loop-p ((pid 0))
+                (if (< pid np)
+                    (let* ((pat (vector-ref pats pid))
+                           (plen (string-length pat)))
+                      (if (and (> plen 0) (<= plen end))
+                          (let ((start (- end plen)))
+                            (if (string=? (substring text start end) pat)
+                                (set! at-end (cons (cons start pid) at-end)))))
+                      (loop-p (+ pid 1)))))
+              (let ((ordered
+                     (list-sort at-end
+                       (lambda (a b)
+                         (if (= (car a) (car b))
+                             (< (cdr a) (cdr b))
+                             (< (car a) (car b)))))))
+                (let add-loop ((lst ordered))
+                  (if (not (null? lst))
+                      (begin
+                        (set! res (cons (car lst) res))
+                        (add-loop (cdr lst)))))))
+            (loop-end (+ end 1)))))))

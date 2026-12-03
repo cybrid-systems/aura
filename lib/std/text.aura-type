@@ -1,0 +1,5 @@
+ac:build: Any ... -> Any
+ac:find-all: Int String -> Any
+ac:pattern-count: Int -> Any
+ac:release!: Int -> Bool
+ac:find-all-ref: Any String -> Any

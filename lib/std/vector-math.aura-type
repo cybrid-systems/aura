@@ -32,3 +32,12 @@ mat:cols: Any -> Any
 mat:map: Any Any -> Any
 mat:transpose: Any -> Any
 mat:mul: Any Any -> Any
+vec:f32-pack: Any -> Any
+vec:f64-pack: Any -> Any
+vec:f32-matrix: Any ... -> Any
+vec:f64-matrix: Any ... -> Any
+vec:top-k: Any Any Int ... -> Any
+vec:top-k-ref: Any Any Int ... -> Any
+vec:cosine: Any Any -> Any
+vec:l2: Any Any -> Any
+vec:release!: Int -> Bool

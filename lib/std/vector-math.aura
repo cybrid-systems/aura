@@ -13,7 +13,9 @@
         mat:make mat:identity mat:zeros mat:ones
         mat:ref mat:shape mat:rows mat:cols
         mat:transpose mat:mul mat:map
-        vec->list list->vec)
+        vec->list list->vec
+        vec:f32-pack vec:f64-pack vec:f32-matrix vec:f64-matrix
+        vec:top-k vec:top-k-ref vec:cosine vec:l2 vec:release!)
 
 (require std/list std/math all:)
 
@@ -201,3 +203,59 @@
                   (loop-j (+ j 1)))))
             (loop-i (+ i 1))))
         r))))
+
+; ── Issue #5723: Native packed f32/f64 batch top-k + pure-Aura reference ──
+
+(define vec:f32-pack vec:f32-pack)
+(define vec:f64-pack vec:f64-pack)
+(define vec:f32-matrix vec:f32-matrix)
+(define vec:f64-matrix vec:f64-matrix)
+(define vec:top-k vec:top-k)
+(define vec:cosine vec:cosine)
+(define vec:l2 vec:l2)
+(define vec:release! vec:release!)
+
+(define (vec:l2-sq-ref a b)
+  (let ((n (vector-length a)))
+    (let loop ((i 0) (acc 0.0))
+      (if (>= i n)
+          acc
+          (let ((d (- (vector-ref a i) (vector-ref b i))))
+            (loop (+ i 1) (+ acc (* d d))))))))
+
+(define (vec:cosine-ref a b)
+  (let* ((d (vec:dot a b))
+         (na (sqrt (vec:dot a a)))
+         (nb (sqrt (vec:dot b b))))
+    (if (or (= na 0) (= nb 0))
+        0.0
+        (/ d (* na nb)))))
+
+(define (vec:top-k-ref query corpus k . rest)
+  (let* ((metric (if (null? rest) 'cosine (car rest)))
+         (rows (if (vector? corpus) corpus (apply vector corpus)))
+         (n (vector-length rows))
+         (smaller (or (eq? metric 'l2) (eq? metric 'l2-sq)
+                      (equal? metric "l2") (equal? metric "l2-sq")))
+         (scored
+           (let loop ((i 0) (acc (list)))
+             (if (>= i n)
+                 acc
+                 (let* ((row (vector-ref rows i))
+                        (sc (cond
+                              ((or (eq? metric 'dot) (equal? metric "dot")) (vec:dot query row))
+                              ((or (eq? metric 'l2) (equal? metric "l2")) (sqrt (vec:l2-sq-ref query row)))
+                              ((or (eq? metric 'l2-sq) (equal? metric "l2-sq")) (vec:l2-sq-ref query row))
+                              (else (vec:cosine-ref query row)))))
+                   (loop (+ i 1) (cons (cons i sc) acc))))))
+         (sorted
+           (list-sort scored
+             (lambda (a b)
+               (let ((sa (cdr a)) (sb (cdr b)))
+                 (if (= sa sb)
+                     (< (car a) (car b))
+                     (if smaller (< sa sb) (> sa sb))))))))
+    (let take-loop ((lst sorted) (rem k) (out (list)))
+      (if (or (<= rem 0) (null? lst))
+          (reverse out)
+          (take-loop (cdr lst) (- rem 1) (cons (car lst) out))))))

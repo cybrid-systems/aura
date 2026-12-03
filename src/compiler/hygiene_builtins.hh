@@ -11,7 +11,7 @@
 
 namespace aura::compiler::macro_exp::detail {
 
-inline constexpr std::array<std::string_view, 109> kHygieneBuiltinNames = {
+inline constexpr std::array<std::string_view, 121> kHygieneBuiltinNames = {
     "if",
     "cond",
     "let",
@@ -121,6 +121,18 @@ inline constexpr std::array<std::string_view, 109> kHygieneBuiltinNames = {
     "current-time-ms",
     "monotonic-ms",
     "with-request-arena",
+    "ac:build",
+    "ac:find-all",
+    "ac:pattern-count",
+    "ac:release!",
+    "vec:f32-pack",
+    "vec:f64-pack",
+    "vec:f32-matrix",
+    "vec:f64-matrix",
+    "vec:top-k",
+    "vec:cosine",
+    "vec:l2",
+    "vec:release!",
 };
 
 consteval std::array<std::string_view, kHygieneBuiltinNames.size()> hygiene_builtins_sorted() {

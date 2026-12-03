@@ -25,6 +25,7 @@ void aura_rt_prim_set_host(const AuraRtPrimHost* host) {
     else
         memset(&g_host, 0, sizeof g_host);
     aura_rt_ffi_set_host(host);
+    aura_rt_hot_set_host(host);
 }
 
 void aura_rt_prim_reset(void) {
@@ -2582,12 +2583,14 @@ static int p_known_name(const char* name) {
 }
 
 int aura_rt_prim_known(const char* name) {
-    return p_known_name(name) || aura_rt_ffi_is_known_prim(name);
+    return p_known_name(name) || aura_rt_ffi_is_known_prim(name) || aura_rt_hot_is_known_prim(name);
 }
 
 int64_t aura_rt_prim_apply(const char* name, int64_t* args, uint32_t argc) {
     if (aura_rt_ffi_is_known_prim(name))
         return aura_rt_ffi_apply_prim(name, args, argc);
+    if (aura_rt_hot_is_known_prim(name))
+        return aura_rt_hot_apply_prim(name, args, argc);
     if (!p_known_name(name))
         return p_void();
     return p_dispatch(name, args, argc);

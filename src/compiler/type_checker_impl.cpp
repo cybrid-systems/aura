@@ -5428,6 +5428,20 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("tcp-close-graceful", {Dyn, Int}, Void);
     register_primitive("tcp-close", {Dyn}, Void);
 
+    // Issue #5723: native Aho-Corasick multi-pattern matching & f32/f64 batch top-k.
+    register_primitive("ac:build", {Dyn}, Dyn, true);
+    register_primitive("ac:find-all", {Int, String}, Dyn);
+    register_primitive("ac:pattern-count", {Int}, Dyn);
+    register_primitive("ac:release!", {Int}, Bool);
+    register_primitive("vec:f32-pack", {Dyn}, Dyn);
+    register_primitive("vec:f64-pack", {Dyn}, Dyn);
+    register_primitive("vec:f32-matrix", {Dyn}, Dyn, true);
+    register_primitive("vec:f64-matrix", {Dyn}, Dyn, true);
+    register_primitive("vec:top-k", {Dyn, Dyn, Int}, Dyn, true);
+    register_primitive("vec:cosine", {Dyn, Dyn}, Dyn);
+    register_primitive("vec:l2", {Dyn, Dyn}, Dyn);
+    register_primitive("vec:release!", {Int}, Bool);
+
     // std/algorithm
     register_poly_primitive("sorted?", {Dyn, reg_.register_func({_a, _a}, Bool)}, Bool, {_a});
     register_poly_primitive("sort-by", {Dyn, reg_.register_func({_a}, _b)}, Dyn, {_a, _b});

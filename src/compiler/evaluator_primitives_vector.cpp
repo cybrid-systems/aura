@@ -11,6 +11,7 @@ module;
 
 #include "prim_registrar_scaffold.hh" // Issue #2996
 #include "security_side_effect.hh"    // Issue #4298: kEffectMutate on the in-range consult
+#include "lib/rt/hot_prims_core.h"    // Issue #5723: Aho-Corasick & f32/f64 batch top-k
 
 #include <cstring> // Issue #4614: hash-copy slot-for-slot table copy
 
@@ -1724,6 +1725,447 @@ void RegSplitParts::register_hash_mutate_primitives(
         mutate_general(2, "(hash any) -> bool", "Remove a key from a hash."));
 }
 
+namespace {
+
+    // ── Issue #5723: Native Aho-Corasick & f32/f64 batch vector top-k ────────
+    [[nodiscard]] bool hot_as_double(const EvalValue& v, double& out) noexcept {
+        if (is_int(v)) {
+            out = static_cast<double>(as_int(v));
+            return true;
+        }
+        if (is_float(v)) {
+            out = as_float(v);
+            return true;
+        }
+        return false;
+    }
+
+    [[nodiscard]] std::string hot_sym_or_str(const EvalValue& v, Evaluator& ev,
+                                             const ::aura::compiler::LockedStringHeap& sh) {
+        if (is_string(v)) {
+            const auto idx = as_string_idx(v);
+            if (idx < sh.size())
+                return sh[idx];
+        }
+        if (types::is_symbol(v)) {
+            const auto sidx = types::as_symbol_idx(v);
+            const auto syms = ev.symbol_table_snapshot();
+            if (sidx < syms.size())
+                return syms[sidx];
+        }
+        return {};
+    }
+
+    [[nodiscard]] std::uint32_t
+    hot_parse_ac_flag_atom(const EvalValue& v, Evaluator& ev,
+                           const ::aura::compiler::LockedStringHeap& sh) {
+        const std::string s = hot_sym_or_str(v, ev, sh);
+        if (s == "case-fold" || s == ":case-fold")
+            return AURA_AC_FLAG_CASE_FOLD;
+        if (s == "fullwidth" || s == ":fullwidth" || s == "width-fold")
+            return AURA_AC_FLAG_FULLWIDTH;
+        return 0u;
+    }
+
+    [[nodiscard]] std::uint32_t hot_parse_ac_flags(const EvalValue& v, Evaluator& ev,
+                                                   const std::pmr::vector<Pair>& pairs,
+                                                   const ::aura::compiler::LockedStringHeap& sh,
+                                                   const std::vector<std::vector<EvalValue>>& vh) {
+        if (is_int(v))
+            return static_cast<std::uint32_t>(as_int(v));
+        std::uint32_t flags = 0u;
+        if (is_pair(v)) {
+            EvalValue cur = v;
+            while (is_pair(cur)) {
+                const auto pid = as_pair_idx(cur);
+                if (pid >= pairs.size())
+                    break;
+                flags |= hot_parse_ac_flag_atom(pairs[pid].car, ev, sh);
+                cur = pairs[pid].cdr;
+            }
+            return flags;
+        }
+        if (is_vector(v)) {
+            const auto vid = as_vector_idx(v);
+            if (vid < vh.size()) {
+                for (const auto& item : vh[vid])
+                    flags |= hot_parse_ac_flag_atom(item, ev, sh);
+            }
+            return flags;
+        }
+        if (is_hash(v)) {
+            const auto hidx = as_hash_idx(v);
+            if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
+                auto* ht = g_hash_tables[hidx];
+                auto meta = ht->metadata();
+                auto keys = ht->keys();
+                auto vals = ht->values();
+                for (std::size_t i = 0; i < ht->capacity; ++i) {
+                    if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                        continue;
+                    const EvalValue val{vals[i]};
+                    if (is_bool(val) && !as_bool(val))
+                        continue;
+                    flags |= hot_parse_ac_flag_atom(EvalValue{keys[i]}, ev, sh);
+                }
+            }
+            return flags;
+        }
+        return hot_parse_ac_flag_atom(v, ev, sh);
+    }
+
+    [[nodiscard]] int hot_parse_metric(const EvalValue& v, Evaluator& ev,
+                                       const ::aura::compiler::LockedStringHeap& sh) {
+        std::string s = hot_sym_or_str(v, ev, sh);
+        if (!s.empty() && s.front() == ':')
+            s.erase(s.begin());
+        if (s == "dot")
+            return AURA_METRIC_DOT;
+        if (s == "l2")
+            return AURA_METRIC_L2;
+        if (s == "l2-sq")
+            return AURA_METRIC_L2_SQ;
+        return AURA_METRIC_COSINE;
+    }
+
+    [[nodiscard]] bool hot_extract_1d_f64(const EvalValue& v, const std::pmr::vector<Pair>& pairs,
+                                          const std::vector<std::vector<EvalValue>>& vh,
+                                          std::vector<double>& out) {
+        out.clear();
+        if (is_vector(v)) {
+            const auto vid = as_vector_idx(v);
+            if (vid >= vh.size() || vh[vid].empty())
+                return false;
+            out.reserve(vh[vid].size());
+            for (const auto& e : vh[vid]) {
+                double d = 0.0;
+                if (!hot_as_double(e, d))
+                    return false;
+                out.push_back(d);
+            }
+            return true;
+        }
+        if (is_pair(v)) {
+            EvalValue cur = v;
+            while (is_pair(cur)) {
+                const auto pid = as_pair_idx(cur);
+                if (pid >= pairs.size())
+                    return false;
+                double d = 0.0;
+                if (!hot_as_double(pairs[pid].car, d))
+                    return false;
+                out.push_back(d);
+                cur = pairs[pid].cdr;
+            }
+            return !out.empty();
+        }
+        return false;
+    }
+
+    [[nodiscard]] bool hot_extract_matrix_f64(const EvalValue& v,
+                                              const std::pmr::vector<Pair>& pairs,
+                                              const std::vector<std::vector<EvalValue>>& vh,
+                                              std::vector<double>& out, std::size_t& out_rows,
+                                              std::size_t& out_dim) {
+        out.clear();
+        out_rows = 0;
+        out_dim = 0;
+        std::vector<EvalValue> row_vals;
+        if (is_vector(v)) {
+            const auto vid = as_vector_idx(v);
+            if (vid >= vh.size() || vh[vid].empty())
+                return false;
+            row_vals = vh[vid];
+        } else if (is_pair(v)) {
+            EvalValue cur = v;
+            while (is_pair(cur)) {
+                const auto pid = as_pair_idx(cur);
+                if (pid >= pairs.size())
+                    return false;
+                row_vals.push_back(pairs[pid].car);
+                cur = pairs[pid].cdr;
+            }
+            if (row_vals.empty())
+                return false;
+        } else {
+            return false;
+        }
+        std::vector<double> tmp;
+        if (!hot_extract_1d_f64(row_vals[0], pairs, vh, tmp) || tmp.empty())
+            return false;
+        const std::size_t dim = tmp.size();
+        const std::size_t rows = row_vals.size();
+        out.reserve(rows * dim);
+        out.insert(out.end(), tmp.begin(), tmp.end());
+        for (std::size_t r = 1; r < rows; ++r) {
+            if (!hot_extract_1d_f64(row_vals[r], pairs, vh, tmp) || tmp.size() != dim)
+                return false;
+            out.insert(out.end(), tmp.begin(), tmp.end());
+        }
+        out_rows = rows;
+        out_dim = dim;
+        return true;
+    }
+
+    void register_hot_native_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+                                        ::aura::compiler::LockedStringHeap& string_heap,
+                                        std::vector<std::vector<EvalValue>>& vector_heap,
+                                        Evaluator& ev) {
+        // (ac:build patterns [flags ...]) -> handle:int | ()
+        register_prim(
+            add, ev, "ac:build",
+            [&ev, &pairs, &string_heap, &vector_heap](std::span<const EvalValue> a) -> EvalValue {
+                if (a.empty())
+                    return make_void();
+                std::uint32_t flags = 0u;
+                for (std::size_t i = 1; i < a.size(); ++i)
+                    flags |= hot_parse_ac_flags(a[i], ev, pairs, string_heap, vector_heap);
+
+                std::vector<std::string> owned;
+                if (is_vector(a[0])) {
+                    const auto vid = as_vector_idx(a[0]);
+                    if (vid >= vector_heap.size())
+                        return make_void();
+                    owned.reserve(vector_heap[vid].size());
+                    for (const auto& item : vector_heap[vid]) {
+                        if (is_string(item)) {
+                            const auto sidx = as_string_idx(item);
+                            owned.push_back(sidx < string_heap.size() ? string_heap[sidx]
+                                                                      : std::string{});
+                        } else {
+                            owned.emplace_back();
+                        }
+                    }
+                } else if (is_pair(a[0])) {
+                    EvalValue cur = a[0];
+                    while (is_pair(cur)) {
+                        const auto pid = as_pair_idx(cur);
+                        if (pid >= pairs.size())
+                            break;
+                        const auto hd = pairs[pid].car;
+                        if (is_string(hd)) {
+                            const auto sidx = as_string_idx(hd);
+                            owned.push_back(sidx < string_heap.size() ? string_heap[sidx]
+                                                                      : std::string{});
+                        } else {
+                            owned.emplace_back();
+                        }
+                        cur = pairs[pid].cdr;
+                    }
+                } else if (!is_void(a[0])) {
+                    return make_void();
+                }
+
+                std::vector<const char*> ptrs;
+                std::vector<std::size_t> lens;
+                ptrs.reserve(owned.size());
+                lens.reserve(owned.size());
+                for (const auto& s : owned) {
+                    ptrs.push_back(s.data());
+                    lens.push_back(s.size());
+                }
+                const auto h = aura_ac_build(ptrs.data(), lens.data(), ptrs.size(), flags);
+                return h > 0 ? make_int(h) : make_void();
+            },
+            pure_general(-1, "(patterns [flags ...]) -> int",
+                         "Build an immutable Aho-Corasick multi-pattern matcher handle."));
+
+        // (ac:find-all handle text) -> list of (pos . pattern-id)
+        register_prim(
+            add, ev, "ac:find-all",
+            [&ev, &string_heap](std::span<const EvalValue> a) -> EvalValue {
+                if (a.size() < 2 || !is_int(a[0]) || !is_string(a[1]))
+                    return make_void();
+                const auto sidx = as_string_idx(a[1]);
+                if (sidx >= string_heap.size())
+                    return make_void();
+                const std::string text = string_heap[sidx];
+                AuraAcMatch* matches = nullptr;
+                std::size_t mcount = 0;
+                if (aura_ac_find_all(as_int(a[0]), text.data(), text.size(), &matches, &mcount) !=
+                    0)
+                    return make_void();
+                EvalValue result = make_void();
+                for (std::size_t i = mcount; i > 0; --i) {
+                    const auto kv = ev.mint_pair(make_int(matches[i - 1].pos),
+                                                 make_int(matches[i - 1].pat_id), false);
+                    const auto node = ev.mint_pair(make_pair(kv), result, false);
+                    result = make_pair(node);
+                }
+                aura_ac_free_matches(matches);
+                return result;
+            },
+            pure_general(2, "(handle text) -> list",
+                         "Find all Aho-Corasick matches as (codepoint-pos . pattern-id) pairs."));
+
+        register_prim(
+            add, ev, "ac:pattern-count",
+            [](std::span<const EvalValue> a) -> EvalValue {
+                if (a.empty() || !is_int(a[0]))
+                    return make_void();
+                const auto n = aura_ac_pattern_count(as_int(a[0]));
+                return n >= 0 ? make_int(n) : make_void();
+            },
+            pure_general(1, "(handle) -> int", "Return pattern count in an Aho-Corasick handle."));
+
+        register_prim(
+            add, ev, "ac:release!",
+            [](std::span<const EvalValue> a) -> EvalValue {
+                if (a.empty() || !is_int(a[0]))
+                    return make_bool(false);
+                return make_bool(aura_ac_release(as_int(a[0])) != 0);
+            },
+            impure_general(1, "(handle) -> bool", "Release an Aho-Corasick handle."));
+
+        // (vec:f32-pack v) / (vec:f64-pack v) -> handle:int
+        auto pack_1d_fn = [&pairs, &vector_heap](bool is_f32) {
+            return [&pairs, &vector_heap, is_f32](std::span<const EvalValue> a) -> EvalValue {
+                if (a.empty())
+                    return make_void();
+                std::vector<double> buf;
+                if (!hot_extract_1d_f64(a[0], pairs, vector_heap, buf))
+                    return make_void();
+                const auto h = is_f32 ? aura_vec_pack_f32_from_f64(buf.data(), 1, buf.size())
+                                      : aura_vec_pack_f64(buf.data(), 1, buf.size());
+                return h > 0 ? make_int(h) : make_void();
+            };
+        };
+        register_prim(add, ev, "vec:f32-pack", pack_1d_fn(true),
+                      pure_general(1, "(vec) -> int", "Pack a numeric vector into an f32 handle."));
+        register_prim(add, ev, "vec:f64-pack", pack_1d_fn(false),
+                      pure_general(1, "(vec) -> int", "Pack a numeric vector into an f64 handle."));
+
+        // (vec:f32-matrix rows-or-nested ...) / (vec:f64-matrix ...) -> handle:int
+        auto pack_mat_fn = [&pairs, &vector_heap](bool is_f32) {
+            return [&pairs, &vector_heap, is_f32](std::span<const EvalValue> a) -> EvalValue {
+                if (a.empty())
+                    return make_void();
+                std::vector<double> mat;
+                std::size_t rows = 0, dim = 0;
+                if (a.size() >= 3 && is_int(a[0]) && is_int(a[1])) {
+                    const auto r = as_int(a[0]);
+                    const auto d = as_int(a[1]);
+                    if (r <= 0 || d <= 0 || !hot_extract_1d_f64(a[2], pairs, vector_heap, mat) ||
+                        mat.size() != static_cast<std::size_t>(r) * static_cast<std::size_t>(d))
+                        return make_void();
+                    rows = static_cast<std::size_t>(r);
+                    dim = static_cast<std::size_t>(d);
+                } else if (!hot_extract_matrix_f64(a[0], pairs, vector_heap, mat, rows, dim)) {
+                    return make_void();
+                }
+                const auto h = is_f32 ? aura_vec_pack_f32_from_f64(mat.data(), rows, dim)
+                                      : aura_vec_pack_f64(mat.data(), rows, dim);
+                return h > 0 ? make_int(h) : make_void();
+            };
+        };
+        register_prim(add, ev, "vec:f32-matrix", pack_mat_fn(true),
+                      pure_general(-1, "(matrix | rows dim flat) -> int",
+                                   "Pack a numeric matrix into a contiguous f32 handle."));
+        register_prim(add, ev, "vec:f64-matrix", pack_mat_fn(false),
+                      pure_general(-1, "(matrix | rows dim flat) -> int",
+                                   "Pack a numeric matrix into a contiguous f64 handle."));
+
+        // (vec:top-k query corpus k [metric]) -> list of (index . score)
+        register_prim(
+            add, ev, "vec:top-k",
+            [&ev, &pairs, &string_heap, &vector_heap](std::span<const EvalValue> a) -> EvalValue {
+                if (a.size() < 3 || !is_int(a[2]))
+                    return make_void();
+                const auto k_raw = as_int(a[2]);
+                if (k_raw <= 0)
+                    return make_void();
+                const auto k = static_cast<std::size_t>(k_raw);
+                const int metric =
+                    a.size() >= 4 ? hot_parse_metric(a[3], ev, string_heap) : AURA_METRIC_COSINE;
+
+                std::int64_t corpus_h = 0;
+                bool temp_corpus = false;
+                if (is_int(a[1])) {
+                    corpus_h = as_int(a[1]);
+                } else {
+                    std::vector<double> mat;
+                    std::size_t rows = 0, dim = 0;
+                    if (!hot_extract_matrix_f64(a[1], pairs, vector_heap, mat, rows, dim))
+                        return make_void();
+                    corpus_h = aura_vec_pack_f64(mat.data(), rows, dim);
+                    if (corpus_h <= 0)
+                        return make_void();
+                    temp_corpus = true;
+                }
+
+                std::size_t c_rows = 0, c_dim = 0;
+                if (!aura_vec_info(corpus_h, nullptr, &c_rows, &c_dim)) {
+                    if (temp_corpus)
+                        aura_vec_release(corpus_h);
+                    return make_void();
+                }
+                const std::size_t keep = std::min(k, c_rows);
+                std::vector<AuraTopKItem> items(keep > 0 ? keep : 1);
+                std::size_t out_n = 0;
+                int rc = -1;
+                if (is_int(a[0])) {
+                    rc = aura_vec_topk_handles(as_int(a[0]), corpus_h, keep, metric, items.data(),
+                                               &out_n);
+                } else {
+                    std::vector<double> qbuf;
+                    if (hot_extract_1d_f64(a[0], pairs, vector_heap, qbuf)) {
+                        rc = aura_vec_topk_query_f64(qbuf.data(), qbuf.size(), corpus_h, keep,
+                                                     metric, items.data(), &out_n);
+                    }
+                }
+                if (temp_corpus)
+                    aura_vec_release(corpus_h);
+                if (rc != 0)
+                    return make_void();
+
+                EvalValue result = make_void();
+                for (std::size_t i = out_n; i > 0; --i) {
+                    const auto kv = ev.mint_pair(make_int(items[i - 1].index),
+                                                 make_float(items[i - 1].score), false);
+                    const auto node = ev.mint_pair(make_pair(kv), result, false);
+                    result = make_pair(node);
+                }
+                return result;
+            },
+            pure_general(-1, "(query corpus k [metric]) -> list",
+                         "Batch f32/f64 top-k nearest search (cosine, dot, l2, l2-sq)."));
+
+        auto pair_metric_fn = [&pairs, &vector_heap](int metric) {
+            return [&pairs, &vector_heap, metric](std::span<const EvalValue> a) -> EvalValue {
+                if (a.size() < 2)
+                    return make_void();
+                if (is_int(a[0]) && is_int(a[1])) {
+                    double val = 0.0;
+                    if (aura_vec_pair_metric_handles(as_int(a[0]), as_int(a[1]), metric, &val) != 0)
+                        return make_void();
+                    return make_float(val);
+                }
+                std::vector<double> va, vb;
+                if (!hot_extract_1d_f64(a[0], pairs, vector_heap, va) ||
+                    !hot_extract_1d_f64(a[1], pairs, vector_heap, vb) || va.size() != vb.size())
+                    return make_void();
+                return make_float(
+                    aura_vec_pair_metric_f64(va.data(), vb.data(), va.size(), metric));
+            };
+        };
+        register_prim(add, ev, "vec:cosine", pair_metric_fn(AURA_METRIC_COSINE),
+                      pure_general(2, "(a b) -> float", "Cosine similarity between two vectors."));
+        register_prim(
+            add, ev, "vec:l2", pair_metric_fn(AURA_METRIC_L2),
+            pure_general(2, "(a b) -> float", "Euclidean L2 distance between two vectors."));
+
+        register_prim(
+            add, ev, "vec:release!",
+            [](std::span<const EvalValue> a) -> EvalValue {
+                if (a.empty() || !is_int(a[0]))
+                    return make_bool(false);
+                return make_bool(aura_vec_release(as_int(a[0])) != 0);
+            },
+            impure_general(1, "(handle) -> bool", "Release a packed vector/matrix handle."));
+    }
+
+} // namespace
+
 void register_vector_and_hash_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          std::vector<EvalValue>& error_values,
@@ -1740,6 +2182,7 @@ void register_vector_and_hash_primitives(PrimRegistrar add, std::pmr::vector<Pai
                                                   vector_heap, primitive_error_counter, ev);
     RegSplitParts::register_hash_mutate_primitives(add, pairs, string_heap, error_values,
                                                    vector_heap, primitive_error_counter, ev);
+    register_hot_native_primitives(add, pairs, string_heap, vector_heap, ev);
 }
 
 } // namespace aura::compiler::primitives_detail

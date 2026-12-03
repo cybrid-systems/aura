@@ -150,4 +150,9 @@ int aura_rt_ffi_is_fn(int64_t val);
 int aura_rt_ffi_is_opaque(int64_t val);
 int aura_rt_ffi_is_view(int64_t val);
 
+/* Native hot-path primitives (#5723): Aho-Corasick & f32/f64 batch vector top-k. */
+void aura_rt_hot_set_host(const AuraRtPrimHost* host);
+int aura_rt_hot_is_known_prim(const char* name);
+int64_t aura_rt_hot_apply_prim(const char* name, int64_t* args, uint32_t argc);
+
 #endif

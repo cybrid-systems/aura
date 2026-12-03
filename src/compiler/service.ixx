@@ -949,6 +949,19 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "c-close!",
         "c-handle-live?",
         "c-handle-tag",
+        // Issue #5723: native Aho-Corasick & f32/f64 batch vector top-k.
+        "ac:build",
+        "ac:find-all",
+        "ac:pattern-count",
+        "ac:release!",
+        "vec:f32-pack",
+        "vec:f64-pack",
+        "vec:f32-matrix",
+        "vec:f64-matrix",
+        "vec:top-k",
+        "vec:cosine",
+        "vec:l2",
+        "vec:release!",
     };
     return kSafe.contains(name);
 }
@@ -976,6 +989,101 @@ extern "C" std::int64_t aura_jit_list_sort(std::int64_t lst, std::int64_t less);
 extern "C" std::int64_t aura_jit_foldl(std::int64_t fn, std::int64_t acc, std::int64_t lst);
 extern "C" std::int64_t aura_jit_map(std::int64_t fn, std::int64_t lst);
 extern "C" std::int64_t aura_jit_filter(std::int64_t pred, std::int64_t lst);
+extern "C" int aura_jit_pair_car_cdr(std::int64_t v, std::int64_t* car, std::int64_t* cdr);
+extern "C" std::int64_t aura_alloc_pair(std::int64_t car, std::int64_t cdr);
+
+namespace {
+[[nodiscard]] bool jit_is_hot_prim_5723(std::string_view name) noexcept {
+    return name == "ac:build" || name == "ac:find-all" || name == "ac:pattern-count" ||
+           name == "ac:release!" || name == "vec:f32-pack" || name == "vec:f64-pack" ||
+           name == "vec:f32-matrix" || name == "vec:f64-matrix" || name == "vec:top-k" ||
+           name == "vec:cosine" || name == "vec:l2" || name == "vec:release!";
+}
+
+// Issue #5723: convert JIT pair lists & vectors containing JIT strings into
+// evaluator values before invoking the shared hot-prim implementation.
+std::int64_t jit_hot_val_to_eval(std::int64_t v, const aura::compiler::Primitives* prims,
+                                 aura::compiler::Evaluator* owner, int depth = 0) {
+    if (depth > 8)
+        return v;
+    if (is_str_val(v))
+        return convert_str_for_eval(v, prims);
+    std::int64_t car = 0, cdr = 0;
+    if (aura_jit_pair_car_cdr(v, &car, &cdr)) {
+        std::vector<std::int64_t> items;
+        std::int64_t cur = v;
+        while (aura_jit_pair_car_cdr(cur, &car, &cdr)) {
+            items.push_back(jit_hot_val_to_eval(car, prims, owner, depth + 1));
+            cur = cdr;
+        }
+        aura::compiler::types::EvalValue tail =
+            cur == aura::compiler::types::kSpecialVoid
+                ? aura::compiler::types::make_void()
+                : aura::compiler::types::EvalValue(
+                      jit_hot_val_to_eval(cur, prims, owner, depth + 1));
+        for (auto it = items.rbegin(); it != items.rend(); ++it) {
+            const auto pid = owner->mint_pair(aura::compiler::types::EvalValue(*it), tail, false);
+            tail = aura::compiler::types::make_pair(pid);
+        }
+        return tail.val;
+    }
+    const aura::compiler::types::EvalValue ev_v(v);
+    if (aura::compiler::types::is_vector(ev_v)) {
+        const auto vid = aura::compiler::types::as_vector_idx(ev_v);
+        const auto vh = owner->vector_heap();
+        if (vid < vh.size()) {
+            bool needs_copy = false;
+            for (const auto& elem : vh[vid]) {
+                if (is_str_val(elem.val) || aura_jit_pair_car_cdr(elem.val, &car, &cdr) ||
+                    aura::compiler::types::is_vector(elem)) {
+                    needs_copy = true;
+                    break;
+                }
+            }
+            if (needs_copy) {
+                std::vector<aura::compiler::types::EvalValue> elems;
+                elems.reserve(vh[vid].size());
+                for (const auto& elem : vh[vid]) {
+                    elems.emplace_back(jit_hot_val_to_eval(elem.val, prims, owner, depth + 1));
+                }
+                const auto nvid = owner->mint_vector(std::move(elems), false);
+                return aura::compiler::types::make_vector(nvid).val;
+            }
+        }
+    }
+    return v;
+}
+
+// Convert evaluator pairs (e.g. list of (a . b) returned by ac:find-all / vec:top-k)
+// into JIT g_pair_slots pairs so native JIT car/cdr/length/display read them cleanly.
+std::int64_t eval_hot_val_to_jit(aura::compiler::types::EvalValue v,
+                                 const aura::compiler::Primitives* prims,
+                                 aura::compiler::Evaluator* owner, int depth = 0) {
+    if (depth > 8)
+        return v.val;
+    if (is_str_val(v.val))
+        return convert_str_for_jit(v.val, prims);
+    if (aura::compiler::types::is_pair(v)) {
+        std::vector<std::int64_t> items;
+        const auto ps = owner->pairs();
+        auto cur = v;
+        while (aura::compiler::types::is_pair(cur)) {
+            const auto pid = aura::compiler::types::as_pair_idx(cur);
+            if (pid >= ps.size())
+                break;
+            items.push_back(eval_hot_val_to_jit(ps[pid].car, prims, owner, depth + 1));
+            cur = ps[pid].cdr;
+        }
+        std::int64_t out = aura::compiler::types::is_void(cur)
+                               ? aura::compiler::types::kSpecialVoid
+                               : eval_hot_val_to_jit(cur, prims, owner, depth + 1);
+        for (auto it = items.rbegin(); it != items.rend(); ++it)
+            out = aura_alloc_pair(*it, out);
+        return out;
+    }
+    return v.val;
+}
+} // namespace
 
 extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* args,
                                             std::int32_t argc, std::int64_t* out) {
@@ -1059,21 +1167,27 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
         heap_args.resize(static_cast<std::size_t>(nargs));
         buf = heap_args.data();
     }
+    auto* owner = owner_evaluator(prims);
+    if (!owner)
+        return 0;
+    const bool is_hot = jit_is_hot_prim_5723(pname);
     for (std::int32_t i = 0; i < nargs; ++i) {
         std::int64_t a = args[i];
-        if (is_str_val(a))
+        if (is_hot)
+            a = jit_hot_val_to_eval(a, prims, owner);
+        else if (is_str_val(a))
             a = convert_str_for_eval(a, prims);
         buf[static_cast<std::size_t>(i)] = aura::compiler::types::EvalValue(a);
     }
     const std::span<const aura::compiler::types::EvalValue> eval_args(
         buf, static_cast<std::size_t>(nargs));
 
-    auto* owner = owner_evaluator(prims);
-    if (!owner)
-        return 0;
     auto result =
         owner->invoke_prim_with_telemetry(pname, eval_args, [&] { return (*pfn)(eval_args); });
-    *out = is_str_val(result.val) ? convert_str_for_jit(result.val, prims) : result.val;
+    if (is_hot)
+        *out = eval_hot_val_to_jit(result, prims, owner);
+    else
+        *out = is_str_val(result.val) ? convert_str_for_jit(result.val, prims) : result.val;
     return 1;
 }
 

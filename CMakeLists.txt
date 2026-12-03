@@ -157,6 +157,8 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_primitives_mutation.cpp
     # Issue #4715: per-fiber COW overlay primitives (fiber:overlay-*).
     src/compiler/evaluator_primitives_fiber_cow.cpp
+    # Issue #5723: native Aho-Corasick & f32/f64 batch vector top-k C17 core.
+    lib/rt/hot_prims_core.c
     # Issue #2078: AgentNameTable is header-only with inline methods
     # (src/compiler/agent_name_table.h). Not compiled separately to
     # avoid C++20 modules "declarations in both fragments" conflict.
@@ -164,6 +166,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     # evaluator_primitives_agent.cpp / the test file (not from
     # evaluator.ixx's global fragment).
 )
+set_source_files_properties(lib/rt/hot_prims_core.c PROPERTIES COMPILE_FLAGS "-std=c17 -O2")
 # Wave 5: service implementation partitions (same module: aura.compiler.service).
 set(AURA_SERVICE_SOURCE_FILES
     src/compiler/service_ctor.cpp
@@ -541,7 +544,7 @@ message(STATUS "m4-* domain: AURA_ENABLE_M4=${_AURA_ENABLE_M4_VAL} (#1976)")
 # src/core/contract_handler.cpp). The function-level attribute syntax
 # `[[pre: expr]]` / `[[post: expr]]` is not yet parsed by GCC 16.1 — trailing
 # syntax works on every compiler that supports -fcontracts.
-target_compile_options(aura PRIVATE ${AURA_CONTRACT_FLAG})
+target_compile_options(aura PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${AURA_CONTRACT_FLAG}>)
 
 # LLVM JIT (optional, skipped if not found)
 # Issue #5491: a JIT variant asset must not silently degrade to an
@@ -1051,7 +1054,7 @@ target_include_directories(aura_test_objects PUBLIC ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(aura_test_objects PUBLIC cxx_std_26)
 aura_test_compile_options(aura_test_objects)
 # Issue #273: enforce FlatAST hot-path contracts in issue tests.
-target_compile_options(aura_test_objects PRIVATE ${AURA_CONTRACT_FLAG})
+target_compile_options(aura_test_objects PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${AURA_CONTRACT_FLAG}>)
 # PUBLIC aura_tl_arena: DT_NEEDED so x86_64 resolves g_tl_arena at load.
 target_link_libraries(aura_test_objects PUBLIC stdc++ stdc++exp aura-reflect aura_tl_arena)
 # Production binary also compiles aura_jit_runtime.cpp (no longer defines g_tl_arena).
