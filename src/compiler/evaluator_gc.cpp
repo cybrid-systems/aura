@@ -3461,8 +3461,8 @@ struct Evaluator::IncGcState {
     ~IncGcState() { set_satb_active(false); }
 };
 
-void Evaluator::IncGcDeleter::operator()(IncGcState* p) const noexcept {
-    delete p;
+void Evaluator::IncGcDeleter::operator()(IncGcState* state) const noexcept {
+    delete state;
 }
 
 void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
@@ -3484,37 +3484,37 @@ void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
     }
 }
 
-void Evaluator::inc_gc_note_pair_reuse(std::size_t id) noexcept {
+void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
     st->pair_reused_in_cycle = true;
-    if (id < st->seen_pair.size())
-        st->seen_pair[id] = 1;
+    if (index < st->seen_pair.size())
+        st->seen_pair[index] = 1;
 }
 
-void Evaluator::inc_gc_note_vec_reuse(std::size_t id) noexcept {
+void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    if (id < st->seen_vec.size())
-        st->seen_vec[id] = 1;
+    if (index < st->seen_vec.size())
+        st->seen_vec[index] = 1;
 }
 
-void Evaluator::inc_gc_note_cell_reuse(std::size_t id) noexcept {
+void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    if (id < st->seen_ev_cell.size())
-        st->seen_ev_cell[id] = 1;
+    if (index < st->seen_ev_cell.size())
+        st->seen_ev_cell[index] = 1;
 }
 
-void Evaluator::inc_gc_note_frame_reuse(EnvId id) noexcept {
+void Evaluator::inc_gc_note_frame_reuse(EnvId index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    if (id != NULL_ENV_ID && static_cast<std::size_t>(id) < st->live_frame.size())
-        st->live_frame[id] = 1;
+    if (index != NULL_ENV_ID && static_cast<std::size_t>(index) < st->live_frame.size())
+        st->live_frame[index] = 1;
 }
 
 void Evaluator::inc_gc_abort() noexcept {

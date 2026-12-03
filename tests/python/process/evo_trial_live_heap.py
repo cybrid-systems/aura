@@ -70,6 +70,13 @@ def _run() -> dict[str, dict]:
     env["AURA_PATH"] = str(ROOT / "lib")
     env["AURA_EVO_RING"] = "64"
     env.pop("AURA_TYPE_SCRATCH", None)  # default-on is the contract
+    # The native tier is default-on and compiles on a background worker
+    # that never unmaps code (#4682). On a busy CI runner that compile
+    # still allocates env frames and malloc arenas during the old
+    # S4500–S6000 window (cross-mode #7962/#7963). SYNC finishes each
+    # body on the call that queues it, so the warmup absorbs the cache
+    # and the measured window is the trial path itself.
+    env["AURA_TIER_JIT_SYNC"] = "1"
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(_source())
         path = f.name

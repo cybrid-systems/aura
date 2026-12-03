@@ -6340,10 +6340,10 @@ public:
         gc_satb_record_slow(old_val);
     }
     void gc_satb_record_slow(types::EvalValue old_val) noexcept;
-    void inc_gc_note_pair_reuse(std::size_t id) noexcept;
-    void inc_gc_note_vec_reuse(std::size_t id) noexcept;
-    void inc_gc_note_cell_reuse(std::size_t id) noexcept;
-    void inc_gc_note_frame_reuse(EnvId id) noexcept;
+    void inc_gc_note_pair_reuse(std::size_t index) noexcept;
+    void inc_gc_note_vec_reuse(std::size_t index) noexcept;
+    void inc_gc_note_cell_reuse(std::size_t index) noexcept;
+    void inc_gc_note_frame_reuse(EnvId index) noexcept;
     [[nodiscard]] std::uint64_t inc_gc_slices_total() const noexcept {
         return inc_gc_slices_total_.load(std::memory_order_relaxed);
     }
@@ -10363,7 +10363,7 @@ private:
     // Issue #5715: incremental tri-color mark + SATB write barrier + incremental sweep state.
     struct IncGcState;
     struct IncGcDeleter {
-        void operator()(IncGcState* p) const noexcept;
+        void operator()(IncGcState* state) const noexcept;
     };
     std::unique_ptr<IncGcState, IncGcDeleter> inc_gc_;
     std::atomic<bool> inc_gc_active_{false};
