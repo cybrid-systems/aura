@@ -1,0 +1,30 @@
+; #5582 corpus: function values and non-escaping lambdas.
+(require "std/csub" all:)
+
+(c-sig fold-range ((Fn (Int Int) Int) Int Int) -> Int)
+(define (fold-range f n init)
+  (let loop ((i 0) (acc init))
+    (if (= i n) acc (loop (+ i 1) (f acc i)))))
+
+(c-sig plus (Int Int) -> Int)
+(define (plus a b) (+ a b))
+
+(c-sig sums (Int) -> Int)
+(define (sums n)
+  (+ (fold-range plus n 0)
+     (fold-range (lambda (acc i) (+ acc (* i i))) n 0)
+     (fold-range (lambda (acc i) (max acc (modulo (* i 7) 11))) n 0)))
+
+(c-sig apply-f ((Fn (Float) Float) Float) -> Float)
+(define (apply-f f x) (f (f x)))
+
+(c-sig halve (Float) -> Float)
+(define (halve x) (/ x 2.0))
+
+(c-sig quarter (Float) -> Float)
+(define (quarter x) (apply-f halve x))
+
+(c-export sums quarter)
+
+;; call: (sums 10)
+;; call: (quarter 10.0)

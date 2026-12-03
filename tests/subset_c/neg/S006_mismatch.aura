@@ -1,0 +1,13 @@
+; S006 type-mismatch.
+(require "std/csub" all:)
+(c-sig f (Int) -> Bool)
+(define (f x) x)
+(c-sig g (Bool) -> Int)
+(define (g b) (if 1 2 3))
+(c-sig h (Int) -> Int)
+(define (h x) (if (> x 0) 1 #f))
+(c-export f g h)
+
+;; expect: S006 4:15
+;; expect: S006 6:19
+;; expect: S006 8:29

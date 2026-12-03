@@ -1,0 +1,19 @@
+; S011 region-escape-scope: a pointer cannot outlive its with-region.
+(require "std/csub" all:)
+(c-struct P (x Int))
+(c-sig f (Int) -> Int)
+(define (f v)
+  (let ((p (with-region 64 (lambda (r) (alloc r P)))))
+    v))
+(c-sig g (Int) -> Int)
+(define (g v)
+  (with-region 64
+    (lambda (outer)
+      (let loop ((i 0) (cur (alloc outer P)))
+        (if (= i v)
+            (P-x cur)
+            (with-region 32 (lambda (inner) (loop (+ i 1) (alloc inner P)))))))))
+(c-export f g)
+
+;; expect: S011 6:40
+;; expect: S011 15:59

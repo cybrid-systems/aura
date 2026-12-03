@@ -2,7 +2,7 @@
 
 # C++ Modules (generated)
 
-**57** `export module` declarations in `src/**/*.ixx`.
+**58** `export module` declarations in `src/**/*.ixx`.
 
 | Module | File |
 |--------|------|
@@ -35,6 +35,7 @@
 | `aura.compiler.root_remap_pass` | `src/compiler/root_remap_pass.ixx` |
 | `aura.compiler.service` | `src/compiler/service.ixx` |
 | `aura.compiler.soa_view` | `src/compiler/soa_view.ixx` |
+| `aura.compiler.subset_c` | `src/compiler/subset_c.ixx` |
 | `aura.compiler.type_checker` | `src/compiler/type_checker.ixx` |
 | `aura.compiler.type_concepts` | `src/compiler/type_concepts.ixx` |
 | `aura.compiler.value` | `src/compiler/value.ixx` |

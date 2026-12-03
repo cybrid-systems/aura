@@ -1,0 +1,10 @@
+; S003 unknown-name: unbound variables and unknown callees.
+(require "std/csub" all:)
+(c-sig f (Int) -> Int)
+(define (f x) (+ x y))
+(c-sig g (Int) -> Int)
+(define (g x) (frobnicate x))
+(c-export f g)
+
+;; expect: S003 4:20
+;; expect: S003 6:16

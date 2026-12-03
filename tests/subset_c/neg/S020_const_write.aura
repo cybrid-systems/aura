@@ -1,0 +1,8 @@
+; S020 const-write: (ConstPtr T) is read-only.
+(require "std/csub" all:)
+(c-struct P (x Int))
+(c-sig poke ((ConstPtr P)) -> Void)
+(define (poke p) (set-P-x! p 1))
+(c-export poke)
+
+;; expect: S020 5:18

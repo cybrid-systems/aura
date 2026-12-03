@@ -1,0 +1,536 @@
+#!/usr/bin/env python3
+"""The no-runtime C subset: `aura --emit-c --no-runtime` (#5574).
+
+#5575  subset source runs unchanged in the interpreter (std/csub)
+#5576  out-of-subset code: exact rule/line/column sets, JSON, nothing written
+#5577  region escapes rejected; region capacity traps in C
+#5578  struct layout checked by _Static_assert; a corrupted header fails
+#5579  generated .c/.h used from hand-written C and from C++
+#5580  --freestanding objects need nothing but aura_sub_trap
+#5581  runtime -> pure C through the generated std/ffi bridge
+#5582  interpreter vs C on the corpus, also under ASan/UBSan
+#5583  the ringbuf and checksum examples build as documented
+#5628  MISRA rule-subset gate with a deviation record
+#5629  #line, map file, DWARF and compiler diagnostics point at .aura
+#5630  PID: golden replay, interpreter replay, numbers, tamper turns red
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "subset_c"))
+
+import harness as h  # noqa: E402
+
+PROCESS_THEME = "subset-c"
+PROCESS_TIER = "fast"
+PROCESS_TIMEOUT = 600
+CASES = (
+    (5575, "test_subset_source_runs_in_interpreter", "TestSubsetC.test_subset_source_runs_in_interpreter"),
+    (5576, "test_negative_fixtures_exact", "TestSubsetC.test_negative_fixtures_exact"),
+    (5576, "test_json_diagnostics", "TestSubsetC.test_json_diagnostics"),
+    (5576, "test_mixed_file_writes_nothing", "TestSubsetC.test_mixed_file_writes_nothing"),
+    (5577, "test_region_rules", "TestSubsetC.test_region_rules"),
+    (5578, "test_layout_static_asserts", "TestSubsetC.test_layout_static_asserts"),
+    (5579, "test_abi_from_c_and_cpp", "TestSubsetC.test_abi_from_c_and_cpp"),
+    (5580, "test_freestanding_objects", "TestSubsetC.test_freestanding_objects"),
+    (5581, "test_runtime_bridge", "TestSubsetC.test_runtime_bridge"),
+    (5582, "test_differential_corpus", "TestSubsetC.test_differential_corpus"),
+    (5582, "test_differential_sanitizers", "TestSubsetC.test_differential_sanitizers"),
+    (5583, "test_examples_build", "TestSubsetC.test_examples_build"),
+    (5628, "test_misra_gate", "TestSubsetC.test_misra_gate"),
+    (5629, "test_map_and_line_directives", "TestSubsetC.test_map_and_line_directives"),
+    (5629, "test_debug_info_points_to_aura", "TestSubsetC.test_debug_info_points_to_aura"),
+    (5630, "test_pid_golden_replay", "TestSubsetC.test_pid_golden_replay"),
+    (5630, "test_pid_tamper_turns_red", "TestSubsetC.test_pid_tamper_turns_red"),
+)
+
+EXAMPLES = ROOT / "examples" / "subset_c"
+PID = EXAMPLES / "pid"
+MISRA = ROOT / "scripts" / "subset_c_misra.py"
+CORPUS = sorted(h.POS.glob("*.aura")) + [EXAMPLES / "ringbuf" / "ringbuf.aura", EXAMPLES / "checksum" / "checksum.aura"]
+FREESTANDING_OK = {"aura_sub_trap", "memset", "memcpy", "memmove", "memcmp"}
+
+
+def sh(cmd: list[str], cwd: Path, timeout: int = 120) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, cwd=cwd, env=h.env(), capture_output=True, text=True, timeout=timeout)
+
+
+class TestSubsetC(unittest.TestCase):
+    cc: str
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not h.AURA_BIN.is_file():
+            raise unittest.SkipTest(f"no aura binary at {h.AURA_BIN}")
+        cc = h.find_cc()
+        if cc is None:
+            raise unittest.SkipTest("no C compiler")
+        cls.cc = cc
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.work = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def emit_ok(self, src: Path, out: Path, *flags: str) -> Path:
+        r = h.emit(src, out, *flags)
+        self.assertEqual(r.returncode, 0, f"{src.name}: {r.stderr[-2000:]}")
+        return out / (src.stem + ".c")
+
+    # -- #5575 ---------------------------------------------------------
+    def test_subset_source_runs_in_interpreter(self) -> None:
+        for src in CORPUS + [PID / "pid.aura"]:
+            r = sh([str(h.AURA_BIN), str(src)], cwd=self.work)
+            self.assertEqual(r.returncode, 0, f"{src.name}: {r.stderr[-800:]}")
+            self.assertNotIn("error", r.stdout + r.stderr, src.name)
+
+    # -- #5576 ---------------------------------------------------------
+    def test_negative_fixtures_exact(self) -> None:
+        fixtures = sorted(h.NEG.glob("*.aura"))
+        self.assertGreaterEqual(len(fixtures), 22)
+        rules_seen = set()
+        for src in fixtures:
+            want = h.expectations(src)
+            self.assertTrue(want, f"{src.name} has no ;; expect: lines")
+            out = self.work / src.stem
+            r = h.emit(src, out)
+            self.assertEqual(r.returncode, 1, f"{src.name}: {r.stderr}")
+            self.assertEqual(h.diagnostics(r.stderr), want, f"{src.name}:\n{r.stderr}")
+            self.assertFalse(any(out.iterdir()), f"{src.name}: wrote output despite errors")
+            for line in r.stderr.splitlines():
+                m = h.DIAG_RE.match(line)
+                if m:
+                    self.assertTrue(m["file"].endswith(src.name), line)
+                    rules_seen.add(m["rule"])
+        self.assertEqual(rules_seen, {f"S{n:03d}" for n in range(2, 24)})
+
+    def test_json_diagnostics(self) -> None:
+        src = h.NEG / "S010_escape_return.aura"
+        r = h.emit(src, self.work, "--error-format=json")
+        self.assertEqual(r.returncode, 1)
+        objs = [json.loads(line) for line in (r.stdout + r.stderr).splitlines() if line.startswith("{")]
+        self.assertTrue(objs, r.stdout + r.stderr)
+        first = objs[0]
+        self.assertIn("[S010 region-escape-return]", json.dumps(first))
+        self.assertIn("docs/subset-c.md#S010", json.dumps(first))
+
+    def test_mixed_file_writes_nothing(self) -> None:
+        src = h.NEG / "mixed_eval.aura"
+        out_c = self.work / "mixed.c"
+        out_c.write_text("/* keep */\n")
+        r = h.run([str(h.AURA_BIN), "--emit-c", "--no-runtime", str(src), str(out_c)], cwd=self.work)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("S002", r.stderr)
+        self.assertIn("no C was written", r.stderr)
+        self.assertEqual(out_c.read_text(), "/* keep */\n")
+        self.assertFalse((self.work / "mixed.h").exists())
+
+    # -- #5577 ---------------------------------------------------------
+    def test_region_rules(self) -> None:
+        for name, rule in (
+            ("S010_escape_return", "S010"),
+            ("S011_escape_scope", "S011"),
+            ("S012_escape_store", "S012"),
+            ("S013_pointer_rebind", "S013"),
+            ("S014_region_use", "S014"),
+            ("S022_capacity", "S022"),
+        ):
+            r = h.emit(h.NEG / f"{name}.aura", self.work / name, "--check-only")
+            self.assertEqual(r.returncode, 1)
+            self.assertIn(f"error[{rule} ", r.stderr)
+        # the interpreter does not enforce capacity, so only C is checked here
+        c_path = self.emit_ok(h.POS / "regions.aura", self.work / "regions")
+        drv = self.work / "regions" / "cap.c"
+        drv.write_text(
+            '#include <stdio.h>\n#include <stdlib.h>\n#include "regions.h"\n'
+            'int main(int c, char **v) { (void)c; printf("%lld\\n", (long long)exhaust(atoll(v[1]))); return 0; }\n'
+        )
+        exe = self.work / "regions" / "cap"
+        r = sh([self.cc, *h.CFLAGS, str(c_path), str(drv), "-o", str(exe)], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        fits = subprocess.run([str(exe), "4"], capture_output=True, text=True, timeout=60)
+        self.assertEqual((fits.returncode, fits.stdout.strip()), (0, "4"))  # 4 x 16-byte Acc in 64 bytes
+        over = subprocess.run([str(exe), "5"], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(over.returncode, 0, "region exhaustion must trap (code 7)")
+        c_text = (self.work / "regions" / "regions.c").read_text()
+        self.assertNotRegex(c_text, r"\b(malloc|calloc|realloc|free)\s*\(")
+
+    # -- #5578 ---------------------------------------------------------
+    def test_layout_static_asserts(self) -> None:
+        c_path = self.emit_ok(h.POS / "structs.aura", self.work)
+        mapping = h.load_map(c_path)
+        body = next(s for s in mapping["structs"] if s["name"] == "Body")
+        self.assertEqual(body["size"], 112)
+        node = next(s for s in mapping["structs"] if s["name"] == "Node")
+        self.assertEqual([f["c_name"] for f in node["fields"]], ["value", "next", "has_next"])
+        ok = sh([self.cc, *h.CFLAGS, "-c", str(c_path), "-o", "s.o"], cwd=self.work)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        # a hand-written header that disagrees with the generated layout
+        hdr = self.work / "structs.h"
+        bad = hdr.read_text().replace(
+            "    double mass;\n    aura_sub_bool alive;", "    aura_sub_bool alive;\n    double mass;"
+        )
+        self.assertNotEqual(bad, hdr.read_text())
+        hdr.write_text(bad)
+        r = sh([self.cc, "-std=c17", "-c", str(c_path), "-o", "s.o"], cwd=self.work)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("layout of Body", r.stderr)
+
+    # -- #5579 ---------------------------------------------------------
+    def test_abi_from_c_and_cpp(self) -> None:
+        for f in ("ringbuf.aura", "main.c"):
+            shutil.copy(EXAMPLES / "ringbuf" / f, self.work / f)
+        c_path = self.emit_ok(self.work / "ringbuf.aura", self.work)
+        r = sh([self.cc, *h.CFLAGS, "-c", str(c_path), "-o", "ringbuf.o"], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        undefined = h.nm_undefined(self.work / "ringbuf.o")
+        self.assertFalse({s for s in undefined if s.startswith("aura_")}, undefined)
+        self.assertLessEqual(undefined, {"abort", "__stack_chk_fail"}, undefined)
+        r = sh([self.cc, "-std=c17", "-Wall", "-Wextra", "-Werror", "ringbuf.o", "main.c", "-o", "rb"], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        run = subprocess.run([str(self.work / "rb")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.stdout.strip(), "ringbuf ok count=15 next=3")
+        cxx = shutil.which("g++") or shutil.which("clang++")
+        if cxx:
+            (self.work / "use.cpp").write_text(
+                '#include "ringbuf.h"\n#include <cstdio>\nint main() { Ring r; ring_reset(&r);\n'
+                '  bool ok = ring_push(&r, 5); std::printf("%d %lld\\n", ok ? 1 : 0, (long long)ring_pop(&r));\n'
+                "  return 0; }\n"
+            )
+            r = sh(
+                [cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror", "use.cpp", "ringbuf.o", "-o", "usecpp"],
+                cwd=self.work,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr)
+            run = subprocess.run([str(self.work / "usecpp")], capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.stdout.strip(), "1 5")
+        # pointer parameters and Bool cross as declared in the header
+        hdr = (self.work / "ringbuf.h").read_text()
+        self.assertIn("aura_sub_bool ring_push(Ring *, int64_t);", hdr)
+        self.assertIn("int64_t ring_count(const Ring *);", hdr)
+        self.assertIn('extern "C"', hdr)
+
+    # -- #5580 ---------------------------------------------------------
+    def test_freestanding_objects(self) -> None:
+        for src in CORPUS:
+            out = self.work / src.stem
+            c_path = self.emit_ok(src, out, "--freestanding")
+            text = c_path.read_text() + c_path.with_suffix(".h").read_text()
+            self.assertEqual(set(re.findall(r"#include <([^>]+)>", text)), {"stddef.h", "stdint.h"}, src.name)
+            self.assertNotRegex(text, r"\b(printf|malloc|free|abort|exit)\s*\(")
+            obj = out / "x.o"
+            for opt in ("-O0", "-O2"):
+                r = sh(
+                    [self.cc, "-std=c17", opt, "-ffreestanding", "-nostdlib", "-fno-stack-protector",
+                     "-Wall", "-Wextra", "-Wconversion", "-Werror", "-c", str(c_path), "-o", str(obj)],
+                    cwd=out,
+                )  # fmt: skip
+                self.assertEqual(r.returncode, 0, f"{src.name} {opt}: {r.stderr}")
+                self.assertLessEqual(h.nm_undefined(obj), FREESTANDING_OK, f"{src.name} {opt}")
+
+    # -- #5581 ---------------------------------------------------------
+    def test_runtime_bridge(self) -> None:
+        src = self.work / "kern.aura"
+        src.write_text(
+            '(require "std/csub" all:)\n'
+            "(c-sig dot3 (Int Int Int) -> Int)\n(define (dot3 a b c) (+ (* a a) (* b b) (* c c)))\n"
+            "(c-sig mean2 (Float Float) -> Float)\n(define (mean2 a b) (/ (+ a b) 2.0))\n"
+            "(c-export-runtime dot3 mean2)\n"
+        )
+        lib = self.work / "libkern.so"
+        c_path = self.emit_ok(src, self.work, "--bridge", str(lib))
+        bridge = self.work / "kern.bridge.aura"
+        text = bridge.read_text()
+        self.assertIn('(c-func aura-sub-lib "dot3" "(Int Int Int) -> Int")', text)
+        self.assertIn('(c-func aura-sub-lib "mean2" "(Float Float) -> Float")', text)
+        r = sh([self.cc, "-std=c17", "-O2", "-fPIC", "-shared", str(c_path), "-o", str(lib)], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = "(display (dot3 1 2 3))(newline)(display (dot3 -4 5 6))(newline)(display (mean2 1.0 2.5))(newline)"
+        (self.work / "via_c.aura").write_text('(require "kern.bridge")\n' + calls + "\n")
+        (self.work / "interp.aura").write_text(src.read_text() + calls + "\n")
+        env = h.env()
+        env["AURA_PATH"] = f"{h.LIB}:{self.work}"
+        env.pop("AURA_SANDBOX", None)
+        via = subprocess.run([str(h.AURA_BIN), "--grant", "ffi", "via_c.aura"], cwd=self.work, env=env,
+                             capture_output=True, text=True, timeout=60)  # fmt: skip
+        ref = sh([str(h.AURA_BIN), "interp.aura"], cwd=self.work)
+        self.assertEqual(via.returncode, 0, via.stderr)
+        self.assertEqual(via.stdout.split()[:3], ["14", "77", "1.75"], via.stdout)
+        self.assertEqual(via.stdout.split()[:3], ref.stdout.split()[:3])
+        # a region pointer must not cross into the runtime
+        bad = h.emit(h.NEG / "S017_runtime_boundary.aura", self.work / "bad", "--bridge", "x.so")
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("S017", bad.stderr)
+
+    # -- #5582 ---------------------------------------------------------
+    def test_differential_corpus(self) -> None:
+        total = 0
+        for src in CORPUS:
+            problems = h.diff_file(src, self.work / src.stem, self.cc)
+            self.assertEqual(problems, [], src.name)
+            total += len(h.calls(src))
+        self.assertGreaterEqual(total, 60)
+
+    def test_differential_sanitizers(self) -> None:
+        probe = self.work / "probe.c"
+        probe.write_text("int main(void) { return 0; }\n")
+        san = ("-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g")
+        r = sh([self.cc, *san, str(probe), "-o", str(self.work / "probe")], cwd=self.work)
+        if r.returncode != 0 or subprocess.run([str(self.work / "probe")], timeout=30).returncode != 0:
+            self.skipTest("ASan/UBSan not usable with this compiler")
+        for src in CORPUS:
+            problems = h.diff_file(src, self.work / ("san_" + src.stem), self.cc, extra_cflags=san)
+            self.assertEqual(problems, [], src.name)
+
+    # -- #5583 ---------------------------------------------------------
+    def test_examples_build(self) -> None:
+        for d in ("ringbuf", "checksum", "pid"):
+            self.assertTrue((EXAMPLES / d / "README.md").is_file(), d)
+        ck = self.work / "ck"
+        ck.mkdir()
+        shutil.copy(EXAMPLES / "checksum" / "checksum.aura", ck)
+        r = sh([str(h.AURA_BIN), "--emit-c", "--no-runtime", "--freestanding", "checksum.aura", "checksum.c"], cwd=ck)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = sh([self.cc, "-std=c17", "-O2", "-ffreestanding", "-nostdlib", "-fno-stack-protector", "-c",
+                "checksum.c", "-o", "checksum.o"], cwd=ck)  # fmt: skip
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(h.nm_undefined(ck / "checksum.o"), {"aura_sub_trap"})
+        (ck / "host.c").write_text(
+            '#include <stdio.h>\n#include <stdlib.h>\n#include "checksum.h"\n'
+            "void aura_sub_trap(int32_t code) { (void)code; abort(); }\n"
+            'int main(void) { printf("%lld\\n", (long long)wikipedia_check(0)); return 0; }\n'
+        )
+        r = sh([self.cc, "-std=c17", "checksum.o", "host.c", "-o", "host"], cwd=ck)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = subprocess.run([str(ck / "host")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.stdout.strip(), "300286872")  # adler32("Wikipedia") = 0x11E60398
+
+    # -- #5628 ---------------------------------------------------------
+    def test_misra_gate(self) -> None:
+        files: list[str] = []
+        for src in CORPUS + [PID / "pid.aura"]:
+            for mode in ((), ("--freestanding",)):
+                out = self.work / (src.stem + ("_fs" if mode else ""))
+                c_path = self.emit_ok(src, out, *mode)
+                files += [str(c_path), str(c_path.with_suffix(".h"))]
+        r = subprocess.run([sys.executable, str(MISRA), "--json", "--cc", self.cc, *files],
+                           capture_output=True, text=True, timeout=300)  # fmt: skip
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr)
+        report = json.loads(r.stdout)
+        self.assertEqual(report["undocumented"], [])
+        self.assertEqual(set(report["deviations_used"]), {"DEV-001", "DEV-002", "DEV-003"})
+        print(f"\nsubset-c MISRA: {len(files)} files, {len(report['findings'])} deviated findings", file=sys.stderr)
+        # an undocumented violation turns the gate red
+        target = Path(files[0])
+        target.write_text(target.read_text() + "\nunion aura_sub_u { int64_t a; double b; };\n")
+        r = subprocess.run(
+            [sys.executable, str(MISRA), "--no-compile", str(target)], capture_output=True, text=True, timeout=120
+        )
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("R19.2", r.stdout)
+        # so does a deviation that no longer has a reason or verdict
+        devs = json.loads((ROOT / "docs" / "subset-c-misra-deviations.json").read_text())
+        devs["deviations"][0]["review"] = {"verdict": "pending"}
+        dev_file = self.work / "devs.json"
+        dev_file.write_text(json.dumps(devs))
+        clean = self.work / "ringbuf" / "ringbuf.c"
+        r = subprocess.run([sys.executable, str(MISRA), "--no-compile", "--deviations", str(dev_file), str(clean)],
+                           capture_output=True, text=True, timeout=120)  # fmt: skip
+        self.assertEqual(r.returncode, 1, r.stdout)
+
+    # -- #5629 ---------------------------------------------------------
+    def check_map(self, c_path: Path) -> list[str]:
+        """Every map entry must agree with the line the C compiler assigns.
+
+        `#line N` names the next line N, and each further line adds one, so
+        the effective Aura line of C line k is N + (k - d - 1) for the last
+        directive at line d before k (the rule gcc and clang implement)."""
+        mapping = h.load_map(c_path)
+        effective: dict[int, int | None] = {}
+        current: int | None = None
+        for k, text in enumerate(c_path.read_text().splitlines(), 1):
+            m = re.match(r'#line (\d+) "([^"]+)"', text)
+            if m:
+                current = int(m[1]) - 1 if m[2].endswith(Path(mapping["source"]).name) else None
+                continue
+            if current is not None:
+                current += 1
+            effective[k] = current
+        errors = []
+        for e in mapping["entries"]:
+            got = effective.get(e["c_line"])
+            if got != e["line"]:
+                errors.append(f"c_line {e['c_line']}: map says line {e['line']}, compiler assigns {got}")
+        return errors
+
+    def test_map_and_line_directives(self) -> None:
+        src = self.work / "pid.aura"
+        shutil.copy(PID / "pid.aura", src)
+        c_path = self.emit_ok(src, self.work / "a")
+        mapping = h.load_map(c_path)
+        self.assertEqual(self.check_map(c_path), [])
+        kinds = {e["kind"] for e in mapping["entries"]}
+        self.assertLessEqual({"function", "arith", "field", "contract", "return"}, kinds)
+        step = next(f for f in mapping["functions"] if f["name"] == "pid-step")
+        contracts = [c for c in step["contracts"] if c["kind"] == "c-assert"]
+        self.assertEqual(len(contracts), 2)
+        self.assertIn("(within sp)", contracts[0]["text"])
+        self.assertTrue(mapping["boilerplate"], "shared helpers must be listed as boilerplate")
+        # move the source down three lines: the map follows
+        src.write_text(";\n;\n;\n" + src.read_text())
+        c2 = self.emit_ok(src, self.work / "b")
+        step2 = next(f for f in h.load_map(c2)["functions"] if f["name"] == "pid-step")
+        self.assertEqual(step2["line"], step["line"] + 3)
+        self.assertEqual([c["line"] for c in step2["contracts"]], [c["line"] + 3 for c in step["contracts"]])
+        self.assertEqual(self.check_map(c2), [])
+        # a corrupted map is caught
+        broken = h.load_map(c2)
+        broken["entries"][len(broken["entries"]) // 2]["line"] += 1
+        c2.with_suffix(".map.json").write_text(json.dumps(broken))
+        self.assertNotEqual(self.check_map(c2), [])
+
+    def test_debug_info_points_to_aura(self) -> None:
+        src = self.work / "peek.aura"
+        src.write_text(
+            '(require "std/csub" all:)\n(c-sig peek (Int) -> Int)\n(define (peek i)\n  (with-region 32\n'
+            "    (lambda (r)\n      (let ((a (alloc r (Array Int 4))))\n        (aref a i)))))\n(c-export peek)\n"
+        )
+        c_path = self.emit_ok(src, self.work)
+        (self.work / "m.c").write_text(
+            '#include <stdio.h>\n#include <stdlib.h>\n#include "peek.h"\n'
+            'int main(int c, char **v) { (void)c; printf("%lld\\n", (long long)peek(atoll(v[1]))); return 0; }\n'
+        )
+        # compiler diagnostics name the .aura file
+        r = sh([self.cc, "-std=c17", "-c", "-Wframe-larger-than=8", str(c_path), "-o", "p.o"], cwd=self.work)
+        self.assertIn("peek.aura:3", r.stderr, r.stderr)
+        # the DWARF line table (what gdb/lldb read) names the .aura file
+        r = sh([self.cc, "-std=c17", "-g", "-O0", str(c_path), "m.c", "-o", "pk"], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if shutil.which("objdump"):
+            d = sh(["objdump", "--dwarf=decodedline", "pk"], cwd=self.work)
+            self.assertIn("peek.aura", d.stdout)
+        if shutil.which("addr2line") and shutil.which("nm"):
+            addr = next(
+                line.split()[0]
+                for line in sh(["nm", "pk"], cwd=self.work).stdout.splitlines()
+                if line.endswith(" peek")
+            )
+            a2l = sh(["addr2line", "-e", "pk", addr], cwd=self.work)
+            self.assertRegex(a2l.stdout.strip(), r"peek\.aura:3$")
+        # a crash stack names the .aura line
+        asan = sh([self.cc, "-std=c17", "-g", "-O0", "-fsanitize=address", "-DAURA_SUB_NO_BOUNDS_CHECKS",
+                   str(c_path), "m.c", "-o", "pka"], cwd=self.work)  # fmt: skip
+        if asan.returncode == 0:
+            run = subprocess.run([str(self.work / "pka"), "4"], capture_output=True, text=True, timeout=60)
+            if "AddressSanitizer" in run.stderr:
+                self.assertRegex(run.stderr, r"in peek \S*peek\.aura:7")
+
+    # -- #5630 ---------------------------------------------------------
+    def build_pid(self, pid_src: Path, work: Path) -> Path:
+        work.mkdir(parents=True, exist_ok=True)
+        c_path = self.emit_ok(pid_src, work)
+        exe = work / "replay"
+        r = sh(
+            [self.cc, "-std=c17", "-O2", "-I", str(work), str(c_path), str(PID / "replay.c"), "-o", str(exe)], cwd=work
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return exe
+
+    def test_pid_golden_replay(self) -> None:
+        golden = PID / "golden.txt"
+        rec = self.work / "record"
+        r = sh(
+            [
+                self.cc,
+                "-std=c17",
+                "-O2",
+                "-I",
+                str(PID),
+                str(PID / "legacy_pid.c"),
+                str(PID / "record_golden.c"),
+                "-o",
+                str(rec),
+            ],
+            cwd=self.work,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = subprocess.run([str(rec)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.stdout, golden.read_text(), "the recorder must reproduce golden.txt")
+        rows = [tuple(int(x) for x in line.split()) for line in golden.read_text().splitlines()[1:]]
+        outs = [row[2] for row in rows]
+        self.assertIn(10000, outs)  # stimulus reaches both actuator limits
+        self.assertIn(0, outs)
+        exe = self.build_pid(PID / "pid.aura", self.work / "aura")
+        run = subprocess.run([str(exe), str(golden)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertEqual(run.stdout.strip(), f"replay ok {len(rows)} steps")
+        # the interpreter runs the same pid.aura on the same rows
+        rows_lit = " ".join(f"({a} {b} {c})" for a, b, c in rows)
+        driver = (
+            PID.joinpath("pid.aura").read_text()
+            + f"\n(define rows '({rows_lit}))\n(define p (Pid))\n"
+            + "(pid-init p 1200 150 300 (car (cdr (car rows))) 0 10000 -5000 8000)\n"
+            + "(define (go rs bad) (if (null? rs) bad\n"
+            + "  (go (cdr rs) (if (= (pid-step p (car (car rs)) (car (cdr (car rs)))) (car (cdr (cdr (car rs))))) bad (+ bad 1)))))\n"
+            + "(display (go rows 0))(newline)\n"
+        )
+        (self.work / "interp_pid.aura").write_text(driver)
+        ir = sh([str(h.AURA_BIN), "interp_pid.aura"], cwd=self.work, timeout=300)
+        self.assertEqual(ir.returncode, 0, ir.stderr[-800:])
+        self.assertEqual(ir.stdout.strip().splitlines()[0], "0", ir.stdout[-400:])
+        # speed and size, reproducible method; numbers go to the log
+        bench = self.work / "bench"
+        r = sh([self.cc, "-std=c17", "-O2", "-I", str(PID), "-I", str(self.work / "aura"), str(PID / "legacy_pid.c"),
+                str(self.work / "aura" / "pid.c"), str(PID / "bench.c"), "-o", str(bench)], cwd=self.work)  # fmt: skip
+        self.assertEqual(r.returncode, 0, r.stderr)
+        b = subprocess.run([str(bench)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(b.returncode, 0, b.stdout)
+        self.assertIn("same-output yes", b.stdout)
+        sizes = []
+        for name, c in (("legacy", PID / "legacy_pid.c"), ("aura", self.work / "aura" / "pid.c")):
+            obj = self.work / f"{name}.o"
+            r = sh([self.cc, "-std=c17", "-O2", "-I", str(PID), "-c", str(c), "-o", str(obj)], cwd=self.work)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            if shutil.which("size"):
+                sz = sh(["size", str(obj)], cwd=self.work).stdout.splitlines()[-1].split()[0]
+                sizes.append(f"{name} text={sz}")
+        print(f"\nsubset-c PID ({self.cc} -O2): {b.stdout.strip()}; {'; '.join(sizes)}", file=sys.stderr)
+
+    def test_pid_tamper_turns_red(self) -> None:
+        text = (PID / "pid.aura").read_text()
+        out_clamp = "(clamp (- (+ pterm integ) dterm) (Pid-out-min p) (Pid-out-max p))"
+        integ_clamp = (
+            "(clamp (+ (Pid-integ p) (quotient (* (Pid-ki p) err) 1000))\n"
+            "                       (Pid-integ-min p) (Pid-integ-max p))"
+        )
+        self.assertIn(out_clamp, text)
+        self.assertIn(integ_clamp, text)
+        tampered = {
+            "no_output_saturation": text.replace(out_clamp, "(- (+ pterm integ) dterm)"),
+            "no_anti_windup": text.replace(integ_clamp, "(+ (Pid-integ p) (quotient (* (Pid-ki p) err) 1000))"),
+        }
+        for name, body in tampered.items():
+            d = self.work / name
+            d.mkdir()
+            src = d / "pid.aura"
+            src.write_text(body)
+            exe = self.build_pid(src, d / "out")
+            run = subprocess.run([str(exe), str(PID / "golden.txt")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 1, f"{name}: {run.stdout}")
+            self.assertIn("replay FAILED", run.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8 (unreleased)
+
+- Compiler/AOT-C (#5574, #5575–#5583, #5628–#5630): `aura --emit-c --no-runtime` compiles a statically typed Aura subset (`require "std/csub"`: `c-sig`, `c-struct`, `c-export`, `with-region`) to plain C17 with no GC, no boxing, no libaura_rt and no malloc; the same source still runs in the interpreter. Out-of-subset code is a `file:line:col: error[Sxxx title]` diagnostic (S001–S023, also `--error-format=json`) and nothing is written. Memory comes only from stack regions whose pointers cannot escape (S010–S014). Structs, fixed arrays and pointers map to C with `_Static_assert` layout checks; exports get a C/C++ header; `--freestanding` objects need only `aura_sub_trap`; `c-export-runtime` plus `--bridge` lets the runtime call the C through std/ffi (Int/Float only). Int keeps Aura's 62-bit fixnum semantics (overflow traps, abs/quotient/float->int saturate). `#line` and `out.map.json` (lines, kinds, functions, contracts, layout) trace C back to `.aura`. `scripts/subset_c_misra.py` checks a MISRA C:2012 rule subset against `docs/subset-c-misra-deviations.json`. Examples: `examples/subset_c/{ringbuf,checksum,pid}`; spec in `docs/subset-c.md`; tests in `tests/python/process/test_subset_c.py`.
+
 ## 0.3.7
 
 The v0.3.7 static-type / JIT / AOT batch. IR slot types and escape columns feed JIT specialization and AOT-C typed bodies; PGO profiles select hot functions; non-escaping closures are inlined; and a cross-mode gate compares the specialization faces against the interpreter. The FFI fast path dispatches c-func closures directly in native JIT frames, AOT-C gets the matching FFI runtime and emit gate, GC STW/growth pauses are traced through `engine:metrics` and `AURA_GC_TRACE`, and `--jit` applies the same preset/grant/deny gates as the interpreter. No new syntax. The API is still not stable.

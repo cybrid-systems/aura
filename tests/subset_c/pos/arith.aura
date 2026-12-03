@@ -1,0 +1,57 @@
+; #5582 corpus: Int / Float arithmetic, comparisons and conversions.
+(require "std/csub" all:)
+
+(c-sig int-mix (Int Int) -> Int)
+(define (int-mix a b)
+  (+ (* a 3) (- b) (quotient a 4) (remainder a 4) (modulo b 5) (abs (- a b)) (min a b) (max a b)))
+
+(c-sig float-mix (Float Float) -> Float)
+(define (float-mix x y)
+  (+ (* x 0.5) (/ y 4.0) (- x) (abs (- x y)) (min x y) (max x y)))
+
+(c-sig to-float (Int) -> Float)
+(define (to-float n) (/ (exact->inexact n) 8.0))
+
+(c-sig to-int (Float) -> Int)
+(define (to-int f) (float->int f))
+
+(c-sig compare (Int Float) -> Bool)
+(define (compare a x)
+  (and (< a 10) (>= x 1.5) (not (= a 3)) (or (even? a) (odd? a)) (positive? x)))
+
+(c-sig div0 (Int) -> Int)
+(define (div0 a) (quotient a 0))
+
+(c-sig overflow (Int) -> Int)
+(define (overflow a) (* a 2305843009213693952))
+
+; Int is Aura's 62-bit fixnum: abs, quotient and float->int saturate
+(c-sig saturate (Int) -> Int)
+(define (saturate k)
+  (cond ((= k 0) (abs (- -4611686018427387903 1)))
+        ((= k 1) (quotient (- -4611686018427387903 1) -1))
+        ((= k 2) (float->int 1e300))
+        (else (float->int -1e300))))
+
+(c-export int-mix float-mix to-float to-int compare div0 overflow saturate)
+
+;; call: (int-mix 17 -6)
+;; call: (int-mix -17 6)
+;; call: (int-mix 0 0)
+;; call: (float-mix 3.25 -1.5)
+;; call: (float-mix -0.125 1e10)
+;; call: (to-float 3)
+;; call: (to-int 3.99)
+;; call: (to-int -3.99)
+;; call: (compare 4 2.0)
+;; call: (compare 3 2.0)
+;; call: (compare 11 2.0)
+;; call: (div0 7) => trap
+;; call: (overflow 2) => trap
+;; call: (overflow 1)
+;; call: (overflow -2)
+;; call: (overflow -3) => trap
+;; call: (saturate 0)
+;; call: (saturate 1)
+;; call: (saturate 2)
+;; call: (saturate 3)

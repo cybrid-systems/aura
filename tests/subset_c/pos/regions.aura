@@ -1,0 +1,54 @@
+; #5577 / #5582 corpus: nested regions, caller-owned regions, scalar boxes.
+(require "std/csub" all:)
+
+(c-struct Acc (total Int) (count Int))
+
+(c-sig make-acc (Region Int) -> (Ptr Acc))
+(define (make-acc r start)
+  (let ((a (alloc r Acc)))
+    (set-Acc-total! a start)
+    a))
+
+(c-sig add! ((Ptr Acc) Int) -> Void)
+(define (add! a v)
+  (set-Acc-total! a (+ (Acc-total a) v))
+  (set-Acc-count! a (+ (Acc-count a) 1)))
+
+(c-sig nested (Int) -> Int)
+(define (nested n)
+  (with-region 256
+    (lambda (outer)
+      (let ((acc (make-acc outer 0)))
+        (let loop ((i 0))
+          (when (< i n)
+            ; the inner region holds scratch data only
+            (with-region 64
+              (lambda (inner)
+                (let ((tmp (alloc inner Int)))
+                  (ptr-set! tmp (* i 2))
+                  (add! acc (ptr-ref tmp)))))
+            (loop (+ i 1))))
+        (+ (Acc-total acc) (Acc-count acc))))))
+
+(c-sig flags (Int) -> Bool)
+(define (flags n)
+  (with-region 64
+    (lambda (r)
+      (let ((b (alloc r Bool)) (f (alloc r Float)))
+        (ptr-set! b (> n 2))
+        (ptr-set! f (exact->inexact n))
+        (and (ptr-ref b) (> (ptr-ref f) 2.5))))))
+
+(c-sig exhaust (Int) -> Int)
+(define (exhaust n)
+  (with-region 64
+    (lambda (r)
+      (let loop ((i 0))
+        (if (= i n) i (begin (alloc r Acc) (loop (+ i 1))))))))
+
+(c-export nested flags exhaust)
+
+;; call: (nested 10)
+;; call: (flags 3)
+;; call: (flags 1)
+;; call: (exhaust 3)

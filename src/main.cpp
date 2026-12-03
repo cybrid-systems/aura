@@ -67,6 +67,7 @@ import aura.parser.parser;
 import aura.parser.lexer; // SourceLineOrigin (#5347)
 import aura.compiler.ir;
 import aura.compiler.aot_c;
+import aura.compiler.subset_c; // Issue #5574: --emit-c --no-runtime
 import aura.diag;
 import aura.compiler.cache;
 import aura.compiler.value;
@@ -994,6 +995,7 @@ static std::string project_channel_4913() {
 // interface, no shell out, no new Aura primitive).
 #include "cli_fmt.inc" // Issue #5263: --fmt scanner / conservative reindent
 #include "cli_lsp_4911.inc"
+#include "cli_subset_c_5574.inc" // Issue #5574: --emit-c --no-runtime
 
 // Write one template's files under dir, substituting {{name}} / {{channel}}.
 // Returns the file count, or -1 after printing the write error.
@@ -4122,6 +4124,9 @@ static std::string prune_unused_prelude_defines_5683(const std::string& program,
 }
 
 static int emit_c_translation(int argc, char** argv) {
+    // Issue #5574: the no-runtime subset has its own checker and emitter.
+    if (cli_subset_c_5574::wants_no_runtime(argc, argv))
+        return cli_subset_c_5574::run(argc, argv);
     EmitArgs spec;
     if (const int parsed = parse_emit_args(argc, argv, spec); parsed != 0)
         return parsed;

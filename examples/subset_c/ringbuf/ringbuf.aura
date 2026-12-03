@@ -1,0 +1,72 @@
+; A fixed-size ring buffer of Ints, written in the no-runtime subset (#5583).
+; The caller owns the storage: C declares `Ring r;` (or embeds it in a
+; bigger struct) and passes &r. Nothing here allocates.
+;
+;   aura ringbuf.aura                                  ; interpreter self-check
+;   aura --emit-c --no-runtime ringbuf.aura ringbuf.c  ; ringbuf.c + ringbuf.h
+(require "std/csub" all:)
+
+(define capacity 16)
+
+(c-struct Ring
+  (slots (Array Int 16))
+  (head Int)                            ; next slot to read
+  (count Int))                          ; number of stored values
+
+(c-sig ring-reset ((Ptr Ring)) -> Void)
+(define (ring-reset rb)
+  (set-Ring-head! rb 0)
+  (set-Ring-count! rb 0))
+
+(c-sig ring-count ((ConstPtr Ring)) -> Int)
+(define (ring-count rb) (Ring-count rb))
+
+; Store v; #f when the ring is full (the value is dropped).
+(c-sig ring-push ((Ptr Ring) Int) -> Bool)
+(define (ring-push rb v)
+  (if (= (Ring-count rb) capacity)
+      #f
+      (begin
+        (aset! (Ring-slots rb) (modulo (+ (Ring-head rb) (Ring-count rb)) capacity) v)
+        (set-Ring-count! rb (+ (Ring-count rb) 1))
+        #t)))
+
+; Remove and return the oldest value. Popping an empty ring is a contract
+; violation: it traps (code 4) instead of inventing a value.
+(c-sig ring-pop ((Ptr Ring)) -> Int)
+(define (ring-pop rb)
+  (c-assert (> (Ring-count rb) 0))
+  (let ((v (aref (Ring-slots rb) (Ring-head rb))))
+    (set-Ring-head! rb (modulo (+ (Ring-head rb) 1) capacity))
+    (set-Ring-count! rb (- (Ring-count rb) 1))
+    v))
+
+; Sum of the stored values, oldest first, without removing them.
+(c-sig ring-sum ((ConstPtr Ring)) -> Int)
+(define (ring-sum rb)
+  (let loop ((i 0) (acc 0))
+    (if (= i (Ring-count rb))
+        acc
+        (loop (+ i 1)
+              (+ acc (aref (Ring-slots rb) (modulo (+ (Ring-head rb) i) capacity)))))))
+
+; A whole scenario in one call, so the interpreter and the C build can be
+; compared on the same numbers (tests/python/process/test_subset_c.py).
+(c-sig ring-demo (Int) -> Int)
+(define (ring-demo n)
+  (with-region 256
+    (lambda (r)
+      (let ((rb (alloc r Ring)))
+        (ring-reset rb)
+        (let fill ((i 0) (dropped 0))
+          (if (< i n)
+              (fill (+ i 1) (if (ring-push rb (* i 3)) dropped (+ dropped 1)))
+              (let ((first (ring-pop rb)))
+                (+ (* 1000000 dropped) (* 1000 first) (ring-sum rb)))))))))
+
+(c-export ring-reset ring-count ring-push ring-pop ring-sum ring-demo)
+
+;; call: (ring-demo 5)
+;; call: (ring-demo 16)
+;; call: (ring-demo 40)
+;; call: (ring-demo 0) => trap

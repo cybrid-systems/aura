@@ -1,0 +1,38 @@
+; #5582 corpus: named let, self tail calls, plain recursion, nested loops.
+(require "std/csub" all:)
+
+(c-sig sum-to (Int) -> Int)
+(define (sum-to n)
+  (let loop ((i 0) (acc 0))
+    (if (> i n) acc (loop (+ i 1) (+ acc i)))))
+
+(c-sig fact (Int Int) -> Int)
+(define (fact n acc) (if (<= n 1) acc (fact (- n 1) (* acc n))))
+
+(c-sig fib (Int) -> Int)
+(define (fib n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+(c-sig grid (Int) -> Int)
+(define (grid n)
+  (let outer ((i 0) (total 0))
+    (if (= i n)
+        total
+        (outer (+ i 1)
+               (+ total (let inner ((j 0) (row 0))
+                          (if (= j n) row (inner (+ j 1) (+ row (* i j))))))))))
+
+(c-sig collatz (Int) -> Int)
+(define (collatz n)
+  (let loop ((x n) (steps 0))
+    (cond ((= x 1) steps)
+          ((even? x) (loop (quotient x 2) (+ steps 1)))
+          (else (loop (+ (* 3 x) 1) (+ steps 1))))))
+
+(c-export sum-to fact fib grid collatz)
+
+;; call: (sum-to 100)
+;; call: (fact 20 1)
+;; call: (fact 21 1) => trap
+;; call: (fib 20)
+;; call: (grid 7)
+;; call: (collatz 27)

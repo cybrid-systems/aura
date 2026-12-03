@@ -1,0 +1,12 @@
+; S021 arity.
+(require "std/csub" all:)
+(c-sig two (Int Int) -> Int)
+(define (two a b) (+ a b))
+(c-sig f (Int) -> Int)
+(define (f x) (two x))
+(c-sig g (Int) -> Int)
+(define (g x) (quotient x))
+(c-export f g)
+
+;; expect: S021 6:15
+;; expect: S021 8:15

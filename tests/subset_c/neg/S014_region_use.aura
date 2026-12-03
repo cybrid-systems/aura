@@ -1,0 +1,14 @@
+; S014 region-use: allocation names a region; regions are not values.
+(require "std/csub" all:)
+(c-struct P (x Int))
+(c-sig f (Int) -> Int)
+(define (f v) (begin (alloc v P) v))
+(c-sig g (Int) -> Int)
+(define (g v) (with-region 64 v))
+(c-sig h (Int) -> Int)
+(define (h v) (with-region 64 (lambda (r) r)))
+(c-export f g h)
+
+;; expect: S014 5:29
+;; expect: S014 7:15
+;; expect: S014 9:43

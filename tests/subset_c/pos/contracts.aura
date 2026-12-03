@@ -1,0 +1,22 @@
+; #5582 / #5629 corpus: c-assert contracts.
+(require "std/csub" all:)
+
+(c-sig clamp (Int Int Int) -> Int)
+(define (clamp x lo hi)
+  (c-assert (<= lo hi))
+  (cond ((< x lo) lo) ((> x hi) hi) (else x)))
+
+(c-sig percent (Int Int) -> Int)
+(define (percent part whole)
+  (c-assert (> whole 0))
+  (c-assert (and (>= part 0) (<= part whole)))
+  (quotient (* part 100) whole))
+
+(c-export clamp percent)
+
+;; call: (clamp 5 0 10)
+;; call: (clamp -5 0 10)
+;; call: (clamp 50 0 10)
+;; call: (clamp 1 10 0) => trap
+;; call: (percent 1 4)
+;; call: (percent 5 4) => trap

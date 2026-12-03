@@ -1,0 +1,107 @@
+; lib/std/csub.aura — interpreter semantics of the no-runtime C subset
+; (Issue #5574 / #5575).
+;
+;   (require "std/csub" all:)
+;
+; A subset file is ordinary Aura: `aura prog.aura` runs it with the forms
+; below, and `aura --emit-c --no-runtime prog.aura` compiles the same text
+; to plain C17 with no Aura runtime (docs/subset-c.md). The compiler reads
+; these forms itself; this module only gives them the same meaning in the
+; interpreter, so the two can be compared (#5582).
+;
+;   (c-struct Point (x Int) (y Float) (buf (Array Int 4)) (next (Ptr Point)))
+;       defines Point (a zero constructor used by alloc), Point-x and
+;       set-Point-x! for every field. A struct is a vector here and a C
+;       struct in the output.
+;   (c-sig f (ParamType ...) -> ReturnType)   ; types of the define below
+;   (define (f a b) body ...)                 ; a plain define
+;   (c-export f ...)          ; C ABI symbol + prototype in the header
+;   (c-export-runtime f ...)  ; also callable from Aura via the std/ffi bridge
+;
+;   (with-region CAPACITY (lambda (r) body ...))  ; a region of CAPACITY bytes
+;   (alloc r T)          ; zeroed T in region r -> (Ptr T)
+;   (aref a i) (aset! a i v) (alen a)              ; (Ptr (Array T N))
+;   (ptr-ref p) (ptr-set! p v)                     ; (Ptr Int) etc.
+;   (c-assert test)      ; contract: traps (C) / raises (here) when false
+;   (float->int f)       ; truncate toward zero; out of range traps in C
+;
+; Types are values here: Int, Float and Bool are box constructors, and
+; (Array T N) / (Ptr T) return constructors, so (alloc r T) is a call.
+; Interpreter differences are listed in docs/subset-c.md ("Differences"):
+; region capacity is not enforced here, and Int overflow promotes to Float
+; here while C traps.
+
+(define (csub-box v) (lambda () (vector v)))
+(define Int (csub-box 0))
+(define Float (csub-box 0.0))
+(define Bool (csub-box #f))
+(define (Ptr t) (csub-box #f))
+(define (ConstPtr t) (csub-box #f))
+(define (csub-elem t)
+  (cond ((eq? t Int) 0)
+        ((eq? t Float) 0.0)
+        ((eq? t Bool) #f)
+        (else (t))))
+(define (Array t n)
+  (lambda ()
+    (let ((v (make-vector n 0)))
+      (let fill ((i 0))
+        (if (< i n)
+            (begin (vector-set! v i (csub-elem t)) (fill (+ i 1)))
+            v)))))
+(define (csub-nonnull p) (if p p (error "csub: NULL pointer (trap 5)")))
+
+(define (with-region cap f)
+  (if (and (integer? cap) (> cap 0))
+      (f (vector 'csub-region cap))
+      (error "with-region: capacity must be a positive Int")))
+(define (alloc r t)
+  (if (and (vector? r) (eq? (vector-ref r 0) 'csub-region))
+      (t)
+      (error "alloc: not a region")))
+(define (aref a i) (vector-ref a i))
+(define (aset! a i v) (vector-set! a i v))
+(define (alen a) (vector-length a))
+(define (ptr-ref p) (vector-ref p 0))
+(define (ptr-set! p v) (vector-set! p 0 v))
+(define (c-assert c) (if c #t (error "c-assert failed (trap 4)")))
+(define (float->int f) (exact (truncate f)))
+
+(defmacro (c-sig name params arrow ret)
+  (if (eq? arrow '->)
+      (list 'quote name)
+      (error "c-sig: expected (c-sig name (ParamType ...) -> ReturnType)" params ret)))
+; Exports only matter to the C compiler; in the interpreter they record the
+; names and print nothing when a file ends with them.
+(defmacro (c-export . names) (list 'define 'aura-sub-exports (list 'quote names)))
+(defmacro (c-export-runtime . names) (list 'define 'aura-sub-runtime-exports (list 'quote names)))
+
+; The expansion is built with list/cons, not quasiquote (see std/record).
+(defmacro (c-struct name . fields)
+  (letrec ((sym (lambda parts
+                  (string->symbol
+                    (apply string-append
+                           (map (lambda (x) (if (symbol? x) (symbol->string x) x)) parts)))))
+           (ptr-type? (lambda (t)
+                        (and (pair? t) (or (eq? (car t) 'Ptr) (eq? (car t) 'ConstPtr)))))
+           (zero (lambda (t)
+                   (cond ((eq? t 'Int) 0)
+                         ((eq? t 'Float) 0.0)
+                         ((eq? t 'Bool) #f)
+                         ((ptr-type? t) #f)
+                         (else (list t))))))
+    (let loop ((fs fields) (i 0) (acc '()))
+      (if (null? fs)
+          (cons 'begin
+                (cons (list 'define (list name)
+                            (cons 'vector (map (lambda (f) (zero (car (cdr f)))) fields)))
+                      (reverse acc)))
+          (let* ((f (car fs))
+                 (ftype (car (cdr f)))
+                 (get-def (list 'define (list (sym name "-" (car f)) 'p)
+                                (if (ptr-type? ftype)
+                                    (list 'csub-nonnull (list 'vector-ref 'p i))
+                                    (list 'vector-ref 'p i))))
+                 (set-def (list 'define (list (sym "set-" name "-" (car f) "!") 'p 'v)
+                                (list 'vector-set! 'p i 'v))))
+            (loop (cdr fs) (+ i 1) (cons set-def (cons get-def acc))))))))

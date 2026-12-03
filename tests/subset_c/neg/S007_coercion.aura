@@ -1,0 +1,13 @@
+; S007 implicit-coercion: no Int/Float mixing, no Int '/'.
+(require "std/csub" all:)
+(c-sig f (Int Float) -> Float)
+(define (f n x) (+ n x))
+(c-sig g (Int) -> Int)
+(define (g n) (/ n 2))
+(c-sig h (Int) -> Float)
+(define (h n) n)
+(c-export f g h)
+
+;; expect: S007 4:22
+;; expect: S007 6:15
+;; expect: S007 8:15

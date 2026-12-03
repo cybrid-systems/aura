@@ -1,0 +1,52 @@
+; Adler-32 over a caller-owned block of byte values, in the no-runtime
+; subset (#5583). Built with --freestanding the object file needs nothing
+; from libc: the only undefined symbol is aura_sub_trap, which the
+; embedder (kernel module, firmware) supplies.
+;
+;   aura --emit-c --no-runtime --freestanding checksum.aura checksum.c
+;   cc -std=c17 -O2 -ffreestanding -nostdlib -fno-stack-protector -c checksum.c
+(require "std/csub" all:)
+
+(define block-size 64)
+(define adler-mod 65521)
+
+(c-struct Block
+  (len Int)                             ; bytes used, 0..64
+  (bytes (Array Int 64)))               ; each 0..255
+
+; Contract: 0 <= len <= 64 and every used entry is a byte. A violation
+; traps (code 4) instead of producing a checksum of garbage.
+(c-sig adler32 ((ConstPtr Block)) -> Int)
+(define (adler32 b)
+  (c-assert (>= (Block-len b) 0))
+  (c-assert (<= (Block-len b) block-size))
+  (let loop ((i 0) (a 1) (s 0))
+    (if (= i (Block-len b))
+        (+ (* s 65536) a)
+        (let ((x (aref (Block-bytes b) i)))
+          (c-assert (>= x 0))
+          (c-assert (<= x 255))
+          (let ((a2 (modulo (+ a x) adler-mod)))
+            (loop (+ i 1) a2 (modulo (+ s a2) adler-mod)))))))
+
+; Fill a block with the bytes of "Wikipedia" and check it; used by the
+; interpreter/C comparison. adler32("Wikipedia") = 0x11E60398 = 300286872.
+(c-sig wikipedia-check (Int) -> Int)
+(define (wikipedia-check extra)
+  (with-region 1024
+    (lambda (r)
+      (let ((b (alloc r Block)) (w (alloc r (Array Int 9))))
+        (aset! w 0 87) (aset! w 1 105) (aset! w 2 107) (aset! w 3 105) (aset! w 4 112)
+        (aset! w 5 101) (aset! w 6 100) (aset! w 7 105) (aset! w 8 97)
+        (let copy ((i 0))
+          (when (< i 9)
+            (aset! (Block-bytes b) i (aref w i))
+            (copy (+ i 1))))
+        (set-Block-len! b (+ 9 extra))
+        (adler32 b)))))
+
+(c-export adler32 wikipedia-check)
+
+;; call: (wikipedia-check 0)
+;; call: (wikipedia-check 3)
+;; call: (wikipedia-check 56) => trap

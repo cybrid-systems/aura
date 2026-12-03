@@ -1,0 +1,13 @@
+; S022 region-capacity: the region buffer lives on the C stack.
+(require "std/csub" all:)
+(c-sig f (Int) -> Int)
+(define (f x) (with-region 0 (lambda (r) x)))
+(c-sig g (Int) -> Int)
+(define (g x) (with-region 4194304 (lambda (r) x)))
+(c-sig h (Int) -> Int)
+(define (h x) (with-region x (lambda (r) x)))
+(c-export f g h)
+
+;; expect: S022 4:28
+;; expect: S022 6:28
+;; expect: S022 8:28

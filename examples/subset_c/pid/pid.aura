@@ -1,0 +1,64 @@
+; pid.aura - the legacy PID (legacy_pid.c) rewritten in the no-runtime
+; subset, with its contract written down (#5630).
+;
+; Contract (checked with c-assert; a violation traps with code 4):
+;   units      sp, meas in 0.01 degC; output in 0.01 % duty; gains in 1/1000
+;   inputs     -100000 <= sp, meas <= 100000; 0 <= kp, ki, kd <= 100000
+;   limits     out-min <= out-max, integ-min <= integ-max, all within +-100000
+;   saturation the integrator is clamped to [integ-min, integ-max] after every
+;              step (anti-windup); the output is clamped to [out-min, out-max]
+;   rounding   every gain product is divided by 1000 truncating toward zero
+;              (C's / on long, Aura's quotient), so the result is exact:
+;              the declared error bound against the legacy code is 0
+;   overflow   with the ranges above every intermediate stays below 2^35, far
+;              inside Aura's 62-bit Int and C's long; an out-of-contract
+;              input traps instead of wrapping
+;
+; Fixed-point types are a later direction; this uses documented integer
+; scaling instead (see README.md).
+(require "std/csub" all:)
+
+(define limit 100000)
+
+(c-struct Pid
+  (kp Int) (ki Int) (kd Int)
+  (integ Int) (prev-meas Int)
+  (out-min Int) (out-max Int)
+  (integ-min Int) (integ-max Int))
+
+(c-sig within (Int) -> Bool)
+(define (within x) (and (>= x (- 0 limit)) (<= x limit)))
+
+(c-sig clamp (Int Int Int) -> Int)
+(define (clamp x lo hi)
+  (cond ((> x hi) hi)          ; saturation (upper)
+        ((< x lo) lo)          ; saturation (lower)
+        (else x)))
+
+(c-sig pid-init ((Ptr Pid) Int Int Int Int Int Int Int Int) -> Void)
+(define (pid-init p kp ki kd meas out-min out-max integ-min integ-max)
+  (c-assert (and (>= kp 0) (<= kp limit)))
+  (c-assert (and (>= ki 0) (<= ki limit)))
+  (c-assert (and (>= kd 0) (<= kd limit)))
+  (c-assert (within meas))
+  (c-assert (and (within out-min) (within out-max) (<= out-min out-max)))
+  (c-assert (and (within integ-min) (within integ-max) (<= integ-min integ-max)))
+  (set-Pid-kp! p kp) (set-Pid-ki! p ki) (set-Pid-kd! p kd)
+  (set-Pid-integ! p 0) (set-Pid-prev-meas! p meas)
+  (set-Pid-out-min! p out-min) (set-Pid-out-max! p out-max)
+  (set-Pid-integ-min! p integ-min) (set-Pid-integ-max! p integ-max))
+
+(c-sig pid-step ((Ptr Pid) Int Int) -> Int)
+(define (pid-step p sp meas)
+  (c-assert (within sp))
+  (c-assert (within meas))
+  (let* ((err (- sp meas))
+         (pterm (quotient (* (Pid-kp p) err) 1000))
+         (integ (clamp (+ (Pid-integ p) (quotient (* (Pid-ki p) err) 1000))
+                       (Pid-integ-min p) (Pid-integ-max p)))          ; anti-windup
+         (dterm (quotient (* (Pid-kd p) (- meas (Pid-prev-meas p))) 1000)))
+    (set-Pid-integ! p integ)
+    (set-Pid-prev-meas! p meas)
+    (clamp (- (+ pterm integ) dterm) (Pid-out-min p) (Pid-out-max p))))  ; output
+
+(c-export pid-init pid-step)

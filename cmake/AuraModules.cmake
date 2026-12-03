@@ -51,6 +51,8 @@ set(AURA_CXX_MODULE_COMPILER
     src/compiler/value.ixx
     src/compiler/ir.ixx
     src/compiler/aot_c_emit.ixx
+    # Issue #5574: statically typed subset -> plain C17 (no runtime).
+    src/compiler/subset_c.ixx
     src/compiler/lowering.ixx
     src/compiler/ir_soa.ixx
     # Issue #1241 / #1517: SoAView helpers (before pass_manager which imports it).
