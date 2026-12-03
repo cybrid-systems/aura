@@ -60,4 +60,40 @@
   (check= 5000 (fiber:join (car (cdr ids))))
   (check= 7000 (fiber:join (car (cdr (cdr ids))))))
 
+; #5491 stage 2: a hot named-let loop runs in the native tier. The native
+; self-call rebuilds the callee frame as closure env prefix + user args; a
+; dropped env prefix froze the loop (i stayed 0) and returned a stale stack
+; word. Every value must match with the tier off (AURA_TIER_JIT=0) too.
+(define (nontail-sum n)
+  (let loop ((i 0) (acc 0))
+    (if (< i n) (+ 0 (loop (+ i 1) (+ acc i))) acc)))
+
+(define (count-down n)
+  (let loop ((i n) (c 0))
+    (if (> i 0) (loop (- i 1) (+ c 1)) c)))
+
+(define (rev-list n)
+  (let loop ((i 0) (acc '()))
+    (if (< i n) (loop (+ i 1) (cons i acc)) acc)))
+
+(test-case "hot named-let loop keeps its values" (hash "issue" 5491)
+  (check= 0 (sum 0))
+  (check= 10 (sum 5))
+  (check= 4999950000 (sum 100000))
+  (check= 4999950000 (sum 100000))
+  (check= 10 (nontail-sum 5))
+  (check= 4950 (nontail-sum 100))
+  (check= 200000 (count-down 200000))
+  (check (equal? '(2 1 0) (rev-list 3)))
+  (check= 1000 (length (rev-list 1000))))
+
+(test-case "hot named-let after a set-code define" (hash "issue" 5491)
+  (set-code (string-append
+             "(define (nl-src n)\n"
+             "  (let loop ((i 0) (acc 0))\n"
+             "    (if (< i n) (loop (+ i 1) (+ acc i)) acc)))"))
+  (eval-current)
+  (check= 4999950000 (nl-src 100000))
+  (check= 4999950000 (nl-src 100000)))
+
 (test-finish)

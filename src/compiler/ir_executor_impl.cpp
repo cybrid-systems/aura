@@ -2617,6 +2617,7 @@ namespace {
                     if (st.context.native_func_fn) {
                         if (auto native = st.context.native_func_fn(
                                 static_cast<std::uint32_t>(closure.func_id), callee_val,
+                                std::span<const EvalValue>(closure.env),
                                 std::span<const EvalValue>(call_args))) {
                             locals[ops[3]] = *native;
                             break;

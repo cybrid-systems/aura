@@ -613,7 +613,8 @@ CompilerSnapshot CompilerService::snapshot() const {
 std::unique_ptr<CompilerService::TierJob4682>
 CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalValue self_word,
                                      TierSlot4682& slot, const std::string& name,
-                                     std::uint32_t mk_self_cell) {
+                                     std::uint32_t mk_self_cell, std::uint32_t target_func_id,
+                                     std::uint32_t self_env_index, std::uint32_t env_prefix) {
     using Op = aura::ir::IROpcode;
     // Issue #5491: under the tier trace, name the structural refusal. The
     // per-opcode refusal is named by the default arm of the scan below.
@@ -625,21 +626,47 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
         return nullptr;
     };
     const aura::ir::IRFunction* fnp = nullptr;
-    for (const auto& f : mod.functions) {
-        if (f.id == mod.entry_function_id)
-            continue;
-        if (fnp)
-            return tier_refuse_4682("more than one body (nested lambdas): out of scope");
-        fnp = &f;
+    if (target_func_id != 0) {
+        // Issue #5491: the named-let loop is one function of a 2-function
+        // module; its free variables arrive as leading args from the
+        // interpreted entry, so the single-body/no-free-vars rules do not
+        // apply.
+        for (const auto& f : mod.functions)
+            if (f.id == target_func_id)
+                fnp = &f;
+        if (!fnp)
+            return tier_refuse_4682("named-let target function not found");
+    } else {
+        for (const auto& f : mod.functions) {
+            if (f.id == mod.entry_function_id)
+                continue;
+            if (fnp)
+                return tier_refuse_4682("more than one body (nested lambdas): out of scope");
+            fnp = &f;
+        }
+        if (!fnp)
+            return tier_refuse_4682("no body");
+        if (!fnp->free_vars.empty())
+            return tier_refuse_4682("free variables (closure env)");
     }
-    if (!fnp)
-        return tier_refuse_4682("no body");
-    if (!fnp->free_vars.empty())
-        return tier_refuse_4682("free variables (closure env)");
     if (fnp->local_count == 0 || fnp->arg_count > fnp->local_count || fnp->marker == 1 ||
         fnp->blocks.empty())
         return tier_refuse_4682("locals/args/marker/blocks");
     const auto& f = *fnp;
+    // Issue #5491: the named-let loop reads its own closure out of an env
+    // cell (CellGet of a slot loaded from Arg(self_env_index)). Locate that
+    // slot once; the scan below rewrites the read to the private self cell.
+    std::uint32_t self_env_slot = UINT32_MAX;
+    if (target_func_id != 0 && self_env_index != UINT32_MAX) {
+        for (const auto& blk : f.blocks) {
+            for (const auto& in : blk.instructions) {
+                if (in.opcode == Op::Arg && in.operands[1] == self_env_index)
+                    self_env_slot = in.operands[0];
+            }
+        }
+        if (self_env_slot == UINT32_MAX || mk_self_cell == UINT32_MAX)
+            return tier_refuse_4682("named-let self env arg not found");
+    }
     std::uint32_t self_cell = UINT32_MAX;
     std::uint64_t self_calls = 0;
     std::vector<std::uint8_t> self_slot(f.local_count, 0);
@@ -686,6 +713,16 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     self_cell = mk_self_cell;
                     self_slot[in.operands[0]] = 1;
                     break;
+                case Op::CellGet:
+                    // Issue #5491: the named-let self read. Only the env-arg
+                    // slot is accepted; the rewrite below turns it into a
+                    // TopCellLoad of the private self cell.
+                    if (self_env_slot == UINT32_MAX || in.operands[1] != self_env_slot ||
+                        in.operands[0] >= f.local_count)
+                        return tier_refuse_4682("CellGet outside the named-let self env");
+                    self_cell = mk_self_cell;
+                    self_slot[in.operands[0]] = 1;
+                    break;
                 case Op::Call:
                     if (in.operands[0] >= f.local_count || !self_slot[in.operands[0]] ||
                         in.operands[2] != f.arg_count)
@@ -704,8 +741,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
             // A slot written by anything but TopCellLoad is no longer
             // the self word.
             if (in.opcode != Op::TopCellLoad && in.opcode != Op::MakeClosure &&
-                in.opcode != Op::Call && in.opcode != Op::Branch && in.opcode != Op::Jump &&
-                in.opcode != Op::Return && in.opcode != Op::Nop && in.operands[0] < f.local_count)
+                in.opcode != Op::CellGet && in.opcode != Op::Call && in.opcode != Op::Branch &&
+                in.opcode != Op::Jump && in.opcode != Op::Return && in.opcode != Op::Nop &&
+                in.operands[0] < f.local_count)
                 self_slot[in.operands[0]] = 0;
             if (in.opcode == Op::Call && in.operands[3] < f.local_count)
                 self_slot[in.operands[3]] = 0;
@@ -731,6 +769,13 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 in.operands[1] = mk_self_cell;
                 in.operands[2] = 0;
                 in.operands[3] = 0;
+            } else if (in.opcode == Op::CellGet && in.operands[1] == self_env_slot) {
+                // Issue #5491: the named-let self read becomes a load of the
+                // private cell that carries this call's loop closure word.
+                in.opcode = Op::TopCellLoad;
+                in.operands[1] = mk_self_cell;
+                in.operands[2] = 0;
+                in.operands[3] = 0;
             }
             job->instrs[bi].push_back(
                 {static_cast<std::uint32_t>(in.opcode),
@@ -749,9 +794,14 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     job->self_calls = self_calls;
     job->fn.entry_block = f.entry_block;
     job->fn.local_count = f.local_count;
+    // Issue #5491: keep the IR arity (user params only) and record the
+    // env prefix separately. The L1 self-call lowering compares the call
+    // site argc against fn.arg_count and copies fn.env_count leading
+    // buffer words from the entry OpArg slots; the native entry point is
+    // still called with env_prefix + arg_count actuals (slot.arg_count).
     job->fn.arg_count = f.arg_count;
+    job->fn.env_count = env_prefix;
     job->fn.variadic = f.variadic;
-    job->fn.env_count = 0;
     job->fn.func_id_map = nullptr;
     job->fn.num_callees = 0;
     job->fn.const_tags = nullptr;
@@ -761,7 +811,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     job->fn.source_marker = 0;
     job->fn.provenance = 0;
     slot.local_count = f.local_count;
-    slot.arg_count = f.arg_count;
+    slot.arg_count = f.arg_count + env_prefix;
     slot.self_cell = self_cell;
     return job;
 }

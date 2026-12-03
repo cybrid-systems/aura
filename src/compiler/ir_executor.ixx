@@ -171,6 +171,7 @@ export struct IRContext {
     // when the hook is unset or answers nullopt. self_word is the callee
     // closure value (the #4682 self-call guard compares against it).
     std::function<std::optional<types::EvalValue>(std::uint32_t, types::EvalValue,
+                                                  std::span<const types::EvalValue>,
                                                   std::span<const types::EvalValue>)>
         native_func_fn;
 

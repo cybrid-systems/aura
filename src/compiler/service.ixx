@@ -6655,6 +6655,9 @@ public:
         std::uint32_t local_count = 0;
         std::uint32_t arg_count = 0;
         std::uint32_t self_cell = UINT32_MAX; // evaluator cell the body reads for self
+        // Issue #5491: position of the self cell value in the closure env of
+        // a named-let loop; the native call substitutes a placeholder int.
+        std::uint32_t self_env_index_5491 = UINT32_MAX;
     };
     struct TierJob4682 {
         std::shared_ptr<TierSlot4682> slot;
@@ -6911,6 +6914,13 @@ public:
         std::optional<std::uint64_t> runtime_mint_floor;
         // Issue #4682 (6b): native tier slot (null until the first counted call).
         std::shared_ptr<TierSlot4682> tier;
+        // Issue #5491: named-let loop tier, keyed by IR function id. The
+        // interpreted entry calls the loop closure; native_func_fn compiles
+        // that function once it is hot. ir_func_self_cell_5491 is one
+        // evaluator cell that a native call temporarily points at the loop
+        // closure word (the CellGet rewrite reads it through TopCellLoad).
+        std::unordered_map<std::uint32_t, std::shared_ptr<TierSlot4682>> ir_func_tiers_5491;
+        std::uint32_t ir_func_self_cell_5491 = UINT32_MAX;
 
         IRDefineEnvBinding(aura::ir::IRModule mod, aura::compiler::Primitives& prim,
                            const aura::core::TypeRegistry* reg,
@@ -7310,6 +7320,13 @@ public:
                    std::span<const types::EvalValue> call_args) -> std::optional<types::EvalValue> {
             return dispatch_ir_define_closure(cid, call_args);
         };
+        // Issue #5491: let the interpreter run a hot named-let loop natively.
+        binding->context.native_func_fn =
+            [this, raw = binding.get()](
+                std::uint32_t func_id, types::EvalValue self, std::span<const types::EvalValue> env,
+                std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
+            return ir_func_tier_5491_(*raw, func_id, self, env, args);
+        };
         if (!types::is_ir_closure_id(next_ir_define_closure_id_.load(std::memory_order_acquire)))
             next_ir_define_closure_id_.store(types::make_ir_closure_id(0),
                                              std::memory_order_release);
@@ -7571,6 +7588,13 @@ public:
                    std::span<const types::EvalValue> call_args) -> std::optional<types::EvalValue> {
             return dispatch_ir_define_closure(cid, call_args);
         };
+        // Issue #5491: let the interpreter run a hot named-let loop natively.
+        binding->context.native_func_fn =
+            [this, raw = binding.get()](
+                std::uint32_t func_id, types::EvalValue self, std::span<const types::EvalValue> env,
+                std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
+            return ir_func_tier_5491_(*raw, func_id, self, env, args);
+        };
         // Issue #4357: disjoint closure ids. Two defines used to both mint
         // kClosureIdHighBit, and the owner map kept only the later name, so
         // a call of the first re-entered the second (hang or a 0 result).
@@ -7652,10 +7676,11 @@ public:
 
     // Issue #4682 (6b): snapshot an eligible define body for the worker.
     // Returns null when the body is outside the pure subset.
-    std::unique_ptr<TierJob4682> tier_snapshot_4682_(const aura::ir::IRModule& mod,
-                                                     types::EvalValue self_word, TierSlot4682& slot,
-                                                     const std::string& name,
-                                                     std::uint32_t mk_self_cell = UINT32_MAX);
+    std::unique_ptr<TierJob4682>
+    tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalValue self_word,
+                        TierSlot4682& slot, const std::string& name,
+                        std::uint32_t mk_self_cell = UINT32_MAX, std::uint32_t target_func_id = 0,
+                        std::uint32_t self_env_index = UINT32_MAX, std::uint32_t env_prefix = 0);
 
     // Issue #4682 (6b): tree-walker tier. A workspace over the
     // specialisation cap keeps its defines as TW closures; a hot
@@ -7950,6 +7975,112 @@ public:
         }
         tier_stats_4682_.native_calls.fetch_add(1, std::memory_order_relaxed);
         return rv;
+    }
+
+
+    // Issue #5491 stage 2: native tier for a named-let loop. The interpreted
+    // entry calls the loop closure; this hook compiles that function (a
+    // 2-function module, free vars in the env) once it is hot and runs the
+    // native body with env + user args. Any guard failure falls back to the
+    // interpreter (nullopt).
+    std::optional<types::EvalValue> ir_func_tier_5491_(IRDefineEnvBinding& b, std::uint32_t func_id,
+                                                       types::EvalValue self_word,
+                                                       std::span<const types::EvalValue> env,
+                                                       std::span<const types::EvalValue> args) {
+        if (func_id == b.module.entry_function_id || func_id >= b.module.functions.size())
+            return std::nullopt;
+        if (env.size() + args.size() > 16)
+            return std::nullopt;
+        auto& slotp = b.ir_func_tiers_5491[func_id];
+        if (!slotp)
+            slotp = std::make_shared<TierSlot4682>();
+        auto& slot = *slotp;
+        auto fn = slot.fn.load(std::memory_order_acquire);
+        if (!fn) {
+            if (slot.state.load(std::memory_order_acquire) != 0)
+                return std::nullopt;
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
+                return std::nullopt;
+            // The loop's self reference reads a cell from the closure env;
+            // that cell must currently hold this closure word.
+            std::uint32_t self_env = UINT32_MAX;
+            if (b.interpreter) {
+                for (std::size_t i = 0; i < env.size(); ++i) {
+                    if (!types::is_cell(env[i]))
+                        continue;
+                    auto content = b.interpreter->inspect_cell(types::as_cell_id(env[i]));
+                    if (content && *content == self_word) {
+                        self_env = static_cast<std::uint32_t>(i);
+                        break;
+                    }
+                }
+            }
+            if (self_env == UINT32_MAX) {
+                slot.state.store(3, std::memory_order_release);
+                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
+                if (tier_jit_trace_4682_())
+                    std::fprintf(stderr,
+                                 "[tier4682] ir func %u ineligible: self env cell not found\n",
+                                 func_id);
+                return std::nullopt;
+            }
+            // One private evaluator cell carries the loop closure word for
+            // the duration of a native call (the self guard reads it).
+            auto& cells = evaluator_.cells();
+            if (b.ir_func_self_cell_5491 == UINT32_MAX) {
+                b.ir_func_self_cell_5491 = static_cast<std::uint32_t>(cells.size());
+                cells.push_back(types::EvalValue{});
+            }
+            if (b.ir_func_self_cell_5491 >= cells.size())
+                return std::nullopt;
+            // The snapshot requires the private cell to already hold this
+            // closure word (the direct self-call guard compares against it).
+            cells[b.ir_func_self_cell_5491] = self_word;
+            char nm[48];
+            std::snprintf(nm, sizeof(nm), "__tier5491__irfn#%u", func_id);
+            auto job =
+                tier_snapshot_4682_(b.module, self_word, slot, nm, b.ir_func_self_cell_5491,
+                                    func_id, self_env, static_cast<std::uint32_t>(env.size()));
+            if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
+                slot.state.store(3, std::memory_order_release);
+                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
+                if (tier_jit_trace_4682_())
+                    std::fprintf(stderr, "[tier4682] %s ineligible (named-let shape)\n", nm);
+                return std::nullopt;
+            }
+            slot.self_env_index_5491 = self_env;
+            job->slot = slotp;
+            slot.state.store(1, std::memory_order_release);
+            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
+            if (tier_jit_trace_4682_())
+                std::fprintf(stderr, "[tier4682] %s queued as %s\n", nm, job->name.c_str());
+            if (!tier_worker_4682_)
+                tier_worker_4682_ = std::make_unique<TierWorker4682>();
+            tier_worker_4682_->enqueue(std::move(job), tier_stats_4682_);
+            if (tier_jit_sync_4682_())
+                tier_worker_4682_->drain();
+            fn = slot.fn.load(std::memory_order_acquire);
+            if (!fn)
+                return std::nullopt;
+        }
+        // Build the native argument list: env with the self cell replaced by
+        // a placeholder fixnum, then the user args. The runner guards every
+        // arg (and the self cell) and falls back on any mismatch.
+        std::vector<types::EvalValue> native_args;
+        native_args.reserve(env.size() + args.size());
+        for (std::size_t i = 0; i < env.size(); ++i)
+            native_args.push_back(i == slot.self_env_index_5491 ? types::make_int(0) : env[i]);
+        for (const auto& a : args)
+            native_args.push_back(a);
+        auto& cells = evaluator_.cells();
+        const auto sc = b.ir_func_self_cell_5491;
+        if (sc >= cells.size())
+            return std::nullopt;
+        types::EvalValue prev = cells[sc];
+        cells[sc] = self_word;
+        auto out = tier_run_native_4682_(slot, self_word, native_args);
+        cells[sc] = prev;
+        return out;
     }
 
     std::optional<types::EvalValue>
