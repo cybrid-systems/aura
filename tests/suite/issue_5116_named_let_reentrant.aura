@@ -76,6 +76,13 @@
   (let loop ((i 0) (acc '()))
     (if (< i n) (loop (+ i 1) (cons i acc)) acc)))
 
+; Issue #5747: non-integer named-let accumulator. The body carries a
+; ConstF64 and a float Add; the tier must keep the accumulator as a raw
+; double and run the loop natively.
+(define (sumf n)
+  (let loop ((i 0) (acc 0.0))
+    (if (< i n) (loop (+ i 1) (+ acc 0.25)) acc)))
+
 (test-case "hot named-let loop keeps its values" (hash "issue" 5491)
   (check= 0 (sum 0))
   (check= 10 (sum 5))
@@ -95,5 +102,9 @@
   (eval-current)
   (check= 4999950000 (nl-src 100000))
   (check= 4999950000 (nl-src 100000)))
+
+(test-case "float named-let accumulator" (hash "issue" 5747)
+  (check= 500000.0 (sumf 2000000))
+  (check= 0.0 (sumf 0)))
 
 (test-finish)

@@ -679,12 +679,21 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
             switch (in.opcode) {
                 case Op::Nop:
                 case Op::ConstI64:
+                // Issue #5747: a float body carries its literals as
+                // ConstF64 (bits in operands[1..2]); the JIT boxes them
+                // through aura_alloc_float, so the tier can accept the
+                // opcode without a new value representation.
+                case Op::ConstF64:
                 case Op::ConstBool:
                 case Op::Local:
                 case Op::Arg:
                 case Op::Add:
                 case Op::Sub:
                 case Op::Mul:
+                // Issue #5747: Div is the float quotient; integer / 0
+                // returns the RefError tag, which the runner's result
+                // guard rejects and re-runs on the interpreter.
+                case Op::Div:
                 case Op::Eq:
                 case Op::Lt:
                 case Op::Gt:

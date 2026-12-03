@@ -7927,15 +7927,23 @@ public:
     std::optional<types::EvalValue> tier_run_native_4682_(TierSlot4682& slot,
                                                           types::EvalValue self_word,
                                                           std::span<const types::EvalValue> args) {
+        // Issue #5747: a prologue deopt retires the body (state 3). Check it
+        // before the published fn so a deep non-tail recursion cannot retry
+        // the native path at every interpreter level after the 2048-frame
+        // ceiling deopted once (that turned sum(100000) into ~50us/call).
+        if (slot.state.load(std::memory_order_acquire) == 3)
+            return std::nullopt;
         auto fn = slot.fn.load(std::memory_order_acquire);
         if (!fn)
             return std::nullopt;
-        // Entry guards: exact arity, fixnum args, no outer deopt host, and
-        // the self cell still names this closure.
+        // Entry guards: exact arity, scalar args, no outer deopt host, and
+        // the self cell still names this closure. Issue #5747: a boxed
+        // float is an immediate tagged word, so the same ScalarFn entry
+        // carries it without conversion; the JIT's numeric arms unbox it.
         if (args.size() != slot.arg_count || aura_jit_deopt_frame_host_armed() != 0)
             return std::nullopt;
         for (const auto& a : args)
-            if (!types::is_int(a))
+            if (!types::is_int(a) && !types::is_float(a))
                 return std::nullopt;
         auto self_ok = [&]() {
             return slot.self_cell == UINT32_MAX ||
@@ -7971,7 +7979,15 @@ public:
         aura_jit_tier_self_cell_swap_4682(&self_idx, &self_w);
         const bool deopted = aura_jit_take_prologue_deopt_sentinel() != 0;
         const types::EvalValue rv(raw);
-        if (deopted || !self_ok() || !(types::is_int(rv) || raw == 3 || raw == 7)) {
+        // Issue #5747: a float result is a boxed immediate word; bool/void
+        // keep their special tags (3 = #f, 7 = #t).
+        if (deopted || !self_ok() ||
+            !(types::is_int(rv) || types::is_float(rv) || raw == 3 || raw == 7)) {
+            // A prologue deopt (native depth ceiling, stale epoch, forced
+            // deopt) is not transient for this published body: interpret it
+            // from now on instead of re-entering native at every level.
+            if (deopted)
+                slot.state.store(3, std::memory_order_release);
             tier_stats_4682_.fallbacks.fetch_add(1, std::memory_order_relaxed);
             return std::nullopt;
         }

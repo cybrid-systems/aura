@@ -36,6 +36,14 @@
 (run-w 0)
 (run-w 10)
 (run-w 1000)
+; Issue #5747: a non-tail recursion deeper than the 2048 native-frame
+; ceiling deopts once. The tier must retire the body and let the
+; interpreter finish the call instead of re-entering native at every
+; level (that made sum(100000) ~50us/call). Values stay exact.
+(set-code "(define (deep-sum n) (if (<= n 0) 0 (+ n (deep-sum (- n 1)))))\n")
+(eval-current)
+(check! (= (deep-sum 10000) 50005000) "deep non-tail first")
+(check! (= (deep-sum 10000) 50005000) "deep non-tail hot")
 (if (= *fails* 0)
     (begin (display "OK-tierfib4682 ") (display *n*) (display " checks") (newline))
     (begin (display "tier_jit_fib_rebind_4682: ") (display (- *n* *fails*)) (display "/")

@@ -34,6 +34,11 @@ class PipelineFace(unittest.TestCase):
     def run_face(self, workdir: Path, strict: str | None) -> tuple[int, int, int, str]:
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
+        # Issue #5747: the native tier now covers the hot top-level define
+        # this probe uses, so "force-soa" would report native calls instead
+        # of 2M ir-calls. Disable the tier to keep pinning the PIPELINE
+        # face (#5470), which is what this test owns.
+        env["AURA_TIER_JIT"] = "0"
         if strict is None:
             env.pop("AURA_PIPELINE_STRICT", None)
         else:

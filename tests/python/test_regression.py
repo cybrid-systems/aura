@@ -3092,6 +3092,43 @@ def test_tier_jit_default_on_4679():
     print("  PASS: test_tier_jit_default_on_4679")
 
 
+def test_tier_jit_float_self_call_5747():
+    """Issue #5747: a hot top-level define with boxed-float arithmetic runs
+    in the native tier and stays value-identical to the interpreter.
+
+    The body carries ConstF64, Add and Div; the tier snapshot used to refuse
+    the float literals/quotient, and before the #5491 self-binding fix it
+    never reached the snapshot at all. The ScalarFn boundary now accepts a
+    boxed-float argument and result word (the JIT keeps the accumulator in
+    its raw-double shadow and reboxes only at the call boundary).
+    """
+    prog = (
+        '(set-code "(define (f n x) (if (<= n 0) x (f (- n 1) (/ (+ x 0.5) 2.0))))\\n'
+        '(define r (f 6 0.0))")\n'
+        "(eval-current)\n(eval-current)\n"
+        "(display (list (f 6 0.0) (f 4 1.0)))\n(newline)\n"
+    )
+
+    def run(val):
+        env = {k: v for k, v in os.environ.items() if k != "AURA_TIER_JIT"}
+        env["AURA_TIER_JIT_TRACE"] = "1"
+        env["AURA_TIER_JIT_SYNC"] = "1"
+        env["AURA_SANDBOX"] = "off"
+        if val is not None:
+            env["AURA_TIER_JIT"] = val
+        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        assert r.returncode == 0, (r.stderr or "")[-500:]
+        return (r.stdout or "").strip(), (r.stderr or "")
+
+    on_out, on_err = run(None)
+    off_out, off_err = run("0")
+    assert on_out == off_out, f"tier float differs: {on_out!r} vs {off_out!r}"
+    assert on_out == "(0.4921875 0.53125)", f"unexpected float result: {on_out!r}"
+    assert "queued as" in on_err and "compiled" in on_err, f"float define never reached the tier: {on_err[-800:]!r}"
+    assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
+    print("  PASS: test_tier_jit_float_self_call_5747")
+
+
 def test_tc_infer_flat_in_rebind_count_4682():
     """Issue #4682: tc-infer per rebind must not grow with the rebind count.
 
@@ -6361,6 +6398,7 @@ for tf in [
     test_nary_map_for_each_4616,
     test_rebind_cascade_linear_4615,
     test_tier_jit_default_on_4679,
+    test_tier_jit_float_self_call_5747,
     test_tc_infer_flat_in_rebind_count_4682,
     test_tw_reclaim_ir_frame_roots_4617,
     test_jit,
