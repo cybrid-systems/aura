@@ -7676,11 +7676,13 @@ public:
 
     // Issue #4682 (6b): snapshot an eligible define body for the worker.
     // Returns null when the body is outside the pure subset.
-    std::unique_ptr<TierJob4682>
-    tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalValue self_word,
-                        TierSlot4682& slot, const std::string& name,
-                        std::uint32_t mk_self_cell = UINT32_MAX, std::uint32_t target_func_id = 0,
-                        std::uint32_t self_env_index = UINT32_MAX, std::uint32_t env_prefix = 0);
+    std::unique_ptr<TierJob4682> tier_snapshot_4682_(const aura::ir::IRModule& mod,
+                                                     types::EvalValue self_word, TierSlot4682& slot,
+                                                     const std::string& name,
+                                                     std::uint32_t mk_self_cell = UINT32_MAX,
+                                                     std::uint32_t target_func_id = UINT32_MAX,
+                                                     std::uint32_t self_env_index = UINT32_MAX,
+                                                     std::uint32_t env_prefix = 0);
 
     // Issue #4682 (6b): tree-walker tier. A workspace over the
     // specialisation cap keeps its defines as TW closures; a hot
@@ -7987,6 +7989,11 @@ public:
                                                        types::EvalValue self_word,
                                                        std::span<const types::EvalValue> env,
                                                        std::span<const types::EvalValue> args) {
+        // AURA_TIER_JIT=0 opts out of every native tier, including this
+        // per-function hook (the TW hook and the define-tier dispatch are
+        // gated the same way).
+        if (!tier_jit_enabled_4682_())
+            return std::nullopt;
         if (func_id == b.module.entry_function_id || func_id >= b.module.functions.size())
             return std::nullopt;
         if (env.size() + args.size() > 16)
@@ -8001,8 +8008,12 @@ public:
                 return std::nullopt;
             if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
-            // The loop's self reference reads a cell from the closure env;
-            // that cell must currently hold this closure word.
+            // A named-let loop reads its self closure out of a cell in the
+            // closure env; a top-level define names its own recursion with
+            // a MakeClosure of its function id instead. Locate the env cell
+            // for the first shape; when there is none, the snapshot's
+            // MakeClosure/TopCellLoad path still applies and rewrites the
+            // self reference to the private cell below.
             std::uint32_t self_env = UINT32_MAX;
             if (b.interpreter) {
                 for (std::size_t i = 0; i < env.size(); ++i) {
@@ -8015,17 +8026,8 @@ public:
                     }
                 }
             }
-            if (self_env == UINT32_MAX) {
-                slot.state.store(3, std::memory_order_release);
-                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_())
-                    std::fprintf(stderr,
-                                 "[tier4682] ir func %u ineligible: self env cell not found\n",
-                                 func_id);
-                return std::nullopt;
-            }
-            // One private evaluator cell carries the loop closure word for
-            // the duration of a native call (the self guard reads it).
+            // One private evaluator cell carries the closure word for the
+            // duration of a native call (the self guard reads it).
             auto& cells = evaluator_.cells();
             if (b.ir_func_self_cell_5491 == UINT32_MAX) {
                 b.ir_func_self_cell_5491 = static_cast<std::uint32_t>(cells.size());
@@ -8035,6 +8037,7 @@ public:
                 return std::nullopt;
             // The snapshot requires the private cell to already hold this
             // closure word (the direct self-call guard compares against it).
+            const types::EvalValue cell_prev = cells[b.ir_func_self_cell_5491];
             cells[b.ir_func_self_cell_5491] = self_word;
             char nm[48];
             std::snprintf(nm, sizeof(nm), "__tier5491__irfn#%u", func_id);
@@ -8042,10 +8045,17 @@ public:
                 tier_snapshot_4682_(b.module, self_word, slot, nm, b.ir_func_self_cell_5491,
                                     func_id, self_env, static_cast<std::uint32_t>(env.size()));
             if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
+                cells[b.ir_func_self_cell_5491] = cell_prev;
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_())
-                    std::fprintf(stderr, "[tier4682] %s ineligible (named-let shape)\n", nm);
+                if (tier_jit_trace_4682_()) {
+                    std::fprintf(stderr, "[tier4682] %s ineligible (%s shape)\n", nm,
+                                 self_env == UINT32_MAX ? "define" : "named-let");
+                    // The snapshot names its own refusals; when it accepted
+                    // the shape but the self-call count was zero, say so.
+                    if (job && job->self_calls == 0)
+                        std::fprintf(stderr, "[tier4682] %s: no self-call\n", nm);
+                }
                 return std::nullopt;
             }
             slot.self_env_index_5491 = self_env;

@@ -626,11 +626,13 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
         return nullptr;
     };
     const aura::ir::IRFunction* fnp = nullptr;
-    if (target_func_id != 0) {
-        // Issue #5491: the named-let loop is one function of a 2-function
-        // module; its free variables arrive as leading args from the
-        // interpreted entry, so the single-body/no-free-vars rules do not
-        // apply.
+    if (target_func_id != UINT32_MAX) {
+        // Issue #5491: the target is one function of a multi-function
+        // module (named-let loop or a top-level define body); its free
+        // variables arrive as leading args from the interpreted entry, so
+        // the single-body/no-free-vars rules do not apply. Id 0 is a real
+        // function id (lowering adds lambdas before __top__), so the
+        // "unspecified" sentinel is UINT32_MAX.
         for (const auto& f : mod.functions)
             if (f.id == target_func_id)
                 fnp = &f;

@@ -3079,10 +3079,16 @@ def test_tier_jit_default_on_4679():
         r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
         assert r.returncode == 0, (r.stderr or "")[-500:]
         assert "(T 610 610)" in r.stdout, r.stdout[-300:]
-        return "[tier4682]" in r.stderr
+        return r.stderr
 
-    assert run(None), "AURA_TIER_JIT unset: tier must be on by default"
-    assert not run("0"), "AURA_TIER_JIT=0 must disable the tier"
+    on_err = run(None)
+    assert "[tier4682]" in on_err, "AURA_TIER_JIT unset: tier must be on by default"
+    # Issue #5491/#5747: a top-level define's self-call must produce a real
+    # tier job. The IR hook used to stop at "self env cell not found" (the
+    # define names its recursion with MakeClosure, not an env cell), leaving
+    # only an ineligible trace line and no native body.
+    assert "queued as" in on_err and "compiled" in on_err, f"top-level define never reached the tier: {on_err[-800:]!r}"
+    assert "[tier4682]" not in run("0"), "AURA_TIER_JIT=0 must disable the tier"
     print("  PASS: test_tier_jit_default_on_4679")
 
 
