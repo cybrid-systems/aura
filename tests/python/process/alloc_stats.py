@@ -770,3 +770,143 @@ class AllocStats(unittest.TestCase):
             mx = totals[-1]
             self.assertLess(p99, 5000, f"expected STW p99 < 5ms, got {p99}us (max={mx}us)")
             self.assertLess(mx, 20000, f"expected STW max < 20ms, got {mx}us (p99={p99}us)")
+
+    def test_precise_scan_nopointers_vectors_and_hash_accounting(self) -> None:
+        """Issue #5737: O(1) NoPointers vector/hash mark, safe Mixed promotion, and #5732 hash window."""
+        prog = r"""
+;; 1. 2M-element NoPointers vector & 2M-element f64vector: O(1) mark independent of length.
+(define v2m (make-vector 2000000 7))
+(define f2m (make-f64vector 2000000 2.5))
+;; 2. NoPointers hash (int->int) and ImmKeys hash (int->pair).
+(define h-noptr (hash 1 10 2 20 3 30))
+(define h-immk (hash 10 (cons (string-append "ik" "1") 100)
+                     20 (cons (string-append "ik" "2") 200)))
+;; 3. Dynamic promotion from NoPointers -> Mixed via vector-set! / hash-set!.
+(define v-prom (make-vector 32 0))
+(define h-prom (hash 1 2))
+(let ((s1 (string-append "prom-" "vec"))
+      (s2 (string-append "prom-" "hash")))
+  (vector-set! v-prom 5 (cons s1 99))
+  (hash-set! h-prom 9 (cons s2 88)))
+
+;; Run 15 explicit full GCs with heavy churn to verify promoted values survive
+;; and 2M numeric vectors stay O(1).
+(let ((i 0))
+  (while (< i 15)
+    (let ((j 0) (acc '()))
+      (while (< j 200)
+        (set! acc (cons (string-append "g" (number->string j)) acc))
+        (set! j (+ j 1))))
+    (gc-heap)
+    (set! i (+ i 1))))
+
+(define s-vec (engine:metrics "query:gc-pause-stats"))
+(define pauses-before (hash-ref s-vec "gc-pause-count" 0))
+(define mark-us-2m (hash-ref s-vec "gc-pause-mark-us" 0))
+
+;; 4. #5732 repro: 100 ticks of 60-key state hash + JSON parse must not reclaim every tick.
+(define sample-json "{\"tick\":1,\"hp\":95,\"pos\":[12,34],\"flags\":{\"a\":1,\"b\":2,\"c\":3}}")
+(define state (hash))
+(let ((t 0))
+  (while (< t 100)
+    (let ((parsed (json-parse sample-json))
+          (h (hash)))
+      (let ((k 0))
+        (while (< k 60)
+          (hash-set! h k (+ t k))
+          (set! k (+ k 1))))
+      (set! state h))
+    (set! t (+ t 1))))
+
+(define s-end (engine:metrics "query:gc-pause-stats"))
+(define tick-pauses (- (hash-ref s-end "gc-pause-count" 0) pauses-before))
+(define ok (and (= (vector-ref v2m 1999999) 7)
+                (= (f64vector-ref f2m 1999999) 2.5)
+                (= (hash-ref h-noptr 2 0) 20)
+                (string=? (car (hash-ref h-immk 10 '("" . 0))) "ik1")
+                (string=? (car (vector-ref v-prom 5)) "prom-vec")
+                (string=? (car (hash-ref h-prom 9 '("" . 0))) "prom-hash")
+                (= (hash-ref state 59 0) 158)))
+(display "OK=") (display (if ok 1 0))
+(display " MARK_US=") (display mark-us-2m)
+(display " PAUSES_2M=") (display pauses-before)
+(display " TICK_PAUSES=") (display tick-pauses)
+(display " NOPTR_VECS=") (display (hash-ref s-end "gc-nopointers-vecs-skipped" 0))
+(display " NOPTR_HASHES=") (display (hash-ref s-end "gc-nopointers-hashes-skipped" 0))
+(display " IMMK_HASHES=") (display (hash-ref s-end "gc-immkey-hashes-scanned" 0))
+(display " PAIR_FAST=") (display (hash-ref s-end "gc-pair-chain-fast-marked" 0))
+(newline)
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        try:
+            proc = subprocess.run([str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120)
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        line = [ln for ln in proc.stdout.splitlines() if ln.startswith("OK=")]
+        self.assertTrue(line, proc.stdout[-400:])
+        kv = {tok.split("=")[0]: int(tok.split("=")[1]) for tok in line[0].split() if "=" in tok}
+        self.assertEqual(kv["OK"], 1, f"precise scan integrity failed: {kv}")
+        self.assertGreater(kv["NOPTR_VECS"], 0, f"expected NoPointers vectors skipped: {kv}")
+        self.assertGreater(kv["NOPTR_HASHES"], 0, f"expected NoPointers hashes skipped: {kv}")
+        self.assertGreater(kv["IMMK_HASHES"], 0, f"expected ImmKeys hashes scanned: {kv}")
+        # 2M numeric vector + 2M f64vector over 15+ full GCs: avg mark < 2 ms (O(1) header scan).
+        avg_mark_us = kv["MARK_US"] / max(1, kv["PAUSES_2M"])
+        self.assertLess(avg_mark_us, 2000, f"expected O(1) mark for 2M numeric vectors: {kv}")
+        # 100 ticks of 60-key hash + JSON parse must not reclaim every tick (< 30 pauses / 100 ticks).
+        self.assertLess(kv["TICK_PAUSES"], 30, f"expected hash byte/obj split to curb #5732 pauses: {kv}")
+
+    def test_precise_scan_three_object_classes_four_mode_parity(self) -> None:
+        """Issue #5737: NoPointers / Pairs / Mixed GC pressure matches across interp/--ir/--jit/--emit-binary."""
+        prog = r"""
+(define (make-pair-chain n acc)
+  (if (= n 0) acc (make-pair-chain (- n 1) (cons n acc))))
+
+(define (sum-pair-chain xs acc)
+  (if (pair? xs) (sum-pair-chain (cdr xs) (+ acc (car xs))) acc))
+
+(define v-num (make-vector 16 3))
+(define v-mix (make-vector 8 0))
+(vector-set! v-mix 0 (cons 10 20))
+(vector-set! v-mix 3 (string-append "a" "b"))
+(define chain (make-pair-chain 200 '()))
+(define ans (list (vector-ref v-num 15)
+                  (car (vector-ref v-mix 0))
+                  (cdr (vector-ref v-mix 0))
+                  (vector-ref v-mix 3)
+                  (sum-pair-chain chain 0)))
+(display ans)
+(newline)
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        bin_path = src_path + ".bin"
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        try:
+            r_interp = subprocess.run([str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_ir = subprocess.run([str(AURA_BIN), "--quiet", "--ir", src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_jit = subprocess.run([str(AURA_BIN), "--quiet", "--jit", src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_emit = subprocess.run([str(AURA_BIN), "--emit-binary", src_path, bin_path], capture_output=True, text=True, env=env, timeout=90)
+            self.assertEqual(r_emit.returncode, 0, r_emit.stderr[-800:])
+            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env, timeout=60)
+        finally:
+            os.unlink(src_path)
+            if os.path.exists(bin_path):
+                os.unlink(bin_path)
+        for name, res in (("interp", r_interp), ("ir", r_ir), ("jit", r_jit), ("aot", r_aot)):
+            self.assertEqual(res.returncode, 0, f"{name} failed: {res.stderr[-600:]}")
+        expected = "(3 10 20 ab 20100)"
+        self.assertEqual(r_interp.stdout.strip(), expected)
+        self.assertEqual(r_ir.stdout.strip(), expected)
+        self.assertEqual(r_jit.stdout.strip(), expected)
+        self.assertEqual(r_aot.stdout.strip(), expected)

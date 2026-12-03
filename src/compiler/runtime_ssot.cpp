@@ -1115,6 +1115,8 @@ std::vector<FlatHashTable*> g_hash_tables;
 // runtime_shared.h) — stamped at every g_hash_tables.push_back alloc site
 // from aura_jit_owner_capability_tenant(), the same #4057 pair-slot shape.
 std::vector<std::uint64_t> g_hash_tenants;
+// Issue #5737: out-of-band layout flags parallel to g_hash_tables (0 = Mixed).
+std::vector<std::uint8_t> g_hash_layout_flags;
 
 // Issue #4110: the stamp every g_hash_tables.push_back site owes the
 // parallel array above — one SSOT helper instead of a copy next to each of

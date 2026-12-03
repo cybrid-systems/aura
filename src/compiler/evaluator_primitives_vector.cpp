@@ -753,6 +753,7 @@ void RegSplitParts::register_vector_core_primitives(
             }
             ev.gc_satb_write(vector_heap[idx][pos]);
             vector_heap[idx][pos] = a[2];
+            ev.note_vector_write_layout(idx, a[2]);
             if (ev.vector_is_workspace_reachable(idx))
                 seal_on_return.arm(a[2]);
             if (auto* req_frame = aura::req_arena::current_frame()) {
@@ -1088,6 +1089,7 @@ void RegSplitParts::register_vector_seq_primitives(
             }
             for (auto& slot : vector_heap[idx])
                 slot = a[1];
+            ev.set_vector_layout_fill(idx, a[1]);
             if (ev.vector_is_workspace_reachable(idx))
                 seal_on_return.arm(a[1]);
             if (auto* req_frame = aura::req_arena::current_frame()) {
@@ -1388,6 +1390,7 @@ void RegSplitParts::register_vector_mutate_primitives(
             if (slot != kNoHashSlot) {
                 ev.gc_satb_write(EvalValue{ht->values()[slot]});
                 ht->values()[slot] = a[2].val;
+                aura_hash_note_kv_layout(hidx, a[1].val, a[2].val);
                 if (aura_hash_is_workspace_reachable(hidx) != 0)
                     seal_on_return.arm(a[2]);
                 return make_void();
@@ -1399,6 +1402,7 @@ void RegSplitParts::register_vector_mutate_primitives(
             (void)flat_hash_insert_eval(ht, a[1], a[2], string_heap,
                                         /*destroy_old_on_grow=*/false);
             g_hash_tables[hidx] = ht;
+            aura_hash_note_kv_layout(hidx, a[1].val, a[2].val);
             if (aura_hash_is_workspace_reachable(hidx) != 0)
                 seal_on_return.arm(a[2]);
             return make_void();

@@ -6177,6 +6177,10 @@ public:
     // bounds the BYTES of garbage between two marks, not the object
     // count.
     static constexpr std::uint64_t kReclaimWindowUnitBytes = 16;
+    // Issue #5737: separate byte-footprint reclaim budget from pointer-object count
+    // so large hash tables do not distort the object-count window by 35x-138x (#5732).
+    static constexpr std::uint64_t kReclaimBytesFloor = 256ull * 1024ull;
+    static constexpr std::uint64_t kReclaimBytesMinCeiling = 4ull * 1024ull * 1024ull;
     static constexpr std::uint32_t kReclaimTriggerLargeHeapDivisor = 4;
     // The effective window ceiling for a heap with `live_objects`
     // live objects: the fixed small-heap cap until live/4 overtakes
@@ -6353,6 +6357,39 @@ public:
     [[nodiscard]] std::uint64_t inc_gc_satb_writes_total() const noexcept {
         return inc_gc_satb_writes_total_.load(std::memory_order_relaxed);
     }
+    // Issue #5737: type-precise object layout helpers & observability.
+    void note_vector_write_layout(std::size_t idx, types::EvalValue val) noexcept {
+        if (idx < vector_layout_.size() &&
+            vector_layout_[idx] == static_cast<std::uint8_t>(GcObjLayout::NoPointers) &&
+            !gc_raw_is_no_pointer_imm(val.val)) {
+            vector_layout_[idx] = static_cast<std::uint8_t>(GcObjLayout::Mixed);
+        }
+    }
+    void set_vector_layout_fill(std::size_t idx, types::EvalValue fill) noexcept {
+        if (vector_layout_.size() <= idx)
+            vector_layout_.resize(idx + 1, static_cast<std::uint8_t>(GcObjLayout::Mixed));
+        vector_layout_[idx] = gc_raw_is_no_pointer_imm(fill.val)
+                                  ? static_cast<std::uint8_t>(GcObjLayout::NoPointers)
+                                  : static_cast<std::uint8_t>(GcObjLayout::Mixed);
+    }
+    [[nodiscard]] std::uint64_t gc_nopointers_vecs_skipped() const noexcept {
+        return gc_nopointers_vecs_skipped_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_nopointers_hashes_skipped() const noexcept {
+        return gc_nopointers_hashes_skipped_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_immkey_hashes_scanned() const noexcept {
+        return gc_immkey_hashes_scanned_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_pair_chain_fast_marked() const noexcept {
+        return gc_pair_chain_fast_marked_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t file_heap_bytes_trigger() const noexcept {
+        return file_heap_bytes_trigger_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t file_heap_bytes_since_reclaim() const noexcept {
+        return file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+    }
     // Issue #4599 follow-up: the per-opcode call site checks the same
     // counters the function opens with, so an idle trip is two loads.
     [[nodiscard]] bool tw_reclaim_due() const noexcept {
@@ -6364,7 +6401,9 @@ public:
         }
         return tw_closure_allocs_.load(std::memory_order_relaxed) >= tw_closure_allocs_trigger_ ||
                file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
-                   file_heap_allocs_trigger_;
+                   file_heap_allocs_trigger_ ||
+               file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
+                   file_heap_bytes_trigger_.load(std::memory_order_relaxed);
     }
     // Issue #4481: TW-side in-flight roots (call-env bindings, pinned arg
     // vectors, live results) for reclaim_file_mode_unreachable — an IR
@@ -6416,6 +6455,7 @@ public:
     }
     void reset_file_heap_allocs_since_reclaim() noexcept {
         file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
+        file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
     }
     // Charge the file-heap reclaim window for a float box minted through the
     // runtime's free aura_alloc_float (the tree-walker / JIT path). The pool
@@ -10373,6 +10413,15 @@ private:
     std::atomic<std::uint64_t> inc_gc_slices_total_{0};
     std::atomic<std::uint64_t> inc_gc_cycles_total_{0};
     std::atomic<std::uint64_t> inc_gc_satb_writes_total_{0};
+    // Issue #5737: out-of-band vector layout tag (GcObjLayout::NoPointers vs Mixed),
+    // separate byte-footprint reclaim trigger, and precise-scan observability counters.
+    std::vector<std::uint8_t> vector_layout_;
+    std::atomic<std::uint64_t> file_heap_bytes_since_reclaim_{0};
+    std::atomic<std::uint64_t> file_heap_bytes_trigger_{kReclaimBytesFloor};
+    std::atomic<std::uint64_t> gc_nopointers_vecs_skipped_{0};
+    std::atomic<std::uint64_t> gc_nopointers_hashes_skipped_{0};
+    std::atomic<std::uint64_t> gc_immkey_hashes_scanned_{0};
+    std::atomic<std::uint64_t> gc_pair_chain_fast_marked_{0};
     // Issue #4580: shared across registering threads — register_active_closure
     // and the flat-eval sites draw the id BEFORE taking the closures shard
     // lock, and evaluator_primitives_memory reads it for gc_safe_closure_id_.
@@ -11394,14 +11443,31 @@ public:
         // in the same process (a serve session) never loses a table it
         // still holds.
         hash_owned_[hidx] = 1;
-        // Issue #4613: the reclaim window counts allocation units of
-        // kReclaimWindowUnitBytes (a pair is two EvalValues = 16 bytes),
-        // so a mint that costs more memory must charge the window
-        // proportionally. Charging a 560-byte table as ONE unit let the
-        // window (32768 units) hold 32768 live tables - 18 MB of
-        // garbage - between two marks: exactly the residual RSS the
-        // reclaim was supposed to bound. The real footprint keeps the
-        // bytes-between-marks budget the same as for the other heaps.
+        // Issue #5737: classify hash table layout (NoPointers / ImmKeys / ImmVals / Mixed)
+        // from its initial entries so GC mark can skip immediate-only key/value arrays.
+        {
+            std::uint8_t hflags = kHashLayoutAllNoPtr;
+            if (ht != nullptr && ht->size > 0) {
+                const auto* meta = ht->metadata();
+                const auto* keys = ht->keys();
+                const auto* vals = ht->values();
+                for (std::uint64_t i = 0; i < ht->capacity; ++i) {
+                    if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                        continue;
+                    if ((hflags & kHashLayoutKeysNoPtr) != 0 && !gc_raw_is_no_pointer_imm(keys[i]))
+                        hflags &= static_cast<std::uint8_t>(~kHashLayoutKeysNoPtr);
+                    if ((hflags & kHashLayoutValsNoPtr) != 0 && !gc_raw_is_no_pointer_imm(vals[i]))
+                        hflags &= static_cast<std::uint8_t>(~kHashLayoutValsNoPtr);
+                    if (hflags == kHashLayoutMixed)
+                        break;
+                }
+            }
+            aura_hash_set_layout_flags(hidx, hflags);
+        }
+        // Issue #5737: separate byte-footprint accounting from pointer-object count.
+        // Charging a 560-2200 byte table as 35-138 object units distorted #5732 ticks
+        // into reclaiming every single tick; charge 1 object unit + exact bytes to the
+        // byte-budget trigger instead (still bounding #4613 empty-hash RSS at <=256 KB).
         const std::uint64_t bytes = FlatHashTable::total_bytes(ht->capacity);
         if (hash_arena_owner_.size() <= hidx)
             hash_arena_owner_.resize(hidx + 1, 0);
@@ -11411,42 +11477,29 @@ public:
             req_frame->note_alloc(bytes);
         } else {
             hash_arena_owner_[hidx] = 0;
-            const std::uint64_t units =
-                (bytes + kReclaimWindowUnitBytes - 1) / kReclaimWindowUnitBytes;
-            file_heap_allocs_since_reclaim_.fetch_add(
-                static_cast<std::uint32_t>(units > 0 ? units : 1), std::memory_order_relaxed);
+            file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+            file_heap_bytes_since_reclaim_.fetch_add(bytes, std::memory_order_relaxed);
         }
         ++hash_tables_minted_total_;
         return hidx;
     }
-    // Issue #4613: release the hash tables the mark proved unreachable.
-    // The table's block is freed and the slot goes on the free list, so
-    // the next (hash) mint reuses the slot instead of leaking the block
-    // (a 32-slot table is ~560 bytes). A table this evaluator did NOT
-    // mint (another evaluator in the same process, the JIT, or a
-    // query/stats primitive) is left alone: the mark only saw THIS
-    // evaluator's roots, so it cannot prove such a table dead.
-    // at_mark is the snapshot taken when the mark started - a slot
-    // whose table is not the one the mark saw was re-minted since and
-    // is left alone. Returns the number of live hash tables.
+    // Issue #4613 / #5737: release the hash tables the mark proved unreachable.
+    // Returns the live hash table object count, and optionally writes their exact
+    // byte footprint into out_live_bytes for the separate byte-budget trigger.
     std::size_t release_unreachable_hash_tables(const std::vector<std::uint8_t>& seen_hash,
                                                 const std::vector<FlatHashTable*>& at_mark,
-                                                std::uint64_t mint_serial_limit) {
+                                                std::uint64_t mint_serial_limit,
+                                                std::uint64_t* out_live_bytes = nullptr) {
         std::scoped_lock hlock(hash_tables_mtx_);
         std::scoped_lock lock(alloc_storage_lock_);
-        // The live hash tables count toward the reclaim trigger in WINDOW
-        // UNITS, not in tables: a 32-slot table is 560 bytes = 35 units
-        // of 16 bytes, so counting a table as one object would let the
-        // window hold 35x more bytes than the trigger intends. The live
-        // set therefore carries the tables' real footprint.
-        std::uint64_t live_units = 0;
+        std::size_t live_tables = 0;
+        std::uint64_t live_bytes = 0;
         const auto n = std::min(std::min(seen_hash.size(), at_mark.size()), g_hash_tables.size());
         for (std::size_t i = 0; i < n; ++i) {
             if (seen_hash[i]) {
                 if (g_hash_tables[i] != nullptr) {
-                    live_units += (FlatHashTable::total_bytes(g_hash_tables[i]->capacity) +
-                                   kReclaimWindowUnitBytes - 1) /
-                                  kReclaimWindowUnitBytes;
+                    ++live_tables;
+                    live_bytes += FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
                 }
                 continue;
             }
@@ -11488,7 +11541,9 @@ public:
             hash_reuse_freelist_.push_back(i);
             ++hash_tables_released_;
         }
-        return live_units;
+        if (out_live_bytes != nullptr)
+            *out_live_bytes = live_bytes;
+        return live_tables;
     }
     // Issue #4613: the hash free list (the runtime door).
     [[nodiscard]] std::size_t hash_table_free_slots() const {

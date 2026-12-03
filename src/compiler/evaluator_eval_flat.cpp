@@ -2047,7 +2047,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     const bool due =
         tw_closure_allocs_.load(std::memory_order_relaxed) >= tw_closure_allocs_trigger_ ||
         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
-            file_heap_allocs_trigger_;
+            file_heap_allocs_trigger_ ||
+        file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
+            file_heap_bytes_trigger_.load(std::memory_order_relaxed);
     if (!due && !aura_gc_pending_reclaim())
         return;
     // Issue #5294: a channel payload decode builds its value in a C++ frame.
@@ -2076,6 +2078,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 kReclaimTriggerFloor;
             tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
             file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+            file_heap_bytes_trigger_.store(
+                file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) + kReclaimBytesFloor,
+                std::memory_order_relaxed);
             return;
         }
     }

@@ -65,6 +65,16 @@ CASES = (
         "incremental gc large live pause budget",
         "alloc_stats.AllocStats.test_incremental_gc_large_live_pause_budget",
     ),
+    (
+        5737,
+        "precise scan nopointers vectors and hash accounting",
+        "alloc_stats.AllocStats.test_precise_scan_nopointers_vectors_and_hash_accounting",
+    ),
+    (
+        5737,
+        "precise scan three object classes four mode parity",
+        "alloc_stats.AllocStats.test_precise_scan_three_object_classes_four_mode_parity",
+    ),
 )
 
 

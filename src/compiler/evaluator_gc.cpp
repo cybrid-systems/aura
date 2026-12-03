@@ -1798,129 +1798,228 @@ struct FileModeMarkContext {
     std::vector<std::uint8_t>& seen_string;
     std::vector<std::uint8_t>& seen_float;
     std::unordered_set<std::int64_t>& live_channel_ids;
-    // Issue #5535: ids that became live during this mark. Each pass finds
-    // only these instead of walking every registered closure. Trailing so
-    // the existing brace-inits keep compiling; null until the loop is armed.
+    // Issue #5535: ids that became live during this mark.
     std::vector<std::uint64_t>* pending_closures = nullptr;
+    // Issue #5737: cached raw pointers & out-of-band layout arrays for
+    // single-step bit-tag dispatch, inline cdr tail-chasing, and O(1) NoPointers skip.
+    const Pair* pairs_ptr = nullptr;
+    std::uint8_t* seen_pair_ptr = nullptr;
+    std::size_t seen_pair_n = 0;
+    std::uint8_t* seen_string_ptr = nullptr;
+    std::size_t seen_string_n = 0;
+    std::uint8_t* seen_float_ptr = nullptr;
+    std::size_t seen_float_n = 0;
+    std::uint8_t* seen_vec_ptr = nullptr;
+    std::size_t seen_vec_n = 0;
+    const std::uint8_t* vector_layout_ptr = nullptr;
+    std::size_t vector_layout_n = 0;
+    const std::uint8_t* hash_layout_ptr = nullptr;
+    std::size_t hash_layout_n = 0;
+    std::uint64_t jit_base = 0;
+    std::uint64_t nopointers_vecs_skipped = 0;
+    std::uint64_t nopointers_hashes_skipped = 0;
+    std::uint64_t immkey_hashes_scanned = 0;
+    std::uint64_t pair_chain_fast_marked = 0;
+
+    void init_fast_ptrs(const std::vector<std::uint8_t>& vec_layout,
+                        const std::vector<std::uint8_t>& hash_layout) noexcept {
+        pairs_ptr = pairs.data();
+        seen_pair_ptr = seen_pair.data();
+        seen_pair_n = std::min(seen_pair.size(), pairs.size());
+        seen_string_ptr = seen_string.data();
+        seen_string_n = seen_string.size();
+        seen_float_ptr = seen_float.data();
+        seen_float_n = seen_float.size();
+        seen_vec_ptr = seen_vec.data();
+        seen_vec_n = std::min(seen_vec.size(), vector_heap.size());
+        vector_layout_ptr = vec_layout.data();
+        vector_layout_n = vec_layout.size();
+        hash_layout_ptr = hash_layout.data();
+        hash_layout_n = hash_layout.size();
+        jit_base = aura_pair_jit_base();
+    }
 };
 
-// Issue #5433: a child that is a leaf marks its own slot in place. Pushing
-// strings/floats (the runner's hash keys and numeric values) made the
-// worklist ~16x the live set and paid a full mark dispatch per leaf.
+// Issue #5433 / #5737: single-step ABI-3 bit dispatch for child values.
+// NoPointers leaves (strings, bytes, f64vectors, boxed floats, numeric/immediate
+// vectors, fixnums, bools, symbols, void, primitives) are marked in place or
+// skipped in O(1) without touching the gray worklist.
 static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContext& ctx) {
-    if (is_string(v)) {
-        const auto idx = as_string_idx(v);
-        if (idx < ctx.seen_string.size())
-            ctx.seen_string[idx] = 1;
+    const std::int64_t raw = v.val;
+    if ((raw & 1) == 0) {
+        if ((raw >> 1) >= aura::compiler::channel_id::kBase) [[unlikely]]
+            note_channel_id_4854(v, ctx.live_channel_ids);
         return;
     }
-    if (is_float(v)) {
-        const auto idx = as_float_idx(v);
-        if (idx < ctx.seen_float.size())
-            ctx.seen_float[idx] = 1;
+    if ((raw & 3) == 3) {
+        const auto low8 = raw & 0xFF;
+        if (low8 == aura::compiler::types::kStringLow8) {
+            const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
+            if (idx < ctx.seen_string_n)
+                ctx.seen_string_ptr[idx] = 1;
+            return;
+        }
+        if (low8 == aura::compiler::types::kFloatLow8) {
+            const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
+            if (idx < ctx.seen_float_n)
+                ctx.seen_float_ptr[idx] = 1;
+            return;
+        }
         return;
     }
-    if (types::is_int(v)) {
-        note_channel_id_4854(v, ctx.live_channel_ids);
+    const auto u = static_cast<std::uint64_t>(raw);
+    const auto rtype = (u >> 2) & 0xFULL;
+    if (rtype == aura::compiler::types::RefVector) {
+        const auto id = static_cast<std::size_t>(u >> 6);
+        if (id < ctx.seen_vec_n) {
+            if (ctx.seen_vec_ptr[id])
+                return;
+            if (id < ctx.vector_layout_n &&
+                ctx.vector_layout_ptr[id] == static_cast<std::uint8_t>(GcObjLayout::NoPointers)) {
+                ctx.seen_vec_ptr[id] = 1;
+                ++ctx.nopointers_vecs_skipped;
+                return;
+            }
+            ctx.work.push_back(v);
+        }
         return;
     }
-    if (types::is_bool(v) || types::is_void(v) || types::is_unspecified(v))
+    if (rtype == aura::compiler::types::RefPrimitive || rtype == aura::compiler::types::RefModule)
         return;
     ctx.work.push_back(v);
 }
 
-// Issue #4459: file-mode mark of one EvalValue. Pushes children. Cycles
-// stop at the per-heap seen sets. IR cell ids and evaluator cell ids share
-// the make_cell tag; a seen id follows both heaps. False IR retention is
-// bounded by cells_.size() (prelude), not by the allocation loop.
+// Issue #4459 / #5737: precise type-guided mark of one EvalValue.
+// Uses direct ABI-3 bit dispatch, inline cdr tail-chasing for Pairs (256-cell
+// register loop with zero worklist pushes), O(1) NoPointers skip for numeric
+// vectors and immediate hashes, and value-only / key-only hash array scanning.
 static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx) {
-    auto& work = ctx.work;
-    auto& seen_pair = ctx.seen_pair;
-    auto& seen_jit_pair = ctx.seen_jit_pair;
-    auto& seen_vec = ctx.seen_vec;
-    auto& seen_hash = ctx.seen_hash;
-    auto& seen_ev_cell = ctx.seen_ev_cell;
-    auto& seen_err = ctx.seen_err;
-    auto& seen_ir = ctx.seen_ir;
-    auto& live_tw = ctx.live_tw;
-    const auto& view = ctx.view;
-    const auto& pairs = ctx.pairs;
-    const auto& vector_heap = ctx.vector_heap;
-    const auto& cells = ctx.cells;
-    const auto& error_values = ctx.error_values;
-    auto& seen_opaque = ctx.seen_opaque;
-    const auto opaque_gen = ctx.opaque_gen;
-    auto& seen_string = ctx.seen_string;
-    auto& seen_float = ctx.seen_float;
-    auto& live_channel_ids = ctx.live_channel_ids;
-    // Issue #4854: a tagged channel id is an owner of that channel slot.
-    note_channel_id_4854(v, live_channel_ids);
-    // Issue #4608: a string value is a slot index into string_heap_.
-    // Mark it so the reclaim can release the slots nothing references
-    // any more (the pair freelist's obligation, extended to strings).
-    if (is_string(v)) {
-        const auto idx = as_string_idx(v);
-        if (idx < seen_string.size())
-            seen_string[idx] = 1;
+    const std::int64_t raw = v.val;
+    if ((raw & 1) == 0) {
+        if ((raw >> 1) >= aura::compiler::channel_id::kBase) [[unlikely]]
+            note_channel_id_4854(v, ctx.live_channel_ids);
         return;
     }
-    // A boxed float is a slot index into the process-global float pool. Mark
-    // it so the reclaim can release the slots nothing references any more —
-    // the float-pool face of the string slot reclaim. A float is a leaf (no
-    // children to push).
-    if (is_float(v)) {
-        const auto idx = as_float_idx(v);
-        if (idx < seen_float.size())
-            seen_float[idx] = 1;
-        return;
-    }
-    if (is_pair(v)) {
-        const auto id = as_pair_idx(v);
-        // Issue #5631: the two id spaces are disjoint now. Below the JIT base
-        // is the evaluator's pairs_ index; at or above it is a JIT cons.
-        const std::uint64_t jit_base = aura_pair_jit_base();
-        if (id < jit_base) {
-            if (id < seen_pair.size() && !seen_pair[id]) {
-                seen_pair[id] = 1;
-                file_reclaim_mark_child(pairs[id].car, ctx);
-                file_reclaim_mark_child(pairs[id].cdr, ctx);
-            }
+    if ((raw & 3) == 3) {
+        const auto low8 = raw & 0xFF;
+        if (low8 == aura::compiler::types::kStringLow8) {
+            const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
+            if (idx < ctx.seen_string_n)
+                ctx.seen_string_ptr[idx] = 1;
             return;
         }
+        if (low8 == aura::compiler::types::kFloatLow8) {
+            const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
+            if (idx < ctx.seen_float_n)
+                ctx.seen_float_ptr[idx] = 1;
+            return;
+        }
+        return;
+    }
+
+    const auto u = static_cast<std::uint64_t>(raw);
+    const auto rtype = (u >> 2) & 0xFULL;
+
+    if (rtype == aura::compiler::types::RefPair) {
+        std::size_t id = static_cast<std::size_t>(u >> 6);
+        const std::uint64_t jit_base = ctx.jit_base;
+        if (id < jit_base) {
+            std::size_t chain = 0;
+            for (;;) {
+                if (id >= ctx.seen_pair_n || ctx.seen_pair_ptr[id]) {
+                    ctx.pair_chain_fast_marked += chain;
+                    return;
+                }
+                ctx.seen_pair_ptr[id] = 1;
+                const Pair& p = ctx.pairs_ptr[id];
+                file_reclaim_mark_child(p.car, ctx);
+                const std::int64_t cdr_raw = p.cdr.val;
+                // (cdr_raw & 0x3F) == 1 iff low2==01 (Ref) && RefType==0 (RefPair).
+                if ((cdr_raw & 0x3F) ==
+                    static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
+                    const std::size_t next_id =
+                        static_cast<std::size_t>(static_cast<std::uint64_t>(cdr_raw) >> 6);
+                    if (next_id < jit_base && next_id < ctx.seen_pair_n &&
+                        !ctx.seen_pair_ptr[next_id]) {
+                        if (++chain >= 256) {
+                            ctx.work.push_back(p.cdr);
+                            ctx.pair_chain_fast_marked += chain;
+                            return;
+                        }
+                        id = next_id;
+                        continue;
+                    }
+                }
+                file_reclaim_mark_child(p.cdr, ctx);
+                ctx.pair_chain_fast_marked += chain;
+                return;
+            }
+        }
         const std::size_t jx = static_cast<std::size_t>(id - jit_base);
-        if (jx < seen_jit_pair.size() && !seen_jit_pair[jx]) {
+        if (jx < ctx.seen_jit_pair.size() && !ctx.seen_jit_pair[jx]) {
             PairSlot* slot = g_pair_slots[id];
             if (slot) {
-                seen_jit_pair[jx] = 1;
+                ctx.seen_jit_pair[jx] = 1;
                 file_reclaim_mark_child(types::EvalValue{slot->car}, ctx);
                 file_reclaim_mark_child(types::EvalValue{slot->cdr}, ctx);
             }
         }
         return;
     }
-    if (is_vector(v)) {
-        const auto id = as_vector_idx(v);
-        if (id < seen_vec.size() && !seen_vec[id]) {
-            seen_vec[id] = 1;
-            for (const auto& el : vector_heap[id])
+
+    if (rtype == aura::compiler::types::RefVector) {
+        const auto id = static_cast<std::size_t>(u >> 6);
+        if (id < ctx.seen_vec_n && !ctx.seen_vec_ptr[id]) {
+            ctx.seen_vec_ptr[id] = 1;
+            if (id < ctx.vector_layout_n &&
+                ctx.vector_layout_ptr[id] == static_cast<std::uint8_t>(GcObjLayout::NoPointers)) {
+                ++ctx.nopointers_vecs_skipped;
+                return;
+            }
+            for (const auto& el : ctx.vector_heap[id])
                 file_reclaim_mark_child(el, ctx);
         }
         return;
     }
-    if (is_hash(v)) {
-        const auto id = as_hash_idx(v);
-        if (id >= seen_hash.size() || seen_hash[id])
+
+    if (rtype == aura::compiler::types::RefHash) {
+        const auto id = static_cast<std::size_t>(u >> 6);
+        if (id >= ctx.seen_hash.size() || ctx.seen_hash[id])
             return;
-        seen_hash[id] = 1;
+        ctx.seen_hash[id] = 1;
+        const std::uint8_t hflags =
+            (id < ctx.hash_layout_n) ? ctx.hash_layout_ptr[id] : kHashLayoutMixed;
+        if (hflags == kHashLayoutAllNoPtr) {
+            ++ctx.nopointers_hashes_skipped;
+            return;
+        }
         auto* ht = g_hash_tables[id];
         if (!ht)
             return;
         const auto* meta = ht->metadata();
+        const std::uint64_t cap = ht->capacity;
+        if ((hflags & kHashLayoutKeysNoPtr) != 0) {
+            ++ctx.immkey_hashes_scanned;
+            const auto* vals = ht->values();
+            for (std::uint64_t i = 0; i < cap; ++i) {
+                if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                    continue;
+                file_reclaim_mark_child(EvalValue{vals[i]}, ctx);
+            }
+            return;
+        }
+        if ((hflags & kHashLayoutValsNoPtr) != 0) {
+            const auto* keys = ht->keys();
+            for (std::uint64_t i = 0; i < cap; ++i) {
+                if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                    continue;
+                file_reclaim_mark_child(EvalValue{keys[i]}, ctx);
+            }
+            return;
+        }
         const auto* keys = ht->keys();
         const auto* vals = ht->values();
-        for (std::uint64_t i = 0; i < ht->capacity; ++i) {
-            // Issue #4612: a deleted slot (tombstone) holds a stale key /
-            // value pair -- it is not part of the live graph.
+        for (std::uint64_t i = 0; i < cap; ++i) {
             if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
                 continue;
             file_reclaim_mark_child(EvalValue{keys[i]}, ctx);
@@ -1928,55 +2027,58 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         }
         return;
     }
-    if (is_cell(v)) {
-        const auto id = as_cell_id(v);
-        if (view.live_ir_cells && id < view.live_ir_cells->size() && !(*view.live_ir_cells)[id]) {
-            (*view.live_ir_cells)[id] = 1;
-            if (id < view.ir_cells.size())
-                file_reclaim_mark_child(view.ir_cells[id], ctx);
+
+    if (rtype == aura::compiler::types::RefCell) {
+        const auto id = static_cast<std::size_t>(u >> 6);
+        if (ctx.view.live_ir_cells && id < ctx.view.live_ir_cells->size() &&
+            !(*ctx.view.live_ir_cells)[id]) {
+            (*ctx.view.live_ir_cells)[id] = 1;
+            if (id < ctx.view.ir_cells.size())
+                file_reclaim_mark_child(ctx.view.ir_cells[id], ctx);
         }
-        if (id < seen_ev_cell.size() && !seen_ev_cell[id]) {
-            seen_ev_cell[id] = 1;
-            file_reclaim_mark_child(cells[id], ctx);
+        if (id < ctx.seen_ev_cell.size() && !ctx.seen_ev_cell[id]) {
+            ctx.seen_ev_cell[id] = 1;
+            file_reclaim_mark_child(ctx.cells[id], ctx);
         }
         return;
     }
-    if (is_closure(v)) {
-        const auto id = as_closure_id(v);
-        if (view.ir_closure_env) {
-            if (const auto* env = view.ir_closure_env(view.ir_ctx, id)) {
-                if (seen_ir.insert(id).second) {
+
+    if (rtype == aura::compiler::types::RefClosure) {
+        const auto id = static_cast<std::size_t>(u >> 6);
+        if (ctx.view.ir_closure_env) {
+            if (const auto* env = ctx.view.ir_closure_env(ctx.view.ir_ctx, id)) {
+                if (ctx.seen_ir.insert(id).second) {
                     if (ctx.pending_closures)
                         ctx.pending_closures->push_back(id);
-                    if (view.live_ir)
-                        view.live_ir->push_back(id);
+                    if (ctx.view.live_ir)
+                        ctx.view.live_ir->push_back(id);
                     for (const auto& el : *env)
                         file_reclaim_mark_child(el, ctx);
                 }
                 return;
             }
         }
-        if (live_tw.insert(id).second && ctx.pending_closures)
+        if (ctx.live_tw.insert(id).second && ctx.pending_closures)
             ctx.pending_closures->push_back(id);
         return;
     }
-    if (is_error(v)) {
-        const auto id = as_error_idx(v);
-        if (id < seen_err.size() && !seen_err[id]) {
-            seen_err[id] = 1;
-            file_reclaim_mark_child(error_values[id], ctx);
+
+    if (rtype == aura::compiler::types::RefError) {
+        const auto id = static_cast<std::size_t>(u >> 6);
+        if (id < ctx.seen_err.size() && !ctx.seen_err[id]) {
+            ctx.seen_err[id] = 1;
+            file_reclaim_mark_child(ctx.error_values[id], ctx);
         }
+        return;
     }
-    // Issue #4597: a reachable opaque marks its slot only when the generation
-    // matches. A stale value must not keep the new tenant alive. Slots past
-    // seen_opaque were minted after the snapshot and are not finalized.
-    if (is_opaque(v)) {
-        const auto packed = as_opaque_idx(v);
+
+    if (rtype == aura::compiler::types::RefOpaque) {
+        const auto packed = static_cast<std::uint64_t>(u >> 6);
         const auto slot = opaque_slot_index(packed);
         const auto gen = opaque_generation_of(packed);
-        if (slot < seen_opaque.size() &&
-            (slot >= opaque_gen.size() ? gen == 0 : opaque_gen[slot] == gen))
-            seen_opaque[slot] = 1;
+        if (slot < ctx.seen_opaque.size() &&
+            (slot >= ctx.opaque_gen.size() ? gen == 0 : ctx.opaque_gen[slot] == gen))
+            ctx.seen_opaque[slot] = 1;
     }
 }
 
@@ -2406,6 +2508,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
+    mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
     std::vector<std::uint64_t> pending_closures;
     mark_ctx.pending_closures = &pending_closures;
     seed_pinned_closures_5535(closures_shards_, pending_pins, pending_closures);
@@ -2536,8 +2639,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // list, so the next (hash) mint reuses the slot instead of leaking
     // the block (a 32-slot table is ~560 bytes). A table this
     // evaluator did not mint is left alone.
+    std::uint64_t live_hash_bytes = 0;
     const auto live_hash_units =
-        release_unreachable_hash_tables(seen_hash, hash_at_mark, hash_mint_limit);
+        release_unreachable_hash_tables(seen_hash, hash_at_mark, hash_mint_limit, &live_hash_bytes);
     // Release the float-pool slots the mark found unreachable. Only slots
     // this Evaluator owns are freed (a second serve session's boxes stay).
     // The dead slots go on the pool free list, so the next aura_alloc_float
@@ -3068,6 +3172,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
+    mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
     std::vector<std::uint64_t> pending_closures;
     mark_ctx.pending_closures = &pending_closures;
     seed_pinned_closures_5535(closures_shards_, pending_pins, pending_closures);
@@ -3102,6 +3207,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
                 hash_snapshot_taken = true;
             }
+            mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
+            mark_ctx.hash_layout_n = g_hash_layout_flags.size();
             while (!work.empty()) {
                 const EvalValue cur_v = work.back();
                 work.pop_back();
@@ -3123,9 +3230,17 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
 
     const std::uint64_t trace_tw_mark_end_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_tw_mark_wall_end_ms = aura::gc_trace::now_wall_ms();
-    aura::gc_trace::record_stw_phase("mark", "tw_reclaim", trace_fm_start_us, trace_tw_mark_end_us,
-                                     trace_fm_wall_start_ms, trace_tw_mark_wall_end_ms,
-                                     static_cast<std::uint64_t>(marked_count), 0);
+    gc_nopointers_vecs_skipped_.fetch_add(mark_ctx.nopointers_vecs_skipped,
+                                          std::memory_order_relaxed);
+    gc_nopointers_hashes_skipped_.fetch_add(mark_ctx.nopointers_hashes_skipped,
+                                            std::memory_order_relaxed);
+    gc_immkey_hashes_scanned_.fetch_add(mark_ctx.immkey_hashes_scanned, std::memory_order_relaxed);
+    gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
+                                         std::memory_order_relaxed);
+    aura::gc_trace::record_stw_phase(
+        "mark", "tw_reclaim", trace_fm_start_us, trace_tw_mark_end_us, trace_fm_wall_start_ms,
+        trace_tw_mark_wall_end_ms,
+        static_cast<std::uint64_t>(marked_count + mark_ctx.pair_chain_fast_marked), 0);
 
     // Issue #4891: owner stamps of the closures swept below are dropped when
     // this goes out of scope — after the shard locks (never nested).
@@ -3212,8 +3327,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // list, so the next (hash) mint reuses the slot instead of leaking
     // the block (a 32-slot table is ~560 bytes). A table this
     // evaluator did not mint is left alone.
+    std::uint64_t live_hash_bytes = 0;
     const auto live_hash_units =
-        release_unreachable_hash_tables(seen_hash, hash_at_mark, hash_mint_limit);
+        release_unreachable_hash_tables(seen_hash, hash_at_mark, hash_mint_limit, &live_hash_bytes);
     // Release the float-pool slots the mark found unreachable (this owner
     // only). The dead slots go on the pool free list for aura_alloc_float to
     // reuse, so a general-path float loop keeps a flat pool instead of one
@@ -3308,10 +3424,13 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             vector_on_freelist_.resize(n_vecs, 0);
         vector_reuse_freelist_.clear();
         const auto vec_n = std::min(n_vecs, vector_heap_.size());
+        std::uint64_t live_vec_bytes = 0;
         for (std::size_t i = 0; i < vec_n; ++i) {
             if (seen_vec[i] || (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
                 vector_on_freelist_[i] = 0;
                 ++live_vecs;
+                live_vec_bytes +=
+                    sizeof(std::vector<EvalValue>) + vector_heap_[i].size() * sizeof(EvalValue);
                 continue;
             }
             if (!vector_on_freelist_[i])
@@ -3323,24 +3442,23 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         // the reset — note_live_set uses it to detect allocation bursts.
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
         file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
-        // Issue #4474: the mark just walked the heap — scale the next
-        // reclaim triggers from the reachable set (live/16, clamped).
-        // Issue #4608: the live string slots count too — the string
-        // heap is part of the walked heap now.
-        // Issue #4613: the live hash tables count too - the hash table
-        // walk is part of the mark.
-        // Issue #5292: free slots are still scanned (see the file-mode
-        // call). The tree-walker exit mark is the one a CLI fiber runs.
+        file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
         const std::size_t dead_high_water =
             reclaim_dead_slots(n_pairs, live_pairs) + reclaim_dead_slots(n_vecs, live_vecs) +
             reclaim_dead_slots(n_strings, live_strings) + reclaim_dead_slots(n_cells, live_cells) +
             reclaim_dead_slots(n_floats, static_cast<std::size_t>(live_floats));
-        // Issue #5732: keep the counts for the gc_stw total record.
         const std::size_t live_mark = live_pairs + live_vecs + live_cells + live_strings +
                                       live_hash_units + static_cast<std::size_t>(live_floats);
         tw_last_live_.store(live_mark, std::memory_order_relaxed);
         tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
         note_live_set_for_reclaim_trigger(live_mark, mints_at_mark, dead_high_water);
+        const std::uint64_t live_bytes =
+            static_cast<std::uint64_t>(live_pairs) * sizeof(Pair) +
+            static_cast<std::uint64_t>(live_strings) * sizeof(std::string) + live_vec_bytes +
+            static_cast<std::uint64_t>(live_cells) * sizeof(EvalValue) + live_hash_bytes;
+        const std::uint64_t next_bytes_trigger =
+            std::max<std::uint64_t>(kReclaimBytesFloor, live_bytes / 4);
+        file_heap_bytes_trigger_.store(next_bytes_trigger, std::memory_order_relaxed);
     }
     tw_closure_allocs_.store(0, std::memory_order_relaxed);
     // Issue #4525: benchmark observability — a full whole-heap mark ran.
@@ -3439,8 +3557,10 @@ struct Evaluator::IncGcState {
     std::size_t live_pairs = 0;
     std::size_t live_strings = 0;
     std::size_t live_vecs = 0;
+    std::uint64_t live_vec_bytes = 0;
     std::size_t live_cells = 0;
     std::size_t live_hash_units = 0;
+    std::uint64_t live_hash_bytes = 0;
     std::size_t live_floats = 0;
     std::size_t freed_pairs = 0;
     std::size_t freed_strings = 0;
@@ -3839,6 +3959,7 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
+        init_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
         init_ctx.pending_closures = &st.pending_closures;
         aura_pair_roots_scan_all(
             [](std::int64_t raw, void* ud) {
@@ -3877,6 +3998,7 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
+        mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
         mark_ctx.pending_closures = &st.pending_closures;
 
         const PendingClosurePins pending_pins(*this);
@@ -3888,14 +4010,21 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 if (st.seen_hash.size() < g_hash_tables.size())
                     st.seen_hash.resize(g_hash_tables.size(), 0);
+                mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
+                mark_ctx.hash_layout_n = g_hash_layout_flags.size();
                 std::size_t batch = 0;
                 while (!st.work.empty()) {
                     const EvalValue cur_v = st.work.back();
                     st.work.pop_back();
-                    ++slice_marked;
-                    ++st.marked_count;
+                    const std::uint64_t chain_before = mark_ctx.pair_chain_fast_marked;
                     file_reclaim_mark_value(cur_v, mark_ctx);
-                    if (++batch >= kMarkCheckBatch) {
+                    const std::size_t done_here =
+                        1 +
+                        static_cast<std::size_t>(mark_ctx.pair_chain_fast_marked - chain_before);
+                    slice_marked += done_here;
+                    st.marked_count += done_here;
+                    batch += done_here;
+                    if (batch >= kMarkCheckBatch) {
                         batch = 0;
                         if (aura::gc_trace::now_steady_us() >= deadline_us) {
                             budget_exhausted = true;
@@ -3921,6 +4050,19 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
             if (st.work.empty() && st.pending_closures.empty())
                 break;
         }
+
+        gc_nopointers_vecs_skipped_.fetch_add(mark_ctx.nopointers_vecs_skipped,
+                                              std::memory_order_relaxed);
+        gc_nopointers_hashes_skipped_.fetch_add(mark_ctx.nopointers_hashes_skipped,
+                                                std::memory_order_relaxed);
+        gc_immkey_hashes_scanned_.fetch_add(mark_ctx.immkey_hashes_scanned,
+                                            std::memory_order_relaxed);
+        gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
+                                             std::memory_order_relaxed);
+        mark_ctx.nopointers_vecs_skipped = 0;
+        mark_ctx.nopointers_hashes_skipped = 0;
+        mark_ctx.immkey_hashes_scanned = 0;
+        mark_ctx.pair_chain_fast_marked = 0;
 
         if (slice_marked > 0) {
             aura::gc_trace::record_stw_phase(
@@ -3975,6 +4117,14 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
                     break;
             }
 
+            gc_nopointers_vecs_skipped_.fetch_add(mark_ctx.nopointers_vecs_skipped,
+                                                  std::memory_order_relaxed);
+            gc_nopointers_hashes_skipped_.fetch_add(mark_ctx.nopointers_hashes_skipped,
+                                                    std::memory_order_relaxed);
+            gc_immkey_hashes_scanned_.fetch_add(mark_ctx.immkey_hashes_scanned,
+                                                std::memory_order_relaxed);
+            gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
+                                                 std::memory_order_relaxed);
             inc_gc_marking_.store(false, std::memory_order_release);
             st.set_satb_active(false);
             st.phase = IncGcState::Phase::Sweeping;
@@ -3983,8 +4133,10 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
             st.live_pairs = 0;
             st.live_strings = 0;
             st.live_vecs = 0;
+            st.live_vec_bytes = 0;
             st.live_cells = 0;
             st.live_hash_units = 0;
+            st.live_hash_bytes = 0;
             st.live_floats = 0;
             st.freed_pairs = 0;
             st.freed_strings = 0;
@@ -4079,6 +4231,8 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
                         (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
                         vector_on_freelist_[i] = 0;
                         ++st.live_vecs;
+                        st.live_vec_bytes += sizeof(std::vector<EvalValue>) +
+                                             vector_heap_[i].size() * sizeof(EvalValue);
                         continue;
                     }
                     if ((i < st.vec_free_at_mark.size() && st.vec_free_at_mark[i]) ||
@@ -4137,10 +4291,9 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
                 for (std::size_t i = st.sweep_cursor; i < end; ++i) {
                     if (st.seen_hash[i]) {
                         if (g_hash_tables[i] != nullptr) {
-                            st.live_hash_units +=
-                                (FlatHashTable::total_bytes(g_hash_tables[i]->capacity) +
-                                 kReclaimWindowUnitBytes - 1) /
-                                kReclaimWindowUnitBytes;
+                            ++st.live_hash_units;
+                            st.live_hash_bytes +=
+                                FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
                         }
                         continue;
                     }
@@ -4289,6 +4442,7 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
                     }
 
                     file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
+                    file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
                     const std::size_t dead_high_water =
                         reclaim_dead_slots(st.n_pairs, st.live_pairs) +
                         reclaim_dead_slots(st.n_vecs, st.live_vecs) +
@@ -4301,6 +4455,15 @@ bool Evaluator::reclaim_tw_incremental_step(std::span<const Env* const> stack_en
                     tw_last_live_.store(live_mark, std::memory_order_relaxed);
                     tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
                     note_live_set_for_reclaim_trigger(live_mark, st.mints_at_mark, dead_high_water);
+                    const std::uint64_t live_bytes =
+                        static_cast<std::uint64_t>(st.live_pairs) * sizeof(Pair) +
+                        static_cast<std::uint64_t>(st.live_strings) * sizeof(std::string) +
+                        st.live_vec_bytes +
+                        static_cast<std::uint64_t>(st.live_cells) * sizeof(EvalValue) +
+                        st.live_hash_bytes;
+                    file_heap_bytes_trigger_.store(
+                        std::max<std::uint64_t>(kReclaimBytesFloor, live_bytes / 4),
+                        std::memory_order_relaxed);
                 }
 
                 tw_closure_allocs_.store(0, std::memory_order_relaxed);
@@ -4374,8 +4537,10 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     auto* req_frame = aura::req_arena::current_frame();
-    if (!req_frame)
+    if (!req_frame) {
         ++file_heap_allocs_since_reclaim_;
+        file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair), std::memory_order_relaxed);
+    }
     aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair, sizeof(Pair));
     auto finish_pair_owner = [&](std::size_t id) {
         if (pair_arena_owner_.size() <= id)
@@ -4432,12 +4597,25 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
 std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     auto* req_frame = aura::req_arena::current_frame();
-    if (!req_frame)
-        ++file_heap_allocs_since_reclaim_;
     const std::uint64_t vec_bytes =
         sizeof(std::vector<types::EvalValue>) + elems.size() * sizeof(types::EvalValue);
+    if (!req_frame) {
+        ++file_heap_allocs_since_reclaim_;
+        file_heap_bytes_since_reclaim_.fetch_add(vec_bytes, std::memory_order_relaxed);
+    }
+    // Issue #5737: classify vector layout (NoPointers iff every element is a non-pointer imm).
+    std::uint8_t vlayout = static_cast<std::uint8_t>(GcObjLayout::NoPointers);
+    for (const auto& el : elems) {
+        if (!gc_raw_is_no_pointer_imm(el.val)) {
+            vlayout = static_cast<std::uint8_t>(GcObjLayout::Mixed);
+            break;
+        }
+    }
     aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector, vec_bytes);
     auto finish_vec_owner = [&](std::size_t id) {
+        if (vector_layout_.size() <= id)
+            vector_layout_.resize(id + 1, static_cast<std::uint8_t>(GcObjLayout::Mixed));
+        vector_layout_[id] = vlayout;
         if (vector_arena_owner_.size() <= id)
             vector_arena_owner_.resize(id + 1, 0);
         if (req_frame) {
@@ -4487,12 +4665,21 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
 std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     auto* req_frame = aura::req_arena::current_frame();
-    if (!req_frame)
-        ++file_heap_allocs_since_reclaim_;
     const std::uint64_t vec_bytes =
         sizeof(std::vector<types::EvalValue>) + n * sizeof(types::EvalValue);
+    if (!req_frame) {
+        ++file_heap_allocs_since_reclaim_;
+        file_heap_bytes_since_reclaim_.fetch_add(vec_bytes, std::memory_order_relaxed);
+    }
+    // Issue #5737: O(1) layout classification for uniform fill vectors.
+    const std::uint8_t vlayout = gc_raw_is_no_pointer_imm(init.val)
+                                     ? static_cast<std::uint8_t>(GcObjLayout::NoPointers)
+                                     : static_cast<std::uint8_t>(GcObjLayout::Mixed);
     aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Vector, vec_bytes);
     auto finish_vec_owner = [&](std::size_t id) {
+        if (vector_layout_.size() <= id)
+            vector_layout_.resize(id + 1, static_cast<std::uint8_t>(GcObjLayout::Mixed));
+        vector_layout_[id] = vlayout;
         if (vector_arena_owner_.size() <= id)
             vector_arena_owner_.resize(id + 1, 0);
         if (req_frame) {

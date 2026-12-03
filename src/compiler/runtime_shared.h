@@ -176,6 +176,60 @@ extern PairTenantTable g_pair_slot_tenants;
 // stays file-local to aura_jit_runtime.cpp next to the static g_cell_heap.
 extern std::vector<std::uint64_t> g_hash_tenants;
 
+// Issue #5737: type-precise GC object layout classification (out-of-band 1-byte
+// side tags so Pair/FlatHashTable sizes and ABI stay unchanged).
+//   NoPointers: strings, bytes, f64vector, numeric/immediate vectors, all-imm hashes.
+//   Pairs:      cons cells (fast inline cdr tail-chasing).
+//   Mixed:      conservative scan of all pointer slots.
+enum class GcObjLayout : std::uint8_t {
+    NoPointers = 0,
+    Pairs = 1,
+    Mixed = 2,
+};
+
+inline constexpr std::uint8_t kHashLayoutMixed = 0u;
+inline constexpr std::uint8_t kHashLayoutKeysNoPtr = 1u;
+inline constexpr std::uint8_t kHashLayoutValsNoPtr = 2u;
+inline constexpr std::uint8_t kHashLayoutAllNoPtr = 3u;
+
+// Fast ABI-3 bit test: true iff raw tagged EvalValue cannot reference any GC-swept
+// heap slot (normal fixnum < 2^40, bool, void, unspecified, symbol, char, primitive, module).
+// Strings (ImmKind 9 / 0x27), boxed floats (ImmKind 8 / 0x23), channel fixnums (>= 2^40),
+// and heap Refs (Pair/Closure/Cell/Vector/Hash/Error/Opaque/Linear/Keyword/ImmHash) return false.
+[[nodiscard]] inline constexpr bool gc_raw_is_no_pointer_imm(std::int64_t raw) noexcept {
+    if ((raw & 1) == 0)
+        return (raw >> 1) < (std::int64_t{1} << 40);
+    if ((raw & 3) == 3) {
+        const auto low8 = raw & 0xFF;
+        return low8 != 0x23 && low8 != 0x27; // AURA_FLOAT_LOW8 (0x23), AURA_STRING_LOW8 (0x27)
+    }
+    const auto rtype = (static_cast<std::uint64_t>(raw) >> 2) & 0xFULL;
+    return rtype == 5ULL || rtype == 7ULL; // RefPrimitive (5), RefModule (7)
+}
+
+// Parallel to g_hash_tables (default 0 = Mixed, fail-safe for untagged tables).
+extern std::vector<std::uint8_t> g_hash_layout_flags;
+
+inline void aura_hash_set_layout_flags(std::size_t hidx, std::uint8_t flags) {
+    if (g_hash_layout_flags.size() <= hidx)
+        g_hash_layout_flags.resize(hidx + 1, kHashLayoutMixed);
+    g_hash_layout_flags[hidx] = flags;
+}
+
+inline void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw,
+                                     std::int64_t val_raw) noexcept {
+    if (hidx >= g_hash_layout_flags.size())
+        return;
+    std::uint8_t f = g_hash_layout_flags[hidx];
+    if (f == kHashLayoutMixed)
+        return;
+    if ((f & kHashLayoutKeysNoPtr) != 0 && !gc_raw_is_no_pointer_imm(key_raw))
+        f &= static_cast<std::uint8_t>(~kHashLayoutKeysNoPtr);
+    if ((f & kHashLayoutValsNoPtr) != 0 && !gc_raw_is_no_pointer_imm(val_raw))
+        f &= static_cast<std::uint8_t>(~kHashLayoutValsNoPtr);
+    g_hash_layout_flags[hidx] = f;
+}
+
 // Issue #4110: the stamp every g_hash_tables.push_back site owes the array
 // above, as one SSOT helper (the #4093 vector-constructor shape; runtime_ssot
 // comments the contract "stamped at every g_hash_tables.push_back alloc

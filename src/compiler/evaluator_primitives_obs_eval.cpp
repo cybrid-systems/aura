@@ -3031,7 +3031,7 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
         "query:gc-pause-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             const auto summary = aura::gc_trace::snapshot_summary();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(22)));
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(28)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", 5713);
@@ -3050,6 +3050,18 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-incremental-slices", static_cast<std::int64_t>(ev.inc_gc_slices_total()));
             insert_kv("gc-incremental-cycles", static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
             insert_kv("gc-satb-writes", static_cast<std::int64_t>(ev.inc_gc_satb_writes_total()));
+            insert_kv("gc-nopointers-vecs-skipped",
+                      static_cast<std::int64_t>(ev.gc_nopointers_vecs_skipped()));
+            insert_kv("gc-nopointers-hashes-skipped",
+                      static_cast<std::int64_t>(ev.gc_nopointers_hashes_skipped()));
+            insert_kv("gc-immkey-hashes-scanned",
+                      static_cast<std::int64_t>(ev.gc_immkey_hashes_scanned()));
+            insert_kv("gc-pair-chain-fast-marked",
+                      static_cast<std::int64_t>(ev.gc_pair_chain_fast_marked()));
+            insert_kv("gc-heap-bytes-trigger",
+                      static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
+            insert_kv("gc-heap-bytes-since-reclaim",
+                      static_cast<std::int64_t>(ev.file_heap_bytes_since_reclaim()));
             insert_kv("grow-events-over-1ms",
                       static_cast<std::int64_t>(summary.grow_events_over_1ms));
             insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));

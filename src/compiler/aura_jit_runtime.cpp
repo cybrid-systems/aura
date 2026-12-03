@@ -8052,6 +8052,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                     if (keys[slot] == key) {
                         aura_gc_satb_write_barrier(vals[slot]);
                         vals[slot] = val;
+                        aura_hash_note_kv_layout(hidx, key, val);
                         aura_unlock_workspace_write();
                         return 0; // updated existing
                     }
@@ -8066,6 +8067,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                     keys[use_slot] = key;
                     vals[use_slot] = val;
                     ++ht->size;
+                    aura_hash_note_kv_layout(hidx, key, val);
                     aura_unlock_workspace_write();
                     return 0;
                 }
