@@ -3,6 +3,8 @@
 
 module;
 
+#include <cstdio>
+
 module aura.compiler.service;
 
 import std;
@@ -51,8 +53,11 @@ namespace aura::compiler {
                    n == "while";
         }
         void note_var(std::string nm) {
-            if (!resolvable(nm))
+            if (!resolvable(nm)) {
                 hit = true;
+                if (const char* t = std::getenv("AURA_TIER_JIT_TRACE"); t && t[0] == '1')
+                    std::fprintf(stderr, "[tier4682] unresolved free name: %s\n", nm.c_str());
+            }
         }
         void walk(aura::ast::NodeId id) {
             if (hit || id == aura::ast::NULL_NODE || id >= f.size() || f.is_free_slot(id))

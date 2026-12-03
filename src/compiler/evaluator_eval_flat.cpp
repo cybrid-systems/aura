@@ -11314,10 +11314,17 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // hook returns nullopt unless the native body ran
         // to a fixnum/bool result under its guards).
         void* tw_tier_ctx = tw_tier_ctx_4682_;
+        // Issue #3681/#5491: a file define's closure name is often empty;
+        // the call head is the name the slot was frozen under. Use it for
+        // the tier key so a file-mode hot define can reach the hook.
+        std::string_view tw_tier_name = cl.name;
+        if (tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
+            tw_tier_name = p->resolve(callee.sym_id);
         if (tw_tier_hook_4682_ && tw_tier_ctx != nullptr && !cl.dotted &&
-            !cl.must_deopt_before_next_call && !cl.name.empty()) {
+            !cl.must_deopt_before_next_call && !tw_tier_name.empty()) {
             if (auto tr = tw_tier_hook_4682_(
-                    tw_tier_ctx, *fn, cl.name, cl.flat, cl.body_id, cl.lifetime_version,
+                    tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
+                    cl.lifetime_version,
                     std::span<const EvalValue>(provided.data(), provided.size())))
                 return FlatStep::ret(*tr);
         }

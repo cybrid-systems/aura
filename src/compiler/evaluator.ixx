@@ -3007,7 +3007,7 @@ public:
     // nullopt = run the body on the walker as usual.
     using TwTierHookFn = std::optional<EvalValue> (*)(void* ctx, EvalValue fn,
                                                       std::string_view name, const void* flat,
-                                                      std::uint32_t body_id,
+                                                      const void* pool, std::uint32_t body_id,
                                                       std::uint64_t lifetime_version,
                                                       std::span<const EvalValue> args);
     void set_tw_tier_hook_4682(TwTierHookFn fn, void* ctx) noexcept {

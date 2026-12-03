@@ -7703,15 +7703,15 @@ public:
 
     static std::optional<types::EvalValue>
     tw_tier_hook_thunk_4682_(void* ctx, types::EvalValue fn, std::string_view name,
-                             const void* flat, std::uint32_t body_id, std::uint64_t lv,
-                             std::span<const types::EvalValue> args) {
+                             const void* flat, const void* pool, std::uint32_t body_id,
+                             std::uint64_t lv, std::span<const types::EvalValue> args) {
         // A teardown can clear the hook while a fiber body is between its
         // two reads; never dereference a null context (arm64 dist crash:
         // test_agent_ask_answers, tw_tier_try_4682_+80 at si_addr=0x2a8).
         auto* svc = static_cast<CompilerService*>(ctx);
         if (svc == nullptr)
             return std::nullopt;
-        return svc->tw_tier_try_4682_(fn, name, flat, body_id, lv, args);
+        return svc->tw_tier_try_4682_(fn, name, flat, pool, body_id, lv, args);
     }
 
     static void exit_quiesce_thunk_(void* ctx) noexcept {
@@ -7729,27 +7729,64 @@ public:
             tier_worker_4682_->stop_and_join();
     }
 
-    std::unique_ptr<TierJob4682>
-    tw_tier_lower_4682_(const std::string& name, types::EvalValue self_word, TierSlot4682& slot) {
-        const std::string* source_text = function_source_(name);
-        if (source_text == nullptr)
+    std::unique_ptr<TierJob4682> tw_tier_lower_4682_(const std::string& name,
+                                                     types::EvalValue self_word, TierSlot4682& slot,
+                                                     const void* closure_flat,
+                                                     const void* closure_pool,
+                                                     std::uint32_t closure_body_id) {
+        const auto refuse = [&](const char* why) -> std::unique_ptr<TierJob4682> {
+            if (tier_jit_trace_4682_())
+                std::fprintf(stderr, "[tier4682] tw %s ineligible: %s\n", name.c_str(), why);
             return nullptr;
+        };
+        // Issue #5491: function_sources_ is keyed by bare name across all
+        // modules, so a file-mode define can pick up a same-named function
+        // from another module (std/math's sum, for example). When the hook
+        // gives us the defining workspace node, unparse the source from the
+        // live AST/pool instead; that is the binding this closure came from.
+        std::string derived_source;
+        const std::string* source_text = function_source_(name);
+        const auto* closure_f = static_cast<const aura::ast::FlatAST*>(closure_flat);
+        const auto* closure_p = closure_pool != nullptr
+                                    ? static_cast<const aura::ast::StringPool*>(closure_pool)
+                                    : evaluator_.canonical_pool();
+        if (closure_f != nullptr && closure_p != nullptr && closure_body_id < closure_f->size()) {
+            auto cur = closure_body_id;
+            for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
+                if (closure_f->tag(cur) == aura::ast::NodeTag::Define) {
+                    if (closure_p->resolve(closure_f->sym_id(cur)) == name) {
+                        derived_source = aura::ast::unparse_to_string(*closure_f, *closure_p, cur);
+                    }
+                    break;
+                }
+                cur = closure_f->parent_of(cur);
+            }
+        }
+        if (!derived_source.empty())
+            source_text = &derived_source;
+        if (source_text == nullptr)
+            return refuse("no function source");
         const std::string& source = *source_text;
+        if (tier_jit_trace_4682_())
+            std::fprintf(stderr, "[tier4682] tw %s source: %.300s\n", name.c_str(), source.c_str());
         std::pmr::monotonic_buffer_resource scratch;
         const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
         aura::ast::StringPool pool(alloc);
         aura::ast::FlatAST flat(alloc);
         auto pr = aura::parser::parse_to_flat(source, flat, pool);
         if (!pr.success || pr.root == aura::ast::NULL_NODE)
-            return nullptr;
+            return refuse("parse failed");
         flat.root = pr.root;
-        if (define_body_sets_nonlocal_4618(flat, pool, pr.root, name) ||
-            workspace_lambda_free_name_unresolved(flat, pool, pr.root, name))
-            return nullptr;
+        if (define_body_sets_nonlocal_4618(flat, pool, pr.root, name))
+            return refuse("sets a nonlocal");
+        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name))
+            return refuse("unresolved free name");
         auto ir_mod = lower_to_ir_with_cache_tracked(
             flat, pool, arena_, nullptr, nullptr, &evaluator_.primitives(), nullptr, nullptr, &name,
             &type_registry_, value_cells_for_lowering());
         if (tier_jit_trace_4682_()) {
+            std::fprintf(stderr, "[tier4682] tw %s lowered funcs=%zu entry=%u\n", name.c_str(),
+                         ir_mod.functions.size(), ir_mod.entry_function_id);
             for (const auto& f : ir_mod.functions) {
                 if (f.id == ir_mod.entry_function_id)
                     continue;
@@ -7809,8 +7846,8 @@ public:
     }
 
     std::optional<types::EvalValue> tw_tier_try_4682_(types::EvalValue fnv, std::string_view name,
-                                                      const void* flat, std::uint32_t body_id,
-                                                      std::uint64_t lv,
+                                                      const void* flat, const void* pool,
+                                                      std::uint32_t body_id, std::uint64_t lv,
                                                       std::span<const types::EvalValue> args) {
         if (std::this_thread::get_id() != tw_tier_thread_4682_)
             return std::nullopt;
@@ -7831,7 +7868,7 @@ public:
             if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
             const std::string nm(name);
-            auto job = tw_tier_lower_4682_(nm, fnv, slot);
+            auto job = tw_tier_lower_4682_(nm, fnv, slot, flat, pool, body_id);
             if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
