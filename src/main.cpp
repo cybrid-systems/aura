@@ -5310,12 +5310,18 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
         }
 
         if (c == ';') {
-            // Line comment: skip to end of line
-            if (depth > 0)
-                current += ';';
+            // Line comment: skip to end of line. Issue #5757: inside a form
+            // keep the comment text verbatim (the reader skips it). The
+            // recovery walk anchors each form by finding its text in the
+            // file; a form whose comment text was dropped was not found, so
+            // its parse error kept form-relative lines (2:3 for 3:3) and
+            // every later form lost its anchor too.
+            const std::size_t start = i;
             while (i + 1 < all_input.size() && all_input[i + 1] != '\n') {
                 ++i;
             }
+            if (depth > 0)
+                current.append(all_input, start, i - start + 1);
             continue;
         }
 
