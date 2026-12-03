@@ -2374,6 +2374,31 @@ int run_native_value_abi_5746() {
         CHECK(fn(&value, 1) == value, "[#5746] tagged native call round-trips the ABI word");
     return g_failed ? 1 : 0;
 }
+
+// Issue #5748: the entry guard decides before the native body runs; a
+// mismatch is a whole-function interpreter fallback, not a partial native
+// state and not a mid-function deopt.
+int run_native_entry_guard_5748() {
+    std::println("\n=== #5748: native entry guard ===");
+    using aura::compiler::native_entry_check;
+    using aura::compiler::native_value_t;
+    using aura::compiler::NativeArgKind;
+    using aura::compiler::NativeEntryStatus;
+    const native_value_t args[] = {2468, AURA_MAKE_FLOAT(3)};
+    const NativeArgKind kinds[] = {NativeArgKind::Fixnum, NativeArgKind::Float};
+    CHECK(native_entry_check(args, kinds, 2, true, false) == NativeEntryStatus::Ok,
+          "[#5748] matching tags and arity enter native");
+    const NativeArgKind wrong[] = {NativeArgKind::Float, NativeArgKind::Float};
+    CHECK(native_entry_check(args, wrong, 2, true, false) == NativeEntryStatus::ArgTag,
+          "[#5748] wrong tag falls back");
+    CHECK(native_entry_check(args, kinds, 3, true, false) == NativeEntryStatus::Arity,
+          "[#5748] wrong arity falls back");
+    CHECK(native_entry_check(args, kinds, 2, false, false) == NativeEntryStatus::SelfWord,
+          "[#5748] changed self word falls back");
+    CHECK(native_entry_check(args, kinds, 2, true, true) == NativeEntryStatus::DeoptArmed,
+          "[#5748] outer deopt host falls back");
+    return g_failed ? 1 : 0;
+}
 } // namespace aura_fiber_run_wave66_4768
 
 int main() {
@@ -2687,6 +2712,8 @@ int main() {
     if (int rc = aura_fiber_run_wave66_4768::run_5729_pending_reclaim_signal(); rc != 0)
         return rc;
     if (int rc = aura_fiber_run_wave66_4768::run_native_value_abi_5746(); rc != 0)
+        return rc;
+    if (int rc = aura_fiber_run_wave66_4768::run_native_entry_guard_5748(); rc != 0)
         return rc;
 
     return 0;

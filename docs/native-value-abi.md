@@ -110,3 +110,24 @@ shape. It is not the default for new code:
    note).
 4. No conversion is inserted in a hot native loop; conversions happen
    only at the entry/exit boundary.
+
+## Entry guard contract (#5748)
+
+The guard is implemented in `native_value_abi.h` as:
+
+```c
+enum class NativeArgKind { Tagged, Fixnum, Float };
+enum class NativeEntryStatus { Ok, Arity, ArgTag, SelfWord, DeoptArmed };
+NativeEntryStatus native_entry_check(args, kinds, expected_argc, self_ok,
+                                     deopt_armed);
+```
+
+- `kinds[i]` describes `args[i]`; `Tagged` accepts any ABI-4 word
+  (including a ref), `Fixnum`/`Float` are the unboxed specializations.
+- Check order: outer-deopt host, arity, tags, self/closure word.
+- Any non-`Ok` result is the caller's whole-function interpreter
+  fallback. No native state is published, and there is no mid-function
+  deopt or OSR in the A route.
+- The status enum is the stable interface B can reuse when the
+  whole-module backend adds mid-function guards; B must not require a
+  different calling convention.
