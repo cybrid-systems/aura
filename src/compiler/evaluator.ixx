@@ -10212,6 +10212,11 @@ private:
     // total record (the trace used to report 0/0 for tw_reclaim).
     std::atomic<std::uint64_t> tw_last_live_{0};
     std::atomic<std::uint64_t> tw_last_freed_{0};
+    // Issue #5733: a server whose world keeps growing pays the glibc heap
+    // high-water in RSS long after the sweep freed the objects. Once per
+    // couple of seconds, a sweep that freed a large share of the live set
+    // also returns the free pages to the OS (malloc_trim, glibc only).
+    std::atomic<std::uint64_t> tw_last_trim_us_{0};
     bool file_reclaim_active_ = false;
     // Issue #4580: shared across registering threads — register_active_closure
     // and the flat-eval sites draw the id BEFORE taking the closures shard

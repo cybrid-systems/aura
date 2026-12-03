@@ -3,6 +3,7 @@
 
 module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
+#include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
 
 #include "runtime_shared.h"
 #include "core/atomic_fence_port.h"
@@ -2069,6 +2070,18 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // Issue #4713: release every parked fiber only after the sweep.
     tw_stw_end(stw);
     if (swept) {
+        // Issue #5733: the objects are free, but a long-running server still
+        // pays the glibc high-water in RSS (measured: a 60 s live-core run
+        // returns 28 MB on the first malloc_trim). Trim at most every 2 s and
+        // only after a sweep that freed at least 512 objects, so a small
+        // collection does not pay a full heap walk.
+        const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
+        const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
+        if (freed >= 512 &&
+            trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
+            tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
+            ::malloc_trim(0);
+        }
         // Issue #5732: feed the pause budget and report the live/freed
         // counts the mark actually saw (the trace used to say 0/0).
         const std::uint64_t mark_us = mark_end_us - trace_total_start_us;
