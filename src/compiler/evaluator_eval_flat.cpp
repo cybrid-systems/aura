@@ -1898,6 +1898,12 @@ extern "C" std::uint64_t aura_tw_registry_cross_marks_total() noexcept {
     return g_tw_registry_cross_marks.load(std::memory_order_relaxed);
 }
 
+namespace {
+    // Issue #5732: the next periodic mark may start after this many of the
+    // last mark's durations (a 12.5% GC duty cycle on the periodic path).
+    constexpr std::uint32_t kTwPauseBudgetFactor = 8;
+} // namespace
+
 void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #4474: dynamic triggers — after a mark, the next reclaim waits
     // for allocations proportional to the live set found (live/32, floored
@@ -1915,6 +1921,27 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // the mark.
     if (codec_inflight_roots::active())
         return;
+    // Issue #5732: pause budget. The window is in allocation units, so a tick
+    // that parses JSON and rebuilds a hash table fills it every tick and the
+    // process pays a full O(live) mark per tick. Once a mark costs real time,
+    // the next periodic mark waits a multiple of that duration; a snooze
+    // resets the window so the back-edge does not retry on every visit.
+    // Explicit (gc-heap) and the fiber body-exit sweep bypass this path.
+    const auto last_mark_us = tw_last_mark_us_.load(std::memory_order_relaxed);
+    if (last_mark_us != 0) {
+        const auto now_us = aura::gc_trace::now_steady_us();
+        if (now_us < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
+            // Re-arm a small window instead of retrying at the next node: the
+            // due check stays false for ~128 allocations, so the clock is not
+            // read per node, and a burst still re-checks it every window.
+            const auto next_window =
+                file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) +
+                kReclaimTriggerFloor;
+            tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+            file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+            return;
+        }
+    }
     (void)reclaim_tw_unreachable_now();
 }
 
@@ -2037,13 +2064,23 @@ bool Evaluator::reclaim_tw_unreachable_now() {
             held.push_back(types::EvalValue(raw));
     }
     const bool swept = reclaim_tw_unreachable(envs, held);
+    const std::uint64_t mark_end_us = aura::gc_trace::now_steady_us();
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
     // Issue #4713: release every parked fiber only after the sweep.
     tw_stw_end(stw);
     if (swept) {
-        aura::gc_trace::record_stw_phase("total", "tw_reclaim", trace_total_start_us,
-                                         aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
-                                         aura::gc_trace::now_wall_ms());
+        // Issue #5732: feed the pause budget and report the live/freed
+        // counts the mark actually saw (the trace used to say 0/0).
+        const std::uint64_t mark_us = mark_end_us - trace_total_start_us;
+        tw_last_mark_us_.store(
+            static_cast<std::uint32_t>(std::min<std::uint64_t>(mark_us, 0xFFFFFFFFu)),
+            std::memory_order_relaxed);
+        tw_next_mark_ok_us_.store(mark_end_us + mark_us * kTwPauseBudgetFactor,
+                                  std::memory_order_relaxed);
+        aura::gc_trace::record_stw_phase("total", "tw_reclaim", trace_total_start_us, mark_end_us,
+                                         trace_total_wall_start_ms, aura::gc_trace::now_wall_ms(),
+                                         tw_last_live_.load(std::memory_order_relaxed),
+                                         tw_last_freed_.load(std::memory_order_relaxed));
     }
     return swept;
 }

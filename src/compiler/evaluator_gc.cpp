@@ -3324,10 +3324,12 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             reclaim_dead_slots(n_pairs, live_pairs) + reclaim_dead_slots(n_vecs, live_vecs) +
             reclaim_dead_slots(n_strings, live_strings) + reclaim_dead_slots(n_cells, live_cells) +
             reclaim_dead_slots(n_floats, static_cast<std::size_t>(live_floats));
-        note_live_set_for_reclaim_trigger(live_pairs + live_vecs + live_cells + live_strings +
-                                              live_hash_units +
-                                              static_cast<std::size_t>(live_floats),
-                                          mints_at_mark, dead_high_water);
+        // Issue #5732: keep the counts for the gc_stw total record.
+        const std::size_t live_mark = live_pairs + live_vecs + live_cells + live_strings +
+                                      live_hash_units + static_cast<std::size_t>(live_floats);
+        tw_last_live_.store(live_mark, std::memory_order_relaxed);
+        tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
+        note_live_set_for_reclaim_trigger(live_mark, mints_at_mark, dead_high_water);
     }
     tw_closure_allocs_.store(0, std::memory_order_relaxed);
     // Issue #4525: benchmark observability — a full whole-heap mark ran.

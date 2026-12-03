@@ -143,3 +143,25 @@
     (fiber:join f)))
 (check (< live-inside-5729 20000))
 (check (< reclaims-5729 (query :tw-root-reclaims)))
+; ── 21. Issue #5732: a JSON/hash tick that allocates more than the live/16
+; window used to pay a full mark on EVERY tick (20000 ticks -> 20000 marks,
+; 47% of a live server's CPU). Once a mark costs real time, the next periodic
+; mark waits a multiple of that duration, so the count stays a fraction of
+; the ticks. Explicit (gc-heap) and body-exit marks are not throttled.
+(define tick-hash-5732
+  (let ((h (make-hash)))
+    (let loop ((k 0))
+      (if (< k 60) (begin (hash-set! h (number->string k) k) (loop (+ k 1))) h))))
+(define tick-json-5732 (json-encode tick-hash-5732))
+(define (tick-5732)
+  (json-parse tick-json-5732)
+  (let ((h (make-hash)))
+    (let loop ((k 0))
+      (if (< k 60) (begin (hash-set! h (number->string k) k) (loop (+ k 1))) h))))
+(define ticks-5732 3000)
+(define marks0-5732 (query :tw-root-reclaims))
+(let loop ((i 0))
+  (if (< i ticks-5732) (begin (tick-5732) (loop (+ i 1))) #t))
+(define marks-5732 (- (query :tw-root-reclaims) marks0-5732))
+(check (< (* 2 marks-5732) ticks-5732))
+(check (< (hash-ref (stats:get "gc-heap-stats") "strings-live" -1) 100000))

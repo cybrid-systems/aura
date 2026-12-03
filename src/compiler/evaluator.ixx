@@ -10201,6 +10201,17 @@ private:
     // Skipped reclaims reset both to the 128 floor.
     std::atomic<std::uint32_t> tw_closure_allocs_trigger_{kReclaimTriggerFloor};
     std::atomic<std::uint32_t> file_heap_allocs_trigger_{kReclaimTriggerFloor};
+    // Issue #5732: pause budget for the periodic tree-walker mark. The
+    // allocation window is charged in units, so a tick that parses JSON and
+    // rebuilds a hash table fills it every tick and the server pays a full
+    // O(live) mark per tick (aura-runner: 4.2 marks/tick, 3.15 ms p50,
+    // 47% CPU). A mark that costs real time arms a duty cycle instead.
+    std::atomic<std::uint32_t> tw_last_mark_us_{0};
+    std::atomic<std::uint64_t> tw_next_mark_ok_us_{0};
+    // Issue #5732: the last TW mark's live/freed counts, for the gc_stw
+    // total record (the trace used to report 0/0 for tw_reclaim).
+    std::atomic<std::uint64_t> tw_last_live_{0};
+    std::atomic<std::uint64_t> tw_last_freed_{0};
     bool file_reclaim_active_ = false;
     // Issue #4580: shared across registering threads — register_active_closure
     // and the flat-eval sites draw the id BEFORE taking the closures shard
