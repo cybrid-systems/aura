@@ -326,6 +326,9 @@ extern "C" void aura_gc_satb_record_slow(std::int64_t raw_val) noexcept {
         if (g_aura_gc_satb_active.load(std::memory_order_relaxed) != 0)
             g_aura_gc_satb_buf.push_back(raw_val);
     } catch (...) {
+        // [SILENCE-PRIM-#5715] noexcept SATB barrier: a failed push drops
+        // this record; the cycle keeps the old value conservatively instead
+        // of terminating the C ABI caller.
     }
 }
 

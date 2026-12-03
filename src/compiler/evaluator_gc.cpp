@@ -3478,6 +3478,9 @@ void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
             inc_gc_satb_writes_total_.fetch_add(1, std::memory_order_relaxed);
         }
     } catch (...) {
+        // [SILENCE-PRIM-#5715] noexcept SATB barrier: an allocation failure
+        // in the recording buffer drops the old value; the incremental cycle
+        // keeps it live conservatively rather than aborting the mutator.
     }
 }
 
