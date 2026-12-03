@@ -167,7 +167,9 @@ def main() -> int:
         if a < 0:
             fails.append("AC6: " + nm + " registration not found")
             continue
-        win = pair[a : a + 2600]
+        # Issue #5714 grew the registration (arena promotion); keep the
+        # owner-compare and the mutate choke in one window.
+        win = pair[a : a + 5200]
         if cmp_txt not in win:
             fails.append("AC6: " + nm + " owner-compare missing")
         if choke_tok and choke_tok not in win:

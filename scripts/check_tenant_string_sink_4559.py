@@ -93,9 +93,16 @@ def main() -> int:
         must_ordered("AC6", w6.find("inrange_string_tenant_allows"), "std::string url_copy = curl_url", w6)
 
     # AC7 tcp-send
-    a = io_src.find('defer_std_host_prim("tcp-send"')
+    # Issue #5716 moved tcp-send off defer_std_host_prim; the registration
+    # line is the anchor and the effect fence still names the sink.
+    a = io_src.find('"tcp-send", [&ev')
     w7 = io_src[a : a + 2600] if a >= 0 else ""
-    must_ordered("AC7", fence_pos(w7, "tcp-send"), "auto& data = ev.mutable_string_at(sidx)", w7)
+    must_ordered(
+        "AC7",
+        fence_pos(w7, "tcp-send"),
+        "std::string data = ev.string_at(sidx)",
+        w7,
+    )
 
     # AC8 white-box arm + no design doc
     for marker in (
