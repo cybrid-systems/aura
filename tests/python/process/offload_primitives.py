@@ -133,12 +133,15 @@ class TestOffloadPrimitives(unittest.TestCase):
             '(list (hash-ref r1 "status") (hash-ref r2 "status")))'
         )
         payload = json.dumps({"session": "default", "cmd": "exec", "code": program}) + "\n"
+        # 60 s was a CI-load flake on the shared four-shard runner: the two
+        # offload typechecks normally take ~3 s. Keep a generous liveness
+        # bound while still failing a real stale-wait hang (#5514).
         proc = subprocess.run(
             [str(AURA_BIN), "--serve-async"],
             input=payload,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=180,
             env=env,
         )
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]

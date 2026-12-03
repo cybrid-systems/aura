@@ -726,7 +726,9 @@ class AllocStats(unittest.TestCase):
         env["AURA_GC_INCREMENTAL"] = "1"
         env["AURA_GC_SLICE_US"] = "250"
         try:
-            proc = subprocess.run([str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120)
+            proc = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120
+            )
         finally:
             os.unlink(src_path)
         self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
@@ -759,15 +761,9 @@ class AllocStats(unittest.TestCase):
                 timeout=120,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
-            events = [
-                json.loads(ln)
-                for ln in trace_path.read_text().splitlines()
-                if ln.strip().startswith("{")
-            ]
+            events = [json.loads(ln) for ln in trace_path.read_text().splitlines() if ln.strip().startswith("{")]
             totals = sorted(
-                int(e["dur_us"])
-                for e in events
-                if e.get("event") == "gc_stw" and e.get("phase") == "total"
+                int(e["dur_us"]) for e in events if e.get("event") == "gc_stw" and e.get("phase") == "total"
             )
             self.assertGreater(len(totals), 10, f"expected incremental slices in trace: n={len(totals)}")
             p99 = totals[min(len(totals) - 1, int(0.99 * (len(totals) - 1)))]
