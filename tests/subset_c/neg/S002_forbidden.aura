@@ -1,0 +1,16 @@
+; S002 forbidden-form: eval, fibers, call/cc, mutate are runtime features.
+(require "std/csub" all:)
+(c-sig f (Int) -> Int)
+(define (f x)
+  (begin
+    (eval x)
+    (spawn x)
+    (call/cc x)
+    (mutate:rename x)
+    x))
+(c-export f)
+
+;; expect: S002 6:5
+;; expect: S002 7:5
+;; expect: S002 8:5
+;; expect: S002 9:5

@@ -1,0 +1,23 @@
+; S012 region-escape-store: no pointer into a shorter-lived region.
+(require "std/csub" all:)
+(c-struct Node (next (Ptr Node)))
+(c-sig link-inner (Int) -> Int)
+(define (link-inner v)
+  (with-region 64
+    (lambda (outer)
+      (let ((a (alloc outer Node)))
+        (with-region 64
+          (lambda (inner)
+            (let ((b (alloc inner Node)))
+              (set-Node-next! a b)
+              v)))))))
+(c-sig store-into-param ((Ptr Node)) -> Int)
+(define (store-into-param keep)
+  (with-region 64
+    (lambda (r)
+      (set-Node-next! keep (alloc r Node))
+      0)))
+(c-export link-inner store-into-param)
+
+;; expect: S012 12:15
+;; expect: S012 18:7

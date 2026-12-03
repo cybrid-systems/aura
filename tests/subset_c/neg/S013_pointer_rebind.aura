@@ -1,0 +1,13 @@
+; S013 pointer-rebind: pointer variables are bound once.
+(require "std/csub" all:)
+(c-struct P (x Int))
+(c-sig f (Int) -> Int)
+(define (f v)
+  (with-region 64
+    (lambda (r)
+      (let ((p (alloc r P)) (q (alloc r P)))
+        (set! p q)
+        v))))
+(c-export f)
+
+;; expect: S013 9:9

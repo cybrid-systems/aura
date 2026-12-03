@@ -1,0 +1,73 @@
+; #5578 / #5582 corpus: structs, arrays, pointers, a linked list in a region.
+(require "std/csub" all:)
+
+(c-struct Vec2 (x Float) (y Float))
+(c-struct Body (pos Vec2) (vel Vec2) (mass Float) (alive Bool) (hist (Array Int 8)))
+(c-struct Node (value Int) (next (Ptr Node)) (has-next Bool))
+
+(c-sig step ((Ptr Body) Float) -> Void)
+(define (step b dt)
+  (let ((p (Body-pos b)) (v (Body-vel b)))
+    (set-Vec2-x! p (+ (Vec2-x p) (* dt (Vec2-x v))))
+    (set-Vec2-y! p (+ (Vec2-y p) (* dt (Vec2-y v))))))
+
+(c-sig simulate (Int) -> Float)
+(define (simulate n)
+  (with-region 512
+    (lambda (r)
+      (let ((b (alloc r Body)))
+        (set-Vec2-x! (Body-vel b) 1.5)
+        (set-Vec2-y! (Body-vel b) -0.25)
+        (set-Body-alive! b #t)
+        (let loop ((i 0))
+          (when (< i n)
+            (step b 0.5)
+            (aset! (Body-hist b) (modulo i 8) i)
+            (loop (+ i 1))))
+        (+ (Vec2-x (Body-pos b)) (Vec2-y (Body-pos b)))))))
+
+(c-sig hist-sum (Int) -> Int)
+(define (hist-sum n)
+  (with-region 512
+    (lambda (r)
+      (let ((b (alloc r Body)))
+        (let loop ((i 0))
+          (when (< i n)
+            (aset! (Body-hist b) (modulo i 8) (* i i))
+            (loop (+ i 1))))
+        (let sum ((i 0) (acc 0))
+          (if (= i (alen (Body-hist b))) acc (sum (+ i 1) (+ acc (aref (Body-hist b) i)))))))))
+
+(c-sig list-sum ((Ptr Node)) -> Int)
+(define (list-sum head)
+  (let loop ((n head) (acc 0))
+    (if (Node-has-next n) (loop (Node-next n) (+ acc (Node-value n))) acc)))
+
+(c-sig build-list (Int) -> Int)
+(define (build-list k)
+  (with-region 4096
+    (lambda (r)
+      (let ((sentinel (alloc r Node)))
+        (let loop ((i 1) (head sentinel))
+          (if (> i k)
+              (list-sum head)
+              ;; a node and the list it points to live in the same region r
+              (let ((n (alloc r Node)))
+                (set-Node-value! n i)
+                (set-Node-next! n head)
+                (set-Node-has-next! n #t)
+                (loop (+ i 1) n))))))))
+
+(c-sig oob (Int) -> Int)
+(define (oob i)
+  (with-region 128 (lambda (r) (aref (alloc r (Array Int 4)) i))))
+
+(c-export simulate hist-sum build-list oob)
+
+;; call: (simulate 10)
+;; call: (hist-sum 5)
+;; call: (hist-sum 12)
+;; call: (build-list 50)
+;; call: (oob 3)
+;; call: (oob 4) => trap
+;; call: (oob -1) => trap

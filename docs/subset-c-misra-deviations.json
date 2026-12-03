@@ -1,0 +1,27 @@
+{
+  "about": "Deviation record for the MISRA C rule subset that scripts/subset_c_misra.py checks on aura --emit-c --no-runtime output (#5628). Every finding must match an entry; an entry needs rule, scope, reason and an accepted review verdict. See docs/subset-c.md#misra.",
+  "standard": "MISRA C:2012 (Amendment 2 / MISRA C:2023 numbering)",
+  "deviations": [
+    {
+      "id": "DEV-001",
+      "rule": "R21.8",
+      "scope": {"file": "*.c", "function": "aura_sub_fail", "pattern": "abort\\(\\)"},
+      "reason": "Hosted default trap handler. Without AURA_SUB_USER_TRAP a failed check must stop the program and abort() is the only portable way that does not return. Embedders that follow MISRA define AURA_SUB_USER_TRAP and supply aura_sub_trap; --freestanding output never calls abort().",
+      "review": {"verdict": "accepted", "by": "#5628 implementation review", "note": "generator design; the call sits in the #else branch of AURA_SUB_USER_TRAP"}
+    },
+    {
+      "id": "DEV-002",
+      "rule": "R11.5",
+      "scope": {"file": "*.c", "function": "*", "pattern": "\\*\\s*\\)\\s*aura_sub_alloc\\("},
+      "reason": "Region allocation. aura_sub_alloc is the single bump allocator and returns void *; every call site converts to the allocated object type, and the generator passes _Alignof of that type, so the result is suitably aligned and points to zeroed storage of the right size inside a caller-owned buffer.",
+      "review": {"verdict": "accepted", "by": "#5628 implementation review", "note": "only conversion of this kind the generator emits; checked by pattern"}
+    },
+    {
+      "id": "DEV-003",
+      "rule": "R17.2",
+      "scope": {"file": "loops.c", "function": "fib"},
+      "reason": "Test fixture tests/subset_c/pos/loops.aura keeps one non-tail recursive function on purpose, so the differential tests cover a real C call stack. Production subset code should use named let (compiled to a loop); recursion depth is bounded only by the argument.",
+      "review": {"verdict": "accepted", "by": "#5628 implementation review", "note": "fixture only; examples/ contain no recursion"}
+    }
+  ]
+}

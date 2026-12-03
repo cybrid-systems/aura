@@ -1,0 +1,11 @@
+; S017 runtime-boundary: no region pointer may reach the Aura runtime heap.
+(require "std/csub" all:)
+(c-struct P (x Int))
+(c-sig get-x ((Ptr P)) -> Int)
+(define (get-x p) (P-x p))
+(c-sig make (Region) -> (Ptr P))
+(define (make r) (alloc r P))
+(c-export-runtime get-x make)
+
+;; expect: S017 8:19
+;; expect: S017 8:25

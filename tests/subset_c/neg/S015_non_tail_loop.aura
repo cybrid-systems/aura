@@ -1,0 +1,9 @@
+; S015 non-tail-loop: a named let compiles to a C loop, so calls must be tail calls.
+(require "std/csub" all:)
+(c-sig f (Int) -> Int)
+(define (f n)
+  (let loop ((i n))
+    (if (= i 0) 0 (+ 1 (loop (- i 1))))))
+(c-export f)
+
+;; expect: S015 6:24

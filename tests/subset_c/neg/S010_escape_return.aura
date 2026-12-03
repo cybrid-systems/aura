@@ -1,0 +1,12 @@
+; S010 region-escape-return: a pointer into a local region cannot be returned.
+(require "std/csub" all:)
+(c-struct P (x Int))
+(c-sig leak (Int) -> (Ptr P))
+(define (leak v)
+  (with-region 64
+    (lambda (r)
+      (let ((p (alloc r P)))
+        (set-P-x! p v)
+        p))))
+
+;; expect: S010 10:9

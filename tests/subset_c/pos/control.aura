@@ -1,0 +1,40 @@
+; #5582 corpus: if / cond / when / unless / let / let* / set! / begin.
+(require "std/csub" all:)
+
+(define LIMIT 100)
+
+(c-sig classify (Int) -> Int)
+(define (classify n)
+  (cond ((< n 0) -1)
+        ((= n 0) 0)
+        ((< n LIMIT) 1)
+        (else 2)))
+
+(c-sig counter (Int) -> Int)
+(define (counter n)
+  (let ((acc 0) (step 2))
+    (when (> n 5) (set! acc 10))
+    (unless (> n 5) (set! acc 20))
+    (set! acc (+ acc (if (even? n) step (* step 3))))
+    (let* ((a (+ acc 1)) (b (* a 2)))
+      (begin (set! acc b) (+ acc n)))))
+
+(c-sig pick (Bool Float Float) -> Float)
+(define (pick flag x y) (if flag x y))
+
+(c-sig order (Int) -> Int)
+(define (order n)
+  ; left-to-right: the first argument reads n before the set! runs
+  (+ n (begin (set! n 100) n)))
+
+(c-export classify counter pick order)
+
+;; call: (classify -5)
+;; call: (classify 0)
+;; call: (classify 7)
+;; call: (classify 1000)
+;; call: (counter 3)
+;; call: (counter 8)
+;; call: (pick #t 1.5 2.5)
+;; call: (pick #f 1.5 2.5)
+;; call: (order 1)

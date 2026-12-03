@@ -2,7 +2,7 @@
 
 # Standard library index (generated)
 
-**120** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**121** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
@@ -31,6 +31,7 @@
 | `std/compat` | `query:siblings` `query:find-by-name` `query:nodes-with-marker` `query:subtree` | lib/std/compat.aura — temporary compatibility shims for demoted query:* |
 | `std/contract` | `contract:schema` `contract:help` `contract:set` `contract:set?` `contract:version` `contract:hash` `contract:audit` `contract:invariants` … (+27) | lib/std/contract.aura — Issue #5253 (v0.2.6, W2 wave 1): executable |
 | `std/core` | `core:any` `core:all` `core:zip-with` `core:group-by` `core:chunk` `core:running-sum` `core:safe-div` `core:format-currency` … (+2) | lib/std/core.aura — Core builtin high-level helpers (Issue #564) |
+| `std/csub` | — | lib/std/csub.aura — interpreter semantics of the no-runtime C subset |
 | `std/csv` | `csv-parse` `csv->rows` `csv->table` `csv-select` `csv-filter` `csv-header` `column-names` `rows->csv` | csv.aura — CSV parsing and generation (RFC 4180) |
 | `std/data` | `make-trie` `trie-insert` `trie-search` `trie-prefix?` `trie-keys` | Aura standard data structures library |
 | `std/datetime` | `;` `Core` `timestamp` `timestamp-ms` `steady-ms` `timestamp->year` `timestamp->month` `timestamp->day` … (+20) | datetime.aura — Date and time utilities |

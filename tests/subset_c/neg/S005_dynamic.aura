@@ -1,0 +1,10 @@
+; S005 dynamic-type: Any and unknown types have no C spelling.
+(require "std/csub" all:)
+(c-sig f (Any) -> Int)
+(define (f x) 1)
+(c-sig g (Int) -> Mystery)
+(define (g x) x)
+(c-export f g)
+
+;; expect: S005 3:11
+;; expect: S005 5:19

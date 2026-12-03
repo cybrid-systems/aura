@@ -1,0 +1,9 @@
+; #5576 acceptance: one eval in an otherwise valid file means no C at all.
+(require "std/csub" all:)
+(c-sig add (Int Int) -> Int)
+(define (add a b) (+ a b))
+(c-sig sneaky (Int) -> Int)
+(define (sneaky x) (eval x))
+(c-export add sneaky)
+
+;; expect: S002 6:20

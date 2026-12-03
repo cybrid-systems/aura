@@ -1,0 +1,13 @@
+; S008 heap-object: lists, strings and vectors are runtime heap objects.
+(require "std/csub" all:)
+(c-sig f (Int) -> Int)
+(define (f x) (begin "hello" x))
+(c-sig g (String) -> Int)
+(define (g s) 1)
+(c-sig h (Int) -> Int)
+(define (h x) (begin #(1 2) x))
+(c-export f g h)
+
+;; expect: S008 4:22
+;; expect: S008 5:11
+;; expect: S008 8:22

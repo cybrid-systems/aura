@@ -1,0 +1,281 @@
+# The no-runtime C subset (#5574)
+
+`aura --emit-c --no-runtime` compiles a statically typed subset of Aura to
+plain C17: no GC, no boxing, no `libaura_rt`, no `malloc`. The output is an
+ordinary `.c`/`.h` pair that a C or C++ project, a firmware image or a
+kernel module can build with its own compiler. The same source still runs in
+the interpreter through `lib/std/csub.aura`, which is how the differential
+tests compare the two (#5582).
+
+This page is the spec (#5575), the diagnostics (#5576), memory (#5577), the
+C ABI (#5578, #5579), freestanding output (#5580), runtime interop (#5581),
+traceability (#5629) and the MISRA rule subset (#5628). Examples live in
+`examples/subset_c/` (#5583, #5630).
+
+```sh
+aura --emit-c --no-runtime prog.aura prog.c    # prog.c prog.h prog.map.json
+aura --emit-c --no-runtime --check-only prog.aura
+aura --emit-c --no-runtime --freestanding prog.aura prog.c
+aura --emit-c --no-runtime --bridge ./libprog.so prog.aura prog.c   # + prog.bridge.aura
+aura --emit-c --no-runtime --error-format=json prog.aura prog.c
+```
+
+`--no-line` drops the `#line` directives. On any rule violation the command
+prints every diagnostic (up to 50), exits 1 and writes nothing: a file is
+either entirely in the subset or not compiled. There is no silent fallback
+to the runtime path.
+
+## Writing subset code
+
+A subset file is plain Aura that requires `std/csub`:
+
+```scheme
+(require "std/csub" all:)
+
+(c-struct Vec2 (x Float) (y Float))
+
+(c-sig norm1 ((ConstPtr Vec2)) -> Float)
+(define (norm1 v) (+ (abs (Vec2-x v)) (abs (Vec2-y v))))
+
+(c-sig sum-to (Int) -> Int)
+(define (sum-to n)
+  (let loop ((i 0) (acc 0))
+    (if (> i n) acc (loop (+ i 1) (+ acc i)))))
+
+(c-export norm1 sum-to)
+```
+
+* `(c-sig name (ParamType ...) -> ReturnType)` gives every function its C
+  signature; the `define` that follows is ordinary Aura. The `(: x T)`
+  annotations cannot spell pointer or array types, which is why the
+  signature is separate.
+* `(c-struct Name (field Type) ...)` defines a C struct, a zeroing
+  constructor for the interpreter, and the accessors `Name-field` and
+  `set-Name-field!`.
+* `(c-export f ...)` makes functions part of the C API; everything else is
+  `static`. `(c-export-runtime f ...)` additionally makes them callable from
+  the Aura runtime (see [Interop](#interop)).
+* Top-level `(define name literal)` with an Int, Float or Bool literal is a
+  compile-time constant.
+
+### Types
+
+| Aura | C | Notes |
+| --- | --- | --- |
+| `Int` | `int64_t` | Aura's 62-bit fixnum: values stay in [-2^62, 2^62-1] |
+| `Float` | `double` | IEEE-754 binary64 |
+| `Bool` | `aura_sub_bool` | `_Bool` in C, `bool` in C++ |
+| `Void` | `void` | return type only |
+| `(Ptr T)` | `T *` | never NULL inside the subset (trap 5 on a NULL field read) |
+| `(ConstPtr T)` | `const T *` | writes through it are S020 |
+| `(Array T N)` | `T[N]` | only as a struct field or behind a pointer (`alloc`) |
+| `Region` | `aura_sub_region *` | parameter type only |
+| `(Fn (T ...) R)` | function pointer | no captures |
+| `Name` (a `c-struct`) | `struct Name` | by pointer only, never by value |
+
+### Expressions
+
+`if`, `cond`, `when`, `unless`, `begin`, `and`, `or`, `not`, `let`, `let*`,
+named `let` (compiled to a C loop; every recursive call must be a tail call),
+`set!` on Int/Float/Bool locals, calls to functions of the same file,
+`lambda` only as an argument whose parameter is `(Fn ...)` or as the body of
+`with-region`, and these primitives:
+
+* Int/Float: `+ - * < <= = > >= abs min max zero? positive? negative?`;
+  Int only: `quotient remainder modulo even? odd?`; Float only: `/`.
+  Mixing Int and Float is an error (S007); convert with `exact->inexact`
+  (or `inexact`) and `float->int` (truncates toward zero).
+* Memory: `(with-region CAP (lambda (r) ...))`, `(alloc r T)`,
+  `(alloc r (Array T N))`, `aref aset! alen`, `ptr-ref ptr-set!`, the struct
+  accessors.
+* Contracts: `(c-assert test)` checks at run time in both the interpreter and
+  C (trap 4) and is recorded in the map file.
+
+### Semantics that match the interpreter
+
+* Int arithmetic `+ - *` and negation that leave [-2^62, 2^62-1] are errors
+  in the interpreter ("integer overflow", #5558) and trap 1 in C. An Int
+  literal outside that range is S006 (the reader would make it a Float).
+* `abs`, `quotient` and `float->int` saturate into that range, as the
+  interpreter's `abs`, `quotient` and `exact` do; `float->int` of NaN gives
+  the maximum, like the interpreter.
+* Division or `modulo`/`remainder` by zero is an error in the interpreter
+  and trap 3 in C.
+* Index out of range is an error in the interpreter and trap 2 in C.
+
+### Known differences
+
+* Region capacity is not enforced by the interpreter; C traps (7) when a
+  region is exhausted.
+* Float formatting differs (the interpreter prints `2.0`, a C program prints
+  what its `printf` format says); the tests compare values, not text.
+* A trap ends the C program (or calls the embedder's handler); in the
+  interpreter an error is a value that `try` can catch.
+
+## Rules and diagnostics
+
+Every diagnostic is `file:line:col: error[Sxxx title]: message`; with
+`--error-format=json` it is the #5240 object with message `"[Sxxx title]
+..."` and a suggestion pointing at the rule below. Rule ids are stable.
+
+<a id="S001"></a>**S001 syntax** malformed subset form (empty body, wrong `cond` clause).
+<a id="S002"></a>**S002 forbidden-form** a form that needs the runtime: `eval`, `spawn`/fibers/channels, `call/cc`, self-modification (`mutate:*`), I/O, macros.
+<a id="S003"></a>**S003 unknown-name** a name that is neither a local, a subset primitive nor a function of this file.
+<a id="S004"></a>**S004 missing-signature** a function without `c-sig`, a `c-sig` without a `define`, or a parameter count mismatch.
+<a id="S005"></a>**S005 dynamic-type** `Any` or an unknown type name.
+<a id="S006"></a>**S006 type-mismatch** an expression of the wrong type; Int literal outside the fixnum range.
+<a id="S007"></a>**S007 implicit-coercion** mixing Int and Float, or `/` on Int.
+<a id="S008"></a>**S008 heap-object** strings, symbols, lists, vectors, hash tables: runtime heap objects.
+<a id="S009"></a>**S009 closure** a lambda that captures locals, escapes, or is applied immediately.
+<a id="S010"></a>**S010 region-escape-return** a pointer into a region that ends when the function returns is returned.
+<a id="S011"></a>**S011 region-escape-scope** a pointer leaves its `with-region` (as its value or through a loop variable).
+<a id="S012"></a>**S012 region-escape-store** a pointer is stored into an object that may outlive the pointer's region.
+<a id="S013"></a>**S013 pointer-rebind** `set!` on a pointer, region or function variable.
+<a id="S014"></a>**S014 region-use** `alloc` without a Region, a malformed `with-region`, a Region returned or stored.
+<a id="S015"></a>**S015 non-tail-loop** a call to a named `let` loop that is not in tail position.
+<a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, or an unknown export.
+<a id="S017"></a>**S017 runtime-boundary** a `c-export-runtime` function whose signature is not Int/Float only.
+<a id="S018"></a>**S018 top-level** a top-level form other than `require`, `c-struct`, `c-sig`, `define` of a function or literal constant, and exports.
+<a id="S019"></a>**S019 struct-definition** a struct containing itself by value, a duplicate field, a field whose C name is invalid.
+<a id="S020"></a>**S020 const-write** a write through `ConstPtr`.
+<a id="S021"></a>**S021 arity** wrong number of arguments.
+<a id="S022"></a>**S022 region-capacity** a region capacity that is not a literal or constant in 1..1048576.
+<a id="S023"></a>**S023 aggregate-copy** a struct or array used by value.
+
+## Memory: regions
+
+There is no heap. `(with-region CAP (lambda (r) body ...))` declares a
+`_Alignas(16) unsigned char buf[CAP]` on the C stack and a bump allocator
+over it; `(alloc r T)` returns zeroed storage, aligned for `T`, and traps 7
+when the buffer is full. Everything in the region dies when the
+`with-region` form ends; nothing is freed piecemeal.
+
+The checker tracks which region every pointer comes from (its provenance):
+
+* a pointer into a `with-region` cannot be its value, be returned, or be
+  bound to a loop variable that outlives it (S010, S011);
+* a pointer can be stored into an object only when it comes from the same
+  region or a longer-lived one (S012); objects behind different parameters
+  count as unrelated, so a function cannot link a parameter's object into
+  another parameter's region;
+* pointer variables are bound once (S013), so their provenance cannot change.
+
+A caller passes memory in by pointer or as a Region it initialised with
+`aura_sub_region_init(&r, buf, sizeof buf)` (buf aligned to 16).
+
+## C ABI
+
+* Exported names: `-` becomes `_`; a name that is still not a C identifier
+  or is reserved (`valid?`, `int`) is S016. Internal functions are
+  `static aura_fn_*`. Struct fields follow the same rule (`has-next` ->
+  `has_next`).
+* The header is self-contained (`stddef.h`, `stdint.h`), has `extern "C"`
+  for C++, and declares every exported function with its `c-sig` as a
+  comment.
+* Struct layout is plain C layout. The `.c` file has `_Static_assert`s for
+  size, alignment and every field offset on LP64 targets, and the map file
+  records the same layout, so a hand-written header that disagrees is caught
+  at compile time.
+* Pointers received from C must not be NULL; a NULL pointer field read
+  inside the subset traps 5.
+* Traps: 1 Int overflow, 2 index out of range, 3 division by zero, 4
+  `c-assert`, 5 NULL pointer, 7 region capacity (6 is reserved). Hosted
+  output calls `abort()` unless the embedder defines `AURA_SUB_USER_TRAP`
+  and provides `void aura_sub_trap(int32_t code)`, which must not return.
+  `-DAURA_SUB_NO_BOUNDS_CHECKS` removes index checks; it exists for
+  sanitizer experiments and is not for production use.
+
+## Freestanding
+
+`--freestanding` output includes only `stddef.h` and `stdint.h`, never
+calls libc, and always calls the embedder's `aura_sub_trap`:
+
+```sh
+aura --emit-c --no-runtime --freestanding checksum.aura checksum.c
+cc -std=c17 -O2 -ffreestanding -nostdlib -fno-stack-protector -c checksum.c
+nm -u checksum.o        # aura_sub_trap only
+```
+
+The compiler may still emit calls to `memset`, `memcpy`, `memmove` or
+`memcmp` for large zeroing or copies (GCC and Clang document this for
+freestanding code); a kernel or firmware already provides them. Region
+buffers live on the stack: keep capacities within the target's stack
+budget (a Linux kernel stack is 16 KiB on x86-64). See
+`examples/subset_c/checksum/README.md` for a kernel module recipe.
+
+## Interop
+
+<a id="interop"></a>
+The runtime can call pure C, not the other way round:
+
+* `(c-export-runtime f ...)` plus `--bridge LIB` writes `prog.bridge.aura`,
+  which binds each function through `std/ffi` (`c-load`, `c-func` with an
+  `"(Int Int) -> Int"` signature). Only Int and Float cross the boundary
+  (S017): no region pointer can reach the runtime heap and nothing on the
+  runtime heap reaches the subset. Loading the bridge needs the `ffi`
+  effect (`aura --grant ffi`).
+* Pure C calling into the runtime (callbacks, boxed values) is not part of
+  this version; it needs the runtime and is left to a later issue.
+
+## Traceability
+
+* Every generated statement carries a `#line` directive back to the `.aura`
+  file and line, so compiler diagnostics, debuggers and sanitizer stack
+  traces name the Aura source: `gcc -g` DWARF line tables list `prog.aura`,
+  `addr2line` resolves an exported function to its `define`, and an
+  AddressSanitizer report shows `#0 ... in peek prog.aura:7`.
+* `prog.map.json` maps each C line to the Aura `line`, `column`, the kind of
+  construct (`function`, `arith`, `field`, `alloc`, `contract`, `control`,
+  `return`, ...) and the function, lists every function with its C name,
+  parameter and return types, contracts (`c-sig` and every `c-assert` with
+  line and text) and callees, and every struct with its layout.
+  `boilerplate` lists the shared helper lines, which have no Aura source.
+* With gdb or lldb, `break prog.aura:12` works the same way; the CI image
+  ships neither, so the tests check the DWARF line table and sanitizer
+  traces instead.
+
+## MISRA C rule subset
+
+<a id="misra"></a>
+`scripts/subset_c_misra.py` checks generated code against a fixed subset of
+MISRA C:2012 (Amendment 2 / 2023 numbering). It is a project checker, not a
+MISRA compliance tool: it does not cover the full rule set and does not
+imply certification. The rules were picked because the generator can
+guarantee them by construction and a scanner or compiler can check them
+without a licensed tool:
+
+* scanned: Dir 4.6, R11.5, R15.1, R15.6, R16 (no `switch` at all), R17.1,
+  R17.2 (call graph, including calls through function pointers), R18.8,
+  R19.2, R20.1, R20.5, R20.10, R21.2, R21.3, R21.4, R21.5, R21.6, R21.8,
+  R21.10;
+* compiler-checked with `-Werror` (GCC 16 / Clang 23 in the CI image):
+  R1.1/R1.2 (`-std=c17 -pedantic-errors`), R5.3 (`-Wshadow`), R8.2, R8.4,
+  R10.3/R10.4/R10.8 (`-Wconversion -Wsign-conversion -Wfloat-conversion`),
+  R11.8 (`-Wcast-qual`), R17.7, R18.8 (`-Wvla`), R20.9 (`-Wundef`), R2.x
+  (unused).
+
+Not selected: R15.5 (single exit; the generator returns from loop
+branches), R15.4 (several `break`s per loop), R14.4 and R12.1, which need
+type-aware analysis this script does not do.
+
+Each finding must match `docs/subset-c-misra-deviations.json` (rule, scope,
+reason, an accepted review verdict); an undocumented finding fails. The
+current deviations: DEV-001 R21.8 (`abort()` in the hosted default trap),
+DEV-002 R11.5 (the region allocator's `void *` result), DEV-003 R17.2 (one
+recursive test fixture).
+
+```sh
+aura --emit-c --no-runtime prog.aura prog.c
+python3 scripts/subset_c_misra.py prog.c prog.h
+```
+
+## Tests
+
+`tests/python/process/test_subset_c.py` runs the negative fixtures
+(`tests/subset_c/neg`, exact rule/line/column sets), the differential corpus
+(`tests/subset_c/pos` plus the examples: interpreter vs C, also under
+ASan/UBSan), the layout, ABI, C++, freestanding, bridge, traceability and
+MISRA checks, and the PID golden replay.
+
+Not in scope for this version: WCET analysis, functional-safety
+certification (IEC 61508, ISO 26262, DO-178C) and fixed-point types.

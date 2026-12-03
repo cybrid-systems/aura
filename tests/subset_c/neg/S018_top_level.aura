@@ -1,0 +1,11 @@
+; S018 top-level: only declarations; no mutable globals, no top-level effects.
+(require "std/csub" all:)
+(define counter (+ 1 2))
+(display 1)
+(c-sig f (Int) -> Int)
+(define (f x) (begin (set! f 1) x))
+(c-export f)
+
+;; expect: S018 3:17
+;; expect: S002 4:1
+;; expect: S018 6:28

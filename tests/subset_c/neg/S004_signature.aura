@@ -1,0 +1,13 @@
+; S004 missing-signature: every function needs a c-sig with matching arity.
+(require "std/csub" all:)
+(define (no-sig x) x)
+(c-sig wrong-arity (Int Int) -> Int)
+(define (wrong-arity x) x)
+(c-sig orphan (Int) -> Int)
+(c-sig colon-style (Int) -> Int)
+(define (colon-style (: x Int)) x)
+
+;; expect: S004 3:1
+;; expect: S004 5:1
+;; expect: S004 6:1
+;; expect: S004 8:22

@@ -1,0 +1,15 @@
+; S009 closure: lambdas may not capture locals or escape.
+(require "std/csub" all:)
+(c-sig apply1 ((Fn (Int) Int) Int) -> Int)
+(define (apply1 f x) (f x))
+(c-sig captures (Int) -> Int)
+(define (captures k) (apply1 (lambda (x) (+ x k)) 1))
+(c-sig escapes (Int) -> Int)
+(define (escapes k) (let ((f (lambda (x) x))) k))
+(c-sig immediate (Int) -> Int)
+(define (immediate k) ((lambda (x) x) k))
+(c-export captures escapes immediate)
+
+;; expect: S009 6:47
+;; expect: S009 8:30
+;; expect: S009 10:23

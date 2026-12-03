@@ -1,0 +1,11 @@
+; S016 c-abi: exported names must be valid, non-reserved C identifiers.
+(require "std/csub" all:)
+(c-sig valid? (Int) -> Bool)
+(define (valid? x) (> x 0))
+(c-sig int (Int) -> Int)
+(define (int x) x)
+(c-export valid? int missing)
+
+;; expect: S016 7:11
+;; expect: S016 7:18
+;; expect: S016 7:22

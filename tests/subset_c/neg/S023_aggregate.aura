@@ -1,0 +1,12 @@
+; S023 aggregate-copy: structs and arrays move by pointer, never by value.
+(require "std/csub" all:)
+(c-struct V (x Int))
+(c-struct W (v V) (xs (Array Int 4)))
+(c-sig by-value (V) -> Int)
+(define (by-value v) 1)
+(c-sig copy-in ((Ptr W) (Ptr V)) -> Void)
+(define (copy-in w v) (set-W-v! w v))
+(c-export copy-in)
+
+;; expect: S023 5:18
+;; expect: S023 8:23
