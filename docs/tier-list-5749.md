@@ -1,4 +1,4 @@
-# #5749 first slice: native list/pair loops and frame roots
+# #5749 first slice: native list/pair loops, local cells, and frame roots
 
 Status: the per-binding tier now accepts list/pair bodies (`MakePair`,
 `Car`, `Cdr`, `ConstVoid`, and `PrimCall` only for the pure list reads
@@ -6,6 +6,12 @@ Status: the per-binding tier now accepts list/pair bodies (`MakePair`,
 arguments/results, and runs them natively. A `list-ref` bounds error is a
 `RefError` result, which the runner rejects and re-runs on the
 interpreter.
+
+A function-local cell is also accepted: `NewCell`/`CellGet`/`CellSet`
+on a slot created by the same function are safe, because a
+whole-function fallback discards that cell and a re-run cannot observe a
+duplicate write. Cells arriving in the env or args are still refused:
+those writes are observable across the fallback.
 The existing JIT root mode (#5518 phase 2) supplies the frame root
 information: every tagged local slot is mirrored into one contiguous
 shadow array registered for the native frame. The collector's
@@ -89,6 +95,9 @@ again.
 - `tests/python/test_regression.py::test_tier_jit_list_ref_self_call_5749`
   covers `length`/`list-ref`-shaped reads (`ref-sum` calls `list-ref`
   on every self-call).
+- `tests/python/test_regression.py::test_tier_jit_local_cell_5749`
+  creates a NewCell in the function frame, writes it before the self-call,
+  and checks the native result against tier-off.
 - `tests/suite/pair_scope_recycle.aura` adds the 300k build-and-traverse
   case under #5749 (runs with the tier on and off).
 - The named-let self-cell read (the #5491 cell shape) is already covered
@@ -96,15 +105,15 @@ again.
 
 ## Remaining for #5749
 
-- `NewCell`/`CellSet` for a general mutable cell. A local cell is safe
-  to allocate and mutate (the cell dies with the frame), but a cell
-  captured by an outer frame is observable across the tier's
-  whole-function fallback; accepting that write needs either a no-fallback
-  proof for the body or a different failure contract. The named-let self
-  cell remains read-only and uses the existing private-cell rewrite.
-- More list/pair primitives (`list-ref`, `length`, `reverse`, pair
-  mutation) once each has a purity/rooting story. Today `PrimCall` is
-  limited to the two pure predicates.
+- A general mutable cell that arrives in the env/args (a named-let
+  accumulator captured from an outer frame, for example). Those writes
+  are observable across the tier's whole-function fallback; accepting
+  them needs either a no-fallback proof for the body or a different
+  failure contract. The named-let self cell remains read-only and uses the
+  existing private-cell rewrite; function-local cells are covered.
+- More list/pair primitives (`reverse`, pair mutation, vector->list
+  and friends) once each has a purity/rooting story. Today `PrimCall` is
+  limited to `pair?`, `null?`, `length` and `list-ref`.
 - `#5736` unified write barrier and `#5739` pacer/root-scan work remain
   the owning interfaces for cell writes and safepoint density; this slice
   uses the existing SATB hook and pair-root scanner rather than adding a

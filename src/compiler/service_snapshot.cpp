@@ -672,6 +672,11 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     std::uint32_t self_cell = UINT32_MAX;
     std::uint64_t self_calls = 0;
     std::vector<std::uint8_t> self_slot(f.local_count, 0);
+    // Issue #5749 (cell slice): a NewCell made by this function is safe to
+    // read/write natively — on a whole-function fallback the cell is local
+    // garbage, so a re-run cannot observe a duplicate write. Cells that
+    // arrive in the env/args are refused: those writes are observable.
+    std::vector<std::uint8_t> local_cell(f.local_count, 0);
     for (const auto& blk : f.blocks) {
         for (const auto& in : blk.instructions) {
             if (in.source_marker == 1)
@@ -744,15 +749,31 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     self_cell = mk_self_cell;
                     self_slot[in.operands[0]] = 1;
                     break;
+                case Op::NewCell:
+                    if (in.operands[0] >= f.local_count)
+                        return nullptr;
+                    local_cell[in.operands[0]] = 1;
+                    break;
+                case Op::CellSet:
+                    if (in.operands[0] >= f.local_count || local_cell[in.operands[0]] == 0 ||
+                        in.operands[1] >= f.local_count)
+                        return tier_refuse_4682("CellSet outside a function-local cell");
+                    break;
                 case Op::CellGet:
-                    // Issue #5491: the named-let self read. Only the env-arg
-                    // slot is accepted; the rewrite below turns it into a
-                    // TopCellLoad of the private self cell.
-                    if (self_env_slot == UINT32_MAX || in.operands[1] != self_env_slot ||
-                        in.operands[0] >= f.local_count)
-                        return tier_refuse_4682("CellGet outside the named-let self env");
-                    self_cell = mk_self_cell;
-                    self_slot[in.operands[0]] = 1;
+                    // Issue #5491: the named-let self read. The env-arg slot
+                    // is rewritten into a TopCellLoad of the private self
+                    // cell. Issue #5749: a read of a NewCell made by this
+                    // function is a plain local-cell read.
+                    if (self_env_slot != UINT32_MAX && in.operands[1] == self_env_slot) {
+                        if (in.operands[0] >= f.local_count)
+                            return nullptr;
+                        self_cell = mk_self_cell;
+                        self_slot[in.operands[0]] = 1;
+                        break;
+                    }
+                    if (in.operands[0] >= f.local_count || in.operands[1] >= f.local_count ||
+                        local_cell[in.operands[1]] == 0)
+                        return tier_refuse_4682("CellGet outside a function-local cell");
                     break;
                 case Op::Call:
                     if (in.operands[0] >= f.local_count || !self_slot[in.operands[0]] ||
@@ -772,9 +793,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
             // A slot written by anything but TopCellLoad is no longer
             // the self word.
             if (in.opcode != Op::TopCellLoad && in.opcode != Op::MakeClosure &&
-                in.opcode != Op::CellGet && in.opcode != Op::Call && in.opcode != Op::Branch &&
-                in.opcode != Op::Jump && in.opcode != Op::Return && in.opcode != Op::Nop &&
-                in.operands[0] < f.local_count)
+                in.opcode != Op::CellGet && in.opcode != Op::CellSet && in.opcode != Op::Call &&
+                in.opcode != Op::Branch && in.opcode != Op::Jump && in.opcode != Op::Return &&
+                in.opcode != Op::Nop && in.operands[0] < f.local_count)
                 self_slot[in.operands[0]] = 0;
             if (in.opcode == Op::Call && in.operands[3] < f.local_count)
                 self_slot[in.operands[3]] = 0;
