@@ -1993,7 +1993,12 @@ static void ac4298_inrange_pair_vector_tenant() {
     const auto scpos = pair_src.find("add, ev, \"set-car!\"");
     CHECK(scpos != std::string::npos, "4298: set-car! body located");
     if (scpos != std::string::npos) {
-        const auto win = pair_src.substr(scpos, 3500);
+        // Bound the window at the registration call's own end, not a fixed
+        // byte count: new code in the set-car! body pushed the #4057 stamp
+        // arm past 3500 bytes without moving it out of the primitive.
+        const auto win_end = pair_src.find("register_prim(", scpos + 1);
+        const auto win =
+            pair_src.substr(scpos, win_end == std::string::npos ? 6000 : win_end - scpos);
         CHECK(win.find("inrange_slot_tenant_allows") != std::string::npos,
               "4298: in-range arm consults the mint stamp");
         CHECK(win.find("g_pair_slot_tenants") != std::string::npos,

@@ -46,9 +46,9 @@ extern "C" int aura_jit_call_ffi_closure(std::uint64_t fidx, std::int64_t* args,
                                          std::int64_t* out) __attribute__((weak));
 
 extern "C" double aura_float_ref(std::int64_t val);
-extern "C" std::int64_t aura_alloc_float(double d);
+extern "C" std::int64_t aura_alloc_float(double value);
 extern "C" const char* aura_jit_pool_string(std::size_t idx);
-extern "C" std::int64_t aura_alloc_string(const char* s);
+extern "C" std::int64_t aura_alloc_string(const char* text);
 
 namespace {
 constexpr std::size_t kJitFfiFastCap = 256;
@@ -70,54 +70,54 @@ std::atomic<const void*> g_jit_ffi_fast_owner{nullptr};
 std::array<JitFfiFastDesc, kJitFfiFastCap> g_jit_ffi_fast_slots{};
 std::mutex g_jit_ffi_fast_write_mu;
 
-inline std::int64_t jit_ffi_call_i64(void* fn, const std::int64_t* ic, int ni, const double* dc,
+inline std::int64_t jit_ffi_call_i64(void* fn_ptr, const std::int64_t* ic, int ni, const double* dc,
                                      int nd) {
     if (nd == 0) {
         switch (ni) {
             case 0:
-                return reinterpret_cast<std::int64_t (*)()>(fn)();
+                return reinterpret_cast<std::int64_t (*)()>(fn_ptr)();
             case 1:
-                return reinterpret_cast<std::int64_t (*)(std::int64_t)>(fn)(ic[0]);
+                return reinterpret_cast<std::int64_t (*)(std::int64_t)>(fn_ptr)(ic[0]);
             case 2:
-                return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t)>(fn)(ic[0],
-                                                                                          ic[1]);
+                return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t)>(fn_ptr)(
+                    ic[0], ic[1]);
             case 3:
                 return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t)>(
-                    fn)(ic[0], ic[1], ic[2]);
+                    fn_ptr)(ic[0], ic[1], ic[2]);
             case 4:
                 return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t,
-                                                         std::int64_t)>(fn)(ic[0], ic[1], ic[2],
-                                                                            ic[3]);
+                                                         std::int64_t)>(fn_ptr)(ic[0], ic[1], ic[2],
+                                                                                ic[3]);
             case 5:
                 return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t,
-                                                         std::int64_t, std::int64_t)>(fn)(
+                                                         std::int64_t, std::int64_t)>(fn_ptr)(
                     ic[0], ic[1], ic[2], ic[3], ic[4]);
             case 6:
                 return reinterpret_cast<std::int64_t (*)(std::int64_t, std::int64_t, std::int64_t,
                                                          std::int64_t, std::int64_t, std::int64_t)>(
-                    fn)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5]);
+                    fn_ptr)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5]);
             default:
                 return reinterpret_cast<std::int64_t (*)(
                     std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
                     std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
                     std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
-                    std::int64_t)>(fn)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7],
-                                       ic[8], ic[9], ic[10], ic[11], ic[12], ic[13], ic[14],
-                                       ic[15]);
+                    std::int64_t)>(fn_ptr)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7],
+                                           ic[8], ic[9], ic[10], ic[11], ic[12], ic[13], ic[14],
+                                           ic[15]);
         }
     }
     if (ni == 0) {
         switch (nd) {
             case 1:
-                return reinterpret_cast<std::int64_t (*)(double)>(fn)(dc[0]);
+                return reinterpret_cast<std::int64_t (*)(double)>(fn_ptr)(dc[0]);
             case 2:
-                return reinterpret_cast<std::int64_t (*)(double, double)>(fn)(dc[0], dc[1]);
+                return reinterpret_cast<std::int64_t (*)(double, double)>(fn_ptr)(dc[0], dc[1]);
             case 3:
-                return reinterpret_cast<std::int64_t (*)(double, double, double)>(fn)(dc[0], dc[1],
-                                                                                      dc[2]);
+                return reinterpret_cast<std::int64_t (*)(double, double, double)>(fn_ptr)(
+                    dc[0], dc[1], dc[2]);
             default:
                 return reinterpret_cast<std::int64_t (*)(double, double, double, double, double,
-                                                         double, double, double)>(fn)(
+                                                         double, double, double)>(fn_ptr)(
                     dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
         }
     }
@@ -125,50 +125,52 @@ inline std::int64_t jit_ffi_call_i64(void* fn, const std::int64_t* ic, int ni, c
         std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
         std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
         std::int64_t, std::int64_t, std::int64_t, std::int64_t, double, double, double, double,
-        double, double, double, double)>(fn)(
+        double, double, double, double)>(fn_ptr)(
         ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7], ic[8], ic[9], ic[10], ic[11],
         ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
 }
 
-inline double jit_ffi_call_f64(void* fn, const std::int64_t* ic, int ni, const double* dc, int nd) {
+inline double jit_ffi_call_f64(void* fn_ptr, const std::int64_t* ic, int ni, const double* dc,
+                               int nd) {
     if (ni == 0) {
         switch (nd) {
             case 0:
-                return reinterpret_cast<double (*)()>(fn)();
+                return reinterpret_cast<double (*)()>(fn_ptr)();
             case 1:
-                return reinterpret_cast<double (*)(double)>(fn)(dc[0]);
+                return reinterpret_cast<double (*)(double)>(fn_ptr)(dc[0]);
             case 2:
-                return reinterpret_cast<double (*)(double, double)>(fn)(dc[0], dc[1]);
+                return reinterpret_cast<double (*)(double, double)>(fn_ptr)(dc[0], dc[1]);
             case 3:
-                return reinterpret_cast<double (*)(double, double, double)>(fn)(dc[0], dc[1],
-                                                                                dc[2]);
+                return reinterpret_cast<double (*)(double, double, double)>(fn_ptr)(dc[0], dc[1],
+                                                                                    dc[2]);
             default:
                 return reinterpret_cast<double (*)(double, double, double, double, double, double,
-                                                   double, double)>(fn)(dc[0], dc[1], dc[2], dc[3],
-                                                                        dc[4], dc[5], dc[6], dc[7]);
+                                                   double, double)>(fn_ptr)(
+                    dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
         }
     }
     if (nd == 0) {
         switch (ni) {
             case 1:
-                return reinterpret_cast<double (*)(std::int64_t)>(fn)(ic[0]);
+                return reinterpret_cast<double (*)(std::int64_t)>(fn_ptr)(ic[0]);
             case 2:
-                return reinterpret_cast<double (*)(std::int64_t, std::int64_t)>(fn)(ic[0], ic[1]);
+                return reinterpret_cast<double (*)(std::int64_t, std::int64_t)>(fn_ptr)(ic[0],
+                                                                                        ic[1]);
             default:
                 return reinterpret_cast<double (*)(
                     std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
                     std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
                     std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
-                    std::int64_t)>(fn)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7],
-                                       ic[8], ic[9], ic[10], ic[11], ic[12], ic[13], ic[14],
-                                       ic[15]);
+                    std::int64_t)>(fn_ptr)(ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7],
+                                           ic[8], ic[9], ic[10], ic[11], ic[12], ic[13], ic[14],
+                                           ic[15]);
         }
     }
     return reinterpret_cast<double (*)(
         std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
         std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t, std::int64_t,
         std::int64_t, std::int64_t, std::int64_t, std::int64_t, double, double, double, double,
-        double, double, double, double)>(fn)(
+        double, double, double, double)>(fn_ptr)(
         ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7], ic[8], ic[9], ic[10], ic[11],
         ic[12], ic[13], ic[14], ic[15], dc[0], dc[1], dc[2], dc[3], dc[4], dc[5], dc[6], dc[7]);
 }
@@ -8166,9 +8168,9 @@ extern "C" int64_t aura_hash_alloc_tenant(int64_t owner_tenant) {
     return static_cast<int64_t>(static_cast<uint64_t>(hidx) << 6);
 }
 // ── Forward declarations (defined below, same extern "C" block) ──
-int64_t aura_alloc_float(double d);
+int64_t aura_alloc_float(double value);
 double aura_float_ref(int64_t val);
-int64_t aura_alloc_string(const char* s);
+int64_t aura_alloc_string(const char* text);
 const char* aura_string_ref(int64_t val);
 
 // === Type coercion (CastOp) ===
@@ -8728,7 +8730,7 @@ inline std::uint64_t g_float_mint_serial_next = 0;
 // Owner / mint hooks declared in runtime_shared.h (strong defs in service.ixx,
 // weak stubs in aura_jit_prim_dispatch_stub.cpp / test_concurrent_stubs.cpp).
 
-std::int64_t aura_alloc_float(double d) {
+std::int64_t aura_alloc_float(double value) {
     std::size_t idx = 0;
     {
         std::scoped_lock lock(g_float_pool_mtx);
@@ -8747,7 +8749,7 @@ std::int64_t aura_alloc_float(double d) {
                 continue; // foreign slot: leave it for its owner
             if (cand < g_float_on_freelist.size())
                 g_float_on_freelist[cand] = 0;
-            g_float_pool[cand] = d;
+            g_float_pool[cand] = value;
             idx = cand;
             reused = true;
             // erase the reverse-iterator's element (base() - 1).
@@ -8756,7 +8758,7 @@ std::int64_t aura_alloc_float(double d) {
         }
         if (!reused) {
             idx = g_float_pool.size();
-            g_float_pool.push_back(d);
+            g_float_pool.push_back(value);
         }
         if (g_float_tenants.size() <= idx)
             g_float_tenants.resize(idx + 1, 0);
@@ -8884,12 +8886,12 @@ std::size_t aura_jit_pool_size() {
     return g_string_pool.size();
 }
 
-std::int64_t aura_alloc_string(const char* s) {
+std::int64_t aura_alloc_string(const char* text) {
     using aura::compiler::types::make_string_raw_v2;
     std::scoped_lock lock(g_string_pool_mtx); // Issue #1306
     // Issue #2577: intern by content — PrimCall re-intern of the same
     // result (e.g. repeated string-append of fixed args) reuses one slot.
-    std::string_view sv(s ? s : "");
+    std::string_view sv(text ? text : "");
     if (auto it = g_string_intern.find(sv); it != g_string_intern.end())
         return make_string_raw_v2(static_cast<std::uint64_t>(it->second));
     auto idx = g_string_pool.size();

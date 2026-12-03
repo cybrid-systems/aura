@@ -805,7 +805,10 @@ set_source_files_properties(src/core/contract_stub.cpp PROPERTIES COMPILE_FLAGS 
 # source list above) keep the lax `aura_test_compile_options` settings.
 aura_strict_test_warnings(tests/compiler/test_ir.cpp)
 aura_test_compile_options(test_ir)
-target_include_directories(test_ir PRIVATE src src/compiler)
+# Issue #5723: the evaluator sources compiled directly into test_ir include
+# lib/rt/hot_prims_core.h root-relative, like the main target and
+# aura_test_objects; keep the source root on this target's include path.
+target_include_directories(test_ir PRIVATE src src/compiler ${CMAKE_SOURCE_DIR})
 target_link_libraries(test_ir PRIVATE stdc++ stdc++exp aura-reflect)
 
 # ── Concurrent model tests ────────────────────────────
@@ -1283,7 +1286,9 @@ add_executable(test_gc_evaluator_integration tests/core/test_gc_evaluator_integr
 # succeeds.
 aura_target_cxx_modules(test_gc_evaluator_integration WITH_REFLECT WITH_TYPE_CONCEPTS)
 set_source_files_properties(src/reflect/reflect.ixx PROPERTIES COMPILE_FLAGS "${AURA_REFLECTION_FLAG}")
-target_include_directories(test_gc_evaluator_integration PRIVATE src)
+# Issue #5723: this target compiles the evaluator sources directly; the
+# vector primitives include lib/rt/hot_prims_core.h root-relative.
+target_include_directories(test_gc_evaluator_integration PRIVATE src ${CMAKE_SOURCE_DIR})
 target_sources(test_gc_evaluator_integration PRIVATE
     src/core/mutation_impl.cpp
     src/serve/fiber.cpp

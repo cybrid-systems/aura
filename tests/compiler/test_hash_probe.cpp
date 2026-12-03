@@ -55,18 +55,71 @@ static std::string read_source(const std::string& rel) {
     return {};
 }
 
-// The window of the prim registration (from the name to the next
-// register_prim call) — the body of ONE primitive.
+// The window of ONE prim registration: from the name argument to the
+// matching ')' of its register_prim(...) call. Bounding by the next
+// register_prim() is wrong when unrelated helper code is declared between
+// two registrations (the #5723 native vector prims).
 static std::string prim_window(const std::string& src, const std::string& name) {
     // The registration site is the '"<name>",' argument of register_prim --
     // a plain '"<name>"' also shows up in prose comments.
     const auto at = src.find("\"" + name + "\",");
     if (at == std::string::npos)
         return {};
-    auto stop = src.find("register_prim(", at);
-    if (stop == std::string::npos)
-        stop = src.size(); // the last registration in the file
-    return src.substr(at, stop - at);
+    const auto call = src.rfind("register_prim(", at);
+    if (call == std::string::npos)
+        return {};
+    int depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    bool line_comment = false;
+    bool block_comment = false;
+    for (std::size_t i = call; i < src.size(); ++i) {
+        const char c = src[i];
+        const char next = (i + 1 < src.size()) ? src[i + 1] : static_cast<char>(0);
+        if (line_comment) {
+            if (c == '\n')
+                line_comment = false;
+            continue;
+        }
+        if (block_comment) {
+            if (c == '*' && next == '/') {
+                block_comment = false;
+                ++i;
+            }
+            continue;
+        }
+        if (in_string) {
+            if (escaped)
+                escaped = false;
+            else if (c == '\\')
+                escaped = true;
+            else if (c == '"')
+                in_string = false;
+            continue;
+        }
+        if (c == '/' && next == '/') {
+            line_comment = true;
+            ++i;
+            continue;
+        }
+        if (c == '/' && next == '*') {
+            block_comment = true;
+            ++i;
+            continue;
+        }
+        if (c == '"') {
+            in_string = true;
+            continue;
+        }
+        if (c == '(') {
+            ++depth;
+        } else if (c == ')') {
+            --depth;
+            if (depth == 0)
+                return src.substr(at, i - at + 1);
+        }
+    }
+    return src.substr(at);
 }
 
 // ── AC1: the prims probe by hash (source cite) ──────────────────

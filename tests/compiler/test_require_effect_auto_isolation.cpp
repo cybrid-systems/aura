@@ -3550,8 +3550,9 @@ static void ac4642_8_source_cite_and_no_invent() {
           "AC8: git-stage calls the in-range fence before the copy");
     CHECK(fence_precedes_copy_4642(io, "add(\"getenv\"", "auto name = ev.string_at(nidx);"),
           "AC8: getenv calls the in-range fence before the copy");
-    CHECK(fence_precedes_copy_4642(io, "defer_std_host_prim(\"tcp-connect\"",
-                                   "auto host = ev.string_at(hidx);"),
+    // #5716/#5727 reshaped the tcp-connect registration onto its own line;
+    // anchor on the primitive name, which is the first occurrence in this file.
+    CHECK(fence_precedes_copy_4642(io, "\"tcp-connect\"", "auto host = ev.string_at(hidx);"),
           "AC8: tcp-connect calls the in-range fence before the copy");
     // No new Effect bit: eval keeps the kEffectNone dispatch face.
     CHECK(
