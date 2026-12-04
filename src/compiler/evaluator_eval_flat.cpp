@@ -2239,6 +2239,10 @@ struct BlockedWaitCollectGuard {
 // walking tree-walker segment with no IR drive of its own on the stack: the
 // tree-walker collection marks exactly that thread's walker roots, and IR
 // registers live outside them.
+bool Evaluator::tw_blocked_wait_reclaim_due() const noexcept {
+    return tw_reclaim_due() || aura_gc_pending_reclaim();
+}
+
 void Evaluator::reclaim_tw_at_blocked_wait() {
     if (t_tw_cur != nullptr || !t_tw_default.walking || t_tw_default.seg == nullptr)
         return;
@@ -2247,7 +2251,7 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
     // The waiter is idle, so a due cycle runs to completion here instead of
     // one incremental slice per wait slice (the bodies park at their next
     // node entry for the mark, as for any tree-walker collection).
-    if (!tw_reclaim_due() && !aura_gc_pending_reclaim())
+    if (!tw_blocked_wait_reclaim_due())
         return;
     const BlockedWaitCollectGuard blocked_wait_collect;
     (void)reclaim_tw_unreachable_now();

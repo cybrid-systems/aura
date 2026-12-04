@@ -6325,6 +6325,9 @@ public:
     // Issue #5761: the same, taken by a plain walker blocked in a primitive
     // wait (no-op unless this thread is a walking tree-walker segment).
     void reclaim_tw_at_blocked_wait();
+    // True when that wait should step out of its park to collect: the shared
+    // window is due or a stood-down sweep left the process-global request.
+    [[nodiscard]] bool tw_blocked_wait_reclaim_due() const noexcept;
     // Issue #4816: sweep now, no trigger. True = ran, false = stood down.
     bool reclaim_tw_unreachable_now();
     // Issue #5715 / #5739: incremental tri-color mark + SATB write barrier +
