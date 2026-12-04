@@ -1152,6 +1152,30 @@ struct TwRootSet {
 namespace {
 
     constexpr auto kTwStwWaitBudget = std::chrono::milliseconds(60);
+    // Issue #5761: the safepoint wait of a full collect. The safepoint is
+    // polled at every node, so a thread that is not parked after a few
+    // milliseconds has been descheduled, and every thread that did park stays
+    // stopped for the whole wait: in multi4 such waits ran to the full 60 ms
+    // budget and the collect then stood down anyway. A full collect waits
+    // kTwStwWaitBudgetShort; only after kTwStwShortTimeouts of those ran out
+    // in a row does it wait the full budget, so a loaded machine still
+    // collects. A collect that parks every thread resets the count.
+    constexpr auto kTwStwWaitBudgetShort = std::chrono::milliseconds(8);
+    constexpr std::uint32_t kTwStwShortTimeouts = 3;
+    std::atomic<std::uint32_t> g_tw_stw_timeouts_in_row{0};
+
+    [[nodiscard]] std::chrono::milliseconds tw_stw_wait_budget() noexcept {
+        return g_tw_stw_timeouts_in_row.load(std::memory_order_relaxed) >= kTwStwShortTimeouts
+                   ? kTwStwWaitBudget
+                   : kTwStwWaitBudgetShort;
+    }
+
+    void tw_stw_wait_budget_note(bool timed_out) noexcept {
+        if (timed_out)
+            g_tw_stw_timeouts_in_row.fetch_add(1, std::memory_order_relaxed);
+        else
+            g_tw_stw_timeouts_in_row.store(0, std::memory_order_relaxed);
+    }
     constexpr auto kTwStwInflightBudget = std::chrono::milliseconds(250);
 
     std::mutex g_tw_reg_mu;
@@ -1794,6 +1818,8 @@ namespace {
         std::uint64_t epoch = 0;
         bool ok = false;
         bool requested = false;
+        // Issue #5761: the wait ran out of budget (not a stand-down).
+        bool timed_out = false;
     };
 
     void tw_stw_end(TwStwHandle& h);
@@ -1889,6 +1915,7 @@ namespace {
                 }
                 if (std::chrono::steady_clock::now() - t0 > budget) {
                     ready = false;
+                    h.timed_out = true;
                     break;
                 }
                 std::this_thread::yield();
@@ -2455,8 +2482,17 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     //            1 = full snapshot (Idle start), 2 = dirty-only (Remark).
     const int snap_mode = (!needs_roots || in_root_scan) ? 0 : (is_remark ? 2 : 1);
     TwStwHandle stw;
-    const auto stw_wait = (sched_mode >= 0) ? std::chrono::milliseconds(1) : kTwStwWaitBudget;
-    if (!tw_stw_begin(stw, stw_wait, snap_mode)) {
+    const auto stw_wait = (sched_mode >= 0) ? std::chrono::milliseconds(1) : tw_stw_wait_budget();
+    const bool stw_ok = tw_stw_begin(stw, stw_wait, snap_mode);
+    if (sched_mode < 0 && stw.requested)
+        tw_stw_wait_budget_note(stw.timed_out);
+    if (stw.timed_out) {
+        // Issue #5761: every parked thread was stopped for this wait too.
+        aura::gc_trace::record_stw_phase("safepoint_timeout", "tw_inc_gc", trace_total_start_us,
+                                         aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms());
+    }
+    if (!stw_ok) {
         if (stw.requested && sched_mode < 0) {
             if (inc_gc_active_.load(std::memory_order_relaxed)) {
                 const auto cur_allocs =
@@ -2815,7 +2851,16 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const std::uint64_t trace_total_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_total_wall_start_ms = aura::gc_trace::now_wall_ms();
     TwStwHandle stw;
-    if (!tw_stw_begin(stw, kTwStwWaitBudget)) {
+    const bool stw_ok = tw_stw_begin(stw, tw_stw_wait_budget());
+    if (stw.requested)
+        tw_stw_wait_budget_note(stw.timed_out);
+    if (stw.timed_out) {
+        // Issue #5761: every parked thread was stopped for this wait too.
+        aura::gc_trace::record_stw_phase("safepoint_timeout", "tw_reclaim", trace_total_start_us,
+                                         aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms());
+    }
+    if (!stw_ok) {
         // Issue #4713: a running body did not park inside the budget (or
         // another collector owns the epoch). Do not retry at the very next
         // opcode — that would stall every back-edge behind the same body for
