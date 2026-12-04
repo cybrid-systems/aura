@@ -109,11 +109,13 @@ inline bool auto_wrap_enabled() noexcept {
     return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
 }
 
-// Issue #5761: fiber:spawn bodies run in a fiber-private frame (default ON).
+// Issue #5761: fiber:spawn bodies run in a fiber-private frame. Opt-in for
+// step 1: the COW/overlay suites and shared-root pins still assume the shared
+// heap, so the default is off until those interactions are fixed.
 inline bool fiber_private_heap_enabled() noexcept {
     const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FIBER_PRIVATE_HEAP);
     if (!raw || raw[0] == '\0')
-        return true;
+        return false;
     const std::string_view v(raw);
     return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
 }

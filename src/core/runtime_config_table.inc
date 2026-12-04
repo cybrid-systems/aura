@@ -229,5 +229,5 @@ AURA_CONFIG_ENTRY(AURA_WAL_APPEND_FAIL_OPEN, "AURA_WAL_APPEND_FAIL_OPEN", Flag, 
 AURA_CONFIG_ENTRY(AURA_WAL_MAX_SEGMENTS, "AURA_WAL_MAX_SEGMENTS", Size, "", "WAL segment retention cap; 0 keeps every segment.")
 AURA_CONFIG_ENTRY(AURA_WAL_MID_LOOKUP_SEGMENTS, "AURA_WAL_MID_LOOKUP_SEGMENTS", Size, "", "Segment window for mid-WAL lookups.")
 AURA_CONFIG_ENTRY(AURA_REStamp_SLO_US, "AURA_REStamp_SLO_US", Duration, "500", "Restamp SLO budget in microseconds (legacy mixed-case name).")
-AURA_CONFIG_ENTRY(AURA_FIBER_PRIVATE_HEAP, "AURA_FIBER_PRIVATE_HEAP", Flag, "1", "Run each fiber:spawn body in a fiber-private heap frame: whole-block reclaim at body exit, graduation to the shared heap past a per-fiber budget (#5761).")
+AURA_CONFIG_ENTRY(AURA_FIBER_PRIVATE_HEAP, "AURA_FIBER_PRIVATE_HEAP", Flag, "0", "Run each fiber:spawn body in a fiber-private heap frame: whole-block reclaim at body exit, graduation to the shared heap past a per-fiber budget (#5761). Opt-in until the step-1 COW/overlay and shared-root interactions are fixed.")
 AURA_CONFIG_ENTRY(AURA_FIBER_PRIVATE_WINDOW, "AURA_FIBER_PRIVATE_WINDOW", Size, "16384", "Objects a fiber-private heap frame holds before they graduate to the shared heap (min 256; #5761).")

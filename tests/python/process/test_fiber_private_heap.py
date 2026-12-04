@@ -170,7 +170,12 @@ class TestFiberPrivateHeap(unittest.TestCase):
     def test_private_frame_counters(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
-            rc, out, err, _ = run_peak(COUNTERS_SRC, work, "on.aura", {"AURA_FIBER_PRIVATE_WINDOW": "256"})
+            rc, out, err, _ = run_peak(
+                COUNTERS_SRC,
+                work,
+                "on.aura",
+                {"AURA_FIBER_PRIVATE_HEAP": "1", "AURA_FIBER_PRIVATE_WINDOW": "256"},
+            )
             self.assertEqual(rc, 0, err)
             kv = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
             self.assertEqual(out.splitlines()[0], "60000")
