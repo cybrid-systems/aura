@@ -3006,7 +3006,22 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                                                             ev.primitive_error_counter_ptr());
                     if (std::chrono::steady_clock::now() >= join_deadline)
                         break;
-                    s_fiber_results_cv.wait_for(lock, std::chrono::milliseconds(50));
+                    const auto st =
+                        s_fiber_results_cv.wait_for(lock, std::chrono::milliseconds(20));
+                    // Issue #5761: the bodies defer their sweeps to this parked
+                    // parent (#4758); it used to take them only after the join
+                    // returned, so a long body (or several) ran with no
+                    // collection at all. Step out of the park between slices and
+                    // take a due collection here, then park again.
+                    if (st == std::cv_status::timeout && !is_ready() &&
+                        ev.tw_blocked_wait_reclaim_due()) {
+                        lock.unlock();
+                        aura_tw_plain_park_end(park_5729.parked);
+                        park_5729.parked = 0;
+                        ev.reclaim_tw_at_blocked_wait();
+                        park_5729.parked = aura_tw_plain_park_begin();
+                        lock.lock();
+                    }
                 }
             }
         }
