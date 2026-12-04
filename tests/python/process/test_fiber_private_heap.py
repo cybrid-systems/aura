@@ -17,6 +17,8 @@ Rows:
     shared collector's pace and peaks within a margin of the same body with
     it off (the first prototype starved the shared trigger: 10 collections
     instead of ~540, +8 MB).
+  * duplicate string-append text is interned once (#5790). A private frame
+    used to skip the content index, so each fiber minted its own copy.
 """
 
 from __future__ import annotations
@@ -42,6 +44,11 @@ CASES = (
     (5761, "test_escape_fixtures_survive_body_exit", "TestFiberPrivateHeap.test_escape_fixtures_survive_body_exit"),
     (5761, "test_private_frame_counters", "TestFiberPrivateHeap.test_private_frame_counters"),
     (5761, "test_private_heap_keeps_shared_pacing", "TestFiberPrivateHeap.test_private_heap_keeps_shared_pacing"),
+    (
+        5790,
+        "test_private_heap_shares_appended_strings",
+        "TestFiberPrivateHeap.test_private_heap_shares_appended_strings",
+    ),
 )
 
 ESCAPE_SRC = r"""(define shared (make-hash-table))
@@ -86,6 +93,35 @@ COUNTERS_SRC = r"""(define (churn n)
 (let ((h (engine:metrics "query:request-arena-stats")))
   (for-each (lambda (k) (display k) (display "=") (display (hash-ref h k)) (newline))
             (list "fiber-private-enabled" "fiber-private-frames" "fiber-private-graduations")))
+"""
+
+# 8 fibers, 400 cons each. string-append is one shared interned slot
+# and is not arena-tagged. Pairs and number->string stay on the frame.
+# The check loop renders each number again, so the tagged count is
+# 8 * 400 * (1 cons + 2 number->string) = 9600, plus a few cells.
+# Tagging the appends as well adds another 8 * 400. The checksum
+# is the sum of string lengths; a swept interned slot fails string=?
+# and the fiber returns -1.
+SHARE_SRC = r"""(define (work)
+  (let loop ((k 0) (acc '()))
+    (if (< k 400)
+        (begin
+          (if (= k 200) (gc-heap) #f)
+          (loop (+ k 1) (cons (string-append "x" (number->string k)) acc)))
+        (let sum ((p acc) (n 0) (k 399))
+          (if (null? p)
+              n
+              (if (string=? (car p) (string-append "x" (number->string k)))
+                  (sum (cdr p) (+ n (string-length (car p))) (- k 1))
+                  -1))))))
+(define fs (map (lambda (_) (fiber:spawn (lambda () (work)))) (list 1 2 3 4 5 6 7 8)))
+(define (join-all xs s)
+  (if (null? xs) s (join-all (cdr xs) (+ s (fiber:join (car xs))))))
+(display (join-all fs 0))
+(newline)
+(let ((h (engine:metrics "query:request-arena-stats")))
+  (display (hash-ref h "arena-allocs"))
+  (newline))
 """
 
 CLOSURE_SRC = r"""(require "std/iter" all:)
@@ -204,6 +240,20 @@ class TestFiberPrivateHeap(unittest.TestCase):
             # moves both runs, so the bound is relative.
             self.assertGreaterEqual(cycles["1"] * 8, cycles["0"], cycles)
             self.assertLess(peaks["1"], peaks["0"] * 13 // 10 + MAX_EXTRA_KB, peaks)
+
+    def test_private_heap_shares_appended_strings(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            rc, out, err, _ = run_peak(
+                SHARE_SRC, work, "share.aura", {"AURA_FIBER_PRIVATE_HEAP": "1", "AURA_ARENA_POISON": "1"}
+            )
+            self.assertEqual(rc, 0, err[-2000:])
+            lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+            self.assertEqual(lines[0], "11920", out)
+            allocs = int(lines[1])
+            # Pairs plus both number->string waves, not the appends.
+            self.assertGreater(allocs, 9000, allocs)
+            self.assertLess(allocs, 12000, allocs)
 
 
 if __name__ == "__main__":
