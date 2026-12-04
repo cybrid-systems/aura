@@ -2433,6 +2433,9 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                                            (void)permit;
                                        })));
                 } catch (...) {
+                    // [SILENCE-PRIM-#4758] std::thread can throw after the
+                    // spawn-starting count is published. Drop it and rethrow
+                    // so a thread that never starts does not hold the sweep gate.
                     end_spawn_starting();
                     throw;
                 }
