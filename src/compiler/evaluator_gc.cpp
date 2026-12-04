@@ -2840,7 +2840,8 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
 }
 
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
-                                       std::span<const types::EvalValue> held) {
+                                       std::span<const types::EvalValue> held,
+                                       TwSweepDeferred* deferred) {
     // Issue #4768: newborn-closure bound published at the caller's stand-down
     // check (see aura_gc_sweep_publish_closure_hi).
     const std::uint64_t closure_hi_at_mark = aura_gc_sweep_published_closure_hi() != 0
@@ -3266,7 +3267,14 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 }
                 invalidate_closure_lifetime(it->second);
                 swept_stamps.note(it->first);
-                it = cl_sh.map.erase(it);
+                if (deferred == nullptr) {
+                    it = cl_sh.map.erase(it);
+                    continue;
+                }
+                // Issue #5761: unlink now, free after the epoch.
+                const auto next = std::next(it);
+                deferred->closures.push_back(cl_sh.map.extract(it));
+                it = next;
             }
         }
     }
@@ -3315,8 +3323,15 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     }
     {
         std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-        for (const EnvId id : dead_snaps)
-            cap_snap_cache_.erase(id);
+        for (const EnvId id : dead_snaps) {
+            if (deferred == nullptr) {
+                cap_snap_cache_.erase(id);
+                continue;
+            }
+            // Issue #5761: unlink now, free after the epoch.
+            if (auto node = cap_snap_cache_.extract(id); !node.empty())
+                deferred->snaps.push_back(std::move(node));
+        }
     }
 
     // Issue #4608: release the string slots the mark found
