@@ -2247,6 +2247,16 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     const bool pending_reclaim = aura_gc_pending_reclaim();
     if (!due && !pending_reclaim)
         return;
+    // #5729: a sweep that stood down still has to run when the mutator is not
+    // filling a window (the arithmetic sibling allocates nothing). Once allocs
+    // or bytes have passed the floor, the ordinary trigger collects them. A
+    // cycle here is an extra pause in the request window (#5714).
+    if (!due && pending_reclaim) {
+        const auto since = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+        const auto nbytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+        if (since >= kReclaimTriggerFloor || nbytes >= (kReclaimBytesFloor / 2))
+            return;
+    }
     if (codec_inflight_roots::active())
         return;
 
@@ -2282,15 +2292,20 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 // mints. An empty freelist plus a snooze grows pairs_ by every
                 // cons in the loop. Finish the cycle so those slots come back.
                 // A fiber body is not a place to finish a cycle early (#4758).
-                bool pair_freelist_empty = false;
-                {
-                    std::scoped_lock lock(alloc_storage_lock_);
-                    pair_freelist_empty = pair_reuse_freelist_.empty();
-                }
+                // #5714: a sweep just reset the alloc counter, and the live
+                // set is holding every slot. Another cycle here does not
+                // refill the freelist; it is a pause in the serving window.
+                const auto since_sweep =
+                    file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
                 const bool fiber_busy = aura_fiber_body_active() != 0 ||
                                         aura_fiber_bodies_running_other() > 0 ||
                                         aura_fiber_spawn_starting() > 0;
-                if (!pair_freelist_empty || fiber_busy) {
+                bool pair_freelist_empty = false;
+                if (since_sweep >= kReclaimTriggerFloor && !fiber_busy) {
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    pair_freelist_empty = pair_reuse_freelist_.empty();
+                }
+                if (!pair_freelist_empty) {
                     // Signal idle workers that opportunistic GC work is ready
                     // without stealing mutator CPU time (#5739).
                     aura_gc_set_scheduler_work_pending(true);
@@ -2309,10 +2324,11 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         // 1000 µs sits between the SATB stress budget (250) and the default
         // (1500). Below that, one slice and return so the mutator writes
         // while the mark is still active.
-        if (finish_for_empty_freelist && inc_gc_slice_budget_us_5715() >= 1000)
+        if (finish_for_empty_freelist && inc_gc_slice_budget_us_5715() >= 1000) {
             finish_open_inc_cycle();
-        else
+        } else {
             (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
+        }
     } else {
         (void)reclaim_tw_unreachable_now();
     }

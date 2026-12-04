@@ -2163,6 +2163,19 @@ std::size_t reclaim_dead_slots(std::size_t high_water, std::size_t live) noexcep
     return high_water > live ? high_water - live : 0;
 }
 
+// #4473: trim_pair_tail drops the pair freelist, so the next window
+// allocates fresh slots up to the trigger. #4525's double then makes
+// pairs_.size() track that trigger (a 20000-list loop ended at 13696
+// while the same cons loop ended at 1920). mint_pair already reuses a
+// pair nursery, so report no burst mints and skip the double. The scaled
+// window still sees dead_high_water (#5292). A cell burst keeps its mints.
+static std::uint64_t mints_for_burst_double(std::uint64_t mints_since_mark, std::size_t dead_pairs,
+                                            std::size_t dead_high_water) noexcept {
+    if (dead_pairs > 0 && dead_pairs * 2 >= dead_high_water)
+        return 0;
+    return mints_since_mark;
+}
+
 bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // Same destructive-GC predicate as compact_sweep. Do not also skip on
     // mutation_boundary_depth: a boundary held across cs.eval would disable
@@ -2740,14 +2753,16 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         std::size_t live_cells_mark = 0;
         for (const auto bit : seen_ev_cell)
             live_cells_mark += bit ? 1 : 0;
+        const std::size_t dead_pairs = reclaim_dead_slots(n_pairs, live_pairs);
         const std::size_t dead_high_water =
-            reclaim_dead_slots(n_pairs, live_pairs) + reclaim_dead_slots(n_vecs, live_vecs) +
+            dead_pairs + reclaim_dead_slots(n_vecs, live_vecs) +
             reclaim_dead_slots(n_strings, live_strings) +
             reclaim_dead_slots(n_floats, static_cast<std::size_t>(live_floats)) +
             reclaim_dead_slots(seen_ev_cell.size(), live_cells_mark);
-        note_live_set_for_reclaim_trigger(live_pairs + live_vecs + live_strings + live_hash_units +
-                                              static_cast<std::size_t>(live_floats),
-                                          mints_at_mark, dead_high_water);
+        note_live_set_for_reclaim_trigger(
+            live_pairs + live_vecs + live_strings + live_hash_units +
+                static_cast<std::size_t>(live_floats),
+            mints_for_burst_double(mints_at_mark, dead_pairs, dead_high_water), dead_high_water);
     }
     // Issue #4597: finalize unreachable handles once, after every lock is
     // dropped. file_reclaim_active_ stays set until this function returns,
@@ -3431,15 +3446,18 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
         file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
         file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
+        const std::size_t dead_pairs = reclaim_dead_slots(n_pairs, live_pairs);
         const std::size_t dead_high_water =
-            reclaim_dead_slots(n_pairs, live_pairs) + reclaim_dead_slots(n_vecs, live_vecs) +
+            dead_pairs + reclaim_dead_slots(n_vecs, live_vecs) +
             reclaim_dead_slots(n_strings, live_strings) + reclaim_dead_slots(n_cells, live_cells) +
             reclaim_dead_slots(n_floats, static_cast<std::size_t>(live_floats));
         const std::size_t live_mark = live_pairs + live_vecs + live_cells + live_strings +
                                       live_hash_units + static_cast<std::size_t>(live_floats);
         tw_last_live_.store(live_mark, std::memory_order_relaxed);
         tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
-        note_live_set_for_reclaim_trigger(live_mark, mints_at_mark, dead_high_water);
+        note_live_set_for_reclaim_trigger(
+            live_mark, mints_for_burst_double(mints_at_mark, dead_pairs, dead_high_water),
+            dead_high_water);
         const std::uint64_t live_bytes =
             static_cast<std::uint64_t>(live_pairs) * sizeof(Pair) +
             static_cast<std::uint64_t>(live_strings) * sizeof(std::string) + live_vec_bytes +
@@ -4553,9 +4571,9 @@ bool Evaluator::reclaim_tw_incremental_step(
 
                     file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
                     file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
+                    const std::size_t dead_pairs = reclaim_dead_slots(st.n_pairs, st.live_pairs);
                     const std::size_t dead_high_water =
-                        reclaim_dead_slots(st.n_pairs, st.live_pairs) +
-                        reclaim_dead_slots(st.n_vecs, st.live_vecs) +
+                        dead_pairs + reclaim_dead_slots(st.n_vecs, st.live_vecs) +
                         reclaim_dead_slots(st.n_strings, st.live_strings) +
                         reclaim_dead_slots(st.n_cells, st.live_cells) +
                         reclaim_dead_slots(st.n_floats, st.live_floats);
@@ -4564,7 +4582,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                   st.live_floats;
                     tw_last_live_.store(live_mark, std::memory_order_relaxed);
                     tw_last_freed_.store(dead_high_water, std::memory_order_relaxed);
-                    note_live_set_for_reclaim_trigger(live_mark, st.mints_at_mark, dead_high_water);
+                    note_live_set_for_reclaim_trigger(
+                        live_mark,
+                        mints_for_burst_double(st.mints_at_mark, dead_pairs, dead_high_water),
+                        dead_high_water);
                     const std::uint64_t live_bytes =
                         static_cast<std::uint64_t>(st.live_pairs) * sizeof(Pair) +
                         static_cast<std::uint64_t>(st.live_strings) * sizeof(std::string) +

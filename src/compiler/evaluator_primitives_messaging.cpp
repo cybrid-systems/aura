@@ -389,7 +389,7 @@ namespace {
                 // The body ran, so the pin taken at spawn is no longer
                 // needed (idempotent: a later fiber:join releases again).
                 aura_fiber_release_pending_body(owner, static_cast<std::uint64_t>(fid));
-                ev.arm_file_heap_reclaim_trigger();
+                ev.arm_file_heap_reclaim_trigger(/*force=*/false);
                 std::scoped_lock<std::mutex> lock(s_fiber_results_mtx);
                 auto& order = s_fiber_unjoined_order[owner];
                 order.push_back(fid);
@@ -2988,7 +2988,7 @@ EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t f
     // (PendingBodyRootRelease). Arm a sweep so the next opcode reclaims that
     // body closure's capture frame without an explicit (gc). The counter
     // only grows by frames that were not already on the freelist (#5100).
-    ev.arm_file_heap_reclaim_trigger();
+    ev.arm_file_heap_reclaim_trigger(/*force=*/false);
     // Result is ready (or timed out). Fetch and return.
     std::shared_ptr<std::optional<EvalValue>> result_ptr;
     {

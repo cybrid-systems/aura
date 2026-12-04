@@ -84,6 +84,7 @@ module;
 
 #include "core/runtime_config.hh"
 export module aura.compiler.evaluator;
+
 import aura.compiler.macro_expansion;
 import std;
 import aura.core.consts; // module-owned numeric constants (#901/#905)
@@ -6495,10 +6496,22 @@ public:
     }
     // Issue #4816: an explicit (gc-heap) that stood down arms the next
     // periodic safepoint (IR stride poll / TW back-edge) instead of waiting
-    // for a full allocation window.
-    void arm_file_heap_reclaim_trigger() noexcept {
-        file_heap_allocs_since_reclaim_.store(
-            file_heap_allocs_trigger_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    // for a full allocation window. force=false steps one floor instead:
+    // a finished fiber's frames still become reclaimable across a churn of
+    // joins (#5099), without one join marking the whole live set (#5714).
+    void arm_file_heap_reclaim_trigger(bool force = true) noexcept {
+        const auto trig = file_heap_allocs_trigger_.load(std::memory_order_relaxed);
+        const auto cur = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+        if (cur >= trig)
+            return;
+        if (force) {
+            file_heap_allocs_since_reclaim_.store(trig, std::memory_order_relaxed);
+            return;
+        }
+        const auto room = static_cast<std::uint64_t>(trig - cur);
+        const auto step = std::min<std::uint64_t>(kReclaimTriggerFloor, room);
+        file_heap_allocs_since_reclaim_.store(static_cast<std::uint32_t>(cur + step),
+                                              std::memory_order_relaxed);
     }
     // Issue #4525: completed file-mode reclaim run count (test/benchmark face).
     [[nodiscard]] std::uint64_t file_heap_reclaim_runs_for_test() const noexcept {
