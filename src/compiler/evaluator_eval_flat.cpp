@@ -78,6 +78,8 @@ extern "C" int aura_fiber_bodies_running_other() noexcept;
 // Issue #4758: spawner has created (or is creating) a CLI thread body that
 // has not reached aura_fiber_body_enter yet. Sweeps stand down for it.
 extern "C" int aura_fiber_spawn_starting() noexcept;
+extern "C" int aura_fiber_bodies_uncertified_other() noexcept; // #5761
+extern "C" void aura_fiber_body_walk_certify(int on) noexcept; // #5761
 // Issue #5274: park half of the body counter + the sweep fence a parked
 // walker resumes under (runtime_ssot.cpp; tw_plain_park.h).
 extern "C" int aura_fiber_body_park() noexcept;
@@ -1266,7 +1268,12 @@ namespace {
         if (walking) {
             seg.plain_walking.store(true, std::memory_order_seq_cst);
             tw_plain_walk_handshake(seg);
+            // Issue #5761: a fiber body on this thread is certifiable from here.
+            aura_fiber_body_walk_certify(1);
         } else {
+            // Issue #5761: a fiber body becomes uncertified BEFORE the segment
+            // stops being a walking one (see aura_fiber_body_walk_certify).
+            aura_fiber_body_walk_certify(0);
             // Frames are empty again: a collector that has not yet read this
             // segment skips it; one that is reading it is serving an epoch
             // this thread already waited out (see tw_segment_markable_at).
@@ -2208,6 +2215,25 @@ std::uint64_t Evaluator::gc_pacer_target_pause_us() const noexcept {
     return gc_pace_config_5739().target_pause_us;
 }
 
+// Issue #5761: the collection a plain thread takes while it waits in a
+// blocking primitive (script-mode tcp-accept between poll slices): a full
+// cycle when the shared window is due or a stood-down body left it pending. Only a
+// walking tree-walker segment with no IR drive of its own on the stack: the
+// tree-walker collection marks exactly that thread's walker roots, and IR
+// registers live outside them.
+void Evaluator::reclaim_tw_at_blocked_wait() {
+    if (t_tw_cur != nullptr || !t_tw_default.walking || t_tw_default.seg == nullptr)
+        return;
+    if (ir_inflight::distinct_drivers() > 0)
+        return;
+    // The waiter is idle, so a due cycle runs to completion here instead of
+    // one incremental slice per wait slice (the bodies park at their next
+    // node entry for the mark, as for any tree-walker collection).
+    if (!tw_reclaim_due() && !aura_gc_pending_reclaim())
+        return;
+    (void)reclaim_tw_unreachable_now();
+}
+
 void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #5761: a full fiber-private window graduates first, so the
     // collection below sees its objects as ordinary shared-heap objects.
@@ -2383,9 +2409,10 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // stays open: a plain thread may sweep while a body is parked (#5274).
     // Issue #5754: a walking (not parked) plain segment certifies through
     // the STW epoch, so this sweep no longer stands down for every other
-    // plain walker.
+    // plain walker. Issue #5761: a walking sibling fiber body certifies the
+    // same way; only uncertified bodies stand this slice down.
     if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
-        aura_fiber_bodies_running_other() > 0 || aura_fiber_spawn_starting() > 0 ||
+        aura_fiber_bodies_uncertified_other() > 0 || aura_fiber_spawn_starting() > 0 ||
         (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0))
         return false;
     if (::aura::config::raw(::aura::config::Key::AURA_GC_RECLAIM_OFF) != nullptr) {
@@ -2699,8 +2726,9 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // #4758: a fiber body does not sweep while a plain parent is parked in
     // fiber:join. #5754 keeps a sweep running against a walking plain
     // segment, and #5274 still lets a plain thread sweep a parked body.
+    // #5761: walking sibling bodies are certified (see above).
     if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
-        aura_fiber_bodies_running_other() > 0 || aura_fiber_spawn_starting() > 0 ||
+        aura_fiber_bodies_uncertified_other() > 0 || aura_fiber_spawn_starting() > 0 ||
         (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0)) {
         aura_gc_note_pending_reclaim();
         return false;
@@ -14580,9 +14608,16 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // Issue #5729: the allocation window is the primary trigger; the
     // process-global pending flag is polled on a stride so a sibling loop
     // that allocates nothing still serves a sweep a fiber exit asked for.
-    if (tw_reclaim_due() ||
-        (((++t_tw_pending_poll) % kTwPendingPollStride) == 0 && aura_gc_pending_reclaim())) {
+    // Issue #5761: the same stride graduates a full fiber-private window. The
+    // shared collection may run on another thread (the server's main thread,
+    // a certified sibling), so this body would otherwise never see a due
+    // window and its private frame would only grow.
+    if (tw_reclaim_due()) {
         maybe_reclaim_tw_unreachable();
+    } else if (((++t_tw_pending_poll) % kTwPendingPollStride) == 0) {
+        maybe_graduate_fiber_private_heap();
+        if (aura_gc_pending_reclaim())
+            maybe_reclaim_tw_unreachable();
     }
     if (aura::serve::g_current_fiber == nullptr && f != nullptr && p != nullptr &&
         !eval_env.is_shared_top_env()) {
