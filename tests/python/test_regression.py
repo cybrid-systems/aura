@@ -6664,6 +6664,49 @@ def test_ast_snapshot_no_workspace_warning_pipe_silent_4797():
     )
 
 
+def test_map_fiber_spawn_capture_5788():
+    """Issue #5788: a thunk minted inside primitive map must keep its captures on a fiber.
+
+    The IR closure bridge used to bind the callback with no pool, so the
+    thunk's capture frame was string-only. materialize_call_env treated
+    that length mismatch as a hard dual-path desync and handed the fiber
+    an empty env. The first free name (``job``, or the parameter ``k``
+    when the body reads it first) was reported unbound. The interpreter
+    and a same-thread apply (which falls through to call_closure) already
+    printed (2 4). --jit and --ir must match.
+    """
+    src = (
+        "(define (job k) (* k 2))\n"
+        "(define fs (map (lambda (k) (fiber:spawn (lambda () (job k)))) (list 1 2)))\n"
+        "(display (map fiber:join fs))\n"
+        "(newline)\n"
+        "(define gs (map (lambda (k) (fiber:spawn (lambda () (* k 2)))) (list 1 2)))\n"
+        "(display (map fiber:join gs))\n"
+        "(newline)\n"
+        "(display (map (lambda (k) (fiber:join (fiber:spawn (lambda () (job k))))) (list 1 2)))\n"
+        "(newline)\n"
+    )
+    expect = "(2 4)\n(2 4)\n(2 4)\n"
+    env = os.environ.copy()
+    env["AURA_SANDBOX"] = "off"
+    env["AURA_PIPELINE_STRICT"] = "0"
+    for flag in (None, "--ir", "--jit"):
+        cmd = [AURA] if flag is None else [AURA, flag]
+        r = subprocess.run(cmd, input=src, capture_output=True, text=True, timeout=60, env=env)
+        label = flag or "eval"
+        assert r.returncode == 0, f"#5788 {label} exited {r.returncode}: {(r.stderr or '')[-500:]!r}"
+        assert r.stdout == expect, f"#5788 {label} stdout {r.stdout!r}"
+        assert "unbound variable" not in (r.stderr or ""), f"#5788 {label} still unbound: {(r.stderr or '')[-500:]!r}"
+    ir_bridge = (REPO / "src/compiler/service_eval_ir.cpp").read_text(encoding="utf-8")
+    ev_bridge = (REPO / "src/compiler/service_eval.cpp").read_text(encoding="utf-8")
+    assert "Issue #5788" in ir_bridge and "arm_bridge_pool" in ir_bridge, (
+        "#5788: eval_ir bridge no longer stamps the callback pool"
+    )
+    assert "Issue #5788" in ev_bridge and "arm_bridge_pool" in ev_bridge, (
+        "#5788: eval bridge no longer stamps the callback pool"
+    )
+
+
 for tf in [
     test_jit_soundness_4567,
     test_type_feedback_4568,
@@ -6738,6 +6781,7 @@ for tf in [
     test_fiber_cancel_4708,
     test_fiber_hash_key_survives_rebind_4709,
     test_fiber_parallel_hash_set_env_4730,
+    test_map_fiber_spawn_capture_5788,
     test_fiber_sibling_define_dispatch_4712,
     test_fiber_sibling_dispatch_across_rebind_4715_regression,
     test_fiber_superseded_generation_4715,
