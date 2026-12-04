@@ -60,6 +60,9 @@ export struct Options {
     // #5771: worst-case region buffer bytes on the C stack along any call
     // chain (S022 above it); 0 = no budget
     std::uint64_t max_stack = 0;
+    // #5770: the subset files being read through (require "./m"), outermost
+    // first, so a require cycle is a diagnostic instead of a loop
+    std::vector<std::string> import_stack;
 };
 
 export struct Result {
@@ -121,6 +124,7 @@ namespace detail {
         std::uint32_t line = 0;
         std::uint32_t column = 0;
         std::vector<Node> kids;
+        std::string str; // #5770: a string literal's contents (kind Other, text "string")
 
         [[nodiscard]] bool is_sym(std::string_view s) const noexcept {
             return kind == NK::Sym && text == s;
@@ -253,6 +257,9 @@ namespace detail {
                 case TokenKind::String:
                     n.kind = NK::Other;
                     n.text = "string";
+                    n.str = std::string(tok.text);
+                    if (n.str.size() >= 2 && n.str.front() == '"' && n.str.back() == '"')
+                        n.str = n.str.substr(1, n.str.size() - 2);
                     return true;
                 case TokenKind::Quote:
                 case TokenKind::QuasiQuote:
@@ -421,6 +428,9 @@ namespace detail {
         bool has_pointer = false;
         bool laid_out = false;
         bool field_errors = false;
+        // #5770: defined by a required subset module; its header has the C
+        // definition, so this file includes that header instead
+        bool imported = false;
     };
 
     // ── Provenance: which regions a pointer may point into ──────────────────
@@ -675,6 +685,12 @@ namespace detail {
         // a same-named symbol elsewhere in the program cannot interpose the
         // module's own calls.
         std::string impl_name;
+        // #5770: defined outside this file: a (c-extern ...) C function or an
+        // export of a required subset module. `header` is what declares it
+        // ("" for a c-extern without one: the .c gets a prototype).
+        bool external = false;
+        std::string header;
+        bool from_module = false;
         [[nodiscard]] const std::string& internal_name() const {
             return impl_name.empty() ? c_name : impl_name;
         }
@@ -799,6 +815,9 @@ namespace detail {
         void collect_sig(const Node& form);
         void collect_define(const Node& form);
         void collect_export(const Node& form, bool runtime);
+        void collect_extern(const Node& form);
+        void import_module(const Node& form);
+        std::vector<std::string> module_headers_; // #5770: in require order
         bool layout(Struct& s, std::set<std::string>& visiting);
         void check_exports();
         std::string render_header();
@@ -1110,6 +1129,184 @@ namespace detail {
             return;
         }
         fn.sig = std::move(sig);
+    }
+
+    void Program::collect_extern(const Node& form) {
+        // #5770: (c-extern name (T ...) -> R ["header.h" | "<header.h>"])
+        const bool has_header = form.kids.size() == 6;
+        if ((form.kids.size() != 5 && !has_header) || form.kids[1].kind != NK::Sym ||
+            !form.kids[2].is_list() || !form.kids[3].is_sym("->") ||
+            (has_header && (form.kids[5].kind != NK::Other || form.kids[5].text != "string"))) {
+            diag(form, "S004",
+                 "(c-extern name (ParamType ...) -> ReturnType \"header.h\") is malformed");
+            return;
+        }
+        const auto& name = form.kids[1].text;
+        if (fn_index_.contains(name) || constants_.contains(name)) {
+            diag(form.kids[1], "S018", std::format("'{}' is defined twice", name));
+            return;
+        }
+        FnSig sig;
+        sig.line = form.line;
+        sig.column = form.column;
+        sig.text = unparse(form);
+        bool ok = true;
+        for (const auto& pt : form.kids[2].kids) {
+            auto t = parse_type(pt, false, false, false);
+            if (!t) {
+                ok = false;
+                continue;
+            }
+            if (t->kind == TK::Struct) {
+                diag(pt, "S023",
+                     std::format("struct '{}' passed by value; pass (Ptr {}) or (ConstPtr {})",
+                                 t->name, t->name, t->name));
+                ok = false;
+                continue;
+            }
+            if (t->kind == TK::Fn) {
+                diag(pt, "S016", "a c-extern function takes no function values");
+                ok = false;
+                continue;
+            }
+            sig.params.push_back(std::move(*t));
+        }
+        auto r = parse_type(form.kids[4], true, false, false);
+        if (!r || r->kind == TK::Struct || r->kind == TK::Fn) {
+            if (r)
+                diag(form.kids[4], "S016",
+                     "a c-extern function returns a scalar, a pointer or Void");
+            ok = false;
+        } else {
+            sig.ret = std::move(*r);
+        }
+        Function f;
+        f.name = name;
+        f.c_name = export_spelling(name);
+        f.external = true;
+        if (has_header) {
+            f.header = form.kids[5].str;
+            const bool angled =
+                f.header.size() > 2 && f.header.front() == '<' && f.header.back() == '>';
+            if (f.header.empty() || f.header.find_first_of("\"\n") != std::string::npos ||
+                (f.header.front() == '<') != angled) {
+                diag(form.kids[5], "S016",
+                     std::format("c-extern header '{}' is not \"name.h\" or \"<name.h>\"",
+                                 f.header));
+                ok = false;
+            }
+        }
+        if (!c_identifier(f.c_name) || f.c_name.starts_with("aura_") ||
+            f.c_name.find("__") != std::string::npos) {
+            diag(form.kids[1], "S016",
+                 std::format("'{}' names C function '{}', which is not a valid C identifier or "
+                             "is reserved ('__' or 'aura_')",
+                             name, f.c_name));
+            ok = false;
+        }
+        if (!ok) {
+            f.sig_failed = true;
+        } else {
+            f.sig = std::move(sig);
+        }
+        fn_index_.emplace(name, functions_.size());
+        functions_.push_back(std::move(f));
+    }
+
+    void Program::import_module(const Node& form) {
+        // #5770: (require "./util") of another subset file. Its exported
+        // functions and its structs become usable here; the C side includes
+        // util.h and links util.c, which `aura --emit-c --no-runtime util.aura`
+        // writes.
+        const auto& spec = form.kids[1].str;
+        auto dir = std::filesystem::path(opt_.source_path).parent_path();
+        auto path = dir / spec;
+        if (path.extension() != ".aura")
+            path += ".aura";
+        path = path.lexically_normal();
+        const auto key = path.string();
+        if (std::ranges::find(opt_.import_stack, key) != opt_.import_stack.end() ||
+            key == std::filesystem::path(opt_.source_path).lexically_normal().string()) {
+            diag(form, "S018", std::format("require cycle through '{}'", spec));
+            return;
+        }
+        std::ifstream in(path, std::ios::binary);
+        if (!in) {
+            diag(form, "S018", std::format("cannot read subset module '{}' ({})", spec, key));
+            return;
+        }
+        const std::string text((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+        Options sub_opt;
+        sub_opt.source_path = key;
+        sub_opt.header_name = path.stem().string() + ".h";
+        sub_opt.c_name = path.stem().string() + ".c";
+        sub_opt.freestanding = opt_.freestanding;
+        sub_opt.import_stack = opt_.import_stack;
+        sub_opt.import_stack.push_back(
+            std::filesystem::path(opt_.source_path).lexically_normal().string());
+        Program sub(sub_opt);
+        const auto r = sub.run(text);
+        if (!r.ok()) {
+            const auto& d = r.diagnostics.front();
+            diag(form, "S018",
+                 std::format("subset module '{}' does not compile ({} violation(s)); first: "
+                             "{}:{}:{}: {} {}",
+                             spec,
+                             r.diagnostic_total == 0 ? r.diagnostics.size() : r.diagnostic_total,
+                             key, d.line, d.column, d.rule, d.message));
+            return;
+        }
+        // its header, once, and the headers it includes itself come first
+        for (const auto& h : sub.module_headers_)
+            if (std::ranges::find(module_headers_, h) == module_headers_.end())
+                module_headers_.push_back(h);
+        if (std::ranges::find(module_headers_, sub_opt.header_name) == module_headers_.end())
+            module_headers_.push_back(sub_opt.header_name);
+        for (const auto& st : sub.structs_) {
+            if (const auto it = struct_index_.find(st.name); it != struct_index_.end()) {
+                if (structs_[it->second].imported && structs_[it->second].c_name == st.c_name)
+                    continue; // the same struct through two requires
+                diag(form, "S019",
+                     std::format("struct '{}' from '{}' is already defined here", st.name, spec));
+                continue;
+            }
+            Struct copy = st;
+            copy.imported = true;
+            copy.line = form.line;
+            copy.column = form.column;
+            struct_index_.emplace(copy.name, structs_.size());
+            structs_.push_back(std::move(copy));
+            const auto idx = structs_.size() - 1;
+            for (std::size_t k = 0; k < structs_[idx].fields.size(); ++k) {
+                const auto& fname = structs_[idx].fields[k].name;
+                accessors_[std::format("{}-{}", st.name, fname)] = Accessor{idx, k, Access::Get};
+                accessors_[std::format("set-{}-{}!", st.name, fname)] =
+                    Accessor{idx, k, Access::Set};
+            }
+        }
+        for (const auto& fn : sub.functions_) {
+            if (!fn.exported || !fn.sig || fn.lifted)
+                continue;
+            if (fn_index_.contains(fn.name)) {
+                diag(form, "S018",
+                     std::format("'{}' from '{}' is already defined here", fn.name, spec));
+                continue;
+            }
+            Function f;
+            f.name = fn.name;
+            f.c_name = fn.c_name;
+            f.sig = fn.sig;
+            f.external = true;
+            f.from_module = true;
+            f.header = sub_opt.header_name;
+            // the callee module's own worst case counts toward this file's
+            if (const auto b = sub.stack_bounds_.find(fn.name);
+                b != sub.stack_bounds_.end() && b->second.region)
+                f.region_bytes = *b->second.region;
+            fn_index_.emplace(f.name, functions_.size());
+            functions_.push_back(std::move(f));
+        }
     }
 
     void Program::collect_define(const Node& form) {
@@ -2074,8 +2271,8 @@ namespace detail {
                 "the body of with-region; it may not escape");
             return error_val();
         }
-        if (h == "define" || h == "c-sig" || h == "c-struct" || h == "c-export" ||
-            h == "c-export-runtime" || h == "c-prefix") {
+        if (h == "define" || h == "c-sig" || h == "c-extern" || h == "c-struct" ||
+            h == "c-export" || h == "c-export-runtime" || h == "c-prefix") {
             p_.diag(n, "S018", std::format("({} ...) is only allowed at top level", h));
             return error_val();
         }
@@ -3006,7 +3203,7 @@ namespace detail {
 
     Val FnEmitter::ev_call(const Node& n, Function& callee, bool discard, Tail* tail) {
         (void)tail;
-        if (!callee.sig || callee.def == nullptr)
+        if (!callee.sig || (callee.def == nullptr && !callee.external))
             return error_val(); // reported at the definition
         const auto& sig = *callee.sig;
         const auto args = std::span(n.kids).subspan(1);
@@ -3143,7 +3340,7 @@ namespace detail {
     void Program::compute_stack_bounds() {
         std::map<std::string, const Function*> nodes;
         for (const auto& fn : functions_)
-            if (fn.sig && (fn.def != nullptr || fn.lifted) && !fn.def_failed)
+            if (fn.sig && (fn.def != nullptr || fn.lifted || fn.external) && !fn.def_failed)
                 nodes.emplace(fn.name, &fn);
         const auto edges = [&](const Function& fn) {
             std::set<std::string> out;
@@ -3327,6 +3524,12 @@ namespace detail {
 
     void Program::collect(const std::vector<Node>& forms) {
         collect_prefix(forms);
+        // #5770: required subset modules first (their structs are types here)
+        for (const auto& form : forms)
+            if (form.head() == "require" && form.kids.size() >= 2 &&
+                form.kids[1].kind == NK::Other && form.kids[1].text == "string" &&
+                form.kids[1].str != "std/csub" && !form.kids[1].str.starts_with("std/"))
+                import_module(form);
         // pass 1: names of structs and constants (types and lengths refer to them)
         for (const auto& form : forms) {
             const auto h = form.head();
@@ -3391,6 +3594,8 @@ namespace detail {
                 }
             } else if (h == "c-sig") {
                 collect_sig(form);
+            } else if (h == "c-extern") {
+                collect_extern(form);
             } else if (h == "define") {
                 if (form.kids.size() >= 2 && form.kids[1].kind == NK::Sym)
                     continue; // constants: pass 1
@@ -3398,20 +3603,21 @@ namespace detail {
             } else if (h == "c-export" || h == "c-export-runtime" || h == "c-prefix") {
                 continue; // after every define is known / handled first
             } else if (h == "require") {
-                const bool csub = form.kids.size() >= 2 && form.kids[1].kind == NK::Other &&
-                                  form.kids[1].text == "string";
-                // the reader drops string contents; the only module a subset file
-                // may require is std/csub, checked textually in run()
-                if (!csub)
+                const bool str = form.kids.size() >= 2 && form.kids[1].kind == NK::Other &&
+                                 form.kids[1].text == "string";
+                // std/csub, or another subset file (imported above, #5770)
+                if (!str ||
+                    (form.kids[1].str.starts_with("std/") && form.kids[1].str != "std/csub"))
                     diag(form, "S018",
-                         "(require \"std/csub\") is the only module a subset file uses");
+                         "a subset file requires std/csub and other subset files only "
+                         "(require \"./util\")");
             } else if (form.is_list() && !form.kids.empty()) {
                 if (const auto why = forbidden_reason(h); !why.empty())
                     diag(form, "S002", std::format("'{}' is not in the subset: {}", h, why));
                 else
                     diag(form, "S018",
                          std::format("top-level ({} ...) is not allowed; a subset file holds "
-                                     "c-struct, c-sig, define and c-export forms only",
+                                     "c-struct, c-sig, c-extern, define and c-export forms only",
                                      h.empty() ? "?" : h));
             } else {
                 diag(form, "S018", "a bare top-level expression is not allowed in a subset file");
@@ -3464,7 +3670,7 @@ namespace detail {
                 for (const auto& form : fn.def->kids | std::views::drop(2))
                     walk(form);
         for (auto& fn : functions_) {
-            if (fn.lifted)
+            if (fn.lifted || fn.external)
                 continue;
             if (fn.def == nullptr) {
                 if (fn.sig && !fn.def_failed)
@@ -3552,29 +3758,15 @@ namespace detail {
         // #5768: without (require "std/csub" all:) the same file cannot run in
         // the interpreter (c-sig and friends are unbound there), so the
         // differential check would be impossible
-        if (!std::ranges::any_of(forms, [](const Node& f) { return f.head() == "require"; }) &&
+        if (!std::ranges::any_of(forms,
+                                 [](const Node& f) {
+                                     return f.head() == "require" && f.kids.size() >= 2 &&
+                                            f.kids[1].str == "std/csub";
+                                 }) &&
             !forms.empty())
             diag(forms.front(), "S018",
                  "a subset file starts with (require \"std/csub\" all:), so the same source "
                  "also runs in the interpreter");
-        // `(require "...")` strings are dropped by the reader; check the text.
-        for (const auto& form : forms) {
-            if (form.head() != "require")
-                continue;
-            // the form's first line must name std/csub
-            std::size_t line = 1;
-            std::size_t pos = 0;
-            while (line < form.line && pos < source.size()) {
-                if (source[pos] == '\n')
-                    ++line;
-                ++pos;
-            }
-            const auto end = source.find('\n', pos);
-            const auto text =
-                source.substr(pos, end == std::string_view::npos ? source.size() - pos : end - pos);
-            if (text.find("\"std/csub\"") == std::string_view::npos)
-                diag(form, "S018", "(require \"std/csub\") is the only module a subset file uses");
-        }
         collect(forms);
         check_exports();
         std::vector<Line> body;
@@ -3982,14 +4174,23 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                  "   AURA_SUB_USER_TRAP a trap calls abort(). */\n"
                  "AURA_SUB_NORETURN void aura_sub_trap(int32_t code);\n#endif\n\n";
         }
+        // #5770: required subset modules declare their structs and exports
+        for (const auto& mh : module_headers_)
+            h += std::format("#include \"{}\"\n", mh);
+        if (!module_headers_.empty())
+            h += "\n";
         // structs: forward typedefs, then by-value dependency order
+        bool any_struct = false;
         for (const auto& s : structs_)
-            h += std::format("typedef struct {} {};\n", s.c_name, s.c_name);
-        if (!structs_.empty())
+            if (!s.imported) {
+                h += std::format("typedef struct {} {};\n", s.c_name, s.c_name);
+                any_struct = true;
+            }
+        if (any_struct)
             h += "\n";
         std::set<std::string> done;
         std::function<void(const Struct&)> emit_struct = [&](const Struct& s) {
-            if (done.contains(s.name))
+            if (done.contains(s.name) || s.imported)
                 return;
             done.insert(s.name);
             for (const auto& f : s.fields) {
@@ -4053,6 +4254,18 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                         "   from regions; see docs/subset-c.md (Aura #5574). */",
                         opt_.freestanding ? " --freestanding" : "", opt_.source_path));
         add(std::format("#include \"{}\"", opt_.header_name));
+        // #5770: the headers that declare the c-extern functions
+        {
+            std::vector<std::string> seen;
+            for (const auto& fn : functions_) {
+                if (!fn.external || fn.from_module || fn.header.empty() || !fn.sig ||
+                    std::ranges::find(seen, fn.header) != seen.end())
+                    continue;
+                seen.push_back(fn.header);
+                add(fn.header.front() == '<' ? std::format("#include {}", fn.header)
+                                             : std::format("#include \"{}\"", fn.header));
+            }
+        }
         // #5764: emit only the helpers the code names, plus their dependencies
         std::set<std::string_view> used;
         {
@@ -4125,13 +4338,13 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                 add(hp.text);
         bool any_assert = false;
         for (const auto& s : structs_)
-            if (s.laid_out)
+            if (s.laid_out && !s.imported)
                 any_assert = true;
         if (any_assert) {
             add("/* ---- layout (LP64); the header is authoritative elsewhere ---- */");
             add("#if UINTPTR_MAX == 0xFFFFFFFFFFFFFFFFu");
             for (const auto& s : structs_) {
-                if (!s.laid_out)
+                if (!s.laid_out || s.imported)
                     continue;
                 add(std::format("_Static_assert(sizeof({}) == {}u, \"layout of {} (#5578)\");",
                                 s.c_name, s.size, s.name));
@@ -4146,6 +4359,22 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
         }
         for (const auto& td : fn_typedef_order_)
             add(td);
+        // #5770: a c-extern without a header gets its prototype here
+        for (const auto& fn : functions_) {
+            if (!fn.external || fn.from_module || !fn.header.empty() || !fn.sig)
+                continue;
+            std::string params;
+            for (std::size_t i = 0; i < fn.sig->params.size(); ++i) {
+                if (i != 0)
+                    params += ", ";
+                params += c_type(fn.sig->params[i]);
+            }
+            if (params.empty())
+                params = "void";
+            const auto ret = c_type(fn.sig->ret);
+            add(std::format("extern {}{}{}({});", ret, ret.ends_with('*') ? "" : " ", fn.c_name,
+                            params));
+        }
         // prototypes for internal functions, lifted lambdas and the static
         // bodies behind interposition-safe exports (#5765)
         for (const auto& fn : functions_) {

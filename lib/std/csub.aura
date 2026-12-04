@@ -18,6 +18,9 @@
 ;   (c-export f ...)          ; C ABI symbol + prototype in the header
 ;   (c-export-runtime f ...)  ; also callable from Aura via the std/ffi bridge
 ;   (c-prefix mb-)            ; exported C names and struct typedefs get mb_
+;   (c-extern f (ParamType ...) -> ReturnType "hal.h")   ; a C function (#5770);
+;       here it calls the procedure bound with (csub-bind-extern! 'f proc)
+;   (require "./util")        ; another subset file: its exports and structs
 ;
 ;   (with-region CAPACITY (lambda (r) body ...))  ; a region of CAPACITY bytes
 ;   (alloc r T)          ; zeroed T in region r -> (Ptr T)
@@ -131,6 +134,25 @@
 (define (ptr-set! p v) (vector-set! p 0 v))
 (define (c-assert c) (if c #t (error "c-assert failed (trap 4)")))
 (define (float->int f) (exact (truncate f)))
+
+; #5770: c-extern functions are C code; the interpreter calls an Aura stand-in
+; bound by the test or the driver: (csub-bind-extern! 'hal-millis (lambda () 7)).
+(define csub-extern-impls '())
+(define (csub-bind-extern! name proc)
+  (set! csub-extern-impls (cons (cons name proc) csub-extern-impls))
+  (void))
+(define (csub-extern name)
+  (lambda args
+    (let ((hit (assoc name csub-extern-impls)))
+      (if hit
+          (apply (cdr hit) args)
+          (error "c-extern function has no interpreter stand-in; bind one with (csub-bind-extern! 'name proc)"
+                 name)))))
+(defmacro (c-extern name params arrow ret . header)
+  (if (eq? arrow '->)
+      (list 'begin (list 'define name (list 'csub-extern (list 'quote name))) '(void))
+      (error "c-extern: expected (c-extern name (ParamType ...) -> ReturnType \"header.h\")"
+             params ret)))
 
 (defmacro (c-sig name params arrow ret)
   (if (eq? arrow '->)
