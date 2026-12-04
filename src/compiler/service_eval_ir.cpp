@@ -433,6 +433,20 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
                 ne.bind(snap->func_free_vars[i], bridge_value(snap->env[i]));
             for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
                 ne.bind(snap->func_params[i], args[i]);
+            // Issue #5788: those binds are pool-less, so only the string
+            // array is filled. A lambda evaluated in this body captures
+            // that env. materialize_call_env treats the length mismatch
+            // as a hard dual-path desync and returns an empty env, so a
+            // fiber applying the thunk (a map callback passed to
+            // fiber:spawn) reports the first free name unbound. A
+            // same-thread call fails this eval_flat and falls through to
+            // call_closure, which hides the hole. Stamp the body pool
+            // before eval_flat: set_pool rekeys the string rows into that
+            // pool's SymIds and the capture stays consistent.
+            auto arm_bridge_pool = [&ne](const aura::ast::StringPool* pool) {
+                if (pool != nullptr)
+                    ne.set_pool(pool);
+            };
             // Try bridge data from IR module. Issue #224 Cycle 2:
             // shared_ptr is a non-owning view; dereference via .get()
             // and const_cast (eval_flat's signature takes non-const
@@ -440,6 +454,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             if (snap->func_id < ir_mod.closure_bridge.size()) {
                 auto& bd = ir_mod.closure_bridge[snap->func_id];
                 if (bd.flat && bd.pool) {
+                    arm_bridge_pool(bd.pool.get()); // Issue #5788
                     auto r = evaluator_.eval_flat(*const_cast<ast::FlatAST*>(bd.flat.get()),
                                                   *const_cast<ast::StringPool*>(bd.pool.get()),
                                                   bd.body_id, ne);
@@ -460,6 +475,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
                     auto f_pr = aura::parser::parse_to_flat(bd.body_source, *f_flat, *f_pool);
                     if (f_pr.success && f_pr.root != aura::ast::NULL_NODE) {
                         f_flat->root = f_pr.root;
+                        arm_bridge_pool(f_pool); // Issue #5788
                         auto r = evaluator_.eval_flat(*f_flat, *f_pool, f_pr.root, ne);
                         if (r)
                             return *r;

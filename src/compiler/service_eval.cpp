@@ -1010,6 +1010,14 @@ namespace aura::compiler {
                 ne.bind(snap->func_free_vars[i], snap->env[i]);
             for (std::size_t i = 0; i < snap->func_params.size() && i < args.size(); ++i)
                 ne.bind(snap->func_params[i], args[i]);
+            // Issue #5788: same pool stamp as the eval_ir bridge. A
+            // pool-less bind leaves the capture string-only;
+            // materialize_call_env then drops it, and a fiber running
+            // the thunk reports the first free name unbound.
+            auto arm_bridge_pool = [&ne](const aura::ast::StringPool* pool) {
+                if (pool != nullptr)
+                    ne.set_pool(pool);
+            };
 
             // Try fast path: bridge data from current module.
             // Issue #224 Cycle 2: shared_ptr is a non-owning view;
@@ -1021,6 +1029,7 @@ namespace aura::compiler {
             if (snap->func_id < ir_mod.closure_bridge.size()) {
                 auto& bd = ir_mod.closure_bridge[snap->func_id];
                 if (bd.flat && bd.pool) {
+                    arm_bridge_pool(bd.pool.get()); // Issue #5788
                     auto r = evaluator_.eval_flat(*const_cast<ast::FlatAST*>(bd.flat.get()),
                                                   *const_cast<ast::StringPool*>(bd.pool.get()),
                                                   bd.body_id, ne);
@@ -1044,6 +1053,7 @@ namespace aura::compiler {
                     auto f_pr = aura::parser::parse_to_flat(bd.body_source, *f_flat, *f_pool);
                     if (f_pr.success && f_pr.root != aura::ast::NULL_NODE) {
                         f_flat->root = f_pr.root;
+                        arm_bridge_pool(f_pool); // Issue #5788
                         auto r = evaluator_.eval_flat(*f_flat, *f_pool, f_pr.root, ne);
                         if (r)
                             return *r;
@@ -1071,6 +1081,7 @@ namespace aura::compiler {
                     // The source is a (define name body) — body is child 0
                     auto define_v = f_flat->get(f_pr.root);
                     if (define_v.tag == aura::ast::NodeTag::Define && !define_v.children.empty()) {
+                        arm_bridge_pool(f_pool); // Issue #5788
                         auto r = evaluator_.eval_flat(*f_flat, *f_pool, define_v.child(0), ne);
                         if (r)
                             return *r;

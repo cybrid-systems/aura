@@ -3468,7 +3468,21 @@ capture_mutation_concurrency_health_snapshot(Evaluator& ev) noexcept {
 // health) is snapshot + score only — no extra stores (AC3).
 static std::optional<aura::core::AuraError>
 maybe_reject_mutation_concurrency_health(Evaluator& ev, bool region_concurrent) noexcept {
-    const auto snap = capture_mutation_concurrency_health_snapshot(ev);
+    auto snap = capture_mutation_concurrency_health_snapshot(ev);
+    // Issue #5786: a heap-slot auto-guard (vector-set! / hash-set! /
+    // set-car!, #4908) does not relocate the AST, and its exit already
+    // skips the densify walks (#4346). A boot densify whose pin contract
+    // failed still bumps the sticky fail total and clears the last
+    // envframe / closure axes (#2266 / #2341). Production admit then
+    // refuses every later guarded write as concurrency-health:densify-fail,
+    // which is what drops a sandbox-on serve tick. Drop only the densify
+    // signals for this admit. Steal, residual, hold, and mailbox still
+    // score, and an AST mutate (flag clear) keeps the #2985 close-loop.
+    if (t_heap_auto_guard_admit_4908) {
+        snap.densify_consistency_fail_total = 0;
+        snap.last_densify_envframe_ok = 1;
+        snap.last_densify_closure_remount_ok = 1;
+    }
     const auto h = compute_mutation_concurrency_health(snap);
     const auto act = mutation_concurrency_health_admit_action(h, region_concurrent);
     note_mutation_concurrency_health_admit(act);

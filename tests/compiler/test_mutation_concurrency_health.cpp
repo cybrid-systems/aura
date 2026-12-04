@@ -12,6 +12,7 @@
 
 #include "compiler/mutation_concurrency_health.hh"
 #include "compiler/typed_mutation_audit.h"
+#include "core/capability_model.hh"
 #include "core/densify_consistency_report.h"
 #include "core/gc_hooks.h"
 #include "serve/fiber.h"
@@ -34,8 +35,13 @@ using aura::compiler::CompilerService;
 using aura::compiler::compute_mutation_concurrency_health;
 using aura::compiler::MutationConcurrencyHealthSnapshot;
 using aura::compiler::types::as_int;
+using aura::compiler::types::as_string_idx;
+using aura::compiler::types::as_vector_idx;
+using aura::compiler::types::is_error;
 using aura::compiler::types::is_hash;
 using aura::compiler::types::is_int;
+using aura::compiler::types::is_string;
+using aura::compiler::types::is_vector;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
@@ -336,6 +342,102 @@ static void ac2985_5_inject_clear_resumes() {
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
 }
 
+// Issue #5786: a sandbox-on serve latches densify-fail when boot's Moving
+// pin contract fails (#2266 / #2341, sticky process counter). Every later
+// tick that vector-set!s a workspace vector was refused as
+// concurrency-health:densify-fail, so the session answered err/drop and
+// never entered the game. A heap-slot write does not relocate the AST.
+// Twelve ticks stand in for the long-running serve. An AST set-code keeps
+// the #2985 close-loop. The issues runner exports AURA_SANDBOX=off;
+// production defaults are what make the default sandbox's admit hard.
+static void ac5786_serve_tick_vector_set_under_densify_fail() {
+    std::println("\n--- #5786: serve ticks vector-set! under a latched densify-fail ---");
+    aura::compiler::reset_mutation_concurrency_health_admit_for_test();
+    namespace dens = aura::core::densify_consistency;
+    struct RestoreDensify {
+        std::uint64_t total;
+        bool env_ok;
+        bool clo_ok;
+        ~RestoreDensify() {
+            dens::g_densify_consistency_fail_total.store(total, std::memory_order_relaxed);
+            dens::note_last_densify_envframe_ok(env_ok);
+            dens::note_last_densify_closure_remount_ok(clo_ok);
+        }
+    } restore{dens::densify_consistency_fail_total(), dens::last_densify_envframe_ok(),
+              dens::last_densify_closure_remount_ok()};
+
+    CompilerService cs;
+    auto defined = cs.eval("(define published5786 (vector 0))");
+    CHECK(defined.has_value(), "5786: workspace vector defined before the latch");
+    auto bound = cs.eval("published5786");
+    CHECK(bound.has_value() && is_vector(*bound), "5786: binding is a vector");
+    if (bound.has_value() && is_vector(*bound)) {
+        CHECK(cs.evaluator().vector_is_workspace_reachable(
+                  static_cast<std::size_t>(as_vector_idx(*bound))),
+              "5786: the tick vector is workspace-reachable");
+    }
+
+    dens::bump_densify_consistency_fail_total();
+    dens::note_last_densify_envframe_ok(false);
+    dens::note_last_densify_closure_remount_ok(false);
+    // Restricted before the production audit so the WAL turns on. Flipping
+    // Restricted afterwards leaves WAL off and the schedule gate refuses
+    // every mutate as posture-degraded, which is not the tick failure.
+    cs.evaluator().set_effect_sandbox_mode(1);
+    aura::compiler::typed_audit::apply_production_audit_defaults();
+    // --preset dev mints a soft mutate grant and leaves Restricted in
+    // place. Without that grant a published vector-set! dies as
+    // effect-denied before the health admit. Production defaults keep
+    // the admit hard.
+    const auto soft = cs.evaluator().enter_soft_session(0);
+    CHECK(soft.active && !soft.refused, "5786: preset-dev soft session grants mutate");
+
+    auto ticks = cs.eval("(try (let loop ((i 1))"
+                         "  (if (> i 12)"
+                         "    (vector-ref published5786 0)"
+                         "    (begin"
+                         "      (vector-set! published5786 0 i)"
+                         "      (loop (+ i 1)))))"
+                         "  (catch (e) (if (string? e) e \"caught-non-string\")))");
+    if (!ticks)
+        std::println(std::cerr, "5786 diag: {}", ticks.error().message);
+    else if (is_string(*ticks))
+        std::println(std::cerr, "5786 caught: {}", cs.evaluator().string_at(as_string_idx(*ticks)));
+    CHECK(ticks.has_value() && is_int(*ticks) && as_int(*ticks) == 12,
+          "5786: twelve sandbox-on ticks vector-set! the workspace vector");
+
+    auto local = cs.eval("(let ((v (list->vector (list 1 2 3))))"
+                         "  (vector-set! v 0 9)"
+                         "  (vector-ref v 0))");
+    CHECK(local.has_value() && is_int(*local) && as_int(*local) == 9,
+          "5786: a locally created vector still vector-set!s");
+
+    // set-code returns an merr pair (kind . (message . ())) on admit
+    // failure. It does not throw, so try/catch alone stays empty.
+    auto ast = cs.eval("(let ((r (try (set-code \"(define (g5786) 1)\")"
+                       "               (catch (e) e))))"
+                       "  (cond"
+                       "    ((string? r) r)"
+                       "    ((and (pair? r) (pair? (cdr r)) (string? (car (cdr r))))"
+                       "     (car (cdr r)))"
+                       "    (else \"set-code-ok\")))");
+    std::string why;
+    if (!ast)
+        why = ast.error().message;
+    else if (is_string(*ast))
+        why = cs.evaluator().string_at(as_string_idx(*ast));
+    else if (is_error(*ast))
+        why = cs.evaluator().soft_error_message(*ast);
+    const bool ast_refused = why.find("densify-fail") != std::string::npos;
+    if (!ast_refused)
+        std::println(std::cerr, "5786 set-code: {}", why.empty() ? "<empty>" : why);
+    CHECK(ast_refused, "5786: an AST set-code is still refused for densify-fail");
+
+    aura::compiler::typed_audit::apply_dev_audit_defaults();
+    aura::core::capability::reset_capability_effects_for_test();
+    aura::compiler::reset_mutation_concurrency_health_admit_for_test();
+}
+
 static void ac2985_6_source_and_linter() {
     std::println("\n--- #2985 AC6: source-cite + linter ---");
     const auto hh = read_file("src/compiler/mutation_concurrency_health.hh");
@@ -362,6 +464,10 @@ static void ac2985_6_source_and_linter() {
 
 int run_test_mutation_concurrency_health() {
     std::println("=== Issue #2379: mutation-concurrency-health ===");
+    // Before AC2, which permanently bumps the process steal-mismatch
+    // counter. A leftover steal-mismatch outranks densify-fail and would
+    // refuse the tick for the wrong reason.
+    ac5786_serve_tick_vector_set_under_densify_fail();
     ac1_vacuous_healthy();
     ac2_force_reason_and_inject();
     ac3_pure_identical();
