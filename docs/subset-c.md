@@ -22,8 +22,11 @@ aura --emit-c --no-runtime --error-format=json prog.aura prog.c
 ```
 
 `--no-line` drops the `#line` directives. On any rule violation the command
-prints every diagnostic (up to 50), exits 1 and writes nothing: a file is
-either entirely in the subset or not compiled. There is no silent fallback
+prints every diagnostic (up to 50; the summary line counts all of them,
+`(60 violation(s), the first 50 shown)`), exits 1 and writes nothing: a file
+is either entirely in the subset or not compiled. With
+`--error-format=json` every stderr line is a JSON object, the last one
+`{"kind":"summary","violations":N,"shown":M,...}`. There is no silent fallback
 to the runtime path.
 
 ## Writing subset code
@@ -71,7 +74,7 @@ A subset file is plain Aura that requires `std/csub`:
 | `(ConstPtr T)` | `const T *` | writes through it are S020 |
 | `(Array T N)` | `T[N]` | only as a struct field or behind a pointer (`alloc`) |
 | `Region` | `aura_sub_region *` | parameter type only |
-| `(Fn (T ...) R)` | function pointer | no captures |
+| `(Fn (T ...) R)` | function pointer | no captures; internal only: not in an exported signature (S016) |
 | `Name` (a `c-struct`) | `struct Name` | by pointer only, never by value |
 
 ### Expressions
@@ -108,11 +111,13 @@ named `let` (compiled to a C loop; every recursive call must be a tail call),
 * Division or `modulo`/`remainder` by zero is an error in the interpreter
   and trap 3 in C.
 * Index out of range is an error in the interpreter and trap 2 in C.
+* Region capacity: `alloc` charges the region with the C sizes and
+  alignment (LP64: Int, Float and pointers 8 bytes, Bool 1, structs and
+  arrays as laid out in the header), so an exhausted region is an error
+  (`trap 7`) in the interpreter and trap 7 in C at the same call.
 
 ### Known differences
 
-* Region capacity is not enforced by the interpreter; C traps (7) when a
-  region is exhausted.
 * Float formatting differs (the interpreter prints `2.0`, a C program prints
   what its `printf` format says); the tests compare values, not text.
 * A trap ends the C program (or calls the embedder's handler); in the
@@ -125,14 +130,14 @@ Every diagnostic is `file:line:col: error[Sxxx title]: message`; with
 `--error-format=json` it is the #5240 object with message `"[Sxxx title]
 ..."` and a suggestion pointing at the rule below. Rule ids are stable.
 
-<a id="S001"></a>**S001 syntax** malformed subset form (empty body, wrong `cond` clause).
+<a id="S001"></a>**S001 syntax** malformed subset form (an empty body such as `(define (f))`, a wrong `cond` clause).
 <a id="S002"></a>**S002 forbidden-form** a form that needs the runtime: `eval`, `spawn`/fibers/channels, `call/cc`, self-modification (`mutate:*`), I/O, macros.
 <a id="S003"></a>**S003 unknown-name** a name that is neither a local, a subset primitive nor a function of this file.
 <a id="S004"></a>**S004 missing-signature** a function without `c-sig`, a `c-sig` without a `define`, or a parameter count mismatch.
 <a id="S005"></a>**S005 dynamic-type** `Any` or an unknown type name.
 <a id="S006"></a>**S006 type-mismatch** an expression of the wrong type; Int literal outside the fixnum range.
 <a id="S007"></a>**S007 implicit-coercion** mixing Int and Float, or `/` on Int.
-<a id="S008"></a>**S008 heap-object** strings, symbols, lists, vectors, hash tables: runtime heap objects.
+<a id="S008"></a>**S008 heap-object** a runtime heap type (`String`, `Symbol`, `List`, `Pair`, `Vector`, `Hash`) in a type, or a string, symbol or quoted-list literal. Calling a heap primitive (`car`, `string-length`, `vector-ref`, ...) is S002.
 <a id="S009"></a>**S009 closure** a lambda that captures locals, escapes, or is applied immediately.
 <a id="S010"></a>**S010 region-escape-return** a pointer into a region that ends when the function returns is returned.
 <a id="S011"></a>**S011 region-escape-scope** a pointer leaves its `with-region` (as its value or through a loop variable).
@@ -140,13 +145,13 @@ Every diagnostic is `file:line:col: error[Sxxx title]: message`; with
 <a id="S013"></a>**S013 pointer-rebind** `set!` on a pointer, region or function variable.
 <a id="S014"></a>**S014 region-use** `alloc` without a Region, a malformed `with-region`, a Region returned or stored.
 <a id="S015"></a>**S015 non-tail-loop** a call to a named `let` loop that is not in tail position.
-<a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, an unknown export, or a `c-prefix`/`--prefix` that does not start a valid non-reserved C name.
+<a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, an unknown export, an exported function with a `(Fn ...)` parameter, or a `c-prefix`/`--prefix` that does not start a valid non-reserved C name.
 <a id="S017"></a>**S017 runtime-boundary** a `c-export-runtime` function whose signature is not Int/Float only.
-<a id="S018"></a>**S018 top-level** a top-level form other than `require`, `c-struct`, `c-sig`, `define` of a function or literal constant, and exports.
+<a id="S018"></a>**S018 top-level** a top-level form other than `require`, `c-struct`, `c-sig`, `define` of a function or literal constant, `c-prefix` and exports; a file without `(require "std/csub" all:)` (it could not run in the interpreter).
 <a id="S019"></a>**S019 struct-definition** a struct containing itself by value, a duplicate field, a struct or field whose C name is invalid or reserved.
 <a id="S020"></a>**S020 const-write** a write through `ConstPtr`.
 <a id="S021"></a>**S021 arity** wrong number of arguments.
-<a id="S022"></a>**S022 region-capacity** a region capacity that is not a literal or constant in 1..1048576.
+<a id="S022"></a>**S022 region-capacity** a region capacity that is not a literal or constant in 1..1048576; allocs that run on every entry (outside branches, loops and lambdas) that cannot fit the capacity; region buffers over `--max-stack` along a call chain, or a recursion whose levels each put region buffers on the stack.
 <a id="S023"></a>**S023 aggregate-copy** a struct or array used by value.
 
 ## Memory: regions
@@ -156,6 +161,33 @@ There is no heap. `(with-region CAP (lambda (r) body ...))` declares a
 over it; `(alloc r T)` returns zeroed storage, aligned for `T`, and traps 7
 when the buffer is full. Everything in the region dies when the
 `with-region` form ends; nothing is freed piecemeal.
+
+The capacity is a compile-time constant, so the checker sums the allocs
+that run once on every entry (straight-line code: arguments, `let`/`begin`
+bodies, nested `with-region` bodies; not `if`/`cond`/`when`/`unless`
+branches, `and`/`or` tails, loop bodies or lambdas) with the same alignment
+rule as `aura_sub_alloc` and reports S022 when they cannot fit: such a
+function would trap on every call.
+
+### Stack budget
+
+Region buffers are the large stack objects of subset code. For every
+function `prog.map.json` records `region_bytes` (the sum of its own
+`with-region` capacities; sibling blocks may or may not share a stack slot,
+so the sum is the safe bound), `region_bound` (the worst case along any call
+chain: direct calls, lifted lambdas, and for a call through a function
+value every function whose address is taken; `null` when a recursion puts
+region buffers on the stack at every level), `stack_bound` (`region_bound`,
+but `null` as soon as a chain recurses) and `recursive`.
+
+`--max-stack BYTES` turns the bound into a check: a function whose
+`region_bound` exceeds BYTES, or a recursion that carries region buffers, is
+S022 at the function (`'scratch' is recursive (scratch) and every level puts
+1048576 bytes ...`). With `--freestanding` the budget defaults to 8192
+bytes; `--max-stack 0` turns it off. The bound counts region buffers only:
+call frames and spills come from the C compiler (`-fstack-usage` writes a
+`.su` file whose lines the `#line` directives point back at the `.aura`
+source).
 
 The checker tracks which region every pointer comes from (its provenance):
 
@@ -222,7 +254,12 @@ nm -u checksum.o        # aura_sub_trap only
 
 The compiler may still emit calls to `memset`, `memcpy`, `memmove` or
 `memcmp` for large zeroing or copies (GCC and Clang document this for
-freestanding code); a kernel or firmware already provides them. Region
+freestanding code); a kernel or firmware already provides them. On 32-bit
+targets every Int is still `int64_t`, so 64-bit multiply, divide and modulo
+become compiler runtime calls (`__aeabi_ldivmod`, `__aeabi_lmul`,
+`__aeabi_uldivmod` on Cortex-M; `__divdi3`, `__moddi3`, `__udivdi3` on
+riscv32 and i686): link `-lgcc` or compiler-rt (`libclang_rt.builtins`),
+which every bare-metal toolchain ships. Region
 buffers live on the stack: keep capacities within the target's stack
 budget (a Linux kernel stack is 16 KiB on x86-64). See
 `examples/subset_c/checksum/README.md` for a kernel module recipe.
@@ -261,7 +298,9 @@ The runtime can call pure C, not the other way round:
   construct (`function`, `arith`, `field`, `alloc`, `contract`, `control`,
   `return`, ...) and the function, lists every function with its C name,
   parameter and return types, contracts (`c-sig` and every `c-assert` with
-  line and text) and callees, and every struct with its layout.
+  line and text), callees and stack figures (`region_bytes`, `region_bound`,
+  `stack_bound`, `recursive`; see [Stack budget](#stack-budget)), and every
+  struct with its layout.
   `boilerplate` lists the shared helper lines, which have no Aura source.
 * With gdb or lldb, `break prog.aura:12` works the same way; the CI image
   ships neither, so the tests check the DWARF line table and sanitizer
@@ -306,6 +345,8 @@ recursive test fixture), DEV-004 R21.4 (`<setjmp.h>` in `--bridge` output,
 ```sh
 aura --emit-c --no-runtime prog.aura prog.c
 python3 scripts/subset_c_misra.py prog.c prog.h
+# from an installed bundle (scripts/tools/bundle.sh ships both files):
+python3 "$AURA_HOME/share/subset-c/subset_c_misra.py" prog.c prog.h
 ```
 
 ## Tests

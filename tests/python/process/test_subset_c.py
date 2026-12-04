@@ -17,7 +17,9 @@
 #5764  only used helpers are emitted: clang -Wall -Wextra -Werror is clean
 #5765  reserved names rejected; prefixes; exports cannot be interposed
 #5767  a trap inside a bridged call is a catchable Aura error
+#5768  diagnostics without cascades; csub prints nothing; JSON summary
 #5769  MISRA gate: void * conversions (R11.5), function-pointer recursion (R17.2)
+#5771  region capacity in the interpreter and at compile time; stack budget
 """
 
 from __future__ import annotations
@@ -63,7 +65,10 @@ CASES = (
     (5765, "test_prefix_two_modules_one_program", "TestSubsetC.test_prefix_two_modules_one_program"),
     (5765, "test_exports_not_interposed", "TestSubsetC.test_exports_not_interposed"),
     (5767, "test_bridge_trap_is_catchable", "TestSubsetC.test_bridge_trap_is_catchable"),
+    (5768, "test_novice_diagnostics", "TestSubsetC.test_novice_diagnostics"),
     (5769, "test_misra_injections", "TestSubsetC.test_misra_injections"),
+    (5771, "test_region_capacity", "TestSubsetC.test_region_capacity"),
+    (5771, "test_stack_budget", "TestSubsetC.test_stack_budget"),
 )
 
 EXAMPLES = ROOT / "examples" / "subset_c"
@@ -137,6 +142,46 @@ class TestSubsetC(unittest.TestCase):
         first = objs[0]
         self.assertIn("[S010 region-escape-return]", json.dumps(first))
         self.assertIn("docs/subset-c.md#S010", json.dumps(first))
+        # #5768: every stderr line is JSON, and the summary counts every violation
+        for line in r.stderr.splitlines():
+            json.loads(line)
+        self.assertEqual(objs[-1]["kind"], "summary")
+        many = self.work / "many.aura"
+        many.write_text(
+            '(require "std/csub" all:)\n'
+            + "".join(f"(c-sig f{i} (Int) -> Int)\n(define (f{i} x) (car x))\n" for i in range(60))
+        )
+        r = h.emit(many, self.work / "many", "--error-format=json")
+        lines = [json.loads(line) for line in r.stderr.splitlines()]
+        self.assertEqual((lines[-1]["violations"], lines[-1]["shown"]), (60, 50), lines[-1])
+        r = h.emit(many, self.work / "many")
+        self.assertIn("(60 violation(s), the first 50 shown)", r.stderr)
+
+    def test_novice_diagnostics(self) -> None:
+        """#5768: one diagnostic per mistake, at the mistake."""
+        cases = {
+            # an empty body is S001 only (no "c-sig has no matching define")
+            "(c-sig f () -> Int)\n(define (f))\n(c-export f)\n": {("S001", 3)},
+            # a rejected field does not cascade into S003 at its accessor
+            "(c-struct S (m (Array (Array Int 3) 2)))\n(c-sig g ((Ptr S)) -> Int)\n"
+            "(define (g p) (aref (S-m p) 0))\n(c-export g)\n": {("S023", 2)},
+        }
+        for i, (body, want) in enumerate(cases.items()):
+            src = self.work / f"novice{i}.aura"
+            src.write_text('(require "std/csub" all:)\n' + body)
+            r = h.emit(src, self.work / f"n{i}")
+            got = {(d[0], d[1]) for d in h.diagnostics(r.stderr)}
+            self.assertEqual(got, want, r.stderr)
+        # a file without (require "std/csub" all:) cannot run in the interpreter
+        src = self.work / "noreq.aura"
+        src.write_text("(c-sig f (Int) -> Int)\n(define (f x) x)\n(c-export f)\n")
+        r = h.emit(src, self.work / "noreq")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual({(d[0], d[1]) for d in h.diagnostics(r.stderr)}, {("S018", 1)}, r.stderr)
+        # running a subset file in the interpreter prints nothing of its own
+        r = sh([str(h.AURA_BIN), str(EXAMPLES / "ringbuf" / "ringbuf.aura")], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("ring-reset", r.stdout)
 
     def test_mixed_file_writes_nothing(self) -> None:
         src = h.NEG / "mixed_eval.aura"
@@ -512,6 +557,18 @@ class TestSubsetC(unittest.TestCase):
                            capture_output=True, text=True, timeout=120)  # fmt: skip
         report = json.loads(r.stdout)
         self.assertIn("compiler", {f["rule"] for f in report["undocumented"]}, r.stdout[-2000:])
+        # #5768: the bundle layout (share/subset-c/ with the script and the
+        # record side by side, no docs/ tree) finds its deviation record
+        share = self.work / "bundle" / "share" / "subset-c"
+        share.mkdir(parents=True)
+        shutil.copy(MISRA, share / MISRA.name)
+        shutil.copy(ROOT / "docs" / "subset-c-misra-deviations.json", share)
+        base.write_text(clean)
+        r = subprocess.run([sys.executable, str(share / MISRA.name), "--no-compile", str(base)],
+                           capture_output=True, text=True, timeout=120)  # fmt: skip
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("covered by", r.stdout)
+        self.assertIn("subset_c_misra.py", (ROOT / "scripts" / "tools" / "bundle.sh").read_text())
 
     # -- #5763 ---------------------------------------------------------
     def test_minmax_nan_signed_zero(self) -> None:
@@ -726,6 +783,118 @@ class TestSubsetC(unittest.TestCase):
             run = subprocess.run([str(exe), str(PID / "golden.txt")], capture_output=True, text=True, timeout=60)
             self.assertEqual(run.returncode, 1, f"{name}: {run.stdout}")
             self.assertIn("replay FAILED", run.stdout)
+
+    # -- #5771 ---------------------------------------------------------
+    def test_region_capacity(self) -> None:
+        """#5771: a region too small for its allocs fails in the interpreter
+        too, and at compile time when the allocs run on every entry."""
+        head = (
+            '(require "std/csub" all:)\n'
+            "(c-struct Mb (addr Int) (rx (Array Int 256)) (len Int) (ok Bool))\n"  # 8+2048+8+1 -> 2072
+        )
+        # the interpreter charges the C sizes: 2072 > 2048, 2072 <= 4096
+        prog = self.work / "cap_interp.aura"
+        prog.write_text(
+            head
+            + "(define (fits cap) (with-region cap (lambda (r) (let ((m (alloc r Mb))) (set-Mb-addr! m 7) (Mb-addr m)))))\n"
+            + "(display (fits 4096)) (newline)\n"
+            + "(display (try (fits 2048) (catch (e) 'trapped))) (newline)\n"
+            + "(display (try (with-region 20 (lambda (r) (alloc r Bool) (alloc r (Array Int 2)))) (catch (e) 'trapped)))\n"
+        )  # fmt: skip
+        r = sh([str(h.AURA_BIN), str(prog)], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # Bool at 0, then the Int array aligned to 8: 8 + 16 = 24 > 20, as in C
+        self.assertEqual(r.stdout.split(), ["7", "trapped", "trapped"], r.stdout + r.stderr)
+        # compile time: the straight-line alloc cannot fit 2048 bytes
+        src = self.work / "cap.aura"
+        src.write_text(
+            head
+            + "(c-sig mb-selftest (Int) -> Int)\n"
+            + "(define (mb-selftest n)\n"
+            + "  (with-region 2048\n"
+            + "    (lambda (r) (let ((m (alloc r Mb))) (set-Mb-addr! m n) (Mb-addr m)))))\n"
+            + "(c-export mb-selftest)\n"
+        )
+        r = h.emit(src, self.work / "cap")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual({(d[0], d[1]) for d in h.diagnostics(r.stderr)}, {("S022", 6)}, r.stderr)
+        self.assertIn("2072 bytes at offset 0", r.stderr)
+        # an alloc in a branch or a loop body is not summed (it may not run)
+        src.write_text(
+            head
+            + "(c-sig pick (Int) -> Int)\n"
+            + "(define (pick n)\n"
+            + "  (with-region 2100\n"
+            + "    (lambda (r) (let ((a (alloc r Mb)))\n"
+            + "      (if (> n 0) (let ((b (alloc r Mb))) (Mb-len b)) (Mb-len a))))))\n"
+            + "(c-export pick)\n"
+        )
+        self.emit_ok(src, self.work / "cap2")
+
+    def test_stack_budget(self) -> None:
+        """#5771: region bytes per function and along the call graph in
+        map.json; --max-stack and the freestanding default reject more."""
+        src = self.work / "stack.aura"
+        src.write_text(
+            '(require "std/csub" all:)\n'
+            "(c-sig leaf (Int) -> Int)\n"
+            "(define (leaf n) (with-region 512 (lambda (r) (let ((a (alloc r (Array Int 4)))) (aset! a 0 n) (aref a 0)))))\n"
+            "(c-sig mid (Int) -> Int)\n"
+            "(define (mid n) (with-region 1024 (lambda (r) (let ((a (alloc r (Array Int 4)))) (aset! a 0 n) (+ (aref a 0) (leaf n))))))\n"
+            "(c-sig loop (Int) -> Int)\n"
+            "(define (loop n) (if (= n 0) (mid 0) (+ 1 (loop (- n 1)))))\n"
+            "(c-export mid loop)\n"
+        )  # fmt: skip
+        c_path = self.emit_ok(src, self.work / "stack")
+        fns = {f["name"]: f for f in h.load_map(c_path)["functions"]}
+        self.assertEqual((fns["leaf"]["region_bytes"], fns["leaf"]["stack_bound"]), (512, 512))
+        self.assertEqual((fns["mid"]["region_bytes"], fns["mid"]["stack_bound"]), (1024, 1536))
+        # a (non-tail) recursion without region buffers: frames unbounded, region bytes not
+        self.assertEqual((fns["loop"]["recursive"], fns["loop"]["stack_bound"]), (True, None))
+        self.assertEqual(fns["loop"]["region_bound"], 1536)
+        r = h.emit(src, self.work / "s1", "--max-stack", "1024")
+        self.assertEqual({(d[0], d[1]) for d in h.diagnostics(r.stderr)}, {("S022", 5)}, r.stderr)
+        self.assertIn("'mid' can put 1536 bytes", r.stderr)
+        self.emit_ok(src, self.work / "s2", "--max-stack", "1536")
+        # repro 2: a recursion with a 1 MiB region per level
+        rec = self.work / "scratch.aura"
+        rec.write_text(
+            '(require "std/csub" all:)\n'
+            "(c-sig scratch (Int) -> Int)\n"
+            "(define (scratch n)\n"
+            "  (with-region 1048576\n"
+            "    (lambda (r)\n"
+            "      (let ((a (alloc r (Array Int 1000))))\n"
+            "        (aset! a 0 n)\n"
+            "        (if (= n 0) 0 (+ (aref a 0) (scratch (- n 1))))))))\n"
+            "(c-export scratch)\n"
+        )
+        c_path = self.emit_ok(rec, self.work / "rec")  # no budget asked: compiles
+        fn = h.load_map(c_path)["functions"][0]
+        self.assertEqual((fn["region_bytes"], fn["region_bound"], fn["stack_bound"]), (1048576, None, None))
+        r = h.emit(rec, self.work / "rec2", "--max-stack", "16384")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual({(d[0], d[1]) for d in h.diagnostics(r.stderr)}, {("S022", 3)}, r.stderr)
+        self.assertIn("'scratch' is recursive (scratch) and every level puts 1048576 bytes", r.stderr)
+        # --freestanding has a budget by default; 0 turns it off
+        r = h.emit(rec, self.work / "rec3", "--freestanding")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("--max-stack 8192", r.stderr)
+        self.emit_ok(rec, self.work / "rec4", "--freestanding", "--max-stack", "0")
+        # a call through a function value reaches every address-taken function
+        ind = self.work / "ind.aura"
+        ind.write_text(
+            '(require "std/csub" all:)\n'
+            "(c-sig big (Int) -> Int)\n"
+            "(define (big n) (with-region 4000 (lambda (r) (let ((a (alloc r (Array Int 2)))) (aset! a 0 n) (aref a 0)))))\n"
+            "(c-sig apply1 ((Fn (Int) Int) Int) -> Int)\n"
+            "(define (apply1 f n) (f n))\n"
+            "(c-sig top (Int) -> Int)\n"
+            "(define (top n) (apply1 big n))\n"
+            "(c-export top)\n"
+        )  # fmt: skip
+        fns = {f["name"]: f for f in h.load_map(self.emit_ok(ind, self.work / "ind"))["functions"]}
+        self.assertEqual(fns["apply1"]["stack_bound"], 4000)
 
 
 if __name__ == "__main__":

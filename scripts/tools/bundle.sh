@@ -34,6 +34,12 @@ if [ ! -f "$COVERAGE" ]; then
   exit 1
 fi
 cp "$COVERAGE" "$STAGE/lib/aot-c-coverage.json"
+# Issue #5768: the no-runtime C subset's MISRA gate (docs/subset-c.md#misra)
+# runs from an installed bundle too: the script finds the deviation record
+# beside itself when there is no docs/ tree.
+mkdir -p "$STAGE/share/subset-c"
+cp "$ROOT/scripts/subset_c_misra.py" "$STAGE/share/subset-c/subset_c_misra.py"
+cp "$ROOT/docs/subset-c-misra-deviations.json" "$STAGE/share/subset-c/subset-c-misra-deviations.json"
 # Every shared library the binary resolves, then the loader itself.
 ldd "$BUILD/aura" | awk '$2 == "=>" && $3 ~ /^\// { print $3 }' | while read -r so; do
   cp -L "$so" "$STAGE/rt/"

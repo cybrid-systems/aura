@@ -13,7 +13,11 @@ cc -std=c17 -O2 -Wall -Wextra -Werror ringbuf.c main.c -o ringbuf
 The build needs only a C compiler: no Aura headers besides the generated
 `ringbuf.h`, no `libaura_rt`. `nm ringbuf.o` shows no `aura_*` imports;
 the only libc call is `abort()` on a trap (define `AURA_SUB_USER_TRAP` and
-provide `aura_sub_trap` to replace it).
+provide `aura_sub_trap` to replace it). A compiler that enables
+`-fstack-protector-strong` by default (Ubuntu, Fedora) also adds
+`__stack_chk_fail` (and on some targets `__stack_chk_guard`), because region
+buffers live on the stack; build with `-fno-stack-protector` if your target
+has no canary support.
 
 What the C side sees:
 

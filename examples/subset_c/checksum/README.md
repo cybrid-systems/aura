@@ -7,8 +7,15 @@ byte values. With `--freestanding` the generated C includes only
 ```sh
 aura --emit-c --no-runtime --freestanding checksum.aura checksum.c
 cc -std=c17 -O2 -ffreestanding -nostdlib -fno-stack-protector -c checksum.c -o checksum.o
-nm -u checksum.o          # U aura_sub_trap   (nothing else)
+nm -u checksum.o          # U aura_sub_trap   (nothing else, on a 64-bit target)
 ```
+
+On a 32-bit target (Cortex-M, riscv32, i686) Int is still `int64_t`, so
+`nm -u` also lists the compiler runtime's 64-bit division and
+multiplication helpers (`__aeabi_ldivmod`, `__aeabi_uldivmod`,
+`__aeabi_lmul` or `__divdi3`, `__moddi3`, `__udivdi3`); link `-lgcc` or
+compiler-rt's builtins library, as any bare-metal C program with 64-bit
+arithmetic does.
 
 CI compiles it this way and checks the undefined symbols; it does not load
 anything into a real kernel or board.
@@ -21,7 +28,8 @@ anything into a real kernel or board.
   infinite loop with the code latched somewhere a debugger can read.
 * The compiler may emit `memset`/`memcpy`/`memmove`/`memcmp` for large
   zeroing or copies even with `-ffreestanding`; kernels and most firmware
-  runtimes provide them. Nothing else may appear in `nm -u`.
+  runtimes provide them. Nothing else may appear in `nm -u` except, on
+  32-bit targets, the 64-bit arithmetic helpers above.
 * Memory comes from the caller (the `Block` you pass) or from
   `with-region` buffers on the stack: `wikipedia-check` uses a 1024-byte
   region, so budget stack accordingly (a Linux x86-64 kernel stack is 16 KiB).
