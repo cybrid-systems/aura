@@ -19,9 +19,16 @@
     {
       "id": "DEV-003",
       "rule": "R17.2",
-      "scope": {"file": "loops.c", "function": "fib"},
+      "scope": {"file": "loops.c", "function": "*fib"},
       "reason": "Test fixture tests/subset_c/pos/loops.aura keeps one non-tail recursive function on purpose, so the differential tests cover a real C call stack. Production subset code should use named let (compiled to a loop); recursion depth is bounded only by the argument.",
-      "review": {"verdict": "accepted", "by": "#5628 implementation review", "note": "fixture only; examples/ contain no recursion"}
+      "review": {"verdict": "accepted", "by": "#5628 implementation review", "note": "fixture only; examples/ contain no recursion; the body is the static aura_fn_fib behind the exported fib wrapper since #5765"}
+    },
+    {
+      "id": "DEV-004",
+      "rule": "R21.4",
+      "scope": {"file": "*.c", "pattern": "<setjmp\\.h>"},
+      "reason": "Runtime bridge only (--bridge with c-export-runtime, #5767). A trap inside a call that came from the Aura runtime must not end the host process; aura_sub_fail longjmps back to the aura_sub_bridge_* shim that armed the thread-local jmp_buf, and the generated .bridge.aura raises a catchable Aura error. Plain C callers never arm it, so their traps behave as before. No automatic objects of the trapped function are used after the jump (the shim's result is volatile).",
+      "review": {"verdict": "accepted", "by": "#5767 implementation review", "note": "emitted only in --bridge output; not in --freestanding output"}
     }
   ]
 }

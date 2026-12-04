@@ -76,7 +76,7 @@ COMPILER_FLAGS = {
     "general": ["-Wall", "-Wextra", "-Werror"],
 }
 
-C11_RESERVED_OK = {"_Bool", "_Alignas", "_Alignof", "_Static_assert", "_Noreturn", "__cplusplus"}
+C11_RESERVED_OK = {"_Bool", "_Alignas", "_Alignof", "_Static_assert", "_Noreturn", "_Thread_local", "__cplusplus"}
 BASIC_TYPES = re.compile(r"\b(?:(?:signed|unsigned)\s+)?(?:int|long|short|char)\b|\b(?:signed|unsigned)\b")
 STDIO_FUNCS = re.compile(
     r"\b(?:printf|fprintf|sprintf|snprintf|puts|fputs|putchar|getchar|fopen|fclose|fread|fwrite|scanf|fscanf|sscanf|perror)\s*\("

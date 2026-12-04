@@ -17,6 +17,7 @@ aura --emit-c --no-runtime prog.aura prog.c    # prog.c prog.h prog.map.json
 aura --emit-c --no-runtime --check-only prog.aura
 aura --emit-c --no-runtime --freestanding prog.aura prog.c
 aura --emit-c --no-runtime --bridge ./libprog.so prog.aura prog.c   # + prog.bridge.aura
+aura --emit-c --no-runtime --prefix mb_ prog.aura prog.c   # mb_ on exports and structs
 aura --emit-c --no-runtime --error-format=json prog.aura prog.c
 ```
 
@@ -115,7 +116,8 @@ named `let` (compiled to a C loop; every recursive call must be a tail call),
 * Float formatting differs (the interpreter prints `2.0`, a C program prints
   what its `printf` format says); the tests compare values, not text.
 * A trap ends the C program (or calls the embedder's handler); in the
-  interpreter an error is a value that `try` can catch.
+  interpreter an error is a value that `try` can catch. Through the runtime
+  bridge a trap is a catchable error too (see [Interop](#interop)).
 
 ## Rules and diagnostics
 
@@ -138,10 +140,10 @@ Every diagnostic is `file:line:col: error[Sxxx title]: message`; with
 <a id="S013"></a>**S013 pointer-rebind** `set!` on a pointer, region or function variable.
 <a id="S014"></a>**S014 region-use** `alloc` without a Region, a malformed `with-region`, a Region returned or stored.
 <a id="S015"></a>**S015 non-tail-loop** a call to a named `let` loop that is not in tail position.
-<a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, or an unknown export.
+<a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, an unknown export, or a `c-prefix`/`--prefix` that does not start a valid non-reserved C name.
 <a id="S017"></a>**S017 runtime-boundary** a `c-export-runtime` function whose signature is not Int/Float only.
 <a id="S018"></a>**S018 top-level** a top-level form other than `require`, `c-struct`, `c-sig`, `define` of a function or literal constant, and exports.
-<a id="S019"></a>**S019 struct-definition** a struct containing itself by value, a duplicate field, a field whose C name is invalid.
+<a id="S019"></a>**S019 struct-definition** a struct containing itself by value, a duplicate field, a struct or field whose C name is invalid or reserved.
 <a id="S020"></a>**S020 const-write** a write through `ConstPtr`.
 <a id="S021"></a>**S021 arity** wrong number of arguments.
 <a id="S022"></a>**S022 region-capacity** a region capacity that is not a literal or constant in 1..1048576.
@@ -173,7 +175,24 @@ A caller passes memory in by pointer or as a Region it initialised with
 * Exported names: `-` becomes `_`; a name that is still not a C identifier
   or is reserved (`valid?`, `int`) is S016. Internal functions are
   `static aura_fn_*`. Struct fields follow the same rule (`has-next` ->
-  `has_next`).
+  `has_next`). Reserved (#5765): C17/C23 and C++ keywords; any name with
+  `__`, `_` plus an upper-case letter, or the `aura_` prefix; standard
+  macros and types (`NULL`, `errno`, `offsetof`, `INT64_MAX` and the other
+  `<stdint.h>`/`<limits.h>`/`<float.h>` limits, `size_t`, `uint8_t` and the
+  other `[u]int*_t`, `va_list`, `FILE`, ...); and, for exports and struct
+  names (not fields), standard library functions (`abort`, `exit`,
+  `malloc`, `memset`, `memcpy`, `printf`, `sqrt`, ...). A field may be called
+  `time`; an export may not.
+* `(c-prefix mb-)` (or `--prefix mb_`, which wins over the form) puts `mb_`
+  in front of every exported function and struct typedef, so two modules
+  that both export `crc16` or define `Frame` link into one program and their
+  headers can be included in one translation unit. Field names are not
+  prefixed.
+* An exported function that the module also calls itself is compiled as
+  `static aura_fn_*` with a thin exported wrapper (#5765). The module's own
+  calls go to the static body, so a same-named symbol elsewhere in the
+  program (an old C function, an executable that interposes a shared
+  library symbol) cannot change the module's behaviour.
 * The header is self-contained (`stddef.h`, `stdint.h`), has `extern "C"`
   for C++, and declares every exported function with its `c-sig` as a
   comment.
@@ -219,6 +238,15 @@ The runtime can call pure C, not the other way round:
   (S017): no region pointer can reach the runtime heap and nothing on the
   runtime heap reaches the subset. Loading the bridge needs the `ffi`
   effect (`aura --grant ffi`).
+* A trap inside a bridged call does not end the host process (#5767). The
+  bridge calls `aura_sub_bridge_<name>`, a shim that arms a thread-local
+  `jmp_buf`; `aura_sub_fail` jumps back to it, and the bridge raises an Aura
+  error `subset C trap N: ... in <name>` (N is the trap code) that `try`
+  catches, as the interpreter's own error does. Plain C callers of the same
+  library never arm it and keep the usual trap (`abort()` or
+  `aura_sub_trap`). This uses `<setjmp.h>`, recorded as MISRA deviation
+  DEV-004 for `--bridge` output only; `--freestanding --bridge` output keeps
+  the plain trap.
 * Pure C calling into the runtime (callbacks, boxed values) is not part of
   this version; it needs the runtime and is left to a later issue.
 
@@ -272,7 +300,8 @@ Each finding must match `docs/subset-c-misra-deviations.json` (rule, scope,
 reason, an accepted review verdict); an undocumented finding fails. The
 current deviations: DEV-001 R21.8 (`abort()` in the hosted default trap),
 DEV-002 R11.5 (the region allocator's `void *` result), DEV-003 R17.2 (one
-recursive test fixture).
+recursive test fixture), DEV-004 R21.4 (`<setjmp.h>` in `--bridge` output,
+#5767).
 
 ```sh
 aura --emit-c --no-runtime prog.aura prog.c

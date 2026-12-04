@@ -15,6 +15,8 @@
 #5630  PID: golden replay, interpreter replay, numbers, tamper turns red
 #5763  min/max/abs on NaN and signed zeros match the interpreter bit for bit
 #5764  only used helpers are emitted: clang -Wall -Wextra -Werror is clean
+#5765  reserved names rejected; prefixes; exports cannot be interposed
+#5767  a trap inside a bridged call is a catchable Aura error
 #5769  MISRA gate: void * conversions (R11.5), function-pointer recursion (R17.2)
 """
 
@@ -58,6 +60,9 @@ CASES = (
     (5630, "test_pid_tamper_turns_red", "TestSubsetC.test_pid_tamper_turns_red"),
     (5763, "test_minmax_nan_signed_zero", "TestSubsetC.test_minmax_nan_signed_zero"),
     (5764, "test_only_used_helpers", "TestSubsetC.test_only_used_helpers"),
+    (5765, "test_prefix_two_modules_one_program", "TestSubsetC.test_prefix_two_modules_one_program"),
+    (5765, "test_exports_not_interposed", "TestSubsetC.test_exports_not_interposed"),
+    (5767, "test_bridge_trap_is_catchable", "TestSubsetC.test_bridge_trap_is_catchable"),
     (5769, "test_misra_injections", "TestSubsetC.test_misra_injections"),
 )
 
@@ -263,8 +268,8 @@ class TestSubsetC(unittest.TestCase):
         c_path = self.emit_ok(src, self.work, "--bridge", str(lib))
         bridge = self.work / "kern.bridge.aura"
         text = bridge.read_text()
-        self.assertIn('(c-func aura-sub-lib "dot3" "(Int Int Int) -> Int")', text)
-        self.assertIn('(c-func aura-sub-lib "mean2" "(Float Float) -> Float")', text)
+        self.assertIn('(c-func aura-sub-lib "aura_sub_bridge_dot3" "(Int Int Int) -> Int")', text)
+        self.assertIn('(c-func aura-sub-lib "aura_sub_bridge_mean2" "(Float Float) -> Float")', text)
         r = sh([self.cc, "-std=c17", "-O2", "-fPIC", "-shared", str(c_path), "-o", str(lib)], cwd=self.work)
         self.assertEqual(r.returncode, 0, r.stderr)
         calls = "(display (dot3 1 2 3))(newline)(display (dot3 -4 5 6))(newline)(display (mean2 1.0 2.5))(newline)"
@@ -283,6 +288,51 @@ class TestSubsetC(unittest.TestCase):
         bad = h.emit(h.NEG / "S017_runtime_boundary.aura", self.work / "bad", "--bridge", "x.so")
         self.assertEqual(bad.returncode, 1)
         self.assertIn("S017", bad.stderr)
+
+    # -- #5767 ---------------------------------------------------------
+    def test_bridge_trap_is_catchable(self) -> None:
+        src = self.work / "mathk.aura"
+        src.write_text(
+            '(require "std/csub" all:)\n'
+            "(c-sig sat-add (Int Int) -> Int)\n(define (sat-add a b) (+ a b))\n"
+            "(c-sig qdiv (Int Int) -> Int)\n(define (qdiv a b) (quotient a b))\n"
+            "(c-sig checked (Int) -> Int)\n(define (checked a) (c-assert (> a 0)) (* a 2))\n"
+            "(c-export-runtime sat-add qdiv checked)\n"
+        )
+        lib = self.work / "libmathk.so"
+        c_path = self.emit_ok(src, self.work, "--bridge", str(lib))
+        r = sh([self.cc, *h.CFLAGS, "-O2", "-fPIC", "-shared", str(c_path), "-o", str(lib)], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        calls = (
+            "(define (probe thunk) (try (thunk) (catch (e) 'trapped)))\n"
+            "(display (probe (lambda () (sat-add 4611686018427387903 0))))(newline)\n"
+            "(display (probe (lambda () (sat-add 4611686018427387903 1))))(newline)\n"
+            "(display (probe (lambda () (qdiv 7 0))))(newline)\n"
+            "(display (probe (lambda () (checked -1))))(newline)\n"
+            "(display (probe (lambda () (checked 21))))(newline)\n"
+            "(display (probe (lambda () (qdiv 7 2))))(newline)\n"
+            '(display "after-trap")(newline)\n'
+        )
+        (self.work / "via_c.aura").write_text('(require "mathk.bridge")\n' + calls)
+        (self.work / "interp.aura").write_text(src.read_text() + calls)
+        env = h.env()
+        env["AURA_PATH"] = f"{h.LIB}:{self.work}"
+        env.pop("AURA_SANDBOX", None)
+        via = subprocess.run([str(h.AURA_BIN), "--grant", "ffi", "via_c.aura"], cwd=self.work, env=env,
+                             capture_output=True, text=True, timeout=60)  # fmt: skip
+        ref = sh([str(h.AURA_BIN), "interp.aura"], cwd=self.work)
+        want = ["4611686018427387903", "trapped", "trapped", "trapped", "42", "3", "after-trap"]
+        self.assertEqual(via.returncode, 0, via.stderr[-2000:])
+        self.assertEqual(via.stdout.split(), want, via.stderr[-2000:])
+        self.assertEqual(ref.stdout.split(), want, ref.stderr[-2000:])
+        # the error names the trap code and the function
+        (self.work / "msg.aura").write_text(
+            '(require "mathk.bridge")\n(try (qdiv 1 0) (catch (e) (display e)))(newline)\n'
+        )
+        msg = subprocess.run([str(h.AURA_BIN), "--grant", "ffi", "msg.aura"], cwd=self.work, env=env,
+                             capture_output=True, text=True, timeout=60)  # fmt: skip
+        self.assertIn("trap 3", msg.stdout + msg.stderr)
+        self.assertIn("qdiv", msg.stdout + msg.stderr)
 
     # -- #5582 ---------------------------------------------------------
     def test_differential_corpus(self) -> None:
@@ -359,6 +409,81 @@ class TestSubsetC(unittest.TestCase):
         r = subprocess.run([sys.executable, str(MISRA), "--no-compile", "--deviations", str(dev_file), str(clean)],
                            capture_output=True, text=True, timeout=120)  # fmt: skip
         self.assertEqual(r.returncode, 1, r.stdout)
+
+    # -- #5765 ---------------------------------------------------------
+    MODULE = (
+        '(require "std/csub" all:)\n'
+        "(c-struct Acc (sum Int) (time Int))\n"
+        "(c-sig step (Int) -> Int)\n"
+        "(define (step x) (+ (* x {k}) 1))\n"
+        "(c-sig total (Int) -> Int)\n"
+        "(define (total n) (with-region 64 (lambda (r) (let ((a (alloc r Acc)))\n"
+        "  (let loop ((i 0)) (when (< i n) (set-Acc-sum! a (+ (Acc-sum a) (step i))) (loop (+ i 1))))\n"
+        "  (Acc-sum a)))))\n"
+        "(c-sig acc-size ((Ptr Acc)) -> Int)\n"
+        "(define (acc-size a) (Acc-time a))\n"
+        "(c-export step total acc-size)\n"
+    )
+
+    def test_prefix_two_modules_one_program(self) -> None:
+        # (c-prefix ...) in one module, --prefix on the command line for the other
+        a = self.work / "moda.aura"
+        a.write_text("(c-prefix ma-)\n" + self.MODULE.format(k=3))
+        b = self.work / "modb.aura"
+        b.write_text(self.MODULE.format(k=5))
+        ca = self.emit_ok(a, self.work)
+        r = sh([str(h.AURA_BIN), "--emit-c", "--no-runtime", "--prefix", "mb_", str(b), str(self.work / "modb.c")],
+               cwd=self.work)  # fmt: skip
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ha, hb = (self.work / "moda.h").read_text(), (self.work / "modb.h").read_text()
+        self.assertIn("typedef struct ma_Acc ma_Acc;", ha)
+        self.assertIn("int64_t ma_total(int64_t);", ha)
+        self.assertIn("typedef struct mb_Acc mb_Acc;", hb)
+        main = self.work / "main.c"
+        main.write_text(
+            '#include <stdio.h>\n#include "moda.h"\n#include "modb.h"\n'
+            "int main(void) { ma_Acc x = {0, 7}; mb_Acc y = {0, 9};\n"
+            '  printf("%lld %lld %lld\\n", (long long)ma_total(4), (long long)mb_total(4),\n'
+            "         (long long)(ma_acc_size(&x) + mb_acc_size(&y))); return 0; }\n"
+        )
+        r = sh([self.cc, *h.CFLAGS, str(ca), str(self.work / "modb.c"), str(main), "-o", "both"], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = subprocess.run([str(self.work / "both")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.stdout.split(), ["22", "34", "16"])  # 3*6+4, 5*6+4
+        # the interpreter accepts (c-prefix ...)
+        r = sh([str(h.AURA_BIN), str(a)], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("error", r.stdout + r.stderr)
+        # a prefix that would make a reserved spelling is rejected
+        bad = self.work / "bad.aura"
+        bad.write_text("(c-prefix aura-)\n" + self.MODULE.format(k=1))
+        r = h.emit(bad, self.work / "bad")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("S016", r.stderr)
+
+    def test_exports_not_interposed(self) -> None:
+        """A program symbol with an exported name does not change the module's own calls."""
+        lib = self.work / "lib"
+        lib.mkdir()
+        src = lib / "mod.aura"
+        src.write_text(self.MODULE.format(k=3))
+        c_path = self.emit_ok(src, lib)
+        code = c_path.read_text()
+        self.assertIn("static int64_t aura_fn_step(int64_t", code)
+        self.assertRegex(code, r"(?m)^int64_t step\(int64_t a0\)\n\{\n    return aura_fn_step\(a0\);")
+        r = sh([self.cc, *h.CFLAGS, "-O2", "-fPIC", "-shared", str(c_path), "-o", "libmod.so"], cwd=lib)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        app = self.work / "app.c"
+        app.write_text(
+            '#include <stdio.h>\n#include "lib/mod.h"\n'
+            "int64_t step(int64_t x) { (void)x; return INT64_C(1000); }\n"
+            'int main(void) { printf("%lld %lld\\n", (long long)total(4), (long long)step(1)); return 0; }\n'
+        )
+        r = sh([self.cc, *h.CFLAGS, str(app), "-L", str(lib), "-lmod", "-o", "app"], cwd=self.work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        env = {**h.env(), "LD_LIBRARY_PATH": str(lib)}
+        out = subprocess.run([str(self.work / "app")], capture_output=True, text=True, timeout=30, env=env)
+        self.assertEqual(out.stdout.split(), ["22", "1000"], out.stderr)
 
     # -- #5769 ---------------------------------------------------------
     def test_misra_injections(self) -> None:

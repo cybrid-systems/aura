@@ -45,6 +45,7 @@ export struct Options {
     bool freestanding = false;           // #5580: no libc at all
     bool line_directives = true;         // #5629: #line back to the .aura
     std::string bridge_library;          // #5581: non-empty -> std/ffi bridge
+    std::string prefix;                  // #5765: --prefix, prepended to exported C names
 };
 
 export struct Result {
@@ -376,6 +377,7 @@ namespace detail {
 
     struct Struct {
         std::string name;
+        std::string c_name; // #5765: the prefix + name (the C typedef)
         std::vector<Field> fields;
         std::uint32_t line = 0;
         std::uint32_t column = 0;
@@ -405,30 +407,115 @@ namespace detail {
         return std::ranges::includes(big, small);
     }
 
-    // ── C keywords and reserved names for exported symbols (#5579) ──────────
+    // ── C keywords and reserved names for exported symbols (#5579, #5765) ──
 
-    [[nodiscard]] bool c_reserved(std::string_view s) noexcept {
-        static constexpr std::array<std::string_view, 54> kWords{
-            "auto",       "break",     "case",           "char",
-            "const",      "continue",  "default",        "do",
-            "double",     "else",      "enum",           "extern",
-            "float",      "for",       "goto",           "if",
-            "inline",     "int",       "long",           "register",
-            "restrict",   "return",    "short",          "signed",
-            "sizeof",     "static",    "struct",         "switch",
-            "typedef",    "union",     "unsigned",       "void",
-            "volatile",   "while",     "_Alignas",       "_Alignof",
-            "_Atomic",    "_Bool",     "_Complex",       "_Generic",
-            "_Imaginary", "_Noreturn", "_Static_assert", "_Thread_local",
-            "main",       "bool",      "true",           "false",
-            "class",      "new",       "delete",         "template",
-            "this",       "operator"};
+    // Where a name lands in C: a member lives inside its struct, so only
+    // keywords and macros can break it; a struct typedef or an exported
+    // function is an ordinary file-scope identifier that also must not shadow a
+    // standard library function or type (the hosted trap calls abort(); a
+    // freestanding compiler calls memset/memcpy on its own).
+    enum class NameUse : std::uint8_t { Field, Struct, Export };
+
+    [[nodiscard]] bool c_reserved(std::string_view s, NameUse use) noexcept {
+        // C17 + C23 keywords, C++ keywords (the header is included from C++),
+        // and main
+        static constexpr auto kWords = std::to_array<std::string_view>(
+            {"auto", "break", "case", "char", "const", "continue", "default", "do", "double",
+             "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long",
+             "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct",
+             "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "main",
+             // C23
+             "alignas", "alignof", "bool", "constexpr", "false", "nullptr", "static_assert",
+             "thread_local", "true", "typeof", "typeof_unqual",
+             // C++
+             "and", "and_eq", "asm", "bitand", "bitor", "catch", "char8_t", "char16_t", "char32_t",
+             "class", "co_await", "co_return", "co_yield", "compl", "concept", "consteval",
+             "constinit", "const_cast", "decltype", "delete", "dynamic_cast", "explicit", "export",
+             "friend", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "operator", "or",
+             "or_eq", "private", "protected", "public", "reinterpret_cast", "requires",
+             "static_cast", "template", "this", "throw", "try", "typeid", "typename", "using",
+             "virtual", "wchar_t", "xor", "xor_eq",
+             // standard macros a member or a name would collide with
+             "NULL", "errno", "assert", "offsetof", "EOF", "BUFSIZ", "FILENAME_MAX", "EXIT_SUCCESS",
+             "EXIT_FAILURE", "RAND_MAX", "MB_CUR_MAX", "CHAR_BIT", "SIZE_MAX", "PTRDIFF_MIN",
+             "PTRDIFF_MAX", "HUGE_VAL", "INFINITY", "NAN", "stdin", "stdout", "stderr", "setjmp",
+             "va_start", "va_arg", "va_end", "va_copy", "noreturn", "complex", "imaginary", "isnan",
+             "isinf", "signbit", "fpclassify", "EDOM", "ERANGE", "EILSEQ", "unreachable",
+             // standard types
+             "size_t", "ptrdiff_t", "max_align_t", "va_list", "FILE", "fpos_t", "div_t", "ldiv_t",
+             "lldiv_t", "jmp_buf", "sig_atomic_t", "time_t", "clock_t", "mbstate_t", "wint_t",
+             "intmax_t", "uintmax_t", "intptr_t", "uintptr_t", "nullptr_t"});
+        // standard library functions: file-scope names only
+        static constexpr auto kFunctions = std::to_array<std::string_view>(
+            {"abort",   "exit",     "_Exit",    "atexit",   "quick_exit",    "at_quick_exit",
+             "malloc",  "calloc",   "realloc",  "free",     "aligned_alloc", "memset",
+             "memcpy",  "memmove",  "memcmp",   "memchr",   "strlen",        "strcpy",
+             "strncpy", "strcat",   "strncat",  "strcmp",   "strncmp",       "strchr",
+             "strrchr", "strstr",   "strtok",   "strerror", "strtol",        "strtoll",
+             "strtoul", "strtoull", "strtod",   "strtof",   "atoi",          "atol",
+             "atoll",   "atof",     "abs",      "labs",     "llabs",         "div",
+             "ldiv",    "lldiv",    "rand",     "srand",    "qsort",         "bsearch",
+             "getenv",  "system",   "printf",   "fprintf",  "sprintf",       "snprintf",
+             "puts",    "putchar",  "getchar",  "fopen",    "fclose",        "fread",
+             "fwrite",  "fflush",   "fgets",    "fputs",    "scanf",         "sscanf",
+             "perror",  "remove",   "rename",   "longjmp",  "signal",        "raise",
+             "time",    "clock",    "difftime", "mktime",   "sqrt",          "pow",
+             "exp",     "log",      "sin",      "cos",      "tan",           "floor",
+             "ceil",    "fabs",     "fmod",     "round",    "trunc",         "fmin",
+             "fmax"});
         for (const auto w : kWords)
             if (w == s)
                 return true;
-        if (s.starts_with("aura_") || s.starts_with("__") ||
+        // reserved spellings: aura_ (the generator's own), any "__", "_Upper",
+        // and the <stdint.h> / <limits.h> families
+        if (s.starts_with("aura_") || s.find("__") != std::string_view::npos ||
             (s.size() > 1 && s[0] == '_' && std::isupper(static_cast<unsigned char>(s[1])) != 0))
             return true;
+        // INT8_MAX, UINT_LEAST16_MIN, INTMAX_C, LLONG_WIDTH, DBL_MAX, ...
+        const auto upper_macro = [&](std::string_view stem) {
+            if (!s.starts_with(stem))
+                return false;
+            auto mid = s.substr(stem.size());
+            bool tail = false;
+            for (const std::string_view suf : {"_MAX", "_MIN", "_C", "_WIDTH", "_EPSILON", "_DIG"})
+                if (mid.ends_with(suf)) {
+                    mid.remove_suffix(suf.size());
+                    tail = true;
+                    break;
+                }
+            if (!tail)
+                return false;
+            if (mid.starts_with("_LEAST") || mid.starts_with("_FAST"))
+                mid.remove_prefix(mid.starts_with("_LEAST") ? 6 : 5);
+            if (mid == "MAX" || mid == "PTR")
+                return true;
+            return std::ranges::all_of(
+                mid, [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; });
+        };
+        if (upper_macro("INT") || upper_macro("UINT") || upper_macro("SCHAR") ||
+            upper_macro("UCHAR") || upper_macro("CHAR") || upper_macro("SHRT") ||
+            upper_macro("USHRT") || upper_macro("LONG") || upper_macro("ULONG") ||
+            upper_macro("LLONG") || upper_macro("ULLONG") || upper_macro("FLT") ||
+            upper_macro("DBL") || upper_macro("LDBL") || upper_macro("WCHAR") ||
+            upper_macro("WINT") || upper_macro("SIG_ATOMIC"))
+            return true;
+        // [u]int{8,16,32,64}_t, [u]int_least*_t, [u]int_fast*_t
+        if (s.ends_with("_t")) {
+            auto core = s.substr(0, s.size() - 2);
+            if (core.starts_with("u"))
+                core.remove_prefix(1);
+            if (core.starts_with("int")) {
+                core.remove_prefix(3);
+                if (core.starts_with("_least") || core.starts_with("_fast"))
+                    core.remove_prefix(core.starts_with("_least") ? 6 : 5);
+                if (core == "8" || core == "16" || core == "32" || core == "64")
+                    return true;
+            }
+        }
+        if (use != NameUse::Field)
+            for (const auto w : kFunctions)
+                if (w == s)
+                    return true;
         return false;
     }
 
@@ -535,6 +622,14 @@ namespace detail {
         bool lifted = false;                                        // a lifted lambda
         bool sig_failed = false; // a c-sig existed but did not parse
         bool def_failed = false; // a define existed but was malformed
+        // #5765: an exported function that this file also calls is defined
+        // static under impl_name, and c_name is a thin external wrapper, so
+        // a same-named symbol elsewhere in the program cannot interpose the
+        // module's own calls.
+        std::string impl_name;
+        [[nodiscard]] const std::string& internal_name() const {
+            return impl_name.empty() ? c_name : impl_name;
+        }
     };
 
     struct Constant {
@@ -616,9 +711,11 @@ namespace detail {
         std::vector<Line> lifted_lines_;
         int lambda_counter_ = 0;
         std::string map_json_;
+        std::string prefix_; // #5765: (c-prefix p) or --prefix p
 
     private:
         void collect(const std::vector<Node>& forms);
+        void collect_prefix(const std::vector<Node>& forms);
         void collect_struct(const Node& form);
         void collect_sig(const Node& form);
         void collect_define(const Node& form);
@@ -801,6 +898,8 @@ namespace detail {
             case TK::Region:
                 return "aura_sub_region *";
             case TK::Struct:
+                if (const Struct* st = find_struct(t.name); st != nullptr && !st->c_name.empty())
+                    return st->c_name;
                 return t.name;
             case TK::Array:
                 return c_type(*t.elem);
@@ -823,10 +922,13 @@ namespace detail {
             return;
         }
         const Node& nm = form.kids[1];
-        if (!c_identifier(nm.text) || c_reserved(nm.text)) {
+        const std::string c_name = prefix_ + nm.text;
+        if (!c_identifier(c_name) || c_reserved(c_name, NameUse::Struct)) {
             diag(nm, "S019",
-                 std::format("struct name '{}' must be a C identifier that is not reserved",
-                             nm.text));
+                 std::format("struct name '{}' (C typedef '{}') must be a C identifier that is "
+                             "not reserved (a C/C++ keyword, a standard library name, '__', "
+                             "'_X' or 'aura_')",
+                             nm.text, c_name));
             return;
         }
         if (struct_index_.contains(nm.text) || nm.text == "Int" || nm.text == "Float" ||
@@ -836,6 +938,7 @@ namespace detail {
         }
         Struct s;
         s.name = nm.text;
+        s.c_name = c_name;
         s.line = form.line;
         s.column = form.column;
         struct_index_.emplace(s.name, structs_.size());
@@ -1343,8 +1446,8 @@ namespace detail {
             plist = "void";
         const auto ret = p_.c_type(sig.ret);
         const std::string proto =
-            std::format("{}{}{}({})", f_.exported ? "" : "static ",
-                        ret.ends_with('*') ? ret : ret + " ", f_.c_name, plist);
+            std::format("{}{}{}({})", f_.exported && f_.impl_name.empty() ? "" : "static ",
+                        ret.ends_with('*') ? ret : ret + " ", f_.internal_name(), plist);
         indent_ = 0;
         stmt(proto, at, "function");
         stmt("{", at, "control");
@@ -1692,7 +1795,7 @@ namespace detail {
                     out.ty.kind = TK::Fn;
                     out.ty.params = fn.sig->params;
                     out.ty.ret = std::make_shared<const Ty>(fn.sig->ret);
-                    out.c = fn.c_name;
+                    out.c = fn.internal_name();
                     out.constant = true;
                     f_.calls.insert(fn.name);
                     return out;
@@ -1778,7 +1881,7 @@ namespace detail {
             return error_val();
         }
         if (h == "define" || h == "c-sig" || h == "c-struct" || h == "c-export" ||
-            h == "c-export-runtime") {
+            h == "c-export-runtime" || h == "c-prefix") {
             p_.diag(n, "S018", std::format("({} ...) is only allowed at top level", h));
             return error_val();
         }
@@ -2621,7 +2724,7 @@ namespace detail {
             p_.lifted_lines_.push_back(std::move(l));
         Val out;
         out.ty = fn_ty;
-        out.c = p_.functions_[idx].c_name;
+        out.c = p_.functions_[idx].internal_name();
         out.constant = true;
         return out;
     }
@@ -2659,7 +2762,7 @@ namespace detail {
         }
         auto vals = ev_args(args, &sig.params, n);
         Prov prov;
-        std::string call = callee.c_name + "(";
+        std::string call = callee.internal_name() + "(";
         for (std::size_t i = 0; i < vals.size(); ++i) {
             if (i != 0)
                 call += ", ";
@@ -2744,7 +2847,51 @@ namespace detail {
         return ok;
     }
 
+    void Program::collect_prefix(const std::vector<Node>& forms) {
+        // #5765: (c-prefix mb-) prepends mb_ to every exported function and
+        // struct typedef; --prefix on the command line overrides it
+        const Node* seen = nullptr;
+        for (const auto& form : forms) {
+            if (form.head() != "c-prefix")
+                continue;
+            if (seen != nullptr) {
+                diag(form, "S018",
+                     std::format("a second (c-prefix ...); the first is on line {}", seen->line));
+                continue;
+            }
+            seen = &form;
+            if (form.kids.size() != 2 || form.kids[1].kind != NK::Sym) {
+                diag(form, "S016", "(c-prefix name-) takes one symbol, e.g. (c-prefix mb-)");
+                continue;
+            }
+            if (opt_.prefix.empty())
+                prefix_ = export_spelling(form.kids[1].text);
+        }
+        if (!opt_.prefix.empty())
+            prefix_ = opt_.prefix;
+        if (prefix_.empty())
+            return;
+        // the prefix must itself start a valid, non-reserved C identifier
+        const std::string probe = prefix_ + "x";
+        if (!c_identifier(probe) || prefix_.starts_with("aura_") ||
+            probe.find("__") != std::string::npos ||
+            (prefix_[0] == '_' &&
+             (prefix_.size() == 1 || std::isupper(static_cast<unsigned char>(prefix_[1])) != 0))) {
+            if (seen != nullptr && opt_.prefix.empty())
+                diag(*seen, "S016",
+                     std::format("C prefix '{}' does not start a valid non-reserved C identifier",
+                                 prefix_));
+            else
+                diag_at(1, 1, "S016",
+                        std::format("--prefix '{}' does not start a valid non-reserved C "
+                                    "identifier",
+                                    prefix_));
+            prefix_.clear();
+        }
+    }
+
     void Program::collect(const std::vector<Node>& forms) {
+        collect_prefix(forms);
         // pass 1: names of structs and constants (types and lengths refer to them)
         for (const auto& form : forms) {
             const auto h = form.head();
@@ -2773,10 +2920,11 @@ namespace detail {
                     }
                     const auto& fname = fd.kids[0].text;
                     const auto cfield = export_spelling(fname);
-                    if (!c_identifier(cfield) || c_reserved(cfield)) {
+                    if (!c_identifier(cfield) || c_reserved(cfield, NameUse::Field)) {
                         diag(fd.kids[0], "S019",
                              std::format("field '{}' becomes C member '{}', which is not a valid "
-                                         "non-reserved C identifier",
+                                         "C identifier or is reserved (a C/C++ keyword, a "
+                                         "standard macro or type, '__', '_X' or 'aura_')",
                                          fname, cfield));
                         continue;
                     }
@@ -2808,8 +2956,8 @@ namespace detail {
                 if (form.kids.size() >= 2 && form.kids[1].kind == NK::Sym)
                     continue; // constants: pass 1
                 collect_define(form);
-            } else if (h == "c-export" || h == "c-export-runtime") {
-                continue; // after every define is known
+            } else if (h == "c-export" || h == "c-export-runtime" || h == "c-prefix") {
+                continue; // after every define is known / handled first
             } else if (h == "require") {
                 const bool csub = form.kids.size() >= 2 && form.kids[1].kind == NK::Other &&
                                   form.kids[1].text == "string";
@@ -2845,6 +2993,18 @@ namespace detail {
 
     void Program::check_exports() {
         std::map<std::string, std::string> c_names;
+        // every name used inside a function body (a call or a function value)
+        std::set<std::string> referenced;
+        const std::function<void(const Node&)> walk = [&](const Node& n) {
+            if (n.kind == NK::Sym)
+                referenced.insert(n.text);
+            for (const auto& k : n.kids)
+                walk(k);
+        };
+        for (const auto& fn : functions_)
+            if (!fn.lifted && fn.def != nullptr)
+                for (const auto& form : fn.def->kids | std::views::drop(2))
+                    walk(form);
         for (auto& fn : functions_) {
             if (fn.lifted)
                 continue;
@@ -2871,13 +3031,22 @@ namespace detail {
                 continue;
             }
             if (fn.exported) {
-                fn.c_name = export_spelling(fn.name);
-                if (!c_identifier(fn.c_name) || c_reserved(fn.c_name)) {
+                fn.c_name = prefix_ + export_spelling(fn.name);
+                if (!c_identifier(fn.c_name) || c_reserved(fn.c_name, NameUse::Export)) {
                     diag_at(fn.export_line, fn.export_column, "S016",
                             std::format("'{}' exports as C symbol '{}', which is not a valid "
-                                        "non-reserved C identifier",
+                                        "C identifier or is reserved (a C/C++ keyword, a "
+                                        "standard library name, '__', '_X' or 'aura_')",
                                         fn.name, fn.c_name));
                     continue;
+                }
+                if (referenced.contains(fn.name)) {
+                    fn.impl_name = "aura_fn_" + sanitize(fn.name);
+                    if (const auto [it, inserted] = c_names.emplace(fn.impl_name, fn.name);
+                        !inserted)
+                        diag(*fn.def, "S016",
+                             std::format("'{}' and '{}' both map to C name '{}'", it->second,
+                                         fn.name, fn.impl_name));
                 }
                 for (const auto& t : fn.sig->params)
                     if (t.kind == TK::Fn) {
@@ -3241,7 +3410,7 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
         }
         // structs: forward typedefs, then by-value dependency order
         for (const auto& s : structs_)
-            h += std::format("typedef struct {} {};\n", s.name, s.name);
+            h += std::format("typedef struct {} {};\n", s.c_name, s.c_name);
         if (!structs_.empty())
             h += "\n";
         std::set<std::string> done;
@@ -3254,7 +3423,7 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                 if (el->kind == TK::Struct)
                     emit_struct(structs_[struct_index_.at(el->name)]);
             }
-            h += std::format("struct {} {{\n", s.name);
+            h += std::format("struct {} {{\n", s.c_name);
             for (const auto& f : s.fields) {
                 if (f.ty.kind == TK::Array)
                     h += std::format("    {} {}[{}];\n", c_type(*f.ty.elem), f.c_name, f.ty.len);
@@ -3341,18 +3510,40 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                     all.find(std::format("aura_sub_{}(", hp.name)) != std::string::npos)
                     need(hp.name);
         }
+        // #5767: with --bridge, a trap inside a call that came through the
+        // runtime bridge returns to the bridge shim (setjmp/longjmp) and is
+        // reported as a catchable Aura error instead of ending the process.
+        bool bridge_traps = false;
+        if (!opt_.bridge_library.empty() && !opt_.freestanding)
+            for (const auto& fn : functions_)
+                if (fn.runtime && fn.sig)
+                    bridge_traps = true;
+        if (bridge_traps)
+            used.insert("fail");
         if (used.contains("fail")) {
             if (opt_.freestanding) {
                 add("static AURA_SUB_NORETURN void aura_sub_fail(int32_t code)\n{\n    "
                     "aura_sub_trap(code);\n}");
             } else {
                 // The include stays above any code (MISRA C:2012 Rule 20.1, #5628).
-                add("#ifndef AURA_SUB_USER_TRAP\n#include <stdlib.h>\n#endif\n"
-                    "#ifdef AURA_SUB_USER_TRAP\nstatic AURA_SUB_NORETURN void "
-                    "aura_sub_fail(int32_t "
-                    "code)\n{\n    aura_sub_trap(code);\n}\n#else\nstatic "
-                    "AURA_SUB_NORETURN void aura_sub_fail(int32_t code)\n{\n    (void)code;\n    "
-                    "abort();\n}\n#endif");
+                add("#ifndef AURA_SUB_USER_TRAP\n#include <stdlib.h>\n#endif");
+                if (bridge_traps)
+                    add("#include <setjmp.h>\n"
+                        "/* #5767: armed by an aura_sub_bridge_* shim for the duration of one\n"
+                        "   call from the Aura runtime; a trap then returns to that shim. */\n"
+                        "static _Thread_local jmp_buf *aura_sub_bridge_jb = NULL;\n"
+                        "static _Thread_local int32_t aura_sub_bridge_code = 0;");
+                const std::string_view to_bridge =
+                    bridge_traps ? "    if (aura_sub_bridge_jb != NULL) {\n"
+                                   "        aura_sub_bridge_code = code;\n"
+                                   "        longjmp(*aura_sub_bridge_jb, 1);\n"
+                                   "    }\n"
+                                 : "";
+                add(std::format("#ifdef AURA_SUB_USER_TRAP\nstatic AURA_SUB_NORETURN void "
+                                "aura_sub_fail(int32_t code)\n{{\n{}    aura_sub_trap(code);\n}}\n"
+                                "#else\nstatic AURA_SUB_NORETURN void aura_sub_fail(int32_t "
+                                "code)\n{{\n{}    (void)code;\n    abort();\n}}\n#endif",
+                                to_bridge, to_bridge));
             }
         }
         for (const auto& hp : kHelperTable)
@@ -3369,21 +3560,23 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                 if (!s.laid_out)
                     continue;
                 add(std::format("_Static_assert(sizeof({}) == {}u, \"layout of {} (#5578)\");",
-                                s.name, s.size, s.name));
+                                s.c_name, s.size, s.name));
                 add(std::format("_Static_assert(_Alignof({}) == {}u, \"layout of {} (#5578)\");",
-                                s.name, s.align, s.name));
+                                s.c_name, s.align, s.name));
                 for (const auto& f : s.fields)
                     add(std::format("_Static_assert(offsetof({}, {}) == {}u, \"layout of {} "
                                     "(#5578)\");",
-                                    s.name, f.c_name, f.offset, s.name));
+                                    s.c_name, f.c_name, f.offset, s.name));
             }
             add("#endif");
         }
         for (const auto& td : fn_typedef_order_)
             add(td);
-        // prototypes for internal functions and lifted lambdas
+        // prototypes for internal functions, lifted lambdas and the static
+        // bodies behind interposition-safe exports (#5765)
         for (const auto& fn : functions_) {
-            if (fn.exported || !fn.sig || (fn.def == nullptr && !fn.lifted))
+            if ((fn.exported && fn.impl_name.empty()) || !fn.sig ||
+                (fn.def == nullptr && !fn.lifted))
                 continue;
             std::string params;
             for (std::size_t i = 0; i < fn.sig->params.size(); ++i) {
@@ -3394,8 +3587,71 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
             if (params.empty())
                 params = "void";
             const auto ret = c_type(fn.sig->ret);
-            add(std::format("static {}{}{}({});", ret, ret.ends_with('*') ? "" : " ", fn.c_name,
-                            params));
+            add(std::format("static {}{}{}({});", ret, ret.ends_with('*') ? "" : " ",
+                            fn.internal_name(), params));
+        }
+        // #5765: the exported symbol of a function the module also calls is a
+        // wrapper; the module's own calls go to the static body above
+        for (const auto& fn : functions_) {
+            if (!fn.exported || fn.impl_name.empty() || !fn.sig || fn.def == nullptr)
+                continue;
+            std::string params;
+            std::string args;
+            for (std::size_t i = 0; i < fn.sig->params.size(); ++i) {
+                if (i != 0) {
+                    params += ", ";
+                    args += ", ";
+                }
+                const auto ct = c_type(fn.sig->params[i]);
+                params += std::format("{}{}a{}", ct, ct.ends_with('*') ? "" : " ", i);
+                args += std::format("a{}", i);
+            }
+            if (params.empty())
+                params = "void";
+            const auto ret = c_type(fn.sig->ret);
+            add(std::format("{}{}{}({})\n{{\n    {}{}({});\n}}", ret, ret.ends_with('*') ? "" : " ",
+                            fn.c_name, params, fn.sig->ret.kind == TK::Void ? "" : "return ",
+                            fn.impl_name, args));
+        }
+        if (bridge_traps) {
+            // #5767: one shim per c-export-runtime function; the generated
+            // .bridge.aura calls the shim, then aura_sub_bridge_last_trap()
+            add("int64_t aura_sub_bridge_last_trap(void);\n"
+                "int64_t aura_sub_bridge_last_trap(void)\n{\n"
+                "    return (int64_t)aura_sub_bridge_code;\n}");
+            for (const auto& fn : functions_) {
+                if (!fn.runtime || !fn.sig)
+                    continue;
+                std::string params;
+                std::string args;
+                for (std::size_t i = 0; i < fn.sig->params.size(); ++i) {
+                    if (i != 0) {
+                        params += ", ";
+                        args += ", ";
+                    }
+                    params += std::format("{} a{}", c_type(fn.sig->params[i]), i);
+                    args += std::format("a{}", i);
+                }
+                if (params.empty())
+                    params = "void";
+                const auto ret = c_type(fn.sig->ret);
+                const auto shim = "aura_sub_bridge_" + fn.c_name;
+                add(std::format("{} {}({});", ret, shim, params));
+                add(std::format("{} {}({})\n{{\n"
+                                "    jmp_buf jb;\n"
+                                "    jmp_buf *const saved = aura_sub_bridge_jb;\n"
+                                "    volatile {} result = {};\n"
+                                "    aura_sub_bridge_code = 0;\n"
+                                "    if (setjmp(jb) == 0) {{\n"
+                                "        aura_sub_bridge_jb = &jb;\n"
+                                "        result = {}({});\n"
+                                "    }}\n"
+                                "    aura_sub_bridge_jb = saved;\n"
+                                "    return result;\n}}",
+                                ret, shim, params, ret,
+                                fn.sig->ret.kind == TK::Float ? "0.0" : "INT64_C(0)",
+                                fn.internal_name(), args));
+            }
         }
         add("");
         // the typedefs may have grown while prototypes were spelled; they were
@@ -3511,9 +3767,9 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                     s.fields[k].name, s.fields[k].c_name, json_escape(show(s.fields[k].ty)),
                     s.fields[k].offset);
             }
-            j += std::format("    {{\"name\": \"{}\", \"line\": {}, \"size\": {}, \"align\": {}, "
-                             "\"fields\": [{}]}}{}\n",
-                             s.name, s.line, s.size, s.align, fields,
+            j += std::format("    {{\"name\": \"{}\", \"c_name\": \"{}\", \"line\": {}, \"size\": "
+                             "{}, \"align\": {}, \"fields\": [{}]}}{}\n",
+                             s.name, s.c_name, s.line, s.size, s.align, fields,
                              i + 1 == structs_.size() ? "" : ",");
         }
         j += "  ]\n}\n";
@@ -3527,22 +3783,53 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
             opt_.source_path);
         b += "; Calls into the pure-C functions listed in c-export-runtime, through std/ffi.\n"
              "; Boxing happens here: Int and Float cross as C int64_t / double; no region\n"
-             "; pointer ever reaches the Aura heap (rule S017, docs/subset-c.md).\n";
+             "; pointer ever reaches the Aura heap (rule S017, docs/subset-c.md).\n"
+             "; A trap inside the C code (#5767) comes back as an Aura error that try can\n"
+             "; catch: \"subset C trap N: ...\" with N the trap code (docs/subset-c.md).\n";
         b += "(require \"std/ffi\" all:)\n";
         b += std::format("(define aura-sub-lib (c-load \"{}\"))\n",
                          json_escape(opt_.bridge_library));
+        const bool traps = !opt_.freestanding;
+        if (traps)
+            b += "(define aura-sub-last-trap (c-func aura-sub-lib \"aura_sub_bridge_last_trap\" "
+                 "\"() -> Int\"))\n"
+                 "(define (aura-sub-trap-check name code value)\n"
+                 "  (cond ((= code 0) value)\n"
+                 "        ((= code 1) (error \"subset C trap 1: integer overflow in\" name))\n"
+                 "        ((= code 2) (error \"subset C trap 2: index out of range in\" name))\n"
+                 "        ((= code 3) (error \"subset C trap 3: division by zero in\" name))\n"
+                 "        ((= code 4) (error \"subset C trap 4: c-assert failed in\" name))\n"
+                 "        ((= code 5) (error \"subset C trap 5: NULL pointer in\" name))\n"
+                 "        ((= code 7) (error \"subset C trap 7: region capacity exhausted in\" "
+                 "name))\n"
+                 "        (else (error \"subset C trap in\" name code))))\n";
         for (const auto& fn : functions_) {
             if (!fn.runtime || !fn.sig)
                 continue;
             std::string sig = "(";
+            std::string params;
             for (std::size_t i = 0; i < fn.sig->params.size(); ++i) {
-                if (i != 0)
+                if (i != 0) {
                     sig += ' ';
+                    params += ' ';
+                }
                 sig += show(fn.sig->params[i]);
+                params += std::format("a{}", i);
             }
             sig += ") -> " + show(fn.sig->ret);
-            b += std::format("(define {} (c-func aura-sub-lib \"{}\" \"{}\"))\n", fn.name,
-                             fn.c_name, sig);
+            if (!traps) {
+                b += std::format("(define {} (c-func aura-sub-lib \"{}\" \"{}\"))\n", fn.name,
+                                 fn.c_name, sig);
+                continue;
+            }
+            const auto raw = std::format("aura-sub-raw-{}", sanitize(fn.name));
+            b += std::format("(define {} (c-func aura-sub-lib \"aura_sub_bridge_{}\" \"{}\"))\n",
+                             raw, fn.c_name, sig);
+            b +=
+                std::format("(define ({}{}{})\n  (let* ((v ({}{}{})) (code (aura-sub-last-trap)))\n"
+                            "    (aura-sub-trap-check '{} code v)))\n",
+                            fn.name, params.empty() ? "" : " ", params, raw,
+                            params.empty() ? "" : " ", params, fn.name);
         }
         return b;
     }
