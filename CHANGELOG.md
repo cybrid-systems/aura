@@ -7,6 +7,16 @@
 - Lang/CLI (#5752): `aura --migrate-if [--write] PATH...` reports every `(if C T E1 E2 ...)` (file:line:col of the first extra operand) and rewrites it as `(if C T (begin E1 E2 ...))`, the meaning the old reader gave it; comments, strings and quoted data are kept byte for byte, and a file that would still not parse is not written. `AURA_COMPAT_IF_FOLD=1` reopens the old fold for a transition window with a deprecation warning per site. The default stays the #5676 parse error, whose text now names the tool.
 - Fix/Macro (#5755): a legacy `defmacro` argument that holds `let` / `let*` / `letrec` / named `let` / `lambda` / `define` / `set!` expands to the same code: `(id (let ((a 5)) (+ a 1)))` is 6 (was 1) and an applied lambda is 6 (was `<unknown>`). Tests: `tests/python/process/test_reader_macro_fixes.py`.
 - Fix/Diagnostics (#5757): running a file directly keeps the line of a parse error after an end-of-line `;` comment inside a form (`l1.aura:3:3`, was `2:3` with the wrong snippet line), the same location as `--load`. The form splitter now keeps the comment text, so the recovery walk finds the form in the file again. Tests: `tests/python/process/test_oneshot_comment_lines.py`.
+- Fiber garbage is reclaimed while the main thread keeps walking (#5754).
+  Every tree-walker sweep stood down while another PLAIN (non-fiber) thread
+  was inside the walker, so a fiber allocating while the main fiber ran a busy
+  loop never reclaimed anything (repro peak RSS 196,744 kB against 53,136 kB
+  for the same work in the main fiber). A walking plain segment now parks on
+  the #4713 STW epoch at the node-entry safepoint (TwRootSet::plain_walking,
+  with a walk-entry handshake), so the collector certifies and marks it like a
+  fiber segment; the repro now peaks at 53,952 kB. The IR-side sweep and the
+  #4768 running-body stand-down are unchanged.
+  `tests/python/process/test_fiber_plain_reclaim.py`.
 
 ## 0.3.7
 
