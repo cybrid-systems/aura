@@ -1105,6 +1105,12 @@ struct TwRootSet {
     // owner clears the marker only after waiting out any sweep that could
     // still be reading it.
     std::atomic<bool> plain_parked{false};
+    // Issue #5754: a PLAIN segment whose owner is inside the tree-walker
+    // (TwFrameReg depth > 0). While set, the owner parks this segment on the
+    // #4713 STW epoch at every node-entry safepoint exactly like a fiber
+    // segment, so a collector on another thread can certify it instead of
+    // standing the whole sweep down.
+    std::atomic<bool> plain_walking{false};
 
     [[nodiscard]] bool empty() const noexcept {
         return frames.empty() && results.empty() && vecs.empty() && spans.empty();
@@ -1119,6 +1125,20 @@ struct TwRootSet {
     return set->fiber_owned || set->plain_parked.load(std::memory_order_acquire);
 }
 
+// Issue #5754: markability inside one STW epoch. On top of tw_segment_markable
+// a walking PLAIN segment is markable when its owner parked on exactly this
+// epoch: the owner spins at the node-entry safepoint (or in the walk-entry
+// handshake) until the collector releases `epoch`, so its frames and pins are
+// stable for the whole collect. A running owner never shows `epoch` here — it
+// only gets past a park once release >= its parked epoch.
+[[nodiscard]] inline bool tw_segment_markable_at(const TwRootSet* set,
+                                                 std::uint64_t epoch) noexcept {
+    if (tw_segment_markable(set))
+        return true;
+    return set->plain_walking.load(std::memory_order_acquire) &&
+           set->parked_epoch.load(std::memory_order_acquire) == epoch;
+}
+
 namespace {
 
     constexpr auto kTwStwWaitBudget = std::chrono::milliseconds(60);
@@ -1129,9 +1149,10 @@ namespace {
     std::atomic<std::uint64_t> g_tw_stw_epoch{0};
     std::atomic<std::uint64_t> g_tw_stw_release{0};
     std::mutex g_tw_collect_mu;
-    // Issue #4713: plain (non-fiber) threads inside the walker keep the
-    // #2738 conservative skip — they never reach a fiber park hook, so a
-    // collector cannot certify their segment.
+    // Issue #4713: plain (non-fiber) threads inside the walker. The IR-side
+    // sweep still keeps the #2738 conservative skip on this count; the
+    // tree-walker sweeps certify walking plain segments through the STW epoch
+    // instead (#5754, TwRootSet::plain_walking).
     std::atomic<int> g_tw_plain_walkers{0};
     // Issue #5274: certified plain parks. `parks` is the lifetime probe (it
     // only moves when a blocked walker actually published its segment), the
@@ -1191,11 +1212,42 @@ namespace {
         return *t_tw_default.seg;
     }
 
+    // Issue #5754: walk-entry handshake for a plain segment. The walking flag
+    // is published (seq_cst) before the epoch is read (seq_cst), and a
+    // collector bumps the epoch (seq_cst) before it snapshots the registry and
+    // reads the flag (seq_cst): either the collector sees this segment
+    // walking and waits for it to park, or this thread reads the collector's
+    // epoch here and blocks until it is released. No walk can start unseen
+    // under an in-flight collect.
+    void tw_plain_walk_handshake(TwRootSet& seg) noexcept {
+        if (t_tw_stw_owner)
+            return; // the collector itself: never wait on its own epoch
+        for (;;) {
+            const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_seq_cst);
+            seg.parked_epoch.store(e, std::memory_order_seq_cst);
+            if (g_tw_stw_epoch.load(std::memory_order_seq_cst) != e)
+                continue;
+            while (g_tw_stw_release.load(std::memory_order_acquire) < e)
+                std::this_thread::yield();
+            return;
+        }
+    }
+
     void tw_mark_plain_walking(bool walking) {
         if (t_tw_default.walking == walking)
             return;
         t_tw_default.walking = walking;
         g_tw_plain_walkers.fetch_add(walking ? 1 : -1, std::memory_order_acq_rel);
+        TwRootSet& seg = tw_default_roots();
+        if (walking) {
+            seg.plain_walking.store(true, std::memory_order_seq_cst);
+            tw_plain_walk_handshake(seg);
+        } else {
+            // Frames are empty again: a collector that has not yet read this
+            // segment skips it; one that is reading it is serving an epoch
+            // this thread already waited out (see tw_segment_markable_at).
+            seg.plain_walking.store(false, std::memory_order_release);
+        }
     }
 
 } // namespace
@@ -1657,8 +1709,12 @@ namespace {
         if (t_tw_stw_owner)
             return;
         TwRootSet* set = t_tw_cur;
-        if (!set)
-            return; // plain segment: the #2738 guard covers it, no STW part
+        if (!set) {
+            // Issue #5754: a walking plain segment parks on the epoch too.
+            if (!t_tw_default.walking || t_tw_default.seg == nullptr)
+                return;
+            set = t_tw_default.seg;
+        }
         const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
         if (e <= set->parked_epoch.load(std::memory_order_relaxed))
             return;
@@ -1682,25 +1738,40 @@ namespace {
     bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget) {
         if (!g_tw_collect_mu.try_lock())
             return false;
+        TwRootSet* self_cur = t_tw_cur;
+        TwRootSet* self_def = t_tw_default.seg;
+        h.epoch = g_tw_stw_epoch.fetch_add(1, std::memory_order_seq_cst) + 1;
+        h.requested = true;
+        // Issue #5754: snapshot AFTER the bump. A plain segment registered
+        // before a walker read an older epoch in tw_plain_walk_handshake is
+        // then guaranteed to be in the snapshot (registration and this
+        // snapshot are ordered by g_tw_reg_mu).
         {
             std::scoped_lock<std::mutex> lk(g_tw_reg_mu);
             h.snapshot = g_tw_registry;
         }
-        TwRootSet* self_cur = t_tw_cur;
-        TwRootSet* self_def = t_tw_default.seg;
-        h.epoch = g_tw_stw_epoch.fetch_add(1, std::memory_order_acq_rel) + 1;
-        h.requested = true;
         // This thread must never park on its own epoch.
         t_tw_stw_owner = true;
         const auto t0 = std::chrono::steady_clock::now();
         bool ready = true;
         for (const auto& sp : h.snapshot) {
             TwRootSet* set = sp.get();
-            if (set == self_cur || set == self_def || !tw_segment_markable(set))
+            if (set == self_cur || set == self_def)
                 continue;
             if (set->dead.load(std::memory_order_acquire))
                 continue;
+            const bool plain = !set->fiber_owned;
+            // A plain segment parked in a primitive is already certified
+            // (#5274); a plain segment outside the walker holds nothing.
+            if (plain && (set->plain_parked.load(std::memory_order_acquire) ||
+                          !set->plain_walking.load(std::memory_order_seq_cst)))
+                continue;
             while (set->parked_epoch.load(std::memory_order_acquire) < h.epoch) {
+                // Issue #5754: a plain owner that left the walker or entered a
+                // certified park no longer needs to reach a safepoint.
+                if (plain && (!set->plain_walking.load(std::memory_order_acquire) ||
+                              set->plain_parked.load(std::memory_order_acquire)))
+                    break;
                 if (std::chrono::steady_clock::now() - t0 > budget) {
                     ready = false;
                     break;
@@ -2035,8 +2106,7 @@ bool Evaluator::reclaim_tw_step_incremental() {
         aura_gc_sweep_publish_closure_hi(closure_id_watermark());
     const int local_ir_drivers = ir_inflight::distinct_drivers();
     const int foreign_ir_drains = aura_ir_active_drains_total() - local_ir_drivers;
-    if (aura_tw_plain_walkers_other() > 0 || foreign_ir_drains > 0 ||
-        (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
+    if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
         aura_fiber_bodies_running_other() > 0)
         return false;
     if (::aura::config::raw(::aura::config::Key::AURA_GC_RECLAIM_OFF) != nullptr) {
@@ -2079,7 +2149,7 @@ bool Evaluator::reclaim_tw_step_incremental() {
                                 self_def->spans, envs, held);
     for (const auto& sp : stw.snapshot) {
         TwRootSet* set = sp.get();
-        if (set == self_cur || set == self_def || !tw_segment_markable(set))
+        if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
             continue;
         if (set->dead.load(std::memory_order_acquire))
             continue;
@@ -2152,15 +2222,18 @@ bool Evaluator::reclaim_tw_step_incremental() {
 // by the trigger above and an explicit (gc-heap) under --load. True = the
 // mark/sweep ran; false = it stood down (gate held, uncertified body, knob).
 bool Evaluator::reclaim_tw_unreachable_now() {
-    // Issue #4713: the #2738 guard survives only for PLAIN (non-fiber)
-    // threads inside the walker — they never reach a fiber park hook, so a
-    // collector cannot certify them. Fiber segments certify through the
-    // process registry (parked_epoch / kTwQuiescent), so reclaim now runs
-    // with more than one RUNNING fiber thread.
-    // Issue #4747: same count as the IR-side sweep now consults — see
-    // aura_tw_plain_walkers_other. A body running IR on another thread is the
-    // sibling hole: its live IR frames are thread-local roots this collector
-    // cannot mark, so it stands down for that body class too.
+    // Issue #4713: fiber segments certify through the process registry
+    // (parked_epoch / kTwQuiescent), so reclaim runs with more than one
+    // RUNNING fiber thread.
+    // Issue #5754: PLAIN threads inside the walker certify the same way now
+    // (TwRootSet::plain_walking, parked at the node-entry safepoint), so the
+    // #2738 plain-walker stand-down is gone from both tree-walker sweeps: a
+    // fiber churning garbage while the main thread runs a busy loop used to
+    // never reclaim anything. A plain walker that does not reach a safepoint
+    // inside the budget makes tw_stw_begin time out, as a fiber body does.
+    // Issue #4747: a body running IR on another thread is the sibling hole:
+    // its live IR frames are thread-local roots this collector cannot mark,
+    // so it stands down for that body class.
     // Issue #4768: assert the sweep gate BEFORE the stand-down read (see
     // aura_gc_sweep_try_begin): a body that starts now is either visible to
     // the read below or waits in aura_fiber_body_enter until the sweep ends.
@@ -2195,8 +2268,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // provider entry does not prove the drain is still here.
     const int local_ir_drivers = ir_inflight::distinct_drivers();
     const int foreign_ir_drains = aura_ir_active_drains_total() - local_ir_drivers;
-    if (aura_tw_plain_walkers_other() > 0 || foreign_ir_drains > 0 ||
-        (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
+    if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
         aura_fiber_bodies_running_other() > 0) {
         aura_gc_note_pending_reclaim();
         return false;
@@ -2256,7 +2328,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // fiber is covered too.
     for (const auto& sp : stw.snapshot) {
         TwRootSet* set = sp.get();
-        if (set == self_cur || set == self_def || !tw_segment_markable(set))
+        if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
             continue;
         if (set->dead.load(std::memory_order_acquire))
             continue;
@@ -2379,7 +2451,7 @@ void Evaluator::collect_tw_inflight_roots(std::vector<types::EvalValue>& out) {
             TwRootSet* self_def = t_tw_default.seg;
             for (const auto& sp : stw.snapshot) {
                 TwRootSet* set = sp.get();
-                if (set == self_cur || set == self_def || !tw_segment_markable(set))
+                if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
                     continue;
                 if (set->dead.load(std::memory_order_acquire))
                     continue;
@@ -2412,7 +2484,7 @@ void Evaluator::collect_tw_inflight_envs(std::vector<const Env*>& out) {
     if (tw_stw_begin(stw, kTwStwInflightBudget)) {
         for (const auto& sp : stw.snapshot) {
             TwRootSet* set = sp.get();
-            if (set == self_cur || set == self_def || !tw_segment_markable(set))
+            if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
                 continue;
             if (set->dead.load(std::memory_order_acquire))
                 continue;
