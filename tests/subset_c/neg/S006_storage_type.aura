@@ -1,0 +1,11 @@
+; S006: U8 ... I32 are storage types (#5770): struct fields and array
+; elements only; their values are Int.
+(require "std/csub" all:)
+(c-sig f (U8) -> Int)
+(define (f x) x)
+(c-sig g (Int) -> I16)
+(define (g x) x)
+(c-export f g)
+
+;; expect: S006 4:11
+;; expect: S006 6:19

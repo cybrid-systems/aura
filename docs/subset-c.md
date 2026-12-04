@@ -85,6 +85,15 @@ A subset file is plain Aura that requires `std/csub`:
 | `Region` | `aura_sub_region *` | parameter type only |
 | `(Fn (T ...) R)` | function pointer | no captures; internal only: not in an exported signature (S016) |
 | `Name` (a `c-struct`) | `struct Name` | by pointer only, never by value |
+| `U8` `U16` `U32` | `uint8_t` `uint16_t` `uint32_t` | storage only (#5770): a struct field or an array element |
+| `I8` `I16` `I32` | `int8_t` `int16_t` `int32_t` | storage only; see below |
+
+The fixed-width types describe memory, not values. A field or element of
+one reads as `Int`; storing an Int outside the type's range is an error in
+the interpreter and trap 1 in C (no silent truncation). Anywhere else (a
+parameter, a return type, `alloc r U8`) they are S006. A struct of them
+has the C layout of the hand-written struct, so `(Array U8 256)` is 256
+bytes, not 2 KiB.
 
 ### Expressions
 
@@ -96,6 +105,12 @@ named `let` (compiled to a C loop; every recursive call must be a tail call),
 
 * Int/Float: `+ - * < <= = > >= abs min max zero? positive? negative?`;
   Int only: `quotient remainder modulo even? odd?`; Float only: `/`.
+* Bits (Int only, #5770): `bitwise-and bitwise-ior bitwise-xor` (two
+  arguments) and `bitwise-not` work on the two's-complement value, as in
+  the interpreter. `(shift-left a n)` is `a * 2^n` for `n` in 0..61 and
+  traps 1 when the result leaves the Int range; `(shift-right a n)` is the
+  arithmetic (floor) shift for `n` in 0..63. A count outside its range is
+  an error / trap 1. Each compiles to one C operation plus its checks.
   Mixing Int and Float is an error (S007); convert with `exact->inexact`
   (or `inexact`) and `float->int` (truncates toward zero).
 * Memory: `(with-region CAP (lambda (r) ...))`, `(alloc r T)`,
@@ -117,6 +132,8 @@ named `let` (compiled to a C loop; every recursive call must be a tail call),
   smaller (larger). `(min NaN x)` is NaN, `(min x NaN)` is `x`, and
   `(min 0.0 -0.0)` is `0.0`; Float `abs` of `-0.0` is `+0.0`. A caller that
   must not see NaN checks `(= x x)` before or after.
+* A store into a `U8` ... `I32` slot outside its range, and a shift count
+  outside its range, are errors in the interpreter and trap 1 in C.
 * Division or `modulo`/`remainder` by zero is an error in the interpreter
   and trap 3 in C.
 * Index out of range is an error in the interpreter and trap 2 in C.

@@ -1,0 +1,90 @@
+; #5770 corpus: bit operations, shifts and fixed-width storage types.
+(require "std/csub" all:)
+
+(c-struct Frame (addr U8) (len U16) (crc U16) (delta I16) (seq U32) (bias I32)
+                (buf (Array U8 64)))
+
+(c-sig bits (Int Int) -> Int)
+(define (bits a b)
+  (+ (bitwise-and a b) (* 3 (bitwise-ior a b)) (* 5 (bitwise-xor a b)) (bitwise-not a)))
+
+(c-sig shifts (Int Int) -> Int)
+(define (shifts a n)
+  (+ (shift-left a n) (shift-right a n)))
+
+; CRC-16/MODBUS: poly 0xA001 reflected, init 0xFFFF
+(c-sig crc16-byte (Int Int) -> Int)
+(define (crc16-byte crc byte)
+  (let bit ((k 0) (c (bitwise-xor crc byte)))
+    (if (= k 8)
+        c
+        (bit (+ k 1)
+             (if (= (bitwise-and c 1) 1)
+                 (bitwise-xor (shift-right c 1) 40961)
+                 (shift-right c 1))))))
+
+(c-sig crc16 ((Ptr Frame) Int) -> Int)
+(define (crc16 f n)
+  (let loop ((i 0) (crc 65535))
+    (if (= i n) crc (loop (+ i 1) (crc16-byte crc (aref (Frame-buf f) i))))))
+
+; fills n bytes, stores the CRC in the U16 field and reads it back
+(c-sig frame-crc (Int) -> Int)
+(define (frame-crc n)
+  (with-region 128
+    (lambda (r)
+      (let ((f (alloc r Frame)))
+        (let fill ((i 0))
+          (when (< i n)
+            (aset! (Frame-buf f) i (bitwise-and (+ (* i 37) 11) 255))
+            (fill (+ i 1))))
+        (set-Frame-len! f n)
+        (set-Frame-crc! f (crc16 f n))
+        (+ (Frame-crc f) (* 65536 (Frame-len f)))))))
+
+; every field at its limits; a value outside its type's range traps
+(c-sig limits (Int) -> Int)
+(define (limits k)
+  (with-region 128
+    (lambda (r)
+      (let ((f (alloc r Frame)))
+        (set-Frame-addr! f 255)
+        (set-Frame-delta! f -32768)
+        (set-Frame-seq! f 4294967295)
+        (set-Frame-bias! f -2147483648)
+        (cond ((= k 1) (set-Frame-addr! f 256))
+              ((= k 2) (set-Frame-delta! f 32768))
+              ((= k 3) (set-Frame-seq! f -1))
+              ((= k 4) (aset! (Frame-buf f) 0 -1))
+              (else (set-Frame-bias! f 2147483647)))
+        (+ (Frame-addr f) (Frame-delta f) (Frame-seq f) (Frame-bias f)
+           (alen (Frame-buf f)))))))
+
+(c-sig frame-size () -> Int)
+(define (frame-size)
+  (with-region 80
+    (lambda (r) (begin (alloc r Frame) 80))))
+
+(c-export bits shifts crc16-byte crc16 frame-crc limits frame-size)
+
+;; call: (bits 12 10)
+;; call: (bits -7 1000)
+;; call: (bits 0 -1)
+;; call: (shifts 5 3)
+;; call: (shifts -5 1)
+;; call: (shifts -1 61)
+;; call: (shifts 1 61)
+;; call: (shifts 2 61) => trap
+;; call: (shifts 1 62) => trap
+;; call: (shifts 1 60)
+;; call: (shifts 3 -1) => trap
+;; call: (shifts 3 64) => trap
+;; call: (frame-crc 6)
+;; call: (frame-crc 64)
+;; call: (frame-crc 0)
+;; call: (limits 0)
+;; call: (limits 1) => trap
+;; call: (limits 2) => trap
+;; call: (limits 3) => trap
+;; call: (limits 4) => trap
+;; call: (frame-size)

@@ -25,6 +25,12 @@
 ;   (ptr-ref p) (ptr-set! p v)                     ; (Ptr Int) etc.
 ;   (c-assert test)      ; contract: traps (C) / raises (here) when false
 ;   (float->int f)       ; truncate toward zero; out of range saturates (C too)
+;   (bitwise-and a b) (bitwise-ior a b) (bitwise-xor a b) (bitwise-not a)
+;   (shift-left a n)     ; n in 0..61, overflow is an error / trap 1 (#5770)
+;   (shift-right a n)    ; arithmetic (floor), n in 0..63
+;   U8 U16 U32 I8 I16 I32 ; fixed-width struct fields and array elements:
+;                          ; they read as Int, and storing a value outside
+;                          ; the type's range is an error here, trap 1 in C
 ;
 ; Types are values here: Int, Float and Bool are box constructors, and
 ; (Array T N) / (Ptr T) return constructors, so (alloc r T) is a call.
@@ -34,10 +40,11 @@
 ; answers (t 'size) and (t 'align) with its LP64 C layout, and alloc
 ; charges the region exactly as aura_sub_alloc does.
 
-(define (csub-type make size align)
+(define (csub-type make size align . range)
   (lambda q
     (cond ((null? q) (make))
           ((eq? (car q) 'size) size)
+          ((eq? (car q) 'range) range)
           (else align))))
 (define (csub-box v size) (csub-type (lambda () (vector v)) size size))
 (define Int (csub-box 0 8))
@@ -45,6 +52,27 @@
 (define Bool (csub-box #f 1))
 (define (Ptr t) (csub-box #f 8))
 (define (ConstPtr t) (csub-box #f 8))
+; #5770: fixed-width storage types; (t 'range) is (lo hi), '() for the others
+(define (csub-narrow size lo hi) (csub-type (lambda () 0) size size lo hi))
+(define U8 (csub-narrow 1 0 255))
+(define U16 (csub-narrow 2 0 65535))
+(define U32 (csub-narrow 4 0 4294967295))
+(define I8 (csub-narrow 1 -128 127))
+(define I16 (csub-narrow 2 -32768 32767))
+(define I32 (csub-narrow 4 -2147483648 2147483647))
+(define (csub-check t v)
+  (let ((r (t 'range)))
+    (if (and (integer? v) (>= v (car r)) (<= v (car (cdr r))))
+        v
+        (error "integer overflow: value outside the fixed-width range (trap 1)" v r))))
+(define (shift-left a n)
+  (if (and (integer? n) (>= n 0) (<= n 61))
+      (* a (arithmetic-shift 1 n))
+      (error "integer overflow: shift-left count outside 0..61 (trap 1)" n)))
+(define (shift-right a n)
+  (if (and (integer? n) (>= n 0) (<= n 63))
+      (arithmetic-shift a (- 0 n))
+      (error "integer overflow: shift-right count outside 0..63 (trap 1)" n)))
 (define (csub-round-up n a) (* (quotient (+ n (- a 1)) a) a))
 ; struct layouts, computed on first use (every c-struct is defined by then)
 (define csub-layouts '())
@@ -61,9 +89,12 @@
                 (loop (cdr ts) (+ (csub-round-up off a) sz) (if (> a al) a al))))))))
 (define (csub-elem t)
   (cond ((eq? t Int) 0)
+        ((pair? (t 'range)) 0)
         ((eq? t Float) 0.0)
         ((eq? t Bool) #f)
         (else (t))))
+; An array of a fixed-width type carries its type, so aset! can check the
+; range: (vector 'csub-narrow type elements).
 (define (Array t n)
   (csub-type
     (lambda ()
@@ -71,9 +102,10 @@
         (let fill ((i 0))
           (if (< i n)
               (begin (vector-set! v i (csub-elem t)) (fill (+ i 1)))
-              v))))
+              (if (pair? (t 'range)) (vector 'csub-narrow t v) v)))))
     (* n (t 'size))
     (t 'align)))
+(define (csub-narrow-array? a) (eq? (vector-ref a 0) 'csub-narrow))
 (define (csub-nonnull p) (if p p (error "csub: NULL pointer (trap 5)")))
 
 (define (with-region cap f)
@@ -87,9 +119,14 @@
             (error "alloc: region capacity exhausted (trap 7)" end (vector-ref r 1))
             (begin (vector-set! r 2 end) (t))))
       (error "alloc: not a region")))
-(define (aref a i) (vector-ref a i))
-(define (aset! a i v) (vector-set! a i v))
-(define (alen a) (vector-length a))
+(define (aref a i)
+  (if (csub-narrow-array? a) (vector-ref (vector-ref a 2) i) (vector-ref a i)))
+(define (aset! a i v)
+  (if (csub-narrow-array? a)
+      (vector-set! (vector-ref a 2) i (csub-check (vector-ref a 1) v))
+      (vector-set! a i v)))
+(define (alen a)
+  (if (csub-narrow-array? a) (vector-length (vector-ref a 2)) (vector-length a)))
 (define (ptr-ref p) (vector-ref p 0))
 (define (ptr-set! p v) (vector-set! p 0 v))
 (define (c-assert c) (if c #t (error "c-assert failed (trap 4)")))
@@ -117,8 +154,10 @@
                            (map (lambda (x) (if (symbol? x) (symbol->string x) x)) parts)))))
            (ptr-type? (lambda (t)
                         (and (pair? t) (or (eq? (car t) 'Ptr) (eq? (car t) 'ConstPtr)))))
+           (narrow? (lambda (t) (member t '(U8 U16 U32 I8 I16 I32))))
            (zero (lambda (t)
                    (cond ((eq? t 'Int) 0)
+                         ((narrow? t) 0)
                          ((eq? t 'Float) 0.0)
                          ((eq? t 'Bool) #f)
                          ((ptr-type? t) #f)
@@ -141,5 +180,6 @@
                                     (list 'csub-nonnull (list 'vector-ref 'p i))
                                     (list 'vector-ref 'p i))))
                  (set-def (list 'define (list (sym "set-" name "-" (car f) "!") 'p 'v)
-                                (list 'vector-set! 'p i 'v))))
+                                (list 'vector-set! 'p i
+                                      (if (narrow? ftype) (list 'csub-check ftype 'v) 'v)))))
             (loop (cdr fs) (+ i 1) (cons set-def (cons get-def acc))))))))
