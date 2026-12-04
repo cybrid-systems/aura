@@ -3257,6 +3257,68 @@ def test_native_cell_write_barrier_5749():
     print("  PASS: test_native_cell_write_barrier_5749")
 
 
+def test_tier_jit_or_nontail_len_5781():
+    """Issue #5781: a hot non-tail list walk over an interpreter list.
+
+    `(or (not (pair? xs)) (null? xs))` plus `(+ 1 (my-len (cdr xs)))` used to
+    return 1 once the function was native. Interpreter `(list ...)` pairs live
+    in the evaluator vector; the segment cell is empty, and native cdr
+    returned fixnum 0. That shape does not deopt (pair? of 0 is the base
+    case), so a length of 1 is a native miss, not an interpreter fallback.
+    SYNC forces the native body on this call. Interpreter and `--jit` agree.
+    """
+    src = (
+        "(define (my-len xs)\n"
+        "  (if (or (not (pair? xs)) (null? xs))\n"
+        "    0\n"
+        "    (+ 1 (my-len (cdr xs)))))\n"
+        "(define row (list 1 2 3 4 5 6 7))\n"
+        "(define (go i bad)\n"
+        "  (if (>= i 2000)\n"
+        "    bad\n"
+        "    (go (+ i 1) (if (= (my-len row) 7) bad (+ bad 1)))))\n"
+        '(display (list "bad" (go 0 0)))\n'
+        "(newline)\n"
+    )
+    with tempfile.TemporaryDirectory(prefix="aura-tier-len-5781-") as td:
+        path = Path(td) / "r11.aura"
+        path.write_text(src)
+
+        def run(extra_env, argv_extra=()):
+            env = {k: v for k, v in os.environ.items() if k != "AURA_TIER_JIT"}
+            env.update(extra_env)
+            r = subprocess.run(
+                [AURA, "--quiet", *argv_extra, str(path)],
+                capture_output=True,
+                text=True,
+                timeout=180,
+                env=env,
+            )
+            assert r.returncode == 0, (r.stderr or "")[-500:]
+            return (r.stdout or "").strip(), (r.stderr or "")
+
+        native_out, native_err = run(
+            {
+                "AURA_TIER_JIT_SYNC": "1",
+                "AURA_TIER_JIT_TRACE": "1",
+                "AURA_SANDBOX": "off",
+            }
+        )
+        interp_out, interp_err = run({"AURA_TIER_JIT": "0", "AURA_SANDBOX": "off"})
+        jit_out, _jit_err = run({"AURA_SANDBOX": "off"}, argv_extra=("--jit",))
+        assert native_out == interp_out == jit_out == "(bad 0)", (
+            f"tier len differs: native={native_out!r} interp={interp_out!r} jit={jit_out!r}"
+        )
+        assert "queued as" in native_err and "compiled" in native_err, (
+            f"length define never reached the tier: {native_err[-800:]!r}"
+        )
+        assert "my-len" in native_err and "ineligible" not in native_err, (
+            f"length define was refused: {native_err[-800:]!r}"
+        )
+        assert "[tier4682]" not in interp_err
+    print("  PASS: test_tier_jit_or_nontail_len_5781")
+
+
 def test_tier_jit_file_mode_5491():
     """Issue #5491 item 2: a hot file-mode define reaches the TW tier.
 
@@ -6578,6 +6640,7 @@ for tf in [
     test_tier_jit_list_ref_self_call_5749,
     test_tier_jit_local_cell_5749,
     test_native_cell_write_barrier_5749,
+    test_tier_jit_or_nontail_len_5781,
     test_tier_jit_file_mode_5491,
     test_tc_infer_flat_in_rebind_count_4682,
     test_tw_reclaim_ir_frame_roots_4617,

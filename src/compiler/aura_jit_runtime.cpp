@@ -7617,13 +7617,41 @@ extern "C" int64_t aura_alloc_pair_tenant(int64_t car, int64_t cdr, int64_t owne
 //   1) optional TLS stamp vs live defuse_version drift → fallback metric
 //   2) bounds + null-slot check before dereference
 // On OOB/null, return 0 (same as aura_pair_car) and bump fallback.
+// Issue #5781: a null cell below the JIT base is an evaluator pair
+// (pairs_ index, cell left empty — #5631), not a miss. That read is
+// eval_pair_field_below_jit.
 //
 // The shape check (SHAPE_PAIR) is still required at the call site —
 // pair_val should be a pair reference, not a fixnum/void.
+//
+// Issue #5781: installed by the evaluator. A light-link test that never
+// builds an Evaluator leaves this null and keeps the old miss (0).
+using EvalPairFieldFn = int (*)(std::uint64_t id, int want_car, std::int64_t* out);
+static std::atomic<EvalPairFieldFn> g_eval_pair_field{nullptr};
+
+extern "C" void aura_set_eval_pair_field_fn(EvalPairFieldFn fn) noexcept {
+    g_eval_pair_field.store(fn, std::memory_order_release);
+}
+
+extern "C" std::uint64_t aura_pair_jit_base();
+
+static bool eval_pair_field_below_jit(std::uint64_t id, bool want_car, std::int64_t* out) {
+    if (id >= aura_pair_jit_base())
+        return false;
+    auto* read = g_eval_pair_field.load(std::memory_order_acquire);
+    if (read == nullptr || out == nullptr)
+        return false;
+    return read(id, want_car ? 1 : 0, out) != 0;
+}
+
 static int64_t pair_field_locked(int64_t pair_val, bool want_car, const char* op,
                                  std::uint64_t caller_tenant, int sandbox_mode) {
     const uint64_t id = static_cast<uint64_t>(pair_val >> 6); // #4567
     if (id >= g_pair_slots.size() || g_pair_slots[id] == nullptr) {
+        // Evaluator cons/list: live field, including a real fixnum 0.
+        std::int64_t eval_field = 0;
+        if (eval_pair_field_below_jit(id, want_car, &eval_field))
+            return eval_field;
         // OOB / null is the cold miss. Issue #5531 still keeps it off the
         // production shared line; the returned 0 is unchanged.
         AURA_JIT_HOT_ADD(g_unchecked_pair_fallback_total);
