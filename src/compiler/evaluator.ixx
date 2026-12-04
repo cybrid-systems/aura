@@ -10490,6 +10490,11 @@ private:
     // couple of seconds, a sweep that freed a large share of the live set
     // also returns the free pages to the OS (malloc_trim, glibc only).
     std::atomic<std::uint64_t> tw_last_trim_us_{0};
+    // Issue #5761: set when a trim fell due in an epoch whose snapshot and
+    // closure frees were deferred past tw_stw_end; the next stop-the-world
+    // epoch runs it, so the trim sees those frees and still stays inside an
+    // epoch (#4758).
+    std::atomic<bool> tw_trim_pending_{false};
     bool file_reclaim_active_ = false;
     // Issue #5715: incremental tri-color mark + SATB write barrier + incremental sweep state.
     struct IncGcState;

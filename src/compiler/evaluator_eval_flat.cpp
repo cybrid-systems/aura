@@ -2618,7 +2618,11 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
     if (cycle_done)
         g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
-    if (stepped && cycle_done) {
+    if (stepped && tw_trim_pending_.exchange(false, std::memory_order_relaxed)) {
+        // Issue #5761: the trim the previous full reclaim owed, now that its
+        // deferred frees have run.
+        ::malloc_trim(0);
+    } else if (stepped && cycle_done) {
         // Issue #5733: return glibc free pages. malloc_trim is not safe
         // against a concurrent malloc, so it stays inside the STW.
         // Releasing the safepoint first let fiber threads re-enter malloc
@@ -2847,7 +2851,11 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const bool swept = reclaim_tw_unreachable(envs, held, &deferred_frees);
     const std::uint64_t mark_end_us = aura::gc_trace::now_steady_us();
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
-    if (swept) {
+    if (tw_trim_pending_.exchange(false, std::memory_order_relaxed)) {
+        // Issue #5761: the trim an earlier epoch owed; its deferred frees
+        // have run since, so this trim returns their pages.
+        ::malloc_trim(0);
+    } else if (swept) {
         // Issue #5733: the objects are free, but a long-running server still
         // pays the glibc high-water in RSS (measured: a 60 s live-core run
         // returns 28 MB on the first malloc_trim). Trim at most every 2 s and
@@ -2859,7 +2867,12 @@ bool Evaluator::reclaim_tw_unreachable_now() {
         if (freed >= 512 &&
             trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
-            ::malloc_trim(0);
+            // Issue #5761: a trim now would run before the deferred frees
+            // below and miss their pages; owe it to the next epoch instead.
+            if (deferred_frees.snaps.empty() && deferred_frees.closures.empty())
+                ::malloc_trim(0);
+            else
+                tw_trim_pending_.store(true, std::memory_order_relaxed);
         }
     }
     // Issue #4713: release every parked fiber only after the sweep.
