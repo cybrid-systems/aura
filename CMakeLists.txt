@@ -155,6 +155,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_primitives_control.cpp
     src/compiler/evaluator_primitives_char.cpp
     src/compiler/evaluator_primitives_mutation.cpp
+    src/compiler/package_roots.cpp
     # Issue #4715: per-fiber COW overlay primitives (fiber:overlay-*).
     src/compiler/evaluator_primitives_fiber_cow.cpp
     # Issue #5723: native Aho-Corasick & f32/f64 batch vector top-k C17 core.

@@ -76,10 +76,9 @@ using types::make_void;
 // Issue #967: heap realpath/getcwd (no 4096 stack cap); skip empty AURA_PATH.
 std::string Evaluator::resolve_module_path(const std::string& path) const {
     // Issue #5258: one search rule for the runtime and `aura lsp` — see
-    // compiler/module_search.hh. Absolute paths, "./"/"../" against the
-    // requiring file, CWD, AURA_PATH, the executable's lib/ (a copied or
-    // installed bin/aura finds its own std/), then the cwd-relative
-    // build/ → lib/ probes. A miss is "".
+    // compiler/module_search.hh. Shipped std/ wins, then a locked package,
+    // then the requiring file, CWD, AURA_PATH, and the executable's lib/.
+    // A miss is "".
     return aura::module_search::resolve(path, module_base_dir()).value_or(std::string{});
 }
 

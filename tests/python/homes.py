@@ -643,6 +643,19 @@ HOMES: tuple[Home, ...] = (
         note="MVS resolver and aura.lock. Published tags come from a local catalog. No network fetch.",
     ),
     _h(
+        "package cache",
+        "python",
+        "tests/python/process/test_package_fetch.py",
+        ("package cache", "aura vendor"),
+        roots=(
+            "src/compiler/package_roots.cpp",
+            "src/compiler/package_roots.hh",
+            "src/compiler/package_tree.hh",
+            "src/compiler/module_search.hh",
+        ),
+        note="Fetch locked git packages into the content-addressed cache and ./vendor. std/ stays the shipped library.",
+    ),
+    _h(
         "arena",
         "cpp",
         "tests/core/test_arena_batch.cpp",

@@ -26,6 +26,7 @@
 #include "compiler/module_search.hh" // #5258: one require search path (runtime + LSP)
 #include "cli/package_manifest.hh"   // #5694: aura.toml package manifest
 #include "cli/package_lock.hh"       // #5695: minimal version selection, aura.lock
+#include "compiler/package_roots.hh" // #5696: fetch, cache, vendor, require map
 #include <cerrno>                    // #5258: LSP transport read errors
 #include <poll.h>                    // #5258: LSP debounce without blocking reads
 #include <signal.h>
@@ -1241,6 +1242,12 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "  --update  rewrite the .golden files from the current output\n"
      "  --locked  fail when aura.lock disagrees with the manifest\n"
      "  --frozen  do not write aura.lock or use the network\n"},
+    {"vendor", "copy locked packages into ./vendor",
+     "usage: aura vendor [--frozen]\n"
+     "\n"
+     "Copy every package in aura.lock into ./vendor and write vendor/MANIFEST.\n"
+     "The current target's native artifact is included. Later runs prefer\n"
+     "vendor/ over the cache. --frozen and AURA_PKG_OFFLINE=1 do not fetch.\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1544,6 +1551,32 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         return aura_evo_4910(argc, argv);
     if (sub == "bus-repro")
         return aura_bus_repro_5397(argc, argv);
+    if (sub == "vendor") {
+        bool frozen = false;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view flag(argv[i]);
+            if (flag == "--frozen") {
+                frozen = true;
+            } else {
+                std::println(std::cerr, "usage: aura vendor [--frozen]");
+                return 1;
+            }
+        }
+        std::error_code vendor_ec;
+        const auto vendor_cwd = std::filesystem::current_path(vendor_ec);
+        const auto vendor_root = find_project_root_4913(vendor_cwd);
+        if (!vendor_root) {
+            std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
+                         vendor_cwd.string());
+            return 1;
+        }
+        std::string vendor_error;
+        if (!aura::pkg::vendor_project(*vendor_root, frozen, vendor_error)) {
+            std::println(std::cerr, "{}", vendor_error);
+            return 1;
+        }
+        return 0;
+    }
     if (sub == "lsp")
         return aura_lsp_4911();
     if (sub == "repl") {
@@ -1639,6 +1672,11 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             lock_mode = aura::cli::LockMode::Frozen;
         if (aura::cli::check_project_lock(*root, lock_mode) == aura::cli::LockCheck::Fail)
             return 1;
+        // #5696: require maps locked packages from this project. --frozen
+        // reads the vendor directory and the cache and does not fetch.
+        ::setenv("AURA_PKG_PROJECT", root->c_str(), 1);
+        if (want_frozen)
+            ::setenv("AURA_PKG_FROZEN", "1", 1);
         if (sub == "test")
             return aura_test_4913(*root, opts, abs_pos, update);
         // Issue #4910: a project run keeps its worldline in .aura/evo/log.jsonl

@@ -50,10 +50,20 @@ One package name keeps one major version. The selection is written to
 `aura.lock` with the tag commit, a canonical tar hash of the source tree
 (paths sorted, mode normalized, mtime stripped), and any artifact hash. A
 moved tag or a hash mismatch is an error and prints the expected and actual
-values; the lock is not rewritten to follow a moved tag. This step does not
-open a network connection. `--locked` fails when the lock disagrees with the
-manifest. `--frozen` does not write a lock. `[package]`, `[native]`, and
-`[allow-native]` describe a package. An unknown field or table is an error
+values; the lock is not rewritten to follow a moved tag. Resolving against
+the catalog does not open a network connection. `--locked` fails when the
+lock disagrees with the manifest. `--frozen` does not write a lock.
+
+A locked git package is fetched when a program requires it, or by
+`aura vendor`. The fetch is a shallow `git` clone of the locked tag, checked
+against the lock's commit and tree hash, then stored read-only under
+`~/.aura/pkg/<name>/<version>-<hash>/`. `AURA_PKG_MIRROR` rewrites GitHub
+source and release URLs onto a directory or an HTTP GET mirror. `./vendor`
+is preferred when `vendor/MANIFEST` is present. `AURA_PKG_OFFLINE=1` and
+`--frozen` read only that directory and the cache. `(require "pkg/mod")`
+loads from the package. `std/` is always the standard library that ships
+with aura, even when a package contains a file of the same name.
+`[package]`, `[native]`, and `[allow-native]` describe a package. An unknown field or table is an error
 at `aura.toml:line`. An application `name` is a free string. A package name
 is lowercase letters, digits, and hyphens; the `aura-` prefix is reserved
 for the official packages listed in `src/cli/package_manifest.cpp`.

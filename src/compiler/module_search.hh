@@ -3,9 +3,10 @@
 // #5258: the language server resolved a required module only next to the
 // requiring file and under the aura.toml root. A program that ran fine with
 // AURA_PATH (the release launcher appends it) reported "unbound variable" in
-// the editor, and nothing in std/ was reachable. The search order below is
-// the runtime's (src/compiler/evaluator_module_loader.cpp); both callers now
-// use this function so the editor and `aura main.aura` agree.
+// the editor, and nothing in std/ was reachable. Both callers use resolve()
+// so the editor and `aura main.aura` agree. Shipped std/ wins over a package
+// that contains the same path. A locked package is next, then the requiring
+// file, the working directory, and AURA_PATH.
 #ifndef AURA_COMPILER_MODULE_SEARCH_HH
 #define AURA_COMPILER_MODULE_SEARCH_HH
 
@@ -20,7 +21,11 @@
 #include <utility>
 #include <vector>
 
+#include "compiler/package_roots.hh"
 #include "core/runtime_config.hh"
+
+#include <iostream>
+#include <print>
 
 namespace aura::module_search {
 
@@ -79,11 +84,51 @@ inline const std::string& executable_dir() {
     return dir;
 }
 
+// The library that ships with this binary. Packages and the project tree
+// are not consulted: a dependency that contains std/list cannot shadow it.
+inline std::optional<std::string> search_shipped_std(const std::string& path) {
+    if (const char* rt = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR); rt && *rt) {
+        if (auto hit = try_load(std::string(rt) + "/lib/" + path))
+            return hit;
+    }
+    if (const auto& exe = executable_dir(); !exe.empty()) {
+        for (const char* rel : {"/lib/", "/../lib/"}) {
+            if (auto hit = try_load(exe + rel + path))
+                return hit;
+        }
+    }
+    if (auto hit = try_load("../lib/" + path))
+        return hit;
+    if (auto hit = try_load("./lib/" + path))
+        return hit;
+    return std::nullopt;
+}
+
 // Resolve `path` the way the runtime does. `base_dir` is the directory the
 // requiring file lives in ("" when it has none). Returns a canonical path.
+// Order: shipped std/, then a locked package, then the requiring file, the
+// working directory, AURA_PATH, and the executable's lib/.
 inline std::optional<std::string> resolve(const std::string& path, std::string_view base_dir) {
     if (!path.empty() && path.front() == '/')
         return try_load(path);
+
+    const bool std_spec = path == "std" || path.starts_with("std/");
+    if (std_spec) {
+        if (auto hit = search_shipped_std(path))
+            return hit;
+    } else {
+        // #5696: "name/mod" is the package named in aura.lock (vendor, then cache).
+        const aura::pkg::LocateResult located =
+            aura::pkg::locate_package_file(path, std::string(base_dir));
+        if (located.kind == aura::pkg::LocateKind::Refuse) {
+            std::println(std::cerr, "{}", located.error);
+            return std::nullopt;
+        }
+        if (located.kind == aura::pkg::LocateKind::Found) {
+            if (auto hit = try_load(located.path))
+                return hit;
+        }
+    }
 
     // #4918: "./x" and "../x" are relative to the requiring file.
     if ((path.starts_with("./") || path.starts_with("../")) && !base_dir.empty()) {
