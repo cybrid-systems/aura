@@ -9701,16 +9701,20 @@ Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
     // Issue #4859: a macro is a GLOBAL registry entry — it
     // outlives the eval call that registered it — so it keeps
     // the (eval ...) program that owns f / p alive.
+    bool stdlib_owned = stdlib_module_load_depth_ > 0;
+    if (!stdlib_owned) {
+        // Issue #5766: a std defmacro the CLI inlined (consumed once).
+        const auto hit = std::ranges::find(inlined_stdlib_macros_, name);
+        if (hit != inlined_stdlib_macros_.end()) {
+            stdlib_owned = true;
+            inlined_stdlib_macros_.erase(hit);
+        }
+    }
     macros_epoch_4894_.fetch_add(1, std::memory_order_acq_rel); // Issue #4894
-    macros_[std::string(name)] = MacroDef{std::move(param_names),
-                                          is_dotted,
-                                          is_hygienic,
-                                          is_preserved,
-                                          f,
-                                          p,
-                                          body_id,
-                                          eval_program_for_pool(p),
-                                          /*stdlib_module=*/stdlib_module_load_depth_ > 0};
+    macros_[std::string(name)] =
+        MacroDef{std::move(param_names),        is_dotted, is_hygienic, is_preserved, f, p, body_id,
+                 eval_program_for_pool(p),
+                 /*stdlib_module=*/stdlib_owned};
     note_macro_def_4901(std::string(name)); // Issue #4901
     macros_epoch_4894_.fetch_add(1, std::memory_order_acq_rel);
     return FlatStep::ret(EvalResult(make_void()));

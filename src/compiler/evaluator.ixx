@@ -7867,6 +7867,13 @@ public:
     // refuses the module (security:grant-effect!). kEffectFfi for std/ffi.
     void defer_std_host_prim(std::string name, PrimFn fn);
     [[nodiscard]] types::EvalValue ensure_std_host_prims(std::string_view module_path);
+    // Issue #5766: --jit and --emit-c inline std module text ahead of the
+    // user program, so its defmacros register outside a module load. The
+    // CLI names them here; the first definition of each name is then
+    // stdlib-owned (#5195). A later user redefinition keeps the gate.
+    void note_inlined_stdlib_macros(std::vector<std::string> names) {
+        inlined_stdlib_macros_ = std::move(names);
+    }
 
 private:
     // Centralized tagged error pair builder ("error" . ("kind" . "message")).
@@ -8208,6 +8215,8 @@ private:
     // defmacro registered in that window is stdlib-owned (see
     // MacroDef::stdlib_module).
     std::uint32_t stdlib_module_load_depth_ = 0;
+    // Issue #5766: see note_inlined_stdlib_macros; each entry is used once.
+    std::vector<std::string> inlined_stdlib_macros_;
     // Issue #4901: every registration of a hygienic macro, in order, with
     // its registry sequence. A procedure body whose flat finished its
     // top-level eval at sequence S expands a call with the last definition

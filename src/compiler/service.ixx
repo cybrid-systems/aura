@@ -10070,6 +10070,40 @@ private:
     // the expression so the remaining body can go through IR without fallback.
     // Returns the new root node (with requires removed), or original root.
     // Side effect: fills ir_cache_ + evaluator env via compile_module.
+    // Issue #5195: a macro registered by a required module (or an earlier
+    // eval) has its MacroDef in that module's flat, so the in-flat MacroDef
+    // scan and macro_expand_all cannot expand it here; its call survives the
+    // static pass and reads as an unknown callee. Macros are walker
+    // constructs (#4846), so such a call routes the program to the walker.
+    // Issue #5766: with with_load, a (load ...) call does too: the file it
+    // loads at run time may define the macros the rest of the program calls,
+    // which no compile-time pass can see (eval_ir, the forced IR face).
+    // Only the live root subtree counts; orphaned forms stripped by
+    // pre_exec_requires must not route the program to the walker.
+    [[nodiscard]] bool calls_walker_only_macro(const aura::ast::FlatAST& flat,
+                                               const aura::ast::StringPool& pool,
+                                               aura::ast::NodeId root, bool with_load) const {
+        if (root == aura::ast::NULL_NODE || root >= flat.size())
+            return false;
+        bool found = false;
+        flat.walk_subtree(root, [&](aura::ast::NodeId id) {
+            if (found)
+                return;
+            const auto v = flat.get(id);
+            if (v.tag != aura::ast::NodeTag::Call || v.children.empty())
+                return;
+            const auto callee = v.child(0);
+            if (callee >= flat.size())
+                return;
+            const auto callee_v = flat.get(callee);
+            if (callee_v.tag != aura::ast::NodeTag::Variable)
+                return;
+            const auto name = pool.resolve(callee_v.sym_id);
+            if (evaluator_.is_registered_macro(name) || (with_load && name == "load"))
+                found = true;
+        });
+        return found;
+    }
     // Issue #4918: pre_exec_requires left a failed require in the tree.
     bool pre_exec_kept_failed_require_ = false;
     aura::ast::NodeId pre_exec_requires(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,

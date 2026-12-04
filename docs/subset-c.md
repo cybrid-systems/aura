@@ -29,6 +29,15 @@ is either entirely in the subset or not compiled. With
 `{"kind":"summary","violations":N,"shown":M,...}`. There is no silent fallback
 to the runtime path.
 
+The same file also runs in every execution mode (#5766): `aura prog.aura`,
+`aura --jit prog.aura` and `aura --ir prog.aura` give the same values
+(tests/python/process/test_loaded_macro_modes.py checks the corpus and the
+examples). `--emit-c` / `--emit-binary` *with* the runtime do not take
+subset files: std/csub's forms are `defmacro`s, which expand at run time and
+have no IR, so those commands stop before running anything with
+`error: cannot emit C with the runtime: 'c-sig' is a defmacro ...`. Use
+`--emit-c --no-runtime` for C.
+
 ## Writing subset code
 
 A subset file is plain Aura that requires `std/csub`:
