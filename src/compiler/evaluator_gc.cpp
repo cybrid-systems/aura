@@ -5096,6 +5096,7 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
     std::unordered_set<std::uint64_t> seen_hash;
     std::unordered_set<std::uint64_t> seen_closure;
     std::unordered_set<std::uint64_t> seen_cell;
+    std::unordered_set<std::uint64_t> seen_err;
     std::unordered_set<std::uint32_t> seen_frame;
 
     std::uint64_t promoted_objs = 0;
@@ -5251,6 +5252,23 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
             }
             if (have)
                 work.push_back(inner);
+            continue;
+        }
+        if (types::is_error(v)) {
+            // Issue #5761: an error the body returns (a cancel condition, a
+            // guard refusal) owns a message string minted in this frame. The
+            // error slot itself is not arena-tracked, so follow it and promote
+            // the payload instead of letting the bulk release clear the string.
+            const auto eidx = static_cast<std::size_t>(types::as_error_idx(v));
+            if (!seen_err.insert(eidx).second)
+                continue;
+            types::EvalValue inner = types::make_void();
+            {
+                std::scoped_lock lock(alloc_storage_lock_);
+                if (eidx < error_values_.size())
+                    inner = error_values_[eidx];
+            }
+            work.push_back(inner);
             continue;
         }
         if (types::is_closure(v)) {

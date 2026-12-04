@@ -41,6 +41,12 @@ class ModuleCacheTier(unittest.TestCase):
         env["AURA_SANDBOX"] = "off"
         env["XDG_CACHE_HOME"] = str(cache)
         env["AURA_PERF_MAP"] = "1"
+        # The module body's tail self-call is TCO'd and bypasses the TW
+        # closure hook, so a module function reaches it only on the
+        # non-tail outer call. Promote on that first call and finish the
+        # compile synchronously, otherwise the 2M loop runs in the walker.
+        env["AURA_TIER_JIT_HOT"] = "1"
+        env["AURA_TIER_JIT_SYNC"] = "1"
         env.pop("AURA_PIPELINE_STRICT", None)
         proc = subprocess.Popen(
             [str(AURA_BIN), "main.aura"],

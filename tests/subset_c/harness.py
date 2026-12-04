@@ -61,7 +61,11 @@ def env() -> dict[str, str]:
 
 
 def run(cmd: list[str], cwd: Path | None = None, timeout: int = 120) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=cwd, env=env(), capture_output=True, text=True, timeout=timeout)
+    # #5768: one diagnostic path can emit a non-UTF-8 byte from a source
+    # snippet; decode with replacement so the JSON diagnostics still parse
+    # and the failure keeps the readable lines instead of raising
+    # UnicodeDecodeError in the harness.
+    return subprocess.run(cmd, cwd=cwd, env=env(), capture_output=True, text=True, errors="replace", timeout=timeout)
 
 
 def emit(src: Path, out_dir: Path, *flags: str) -> subprocess.CompletedProcess[str]:
