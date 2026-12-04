@@ -45,6 +45,14 @@ public:
     TwPlainPark(TwPlainPark&&) = delete;
     TwPlainPark& operator=(TwPlainPark&&) = delete;
 
+    // Step out of the park for a while (e.g. to take a collection between
+    // wait slices) and back in; the destructor then undoes only the re-park.
+    void unpark() noexcept {
+        aura_tw_plain_park_end(parked_);
+        parked_ = 0;
+    }
+    void repark() noexcept { parked_ = aura_tw_plain_park_begin(); }
+
 private:
     int parked_ = 0;
 };
