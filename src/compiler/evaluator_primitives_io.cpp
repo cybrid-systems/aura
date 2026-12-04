@@ -1373,7 +1373,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     //   1. Scheduler fiber: parks fiber on Scheduler::epoll_fd_ + timer min-heap
     //      (zero worker thread occupancy; woken immediately by IO, timer, or fiber:cancel).
     //   2. CLI std::thread fiber: cancellable 20 ms poll slices with TwPlainPark.
-    //   3. Outside any fiber (script mode): plain blocking ::poll(timeout_ms).
+    //   3. Outside any fiber (script mode): blocking ::poll(timeout_ms), certified
+    //      with TwPlainPark (#5776) so a fiber collector does not wait on it.
     auto io_wait_fd = [](int fd, std::uint32_t want_events,
                          int timeout_ms) noexcept -> aura::serve::FdWaitStatus {
         using Status = aura::serve::FdWaitStatus;
@@ -1402,7 +1403,18 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         if (!in_cli_fiber) {
             for (;;) {
                 struct pollfd pfd = {fd, pevents, 0};
-                const int pr = ::poll(&pfd, 1, timeout_ms);
+                int pr = 0;
+                if (timeout_ms == 0) {
+                    pr = ::poll(&pfd, 1, 0);
+                } else {
+                    // Issue #5776: a plain thread blocked here (the main thread
+                    // in tcp-accept while fibers serve the clients) is a walking
+                    // plain segment that never reaches a safepoint. Without the
+                    // certified park every collect on a fiber waited out the full
+                    // STW budget (#5759) and then gave up.
+                    TwPlainPark park_5776;
+                    pr = ::poll(&pfd, 1, timeout_ms);
+                }
                 if (pr > 0)
                     return Status::Ready;
                 if (pr == 0)
