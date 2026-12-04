@@ -12,6 +12,7 @@
 // libaura_tl_arena.so (runtime SSOT shared object; name kept for DT_NEEDED
 // stability) so aura_test_objects NEEDED-links the provider first.
 
+#include "core/region_heap.hh"
 #include "core/runtime_config.hh"
 #include "runtime_shared.h"
 
@@ -542,6 +543,10 @@ extern "C" void aura_fiber_body_walk_certify(int on) noexcept {
         std::this_thread::yield();
 }
 
+extern "C" bool aura_gc_current_body_counted() noexcept {
+    return t_fiber_body_depth == 1 && t_fiber_body_parked == 0;
+}
+
 // Issue #5274: a body that BLOCKS in a primitive wait is certifiably parked —
 // its tree-walker segment is published quiescent (tw_plain_park.h) and this
 // counter stops claiming it as uncertifiable for that span. The body counter
@@ -629,7 +634,7 @@ PairSlot* PairSlotTable::operator[](std::size_t id) {
     const std::uint64_t jw = g_pair_jit_water.load(std::memory_order_acquire);
     if (id >= pair_jit_base_5518() && id >= jw)
         return nullptr;
-    PairSegment* seg = pair_segment(id, /*create=*/true);
+    PairSegment* seg = pair_segment(id, /*create=*/false);
     if (!seg)
         return nullptr;
     return seg->slots[id % kPairSegSlots].load(std::memory_order_acquire);
@@ -1350,8 +1355,19 @@ extern "C" int aura_vector_mutate_operand_is_unpublished() {
 // them. rebuild() stays in aura_jit_runtime.cpp and calls create().
 static constexpr std::uint8_t kHashEmptySlot = 0xFF; // hash_meta.h kEmptySlot
 
+// ── Issue #5738: Process-wide RegionHeap SSOT ──
+// Intentionally immortal heap singleton: avoids static-destructor order races
+// between libaura_tl_arena.so, libaura_test_objects.so, and ~Evaluator /
+// cleanup_aot_state (which call FlatHashTable::destroy / RegionMemoryResource
+// during process teardown). Reachable via static pointer so LSan ignores it.
+extern "C" void* aura_region_heap_global_ptr() noexcept {
+    static aura::region_heap::RegionHeap* g_region_heap_5738 = new aura::region_heap::RegionHeap();
+    return g_region_heap_5738;
+}
+
 FlatHashTable* FlatHashTable::create(uint64_t cap) {
-    auto* ht = static_cast<FlatHashTable*>(::aura::core::c_alloc(total_bytes(cap)));
+    const std::size_t bytes = static_cast<std::size_t>(total_bytes(cap));
+    auto* ht = static_cast<FlatHashTable*>(aura::region_heap::global_heap().alloc(bytes, 16));
     if (!ht)
         return nullptr;
     ht->capacity = cap;
@@ -1369,8 +1385,47 @@ FlatHashTable* FlatHashTable::create(uint64_t cap) {
 }
 
 void FlatHashTable::destroy(FlatHashTable* ht) {
-    if (ht)
-        ::aura::core::c_free(ht);
+    if (!ht)
+        return;
+    auto& rheap = aura::region_heap::global_heap();
+    if (rheap.is_destroyed())
+        return;
+    const std::size_t bytes = static_cast<std::size_t>(total_bytes(ht->capacity));
+    rheap.free_sized(ht, bytes);
+}
+
+extern "C" std::size_t aura_gc_evacuate_sparse_hash_tables(std::size_t max_objs) noexcept {
+    // Caller holds hash_tables_mtx_ and STW safepoint (#5738).
+    // Drain one sparsest L2 region at a time into fuller partial regions so
+    // evacuated objects never ping-pong and the source region empties cleanly.
+    auto& rheap = aura::region_heap::global_heap();
+    std::size_t moved = 0;
+    for (int rounds = 0; rounds < 32 && moved < max_objs; ++rounds) {
+        const auto* src_reg = rheap.pick_sparse_evacuation_source();
+        if (!src_reg)
+            break;
+        std::size_t moved_this_round = 0;
+        for (std::size_t idx = 0; idx < g_hash_tables.size() && moved < max_objs; ++idx) {
+            FlatHashTable* ht = g_hash_tables[idx];
+            if (!ht || !rheap.ptr_in_region(ht, src_reg))
+                continue;
+            const std::size_t bytes =
+                static_cast<std::size_t>(FlatHashTable::total_bytes(ht->capacity));
+            auto* dst = static_cast<FlatHashTable*>(rheap.alloc_prefer_dense(bytes, src_reg));
+            if (!dst)
+                break;
+            std::memcpy(dst, ht, bytes);
+            g_hash_tables[idx] = dst;
+            rheap.free_sized(ht, bytes);
+            ++moved;
+            ++moved_this_round;
+        }
+        if (moved_this_round == 0)
+            break;
+    }
+    if (moved > 0)
+        rheap.note_evacuation(static_cast<std::uint64_t>(moved));
+    return moved;
 }
 
 // Issue #5519: a published hash table cannot be freed at the grow point -

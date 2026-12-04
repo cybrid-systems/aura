@@ -6,6 +6,7 @@
 #define AURA_CORE_REQUEST_ARENA_HH
 
 #include "core/perf_obs.hh"
+#include "core/region_heap.hh"
 #include "core/runtime_config.hh"
 
 #include <array>
@@ -149,19 +150,46 @@ inline bool poison_enabled() noexcept {
 
 struct BumpChunk {
     BumpChunk* prev = nullptr;
+    aura::region_heap::RegionDesc* l1_region = nullptr;
     std::size_t cap = 0;
     std::size_t used = 0;
     alignas(16) std::uint8_t data[1];
 
     static BumpChunk* create(std::size_t cap_bytes, BumpChunk* prev_chunk) noexcept {
-        const std::size_t total = offsetof(BumpChunk, data) + cap_bytes;
-        auto* c = static_cast<BumpChunk*>(std::malloc(total));
-        if (!c)
+        // Issue #5738: back request-level L1 private chunks with whole L1
+        // regions from the global RegionHeap so fiber/request exit returns the
+        // entire region back to the pool without fragmenting glibc malloc.
+        auto& rheap = aura::region_heap::global_heap();
+        const std::size_t hdr = offsetof(BumpChunk, data);
+        if (cap_bytes + hdr <= rheap.region_bytes()) {
+            if (auto* reg = rheap.acquire_l1_region()) {
+                auto* chunk = reinterpret_cast<BumpChunk*>(reg->base);
+                chunk->prev = prev_chunk;
+                chunk->l1_region = reg;
+                chunk->cap = reg->region_bytes - hdr;
+                chunk->used = 0;
+                return chunk;
+            }
+        }
+        const std::size_t total = hdr + cap_bytes;
+        auto* chunk = static_cast<BumpChunk*>(std::malloc(total));
+        if (!chunk)
             return nullptr;
-        c->prev = prev_chunk;
-        c->cap = cap_bytes;
-        c->used = 0;
-        return c;
+        chunk->prev = prev_chunk;
+        chunk->l1_region = nullptr;
+        chunk->cap = cap_bytes;
+        chunk->used = 0;
+        return chunk;
+    }
+
+    static void release(BumpChunk* chunk) noexcept {
+        if (!chunk)
+            return;
+        if (auto* reg = chunk->l1_region) {
+            aura::region_heap::global_heap().release_l1_region(reg);
+        } else {
+            std::free(chunk);
+        }
     }
 };
 
@@ -205,11 +233,11 @@ struct RequestArenaFrame {
     void destroy_chunks() noexcept {
         while (extra_chunks) {
             BumpChunk* p = extra_chunks->prev;
-            std::free(extra_chunks);
+            BumpChunk::release(extra_chunks);
             extra_chunks = p;
         }
         if (head_chunk) {
-            std::free(head_chunk);
+            BumpChunk::release(head_chunk);
             head_chunk = nullptr;
         }
     }
@@ -321,7 +349,7 @@ struct RequestArenaFrame {
             BumpChunk* p = extra_chunks->prev;
             if (do_poison && extra_chunks->used > 0)
                 std::memset(extra_chunks->data, kPoisonByte, extra_chunks->used);
-            std::free(extra_chunks);
+            BumpChunk::release(extra_chunks);
             extra_chunks = p;
         }
         if (head_chunk) {

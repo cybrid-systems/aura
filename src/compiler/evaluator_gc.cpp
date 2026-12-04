@@ -294,12 +294,70 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_
         pair_on_freelist_.resize(keep);
     if (pair_workspace_reachable_.size() > keep)
         pair_workspace_reachable_.resize(keep);
+    if (pair_arena_owner_.size() > keep)
+        pair_arena_owner_.resize(keep);
     std::erase_if(pair_reuse_freelist_, [keep](std::size_t id) { return id >= keep; });
-    // pairs_ is backed by runtime_resource_, a monotonic_buffer_resource:
-    // deallocate() is a no-op, so shrink_to_fit() would allocate a fresh
-    // block and abandon the old one on every trim (the #5668 per-tick leak).
-    // Keep the capacity; the next mints reuse it in place and only the
-    // logical size shrinks.
+    // Issue #5738: pairs_ is now backed by RegionMemoryResource (not
+    // monotonic_buffer_resource), so shrinking an oversized capacity genuinely
+    // returns its L3Large mmap block to the OS with zero #5668 leak. For
+    // moderate tails we return unused tail pages in-place via MADV_NOHUGEPAGE +
+    // MADV_DONTNEED without reallocating.
+    const std::size_t cap_bytes = pairs_.capacity() * sizeof(Pair);
+    if (cap_bytes >= 1024uz * 1024 && keep * 4 <= pairs_.capacity()) {
+        std::pmr::vector<Pair> shrunk{&runtime_resource_};
+        shrunk.reserve(std::max<std::size_t>(keep * 2, 4096));
+        shrunk.assign(pairs_.begin(), pairs_.end());
+        pairs_.swap(shrunk);
+        if (pair_slot_tenants_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+            pair_slot_tenants_.shrink_to_fit();
+        if (pair_on_freelist_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+            pair_on_freelist_.shrink_to_fit();
+        if (pair_workspace_reachable_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+            pair_workspace_reachable_.shrink_to_fit();
+        if (pair_arena_owner_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+            pair_arena_owner_.shrink_to_fit();
+        if (pair_reuse_freelist_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+            pair_reuse_freelist_.shrink_to_fit();
+    } else if (pairs_.capacity() > keep) {
+        const std::size_t tail_bytes = (pairs_.capacity() - keep) * sizeof(Pair);
+        if (tail_bytes >= 256uz * 1024) {
+            (void)aura::region_heap::global_heap().decommit_tail_pages(pairs_.data() + keep,
+                                                                       tail_bytes);
+        }
+    }
+}
+
+void Evaluator::trim_vector_tail_after_reclaim(std::span<const std::uint8_t> seen_vec,
+                                               std::size_t marked_vecs) {
+    if (vector_heap_.size() != marked_vecs)
+        return;
+    std::size_t keep = marked_vecs;
+    while (keep > 0 && (keep > seen_vec.size() || seen_vec[keep - 1] == 0) &&
+           (keep - 1 >= vector_arena_owner_.size() || vector_arena_owner_[keep - 1] == 0)) {
+        --keep;
+    }
+    if (keep == vector_heap_.size())
+        return;
+    vector_heap_.resize(keep);
+    if (vector_layout_.size() > keep)
+        vector_layout_.resize(keep);
+    if (vector_slot_tenants_.size() > keep)
+        vector_slot_tenants_.resize(keep);
+    if (vector_on_freelist_.size() > keep)
+        vector_on_freelist_.resize(keep);
+    if (vector_workspace_reachable_.size() > keep)
+        vector_workspace_reachable_.resize(keep);
+    if (vector_arena_owner_.size() > keep)
+        vector_arena_owner_.resize(keep);
+    std::erase_if(vector_reuse_freelist_, [keep](std::size_t id) { return id >= keep; });
+    if (vector_heap_.capacity() >= 4096 && keep * 4 <= vector_heap_.capacity()) {
+        vector_heap_.shrink_to_fit();
+        vector_layout_.shrink_to_fit();
+        vector_on_freelist_.shrink_to_fit();
+        vector_workspace_reachable_.shrink_to_fit();
+        vector_arena_owner_.shrink_to_fit();
+        vector_reuse_freelist_.shrink_to_fit();
+    }
 }
 // Issue #2001: Evaluator::compact_strings. Mirror of compact_pairs for
 // the string_heap_ arena. Builds string_remap_ (sized to old size,
@@ -2757,11 +2815,16 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 ++live_vecs;
                 continue;
             }
-            if (!vector_on_freelist_[i])
-                vector_heap_[i].clear();
+            if (!vector_on_freelist_[i]) {
+                if (vector_heap_[i].capacity() > 64)
+                    std::vector<EvalValue>{}.swap(vector_heap_[i]);
+                else
+                    vector_heap_[i].clear();
+            }
             vector_on_freelist_[i] = 1;
             vector_reuse_freelist_.push_back(i);
         }
+        trim_vector_tail_after_reclaim(seen_vec, n_vecs);
         // Issue #4525: capture the burst rate the mark fired on before
         // the reset — note_live_set uses it to detect allocation bursts.
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
@@ -2931,6 +2994,110 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
     job.live_tw.clear();
     job.seen_ir.clear();
 }
+
+// ── Issue #5715: Incremental Tri-Color Mark + SATB Write Barrier + Bounded-Slice Sweep ──
+//
+// Persistent state across bounded STW slices for long-lived heaps (e.g., 2M+ live
+// objects). Buffers retain capacity across cycles to eliminate per-cycle mmap/page-fault
+// latency, and the gray worklist uses a LIFO stack so deep linked lists consume O(1)
+// scratch space instead of O(N).
+struct Evaluator::IncGcState {
+    enum class Phase : std::uint8_t {
+        Idle = 0,
+        RootScan = 1,
+        Marking = 2,
+        Remark = 3,
+        Sweeping = 4,
+    };
+
+    Phase phase = Phase::Idle;
+    bool satb_registered = false;
+    bool pair_reused_in_cycle = false;
+
+    // Snapshot bounds at cycle start.
+    std::size_t n_pairs = 0;
+    std::size_t n_vecs = 0;
+    std::size_t n_cells = 0;
+    std::size_t n_errs = 0;
+    std::size_t n_strings = 0;
+    std::size_t n_floats = 0;
+    std::size_t n_frames = 0;
+    std::size_t n_hashes = 0;
+    std::uint64_t closure_hi_at_mark = 0;
+    std::uint64_t hash_mint_limit = 0;
+    std::uint64_t float_mint_limit = 0;
+    std::uint32_t mints_at_mark = 0;
+    std::uint64_t cycle_gc_us = 0;
+    std::size_t marked_count = 0;
+
+    // Persistent mark & free-at-mark buffers (capacity reused across cycles).
+    std::vector<std::uint8_t> seen_pair;
+    std::vector<std::uint8_t> pair_free_at_mark;
+    std::vector<std::uint8_t> seen_jit_pair;
+    std::vector<std::uint8_t> seen_vec;
+    std::vector<std::uint8_t> vec_free_at_mark;
+    std::vector<std::uint8_t> seen_ev_cell;
+    std::vector<std::uint8_t> cell_free_at_mark;
+    std::vector<std::uint8_t> seen_err;
+    std::vector<std::uint8_t> seen_string;
+    std::vector<std::uint8_t> free_at_mark;
+    std::vector<std::uint8_t> seen_float;
+    std::vector<std::uint8_t> float_free_at_mark;
+    std::vector<std::uint8_t> seen_hash;
+    std::vector<FlatHashTable*> hash_at_mark;
+    std::vector<std::uint8_t> seen_opaque;
+    std::vector<std::uint32_t> opaque_gen;
+    std::vector<std::uint8_t> live_frame;
+    std::vector<std::uint8_t> frame_scanned;
+    std::vector<std::uint8_t> env_frame_free_at_mark;
+    std::vector<EnvId> dead_snaps;
+
+    std::unordered_set<std::uint64_t> seen_ir;
+    std::unordered_set<std::uint64_t> live_tw;
+    std::unordered_set<std::uint64_t> expanded;
+    std::unordered_set<std::int64_t> live_channel_ids;
+    std::vector<const void*> channels_at_mark;
+
+    // LIFO gray worklist & pending closure expansion queue.
+    std::vector<EvalValue> work;
+    std::vector<std::uint64_t> pending_closures;
+    // Flat open-addressed Env* dedup table reused across cycles (#5739: avoids
+    // 20k+ std::unordered_set node malloc/free on 10k-fiber root snapshots).
+    std::vector<const Env*> visited_env_table;
+
+    // Leaf-locked SATB buffer populated by mutators between mark slices.
+    std::mutex satb_mtx;
+    std::vector<EvalValue> satb_buf;
+
+    // Incremental sweep cursor & running totals.
+    int sweep_stage = 0;
+    std::size_t sweep_cursor = 0;
+    std::size_t live_pairs = 0;
+    std::size_t live_strings = 0;
+    std::size_t live_vecs = 0;
+    std::uint64_t live_vec_bytes = 0;
+    std::size_t live_cells = 0;
+    std::size_t live_hash_units = 0;
+    std::uint64_t live_hash_bytes = 0;
+    std::size_t live_floats = 0;
+    std::size_t freed_pairs = 0;
+    std::size_t freed_strings = 0;
+    std::size_t freed_vecs = 0;
+    std::size_t freed_cells = 0;
+    std::size_t freed_floats = 0;
+
+    void set_satb_active(bool on) noexcept {
+        if (on && !satb_registered) {
+            g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
+            satb_registered = true;
+        } else if (!on && satb_registered) {
+            g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
+            satb_registered = false;
+        }
+    }
+
+    ~IncGcState() { set_satb_active(false); }
+};
 
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
@@ -3560,11 +3727,16 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     sizeof(std::vector<EvalValue>) + vector_heap_[i].size() * sizeof(EvalValue);
                 continue;
             }
-            if (!vector_on_freelist_[i])
-                vector_heap_[i].clear();
+            if (!vector_on_freelist_[i]) {
+                if (vector_heap_[i].capacity() > 64)
+                    std::vector<EvalValue>{}.swap(vector_heap_[i]);
+                else
+                    vector_heap_[i].clear();
+            }
             vector_on_freelist_[i] = 1;
             vector_reuse_freelist_.push_back(i);
         }
+        trim_vector_tail_after_reclaim(seen_vec, n_vecs);
         // Issue #4525: capture the burst rate the mark fired on before
         // the reset — note_live_set uses it to detect allocation bursts.
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
@@ -3606,115 +3778,46 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // Issue #4854: settle channels whose tagged id no live value names.
     (void)sweep_unreachable_channels_4854(channels_, channels_free_, channels_mtx_,
                                           channels_at_mark, std::move(live_channel_ids));
+    // Issue #5738: trim dead trailing string blocks, shrink oversized
+    // incremental scratch buffers if a sync (gc-heap) reclaimed a spike,
+    // run bounded sparse-region evacuation if fragmentation > 25%, and
+    // scavenge empty regions to OS.
+    (void)string_heap_.trim_dead_tail_blocks(n_strings, &string_slot_tenants_);
+    if (IncGcState* st = inc_gc_.get(); st != nullptr && st->phase == IncGcState::Phase::Idle) {
+        const std::size_t live_pairs_cur = pairs_.size();
+        if (st->seen_pair.capacity() >= 512uz * 1024 &&
+            st->seen_pair.capacity() > std::max<std::size_t>(live_pairs_cur * 4, 65536)) {
+            st->seen_pair.clear();
+            st->seen_pair.shrink_to_fit();
+            st->pair_free_at_mark.clear();
+            st->pair_free_at_mark.shrink_to_fit();
+        }
+        const std::size_t live_str_cur = string_heap_.size();
+        if (st->seen_string.capacity() >= 512uz * 1024 &&
+            st->seen_string.capacity() > std::max<std::size_t>(live_str_cur * 4, 65536)) {
+            st->seen_string.clear();
+            st->seen_string.shrink_to_fit();
+            st->free_at_mark.clear();
+            st->free_at_mark.shrink_to_fit();
+        }
+        if (st->work.capacity() >= 64uz * 1024) {
+            st->work.clear();
+            st->work.shrink_to_fit();
+        }
+    }
+    {
+        const auto rsnap = aura::region_heap::global_heap().snapshot();
+        if (rsnap.fragmentation_pct > 25 && rsnap.occ_hist[0] > 0) {
+            std::scoped_lock hlock(hash_tables_mtx_);
+            (void)aura_gc_evacuate_sparse_hash_tables(1024);
+        }
+        (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/false);
+    }
     aura::gc_trace::record_stw_phase("sweep", "tw_reclaim", trace_tw_mark_end_us,
                                      aura::gc_trace::now_steady_us(), trace_tw_mark_wall_end_ms,
                                      aura::gc_trace::now_wall_ms());
     return true;
 }
-
-// ── Issue #5715: Incremental Tri-Color Mark + SATB Write Barrier + Bounded-Slice Sweep ──
-//
-// Persistent state across bounded STW slices for long-lived heaps (e.g., 2M+ live
-// objects). Buffers retain capacity across cycles to eliminate per-cycle mmap/page-fault
-// latency, and the gray worklist uses a LIFO stack so deep linked lists consume O(1)
-// scratch space instead of O(N).
-struct Evaluator::IncGcState {
-    enum class Phase : std::uint8_t {
-        Idle = 0,
-        RootScan = 1,
-        Marking = 2,
-        Remark = 3,
-        Sweeping = 4,
-    };
-
-    Phase phase = Phase::Idle;
-    bool satb_registered = false;
-    bool pair_reused_in_cycle = false;
-
-    // Snapshot bounds at cycle start.
-    std::size_t n_pairs = 0;
-    std::size_t n_vecs = 0;
-    std::size_t n_cells = 0;
-    std::size_t n_errs = 0;
-    std::size_t n_strings = 0;
-    std::size_t n_floats = 0;
-    std::size_t n_frames = 0;
-    std::size_t n_hashes = 0;
-    std::uint64_t closure_hi_at_mark = 0;
-    std::uint64_t hash_mint_limit = 0;
-    std::uint64_t float_mint_limit = 0;
-    std::uint32_t mints_at_mark = 0;
-    std::uint64_t cycle_gc_us = 0;
-    std::size_t marked_count = 0;
-
-    // Persistent mark & free-at-mark buffers (capacity reused across cycles).
-    std::vector<std::uint8_t> seen_pair;
-    std::vector<std::uint8_t> pair_free_at_mark;
-    std::vector<std::uint8_t> seen_jit_pair;
-    std::vector<std::uint8_t> seen_vec;
-    std::vector<std::uint8_t> vec_free_at_mark;
-    std::vector<std::uint8_t> seen_ev_cell;
-    std::vector<std::uint8_t> cell_free_at_mark;
-    std::vector<std::uint8_t> seen_err;
-    std::vector<std::uint8_t> seen_string;
-    std::vector<std::uint8_t> free_at_mark;
-    std::vector<std::uint8_t> seen_float;
-    std::vector<std::uint8_t> float_free_at_mark;
-    std::vector<std::uint8_t> seen_hash;
-    std::vector<FlatHashTable*> hash_at_mark;
-    std::vector<std::uint8_t> seen_opaque;
-    std::vector<std::uint32_t> opaque_gen;
-    std::vector<std::uint8_t> live_frame;
-    std::vector<std::uint8_t> frame_scanned;
-    std::vector<std::uint8_t> env_frame_free_at_mark;
-    std::vector<EnvId> dead_snaps;
-
-    std::unordered_set<std::uint64_t> seen_ir;
-    std::unordered_set<std::uint64_t> live_tw;
-    std::unordered_set<std::uint64_t> expanded;
-    std::unordered_set<std::int64_t> live_channel_ids;
-    std::vector<const void*> channels_at_mark;
-
-    // LIFO gray worklist & pending closure expansion queue.
-    std::vector<EvalValue> work;
-    std::vector<std::uint64_t> pending_closures;
-    // Flat open-addressed Env* dedup table reused across cycles (#5739: avoids
-    // 20k+ std::unordered_set node malloc/free on 10k-fiber root snapshots).
-    std::vector<const Env*> visited_env_table;
-
-    // Leaf-locked SATB buffer populated by mutators between mark slices.
-    std::mutex satb_mtx;
-    std::vector<EvalValue> satb_buf;
-
-    // Incremental sweep cursor & running totals.
-    int sweep_stage = 0;
-    std::size_t sweep_cursor = 0;
-    std::size_t live_pairs = 0;
-    std::size_t live_strings = 0;
-    std::size_t live_vecs = 0;
-    std::uint64_t live_vec_bytes = 0;
-    std::size_t live_cells = 0;
-    std::size_t live_hash_units = 0;
-    std::uint64_t live_hash_bytes = 0;
-    std::size_t live_floats = 0;
-    std::size_t freed_pairs = 0;
-    std::size_t freed_strings = 0;
-    std::size_t freed_vecs = 0;
-    std::size_t freed_cells = 0;
-    std::size_t freed_floats = 0;
-
-    void set_satb_active(bool on) noexcept {
-        if (on && !satb_registered) {
-            g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
-            satb_registered = true;
-        } else if (!on && satb_registered) {
-            g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
-            satb_registered = false;
-        }
-    }
-
-    ~IncGcState() { set_satb_active(false); }
-};
 
 void Evaluator::IncGcDeleter::operator()(IncGcState* state) const noexcept {
     delete state;
@@ -4682,7 +4785,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if ((i < st.vec_free_at_mark.size() && st.vec_free_at_mark[i]) ||
                         vector_on_freelist_[i])
                         continue;
-                    vector_heap_[i].clear();
+                    if (vector_heap_[i].capacity() > 64)
+                        std::vector<EvalValue>{}.swap(vector_heap_[i]);
+                    else
+                        vector_heap_[i].clear();
                     vector_on_freelist_[i] = 1;
                     vector_reuse_freelist_.push_back(i);
                     ++st.freed_vecs;
@@ -4692,6 +4798,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 if (st.sweep_cursor >= vec_n) {
                     if (vector_heap_.size() > st.n_vecs)
                         st.live_vecs += (vector_heap_.size() - st.n_vecs);
+                    trim_vector_tail_after_reclaim(st.seen_vec, st.n_vecs);
                     st.sweep_stage = 3;
                     st.sweep_cursor = 0;
                 }
@@ -4928,6 +5035,45 @@ bool Evaluator::reclaim_tw_incremental_step(
                 (void)sweep_unreachable_channels_4854(channels_, channels_free_, channels_mtx_,
                                                       st.channels_at_mark,
                                                       std::move(st.live_channel_ids));
+
+                // Issue #5738: trim dead trailing string blocks, shrink oversized
+                // incremental mark bitmaps after spike-and-free, run bounded STW
+                // sparse-region evacuation if fragmentation > 25%, and scavenge
+                // empty regions above the warm reserve via MADV_NOHUGEPAGE+DONTNEED.
+                (void)string_heap_.trim_dead_tail_blocks(st.n_strings, &string_slot_tenants_);
+                {
+                    const std::size_t live_pairs_cur = pairs_.size();
+                    if (st.seen_pair.capacity() >= 1024uz * 1024 &&
+                        st.seen_pair.capacity() >
+                            std::max<std::size_t>(live_pairs_cur * 4, 65536)) {
+                        st.seen_pair.clear();
+                        st.seen_pair.shrink_to_fit();
+                        st.pair_free_at_mark.clear();
+                        st.pair_free_at_mark.shrink_to_fit();
+                    }
+                    const std::size_t live_str_cur = string_heap_.size();
+                    if (st.seen_string.capacity() >= 1024uz * 1024 &&
+                        st.seen_string.capacity() >
+                            std::max<std::size_t>(live_str_cur * 4, 65536)) {
+                        st.seen_string.clear();
+                        st.seen_string.shrink_to_fit();
+                        st.free_at_mark.clear();
+                        st.free_at_mark.shrink_to_fit();
+                    }
+                    if (st.work.capacity() >= 256uz * 1024) {
+                        st.work.clear();
+                        st.work.shrink_to_fit();
+                    }
+                }
+                {
+                    const auto rsnap = aura::region_heap::global_heap().snapshot();
+                    if (rsnap.fragmentation_pct > 25 && rsnap.occ_hist[0] > 0) {
+                        std::scoped_lock hlock(hash_tables_mtx_);
+                        (void)aura_gc_evacuate_sparse_hash_tables(128);
+                    }
+                    (void)aura::region_heap::global_heap().scavenge_free_regions(
+                        /*force_all=*/false);
+                }
 
                 st.phase = IncGcState::Phase::Idle;
                 inc_gc_active_.store(false, std::memory_order_release);

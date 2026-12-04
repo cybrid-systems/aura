@@ -517,6 +517,12 @@ void RegSplitParts::register_memory_heap_reset_primitives(
         if (swept < 0)
             swept = ev.reclaim_tw_unreachable_now() ? 1 : 0;
         if (swept > 0) {
+            // Issue #5738: explicit (gc-heap) aggressively returns empty regions
+            // and glibc free pages back to the OS so spike-and-free RSS drops promptly.
+            (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/true);
+#if defined(__GLIBC__)
+            ::malloc_trim(0);
+#endif
             g_gc_heap_collected_4816.fetch_add(1, std::memory_order_relaxed);
             return types::make_bool(true);
         }

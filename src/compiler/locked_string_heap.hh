@@ -225,6 +225,41 @@ public:
 
     void clear() noexcept { destroy_all(); }
 
+    // Issue #5738: release trailing completely-unused Blocks above keep_slots
+    // under STW quiescence so RegionMemoryResource can return their 32 KiB
+    // mappings back to the OS instead of retaining high-water string blocks.
+    std::size_t release_blocks_above(size_type keep_slots) noexcept {
+        const size_type keep_blocks = (keep_slots + kBlockSlots - 1) >> kBlockSlotBits;
+        std::size_t freed_blocks = 0;
+        for (size_type p = 0; p < kRootPages; ++p) {
+            Page* page = root_[p].load(std::memory_order_relaxed);
+            if (page == nullptr)
+                continue;
+            const size_type page_base_blk = p << kPageBlockBits;
+            bool any_live = false;
+            for (size_type k = 0; k < kPageBlocks; ++k) {
+                const size_type blk_idx = page_base_blk + k;
+                Block* b = page->blocks[k].load(std::memory_order_relaxed);
+                if (b == nullptr)
+                    continue;
+                if (blk_idx >= keep_blocks) {
+                    std::destroy_at(b);
+                    block_resource()->deallocate(b, sizeof(Block), alignof(Block));
+                    page->blocks[k].store(nullptr, std::memory_order_release);
+                    ++freed_blocks;
+                } else {
+                    any_live = true;
+                }
+            }
+            if (!any_live && page_base_blk >= keep_blocks) {
+                std::destroy_at(page);
+                std::pmr::new_delete_resource()->deallocate(page, sizeof(Page), alignof(Page));
+                root_[p].store(nullptr, std::memory_order_release);
+            }
+        }
+        return freed_blocks;
+    }
+
     // Install a bulk-built heap (GC compaction). Quiescent only.
     void assign(std::pmr::vector<std::string>&& src) {
         destroy_all();
@@ -754,6 +789,48 @@ public:
         if (v_.size() > n)
             live += (v_.size() - n);
         return live;
+    }
+
+    // Issue #5738: trim dead trailing slots after a mark/sweep (quiescent only)
+    // and release any completely-empty trailing StringSlotStore blocks back to
+    // RegionMemoryResource so physical RSS drops after allocation spikes.
+    std::size_t trim_dead_tail_blocks(std::size_t marked_strings,
+                                      std::vector<std::uint64_t>* tenants = nullptr) {
+        size_type keep = 0;
+        {
+            Guard g(mu_, lock_observer_);
+            if (v_.size() != marked_strings || v_.size() <= 1)
+                return 0;
+            keep = v_.size();
+            while (keep > 1 && (keep - 1) < slot_free_.size() && slot_free_[keep - 1] != 0 &&
+                   !slot_is_claimed(keep - 1)) {
+                --keep;
+            }
+            if (v_.size() - keep < StringSlotStore::kBlockSlots)
+                return 0;
+        }
+        resize(keep);
+        std::size_t freed_blocks = 0;
+        {
+            Guard g(mu_, lock_observer_);
+            freed_blocks = v_.release_blocks_above(keep);
+            if (tenants != nullptr && tenants->size() > keep)
+                tenants->resize(keep);
+            if (slot_free_.capacity() > std::max<std::size_t>(keep * 4, 65536)) {
+                slot_free_.shrink_to_fit();
+                free_slots_.shrink_to_fit();
+                claimed_.shrink_to_fit();
+                slot_indexed_.shrink_to_fit();
+                slot_hash_.shrink_to_fit();
+                dup_prev_.shrink_to_fit();
+                dup_next_.shrink_to_fit();
+                slot_chain_.shrink_to_fit();
+                if (tenants != nullptr &&
+                    tenants->capacity() > std::max<std::size_t>(keep * 4, 65536))
+                    tenants->shrink_to_fit();
+            }
+        }
+        return freed_blocks;
     }
 
     // Issue #5714: bulk-release unpromoted request-arena string slots in a

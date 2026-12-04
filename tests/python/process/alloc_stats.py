@@ -1163,3 +1163,183 @@ class AllocStats(unittest.TestCase):
         self.assertGreaterEqual(kv["HB_SAMPLES"], 5, kv)
         self.assertGreater(kv["YIELD_SLICES"] + kv["IDLE_SLICES"], 0, f"expected scheduler GC slices: {kv}")
         self.assertLess(kv["MAX_JITTER_MS"], 15, f"expected low heartbeat jitter: {kv}")
+
+    def test_region_heap_spike_rss_return_and_fragmentation(self) -> None:
+        """Issue #5738: spike RSS returns <20%, sparse-free frag <25% via evacuation, region size knob works."""
+        prog = r"""
+(define (rss-kb)
+  (let* ((j (json-parse (stats:get "engine:alloc-stats"))))
+    (quotient (hash-ref j "rss_bytes" 0) 1024)))
+
+(gc-heap)
+(define base-kb (rss-kb))
+
+;; 1. Allocate spike across SoA pairs, L3 large vectors, and L2 hashes.
+(define spike-pairs '())
+(let ((i 0))
+  (while (< i 1200000)
+    (set! spike-pairs (cons i spike-pairs))
+    (set! i (+ i 1))))
+(define spike-vecs (make-vector 160 #f))
+(let ((i 0))
+  (while (< i 160)
+    (vector-set! spike-vecs i (make-vector 4000 i))
+    (set! i (+ i 1))))
+(define spike-hashes (make-vector 1600 #f))
+(let ((i 0))
+  (while (< i 1600)
+    (let ((h (hash)))
+      (hash-set! h "k" i)
+      (hash-set! h "v" (+ i 1))
+      (vector-set! spike-hashes i h))
+    (set! i (+ i 1))))
+(define peak-kb (rss-kb))
+
+;; 2. Release entire spike and reclaim.
+(set! spike-pairs '())
+(set! spike-vecs #f)
+(set! spike-hashes #f)
+(gc-heap)
+(gc-heap)
+(define after-kb (rss-kb))
+
+;; 3. Sparse-free fragmentation + bounded STW evacuation check.
+(define hvec (make-vector 3000 #f))
+(let ((i 0))
+  (while (< i 3000)
+    (let ((h (hash)))
+      (hash-set! h "id" i)
+      (hash-set! h "val" (* i 3))
+      (vector-set! hvec i h))
+    (set! i (+ i 1))))
+(let ((i 0))
+  (while (< i 3000)
+    (if (not (= (modulo i 12) 0)) (vector-set! hvec i #f) 0)
+    (set! i (+ i 1))))
+(gc-heap)
+(gc-heap)
+
+(define surv-ok #t)
+(let ((i 0))
+  (while (< i 3000)
+    (if (= (modulo i 12) 0)
+        (let ((h (vector-ref hvec i)))
+          (if (not (and (= (hash-ref h "id" -1) i)
+                        (= (hash-ref h "val" -1) (* i 3))))
+              (set! surv-ok #f)
+              0))
+        0)
+    (set! i (+ i 1))))
+
+(define reg (engine:metrics 'region))
+(define gcm (engine:metrics 'gc))
+(display (format "OK=~a SCHEMA=~a REG_SZ=~a BASE_KB=~a PEAK_KB=~a AFTER_KB=~a FRAG_PCT=~a RET_PAGES=~a EVAC_OBJS=~a HIST0=~a GC_RET=~a\n"
+  (if surv-ok 1 0)
+  (hash-ref reg "schema" 0)
+  (hash-ref reg "region-size-bytes" 0)
+  base-kb
+  peak-kb
+  after-kb
+  (hash-ref reg "fragmentation-pct" 999)
+  (hash-ref reg "returned-pages" 0)
+  (hash-ref reg "evacuated-objs-total" 0)
+  (hash-ref reg "occ-0-25" 999)
+  (hash-ref gcm "gc-region-returned-pages" 0)))
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_GC_REGION_KB"] = "128"
+        try:
+            proc = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120
+            )
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("OK=")]
+        self.assertTrue(lines, proc.stdout[-400:])
+        kv = {tok.split("=")[0]: int(tok.split("=")[1]) for tok in lines[0].split() if "=" in tok}
+        self.assertEqual(kv["OK"], 1, f"surviving hash integrity failed: {kv}")
+        self.assertEqual(kv["SCHEMA"], 5738, kv)
+        self.assertEqual(kv["REG_SZ"], 128 * 1024, kv)
+        spike_delta = kv["PEAK_KB"] - kv["BASE_KB"]
+        retained = kv["AFTER_KB"] - kv["BASE_KB"]
+        self.assertGreater(spike_delta, 20000, f"expected measurable spike: {kv}")
+        self.assertLessEqual(retained, spike_delta * 0.20, f"expected RSS return within 20% of spike: {kv}")
+        self.assertLess(kv["FRAG_PCT"], 25, f"expected fragmentation < 25%: {kv}")
+        self.assertGreater(kv["RET_PAGES"], 1000, f"expected OS pages returned: {kv}")
+        self.assertEqual(kv["RET_PAGES"], kv["GC_RET"], kv)
+        self.assertGreater(kv["EVAC_OBJS"], 0, f"expected sparse-region evacuation: {kv}")
+        self.assertEqual(kv["HIST0"], 0, f"expected sparse 0-25% regions drained: {kv}")
+
+    def test_region_heap_four_mode_parity(self) -> None:
+        """Issue #5738: L1 arena, L2 hashes, L3 large vectors + (gc-heap) match across 4 execution modes."""
+        prog = r"""
+(define req-val
+  (with-request-arena
+    (lambda ()
+      (let ((i 0) (acc '()))
+        (while (< i 120)
+          (set! acc (cons (+ i 1) acc))
+          (set! i (+ i 1)))
+        (car acc)))))
+(define big-s "0123456789abcdef")
+(let ((k 0))
+  (while (< k 11)
+    (set! big-s (string-append big-s big-s))
+    (set! k (+ k 1))))
+(define h-keep (hash))
+(hash-set! h-keep "x" 11)
+(hash-set! h-keep "y" 29)
+(let ((i 0))
+  (while (< i 300)
+    (let ((tmp (hash)))
+      (hash-set! tmp "t" i))
+    (set! i (+ i 1))))
+(display (list req-val (string-length big-s)
+               (+ (hash-ref h-keep "x" 0) (hash-ref h-keep "y" 0))))
+(newline)
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        bin_path = src_path + ".bin"
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        try:
+            r_interp = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
+            r_ir = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--ir", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
+            r_jit = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--jit", src_path], capture_output=True, text=True, env=env, timeout=60
+            )
+            r_emit = subprocess.run(
+                [str(AURA_BIN), "--emit-binary", src_path, bin_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=90,
+            )
+            self.assertEqual(r_emit.returncode, 0, r_emit.stderr[-800:])
+            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env, timeout=60)
+        finally:
+            os.unlink(src_path)
+            if os.path.exists(bin_path):
+                os.unlink(bin_path)
+        for name, res in (("interp", r_interp), ("ir", r_ir), ("jit", r_jit), ("aot", r_aot)):
+            self.assertEqual(res.returncode, 0, f"{name} failed: {res.stderr[-600:]}")
+        expected = "(120 32768 40)"
+        self.assertEqual(r_interp.stdout.strip(), expected)
+        self.assertEqual(r_ir.stdout.strip(), expected)
+        self.assertEqual(r_jit.stdout.strip(), expected)
+        self.assertEqual(r_aot.stdout.strip(), expected)

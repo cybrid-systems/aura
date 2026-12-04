@@ -2555,6 +2555,10 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-pause-stats"))
                     return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
             }
+            if (sidx < syms.size() && syms[sidx] == "region") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-region-stats"))
+                    return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
+            }
         }
 
         // (engine:metrics "query:foo-stats" [args...]) → single stats value
@@ -2574,6 +2578,10 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             }
             if (name == "gc") {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-pause-stats"))
+                    return (*fn)(rest);
+            }
+            if (name == "region") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-region-stats"))
                     return (*fn)(rest);
             }
             if (auto fn = ObservabilityPrims::lookup_stats_impl(name))
@@ -2622,6 +2630,10 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             }
             if (k == "gc") {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-pause-stats"))
+                    return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
+            }
+            if (k == "region") {
+                if (auto fn = ObservabilityPrims::lookup_stats_impl("query:gc-region-stats"))
                     return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
             }
 
