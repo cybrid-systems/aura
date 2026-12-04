@@ -34,6 +34,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DEVIATIONS = ROOT / "docs" / "subset-c-misra-deviations.json"
+if not DEFAULT_DEVIATIONS.is_file():
+    # an installed bundle (#5768): share/subset-c/ holds the script and the record
+    DEFAULT_DEVIATIONS = Path(__file__).resolve().with_name("subset-c-misra-deviations.json")
 
 # rule -> (category, title); scanned by this script
 RULES = {

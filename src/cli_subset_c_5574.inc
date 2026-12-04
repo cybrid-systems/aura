@@ -1,5 +1,6 @@
 // Issue #5574 (v0.3.8): aura --emit-c --no-runtime [--freestanding]
-// [--no-line] [--check-only] [--bridge LIB] [--prefix PFX] prog.aura [out.c]
+// [--no-line] [--check-only] [--bridge LIB] [--prefix PFX] [--max-stack BYTES]
+// prog.aura [out.c]
 //
 // The statically typed subset goes to plain C17 without libaura_rt. The
 // checker and emitter live in src/compiler/subset_c.ixx; this file only
@@ -15,10 +16,13 @@ namespace cli_subset_c_5574 {
     return false;
 }
 
+inline constexpr std::uint64_t kFreestandingMaxStack = 8192; // #5771 default budget
+
 inline void usage() {
     std::println(std::cerr,
                  "usage: aura --emit-c --no-runtime [--freestanding] [--no-line] [--check-only]\n"
-                 "                    [--bridge LIB.so] [--prefix PFX] prog.aura [out.c]\n"
+                 "                    [--bridge LIB.so] [--prefix PFX] [--max-stack BYTES] "
+                 "prog.aura [out.c]\n"
                  "  writes out.c, out.h and out.map.json (default: prog.c beside prog.aura)\n"
                  "  rules: docs/subset-c.md");
 }
@@ -53,6 +57,7 @@ inline int run(int argc, char** argv) {
     namespace sc = aura::compiler::subset_c;
     sc::Options opt;
     bool check_only = false;
+    bool max_stack_set = false;
     std::vector<std::string> positional;
     for (int i = 1; i < argc; ++i) {
         const std::string_view a(argv[i]);
@@ -85,6 +90,26 @@ inline int run(int argc, char** argv) {
             } else {
                 opt.prefix = std::string(a.substr(9));
             }
+        } else if (a == "--max-stack" || a.starts_with("--max-stack=")) {
+            // #5771: worst-case region bytes on the C stack (0 turns it off)
+            std::string_view v;
+            if (a == "--max-stack") {
+                if (i + 1 >= argc) {
+                    std::println(std::cerr, "error: --max-stack needs a byte count, e.g. 16384");
+                    return 1;
+                }
+                v = argv[++i];
+            } else {
+                v = a.substr(12);
+            }
+            std::uint64_t n = 0;
+            const auto [end, ec] = std::from_chars(v.data(), v.data() + v.size(), n);
+            if (ec != std::errc{} || end != v.data() + v.size()) {
+                std::println(std::cerr, "error: --max-stack takes a byte count, got '{}'", v);
+                return 1;
+            }
+            opt.max_stack = n;
+            max_stack_set = true;
         } else if (a == "--error-format") {
             // --emit-c dispatches before main's global pre-scan runs
             if (i + 1 < argc)
@@ -99,6 +124,10 @@ inline int run(int argc, char** argv) {
             positional.emplace_back(a);
         }
     }
+    // #5771: freestanding code runs on small stacks (a Linux x86-64 kernel
+    // stack is 16 KiB), so its region budget is on unless asked otherwise
+    if (opt.freestanding && !max_stack_set)
+        opt.max_stack = kFreestandingMaxStack;
     if (positional.empty() || positional.size() > 2) {
         usage();
         return 1;
@@ -140,8 +169,8 @@ inline int run(int argc, char** argv) {
     if (!result.ok()) {
         const auto file_id = aura::diag::register_source_file(src_path, source);
         for (const auto& d : result.diagnostics) {
-            const std::string msg = std::format("[{} {}] {}", d.rule, sc::rule_title(d.rule),
-                                                d.message);
+            const std::string msg =
+                std::format("[{} {}] {}", d.rule, sc::rule_title(d.rule), d.message);
             aura::diag::SourceLocation loc;
             loc.line = d.line;
             loc.column = d.column;
@@ -152,9 +181,35 @@ inline int run(int argc, char** argv) {
                 std::println(std::cerr, "{}:{}:{}: error[{} {}]: {}", src_path, d.line, d.column,
                              d.rule, sc::rule_title(d.rule), d.message);
         }
-        std::println(std::cerr, "error: {} is not in the no-runtime subset ({} violation(s)); no "
-                                "C was written",
-                     src_path, result.diagnostics.size());
+        // #5768: the count is every violation (the list stops at 50), and in
+        // JSON mode the summary is a JSON line too
+        std::size_t shown = 0;
+        for (const auto& d : result.diagnostics)
+            if (d.rule != "S000")
+                ++shown;
+        const std::size_t total = std::max(result.diagnostic_total, shown);
+        if (g_diag_json) {
+            std::string file;
+            for (const char c : src_path) {
+                if (c == '"' || c == '\\')
+                    file.push_back('\\');
+                file.push_back(c);
+            }
+            std::println(std::cerr,
+                         "{{\"kind\":\"summary\",\"file\":\"{}\",\"violations\":{},"
+                         "\"shown\":{},\"written\":false}}",
+                         file, total, shown);
+        } else if (total > shown) {
+            std::println(std::cerr,
+                         "error: {} is not in the no-runtime subset ({} violation(s), the first "
+                         "{} shown); no C was written",
+                         src_path, total, shown);
+        } else {
+            std::println(std::cerr,
+                         "error: {} is not in the no-runtime subset ({} violation(s)); no C was "
+                         "written",
+                         src_path, total);
+        }
         return 1;
     }
     if (check_only) {

@@ -46,6 +46,9 @@ export struct Options {
     bool line_directives = true;         // #5629: #line back to the .aura
     std::string bridge_library;          // #5581: non-empty -> std/ffi bridge
     std::string prefix;                  // #5765: --prefix, prepended to exported C names
+    // #5771: worst-case region buffer bytes on the C stack along any call
+    // chain (S022 above it); 0 = no budget
+    std::uint64_t max_stack = 0;
 };
 
 export struct Result {
@@ -54,6 +57,7 @@ export struct Result {
     std::string header;
     std::string map_json;
     std::string bridge;
+    std::size_t diagnostic_total = 0; // #5768: every violation, also past the cap of 50
     [[nodiscard]] bool ok() const noexcept { return diagnostics.empty(); }
 };
 
@@ -393,6 +397,13 @@ namespace detail {
     struct RegionInfo {
         int depth = 0;     // 0 = caller-owned (parameter); >0 = with-region nesting
         std::string label; // for messages
+        // #5771: a with-region of this function: its literal capacity, the
+        // allocs that run exactly once on entry (straight-line code) and the
+        // bytes they take with aura_sub_alloc's alignment rule
+        std::uint64_t cap = 0;
+        std::uint64_t used = 0;
+        std::set<const Node*> straight;
+        bool overflowed = false;
     };
 
     using Prov = std::vector<int>; // sorted region ids
@@ -618,6 +629,12 @@ namespace detail {
         std::uint32_t export_line = 0;
         std::uint32_t export_column = 0;
         std::set<std::string> calls; // direct callees (MISRA 17.2 report)
+        // #5771: region buffers this function puts on the C stack (every
+        // with-region capacity: sibling blocks may or may not share a slot),
+        // the lambdas it lifts, and whether it calls through a function value
+        std::uint64_t region_bytes = 0;
+        std::set<std::string> lifted_children;
+        bool indirect_calls = false;
         std::vector<std::pair<std::uint32_t, std::string>> asserts; // contract map
         bool lifted = false;                                        // a lifted lambda
         bool sig_failed = false; // a c-sig existed but did not parse
@@ -678,6 +695,7 @@ namespace detail {
         }
         void diag_at(std::uint32_t line, std::uint32_t col, std::string_view rule,
                      std::string msg) {
+            ++total_diags_;
             if (diags_.size() >= kMaxDiagnostics) {
                 truncated_ = true;
                 return;
@@ -699,6 +717,8 @@ namespace detail {
         const Options& opt_;
         std::vector<Diagnostic> diags_;
         bool truncated_ = false;
+        std::size_t total_diags_ = 0;
+        std::set<std::string> poisoned_; // #5768: names of rejected fields / accessors
         std::vector<Struct> structs_;
         std::map<std::string, std::size_t> struct_index_;
         std::map<std::string, Accessor> accessors_;
@@ -712,6 +732,20 @@ namespace detail {
         int lambda_counter_ = 0;
         std::string map_json_;
         std::string prefix_; // #5765: (c-prefix p) or --prefix p
+        // #5771: functions whose address escapes as a value (named functions
+        // and lifted lambdas): what an indirect call may reach
+        std::set<std::string> address_taken_;
+        struct StackBound {
+            std::optional<std::uint64_t> region; // worst-case region bytes; none: a
+                                                 // recursion carries region buffers
+            bool recursive = false;              // a call chain from here recurses
+            std::vector<std::string> cycle;      // the recursion that carries bytes
+        };
+        std::map<std::string, StackBound> stack_bounds_;
+        // the LP64 C size and alignment of a sized type (false: not sized)
+        [[nodiscard]] bool c_size_align(const Ty& t, std::uint64_t& sz, std::uint64_t& al) const;
+        void compute_stack_bounds();
+        void check_stack_budget();
 
     private:
         void collect(const std::vector<Node>& forms);
@@ -772,7 +806,8 @@ namespace detail {
                 t.name = n.text;
                 return t;
             }
-            diag(n, "S005", std::format("unknown type '{}'", n.text));
+            if (!poisoned_.contains(n.text))
+                diag(n, "S005", std::format("unknown type '{}'", n.text));
             return std::nullopt;
         }
         if (!n.is_list() || n.kids.empty() || n.kids[0].kind != NK::Sym) {
@@ -929,6 +964,7 @@ namespace detail {
                              "not reserved (a C/C++ keyword, a standard library name, '__', "
                              "'_X' or 'aura_')",
                              nm.text, c_name));
+            poisoned_.insert(nm.text);
             return;
         }
         if (struct_index_.contains(nm.text) || nm.text == "Int" || nm.text == "Float" ||
@@ -1003,6 +1039,23 @@ namespace detail {
     }
 
     void Program::collect_define(const Node& form) {
+        if (form.kids.size() == 2 && form.kids[1].is_list() && !form.kids[1].kids.empty() &&
+            form.kids[1].kids[0].kind == NK::Sym) {
+            // #5768: (define (f)) is a function with no body: one S001, and
+            // its c-sig is not reported as unmatched
+            const auto& name = form.kids[1].kids[0].text;
+            auto it = fn_index_.find(name);
+            if (it == fn_index_.end()) {
+                Function f;
+                f.name = name;
+                fn_index_.emplace(name, functions_.size());
+                functions_.push_back(std::move(f));
+                it = fn_index_.find(name);
+            }
+            functions_[it->second].def_failed = true;
+            diag(form, "S001", std::format("(define ({} ...)) has no body", name));
+            return;
+        }
         if (form.kids.size() < 3) {
             diag(form, "S018", "(define ...) needs a name and a value");
             return;
@@ -1168,6 +1221,71 @@ namespace detail {
         int dest_depth = 0;            // region depth the value must outlive
         const LoopCtx* loop = nullptr; // the C loop a tail call may `continue`
     };
+
+    // #5771: the (alloc R T) forms under n that run exactly once each time n
+    // runs: arguments, let/let*/begin bodies and nested with-region bodies,
+    // but not if/cond/when/unless branches, and/or tails, loops or lambdas.
+    void straight_allocs(const Node& n, std::string_view r, std::set<const Node*>& out) {
+        if (n.kind != NK::List || n.kids.empty())
+            return;
+        const auto h = n.head();
+        const auto rest = [&](std::size_t from) {
+            for (std::size_t i = from; i < n.kids.size(); ++i)
+                straight_allocs(n.kids[i], r, out);
+        };
+        if (h == "quote" || h == "lambda" || h == "named-lambda")
+            return;
+        if (h == "alloc") {
+            if (n.kids.size() == 3 && n.kids[1].kind == NK::Sym && n.kids[1].text == r)
+                out.insert(&n);
+            return;
+        }
+        if (h == "if" || h == "when" || h == "unless" || h == "and" || h == "or") {
+            if (n.kids.size() > 1)
+                straight_allocs(n.kids[1], r, out); // the test (first operand) always runs
+            return;
+        }
+        if (h == "cond") {
+            if (n.kids.size() > 1 && n.kids[1].kind == NK::List && !n.kids[1].kids.empty())
+                straight_allocs(n.kids[1].kids[0], r, out);
+            return;
+        }
+        if (h == "let" || h == "let*") {
+            if (n.kids.size() < 2)
+                return;
+            if (n.kids[1].kind == NK::Sym) { // named let: only the initial values
+                if (n.kids.size() > 2 && n.kids[2].kind == NK::List)
+                    for (const auto& b : n.kids[2].kids)
+                        if (b.kind == NK::List && b.kids.size() == 2)
+                            straight_allocs(b.kids[1], r, out);
+                return;
+            }
+            bool shadows = false;
+            if (n.kids[1].kind == NK::List)
+                for (const auto& b : n.kids[1].kids)
+                    if (b.kind == NK::List && b.kids.size() == 2) {
+                        straight_allocs(b.kids[1], r, out);
+                        if (b.kids[0].kind == NK::Sym && b.kids[0].text == r)
+                            shadows = true;
+                    }
+            if (!shadows)
+                rest(2);
+            return;
+        }
+        if (h == "with-region") {
+            if (n.kids.size() == 3) {
+                straight_allocs(n.kids[1], r, out);
+                const Node& lam = n.kids[2];
+                if (lam.head() == "lambda" && lam.kids.size() >= 3 &&
+                    lam.kids[1].kind == NK::List && lam.kids[1].kids.size() == 1 &&
+                    lam.kids[1].kids[0].text != r)
+                    for (std::size_t i = 2; i < lam.kids.size(); ++i)
+                        straight_allocs(lam.kids[i], r, out);
+            }
+            return;
+        }
+        rest(h.empty() ? 0 : 1);
+    }
 
     class FnEmitter {
     public:
@@ -1798,6 +1916,7 @@ namespace detail {
                     out.c = fn.internal_name();
                     out.constant = true;
                     f_.calls.insert(fn.name);
+                    p_.address_taken_.insert(fn.name); // #5771
                     return out;
                 }
                 if (outer_has(n.text)) {
@@ -1973,6 +2092,8 @@ namespace detail {
             p_.diag(n, "S009", std::format("lambda captures local '{}'", h));
             return error_val();
         }
+        if (p_.poisoned_.contains(h))
+            return error_val(); // the rejected field / struct is already reported
         p_.diag(n.kids[0], "S003",
                 std::format("'{}' is not a subset primitive or a function of this file", h));
         return error_val();
@@ -2333,6 +2454,7 @@ namespace detail {
         }
         const Node& lam = n.kids[2];
         const std::string rname = lam.kids[1].kids[0].text;
+        f_.region_bytes += static_cast<std::uint64_t>(cap); // #5771
         std::size_t slot = 0;
         std::string result;
         if (tail == nullptr) {
@@ -2353,6 +2475,14 @@ namespace detail {
         rv.cname = base;
         rv.ty = Ty::of(TK::Region);
         rv.region = new_region(region_depth_, std::format("region '{}' (line {})", rname, n.line));
+        {
+            // #5771: the allocs that run once on every entry are summed at
+            // compile time, so a literal capacity that cannot hold them is S022
+            auto& ri = regions_[static_cast<std::size_t>(rv.region)];
+            ri.cap = static_cast<std::uint64_t>(cap);
+            for (const auto& form : std::span(lam.kids).subspan(2))
+                straight_allocs(form, rname, ri.straight);
+        }
         rv.assignable = false;
         bind_var(rname, std::move(rv));
         const auto body = std::span(lam.kids).subspan(2);
@@ -2404,6 +2534,24 @@ namespace detail {
         if (ty->kind == TK::Array && ty->elem->kind == TK::Array) {
             p_.diag(n.kids[2], "S019", "arrays of arrays are not in subset v1");
             return error_val();
+        }
+        if (r.region >= 0) {
+            auto& ri = regions_[static_cast<std::size_t>(r.region)];
+            std::uint64_t sz = 0;
+            std::uint64_t al = 1;
+            if (ri.cap != 0 && !ri.overflowed && ri.straight.contains(&n) &&
+                p_.c_size_align(*ty, sz, al)) {
+                // #5771: aura_sub_alloc's rule: align the offset, then take sz
+                const std::uint64_t off = (ri.used + al - 1) / al * al;
+                if (off + sz > ri.cap) {
+                    ri.overflowed = true;
+                    p_.diag(n, "S022",
+                            std::format("alloc of {} ({} bytes at offset {}) does not fit {}, "
+                                        "which holds {} bytes: every call would trap 7",
+                                        show(*ty), sz, off, ri.label, ri.cap));
+                }
+                ri.used = off + sz; // the C still emits, so its uses do not cascade
+            }
         }
         std::string size_expr;
         std::string align_expr;
@@ -2714,6 +2862,8 @@ namespace detail {
         lifted.sig = std::move(sig);
         p_.functions_.push_back(std::move(lifted));
         const std::size_t idx = p_.functions_.size() - 1;
+        f_.lifted_children.insert(p_.functions_[idx].name); // #5771 call graph
+        p_.address_taken_.insert(p_.functions_[idx].name);
         std::vector<Line> lines;
         {
             // the lambda's own walker: outer locals are visible only to report S009
@@ -2738,6 +2888,7 @@ namespace detail {
             return error_val();
         }
         auto vals = ev_args(args, &fv.ty.params, n);
+        f_.indirect_calls = true; // #5771: may reach any address-taken function
         std::string call = fv.cname + "(";
         for (std::size_t i = 0; i < vals.size(); ++i) {
             if (i != 0)
@@ -2845,6 +2996,185 @@ namespace detail {
         s.laid_out = ok;
         visiting.erase(s.name);
         return ok;
+    }
+
+    bool Program::c_size_align(const Ty& t, std::uint64_t& sz, std::uint64_t& al) const {
+        switch (t.kind) {
+            case TK::Int:
+            case TK::Float:
+            case TK::Ptr:
+            case TK::Fn:
+                sz = 8;
+                al = 8;
+                return true;
+            case TK::Bool:
+                sz = 1;
+                al = 1;
+                return true;
+            case TK::Struct: {
+                const auto* st = find_struct(t.name);
+                if (st == nullptr || !st->laid_out)
+                    return false;
+                sz = st->size;
+                al = st->align;
+                return true;
+            }
+            case TK::Array: {
+                if (!t.elem || t.len <= 0 || !c_size_align(*t.elem, sz, al))
+                    return false;
+                sz *= static_cast<std::uint64_t>(t.len);
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+
+    // #5771: the region bytes a call can put on the C stack, over the call
+    // graph (direct calls, lifted lambdas, and for a call through a function
+    // value every function whose address is taken). Tarjan SCCs: a cyclic
+    // component with region bytes is unbounded, one without them only marks
+    // the chain recursive (its frames are the C compiler's -fstack-usage).
+    void Program::compute_stack_bounds() {
+        std::map<std::string, const Function*> nodes;
+        for (const auto& fn : functions_)
+            if (fn.sig && (fn.def != nullptr || fn.lifted) && !fn.def_failed)
+                nodes.emplace(fn.name, &fn);
+        const auto edges = [&](const Function& fn) {
+            std::set<std::string> out;
+            const auto add = [&](const std::set<std::string>& names) {
+                for (const auto& c : names)
+                    if (nodes.contains(c))
+                        out.insert(c);
+            };
+            add(fn.calls);
+            add(fn.lifted_children);
+            if (fn.indirect_calls)
+                add(address_taken_);
+            return out;
+        };
+        std::map<std::string, std::set<std::string>> graph;
+        for (const auto& [name, fn] : nodes)
+            graph.emplace(name, edges(*fn));
+        std::map<std::string, int> index;
+        std::map<std::string, int> low;
+        std::set<std::string> on_stack;
+        std::vector<std::string> stack;
+        std::map<std::string, std::size_t> comp_of;
+        std::vector<std::vector<std::string>> comps; // reverse topological order
+        int counter = 0;
+        const auto strong = [&](const auto& self, const std::string& v) -> void {
+            index[v] = low[v] = counter++;
+            stack.push_back(v);
+            on_stack.insert(v);
+            for (const auto& w : graph[v]) {
+                if (!index.contains(w)) {
+                    self(self, w);
+                    low[v] = std::min(low[v], low[w]);
+                } else if (on_stack.contains(w)) {
+                    low[v] = std::min(low[v], index[w]);
+                }
+            }
+            if (low[v] == index[v]) {
+                std::vector<std::string> comp;
+                std::string w;
+                do {
+                    w = stack.back();
+                    stack.pop_back();
+                    on_stack.erase(w);
+                    comp_of[w] = comps.size();
+                    comp.push_back(w);
+                } while (w != v);
+                std::ranges::sort(comp);
+                comps.push_back(std::move(comp));
+            }
+        };
+        for (const auto& [name, _] : graph)
+            if (!index.contains(name))
+                strong(strong, name);
+        std::vector<StackBound> cb(comps.size());
+        for (std::size_t c = 0; c < comps.size(); ++c) { // successors come first
+            const auto& comp = comps[c];
+            bool cyclic = comp.size() > 1 || graph[comp[0]].contains(comp[0]);
+            std::uint64_t own = 0;
+            for (const auto& m : comp)
+                own = std::max(own, nodes[m]->region_bytes);
+            StackBound b;
+            b.recursive = cyclic;
+            std::uint64_t below = 0;
+            bool bounded = true;
+            for (const auto& m : comp)
+                for (const auto& w : graph[m]) {
+                    const auto wc = comp_of[w];
+                    if (wc == c)
+                        continue;
+                    b.recursive = b.recursive || cb[wc].recursive;
+                    if (!cb[wc].region) {
+                        bounded = false;
+                        if (b.cycle.empty())
+                            b.cycle = cb[wc].cycle;
+                    } else {
+                        below = std::max(below, *cb[wc].region);
+                    }
+                }
+            if (cyclic && own > 0) {
+                bounded = false;
+                b.cycle = comp;
+            }
+            if (bounded)
+                b.region = own + below;
+            cb[c] = std::move(b);
+        }
+        for (const auto& [name, c] : comp_of)
+            stack_bounds_[name] = cb[c];
+    }
+
+    void Program::check_stack_budget() {
+        // report at the source: a recursion that carries region buffers once,
+        // and a function over the budget only when no callee already is
+        std::set<std::vector<std::string>> cycles;
+        for (const auto& fn : functions_) {
+            const auto it = stack_bounds_.find(fn.name);
+            if (it == stack_bounds_.end() || fn.def == nullptr)
+                continue;
+            const auto& b = it->second;
+            const auto line = fn.def->line;
+            const auto col = fn.def->column;
+            if (!b.region) {
+                if (std::ranges::find(b.cycle, fn.name) == b.cycle.end() ||
+                    !cycles.insert(b.cycle).second)
+                    continue;
+                std::string chain;
+                std::uint64_t per_level = 0;
+                for (const auto& m : b.cycle) {
+                    chain += (chain.empty() ? "" : ", ") + m;
+                    for (const auto& g : functions_)
+                        if (g.name == m)
+                            per_level += g.region_bytes;
+                }
+                diag_at(line, col, "S022",
+                        std::format("'{}' is recursive ({}) and every level puts {} bytes of "
+                                    "region buffers on the C stack, so --max-stack {} cannot "
+                                    "bound it",
+                                    fn.name, chain, per_level, opt_.max_stack));
+                continue;
+            }
+            if (*b.region <= opt_.max_stack)
+                continue;
+            bool callee_over = false;
+            for (const auto& c : fn.calls) {
+                const auto ct = stack_bounds_.find(c);
+                if (ct != stack_bounds_.end() &&
+                    (!ct->second.region || *ct->second.region > opt_.max_stack))
+                    callee_over = true;
+            }
+            if (callee_over)
+                continue;
+            diag_at(line, col, "S022",
+                    std::format("'{}' can put {} bytes of region buffers on the C stack "
+                                "({} of its own), over --max-stack {}",
+                                fn.name, *b.region, fn.region_bytes, opt_.max_stack));
+        }
     }
 
     void Program::collect_prefix(const std::vector<Node>& forms) {
@@ -2978,6 +3308,25 @@ namespace detail {
                 diag(form, "S018", "a bare top-level expression is not allowed in a subset file");
             }
         }
+        // #5768: a rejected struct or field already has its diagnostic; its
+        // name and accessors must not cascade into S003/S005 at every use
+        for (const auto& form : forms) {
+            if (form.head() != "c-struct" || form.kids.size() < 2 || form.kids[1].kind != NK::Sym)
+                continue;
+            const auto& sname = form.kids[1].text;
+            if (find_struct(sname) == nullptr)
+                poisoned_.insert(sname);
+            for (const auto& fd : form.kids | std::views::drop(2)) {
+                if (!fd.is_list() || fd.kids.empty() || fd.kids[0].kind != NK::Sym)
+                    continue;
+                const auto getter = std::format("{}-{}", sname, fd.kids[0].text);
+                const auto setter = std::format("set-{}-{}!", sname, fd.kids[0].text);
+                if (!accessors_.contains(getter))
+                    poisoned_.insert(getter);
+                if (!accessors_.contains(setter))
+                    poisoned_.insert(setter);
+            }
+        }
         for (const auto& form : forms) {
             const auto h = form.head();
             if (h == "c-export" || h == "c-export-runtime")
@@ -3091,6 +3440,14 @@ namespace detail {
                 return result;
             }
         }
+        // #5768: without (require "std/csub" all:) the same file cannot run in
+        // the interpreter (c-sig and friends are unbound there), so the
+        // differential check would be impossible
+        if (!std::ranges::any_of(forms, [](const Node& f) { return f.head() == "require"; }) &&
+            !forms.empty())
+            diag(forms.front(), "S018",
+                 "a subset file starts with (require \"std/csub\" all:), so the same source "
+                 "also runs in the interpreter");
         // `(require "...")` strings are dropped by the reader; check the text.
         for (const auto& form : forms) {
             if (form.head() != "require")
@@ -3116,13 +3473,16 @@ namespace detail {
             auto& fn = functions_[i];
             if (fn.lifted || fn.def == nullptr || !fn.sig)
                 continue;
-            if (diags_.size() >= kMaxDiagnostics)
-                break;
+            // #5768: past the cap of 50 the walk goes on, counting only, so the
+            // summary gives the real total
             FnEmitter emitter(*this, fn, body, nullptr);
             const auto& target = fn.def->kids[1];
             emitter.emit(std::span(target.kids).subspan(1), std::span(fn.def->kids).subspan(2),
                          *fn.def);
         }
+        compute_stack_bounds(); // #5771
+        if (opt_.max_stack != 0)
+            check_stack_budget();
         if (functions_.empty() && diags_.empty())
             diag_at(1, 1, "S018",
                     "no function to compile: define one and list it in (c-export ...)");
@@ -3131,9 +3491,12 @@ namespace detail {
         });
         if (!diags_.empty()) {
             if (truncated_)
-                diags_.push_back(Diagnostic{
-                    0, 0, "S000", std::format("stopped after {} diagnostics", kMaxDiagnostics)});
+                diags_.push_back(
+                    Diagnostic{0, 0, "S000",
+                               std::format("stopped after {} diagnostics ({} in total)",
+                                           kMaxDiagnostics, total_diags_)});
             result.diagnostics = std::move(diags_);
+            result.diagnostic_total = total_diags_;
             return result;
         }
         result.header = render_header();
@@ -3741,6 +4104,20 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                 calls += "\"" + json_escape(c) + "\"";
             }
             const auto line = fn.def != nullptr ? fn.def->line : fn.sig->line;
+            // #5771: stack_bound is the worst-case region bytes along any call
+            // chain, null when a chain recurses (frames then have no bound);
+            // region_bound ignores recursion that carries no region buffer
+            std::string stack_bound = "null";
+            std::string region_bound = "null";
+            bool recursive = false;
+            if (const auto sb = stack_bounds_.find(fn.name); sb != stack_bounds_.end()) {
+                recursive = sb->second.recursive;
+                if (sb->second.region) {
+                    region_bound = std::to_string(*sb->second.region);
+                    if (!recursive)
+                        stack_bound = region_bound;
+                }
+            }
             std::string params;
             for (const auto& t : fn.sig->params) {
                 if (!params.empty())
@@ -3750,10 +4127,11 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
             j += std::format(
                 "    {{\"name\": \"{}\", \"c_name\": \"{}\", \"line\": {}, \"exported\": "
                 "{}, \"runtime\": {}, \"params\": [{}], \"ret\": \"{}\", "
-                "\"contracts\": [{}], \"calls\": [{}]}}",
+                "\"contracts\": [{}], \"calls\": [{}], \"region_bytes\": {}, "
+                "\"stack_bound\": {}, \"region_bound\": {}, \"recursive\": {}}}",
                 json_escape(fn.name), json_escape(fn.c_name), line, fn.exported ? "true" : "false",
                 fn.runtime ? "true" : "false", params, json_escape(show(fn.sig->ret)), contracts,
-                calls);
+                calls, fn.region_bytes, stack_bound, region_bound, recursive ? "true" : "false");
         }
         j += "\n  ],\n  \"structs\": [\n";
         for (std::size_t i = 0; i < structs_.size(); ++i) {
