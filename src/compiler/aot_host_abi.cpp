@@ -143,7 +143,7 @@ int run_argv(const std::vector<std::string>& args) {
     pid_t waited = -1;
     {
         // Issue #5791: a compiler waitpid is not a safepoint.
-        aura::compiler::TwPlainPark park_5791;
+        const aura::compiler::TwPlainPark park_5791;
         do {
             waited = ::waitpid(pid, &status, 0);
         } while (waited < 0 && errno == EINTR);
