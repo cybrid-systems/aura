@@ -3458,6 +3458,63 @@ def test_tw_reclaim_ir_frame_roots_4617():
     print("  \u2705 test_tw_reclaim_ir_frame_roots_4617 (4 rows, 0/1000 wrong)")
 
 
+def test_reclaim_live_string_5784():
+    """Issue #5784: a string held by an active frame must survive reclaim.
+
+    sexp-parse reads (string-length s) once, then string-ref walks that
+    same local. A reclaim between the two swapped the slot to empty and
+    string-ref raised index-out-of-bounds. The string is built inside the
+    call, bound as a parameter, and captured by the named-let. It is not a
+    global. Default, AURA_FORCE_IR=1, and AURA_GC_RECLAIM_OFF=1 must agree.
+    """
+    code = r"""
+(define (blob n chunk)
+  (let loop ((i 0) (s ""))
+    (if (>= i n) s (loop (+ i 1) (string-append s chunk)))))
+(define (scan s)
+  (let ((n (string-length s)))
+    (let loop ((k 0) (nacc 0))
+      (if (>= k n)
+          (if (= (string-length s) n) n -1)
+          (loop (+ k 1)
+                (+ nacc
+                   (char->integer (string-ref s k))
+                   (length (cons s (list k k k k k k k k)))))))))
+(define (once)
+  (let ((s (blob 40 "abcdefgh")))
+    (scan s)))
+(define (go n)
+  (let loop ((i 0) (bad 0))
+    (if (>= i n)
+        bad
+        (loop (+ i 1) (if (= (once) 320) bad (+ bad 1))))))
+(display (list (if (= (go 6) 0) 1 0) 320))
+(newline)
+"""
+    modes = (
+        ("default", {}),
+        ("force-ir", {"AURA_FORCE_IR": "1"}),
+        ("reclaim-off", {"AURA_GC_RECLAIM_OFF": "1"}),
+    )
+    seen = []
+    for name, extra in modes:
+        env = os.environ.copy()
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env.pop("AURA_FORCE_IR", None)
+        env.pop("AURA_GC_RECLAIM_OFF", None)
+        env.pop("AURA_JIT", None)
+        env.update(extra)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=180, env=env)
+        out = (r.stdout or "").strip()
+        err = (r.stderr or "")[-400:]
+        assert r.returncode == 0, f"#5784 {name}: rc={r.returncode} out={out!r} err={err!r}"
+        assert "(1 320)" in out, f"#5784 {name}: live string changed length: {out!r} err={err!r}"
+        seen.append(out)
+    assert len(set(seen)) == 1, f"#5784 modes disagreed: {seen!r}"
+    print("  \u2705 test_reclaim_live_string_5784 (default / force-ir / reclaim-off)")
+
+
 def test_workspace_set_global_4618():
     """Issue #4618: set! of a global from a workspace define must store.
 
@@ -6644,6 +6701,7 @@ for tf in [
     test_tier_jit_file_mode_5491,
     test_tc_infer_flat_in_rebind_count_4682,
     test_tw_reclaim_ir_frame_roots_4617,
+    test_reclaim_live_string_5784,
     test_jit,
     test_mutation_sequences,
     test_freeze_load,

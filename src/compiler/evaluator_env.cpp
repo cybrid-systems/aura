@@ -1270,6 +1270,15 @@ bool Env::overwrite_param_slots(std::span<const aura::ast::SymId> syms,
     }
     const bool mirror = bindings_.size() == n;
     for (std::size_t i = 0; i < n; ++i) {
+        // Issue #5784: TCO and the integer named-let fast path overwrite a
+        // slot with no deletion barrier. Record the old value while a cycle
+        // is marking. gc_satb_write no-ops once remark disarms SATB; the
+        // sweep rescan reads whatever the slot holds after this store.
+        if (owner_ != nullptr) {
+            owner_->gc_satb_write(bindings_symid_[i].second);
+            if (mirror && bindings_[i].second.val != bindings_symid_[i].second.val)
+                owner_->gc_satb_write(bindings_[i].second);
+        }
         bindings_symid_[i].second = vals[i];
         if (mirror)
             bindings_[i].second = vals[i];
