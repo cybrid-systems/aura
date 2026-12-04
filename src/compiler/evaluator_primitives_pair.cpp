@@ -1283,8 +1283,8 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
 // fiber minted and then bulk-freed its own copy of text the others
 // already had. spawnA (300 waves × 8 short fibers) spent that storm
 // under the heap lock, about 2× the shared heap, and the extra time
-// was not in the GC pauses. Suppress the frame around the mint.
-// string-append then shares one slot for identical text. number->string
+// was not in the GC pauses. Suppress the frame around the mint so
+// identical append text shares one slot. number->string
 // keeps a fresh arena slot: it does not consult the index, and a shared
 // slot would only move the free onto the collector. Cons cells stay
 // private.
