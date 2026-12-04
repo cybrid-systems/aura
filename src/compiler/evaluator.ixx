@@ -6156,7 +6156,27 @@ public:
     struct TwSweepDeferred {
         std::vector<std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>>::node_type> snaps;
         std::vector<std::unordered_map<ClosureId, Closure>::node_type> closures;
+        // Issue #5761: the closure-registry sweep runs after the parked
+        // threads are released (it was ~40% of a multi4 pause). The mark's
+        // verdict travels here. tw_closure_sweep_lock takes every shard lock
+        // while the epoch still holds, so no thread can see the map between
+        // the mark and the sweep; tw_closure_sweep_run then sweeps shard by
+        // shard and drops each shard's lock as soon as that shard is done.
+        // A walker of the whole map locks every shard in order, so it waits
+        // for the whole sweep and never meets a closure the mark found dead
+        // (whose capture frames this epoch already freelisted).
+        struct ClosureSweep {
+            bool armed = false;
+            std::uint64_t hi = 0;
+            std::uint64_t pin_freeze = 0;
+            std::unordered_set<std::uint64_t> pinned;
+            std::unordered_set<std::uint64_t> live_tw;
+            std::unordered_set<std::uint64_t> seen_ir;
+            std::vector<std::unique_lock<std::shared_mutex>> locks;
+        } closure_sweep;
     };
+    void tw_closure_sweep_lock(TwSweepDeferred& d);
+    void tw_closure_sweep_run(TwSweepDeferred& d);
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                               std::span<const types::EvalValue> held,
                                               TwSweepDeferred* deferred = nullptr);

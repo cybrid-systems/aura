@@ -2863,6 +2863,71 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
                     tw_closure_allocs_trigger_.load(std::memory_order_relaxed));
 }
 
+// Issue #5761: take every closure shard lock for the sweep armed by
+// reclaim_tw_unreachable. Called while the epoch still holds, so the map
+// the threads see once released is either swept or locked.
+void Evaluator::tw_closure_sweep_lock(TwSweepDeferred& d) {
+    auto& job = d.closure_sweep;
+    if (!job.armed)
+        return;
+    aura::compiler::lock_order::AuditScope lo_closures(aura::compiler::lock_order::Level::Closures);
+    job.locks.clear();
+    job.locks.reserve(kClosuresShardCount);
+    for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
+        job.locks.emplace_back(closures_shards_[cl_i].mu);
+}
+
+// Issue #5761: the closure sweep, after the parked threads were released.
+// Same verdict as the in-epoch sweep (pins, newborn bound, live sets, arena
+// frames). Shard i is unlocked as soon as it is swept, so a thread that
+// needs only that shard waits for one shard, not for the whole registry;
+// a whole-map walker locks shards in order and waits for the last one.
+// Unlinked nodes are destroyed by the caller after every lock is gone.
+void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
+    auto& job = d.closure_sweep;
+    if (!job.armed)
+        return;
+    if (job.locks.size() != kClosuresShardCount)
+        tw_closure_sweep_lock(d);
+    job.armed = false;
+    const auto pinned = [&job](std::uint64_t id) {
+        return id < job.pin_freeze || job.pinned.contains(id);
+    };
+    {
+        // Issue #4891: owner stamps of the swept closures are dropped when
+        // this goes out of scope — after the shard locks (never nested).
+        SweptClosureStamps swept_stamps(*this);
+        aura::compiler::lock_order::AuditScope lo_closures(
+            aura::compiler::lock_order::Level::Closures);
+        bump_closures_apply_epoch();
+        drop_apply_closure_tls();
+        for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i) {
+            auto& map = closures_shards_[cl_i].map;
+            for (auto it = map.begin(); it != map.end();) {
+                const auto id = it->first;
+                if (pinned(id) || id >= job.hi || job.live_tw.contains(id) ||
+                    job.seen_ir.contains(id) || it->second.arena_frame_id != 0) {
+                    ++it;
+                    continue;
+                }
+                invalidate_closure_lifetime(it->second);
+                swept_stamps.note(id);
+                const auto next = std::next(it);
+                d.closures.push_back(map.extract(it));
+                it = next;
+            }
+            job.locks[cl_i].unlock();
+        }
+        job.locks.clear();
+    }
+    // Issue #5662 P1-3: drop owner stamps whose closure left the map through
+    // a path that did not carry the SweptClosureStamps batch.
+    (void)prune_closure_tenant_stamps();
+    job.pinned.clear();
+    job.live_tw.clear();
+    job.seen_ir.clear();
+}
+
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
                                        TwSweepDeferred* deferred) {
@@ -2871,7 +2936,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     const std::uint64_t closure_hi_at_mark = aura_gc_sweep_published_closure_hi() != 0
                                                  ? aura_gc_sweep_published_closure_hi()
                                                  : closure_id_watermark();
-    const PendingClosurePins pending_pins(*this);
+    PendingClosurePins pending_pins(*this);
     // Same destructive-GC predicate as compact_sweep, plus an
     // EnvFrameLifetimeGuard: freelist reuse would alias a held index.
     // A whole-eval mutation boundary is NOT a skip — file mode holds
@@ -3278,41 +3343,47 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         trace_tw_mark_wall_end_ms,
         static_cast<std::uint64_t>(marked_count + mark_ctx.pair_chain_fast_marked), 0);
 
-    // Issue #4891: owner stamps of the closures swept below are dropped when
-    // this goes out of scope — after the shard locks (never nested).
-    SweptClosureStamps swept_stamps(*this);
-    {
-        aura::compiler::lock_order::AuditScope lo_closures(
-            aura::compiler::lock_order::Level::Closures);
-        std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
-        for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
-            cl_lock[cl_i] = std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
-        bump_closures_apply_epoch();
-        drop_apply_closure_tls();
-        for (auto& cl_sh : closures_shards_) {
-            for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
-                const auto id = it->first;
-                if (pending_pins(id) || id >= closure_hi_at_mark || live_tw.contains(id) ||
-                    seen_ir.contains(id) || it->second.arena_frame_id != 0) {
-                    ++it;
-                    continue;
-                }
-                invalidate_closure_lifetime(it->second);
-                swept_stamps.note(it->first);
-                if (deferred == nullptr) {
+    if (deferred != nullptr) {
+        // Issue #5761: the caller sweeps the closure registry after the
+        // parked threads run again (tw_closure_sweep_lock / _run). The
+        // verdict below is the whole input of that sweep.
+        auto& job = deferred->closure_sweep;
+        job.hi = closure_hi_at_mark;
+        job.pin_freeze = pending_pins.freeze;
+        job.pinned = std::move(pending_pins.ids);
+        job.live_tw = std::move(live_tw);
+        job.seen_ir = std::move(seen_ir);
+        job.armed = true;
+    } else {
+        // Issue #4891: owner stamps of the closures swept below are dropped
+        // when this goes out of scope — after the shard locks (never nested).
+        SweptClosureStamps swept_stamps(*this);
+        {
+            aura::compiler::lock_order::AuditScope lo_closures(
+                aura::compiler::lock_order::Level::Closures);
+            std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
+            for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
+                cl_lock[cl_i] = std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
+            bump_closures_apply_epoch();
+            drop_apply_closure_tls();
+            for (auto& cl_sh : closures_shards_) {
+                for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
+                    const auto id = it->first;
+                    if (pending_pins(id) || id >= closure_hi_at_mark || live_tw.contains(id) ||
+                        seen_ir.contains(id) || it->second.arena_frame_id != 0) {
+                        ++it;
+                        continue;
+                    }
+                    invalidate_closure_lifetime(it->second);
+                    swept_stamps.note(it->first);
                     it = cl_sh.map.erase(it);
-                    continue;
                 }
-                // Issue #5761: unlink now, free after the epoch.
-                const auto next = std::next(it);
-                deferred->closures.push_back(cl_sh.map.extract(it));
-                it = next;
             }
         }
+        // Issue #5662 P1-3: drop owner stamps whose closure left the map
+        // through a path that did not carry the SweptClosureStamps batch.
+        (void)prune_closure_tenant_stamps();
     }
-    // Issue #5662 P1-3: drop owner stamps whose closure left the map through
-    // a path that did not carry the SweptClosureStamps batch.
-    (void)prune_closure_tenant_stamps();
 
     std::vector<EnvId> dead_snaps;
     {
