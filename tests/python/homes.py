@@ -656,6 +656,19 @@ HOMES: tuple[Home, ...] = (
         note="Fetch locked git packages into the content-addressed cache and ./vendor. std/ stays the shipped library.",
     ),
     _h(
+        "package index",
+        "python",
+        "tests/python/process/test_package_index.py",
+        ("package index", "aura publish"),
+        roots=(
+            "src/cli/package_index.cpp",
+            "src/cli/package_index.hh",
+            "tools/pkg/check_index.py",
+            "docs/pkg/index.md",
+        ),
+        note="Sparse package index: resolve a version constraint from a local directory and append one publish line.",
+    ),
+    _h(
         "arena",
         "cpp",
         "tests/core/test_arena_batch.cpp",

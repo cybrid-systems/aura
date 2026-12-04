@@ -10,6 +10,7 @@
 
 #include "compiler/package_tree.hh"
 
+#include "cli/package_index.hh"
 #include "cli/package_manifest.hh"
 
 #include <algorithm>
@@ -1015,7 +1016,13 @@ namespace {
     }
 
     bool source_matches(const Release& release, const std::string& source) {
-        return release.source.empty() || release.source == source;
+        if (release.source.empty() || release.source == source)
+            return true;
+        // An index requirement names the package. The published line carries
+        // the git URL the fetcher needs, so the two describe one source.
+        constexpr std::string_view kIndex = "index+";
+        return source.starts_with(kIndex) && release.source.starts_with("git+") &&
+               source.substr(kIndex.size()) == release.name;
     }
 
     bool select_all(const std::vector<Req>& reqs, const Catalog* catalog, const fs::path& project,
@@ -1115,7 +1122,9 @@ namespace {
                 return false;
             }
             Release chosen = *best;
-            chosen.source = source;
+            const bool indexed = source.starts_with("index+") && chosen.source.starts_with("git+");
+            if (!indexed)
+                chosen.source = source;
             selected.emplace(name, std::move(chosen));
         }
         return true;
@@ -1270,6 +1279,56 @@ namespace {
         return true;
     }
 
+    bool merge_index(const fs::path& root, Catalog& catalog, std::string& error) {
+        std::vector<IndexRelease> releases;
+        if (!load_package_index(root, releases, error))
+            return false;
+        for (const IndexRelease& item : releases) {
+            Ver ver;
+            ver.major = item.major;
+            ver.minor = item.minor;
+            ver.patch = item.patch;
+            std::vector<Release>& bucket = catalog.by_name[item.name];
+            for (const Release& existing : bucket) {
+                if (cmp_ver(existing.ver, ver) == 0) {
+                    error = std::format("error: index \"{}\" {} duplicates a catalog entry",
+                                        item.name, item.version);
+                    return false;
+                }
+            }
+            Release release;
+            release.name = item.name;
+            release.ver = ver;
+            release.version_text = item.version;
+            release.source = "git+" + item.git;
+            release.commit = item.commit;
+            release.tree_hash = item.tree;
+            release.capabilities = item.capabilities;
+            for (const IndexNative& native : item.natives) {
+                NativeArt art;
+                art.target = native.target;
+                art.url = native.url;
+                art.sha256 = native.sha256;
+                release.natives.push_back(std::move(art));
+            }
+            release.manifest.has_package = true;
+            release.manifest.package.name = item.name;
+            release.manifest.package.version = item.version;
+            for (const IndexDep& edge : item.deps) {
+                if (edge.optional)
+                    continue;
+                Dependency dep;
+                dep.name = edge.name;
+                dep.kind = DepKind::Index;
+                dep.has_version = true;
+                dep.version = edge.version;
+                release.manifest.deps.push_back(std::move(dep));
+            }
+            bucket.push_back(std::move(release));
+        }
+        return true;
+    }
+
     bool run_lock(const fs::path& project, LockMode mode, std::string& error) {
         const fs::path manifest_path = project / "aura.toml";
         std::string manifest_text;
@@ -1287,6 +1346,13 @@ namespace {
         const Catalog* catalog_ptr = nullptr;
         if (catalog_set) {
             if (!load_catalog(fs::path(catalog_env), catalog, error))
+                return false;
+            catalog_ptr = &catalog;
+        }
+        const char* index_env = std::getenv("AURA_PKG_INDEX");
+        const bool index_set = index_env != nullptr && index_env[0] != '\0';
+        if (index_set) {
+            if (!merge_index(fs::path(index_env), catalog, error))
                 return false;
             catalog_ptr = &catalog;
         }

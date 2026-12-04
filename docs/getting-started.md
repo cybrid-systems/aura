@@ -54,6 +54,12 @@ values; the lock is not rewritten to follow a moved tag. Resolving against
 the catalog does not open a network connection. `--locked` fails when the
 lock disagrees with the manifest. `--frozen` does not write a lock.
 
+`AURA_PKG_INDEX` is a local directory of index files (`docs/pkg/index.md`).
+A dependency written as `name = { version = "^0.1" }` is selected from that
+directory by the same minimal version selection and recorded in `aura.lock`.
+`aura publish` prints one line for the package in the working tree and, with
+`--index`, appends it. The command does not open a pull request.
+
 A locked git package is fetched when a program requires it, or by
 `aura vendor`. The fetch is a shallow `git` clone of the locked tag, checked
 against the lock's commit and tree hash, then stored read-only under

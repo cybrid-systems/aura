@@ -1,0 +1,91 @@
+# Package index
+
+The index is a git repository of static files. Clients download files. There
+is no search site and no registry API. The planned repository name is
+`cybrid-systems/aura-index`. This document is the format; it does not create
+that repository.
+
+A mirror is a directory with the same layout, or a static HTTP server of
+those files. `AURA_PKG_INDEX` points at a local directory. Git dependencies
+do not read the index. A dependency written as `name = { version = "^0.1" }`
+does.
+
+## Layout
+
+```
+config.json
+au/ra/aura-pg
+```
+
+`config.json` is one JSON object:
+
+```json
+{"version":1,"dl-mirror":[],"keys":["ed25519:<64 lowercase hex>"]}
+```
+
+`version` is `1`. `dl-mirror` is a list of mirror roots. `keys` lists the
+official ed25519 public keys. A name that starts with `aura-` must verify
+under one of those keys. The name `aura` is not a package.
+
+Package files have no extension. The path is the crates.io sparse rule,
+which is what "first two characters / third and fourth / full name" means
+for a name of four or more characters. `aura-pg` is `au/ra/aura-pg` (the
+third and fourth characters are `ra`, not a separate `ag` prefix).
+
+| Name length | Path |
+|---|---|
+| 1 | `1/{name}` |
+| 2 | `2/{name}` |
+| 3 | `3/{name[0]}/{name}` |
+| 4 or more | `{name[0:2]}/{name[2:4]}/{name}` |
+
+Each file is NDJSON: one JSON object per line, one version per line. Lines
+are appended. A published version is not rewritten. Yanking sets `yanked` to
+`true` on that line and changes nothing else. Unknown fields are errors.
+
+```json
+{"name":"aura-pg","vers":"0.1.3","git":"https://github.com/cybrid-systems/aura-pg","commit":"<40 hex>","tree":"sha256:<64 hex>","deps":[{"name":"aura-tls","req":"^0.1","optional":true}],"aura":">=0.3.9","caps":["network"],"native":[{"target":"linux-x86_64-gnu","url":"https://example/aura-pg.tar.zst","sha256":"<64 hex>"}],"sig":"ed25519:<128 hex>","yanked":false}
+```
+
+Required fields are `name`, `vers` (`X.Y.Z`, no `v`), `git` (a URL), `commit`,
+`tree` (the canonical tree hash from `src/compiler/package_tree.hh`), and
+`yanked`. `deps[].req` uses the same constraints as `aura.toml` (`^`, `~`,
+`=`, `>=`). An optional dependency may be absent. A required dependency must
+have a non-yanked version in the index that satisfies `req`.
+
+`caps` is a subset of `network`, `io-read`, `io-write`, `exec`, `ffi`,
+`mutate`, `self-evo`.
+
+Names are lowercase letters, digits, and hyphens, with no leading, trailing,
+or doubled hyphen.
+
+## Signature
+
+`sig` is optional for any other name. When it is present it must verify.
+The signed message is the raw SHA-256 digest (32 bytes) of the UTF-8
+canonical JSON of the object with `sig` removed. Canonical JSON sorts object
+keys, keeps array order, and uses no insignificant whitespace (`json.dumps`
+with `sort_keys=True` and `separators=(",", ":")`). The signature is ed25519
+over that digest. Official keys live in `config.json`. A key that is not
+listed there cannot authorize an `aura-` name.
+
+## Publish
+
+`aura publish` prints one line for the package in the working tree. The tag
+`vX.Y.Z` must be the current commit and the worktree must be clean. The line's
+`git` URL is `origin` when that remote exists, otherwise `file://` plus the
+package root. `aura publish --index <checkout>` appends the line at the
+sparse path. Publishing the same commit and tree again does nothing. A
+different body for that version is an error. The line is the pull-request
+body; this command does not open a GitHub pull request.
+
+## Check
+
+`tools/pkg/check_index.py <index> [--base <previous>]` is the reference
+checker an index repository runs in CI. It rejects a bad schema, a file at
+the wrong path, a tampered tree hash (it clones the tag and hashes the
+tree), a rewritten version, an `aura-` name without an official signature, a
+signature that does not verify, a missing required dependency, and a native
+artifact whose sha256 does not match. `--base` allows `yanked` to change and
+rejects every other change to a version that was already published. Artifact
+URLs in the checker are `file://` paths or `http(s)` GET.

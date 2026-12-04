@@ -26,6 +26,7 @@
 #include "compiler/module_search.hh" // #5258: one require search path (runtime + LSP)
 #include "cli/package_manifest.hh"   // #5694: aura.toml package manifest
 #include "cli/package_lock.hh"       // #5695: minimal version selection, aura.lock
+#include "cli/package_index.hh"      // #5697: sparse index read and publish line
 #include "compiler/package_roots.hh" // #5696: fetch, cache, vendor, require map
 #include <cerrno>                    // #5258: LSP transport read errors
 #include <poll.h>                    // #5258: LSP debounce without blocking reads
@@ -1248,6 +1249,13 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "Copy every package in aura.lock into ./vendor and write vendor/MANIFEST.\n"
      "The current target's native artifact is included. Later runs prefer\n"
      "vendor/ over the cache. --frozen and AURA_PKG_OFFLINE=1 do not fetch.\n"},
+    {"publish", "append one package line to a local index",
+     "usage: aura publish [--index DIR] [--sig HEX]\n"
+     "\n"
+     "Print one index line for this package. The tag vX.Y.Z must be the current\n"
+     "commit and the worktree must be clean. --index appends that line under DIR.\n"
+     "The same commit and tree is left unchanged. This command does not open a\n"
+     "pull request.\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1575,6 +1583,48 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             std::println(std::cerr, "{}", vendor_error);
             return 1;
         }
+        return 0;
+    }
+    if (sub == "publish") {
+        std::string index_dir;
+        std::string signature;
+        bool write_index = false;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view flag(argv[i]);
+            if (flag == "--index") {
+                if (i + 1 >= argc) {
+                    std::println(std::cerr, "usage: aura publish [--index DIR] [--sig HEX]");
+                    return 1;
+                }
+                index_dir = argv[++i];
+                write_index = true;
+            } else if (flag == "--sig") {
+                if (i + 1 >= argc) {
+                    std::println(std::cerr, "usage: aura publish [--index DIR] [--sig HEX]");
+                    return 1;
+                }
+                signature = argv[++i];
+            } else {
+                std::println(std::cerr, "usage: aura publish [--index DIR] [--sig HEX]");
+                return 1;
+            }
+        }
+        std::error_code publish_ec;
+        const auto publish_cwd = std::filesystem::current_path(publish_ec);
+        const auto publish_root = find_project_root_4913(publish_cwd);
+        if (!publish_root) {
+            std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
+                         publish_cwd.string());
+            return 1;
+        }
+        std::string line;
+        std::string publish_error;
+        if (!aura::cli::publish_index_line(*publish_root, index_dir, write_index, signature, line,
+                                           publish_error)) {
+            std::println(std::cerr, "{}", publish_error);
+            return 1;
+        }
+        std::println("{}", line);
         return 0;
     }
     if (sub == "lsp")
