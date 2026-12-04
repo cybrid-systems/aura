@@ -22,22 +22,24 @@ RUNTIME = "ghcr.io/cybrid-systems/aura:"
 # Jobs that run inside the toolchain container. deployment-health,
 # cross-mode, and emacs-ert install a downloaded aura and do not compile.
 PINNED = {
-    # 13: the compile jobs, plus deployment-health, cross-mode (#5650),
-    # emacs-ert, aura-bin-arm64, and aot-arch (#5564).
-    ".github/workflows/ci.yml": 13,
+    # 14: the compile jobs, plus deployment-health, cross-mode (#5650),
+    # emacs-ert, aura-bin-arm64, aot-arch (#5564), and perf-gate (#5721).
+    ".github/workflows/ci.yml": 14,
     ".github/workflows/dist.yml": 1,
-    # 9 with the spec-JIT/hotpath arm64 job (#5429/#5430) and alloc-bench (#5637).
-    ".github/workflows/nightly.yml": 9,
+    # 10 with the spec-JIT/hotpath arm64 job (#5429/#5430), alloc-bench (#5637)
+    # and the performance matrix (#5721).
+    ".github/workflows/nightly.yml": 10,
     ".github/workflows/release.yml": 1,
 }
 # Compile jobs also install libkrb5-dev. Binary-only jobs do not:
-# deployment-health, cross-mode (#5650), emacs-ert, and aot-arch (#5564).
+# deployment-health, cross-mode (#5650), emacs-ert, aot-arch (#5564), and
+# perf-gate (#5721); the nightly performance matrix compiles, so it does.
 # aura-bin-arm64 compiles, so it does install the link names.
 KRB5_ACTION = "uses: ./.github/actions/ci-krb5"
 KRB5_USES = {
     ".github/workflows/ci.yml": 9,
     ".github/workflows/dist.yml": 1,
-    ".github/workflows/nightly.yml": 9,
+    ".github/workflows/nightly.yml": 10,
     ".github/workflows/release.yml": 1,
 }
 

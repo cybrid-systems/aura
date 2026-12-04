@@ -168,7 +168,11 @@ def main() -> int:
     # ── AC2: the mark + the release in both reclaim paths ────────────
     mark = _between(gc, "static void file_reclaim_mark_value(", "bool Evaluator::reclaim_file_mode_unreachable(")
     must("seen_hash" in mark, "AC2: the file-mode mark marks the hash slots")
-    must("if (is_hash(v))" in mark, "AC2: the mark handles a hash value (the slot index)")
+    # #5737 replaced the is_hash(v) test with the single-step tag dispatch
+    must(
+        "if (is_hash(v))" in mark or "rtype == aura::compiler::types::RefHash" in mark,
+        "AC2: the mark handles a hash value (the slot index)",
+    )
 
     file_mode = _between(
         gc, "bool Evaluator::reclaim_file_mode_unreachable(", "bool Evaluator::reclaim_tw_unreachable("
@@ -235,8 +239,10 @@ def main() -> int:
         "g_hash_tenants[hidx] = capability_tenant_id_;" in mint,
         "AC3: the publish stamps the executing evaluator on the table",
     )
+    # #5737: the footprint is charged as exact bytes to the separate byte
+    # budget (file_heap_bytes_since_reclaim_) instead of 16-byte object units
     must(
-        "kReclaimWindowUnitBytes" in mint,
+        "kReclaimWindowUnitBytes" in mint or "file_heap_bytes_since_reclaim_.fetch_add(bytes" in mint,
         "AC3: a hash mint charges the reclaim window by its memory footprint",
     )
     must(
