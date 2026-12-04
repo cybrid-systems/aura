@@ -70,6 +70,9 @@ COMPILER_FLAGS = {
     "R20.9": ["-Wundef"],
     "R17.7": ["-Wunused-result"],
     "R2.x": ["-Wunused", "-Wunused-parameter"],
+    # R11.5 implicit void * -> object pointer (gcc: -Wc++-compat; clang:
+    # -Wimplicit-void-ptr-cast, which clang groups under -Wc++-compat) #5769
+    "R11.5": ["-Wc++-compat"],
     "general": ["-Wall", "-Wextra", "-Werror"],
 }
 
@@ -167,6 +170,8 @@ def scan_text(path: Path, code: str) -> list[Finding]:
         offset = sum(len(x) + 1 for x in lines[: lineno - 1])
         findings.append(Finding(rule, str(path), lineno, function_at(spans, offset), text.strip()[:160]))
 
+    # names declared void * anywhere in the file (parameters and locals)
+    void_ptrs = set(re.findall(r"\bvoid\s*\*\s*(?:const\s+)?([A-Za-z_]\w*)\b(?!\s*\()", code))
     for no, raw in enumerate(lines, 1):
         line = raw.strip()
         if not line:
@@ -217,6 +222,19 @@ def scan_text(path: Path, code: str) -> list[Finding]:
             add("Dir 4.6", no, raw)
         if re.search(r"\(\s*[A-Za-z_]\w*(?:\s+const)?\s*\*\s*\)\s*aura_sub_alloc\s*\(", line):
             add("R11.5", no, raw)
+        else:
+            # #5769: any other void * -> object pointer conversion, explicit
+            # ((T *)p) or implicit (T *q = p; q = p;), where p is declared void *
+            for m in re.finditer(
+                r"\(\s*(?:const\s+)?([A-Za-z_]\w*)(?:\s+const)?\s*\*\s*\)\s*\(?\s*([A-Za-z_]\w*)", line
+            ):
+                if m.group(1) != "void" and m.group(2) in void_ptrs:
+                    add("R11.5", no, raw)
+                    break
+            else:
+                m = re.search(r"\b([A-Za-z_]\w*)(?:\s+const)?\s*\*\s*(?:const\s+)?\w+\s*=\s*([A-Za-z_]\w*)\s*;", line)
+                if m and m.group(1) != "void" and m.group(2) in void_ptrs:
+                    add("R11.5", no, raw)
         for m in re.finditer(r"\b[A-Za-z_]\w*\s+[A-Za-z_]\w*\s*\[([^\]]*)\]", line):
             size = m.group(1).strip()
             if size and not re.fullmatch(r"\d+u?", size):
@@ -250,9 +268,24 @@ def call_graph_findings(path: Path, code: str) -> list[Finding]:
     edges: dict[str, set[str]] = {n: set() for n in names}
     taken: set[str] = set()
     indirect: set[str] = set()
+    # #5769: function-pointer objects anywhere in the file: (*name)(...) /
+    # (*const name)(...) declarators and aura_sub_fnN-typed variables. A call
+    # through one may reach any function whose address is taken.
+    fp_vars = set(re.findall(r"\(\s*\*\s*(?:const\s+)?([A-Za-z_]\w*)\s*\)\s*\(", code))
+    fp_vars |= set(re.findall(r"\baura_sub_fn\d+\s+(?:const\s+)?([A-Za-z_]\w*)", code))
+    # an address taken outside any function body (a file-scope initialiser)
+    pos = 0
+    for _, s, e, _ in sorted(spans, key=lambda t: t[1]):
+        for m in re.finditer(r"\b([A-Za-z_]\w*)\b(\s*\()?", code[pos:s]):
+            if m.group(1) in names and not m.group(2):
+                taken.add(m.group(1))
+        pos = e
+    for m in re.finditer(r"\b([A-Za-z_]\w*)\b(\s*\()?", code[pos:]):
+        if m.group(1) in names and not m.group(2):
+            taken.add(m.group(1))
     for name, s, e, params in spans:
         body = code[s:e]
-        fn_params = set(re.findall(r"aura_sub_fn\d+\s+(\w+)", params))
+        fn_params = set(re.findall(r"aura_sub_fn\d+\s+(\w+)", params)) | fp_vars
         for m in re.finditer(r"\b([A-Za-z_]\w*)\b(\s*\()?", body):
             ident, call = m.group(1), m.group(2)
             if ident in names:

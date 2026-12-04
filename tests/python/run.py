@@ -216,7 +216,8 @@ _PROCESS_FIELDS = ("PROCESS_THEME", "PROCESS_TIMEOUT", "PROCESS_TIER", "CASES", 
 # runs as a runtime step. "memory" = a live-heap / RSS regression probe; a
 # green static gate used to hide those (the #5662 evo-trial window regressed
 # to ~965 B/trial and nothing failed).
-_PROCESS_GATES = ("memory",)
+# "subset-c" = the no-runtime C subset theme, run once per C compiler (#5764).
+_PROCESS_GATES = ("memory", "subset-c")
 
 
 def _assigned_literals(path: Path) -> dict[str, object]:

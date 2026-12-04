@@ -3015,40 +3015,58 @@ static inline void aura_sub_region_init(aura_sub_region *r, unsigned char *buf, 
 #endif
 )";
 
-    constexpr std::string_view kHelpers =
-        R"(/* ---- subset helpers (static; no runtime library) ----
+    // #5764: the helpers are emitted only when the generated code names them
+    // (plus their dependencies), so clang's -Wunused-function stays quiet.
+    struct Helper {
+        std::string_view name; // aura_sub_<name>
+        std::string_view deps; // space-separated helper names, all earlier in the table
+        std::string_view text;
+    };
+    constexpr std::array<Helper, 20> kHelperTable{{
+        {"fixdefs", "",
+         R"(/* ---- subset helpers (static; no runtime library) ----
    Aura Int is a 62-bit fixnum carried in int64_t (#5558): +, -, * and
    negation that leave [AURA_SUB_FIX_MIN, AURA_SUB_FIX_MAX] trap with
    code 1, as the interpreter raises "integer overflow"; abs, quotient and
    float->int saturate into that range, as the interpreter does. */
 #define AURA_SUB_FIX_MAX INT64_C(4611686018427387903)
 #define AURA_SUB_FIX_MIN (-INT64_C(4611686018427387903) - INT64_C(1))
-static inline int64_t aura_sub_fix(int64_t v)
+)"},
+        {"fix", "fixdefs fail",
+         R"(static inline int64_t aura_sub_fix(int64_t v)
 {
     if ((v > AURA_SUB_FIX_MAX) || (v < AURA_SUB_FIX_MIN)) {
         aura_sub_fail(1);
     }
     return v;
 }
-static inline int64_t aura_sub_sat(int64_t v)
+)"},
+        {"sat", "fixdefs",
+         R"(static inline int64_t aura_sub_sat(int64_t v)
 {
     return (v > AURA_SUB_FIX_MAX) ? AURA_SUB_FIX_MAX : ((v < AURA_SUB_FIX_MIN) ? AURA_SUB_FIX_MIN : v);
 }
-static inline int64_t aura_sub_add(int64_t a, int64_t b)
+)"},
+        {"add", "fix fail",
+         R"(static inline int64_t aura_sub_add(int64_t a, int64_t b)
 {
     if (((b > INT64_C(0)) && (a > (INT64_MAX - b))) || ((b < INT64_C(0)) && (a < (INT64_MIN - b)))) {
         aura_sub_fail(1);
     }
     return aura_sub_fix(a + b);
 }
-static inline int64_t aura_sub_sub(int64_t a, int64_t b)
+)"},
+        {"sub", "fix fail",
+         R"(static inline int64_t aura_sub_sub(int64_t a, int64_t b)
 {
     if (((b < INT64_C(0)) && (a > (INT64_MAX + b))) || ((b > INT64_C(0)) && (a < (INT64_MIN + b)))) {
         aura_sub_fail(1);
     }
     return aura_sub_fix(a - b);
 }
-static inline int64_t aura_sub_mul(int64_t a, int64_t b)
+)"},
+        {"mul", "fix fail",
+         R"(static inline int64_t aura_sub_mul(int64_t a, int64_t b)
 {
     aura_sub_bool bad = AURA_SUB_FALSE;
     if (a > INT64_C(0)) {
@@ -3071,27 +3089,35 @@ static inline int64_t aura_sub_mul(int64_t a, int64_t b)
     }
     return aura_sub_fix(a * b);
 }
-static inline int64_t aura_sub_neg(int64_t a)
+)"},
+        {"neg", "fix fail",
+         R"(static inline int64_t aura_sub_neg(int64_t a)
 {
     if (a == INT64_MIN) {
         aura_sub_fail(1);
     }
     return aura_sub_fix(-a);
 }
-static inline int64_t aura_sub_iabs(int64_t a)
+)"},
+        {"iabs", "fixdefs sat",
+         R"(static inline int64_t aura_sub_iabs(int64_t a)
 {
     if (a >= INT64_C(0)) {
         return aura_sub_sat(a);
     }
     return (a < -AURA_SUB_FIX_MAX) ? AURA_SUB_FIX_MAX : -a;
 }
-static inline void aura_sub_divcheck(int64_t b)
+)"},
+        {"divcheck", "fail",
+         R"(static inline void aura_sub_divcheck(int64_t b)
 {
     if (b == INT64_C(0)) {
         aura_sub_fail(3);
     }
 }
-static inline int64_t aura_sub_quot(int64_t a, int64_t b)
+)"},
+        {"quot", "fixdefs divcheck sat",
+         R"(static inline int64_t aura_sub_quot(int64_t a, int64_t b)
 {
     aura_sub_divcheck(b);
     if (b == INT64_C(-1)) {
@@ -3099,7 +3125,9 @@ static inline int64_t aura_sub_quot(int64_t a, int64_t b)
     }
     return aura_sub_sat(a / b);
 }
-static inline int64_t aura_sub_rem(int64_t a, int64_t b)
+)"},
+        {"rem", "divcheck",
+         R"(static inline int64_t aura_sub_rem(int64_t a, int64_t b)
 {
     aura_sub_divcheck(b);
     if (b == INT64_C(-1)) {
@@ -3107,7 +3135,9 @@ static inline int64_t aura_sub_rem(int64_t a, int64_t b)
     }
     return a % b;
 }
-static inline int64_t aura_sub_mod(int64_t a, int64_t b)
+)"},
+        {"mod", "divcheck",
+         R"(static inline int64_t aura_sub_mod(int64_t a, int64_t b)
 {
     int64_t r;
     aura_sub_divcheck(b);
@@ -3120,12 +3150,28 @@ static inline int64_t aura_sub_mod(int64_t a, int64_t b)
     }
     return r;
 }
-static inline int64_t aura_sub_imin(int64_t a, int64_t b) { return (a < b) ? a : b; }
-static inline int64_t aura_sub_imax(int64_t a, int64_t b) { return (a > b) ? a : b; }
-static inline double aura_sub_fabs(double a) { return (a < 0.0) ? -a : a; }
-static inline double aura_sub_fmin(double a, double b) { return (a < b) ? a : b; }
-static inline double aura_sub_fmax(double a, double b) { return (a > b) ? a : b; }
-static inline int64_t aura_sub_f2i(double f)
+)"},
+        {"imin", "",
+         R"(static inline int64_t aura_sub_imin(int64_t a, int64_t b) { return (b < a) ? b : a; }
+)"},
+        {"imax", "",
+         R"(static inline int64_t aura_sub_imax(int64_t a, int64_t b) { return (a < b) ? b : a; }
+)"},
+        {"fabs", "",
+         R"(/* abs is std::abs in the interpreter: -0.0 gives +0.0 (#5763). */
+static inline double aura_sub_fabs(double a) { return (a < 0.0) ? -a : ((a == 0.0) ? 0.0 : a); }
+)"},
+        {"fmin", "",
+         R"(/* min/max: exactly the interpreter's std::min/std::max (#5763): the first
+   argument wins unless the second compares strictly smaller (larger), so a
+   NaN or a +0.0/-0.0 tie gives the same bits as the interpreter. */
+static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a; }
+)"},
+        {"fmax", "",
+         R"(static inline double aura_sub_fmax(double a, double b) { return (a < b) ? b : a; }
+)"},
+        {"f2i", "fixdefs",
+         R"(static inline int64_t aura_sub_f2i(double f)
 {
     /* truncate toward zero, saturating like the interpreter's exact
        (NaN saturates to the maximum, as it does there) */
@@ -3137,7 +3183,9 @@ static inline int64_t aura_sub_f2i(double f)
     }
     return (int64_t)f;
 }
-static inline size_t aura_sub_index(int64_t i, int64_t n)
+)"},
+        {"index", "fail",
+         R"(static inline size_t aura_sub_index(int64_t i, int64_t n)
 {
 #ifndef AURA_SUB_NO_BOUNDS_CHECKS
     if ((i < INT64_C(0)) || (i >= n)) {
@@ -3148,7 +3196,9 @@ static inline size_t aura_sub_index(int64_t i, int64_t n)
 #endif
     return (size_t)i;
 }
-static inline void *aura_sub_alloc(aura_sub_region *r, size_t size, size_t align)
+)"},
+        {"alloc", "fail",
+         R"(static inline void *aura_sub_alloc(aura_sub_region *r, size_t size, size_t align)
 {
     size_t off = r->used;
     size_t i;
@@ -3166,7 +3216,8 @@ static inline void *aura_sub_alloc(aura_sub_region *r, size_t size, size_t align
     r->used = off + size;
     return p;
 }
-)";
+)"},
+    }};
 
     std::string Program::render_header() {
         const auto guard = guard_of(opt_.header_name);
@@ -3259,18 +3310,54 @@ static inline void *aura_sub_alloc(aura_sub_region *r, size_t size, size_t align
                         "   from regions; see docs/subset-c.md (Aura #5574). */",
                         opt_.freestanding ? " --freestanding" : "", opt_.source_path));
         add(std::format("#include \"{}\"", opt_.header_name));
-        if (opt_.freestanding) {
-            add("static AURA_SUB_NORETURN void aura_sub_fail(int32_t code)\n{\n    "
-                "aura_sub_trap(code);\n}");
-        } else {
-            // The include stays above any code (MISRA C:2012 Rule 20.1, #5628).
-            add("#ifndef AURA_SUB_USER_TRAP\n#include <stdlib.h>\n#endif\n"
-                "#ifdef AURA_SUB_USER_TRAP\nstatic AURA_SUB_NORETURN void aura_sub_fail(int32_t "
-                "code)\n{\n    aura_sub_trap(code);\n}\n#else\nstatic "
-                "AURA_SUB_NORETURN void aura_sub_fail(int32_t code)\n{\n    (void)code;\n    "
-                "abort();\n}\n#endif");
+        // #5764: emit only the helpers the code names, plus their dependencies
+        std::set<std::string_view> used;
+        {
+            std::string all;
+            for (const auto* lines : {&body, &lifted_lines_})
+                for (const auto& l : *lines) {
+                    all += l.text;
+                    all += '\n';
+                }
+            const std::function<void(std::string_view)> need = [&](std::string_view name) {
+                if (!used.insert(name).second)
+                    return;
+                for (const auto& hp : kHelperTable) {
+                    if (hp.name != name)
+                        continue;
+                    std::string_view deps = hp.deps;
+                    while (!deps.empty()) {
+                        const auto sp = deps.find(' ');
+                        need(deps.substr(0, sp));
+                        deps =
+                            sp == std::string_view::npos ? std::string_view{} : deps.substr(sp + 1);
+                    }
+                }
+            };
+            if (all.find("aura_sub_fail(") != std::string::npos)
+                need("fail");
+            for (const auto& hp : kHelperTable)
+                if (hp.name != "fixdefs" &&
+                    all.find(std::format("aura_sub_{}(", hp.name)) != std::string::npos)
+                    need(hp.name);
         }
-        add(kHelpers);
+        if (used.contains("fail")) {
+            if (opt_.freestanding) {
+                add("static AURA_SUB_NORETURN void aura_sub_fail(int32_t code)\n{\n    "
+                    "aura_sub_trap(code);\n}");
+            } else {
+                // The include stays above any code (MISRA C:2012 Rule 20.1, #5628).
+                add("#ifndef AURA_SUB_USER_TRAP\n#include <stdlib.h>\n#endif\n"
+                    "#ifdef AURA_SUB_USER_TRAP\nstatic AURA_SUB_NORETURN void "
+                    "aura_sub_fail(int32_t "
+                    "code)\n{\n    aura_sub_trap(code);\n}\n#else\nstatic "
+                    "AURA_SUB_NORETURN void aura_sub_fail(int32_t code)\n{\n    (void)code;\n    "
+                    "abort();\n}\n#endif");
+            }
+        }
+        for (const auto& hp : kHelperTable)
+            if (used.contains(hp.name))
+                add(hp.text);
         bool any_assert = false;
         for (const auto& s : structs_)
             if (s.laid_out)

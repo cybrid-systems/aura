@@ -13,6 +13,9 @@
 #5628  MISRA rule-subset gate with a deviation record
 #5629  #line, map file, DWARF and compiler diagnostics point at .aura
 #5630  PID: golden replay, interpreter replay, numbers, tamper turns red
+#5763  min/max/abs on NaN and signed zeros match the interpreter bit for bit
+#5764  only used helpers are emitted: clang -Wall -Wextra -Werror is clean
+#5769  MISRA gate: void * conversions (R11.5), function-pointer recursion (R17.2)
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ import harness as h  # noqa: E402
 PROCESS_THEME = "subset-c"
 PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 600
+PROCESS_GATE = "subset-c"  # Issue #5764: build.py gate runs this theme under gcc and clang
 CASES = (
     (5575, "test_subset_source_runs_in_interpreter", "TestSubsetC.test_subset_source_runs_in_interpreter"),
     (5576, "test_negative_fixtures_exact", "TestSubsetC.test_negative_fixtures_exact"),
@@ -52,6 +56,9 @@ CASES = (
     (5629, "test_debug_info_points_to_aura", "TestSubsetC.test_debug_info_points_to_aura"),
     (5630, "test_pid_golden_replay", "TestSubsetC.test_pid_golden_replay"),
     (5630, "test_pid_tamper_turns_red", "TestSubsetC.test_pid_tamper_turns_red"),
+    (5763, "test_minmax_nan_signed_zero", "TestSubsetC.test_minmax_nan_signed_zero"),
+    (5764, "test_only_used_helpers", "TestSubsetC.test_only_used_helpers"),
+    (5769, "test_misra_injections", "TestSubsetC.test_misra_injections"),
 )
 
 EXAMPLES = ROOT / "examples" / "subset_c"
@@ -352,6 +359,67 @@ class TestSubsetC(unittest.TestCase):
         r = subprocess.run([sys.executable, str(MISRA), "--no-compile", "--deviations", str(dev_file), str(clean)],
                            capture_output=True, text=True, timeout=120)  # fmt: skip
         self.assertEqual(r.returncode, 1, r.stdout)
+
+    # -- #5769 ---------------------------------------------------------
+    def test_misra_injections(self) -> None:
+        base = self.emit_ok(EXAMPLES / "checksum" / "checksum.aura", self.work / "inj")
+        clean = base.read_text()
+        cases = {
+            "R11.5 explicit": "static int64_t *inj_cast(void *p) { return (int64_t *)p; }\n",
+            "R11.5 implicit": "static int64_t *inj_impl(void *p) { int64_t *q = p; return q; }\n",
+            "R17.2 fn pointer": (
+                "static int64_t inj_rec(int64_t a);\n"
+                "static int64_t (*const inj_fp)(int64_t) = inj_rec;\n"
+                "static int64_t inj_rec(int64_t a) { return (a > INT64_C(0)) ? inj_fp(a - INT64_C(1)) : INT64_C(0); }\n"
+            ),
+        }
+        for label, code in cases.items():
+            with self.subTest(label):
+                base.write_text(clean + "\n" + code)
+                r = subprocess.run([sys.executable, str(MISRA), "--no-compile", str(base)],
+                                   capture_output=True, text=True, timeout=120)  # fmt: skip
+                self.assertEqual(r.returncode, 1, f"{label}: {r.stdout}")
+                self.assertIn(label.split()[0], r.stdout, label)
+        # the implicit conversion is also a compiler-checked failure
+        base.write_text(clean + "\n" + cases["R11.5 implicit"] + "int64_t inj_use(void *p);\n"
+                        "int64_t inj_use(void *p) { return *inj_impl(p); }\n")  # fmt: skip
+        r = subprocess.run([sys.executable, str(MISRA), "--json", "--cc", self.cc, str(base)],
+                           capture_output=True, text=True, timeout=120)  # fmt: skip
+        report = json.loads(r.stdout)
+        self.assertIn("compiler", {f["rule"] for f in report["undocumented"]}, r.stdout[-2000:])
+
+    # -- #5763 ---------------------------------------------------------
+    def test_minmax_nan_signed_zero(self) -> None:
+        src = h.POS / "minmax.aura"
+        self.assertEqual(h.diff_file(src, self.work / "mm", self.cc), [])
+        # the harness itself must tell -0.0 from +0.0 and NaN from a number
+        self.assertFalse(h.same_value("-0.0", "0", "Float"))
+        self.assertFalse(h.same_value("+nan.0", "1.5", "Float"))
+        self.assertTrue(h.same_value("+nan.0", "-nan", "Float"))
+
+    # -- #5764 ---------------------------------------------------------
+    def test_only_used_helpers(self) -> None:
+        for src in CORPUS + [PID / "pid.aura"]:
+            for mode in ((), ("--freestanding",)):
+                out = self.work / "h" / (src.stem + ("_fs" if mode else ""))
+                code = self.emit_ok(src, out, *mode).read_text()
+                for name in re.findall(
+                    r"^static (?:inline |AURA_SUB_NORETURN )*[\w ]*?\*?\b(aura_sub_\w+)\(", code, re.M
+                ):
+                    uses = len(re.findall(rf"\b{name}\(", code))
+                    self.assertGreater(uses, 1, f"{src.name}{mode}: {name} is defined but never called")
+        clang = shutil.which("clang")
+        if clang is None:
+            return
+        for src in CORPUS:
+            c_path = self.work / "h" / src.stem / (src.stem + ".c")
+            r = sh([clang, "-std=c17", "-Wall", "-Wextra", "-Werror", "-c", str(c_path), "-o",
+                    str(c_path.with_suffix(".o"))], cwd=c_path.parent)  # fmt: skip
+            self.assertEqual(r.returncode, 0, f"clang {src.name}: {r.stderr[-1500:]}")
+            fs = self.work / "h" / (src.stem + "_fs") / (src.stem + ".c")
+            r = sh([clang, "--target=thumbv7m-none-eabi", "-std=c17", "-ffreestanding", "-Wall", "-Wextra",
+                    "-Werror", "-c", str(fs), "-o", str(fs.with_suffix(".o"))], cwd=fs.parent)  # fmt: skip
+            self.assertEqual(r.returncode, 0, f"clang thumbv7m {src.name}: {r.stderr[-1500:]}")
 
     # -- #5629 ---------------------------------------------------------
     def check_map(self, c_path: Path) -> list[str]:

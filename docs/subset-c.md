@@ -99,6 +99,11 @@ named `let` (compiled to a C loop; every recursive call must be a tail call),
 * `abs`, `quotient` and `float->int` saturate into that range, as the
   interpreter's `abs`, `quotient` and `exact` do; `float->int` of NaN gives
   the maximum, like the interpreter.
+* `min`/`max` are the interpreter's `std::min`/`std::max` bit for bit
+  (#5763): the first argument wins unless the second compares strictly
+  smaller (larger). `(min NaN x)` is NaN, `(min x NaN)` is `x`, and
+  `(min 0.0 -0.0)` is `0.0`; Float `abs` of `-0.0` is `+0.0`. A caller that
+  must not see NaN checks `(= x x)` before or after.
 * Division or `modulo`/`remainder` by zero is an error in the interpreter
   and trap 3 in C.
 * Index out of range is an error in the interpreter and trap 2 in C.
@@ -244,15 +249,20 @@ imply certification. The rules were picked because the generator can
 guarantee them by construction and a scanner or compiler can check them
 without a licensed tool:
 
-* scanned: Dir 4.6, R11.5, R15.1, R15.6, R16 (no `switch` at all), R17.1,
-  R17.2 (call graph, including calls through function pointers), R18.8,
+* scanned: Dir 4.6, R11.5 (an explicit `(T *)p` or an initialisation
+  `T *q = p;` from a name declared `void *`, and the allocator cast), R15.1,
+  R15.6, R16 (no `switch` at all), R17.1, R17.2 (call graph, including calls
+  through `aura_sub_fnN` parameters and variables and through any
+  `(*name)(...)` function-pointer object, which may reach every function
+  whose address is taken, also in a file-scope initialiser), R18.8,
   R19.2, R20.1, R20.5, R20.10, R21.2, R21.3, R21.4, R21.5, R21.6, R21.8,
   R21.10;
 * compiler-checked with `-Werror` (GCC 16 / Clang 23 in the CI image):
   R1.1/R1.2 (`-std=c17 -pedantic-errors`), R5.3 (`-Wshadow`), R8.2, R8.4,
   R10.3/R10.4/R10.8 (`-Wconversion -Wsign-conversion -Wfloat-conversion`),
-  R11.8 (`-Wcast-qual`), R17.7, R18.8 (`-Wvla`), R20.9 (`-Wundef`), R2.x
-  (unused).
+  R11.5 (`-Wc++-compat`: any implicit `void *` to object pointer
+  conversion), R11.8 (`-Wcast-qual`), R17.7, R18.8 (`-Wvla`), R20.9
+  (`-Wundef`), R2.x (unused).
 
 Not selected: R15.5 (single exit; the generator returns from loop
 branches), R15.4 (several `break`s per loop), R14.4 and R12.1, which need
@@ -275,7 +285,10 @@ python3 scripts/subset_c_misra.py prog.c prog.h
 (`tests/subset_c/neg`, exact rule/line/column sets), the differential corpus
 (`tests/subset_c/pos` plus the examples: interpreter vs C, also under
 ASan/UBSan), the layout, ABI, C++, freestanding, bridge, traceability and
-MISRA checks, and the PID golden replay.
+MISRA checks, and the PID golden replay. `./build.py gate` runs this theme
+twice, with `CC=gcc` and `CC=clang` (#5764): the generated `.c` emits only
+the `static inline` helpers it calls, so `-Wall -Wextra -Werror` (which
+includes clang's `-Wunused-function`) is clean under both compilers.
 
 Not in scope for this version: WCET analysis, functional-safety
 certification (IEC 61508, ISO 26262, DO-178C) and fixed-point types.
