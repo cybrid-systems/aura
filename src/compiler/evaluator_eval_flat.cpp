@@ -2840,7 +2840,11 @@ bool Evaluator::reclaim_tw_unreachable_now() {
             held.push_back(types::EvalValue(raw));
     }
     inc_gc_abort();
-    const bool swept = reclaim_tw_unreachable(envs, held);
+    // Issue #5761: dead snapshots and closures are unlinked under the epoch
+    // and freed below, after tw_stw_end, so the parked threads do not wait
+    // on those frees.
+    TwSweepDeferred deferred_frees;
+    const bool swept = reclaim_tw_unreachable(envs, held, &deferred_frees);
     const std::uint64_t mark_end_us = aura::gc_trace::now_steady_us();
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
     if (swept) {
@@ -2860,6 +2864,8 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     }
     // Issue #4713: release every parked fiber only after the sweep.
     tw_stw_end(stw);
+    deferred_frees.snaps.clear();
+    deferred_frees.closures.clear();
     if (swept) {
         // Issue #5732: feed the pause budget and report the live/freed
         // counts the mark actually saw (the trace used to say 0/0).

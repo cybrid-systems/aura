@@ -6145,8 +6145,22 @@ public:
     // closures, capture frames, and cells. false = skipped; counters are
     // cleared either way so a defer window is not a per-opcode retry.
     // Does not pin-invalidate, live-compact, restamp, or bump env_generation_.
+    //
+    // Issue #5761: what this sweep unlinks inside the STW epoch but destroys
+    // after the epoch ends. A dead capture snapshot owns two vectors and two
+    // hash maps, a dead closure its params, name and program handle; freeing
+    // them one by one was ~90% of a multi-fiber sweep (60 of 80 ms with
+    // ~90k dead frames). Unlinking is a node extract; the frees run on the
+    // collecting thread once every parked thread is running again. Null:
+    // destroy in place, as before.
+    struct TwSweepDeferred {
+        std::vector<std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>>::node_type>
+            snaps;
+        std::vector<std::unordered_map<ClosureId, Closure>::node_type> closures;
+    };
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
-                                              std::span<const types::EvalValue> held);
+                                              std::span<const types::EvalValue> held,
+                                              TwSweepDeferred* deferred = nullptr);
     // Issue #4474: dynamic reclaim trigger window. Shared constexpr
     // constants so the defaults, the scaling, and the contracts cannot
     // drift apart; the post-conditions pin every reader/writer to the
