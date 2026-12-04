@@ -3,6 +3,10 @@
 Stable contract for **humans and AI Agents** that add C++ Aura primitives.
 Follow this document; do **not** invent a new registration style.
 
+Which `lib/std` module stays, leaves for a package, or sinks to a core
+primitive is [layering.md](layering.md) (#5693). This document does not
+decide that boundary.
+
 ## Canonical scaffolding
 
 | Piece | Location |

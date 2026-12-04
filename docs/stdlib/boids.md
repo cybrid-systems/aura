@@ -1,5 +1,7 @@
 # std/boids — flocking coordination (#2879)
 
+> Leaving the standard library for the `aura-evo-algos` package (#5707). INDEX also calls this an orchestration example; `orch` does not require it. The implementation stays here until that issue moves it.
+
 Pure-Aura **Boids-style** rules on abstract state vectors for multi-agent /
 strategy populations. **Not** a 3D graphics physics engine, and **not** a
 sole global optimizer — use with orch multi-agent or as `std/swarm`

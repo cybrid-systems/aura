@@ -6364,6 +6364,15 @@ public:
     // True when that wait should step out of its park to collect: the shared
     // window is due or a stood-down sweep left the process-global request.
     [[nodiscard]] bool tw_blocked_wait_reclaim_due() const noexcept;
+    // Issue #5791: reap child_pid without sitting in waitpid. This plain
+    // walker parks between 20 ms slices so a fiber body can finish
+    // stop-the-world, and runs a due sweep on the slices the way fiber:join
+    // does. Returns the waitpid result (the pid, or -1).
+    int waitpid_reclaiming(int child_pid, int& exit_status);
+    // Issue #5791: read source_fd until EOF. A blocking read is the same
+    // missing safepoint as waitpid; poll slices stay parked, and a due sweep
+    // runs between them. Appends bytes to captured.
+    void read_fd_reclaiming(int source_fd, std::string& captured);
     // Issue #4816: sweep now, no trigger. True = ran, false = stood down.
     bool reclaim_tw_unreachable_now();
     // Issue #5715 / #5739: incremental tri-color mark + SATB write barrier +

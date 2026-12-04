@@ -1,5 +1,7 @@
 # std/mcp — Model Context Protocol client (#5416)
 
+> Leaving the standard library for the `aura-mcp` package (#5709). The implementation stays here until that issue moves it.
+
 `std/mcp` speaks the MCP stdio transport from Aura: it starts a local MCP
 server command, performs the `initialize` handshake, and lists or calls
 one tool. It is a client, not a tool registry and not a permission

@@ -1,4 +1,4 @@
-; git.aura — Git integration host prims (Issue #3174)
+; git.aura — leaving for aura-git (#5709). Git integration host prims (Issue #3174)
 ; (require "std/git" all:)
 ;
 ; Core boot no longer registers git-*. Require installs the host prims

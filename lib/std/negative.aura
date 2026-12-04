@@ -1,4 +1,4 @@
-; lib/std/negative.aura — Issue #5271 (v0.2.6, W2): negative selection —
+; lib/std/negative.aura — leaving for aura-evo-algos (#5707). Issue #5271 (v0.2.6, W2): negative selection —
 ; anomaly detection over a candidate's behaviour vector.
 ;
 ; #5253 lets a contract set say what must stay true three ways: a predicate

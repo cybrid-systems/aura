@@ -762,7 +762,9 @@ void RegSplitParts::register_exec_primitives(PrimRegistrar add, Evaluator& ev) {
                                           : static_cast<std::int64_t>(-1));
             }
             int status = 0;
-            if (::waitpid(pid, &status, 0) != -1 && WIFEXITED(status))
+            // Issue #5791: a blocking waitpid is not a safepoint. Park and
+            // take deferred body sweeps between slices (fiber:join).
+            if (ev.waitpid_reclaiming(static_cast<int>(pid), status) != -1 && WIFEXITED(status))
                 return make_int(static_cast<std::int64_t>(WEXITSTATUS(status)));
         }
         if (jail_sv[0] >= 0)
@@ -851,12 +853,12 @@ void RegSplitParts::register_exec_primitives(PrimRegistrar add, Evaluator& ev) {
             (void)::aura::compiler::security::tenant_exec_jail_reap(pid, jail_sv[0], pfd[0],
                                                                     &result, jail_root.c_str());
         } else {
-            std::array<char, 4096> buf;
-            for (ssize_t n; (n = ::read(pfd[0], buf.data(), buf.size())) > 0;)
-                result.append(buf.data(), static_cast<std::size_t>(n));
+            // Issue #5791: the capture read blocks until the child closes
+            // stdout, which for a silent command is the whole waitpid.
+            ev.read_fd_reclaiming(pfd[0], result);
             ::close(pfd[0]);
             int status = 0;
-            ::waitpid(pid, &status, 0);
+            (void)ev.waitpid_reclaiming(static_cast<int>(pid), status);
         }
         if (!result.empty() && result.back() == '\n')
             result.pop_back();

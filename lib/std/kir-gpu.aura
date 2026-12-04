@@ -1,4 +1,4 @@
-; kir-gpu.aura — GPU 后端：CUDA C / PTX / Triton（Issue #4802 第三阶段）
+; kir-gpu.aura — leaving for aura-kir (#5708). GPU 后端：CUDA C / PTX / Triton（Issue #4802 第三阶段）
 ;
 ; The same checked kernel IR (std/kir) lowered to three GPU targets. The one
 ; top-level (pfor (i lo hi) ...) of a kernel is the data-parallel axis:

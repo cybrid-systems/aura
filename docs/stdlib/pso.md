@@ -1,5 +1,7 @@
 # std/pso — Particle Swarm Optimization (#2877)
 
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+
 Continuous parameter search backend for [`std/swarm`](swarm.md) (`kind: "pso"`).
 
 ## When to use which backend

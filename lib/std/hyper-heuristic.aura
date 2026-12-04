@@ -1,4 +1,4 @@
-; lib/std/hyper-heuristic.aura — Issue #4945 (v0.2 P8): adaptive operator
+; lib/std/hyper-heuristic.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): adaptive operator
 ; selection and irace-style configuration racing.
 ;
 ; No Free Lunch means an operator set cannot have a permanent champion

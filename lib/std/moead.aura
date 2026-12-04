@@ -1,4 +1,4 @@
-; lib/std/moead.aura — Issue #4940 (v0.2 P1): MOEA/D as the main
+; lib/std/moead.aura — leaving for aura-evo-algos (#5707). Issue #4940 (v0.2 P1): MOEA/D as the main
 ; multi-objective search frame (Zhang & Li, IEEE TEVC 2007), with the
 ; MOEA/DD- style dominance+decomposition archive (Li, Deb, Zhang, Kwong,
 ; TEVC 2015).

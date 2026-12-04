@@ -1,4 +1,4 @@
-; kir-sched.aura — 调度变换 = kernel IR 上的 AST 重写（Issue #4802）
+; kir-sched.aura — leaving for aura-kir (#5708). 调度变换 = kernel IR 上的 AST 重写（Issue #4802）
 ;
 ; Every transform is a pure kernel -> kernel function addressed by loop
 ; variable name; legality is checked before rewriting and violations raise

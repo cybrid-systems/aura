@@ -140,11 +140,13 @@ def main() -> int:
         must("::chdir(jail_root.c_str())" in body, "AC2: child chdir under the tenant root")
         must("::fork()" in body and "::execvp(" in body, "AC2: fork+execvp (no shell)")
         must("::pipe2(" in body, "AC2: stdout capture pipe")
+    # The helper's first parameter is the Evaluator. Every armed-jail prim
+    # still enters through this call (the jailed branch reaps in the jail).
     jailed_uses = (
-        stripped.count("run_git_jailed({")
-        + stripped.count("run_git_jailed(args,")
-        + stripped.count("run_git_jailed(path_bufs")
-        + stripped.count("run_git_jailed(std::vector")
+        stripped.count("run_git_jailed(ev, {")
+        + stripped.count("run_git_jailed(ev, args,")
+        + stripped.count("run_git_jailed(ev, path_bufs")
+        + stripped.count("run_git_jailed(ev, std::vector")
     )
     must(jailed_uses >= 7, f"AC2: all seven prims run the jailed child (found {jailed_uses})")
 

@@ -294,8 +294,8 @@ namespace {
     // stderr is silenced like the legacy fallbacks. capture=true collects
     // stdout (raw — the caller keeps its own legacy trailing-newline
     // contract). Returns WEXITSTATUS, or -1 on fork/exec failure.
-    int run_git_jailed(const std::vector<std::string>& args, const std::string& jail_root,
-                       bool capture, std::string* out) {
+    int run_git_jailed(aura::compiler::Evaluator& ev, const std::vector<std::string>& args,
+                       const std::string& jail_root, bool capture, std::string* out) {
         int pfd[2] = {-1, -1};
         if (capture && ::pipe2(pfd, O_CLOEXEC) != 0)
             return -1;
@@ -359,13 +359,13 @@ namespace {
         }
         if (capture) {
             ::close(pfd[1]);
-            std::array<char, 4096> chunk;
-            for (ssize_t n; (n = ::read(pfd[0], chunk.data(), chunk.size())) > 0;)
-                out->append(chunk.data(), static_cast<std::size_t>(n));
+            // Issue #5791: the capture read blocks until the child exits.
+            if (out != nullptr)
+                ev.read_fd_reclaiming(pfd[0], *out);
             ::close(pfd[0]);
         }
         int status = 0;
-        if (::waitpid(pid, &status, 0) != -1 && WIFEXITED(status))
+        if (ev.waitpid_reclaiming(static_cast<int>(pid), status) != -1 && WIFEXITED(status))
             return WEXITSTATUS(status);
         return -1;
     }
@@ -388,7 +388,7 @@ void RegSplitParts::register_git_inspect_primitives(Evaluator& ev) {
             return make_void();
         if (!jail_root.empty()) {
             std::string out;
-            (void)run_git_jailed({"status", "--short"}, jail_root, /*capture=*/true, &out);
+            (void)run_git_jailed(ev, {"status", "--short"}, jail_root, /*capture=*/true, &out);
             if (!out.empty() && out.back() == '\n')
                 out.pop_back();
             auto sid = ev.string_heap_.mint(std::move(out));
@@ -444,9 +444,9 @@ void RegSplitParts::register_git_inspect_primitives(Evaluator& ev) {
         if (!jail_root.empty()) {
             std::string out;
             if (staged)
-                (void)run_git_jailed({"diff", "--staged"}, jail_root, /*capture=*/true, &out);
+                (void)run_git_jailed(ev, {"diff", "--staged"}, jail_root, /*capture=*/true, &out);
             else
-                (void)run_git_jailed({"diff"}, jail_root, /*capture=*/true, &out);
+                (void)run_git_jailed(ev, {"diff"}, jail_root, /*capture=*/true, &out);
             auto sid = ev.string_heap_.mint(std::move(out));
             return make_string(sid);
         }
@@ -488,7 +488,7 @@ void RegSplitParts::register_git_inspect_primitives(Evaluator& ev) {
             return make_void();
         if (!jail_root.empty()) {
             std::string out;
-            (void)run_git_jailed({"log", "--oneline", "-n", std::to_string(n)}, jail_root,
+            (void)run_git_jailed(ev, {"log", "--oneline", "-n", std::to_string(n)}, jail_root,
                                  /*capture=*/true, &out);
             if (!out.empty() && out.back() == '\n')
                 out.pop_back();
@@ -556,7 +556,7 @@ void RegSplitParts::register_git_index_primitives(Evaluator& ev) {
         int rc = -1;
         if (!jail_root.empty())
             return make_int(
-                run_git_jailed({"commit", "-m", msg}, jail_root, /*capture=*/false, nullptr));
+                run_git_jailed(ev, {"commit", "-m", msg}, jail_root, /*capture=*/false, nullptr));
 #ifdef AURA_HAVE_LIBGIT2
         thread_local GitContext ctx;
         if (ctx.is_open()) {
@@ -587,7 +587,8 @@ void RegSplitParts::register_git_index_primitives(Evaluator& ev) {
             }
             if (pid > 0) {
                 int status = 0;
-                if (::waitpid(pid, &status, 0) != -1) {
+                // Issue #5791: same parked reap as shell.
+                if (ev.waitpid_reclaiming(static_cast<int>(pid), status) != -1) {
                     if (WIFEXITED(status))
                         rc = WEXITSTATUS(status);
                 } else {
@@ -610,7 +611,7 @@ void RegSplitParts::register_git_index_primitives(Evaluator& ev) {
             return make_void();
         if (!jail_root.empty()) {
             std::string out;
-            (void)run_git_jailed({"rev-parse", "--abbrev-ref", "HEAD"}, jail_root,
+            (void)run_git_jailed(ev, {"rev-parse", "--abbrev-ref", "HEAD"}, jail_root,
                                  /*capture=*/true, &out);
             if (!out.empty() && out.back() == '\n')
                 out.pop_back();
@@ -685,7 +686,7 @@ void RegSplitParts::register_git_index_primitives(Evaluator& ev) {
             args.push_back("add");
             for (auto& s : path_bufs)
                 args.push_back(std::move(s));
-            return make_int(run_git_jailed(args, jail_root, /*capture=*/false, nullptr));
+            return make_int(run_git_jailed(ev, args, jail_root, /*capture=*/false, nullptr));
         }
         int rc = -1;
 #ifdef AURA_HAVE_LIBGIT2
@@ -714,7 +715,8 @@ void RegSplitParts::register_git_index_primitives(Evaluator& ev) {
             }
             if (pid > 0) {
                 int status = 0;
-                if (::waitpid(pid, &status, 0) != -1 && WIFEXITED(status))
+                // Issue #5791: same parked reap as shell.
+                if (ev.waitpid_reclaiming(static_cast<int>(pid), status) != -1 && WIFEXITED(status))
                     rc = WEXITSTATUS(status);
             } else {
                 rc = -1;
@@ -734,7 +736,7 @@ void RegSplitParts::register_git_rev_parse_primitive(Evaluator& ev) {
             return make_void();
         if (!jail_root.empty()) {
             std::string out;
-            (void)run_git_jailed({"rev-parse", "--short", "HEAD"}, jail_root,
+            (void)run_git_jailed(ev, {"rev-parse", "--short", "HEAD"}, jail_root,
                                  /*capture=*/true, &out);
             if (!out.empty() && out.back() == '\n')
                 out.pop_back();
@@ -1318,24 +1320,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             }
             (void)write_full(in_pipe[1], body);
             ::close(in_pipe[1]);
-            std::array<char, 4096> fbuf{};
-            while (true) {
-                const ssize_t got = ::read(out_pipe[0], fbuf.data(), fbuf.size());
-                if (got < 0) {
-                    if (errno == EINTR)
-                        continue;
-                    break;
-                }
-                if (got == 0)
-                    break;
-                result.append(fbuf.data(), static_cast<std::size_t>(got));
-            }
+            // Issue #5791: curl's stdout read blocks for the whole transfer.
+            ev.read_fd_reclaiming(out_pipe[0], result);
             ::close(out_pipe[0]);
             int cstat = 0;
-            pid_t waited = -1;
-            do {
-                waited = ::waitpid(pid, &cstat, 0);
-            } while (waited < 0 && errno == EINTR);
+            const int waited = ev.waitpid_reclaiming(static_cast<int>(pid), cstat);
             if (waited < 0 || !WIFEXITED(cstat))
                 return HTTP_FAIL("http-post: curl failed");
             const int code = WEXITSTATUS(cstat);

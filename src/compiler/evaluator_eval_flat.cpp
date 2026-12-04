@@ -5,6 +5,11 @@ module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
 #include <ctime>                          // Issue #5732: CPU time for the pause budget
+#include <cerrno>
+#include <poll.h>                   // Issue #5791: 20 ms sleep that can sit inside a park
+#include <sys/wait.h>               // Issue #5791: WNOHANG reap between park slices
+#include <unistd.h>                 // Issue #5791: read() between poll slices
+#include "compiler/tw_plain_park.h" // Issue #5791: certify the plain segment across the wait
 
 #include "runtime_shared.h"
 #include "core/atomic_fence_port.h"
@@ -2295,6 +2300,69 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
         return;
     const BlockedWaitCollectGuard blocked_wait_collect;
     (void)reclaim_tw_unreachable_now();
+}
+
+// Issue #5791: 20 ms matches fiber:join's wait slice. Shorter burns the
+// wakeups; longer leaves a stood-down body unreclaimed for that long.
+constexpr int kBlockedWaitSliceMs = 20;
+
+int Evaluator::waitpid_reclaiming(int child_pid, int& exit_status) {
+    if (child_pid <= 0)
+        return -1;
+    for (;;) {
+        int waited = -1;
+        {
+            TwPlainPark park_5791;
+            waited = ::waitpid(child_pid, &exit_status, WNOHANG);
+        }
+        if (waited != 0) {
+            if (waited < 0 && errno == EINTR)
+                continue;
+            return waited;
+        }
+        if (tw_blocked_wait_reclaim_due())
+            reclaim_tw_at_blocked_wait();
+        TwPlainPark park_5791;
+        const int polled = ::poll(nullptr, 0, kBlockedWaitSliceMs);
+        if (polled < 0 && errno == EINTR)
+            continue;
+    }
+}
+
+void Evaluator::read_fd_reclaiming(int source_fd, std::string& captured) {
+    if (source_fd < 0)
+        return;
+    std::array<char, 4096> buffer{};
+    for (;;) {
+        int polled = 0;
+        pollfd ready{};
+        ready.fd = source_fd;
+        ready.events = POLLIN;
+        {
+            TwPlainPark park_5791;
+            polled = ::poll(&ready, 1, kBlockedWaitSliceMs);
+        }
+        if (polled < 0) {
+            if (errno == EINTR)
+                continue;
+            return;
+        }
+        if (polled == 0) {
+            if (tw_blocked_wait_reclaim_due())
+                reclaim_tw_at_blocked_wait();
+            continue;
+        }
+        const ssize_t got = ::read(source_fd, buffer.data(), buffer.size());
+        if (got > 0) {
+            captured.append(buffer.data(), static_cast<std::size_t>(got));
+            continue;
+        }
+        if (got == 0)
+            return;
+        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+            continue;
+        return;
+    }
 }
 
 void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,

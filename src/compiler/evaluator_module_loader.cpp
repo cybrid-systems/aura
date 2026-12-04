@@ -612,6 +612,72 @@ Env* Evaluator::create_loaded_module_env(ast::ASTArena& mod_arena, ast::StringPo
     return resolved.find("/lib/std/") != std::string_view::npos;
 }
 
+// Issue #5693: modules leaving std for a package. The table is
+// docs/stdlib/layering.md. One warning per stem per process. A cache hit
+// returns before this runs. Delete, tools, and core-sink modules are absent.
+struct StdLeaving {
+    std::string_view stem;
+    std::string_view package;
+    std::string_view issue;
+};
+
+constexpr StdLeaving kStdLeaving[] = {
+    {"abc", "aura-evo-algos", "#5707"},
+    {"algo-select", "aura-evo-algos", "#5707"},
+    {"ant", "aura-evo-algos", "#5707"},
+    {"boids", "aura-evo-algos", "#5707"},
+    {"cgen", "aura-kir", "#5708"},
+    {"fss", "aura-evo-algos", "#5707"},
+    {"git", "aura-git", "#5709"},
+    {"hyper-heuristic", "aura-evo-algos", "#5707"},
+    {"kir", "aura-kir", "#5708"},
+    {"kir-build", "aura-kir", "#5708"},
+    {"kir-gpu", "aura-kir", "#5708"},
+    {"kir-sched", "aura-kir", "#5708"},
+    {"mcp", "aura-mcp", "#5709"},
+    {"moead", "aura-evo-algos", "#5707"},
+    {"negative", "aura-evo-algos", "#5707"},
+    {"pareto", "aura-evo-algos", "#5707"},
+    {"portfolio", "aura-evo-algos", "#5707"},
+    {"pso", "aura-evo-algos", "#5707"},
+    {"qd", "aura-evo-algos", "#5707"},
+    {"surrogate", "aura-evo-algos", "#5707"},
+    {"swarm", "aura-evo-algos", "#5707"},
+};
+
+static void warn_std_package_departure(const std::string& resolved) {
+    constexpr std::string_view kDir = "/lib/std/";
+    constexpr std::string_view kExt = ".aura";
+    const auto dir = resolved.rfind(kDir);
+    if (dir == std::string::npos || dir + kDir.size() >= resolved.size())
+        return;
+    const std::string_view name(resolved.data() + dir + kDir.size(),
+                                resolved.size() - (dir + kDir.size()));
+    if (name.find('/') != std::string_view::npos || name.size() <= kExt.size() ||
+        !name.ends_with(kExt))
+        return;
+    const std::string_view stem = name.substr(0, name.size() - kExt.size());
+    const StdLeaving* hit = nullptr;
+    for (const StdLeaving& row : kStdLeaving) {
+        if (row.stem == stem) {
+            hit = &row;
+            break;
+        }
+    }
+    if (hit == nullptr)
+        return;
+    static std::mutex seen_mu;
+    static std::unordered_set<std::string> seen;
+    {
+        std::scoped_lock lock(seen_mu);
+        if (!seen.emplace(stem).second)
+            return;
+    }
+    std::println(std::cerr,
+                 "warning: std/{} is leaving the standard library for the {} package ({})", stem,
+                 hit->package, hit->issue);
+}
+
 types::EvalValue Evaluator::load_module_file(const std::string& path) {
     ::aura::observability::SdtRequireEval sdt_require;
     // Issue #5374: phase timing for the module load. A top-level require
@@ -755,6 +821,10 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         erase_loading_module(resolved);
         return types::make_void();
     }
+    // #5693: warn only after the file is in hand. An unresolved path and a
+    // failed open stay quiet. The mutex is the function's own; this call
+    // does not take workspace_mtx_.
+    warn_std_package_departure(resolved);
     const auto mt_read = std::chrono::steady_clock::now();
 
     // 5. Parse

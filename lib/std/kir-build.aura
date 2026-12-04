@@ -1,4 +1,4 @@
-; kir-build.aura — per-function incremental native builds for std/kir modules (Issue #4803)
+; kir-build.aura — leaving for aura-kir (#5708). per-function incremental native builds for std/kir modules (Issue #4803)
 ;
 ; Each module item is compiled as its own C translation unit:
 ;   includes + prototypes of the item's callees + (kir->c item)

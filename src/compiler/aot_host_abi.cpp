@@ -24,6 +24,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "compiler/tw_plain_park.h" // Issue #5791: park across a compiler waitpid
 
 namespace {
 
@@ -140,9 +141,13 @@ int run_argv(const std::vector<std::string>& args) {
     }
     int status = 0;
     pid_t waited = -1;
-    do {
-        waited = ::waitpid(pid, &status, 0);
-    } while (waited < 0 && errno == EINTR);
+    {
+        // Issue #5791: a compiler waitpid is not a safepoint.
+        aura::compiler::TwPlainPark park_5791;
+        do {
+            waited = ::waitpid(pid, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+    }
     if (waited < 0)
         return 127;
     if (WIFEXITED(status))          // NOLINT(misc-include-cleaner): sys/wait.h macro

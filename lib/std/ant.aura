@@ -1,4 +1,4 @@
-; lib/std/ant.aura -- mutation-type pheromone ranking + colony:search
+; lib/std/ant.aura -- leaving for aura-evo-algos (#5707). mutation-type pheromone ranking + colony:search
 ;
 ; Model (Issue #2876 / #444): **not** classical graph ACO. Trails score
 ; *mutation operator types* (edsl-lit-tweak, …) for denseness / strategy

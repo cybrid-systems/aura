@@ -1,4 +1,4 @@
-; lib/std/mcp — a Model Context Protocol client over stdio (#5416)
+; lib/std/mcp — leaving for aura-mcp (#5709). a Model Context Protocol client over stdio (#5416)
 ;
 ; The transport is one short-lived child process per call: initialize,
 ; notifications/initialized, then tools/list or tools/call, with the
