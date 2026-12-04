@@ -46,8 +46,11 @@ def _source() -> str:
     (if (string=? (hash-ref r "status" "") "ok")
         #t
         (set! fails (+ fails 1)))))
+(define (force-gc)
+  (let loop ((n 0))
+    (if (or (gc-heap) (>= n 16)) #t (loop (+ n 1)))))
 (define (sample tag)
-  (gc-heap)
+  (force-gc)
   (display tag) (display " ") (display (stats:get "engine:alloc-stats")) (newline))
 (define i 0)
 (while (< i 1500) (begin (one-trial-check) (set! i (+ i 1))))
