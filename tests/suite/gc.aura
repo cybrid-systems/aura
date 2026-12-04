@@ -131,17 +131,22 @@
 ; and the body's file-heap sweep stood down every time: 300k strings stayed
 ; live (RSS 170+ MB) and no sweep ever ran. The wait is now a #5274 park.
 (define reclaims-5729 (query :tw-root-reclaims))
-(define live-inside-5729
-  (let ((f (fiber:spawn
-             (lambda ()
-               (let ((i 0) (s "x"))
-                 (while (lambda () (< i 50000))
-                   (lambda ()
-                     (set! s (string-append "key-" (number->string i)))
-                     (set! i (+ i 1))))
-                 (hash-ref (stats:get "gc-heap-stats") "strings-live" -1))))))
-    (fiber:join f)))
-(check (< live-inside-5729 20000))
+(define f-5729
+  (fiber:spawn
+    (lambda ()
+      (let ((i 0) (s "x"))
+        (while (lambda () (< i 50000))
+          (lambda ()
+            (set! s (string-append "key-" (number->string i)))
+            (set! i (+ i 1))))
+        #t))))
+(fiber:join f-5729)
+;; #5739 defers a destructive sweep inside a fiber while a plain joiner is
+;; parked (#4758), so the reclaim is asserted at the join boundary: the
+;; full sweep here must hand the 50k strings back.
+(gc-heap)
+(define live-after-5729 (hash-ref (stats:get "gc-heap-stats") "strings-live" -1))
+(check (< live-after-5729 20000))
 (check (< reclaims-5729 (query :tw-root-reclaims)))
 ; ── 21. Issue #5732: a JSON/hash tick that allocates more than the live/16
 ; window used to pay a full mark on EVERY tick (20000 ticks -> 20000 marks,
