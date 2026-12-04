@@ -197,13 +197,17 @@ inline constexpr std::uint8_t kHashLayoutAllNoPtr = 3u;
 // Strings (ImmKind 9 / 0x27), boxed floats (ImmKind 8 / 0x23), channel fixnums (>= 2^40),
 // and heap Refs (Pair/Closure/Cell/Vector/Hash/Error/Opaque/Linear/Keyword/ImmHash) return false.
 [[nodiscard]] inline constexpr bool gc_raw_is_no_pointer_imm(std::int64_t raw) noexcept {
-    if ((raw & 1) == 0)
-        return (raw >> 1) < (std::int64_t{1} << 40);
-    if ((raw & 3) == 3) {
-        const auto low8 = raw & 0xFF;
-        return low8 != 0x23 && low8 != 0x27; // AURA_FLOAT_LOW8 (0x23), AURA_STRING_LOW8 (0x27)
+    // Bit tests on the unsigned image (bugprone-signed-bitwise); raw / 2 on an
+    // even raw is the arithmetic shift, so negative fixnums stay below 2^40.
+    const auto u = static_cast<std::uint64_t>(raw);
+    if ((u & 1ULL) == 0ULL)
+        return (raw / 2) < static_cast<std::int64_t>(std::uint64_t{1} << 40U);
+    if ((u & 3ULL) == 3ULL) {
+        const auto low8 = u & 0xFFULL;
+        return low8 != 0x23ULL &&
+               low8 != 0x27ULL; // AURA_FLOAT_LOW8 (0x23), AURA_STRING_LOW8 (0x27)
     }
-    const auto rtype = (static_cast<std::uint64_t>(raw) >> 2) & 0xFULL;
+    const auto rtype = (u >> 2U) & 0xFULL;
     return rtype == 5ULL || rtype == 7ULL; // RefPrimitive (5), RefModule (7)
 }
 
@@ -220,14 +224,17 @@ inline void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw,
                                      std::int64_t val_raw) noexcept {
     if (hidx >= g_hash_layout_flags.size())
         return;
-    std::uint8_t f = g_hash_layout_flags[hidx];
-    if (f == kHashLayoutMixed)
+    const std::uint8_t f0 = g_hash_layout_flags[hidx];
+    if (f0 == kHashLayoutMixed)
         return;
-    if ((f & kHashLayoutKeysNoPtr) != 0 && !gc_raw_is_no_pointer_imm(key_raw))
-        f &= static_cast<std::uint8_t>(~kHashLayoutKeysNoPtr);
-    if ((f & kHashLayoutValsNoPtr) != 0 && !gc_raw_is_no_pointer_imm(val_raw))
-        f &= static_cast<std::uint8_t>(~kHashLayoutValsNoPtr);
-    g_hash_layout_flags[hidx] = f;
+    auto f = static_cast<unsigned>(f0);
+    const auto keys = static_cast<unsigned>(kHashLayoutKeysNoPtr);
+    const auto vals = static_cast<unsigned>(kHashLayoutValsNoPtr);
+    if ((f & keys) != 0U && !gc_raw_is_no_pointer_imm(key_raw))
+        f &= ~keys;
+    if ((f & vals) != 0U && !gc_raw_is_no_pointer_imm(val_raw))
+        f &= ~vals;
+    g_hash_layout_flags[hidx] = static_cast<std::uint8_t>(f);
 }
 
 // Issue #4110: the stamp every g_hash_tables.push_back site owes the array
