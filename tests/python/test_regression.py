@@ -5173,7 +5173,8 @@ def test_fiber_result_root_4710():
     # Both original reclaims (tree-walker + file-mode) must consult the
     # roots; #5739's incremental sweep slice is a third reclaim point and
     # must consult them too. Pin the floor so a new reclaim path that
-    # forgets the roots cannot pass vacuously.
+    # forgets the roots cannot pass vacuously. The tree currently has
+    # three call sites.
     assert gc_src.count("fiber_result_roots::collect") >= 2, (
         "#4710: every reclaim path (tree-walker + file-mode + incremental) must consult the fiber-result roots"
     )

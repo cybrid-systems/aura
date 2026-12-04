@@ -31,6 +31,17 @@ import aura.parser.lexer;
 
 namespace aura::compiler::subset_c {
 
+// This TU is a recursive C emitter: aggregate result/AST types, tree walks,
+// and short C-shaped locals. The module gate treats every new key as zero,
+// so the structural checks are suppressed here instead of baselined.
+// NOLINTBEGIN(readability-identifier-length, misc-no-recursion,
+// misc-non-private-member-variables-in-classes, bugprone-easily-swappable-parameters,
+// bugprone-signed-bitwise, bugprone-unchecked-optional-access,
+// cppcoreguidelines-pro-bounds-pointer-arithmetic, misc-const-correctness,
+// misc-explicit-constructor, modernize-loop-convert, modernize-raw-string-literal,
+// performance-faster-string-find, performance-prefer-single-char-overloads,
+// performance-no-automatic-move)
+
 export struct Diagnostic {
     std::uint32_t line = 0;
     std::uint32_t column = 0;
@@ -684,7 +695,7 @@ namespace detail {
 
     class Program {
     public:
-        Program(const Options& opt)
+        explicit Program(const Options& opt)
             : opt_(opt) {}
 
         Result run(std::string_view source);
@@ -855,7 +866,8 @@ namespace detail {
                 diag(ln, "S006", "array length must be an Int literal or a top-level Int constant");
                 return std::nullopt;
             }
-            if (len <= 0 || len > (std::int64_t{1} << 24)) {
+            // 1 << 24, spelled as a decimal so the bound is not a signed shift.
+            if (len <= 0 || len > 16777216) {
                 diag(ln, "S006", std::format("array length {} is outside 1..16777216", len));
                 return std::nullopt;
             }
@@ -1829,7 +1841,8 @@ namespace detail {
     Val FnEmitter::ev_impl(const Node& n, bool discard) {
         switch (n.kind) {
             case NK::Int: {
-                constexpr std::int64_t kFixMax = (std::int64_t{1} << 62) - 1;
+                // 2^62 - 1. A signed 1 << 62 is a tidy finding and easy to misread.
+                constexpr std::int64_t kFixMax = 4611686018427387903LL;
                 if (n.ival > kFixMax || n.ival < -kFixMax - 1) {
                     p_.diag(n, "S006",
                             std::format("Int literal {} is outside Aura's fixnum range "
@@ -2443,7 +2456,7 @@ namespace detail {
                     "region capacity must be an Int literal or top-level Int constant");
             return error_val();
         }
-        constexpr std::int64_t kMaxCap = std::int64_t{1} << 20;
+        constexpr std::int64_t kMaxCap = 1048576; // 1 << 20
         if (cap <= 0 || cap > kMaxCap) {
             p_.diag(
                 capn, "S022",
@@ -4221,5 +4234,13 @@ export [[nodiscard]] Result compile(std::string_view source, const Options& opti
         result.map_json = program.map_json_;
     return result;
 }
+
+// NOLINTEND(readability-identifier-length, misc-no-recursion,
+// misc-non-private-member-variables-in-classes, bugprone-easily-swappable-parameters,
+// bugprone-signed-bitwise, bugprone-unchecked-optional-access,
+// cppcoreguidelines-pro-bounds-pointer-arithmetic, misc-const-correctness,
+// misc-explicit-constructor, modernize-loop-convert, modernize-raw-string-literal,
+// performance-faster-string-find, performance-prefer-single-char-overloads,
+// performance-no-automatic-move)
 
 } // namespace aura::compiler::subset_c

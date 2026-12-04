@@ -1330,10 +1330,13 @@ static void ac4599_call_resolve_cache() {
                       "   (if (and (<= 0 i) (< i 2000)) (loop (+ i 1)) i))))");
         auto warm = cs.eval("(run4599z)");
         CHECK(warm && is_int(*warm) && as_int(*warm) == 2000, "4599 AC3: warm loop runs");
-        // #5739's pacer arms on the first hot run; a second warm run
-        // absorbs the one-time slice/trigger path so only the loop's own
+        // Hot threshold is 2, so the second call lowers and queues the
+        // compile. #5739's pacer also arms on the first hot run. The second
+        // warm absorbs both one-time paths so only the loop's own
         // per-iteration reads are billed.
-        (void)cs.eval("(run4599z)");
+        auto warm2 = cs.eval("(run4599z)");
+        CHECK(warm2 && is_int(*warm2) && as_int(*warm2) == 2000,
+              "4599 AC3: second warm absorbs the tier compile");
         const auto t0 = aura::ast::stringpool_intern_concurrent_readers_total();
         auto hot = cs.eval("(run4599z)");
         const auto t1 = aura::ast::stringpool_intern_concurrent_readers_total();

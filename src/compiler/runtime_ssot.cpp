@@ -430,6 +430,33 @@ extern "C" void aura_gc_sweep_gate_set_drain_nowait(int on) noexcept {
     g_gate_drain_nowait.store(on != 0 ? 1 : 0, std::memory_order_relaxed);
 }
 
+// Issue #4758: CLI fiber:spawn constructs the std::thread, and that thread
+// mallocs (stack bootstrap, the permit) before aura_fiber_body_enter. A
+// parent sweep in that gap — including the #4474 empty-freelist cycle
+// finish, which runs on the spawner because no body is counted yet — frees
+// under the new thread and corrupts the heap (StaleWorkspace, a torn node
+// tag, or SIGSEGV in malloc). The spawner publishes this counter BEFORE
+// std::thread, with the same Dekker shape as body enter: increment, then
+// wait out a sweep that already holds the gate. The child drops it only
+// after body enter, so the two counters overlap instead of leaving a gap.
+std::atomic<int> g_fiber_spawn_starting{0};
+
+extern "C" void aura_fiber_spawn_starting_begin() noexcept {
+    g_fiber_spawn_starting.fetch_add(1, std::memory_order_seq_cst);
+    gate_wait_held_sweep(/*may_skip=*/false);
+}
+
+extern "C" void aura_fiber_spawn_starting_end() noexcept {
+    int cur = g_fiber_spawn_starting.load(std::memory_order_seq_cst);
+    while (cur > 0 &&
+           !g_fiber_spawn_starting.compare_exchange_weak(cur, cur - 1, std::memory_order_seq_cst)) {
+    }
+}
+
+extern "C" int aura_fiber_spawn_starting() noexcept {
+    return g_fiber_spawn_starting.load(std::memory_order_seq_cst);
+}
+
 extern "C" void aura_fiber_body_enter() noexcept {
     g_fiber_bodies_running.fetch_add(1, std::memory_order_seq_cst);
     ++t_fiber_body_depth;

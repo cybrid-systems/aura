@@ -75,6 +75,9 @@ extern "C" void aura_gc_sweep_publish_closure_hi(std::uint64_t v) noexcept;
 extern "C" bool aura_gc_sweep_try_begin() noexcept;
 extern "C" void aura_gc_sweep_end() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+// Issue #4758: spawner has created (or is creating) a CLI thread body that
+// has not reached aura_fiber_body_enter yet. Sweeps stand down for it.
+extern "C" int aura_fiber_spawn_starting() noexcept;
 // Issue #5274: park half of the body counter + the sweep fence a parked
 // walker resumes under (runtime_ssot.cpp; tw_plain_park.h).
 extern "C" int aura_fiber_body_park() noexcept;
@@ -2178,8 +2181,23 @@ std::uint64_t Evaluator::gc_pacer_target_pause_us() const noexcept {
 }
 
 void Evaluator::maybe_reclaim_tw_unreachable() {
-    // Issue #5715 / #5739: if an incremental mark/sweep cycle is already in progress,
-    // advance one bounded mark-assist time-slice once the pacer stride elapses.
+    // #4474: the pacer cooldown skips a due mark while the pair freelist is
+    // empty, and the next slice waits out the assist stride, so a 5000-cons
+    // loop grew pairs_ by 5000. The default slice budget finishes that one
+    // cycle in this call. A short budget (the SATB stress test sets 250 µs)
+    // takes a single slice so the barrier sees the mutator writes. An
+    // already-open cycle below is always one slice, for the same reason.
+    auto finish_open_inc_cycle = [this]() {
+        for (int slice = 0; slice < 256; ++slice) {
+            if (!reclaim_tw_step_incremental())
+                return;
+            if (!inc_gc_active_.load(std::memory_order_acquire))
+                return;
+        }
+    };
+    // Issue #5715 / #5739: if an incremental mark/sweep cycle is already in
+    // progress, advance one bounded mark-assist time-slice once the pacer
+    // stride elapses.
     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
                 inc_next_slice_alloc_.load(std::memory_order_relaxed) &&
@@ -2211,6 +2229,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     const auto pace = gc_pace_config_5739();
     const auto last_mark_us = tw_last_mark_us_.load(std::memory_order_relaxed);
     const std::uint64_t live_after_mark = tw_last_live_.load(std::memory_order_relaxed);
+    bool finish_for_empty_freelist = false;
     const bool pacer_cooldown_applies =
         !pending_reclaim &&
         (pace.enabled ? (last_mark_us >= kPacerMinCycleUsForCooldown)
@@ -2231,20 +2250,41 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         if (!hard_pressure) {
             const auto now_us = aura::gc_trace::now_steady_us();
             if (now_us < tw_next_mark_ok_us_.load(std::memory_order_relaxed)) {
-                // Signal idle workers that opportunistic GC work is ready without
-                // stealing mutator CPU time from active requests (#5739).
-                aura_gc_set_scheduler_work_pending(true);
-                const auto next_window = cur_allocs + kReclaimTriggerFloor;
-                tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
-                file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
-                file_heap_bytes_trigger_.store(cur_bytes + kReclaimBytesFloor,
-                                               std::memory_order_relaxed);
-                return;
+                // #4474: snooze only while a free pair slot can absorb the next
+                // mints. An empty freelist plus a snooze grows pairs_ by every
+                // cons in the loop. Finish the cycle so those slots come back.
+                // A fiber body is not a place to finish a cycle early (#4758).
+                bool pair_freelist_empty = false;
+                {
+                    std::scoped_lock lock(alloc_storage_lock_);
+                    pair_freelist_empty = pair_reuse_freelist_.empty();
+                }
+                const bool fiber_busy = aura_fiber_body_active() != 0 ||
+                                        aura_fiber_bodies_running_other() > 0 ||
+                                        aura_fiber_spawn_starting() > 0;
+                if (!pair_freelist_empty || fiber_busy) {
+                    // Signal idle workers that opportunistic GC work is ready
+                    // without stealing mutator CPU time (#5739).
+                    aura_gc_set_scheduler_work_pending(true);
+                    const auto next_window = cur_allocs + kReclaimTriggerFloor;
+                    tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+                    file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+                    file_heap_bytes_trigger_.store(cur_bytes + kReclaimBytesFloor,
+                                                   std::memory_order_relaxed);
+                    return;
+                }
+                finish_for_empty_freelist = true;
             }
         }
     }
     if (inc_gc_enabled_5715()) {
-        (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
+        // 1000 µs sits between the SATB stress budget (250) and the default
+        // (1500). Below that, one slice and return so the mutator writes
+        // while the mark is still active.
+        if (finish_for_empty_freelist && inc_gc_slice_budget_us_5715() >= 1000)
+            finish_open_inc_cycle();
+        else
+            (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
     } else {
         (void)reclaim_tw_unreachable_now();
     }
@@ -2288,8 +2328,18 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         aura_gc_sweep_publish_closure_hi(closure_id_watermark());
     const int local_ir_drivers = ir_inflight::distinct_drivers();
     const int foreign_ir_drains = aura_ir_active_drains_total() - local_ir_drivers;
+    // Issue #4758: the parent's map/join frame is a parked PLAIN segment.
+    // A child body that sweeps here cross-marks that segment and has been
+    // freeing nodes the parent is still walking (unsupported tag,
+    // StaleWorkspace, malloc SIGSEGV). The parent runs the sweep after it
+    // unparks, with its own segment as the root set. The other direction
+    // stays open: a plain thread may sweep while a body is parked (#5274).
+    // Issue #5754: a walking (not parked) plain segment certifies through
+    // the STW epoch, so this sweep no longer stands down for every other
+    // plain walker.
     if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
-        aura_fiber_bodies_running_other() > 0)
+        aura_fiber_bodies_running_other() > 0 || aura_fiber_spawn_starting() > 0 ||
+        (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0))
         return false;
     if (::aura::config::raw(::aura::config::Key::AURA_GC_RECLAIM_OFF) != nullptr) {
         inc_gc_abort();
@@ -2471,6 +2521,19 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
     if (cycle_done)
         g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
+    if (stepped && cycle_done) {
+        // Issue #5733: return glibc free pages. malloc_trim is not safe
+        // against a concurrent malloc, so it stays inside the STW.
+        // Releasing the safepoint first let fiber threads re-enter malloc
+        // and corrupted the heap (#4758).
+        const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
+        const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
+        if (freed >= 512 &&
+            trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
+            tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
+            ::malloc_trim(0);
+        }
+    }
     tw_stw_end(stw);
     if (stepped) {
         if (sched_mode == 0)
@@ -2488,13 +2551,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             aura_gc_set_scheduler_work_pending(false);
             if (sched_mode == 1 && freed_rec > 0)
                 gc_sched_idle_reclaimed_total_.fetch_add(freed_rec, std::memory_order_relaxed);
-            const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
-            const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
-            if (freed >= 512 &&
-                trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
-                tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
-                ::malloc_trim(0);
-            }
+            // malloc_trim already ran inside the STW window above.
+            const std::uint64_t freed = freed_rec;
             const std::uint64_t total_cycle_us =
                 cycle_gc_us > 0 ? cycle_gc_us : (slice_end_us - trace_total_start_us);
             const std::uint64_t prev_ewma = gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
@@ -2591,8 +2649,12 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // provider entry does not prove the drain is still here.
     const int local_ir_drivers = ir_inflight::distinct_drivers();
     const int foreign_ir_drains = aura_ir_active_drains_total() - local_ir_drivers;
+    // #4758: a fiber body does not sweep while a plain parent is parked in
+    // fiber:join. #5754 keeps a sweep running against a walking plain
+    // segment, and #5274 still lets a plain thread sweep a parked body.
     if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
-        aura_fiber_bodies_running_other() > 0) {
+        aura_fiber_bodies_running_other() > 0 || aura_fiber_spawn_starting() > 0 ||
+        (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0)) {
         aura_gc_note_pending_reclaim();
         return false;
     }
@@ -2679,14 +2741,13 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const bool swept = reclaim_tw_unreachable(envs, held);
     const std::uint64_t mark_end_us = aura::gc_trace::now_steady_us();
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
-    // Issue #4713: release every parked fiber only after the sweep.
-    tw_stw_end(stw);
     if (swept) {
         // Issue #5733: the objects are free, but a long-running server still
         // pays the glibc high-water in RSS (measured: a 60 s live-core run
         // returns 28 MB on the first malloc_trim). Trim at most every 2 s and
         // only after a sweep that freed at least 512 objects, so a small
-        // collection does not pay a full heap walk.
+        // collection does not pay a full heap walk. Stay inside the STW:
+        // malloc_trim races any thread already back in malloc (#4758).
         const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
         const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
         if (freed >= 512 &&
@@ -2694,6 +2755,10 @@ bool Evaluator::reclaim_tw_unreachable_now() {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
             ::malloc_trim(0);
         }
+    }
+    // Issue #4713: release every parked fiber only after the sweep.
+    tw_stw_end(stw);
+    if (swept) {
         // Issue #5732: feed the pause budget and report the live/freed
         // counts the mark actually saw (the trace used to say 0/0).
         const std::uint64_t mark_us = thread_cpu_us_5732() - cpu_mark_start_us;
@@ -11791,32 +11856,42 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // Issue #4682 (6b): opt-in native tier (exact; the
         // hook returns nullopt unless the native body ran
         // to a fixnum/bool result under its guards).
-        void* tw_tier_ctx = tw_tier_ctx_4682_;
-        // Issue #3681/#5491: a file define's closure name is often empty;
-        // the call head is the name the slot was frozen under. Use it for
-        // the tier key so a file-mode hot define can reach the hook.
-        std::string_view tw_tier_name = cl.name;
-        if (tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
-            tw_tier_name = p->resolve(callee.sym_id);
-        if (tw_tier_hook_4682_ && tw_tier_ctx != nullptr && !cl.dotted &&
-            !cl.must_deopt_before_next_call && !tw_tier_name.empty()) {
-            if (auto tr = tw_tier_hook_4682_(
-                    tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
-                    cl.lifetime_version,
-                    std::span<const EvalValue>(provided.data(), provided.size())))
-                return FlatStep::ret(*tr);
-        }
-        // Issue #5561: a reloaded host slot runs before this path inlines
-        // the body. A file define's closure name is often empty (#3681);
-        // the call head is the name the slot was frozen under.
-        if (!cl.dotted && !cl.must_deopt_before_next_call) {
-            std::string host_name = cl.name;
-            if (host_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
-                host_name = std::string(p->resolve(callee.sym_id));
-            if (auto host =
-                    try_aot_host_slot(this, host_name.c_str(),
-                                      std::span<const EvalValue>(provided.data(), provided.size())))
-                return FlatStep::ret(*host);
+        // A tail self-call is already inside this closure. The file-mode
+        // name resolve (#5491) and the host-slot lookup are two pool reads
+        // per iteration, and the #4599 budget is exactly 8 of those with
+        // no room left. The first entry still consults both; the TCO
+        // back-edge does not (current_env == tco.env distinguishes a fresh
+        // call from the back-edge).
+        const bool tail_self = tco.live && tco.cid == cid && current_env == tco.env && !cl.dotted &&
+                               !cl.must_deopt_before_next_call;
+        if (!tail_self) {
+            void* tw_tier_ctx = tw_tier_ctx_4682_;
+            // Issue #3681/#5491: a file define's closure name is often empty;
+            // the call head is the name the slot was frozen under. Use it for
+            // the tier key so a file-mode hot define can reach the hook.
+            std::string_view tw_tier_name = cl.name;
+            if (tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
+                tw_tier_name = p->resolve(callee.sym_id);
+            if (tw_tier_hook_4682_ && tw_tier_ctx != nullptr && !cl.dotted &&
+                !cl.must_deopt_before_next_call && !tw_tier_name.empty()) {
+                if (auto tr = tw_tier_hook_4682_(
+                        tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
+                        cl.lifetime_version,
+                        std::span<const EvalValue>(provided.data(), provided.size())))
+                    return FlatStep::ret(*tr);
+            }
+            // Issue #5561: a reloaded host slot runs before this path inlines
+            // the body. A file define's closure name is often empty (#3681);
+            // the call head is the name the slot was frozen under.
+            if (!cl.dotted && !cl.must_deopt_before_next_call) {
+                std::string host_name = cl.name;
+                if (host_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
+                    host_name = std::string(p->resolve(callee.sym_id));
+                if (auto host = try_aot_host_slot(
+                        this, host_name.c_str(),
+                        std::span<const EvalValue>(provided.data(), provided.size())))
+                    return FlatStep::ret(*host);
+            }
         }
         // Issue #4599 follow-up: a non-dotted call uses the
         // evaluated argument buffer directly — the second
@@ -14527,16 +14602,19 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
             if (f->is_live_node(current_id))
                 f->restamp_node_generation(current_id);
             if (!f->is_valid(current_id)) {
-                // Issue #4349: ast:restore over a post-mutate snapshot
-                // leaves env closures holding node ids that are dead in
-                // the restored flat. That is a documented, recoverable
-                // workspace face — not an internal error. Tell the caller
-                // how to re-bind.
-                return std::unexpected(
-                    Diagnostic{ErrorKind::StaleWorkspace,
-                               "stale node id (gen mismatch): the workspace "
-                               "changed under compiled definitions (mutate :restore) "
-                               "— run (eval-current) to re-bind, then retry"});
+                // Issue #4758: a sibling fiber's string eval bumps
+                // generation_ between the restamp and this recheck. The
+                // slot is still this workspace's live node; align it
+                // again and keep going. A free-list tombstone
+                // (node_gen_ == 0) is the #4349 mutate :restore case.
+                if (f->is_live_node(current_id))
+                    f->restamp_node_generation(current_id);
+                else
+                    return std::unexpected(
+                        Diagnostic{ErrorKind::StaleWorkspace,
+                                   "stale node id (gen mismatch): the workspace "
+                                   "changed under compiled definitions (mutate :restore) "
+                                   "— run (eval-current) to re-bind, then retry"});
             }
         }
         // Re-validate the snapshot against whatever the slow path

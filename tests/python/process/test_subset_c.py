@@ -250,7 +250,14 @@ class TestSubsetC(unittest.TestCase):
         for f in ("ringbuf.aura", "main.c"):
             shutil.copy(EXAMPLES / "ringbuf" / f, self.work / f)
         c_path = self.emit_ok(self.work / "ringbuf.aura", self.work)
-        r = sh([self.cc, *h.CFLAGS, "-c", str(c_path), "-o", "ringbuf.o"], cwd=self.work)
+        # -fno-stack-protector: the assertion is the emitter's undefined set.
+        # Ubuntu arm64 gcc still emits __stack_chk_guard under the default
+        # protector; keep that symbol allowed for a toolchain that ignores
+        # the flag.
+        r = sh(
+            [self.cc, *h.CFLAGS, "-fno-stack-protector", "-c", str(c_path), "-o", "ringbuf.o"],
+            cwd=self.work,
+        )
         self.assertEqual(r.returncode, 0, r.stderr)
         undefined = h.nm_undefined(self.work / "ringbuf.o")
         self.assertFalse({s for s in undefined if s.startswith("aura_")}, undefined)

@@ -50,6 +50,12 @@ using aura::compiler::TwPlainPark;
 extern "C" void aura_fiber_body_enter() noexcept;
 extern "C" void aura_fiber_body_exit() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+// Issue #4758: publish a CLI thread body before std::thread so a sweep on
+// the spawner cannot run across thread startup. Dropped once, by whichever
+// side observes that the thread did not start or the body has entered.
+extern "C" void aura_fiber_spawn_starting_begin() noexcept;
+extern "C" void aura_fiber_spawn_starting_end() noexcept;
+extern "C" int aura_fiber_spawn_starting() noexcept;
 
 namespace aura::compiler::primitives_detail {
 
@@ -2290,7 +2296,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // a decode is in flight anywhere in the process - the next
             // allocation outside the decode runs it.
             if (result_published && aura_fiber_bodies_running_other() == 0 &&
-                !codec_inflight_roots::active()) {
+                aura_fiber_spawn_starting() == 0 && !codec_inflight_roots::active()) {
                 if (aura::serve::g_current_fiber != nullptr) {
                     // Issue #5739: under the M:N scheduler, never force a full STW
                     // reclaim on every fiber exit (which turns 10k fiber drains into
@@ -2390,27 +2396,46 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // can join the worker before the Evaluator's workspace/arena
             // goes away.
             {
-                std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
-                // Issue #4768: the CLI std::thread backend is the one body
-                // class with NO certified tree-walker segment (the serve
-                // backend's Fiber attaches one on resume, so its frames are
-                // visible to the sweep registry). Mark this body live for its
-                // whole lifetime: a file-heap sweep that starts while it runs
-                // either sees this counter and stands down, or this body sees
-                // the sweep gate and waits (see aura_fiber_body_enter).
-                s_thread_fiber_threads.emplace(
-                    fid, std::make_pair(
-                             static_cast<const void*>(&ev),
-                             std::thread([run_body, owner = static_cast<const void*>(&ev), fid]() {
-                                 CliFiberBodyPermit permit;
-                                 aura_fiber_body_enter();
-                                 run_body();
-                                 aura_fiber_body_exit();
-                                 // Issue #5446: the body is gone. Name this fiber so
-                                 // its thread is joined without a fiber:join.
-                                 note_thread_fiber_exited(owner, fid);
-                                 (void)permit;
-                             })));
+                // Issue #4758: the new thread mallocs before aura_fiber_body_enter.
+                // Publish that window first and wait out a sweep that already
+                // holds the gate, then hand the drop to the child (after body
+                // enter) or back to this catch if the thread never starts.
+                auto spawn_slot = std::make_shared<std::atomic<int>>(0);
+                auto end_spawn_starting = [spawn_slot]() noexcept {
+                    if (spawn_slot->exchange(1, std::memory_order_acq_rel) == 0)
+                        aura_fiber_spawn_starting_end();
+                };
+                aura_fiber_spawn_starting_begin();
+                try {
+                    std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
+                    // Issue #4768: the CLI std::thread backend is the one body
+                    // class with NO certified tree-walker segment (the serve
+                    // backend's Fiber attaches one on resume, so its frames are
+                    // visible to the sweep registry). Mark this body live for its
+                    // whole lifetime: a file-heap sweep that starts while it runs
+                    // either sees this counter and stands down, or this body sees
+                    // the sweep gate and waits (see aura_fiber_body_enter).
+                    s_thread_fiber_threads.emplace(
+                        fid,
+                        std::make_pair(static_cast<const void*>(&ev),
+                                       std::thread([run_body, owner = static_cast<const void*>(&ev),
+                                                    fid, end_spawn_starting]() {
+                                           // Body enter first, then drop the startup count,
+                                           // so the two stand-down inputs overlap.
+                                           aura_fiber_body_enter();
+                                           end_spawn_starting();
+                                           CliFiberBodyPermit permit;
+                                           run_body();
+                                           aura_fiber_body_exit();
+                                           // Issue #5446: the body is gone. Name this fiber so
+                                           // its thread is joined without a fiber:join.
+                                           note_thread_fiber_exited(owner, fid);
+                                           (void)permit;
+                                       })));
+                } catch (...) {
+                    end_spawn_starting();
+                    throw;
+                }
             }
             return make_int(fid);
         }

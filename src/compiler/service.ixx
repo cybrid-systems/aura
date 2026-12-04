@@ -132,6 +132,10 @@ extern "C" void aura_jit_cache_hit_republish_arm(std::uint64_t epoch, std::uint6
 extern "C" void aura_jit_set_defuse_word(const std::atomic<std::uint64_t>* word); // #4600
 extern "C" void aura_jit_cache_hit_republish_disarm(void);
 extern "C" int aura_jit_cache_hit_republish_refused(void);
+// Other fiber bodies are evaluating this workspace. The file-mode tier
+// unparses the live flat; doing that while a sibling walks it returns
+// StaleWorkspace from the sibling (#4758).
+extern "C" int aura_fiber_bodies_running_other() noexcept;
 extern "C" std::uint64_t aura_jit_define_drop_gen(void);
 extern "C" std::int64_t aura_jit_fn_ptr_for_test(std::int64_t func_id);
 extern "C" void aura_register_fn_named(const char* name, std::int64_t func_id,
@@ -7704,6 +7708,10 @@ public:
     // is no longer the top binding of its name (amortised: doubles each time).
     static constexpr std::size_t kTwTierPruneFloor4682 = 64;
     std::size_t tw_tier_prune_at_4682_ = kTwTierPruneFloor4682;
+    // call-head name -> closure word currently stored in tw_tier_4682_.
+    // A rebind under the same variable replaces the word; the previous entry
+    // is dropped so evo:trial does not keep one slot per trial (#5662).
+    std::unordered_map<std::string, std::int64_t> tw_tier_live_name_4682_;
     // name -> (self cell index, closure word last stored there)
     std::unordered_map<std::string, std::pair<std::uint32_t, types::EvalValue>> tw_self_cell_4682_;
     std::thread::id tw_tier_thread_4682_ = std::this_thread::get_id();
@@ -7774,6 +7782,13 @@ public:
         if (source_text == nullptr)
             return refuse("no function source");
         const std::string& source = *source_text;
+        // fiber:spawn / eval / mutate are not native-tier bodies. Lowering
+        // them still walks the service arena and has been observed to leave
+        // the caller's flat with a generation mismatch (#4758). Refuse
+        // before parse/lower.
+        if (source.find("fiber:") != std::string::npos ||
+            source.find("(eval") != std::string::npos || source.find("mutate") != std::string::npos)
+            return refuse("not a pure self-call");
         if (tier_jit_trace_4682_())
             std::fprintf(stderr, "[tier4682] tw %s source: %.300s\n", name.c_str(), source.c_str());
         std::pmr::monotonic_buffer_resource scratch;
@@ -7871,6 +7886,11 @@ public:
                                                       std::span<const types::EvalValue> args) {
         if (std::this_thread::get_id() != tw_tier_thread_4682_)
             return std::nullopt;
+        // A sibling fiber is in eval. Skip the hook entirely: unparse and
+        // lower read the live flat, and a concurrent walker reports the
+        // gen mismatch as StaleWorkspace (#4758).
+        if (aura_fiber_bodies_running_other() > 0)
+            return std::nullopt;
         // Issue #5760: closure words come from a monotonic id allocator, so
         // every fresh closure is a new key. Only the current top binding of
         // `name` can ever run native (tw_tier_self_bound_4682_ below), so a
@@ -7894,6 +7914,37 @@ public:
             e.lifetime_version = lv;
             e.name = std::string(name);
             e.fn = fnv;
+        }
+        if (!e.name.empty()) {
+            auto live = tw_tier_live_name_4682_.find(e.name);
+            if (live == tw_tier_live_name_4682_.end()) {
+                tw_tier_live_name_4682_.emplace(e.name, fnv.val);
+            } else if (live->second != fnv.val) {
+                auto old = tw_tier_4682_.find(live->second);
+                if (old != tw_tier_4682_.end()) {
+                    const int state = old->second.slot
+                                          ? old->second.slot->state.load(std::memory_order_acquire)
+                                          : 0;
+                    const bool same_body = old->second.slot && old->second.flat == flat &&
+                                           old->second.body_id == body_id &&
+                                           old->second.lifetime_version == lv;
+                    if (same_body) {
+                        // Fresh closure word, same body: a named let-loop
+                        // re-enters on the next call. Keep the compiled or
+                        // ineligible slot. A new slot lowers again, and that
+                        // walk is another string-pool pass per call (#4599).
+                        e.slot = old->second.slot;
+                        e.flat = old->second.flat;
+                        e.body_id = old->second.body_id;
+                        e.lifetime_version = old->second.lifetime_version;
+                        e.name = old->second.name;
+                    }
+                    // State 1: a queued compile still holds this slot.
+                    if (state != 1)
+                        tw_tier_4682_.erase(old);
+                }
+                live->second = fnv.val;
+            }
         }
         auto slot_ref = e.slot; // the map may rehash under a nested call
         auto& slot = *slot_ref;

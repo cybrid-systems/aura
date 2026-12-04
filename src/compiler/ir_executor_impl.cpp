@@ -76,6 +76,9 @@ extern "C" void aura_gc_sweep_publish_closure_hi(std::uint64_t v) noexcept;
 extern "C" bool aura_gc_sweep_try_begin() noexcept;
 extern "C" void aura_gc_sweep_end() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+extern "C" int aura_fiber_spawn_starting() noexcept;
+extern "C" int aura_fiber_body_active() noexcept;
+extern "C" int aura_tw_plain_parked_now() noexcept;
 extern "C" void aura_ir_drain_begin() noexcept;
 extern "C" void aura_ir_drain_end() noexcept;
 // Issue #5729: the process-global pending-reclaim request shared by both
@@ -3941,7 +3944,8 @@ bool IRInterpreter::reclaim_unreachable_now() {
     // between frames, so it is the body counter that covers the whole body
     // lifetime. Any foreign body stands the sweep down.
     if (aura_tw_plain_walkers_other() > 0 || foreign_drains > 0 ||
-        aura_fiber_bodies_running_other() > 0) {
+        aura_fiber_bodies_running_other() > 0 || aura_fiber_spawn_starting() > 0 ||
+        (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0)) {
         // Issue #5729: leave the process-global request for the walker that
         // is still running: once it is alone it retries even though this
         // stand-down zeroed the allocation window.
