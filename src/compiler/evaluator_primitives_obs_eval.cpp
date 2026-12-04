@@ -3260,6 +3260,15 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
                 {"high-promotion-warnings",
                  make_int(static_cast<std::int64_t>(st.high_promotion_warnings))},
                 {"poison-runs", make_int(static_cast<std::int64_t>(st.poison_runs))},
+                // Issue #5761: fiber:spawn bodies in fiber-private frames.
+                {"fiber-private-enabled",
+                 make_int(aura::req_arena::fiber_private_heap_enabled() ? 1 : 0)},
+                {"fiber-private-frames",
+                 make_int(static_cast<std::int64_t>(st.fiber_private_frames))},
+                {"fiber-private-graduations",
+                 make_int(static_cast<std::int64_t>(st.fiber_private_graduations))},
+                {"fiber-private-graduated",
+                 make_int(static_cast<std::int64_t>(st.fiber_private_graduated))},
                 {"by-site", make_hash_kv(site_kv)},
                 {"last-diagnostic", make_string(string_heap.mint(st.last_diagnostic))},
             };

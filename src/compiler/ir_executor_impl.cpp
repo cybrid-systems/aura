@@ -3880,6 +3880,9 @@ void IRInterpreter::maybe_reclaim_unreachable() {
     if (reclaiming_ || !context_.evaluator)
         return;
     auto* ev = context_.evaluator;
+    // Issue #5761: graduate a full fiber-private window (see the tree-walker
+    // hook in maybe_reclaim_tw_unreachable).
+    ev->maybe_graduate_fiber_private_heap();
     // Issue #4474: dynamic evaluator trigger (live/32 from the last mark,
     // clamped) — the IR-local counter keeps its own floor.
     const auto trigger = ev->file_heap_allocs_trigger();

@@ -7492,7 +7492,7 @@ private:
         // the vector (and its buffer) from tracking a file-mode loop.
         std::scoped_lock lock(alloc_storage_lock_);
         auto* req_frame = aura::req_arena::current_frame();
-        if (!req_frame)
+        if (req_frame == nullptr || req_frame->fiber_private) // #5761
             file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
         while (!cell_reuse_eval_.empty()) {
             const auto id = cell_reuse_eval_.back();
@@ -7614,6 +7614,21 @@ public:
     [[nodiscard]] aura::req_arena::RequestArenaFrame* enter_request_arena() noexcept;
     types::EvalValue exit_request_arena(aura::req_arena::RequestArenaFrame* frame,
                                         types::EvalValue result);
+    // Issue #5761 (L1 step 1): the frame a fiber:spawn body runs in. Null when
+    // the knob is off or the nesting depth is exhausted.
+    [[nodiscard]] aura::req_arena::RequestArenaFrame* enter_fiber_private_heap() noexcept;
+    // Clear the owner tag of every object the fiber-private frame tagged
+    // since its last graduation, so they join the shared heap and its
+    // periodic GC; the frame stays active for the fiber's next allocations.
+    std::uint64_t graduate_fiber_private_heap(aura::req_arena::RequestArenaFrame* frame);
+    // Safepoint hook: graduate the current fiber-private frame once its
+    // window is full; runs where a shared collection is due, so the collector
+    // that follows sees the graduated objects.
+    void maybe_graduate_fiber_private_heap() {
+        auto* f = aura::req_arena::active_stack().raw_top();
+        if (f != nullptr && f->graduation_due()) [[unlikely]]
+            (void)graduate_fiber_private_heap(f);
+    }
     [[nodiscard]] std::uint64_t arena_owner_for_pair(std::size_t idx) const noexcept {
         std::scoped_lock lock(alloc_storage_lock_);
         return idx < pair_arena_owner_.size() ? pair_arena_owner_[idx] : 0;
@@ -7630,6 +7645,8 @@ public:
         if (auto* f = aura::req_arena::current_frame(); f && f->id == frame_id) {
             f->push_slot(f->closures_head, cid);
             f->note_alloc(96);
+            if (f->fiber_private) // #5761: paces the shared collector
+                tw_closure_allocs_.fetch_add(1, std::memory_order_relaxed);
         }
     }
 
@@ -11390,6 +11407,8 @@ public:
             string_arena_owner_[idx] = req_frame->id;
             req_frame->push_slot(req_frame->strings_head, idx);
             req_frame->note_alloc(sizeof(std::string) + 32);
+            if (req_frame->fiber_private) // #5761: paces the shared collector
+                file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
         } else {
             if (idx < string_arena_owner_.size())
                 string_arena_owner_[idx] = 0;
@@ -11528,6 +11547,10 @@ public:
             hash_arena_owner_[hidx] = req_frame->id;
             req_frame->push_slot(req_frame->hashes_head, hidx);
             req_frame->note_alloc(bytes);
+            if (req_frame->fiber_private) { // #5761: paces the shared collector
+                file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                file_heap_bytes_since_reclaim_.fetch_add(bytes, std::memory_order_relaxed);
+            }
         } else {
             hash_arena_owner_[hidx] = 0;
             file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);

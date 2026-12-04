@@ -4668,7 +4668,9 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     auto* req_frame = aura::req_arena::current_frame();
-    if (!req_frame) {
+    // Issue #5761: a fiber-private frame is long-lived; its mints still pace
+    // the shared collector (env frames and other untagged garbage need it).
+    if (req_frame == nullptr || req_frame->fiber_private) {
         ++file_heap_allocs_since_reclaim_;
         file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair), std::memory_order_relaxed);
     }
@@ -4730,7 +4732,9 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
     auto* req_frame = aura::req_arena::current_frame();
     const std::uint64_t vec_bytes =
         sizeof(std::vector<types::EvalValue>) + elems.size() * sizeof(types::EvalValue);
-    if (!req_frame) {
+    // Issue #5761: a fiber-private frame is long-lived; its mints still pace
+    // the shared collector (env frames and other untagged garbage need it).
+    if (req_frame == nullptr || req_frame->fiber_private) {
         ++file_heap_allocs_since_reclaim_;
         file_heap_bytes_since_reclaim_.fetch_add(vec_bytes, std::memory_order_relaxed);
     }
@@ -4798,7 +4802,9 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
     auto* req_frame = aura::req_arena::current_frame();
     const std::uint64_t vec_bytes =
         sizeof(std::vector<types::EvalValue>) + n * sizeof(types::EvalValue);
-    if (!req_frame) {
+    // Issue #5761: a fiber-private frame is long-lived; its mints still pace
+    // the shared collector (env frames and other untagged garbage need it).
+    if (req_frame == nullptr || req_frame->fiber_private) {
         ++file_heap_allocs_since_reclaim_;
         file_heap_bytes_since_reclaim_.fetch_add(vec_bytes, std::memory_order_relaxed);
     }
@@ -5003,6 +5009,70 @@ extern "C" std::size_t aura_jit_closure_env_snapshot(std::uint64_t cid,
 
 aura::req_arena::RequestArenaFrame* Evaluator::enter_request_arena() noexcept {
     return aura::req_arena::push_frame();
+}
+
+aura::req_arena::RequestArenaFrame* Evaluator::enter_fiber_private_heap() noexcept {
+    if (!aura::req_arena::fiber_private_heap_enabled())
+        return nullptr;
+    auto* frame = aura::req_arena::push_frame();
+    if (frame != nullptr) {
+        frame->fiber_private = true;
+        frame->graduate_window = aura::req_arena::fiber_private_window();
+    }
+    return frame;
+}
+
+// Issue #5761: graduation is a promotion without the walk. Every object in
+// the frame's slot lists that still carries this frame's tag becomes an
+// ordinary shared-heap object; the shared collector already marks through
+// arena-owned objects, so nothing reachable loses its mark, and what is
+// unreachable is now swept by the periodic GC instead of being held as live
+// until the fiber exits. The allocation window is charged with the count so
+// that GC sees the new shared objects.
+std::uint64_t Evaluator::graduate_fiber_private_heap(aura::req_arena::RequestArenaFrame* frame) {
+    if (frame == nullptr || !frame->fiber_private)
+        return 0;
+    const std::uint64_t fid = frame->id;
+    std::uint64_t objs = 0;
+    auto clear_tags = [fid, &objs](const aura::req_arena::SlotChunk* head,
+                                   std::vector<std::uint64_t>& owner) {
+        for (const auto* c = head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto id = static_cast<std::size_t>(c->ids[i]);
+                if (id < owner.size() && owner[id] == fid) {
+                    owner[id] = 0;
+                    ++objs;
+                }
+            }
+        }
+    };
+    {
+        // Lock order: hash_tables_mtx_ before alloc_storage_lock_.
+        std::scoped_lock hlock(hash_tables_mtx_);
+        std::scoped_lock lock(alloc_storage_lock_);
+        clear_tags(frame->pairs_head, pair_arena_owner_);
+        clear_tags(frame->vectors_head, vector_arena_owner_);
+        clear_tags(frame->cells_head, cell_arena_owner_);
+        clear_tags(frame->strings_head, string_arena_owner_);
+        clear_tags(frame->hashes_head, hash_arena_owner_);
+    }
+    std::uint64_t closures = 0;
+    for (const auto* c = frame->closures_head; c != nullptr; c = c->prev) {
+        for (std::uint32_t i = 0; i < c->count; ++i) {
+            const auto cid = static_cast<ClosureId>(c->ids[i]);
+            auto& shard = closures_shards_[closures_shard_index(cid)];
+            std::unique_lock<std::shared_mutex> wlock(shard.mu);
+            auto it = shard.map.find(cid);
+            if (it != shard.map.end() && it->second.arena_frame_id == fid) {
+                it->second.arena_frame_id = 0;
+                ++closures;
+            }
+        }
+    }
+    // Issue #5761: no charge here: a fiber-private mint already advanced the
+    // shared allocation window when it happened (see mint_pair).
+    frame->finish_graduation(objs + closures);
+    return objs + closures;
 }
 
 void Evaluator::arena_promote_value(const types::EvalValue& root, const char* site) {
