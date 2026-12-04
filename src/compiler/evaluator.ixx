@@ -6392,6 +6392,10 @@ public:
         gc_satb_record_slow(old_val);
     }
     void gc_satb_record_slow(types::EvalValue old_val) noexcept;
+    // Issue #5784: record a value the tracer will not scan itself (a reused
+    // slot is already black; a store during sweep happens after remark).
+    // Unlike gc_satb_write this stays armed through the sweep.
+    void inc_gc_satb_push(types::EvalValue value) noexcept;
     void inc_gc_note_pair_reuse(std::size_t index) noexcept;
     void inc_gc_note_vec_reuse(std::size_t index) noexcept;
     void inc_gc_note_cell_reuse(std::size_t index) noexcept;

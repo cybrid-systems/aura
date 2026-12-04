@@ -2632,6 +2632,41 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     held.push_back(types::EvalValue(raw));
             }
         }
+    } else if (inc_gc_active_.load(std::memory_order_relaxed)) {
+        // Issue #5784: Marking and Sweeping leave needs_roots false, so the
+        // block above does not run. Remark has already disarmed SATB. A
+        // string a frame started holding after remark stays unmarked until
+        // the sweep cursor clears it. Collect only this thread's active
+        // roots (snap_mode 0 already limited the snapshot). Do not touch
+        // g_inc_root_scan_segs — that belongs to the Idle chunked scan.
+        // The step shades these only while Sweeping; the Marking walk is
+        // unused and stays off the 10k-fiber path.
+        TwRootSet* self_cur = t_tw_cur;
+        TwRootSet* self_def = t_tw_default.seg;
+        if (self_cur) {
+            collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
+                                    self_cur->spans, envs, held);
+        }
+        if (self_def && self_def != self_cur)
+            collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
+                                    self_def->spans, envs, held);
+        envs.reserve(stw.snapshot.size() * 2 + 16);
+        for (const auto& sp : stw.snapshot) {
+            TwRootSet* set = sp.get();
+            if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
+                continue;
+            if (set->dead.load(std::memory_order_acquire))
+                continue;
+            collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs, held);
+        }
+        std::vector<std::int64_t> ir_roots;
+        if (local_ir_drivers > 0)
+            (void)ir_inflight::collect_closure_envs(ir_roots);
+        if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
+            held.reserve(held.size() + ir_roots.size());
+            for (const auto raw : ir_roots)
+                held.push_back(types::EvalValue(raw));
+        }
     }
     bool cycle_done = false;
     std::uint64_t cycle_gc_us = 0;

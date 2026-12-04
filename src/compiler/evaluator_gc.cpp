@@ -2297,10 +2297,27 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             if (!visited_envs.insert(cur).second)
                 break;
             ++hops;
+            // Issue #5784: parameters live on the stack Env (a top-level
+            // lambda's capture frame is empty). Noting only parent_id left
+            // that string unmarked; the sweep then swapped it to length 0
+            // while string-ref was still walking it.
+            push_env(*cur);
             note_frame(cur->parent_id());
             if (const auto& snap = cur->cap_snapshot()) {
                 int sh = 0;
                 for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                    // A snapshot outlives its source frame: the frame may be
+                    // past n_frames, or reused and cleared, while the copy
+                    // still holds the string.
+                    if (sp->bindings_.size() == sp->bindings_symid_.size()) {
+                        for (const auto& b : sp->bindings_symid_)
+                            roots.push_back(b.second);
+                    } else {
+                        for (const auto& b : sp->bindings_)
+                            roots.push_back(b.second);
+                        for (const auto& b : sp->bindings_symid_)
+                            roots.push_back(b.second);
+                    }
                     note_frame(sp->source_frame);
                     note_frame(sp->parent_id);
                 }
@@ -2320,15 +2337,13 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         if (e)
             note_env_chain(e);
 
-    // Issue #4790: the capture-snapshot cache is NOT an additional root
-    // here. A snapshot is an exact copy of its source frame's bindings
-    // (cap_snap_for_frame copies them under the frame's shard lock), every
-    // frame is rooted directly above, and this path never clears or
-    // rewrites a frame. #4608 rooted the cache so a snapshot binding could
-    // not be released under the cache; that is subsumed by the frame root,
-    // and rooting it only made every file-mode mark walk the whole cache
-    // for values already marked. (#4787 removed the same over-rooting from
-    // the tree-walker mark, where it resurrected every dead capture frame.)
+    // Issue #4790 / #5784: the capture-snapshot cache is NOT an additional
+    // root here. note_env_chain already pushed the bindings of live stack
+    // envs and the values of the snapshots those envs hold. Rooting the
+    // whole cache resurrected every dead capture frame (#4787). A snapshot
+    // is not always an exact copy of a frame this sweep will scan: the
+    // source can be a newborn (id >= n_frames) or a reused slot whose
+    // bindings were cleared after the copy.
     // Issue #4608: the intern caches hold string indices (symbol
     // names, quote literals, keywords). They are roots: a cached
     // index must never be released under the cache.
@@ -2481,11 +2496,19 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
         for (std::size_t i = 0; i < kEnvFramesShardCount; ++i)
             rlock[i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[i].mu);
+        // Issue #5784: a frame minted after the snapshot is past n_frames.
+        // Sweep keeps that range (newborn). Scanning it marks an old string
+        // stored only in the new frame; skipping it freed the slot.
+        if (live_frame.size() < env_frames_.size()) {
+            const std::size_t grown = env_frames_.size();
+            live_frame.resize(grown, 0);
+            frame_scanned.resize(grown, 0);
+        }
         std::vector<EnvId> queue;
         queue.swap(ids);
         for (std::size_t qi = 0; qi < queue.size(); ++qi) {
             const EnvId id = queue[qi];
-            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= n_frames)
+            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= live_frame.size())
                 continue;
             if (frame_scanned[id])
                 continue;
@@ -2503,7 +2526,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                     work.push_back(b.second);
             }
             const EnvId parent = fr.parent_id;
-            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < n_frames &&
+            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < live_frame.size() &&
                 !frame_scanned[parent])
                 queue.push_back(parent);
         }
@@ -3130,11 +3153,19 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
         for (std::size_t i = 0; i < kEnvFramesShardCount; ++i)
             rlock[i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[i].mu);
+        // Issue #5784: a frame minted after the snapshot is past n_frames.
+        // Sweep keeps that range (newborn). Scanning it marks an old string
+        // stored only in the new frame; skipping it freed the slot.
+        if (live_frame.size() < env_frames_.size()) {
+            const std::size_t grown = env_frames_.size();
+            live_frame.resize(grown, 0);
+            frame_scanned.resize(grown, 0);
+        }
         std::vector<EnvId> queue;
         queue.swap(ids);
         for (std::size_t qi = 0; qi < queue.size(); ++qi) {
             const EnvId id = queue[qi];
-            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= n_frames)
+            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= live_frame.size())
                 continue;
             if (frame_scanned[id])
                 continue;
@@ -3152,7 +3183,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     work.push_back(b.second);
             }
             const EnvId parent = fr.parent_id;
-            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < n_frames &&
+            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < live_frame.size() &&
                 !frame_scanned[parent])
                 queue.push_back(parent);
         }
@@ -3630,6 +3661,26 @@ void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
     }
 }
 
+void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
+    if (types::is_bool(value) || types::is_void(value) || types::is_unspecified(value) ||
+        types::is_primitive(value) || types::is_symbol(value))
+        return;
+    if (types::is_int(value) && types::as_int(value) < (std::int64_t{1} << 40))
+        return;
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr || st->phase == IncGcState::Phase::Idle)
+        return;
+    try {
+        std::scoped_lock lock(st->satb_mtx);
+        st->satb_buf.push_back(value);
+        inc_gc_satb_writes_total_.fetch_add(1, std::memory_order_relaxed);
+    } catch (...) {
+        // [SILENCE-PRIM-#5784] same contract as gc_satb_record_slow: a failed
+        // push must not abort the mutator. The next sweep slice also
+        // re-reads active frames, so a dropped leaf still has that root.
+    }
+}
+
 void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -3637,6 +3688,14 @@ void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
     st->pair_reused_in_cycle = true;
     if (index < st->seen_pair.size())
         st->seen_pair[index] = 1;
+    // The seen bit makes the tracer skip this pair. The new car/cdr were
+    // installed by mint_pair under alloc_storage_lock_ before this note;
+    // record them or an old string reachable only through the reused cell
+    // is swept (the slot itself stays, its bytes do not).
+    if (index < pairs_.size()) {
+        inc_gc_satb_push(pairs_[index].car);
+        inc_gc_satb_push(pairs_[index].cdr);
+    }
 }
 
 void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
@@ -3645,6 +3704,10 @@ void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
         return;
     if (index < st->seen_vec.size())
         st->seen_vec[index] = 1;
+    if (index < vector_heap_.size()) {
+        for (const auto& element : vector_heap_[index])
+            inc_gc_satb_push(element);
+    }
 }
 
 void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
@@ -3653,14 +3716,21 @@ void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
         return;
     if (index < st->seen_ev_cell.size())
         st->seen_ev_cell[index] = 1;
+    if (index < cells_.size())
+        inc_gc_satb_push(cells_[index]);
 }
 
 void Evaluator::inc_gc_note_frame_reuse(EnvId index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    if (index != NULL_ENV_ID && static_cast<std::size_t>(index) < st->live_frame.size())
+    if (index != NULL_ENV_ID && static_cast<std::size_t>(index) < st->live_frame.size()) {
         st->live_frame[index] = 1;
+        // Bindings are filled after this note (the slot is cleared first).
+        // A frame already scanned this cycle would keep the pre-clear
+        // values and the new string would be swept.
+        st->frame_scanned[index] = 0;
+    }
 }
 
 bool Evaluator::inc_gc_needs_roots() const noexcept {
@@ -3760,11 +3830,20 @@ bool Evaluator::reclaim_tw_incremental_step(
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
         for (std::size_t i = 0; i < kEnvFramesShardCount; ++i)
             rlock[i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[i].mu);
+        // Issue #5784: a frame minted after the cycle snapshot is past
+        // st.n_frames. Sweep still keeps that range (newborn). Scanning it
+        // here is what marks an old string stored only in the new frame;
+        // skipping it freed the slot while the frame still named it.
+        if (st.live_frame.size() < env_frames_.size()) {
+            const std::size_t grown = env_frames_.size();
+            st.live_frame.resize(grown, 0);
+            st.frame_scanned.resize(grown, 0);
+        }
         std::vector<EnvId> queue;
         queue.swap(ids);
         for (std::size_t qi = 0; qi < queue.size(); ++qi) {
             const EnvId id = queue[qi];
-            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= st.n_frames)
+            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= st.live_frame.size())
                 continue;
             if (st.frame_scanned[id])
                 continue;
@@ -3781,7 +3860,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.work.push_back(b.second);
             }
             const EnvId parent = fr.parent_id;
-            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < st.n_frames &&
+            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < st.live_frame.size() &&
                 !st.frame_scanned[parent])
                 queue.push_back(parent);
         }
@@ -3937,6 +4016,24 @@ bool Evaluator::reclaim_tw_incremental_step(
             for (const auto raw : global_satb)
                 st.work.push_back(EvalValue(raw));
         }
+    };
+
+    // Issue #5784: objects minted after the snapshot are invisible to a
+    // bitmap sized once at Idle (`id >= seen_*_n` returns without tracing).
+    // Grow the bitmaps to the live heap so a reachable newborn is traced.
+    // Sweep limits stay at st.n_* — a slot allocated during the sweep is
+    // still kept, not judged by a zero bit. Refresh fast pointers after
+    // any resize; a realloc dangles seen_*_ptr.
+    auto grow_seen_to_heap = [&]() {
+        std::scoped_lock lock(alloc_storage_lock_);
+        if (st.seen_pair.size() < pairs_.size())
+            st.seen_pair.resize(pairs_.size(), 0);
+        if (st.seen_vec.size() < vector_heap_.size())
+            st.seen_vec.resize(vector_heap_.size(), 0);
+        if (st.seen_ev_cell.size() < cells_.size())
+            st.seen_ev_cell.resize(cells_.size(), 0);
+        if (st.seen_string.size() < string_heap_.size())
+            st.seen_string.resize(string_heap_.size(), 0);
     };
 
     // ── Phase 1: Idle -> StartCycle (Root Snapshot STW) ────────────────────
@@ -4109,6 +4206,9 @@ bool Evaluator::reclaim_tw_incremental_step(
         std::size_t slice_marked = 0;
 
         drain_satb();
+        // Issue #5784: newborns minted since the snapshot are past the
+        // bitmap. Grow before init_fast_ptrs so this slice traces them.
+        grow_seen_to_heap();
 
         FileModeReclaimView view;
         FileModeMarkContext mark_ctx{
@@ -4209,6 +4309,10 @@ bool Evaluator::reclaim_tw_incremental_step(
         const std::uint64_t rem_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t rem_w0 = aura::gc_trace::now_wall_ms();
 
+        // Issue #5784: last chance to see a newborn before SATB disarms.
+        // init_fast_ptrs below must observe the grown buffers.
+        grow_seen_to_heap();
+
         FileModeReclaimView view;
         FileModeMarkContext mark_ctx{
             st.work,         st.seen_pair,   st.seen_jit_pair, st.seen_vec,        st.seen_hash,
@@ -4302,7 +4406,120 @@ bool Evaluator::reclaim_tw_incremental_step(
         constexpr std::size_t kHashSweepChunk = 4096;
         const auto voidv = types::make_void();
 
-        while (st.phase == IncGcState::Phase::Sweeping) {
+        // Issue #5784: remark disarms SATB, then the mutator runs between
+        // sweep slices. A string that becomes reachable after remark (newborn
+        // pair, reused black cell, or a frame entered since the last slice)
+        // stays length N until this cursor swaps the slot. Shade the active
+        // stack and the reuse-note buffer before any free. Already-black
+        // objects return immediately. Do not free if the shade did not finish.
+        bool shade_done = false;
+        {
+            grow_seen_to_heap();
+            drain_satb();
+            std::vector<EnvId> pending;
+            auto note_frame = [&](EnvId id) {
+                if (id != NULL_ENV_ID)
+                    pending.push_back(id);
+            };
+            std::unordered_set<const Env*> visited;
+            visited.reserve(std::min<std::size_t>(stack_envs.size() + 16, 4096));
+            for (const Env* root : stack_envs) {
+                const Env* cur = root;
+                int hops = 0;
+                while (cur && hops < 64) {
+                    if (!visited.insert(cur).second)
+                        break;
+                    ++hops;
+                    push_env_to(*cur, st.work);
+                    note_frame(cur->parent_id());
+                    if (const auto& snap = cur->cap_snapshot()) {
+                        int sh = 0;
+                        for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                            if (sp->bindings_.size() == sp->bindings_symid_.size()) {
+                                for (const auto& b : sp->bindings_symid_)
+                                    st.work.push_back(b.second);
+                            } else {
+                                for (const auto& b : sp->bindings_)
+                                    st.work.push_back(b.second);
+                                for (const auto& b : sp->bindings_symid_)
+                                    st.work.push_back(b.second);
+                            }
+                            note_frame(sp->source_frame);
+                            note_frame(sp->parent_id);
+                        }
+                    }
+                    cur = cur->parent();
+                }
+            }
+            for (const auto& h : held)
+                st.work.push_back(h);
+            absorb_frames(pending);
+
+            FileModeReclaimView view;
+            FileModeMarkContext mark_ctx{st.work,
+                                         st.seen_pair,
+                                         st.seen_jit_pair,
+                                         st.seen_vec,
+                                         st.seen_hash,
+                                         st.seen_ev_cell,
+                                         st.seen_err,
+                                         st.seen_ir,
+                                         st.live_tw,
+                                         view,
+                                         pairs_,
+                                         vector_heap_,
+                                         cells_,
+                                         error_values_,
+                                         st.seen_opaque,
+                                         st.opaque_gen,
+                                         st.seen_string,
+                                         st.seen_float,
+                                         st.live_channel_ids};
+            mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+            mark_ctx.pending_closures = &st.pending_closures;
+            const PendingClosurePins sweep_pins(*this);
+            aura_pair_roots_scan_all(
+                [](std::int64_t raw, void* ud) {
+                    file_reclaim_mark_child(types::EvalValue{raw},
+                                            *static_cast<FileModeMarkContext*>(ud));
+                },
+                &mark_ctx);
+            for (int guard = 0; guard < 1000000; ++guard) {
+                {
+                    std::scoped_lock hash_lock(hash_tables_mtx_);
+                    if (st.seen_hash.size() < g_hash_tables.size())
+                        st.seen_hash.resize(g_hash_tables.size(), 0);
+                    mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
+                    mark_ctx.hash_layout_n = g_hash_layout_flags.size();
+                    while (!st.work.empty()) {
+                        const EvalValue cur_v = st.work.back();
+                        st.work.pop_back();
+                        file_reclaim_mark_value(cur_v, mark_ctx);
+                    }
+                }
+                if (st.pending_closures.empty())
+                    break;
+                std::vector<EnvId> more;
+                expand_pending_closures_5535(
+                    closures_shards_, st.pending_closures, st.expanded, sweep_pins, st.live_tw,
+                    st.seen_ir, more, [](std::uint64_t id) { return closures_shard_index(id); });
+                if (!more.empty())
+                    absorb_frames(more);
+                if (st.work.empty() && st.pending_closures.empty())
+                    break;
+            }
+            gc_nopointers_vecs_skipped_.fetch_add(mark_ctx.nopointers_vecs_skipped,
+                                                  std::memory_order_relaxed);
+            gc_nopointers_hashes_skipped_.fetch_add(mark_ctx.nopointers_hashes_skipped,
+                                                    std::memory_order_relaxed);
+            gc_immkey_hashes_scanned_.fetch_add(mark_ctx.immkey_hashes_scanned,
+                                                std::memory_order_relaxed);
+            gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
+                                                 std::memory_order_relaxed);
+            shade_done = st.work.empty() && st.pending_closures.empty();
+        }
+
+        while (shade_done && st.phase == IncGcState::Phase::Sweeping) {
             if (did_sweep_work && aura::gc_trace::now_steady_us() >= deadline_us)
                 break;
 
