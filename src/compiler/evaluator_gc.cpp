@@ -2855,6 +2855,10 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     const auto clamped = static_cast<std::uint32_t>(std::min<std::uint64_t>(next, ceiling));
     tw_closure_allocs_trigger_ = clamped;
     file_heap_allocs_trigger_ = clamped;
+    // Issue #5789: the cooldown cap is taken from this trigger, not from a
+    // later snooze. Drop the snapshot so the next cooldown re-reads it.
+    tw_cooldown_alloc_cap_.store(0, std::memory_order_relaxed);
+    tw_cooldown_bytes_cap_.store(0, std::memory_order_relaxed);
     // Issue #4474: window invariants (assertion face of the decl-site post).
     contract_assert(tw_closure_allocs_trigger_.load(std::memory_order_relaxed) >=
                         kReclaimTriggerFloor &&
@@ -2885,6 +2889,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         // floor so a deferred/guarded window keeps the #4459 cadence.
         tw_closure_allocs_trigger_ = kReclaimTriggerFloor;
         file_heap_allocs_trigger_ = kReclaimTriggerFloor;
+        tw_cooldown_alloc_cap_.store(0, std::memory_order_relaxed);
+        tw_cooldown_bytes_cap_.store(0, std::memory_order_relaxed);
         return false;
     }
     struct Active {
@@ -3781,6 +3787,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             reset_file_heap_allocs_since_reclaim();
             tw_closure_allocs_trigger_ = kReclaimTriggerFloor;
             file_heap_allocs_trigger_ = kReclaimTriggerFloor;
+            tw_cooldown_alloc_cap_.store(0, std::memory_order_relaxed);
+            tw_cooldown_bytes_cap_.store(0, std::memory_order_relaxed);
         }
         return false;
     }

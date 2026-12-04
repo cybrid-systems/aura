@@ -6246,6 +6246,9 @@ public:
         post(r : r >= kReclaimTriggerFloor) {
         return file_heap_allocs_trigger_.load(std::memory_order_relaxed);
     }
+    // Issue #5789: hold a pacer cooldown so a test can show the snooze does
+    // not walk the allocation trigger past the hard-pressure cap.
+    void arm_tw_pacer_cooldown_for_test(std::uint32_t trigger, std::uint64_t hold_us) noexcept;
     void note_tw_closure_alloc() noexcept {
         tw_closure_allocs_.fetch_add(1, std::memory_order_relaxed);
         aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Closure, 96);
@@ -10485,6 +10488,13 @@ private:
     // 47% CPU). A mark that costs real time arms a duty cycle instead.
     std::atomic<std::uint32_t> tw_last_mark_us_{0};
     std::atomic<std::uint64_t> tw_next_mark_ok_us_{0};
+    // Issue #5789: hard-pressure ceiling for the current pacer cooldown.
+    // Snapshotted from the trigger the last mark installed. The cooldown
+    // snooze must not recompute it from the trigger it just advanced, or a
+    // busy fiber (the freelist check is skipped) never hits the cap and one
+    // slow cycle doubles the heap for the rest of the run.
+    std::atomic<std::uint64_t> tw_cooldown_alloc_cap_{0};
+    std::atomic<std::uint64_t> tw_cooldown_bytes_cap_{0};
     // Issue #5732: the last TW mark's live/freed counts, for the gc_stw
     // total record (the trace used to report 0/0 for tw_reclaim).
     std::atomic<std::uint64_t> tw_last_live_{0};

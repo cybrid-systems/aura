@@ -58,6 +58,10 @@ extern "C" std::uint64_t aura_gc_closure_mark_visits() noexcept;
 extern "C" void aura_gc_closure_mark_visits_reset() noexcept;
 extern "C" std::uint64_t aura_gc_channel_backlog_bytes() noexcept;
 extern "C" void aura_gc_channel_backlog_bytes_reset() noexcept;
+// Issue #5789: fiber-busy bit for the pacer cooldown (skips the freelist
+// escape, which is the mainalloc shape).
+extern "C" void aura_fiber_spawn_starting_begin() noexcept;
+extern "C" void aura_fiber_spawn_starting_end() noexcept;
 
 namespace {
 
@@ -74,6 +78,7 @@ using aura::compiler::types::is_bool;
 using aura::compiler::types::is_closure;
 using aura::compiler::types::is_int;
 using aura::compiler::types::make_closure;
+using aura::compiler::types::make_int;
 using aura::compiler::types::make_string;
 using aura::test::g_failed;
 using aura::test::g_passed;
@@ -317,6 +322,41 @@ static void ac_5535_channel_backlog_mark() {
           "5535 AC3: 10MB second-mark time does not grow with the backlog");
 }
 
+// Issue #5789: a pacer cooldown used to store trigger = allocs+128 on every
+// snooze. The hard-pressure cap is max(32768, trigger*4), so the cap followed
+// the mutator and a busy fiber (freelist check skipped) did not collect until
+// the time cooldown ended. One slow cycle then left a 2–3× RSS high-water.
+// The cap is frozen from the pre-snooze trigger; stepping the window in
+// 128-alloc increments must not walk the trigger past it.
+void ac5789_cooldown_snooze_keeps_hard_cap() {
+    std::println("── #5789: cooldown snooze keeps the hard-pressure cap ──");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    constexpr std::uint32_t kStart = 4096;
+    // max(kReclaimTriggerCeiling, kStart * 4) == 32768.
+    constexpr std::uint32_t kCap = 32768;
+    struct SpawnStarting {
+        SpawnStarting() noexcept { aura_fiber_spawn_starting_begin(); }
+        ~SpawnStarting() noexcept { aura_fiber_spawn_starting_end(); }
+        SpawnStarting(const SpawnStarting&) = delete;
+        SpawnStarting& operator=(const SpawnStarting&) = delete;
+    } busy;
+    ev.arm_tw_pacer_cooldown_for_test(kStart, 60ull * 1000ull * 1000ull);
+    std::uint32_t peak = ev.file_heap_allocs_trigger_for_test();
+    for (int step = 0; step < 400; ++step) {
+        for (int n = 0; n < 128; ++n)
+            (void)ev.mint_pair(make_int(n), make_int(0), false);
+        ev.maybe_reclaim_tw_unreachable();
+        const auto trig = ev.file_heap_allocs_trigger_for_test();
+        if (trig > peak)
+            peak = trig;
+    }
+    std::println("5789 peak trigger {} (start {}, cap {})", peak, kStart, kCap);
+    CHECK(peak > kStart, "5789: the cooldown snooze advanced the trigger");
+    CHECK(peak <= kCap, "5789: the cooldown snooze stayed within the hard-pressure cap (peak " +
+                            std::to_string(peak) + ")");
+}
+
 // AC4: nothing blocks, nothing is parked.
 void ac4_no_park_without_wait() {
     std::println("── AC4: no park for a body that does not wait ──");
@@ -336,6 +376,7 @@ int run_test_tw_plain_park_reclaim() {
     ac_5535_nested_channel_survives();
     ac_5535_channel_backlog_mark();
     ac1_park_and_reclaim();
+    ac5789_cooldown_snooze_keeps_hard_cap();
     ac4_no_park_without_wait();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

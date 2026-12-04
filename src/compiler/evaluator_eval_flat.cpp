@@ -2284,6 +2284,25 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
     (void)reclaim_tw_unreachable_now();
 }
 
+void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,
+                                               std::uint64_t hold_us) noexcept {
+    if (trigger < kReclaimTriggerFloor)
+        trigger = kReclaimTriggerFloor;
+    file_heap_allocs_trigger_.store(trigger, std::memory_order_relaxed);
+    tw_closure_allocs_trigger_.store(trigger, std::memory_order_relaxed);
+    file_heap_allocs_since_reclaim_.store(trigger, std::memory_order_relaxed);
+    file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
+    tw_closure_allocs_.store(0, std::memory_order_relaxed);
+    // Above kPacerMinCycleUsForCooldown so the pacer cooldown applies.
+    tw_last_mark_us_.store(1000, std::memory_order_relaxed);
+    tw_last_live_.store(0, std::memory_order_relaxed);
+    tw_cooldown_alloc_cap_.store(0, std::memory_order_relaxed);
+    tw_cooldown_bytes_cap_.store(0, std::memory_order_relaxed);
+    aura_gc_clear_pending_reclaim();
+    const auto now = aura::gc_trace::now_steady_us();
+    tw_next_mark_ok_us_.store(now + hold_us, std::memory_order_relaxed);
+}
+
 void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #5761: a full fiber-private window graduates first, so the
     // collection below sees its objects as ordinary shared-heap objects.
@@ -2358,10 +2377,23 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         const auto trig_allocs = file_heap_allocs_trigger_.load(std::memory_order_relaxed);
         const auto trig_cl = tw_closure_allocs_trigger_.load(std::memory_order_relaxed);
         const auto trig_bytes = file_heap_bytes_trigger_.load(std::memory_order_relaxed);
-        const std::uint64_t hard_bytes_cap =
-            std::max<std::uint64_t>(2ull * 1024ull * 1024ull, trig_bytes * 4);
-        const std::uint64_t hard_allocs_cap =
-            std::max<std::uint64_t>(32768ull, static_cast<std::uint64_t>(trig_allocs) * 4);
+        // Issue #5789: freeze the cap from the trigger the last mark
+        // installed. Recomputing max(32768, trigger*4) after the snooze
+        // below has stored cur+128 makes the cap follow the mutator, so a
+        // fiber (freelist check skipped) never collects during the cooldown.
+        // One slow cycle then holds a 2–3× heap for the rest of the run.
+        std::uint64_t hard_allocs_cap = tw_cooldown_alloc_cap_.load(std::memory_order_relaxed);
+        std::uint64_t hard_bytes_cap = tw_cooldown_bytes_cap_.load(std::memory_order_relaxed);
+        if (hard_allocs_cap == 0) {
+            hard_allocs_cap =
+                std::max<std::uint64_t>(static_cast<std::uint64_t>(kReclaimTriggerCeiling),
+                                        static_cast<std::uint64_t>(trig_allocs) * 4);
+            tw_cooldown_alloc_cap_.store(hard_allocs_cap, std::memory_order_relaxed);
+        }
+        if (hard_bytes_cap == 0) {
+            hard_bytes_cap = std::max<std::uint64_t>(2ull * 1024ull * 1024ull, trig_bytes * 4);
+            tw_cooldown_bytes_cap_.store(hard_bytes_cap, std::memory_order_relaxed);
+        }
         const bool hard_pressure = cur_bytes >= hard_bytes_cap || cur_allocs >= hard_allocs_cap ||
                                    cur_cl >= static_cast<std::uint64_t>(trig_cl) * 4;
         if (!hard_pressure) {
@@ -2387,15 +2419,20 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 if (!pair_freelist_empty) {
                     // Signal idle workers that opportunistic GC work is ready
                     // without stealing mutator CPU time (#5739).
-                    aura_gc_set_scheduler_work_pending(true);
                     const auto next_window = cur_allocs + kReclaimTriggerFloor;
-                    tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
-                    file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
-                    file_heap_bytes_trigger_.store(cur_bytes + kReclaimBytesFloor,
-                                                   std::memory_order_relaxed);
-                    return;
+                    const auto next_bytes = cur_bytes + kReclaimBytesFloor;
+                    // Issue #5789: do not step the trigger past the frozen
+                    // cap. The next safepoint collects instead.
+                    if (next_window < hard_allocs_cap && next_bytes < hard_bytes_cap) {
+                        aura_gc_set_scheduler_work_pending(true);
+                        tw_closure_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+                        file_heap_allocs_trigger_.store(next_window, std::memory_order_relaxed);
+                        file_heap_bytes_trigger_.store(next_bytes, std::memory_order_relaxed);
+                        return;
+                    }
+                } else {
+                    finish_for_empty_freelist = true;
                 }
-                finish_for_empty_freelist = true;
             }
         }
     }
