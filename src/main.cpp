@@ -3569,8 +3569,8 @@ static int aot_refuse_ungranted_effect(std::string_view user_source, const std::
     // check, not std/ffi's c-* host calls; requiring std/csub binds them, as
     // in the interpreter.
     if (user_source.contains("\"std/csub\""))
-        for (const char* name :
-             {"c-sig", "c-struct", "c-export", "c-export-runtime", "c-prefix", "c-assert"})
+        for (const char* name : {"c-sig", "c-struct", "c-extern", "c-export", "c-export-runtime",
+                                 "c-prefix", "c-assert"})
             scan.bound.insert(name);
     scan.i = 0;
     scan.line = 1;

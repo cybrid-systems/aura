@@ -159,7 +159,7 @@ Every diagnostic is `file:line:col: error[Sxxx title]: message`; with
 <a id="S001"></a>**S001 syntax** malformed subset form (an empty body such as `(define (f))`, a wrong `cond` clause).
 <a id="S002"></a>**S002 forbidden-form** a form that needs the runtime: `eval`, `spawn`/fibers/channels, `call/cc`, self-modification (`mutate:*`), I/O, macros.
 <a id="S003"></a>**S003 unknown-name** a name that is neither a local, a subset primitive nor a function of this file.
-<a id="S004"></a>**S004 missing-signature** a function without `c-sig`, a `c-sig` without a `define`, or a parameter count mismatch.
+<a id="S004"></a>**S004 missing-signature** a function without `c-sig`, a `c-sig` without a `define`, a parameter count mismatch, or a malformed `c-extern`.
 <a id="S005"></a>**S005 dynamic-type** `Any` or an unknown type name.
 <a id="S006"></a>**S006 type-mismatch** an expression of the wrong type; Int literal outside the fixnum range.
 <a id="S007"></a>**S007 implicit-coercion** mixing Int and Float, or `/` on Int.
@@ -173,12 +173,45 @@ Every diagnostic is `file:line:col: error[Sxxx title]: message`; with
 <a id="S015"></a>**S015 non-tail-loop** a call to a named `let` loop that is not in tail position.
 <a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, an unknown export, an exported function with a `(Fn ...)` parameter, or a `c-prefix`/`--prefix` that does not start a valid non-reserved C name.
 <a id="S017"></a>**S017 runtime-boundary** a `c-export-runtime` function whose signature is not Int/Float only.
-<a id="S018"></a>**S018 top-level** a top-level form other than `require`, `c-struct`, `c-sig`, `define` of a function or literal constant, `c-prefix` and exports; a file without `(require "std/csub" all:)` (it could not run in the interpreter).
+<a id="S018"></a>**S018 top-level** a top-level form other than `require`, `c-struct`, `c-sig`, `c-extern`, `define` of a function or literal constant, `c-prefix` and exports; a file without `(require "std/csub" all:)` (it could not run in the interpreter); a `require` of a missing, cyclic or non-compiling subset file, or of a std module other than std/csub (#5770).
 <a id="S019"></a>**S019 struct-definition** a struct containing itself by value, a duplicate field, a struct or field whose C name is invalid or reserved.
 <a id="S020"></a>**S020 const-write** a write through `ConstPtr`.
 <a id="S021"></a>**S021 arity** wrong number of arguments.
 <a id="S022"></a>**S022 region-capacity** a region capacity that is not a literal or constant in 1..1048576; allocs that run on every entry (outside branches, loops and lambdas) that cannot fit the capacity; region buffers over `--max-stack` along a call chain, or a recursion whose levels each put region buffers on the stack.
 <a id="S023"></a>**S023 aggregate-copy** a struct or array used by value.
+
+## Modules and C functions
+
+A subset file can call C and use other subset files (#5770):
+
+```scheme
+(require "std/csub" all:)
+(require "./geom")                       ; another subset file
+(c-extern hal-ticks () -> Int "hal.h")   ; a C function, declared by hal.h
+(c-extern clamp (Int) -> Int)            ; no header: the .c gets a prototype
+```
+
+* `(c-extern name (T ...) -> R ["header.h" | "<header.h>"])` declares a C
+  function. Its C name is the export spelling of `name` (`hal-ticks` is
+  `hal_ticks`; no prefix). Parameters are Int, Float, Bool or pointers
+  (S023 for a struct by value, S016 for a function value); the result is
+  one of those or `Void`. The `.c` includes the header, or declares
+  `extern R name(T ...);` when there is none. The stack budget (#5771)
+  counts a C function as 0 bytes of region buffers.
+* In the interpreter a c-extern function calls an Aura stand-in that the
+  test or driver binds: `(csub-bind-extern! 'hal-ticks (lambda () 1000))`.
+  An unbound one is an error that says so.
+* `(require "./geom")` reads `geom.aura` beside the requiring file, which
+  must itself be a subset file. Its exported functions and its structs
+  (with their accessors) are usable here; the header includes `geom.h`
+  and does not redefine its structs, so two modules with their own
+  `c-prefix` can share a struct type in one translation unit. Each file
+  compiles on its own (`aura --emit-c --no-runtime geom.aura geom.c`) and
+  the objects link together; the callee module's stack bound counts toward
+  the caller's. A missing file, a cycle, a module with violations (the
+  first is quoted) and a std module other than std/csub are S018.
+* `examples/subset_c/modules/` (geom, track, hal.c) is compiled, linked and
+  compared with the interpreter by `tests/python/process/test_subset_c_modules.py`.
 
 ## Memory: regions
 

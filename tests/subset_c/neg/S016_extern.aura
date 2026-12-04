@@ -1,0 +1,16 @@
+; S016: a c-extern function takes scalars and pointers and names a valid,
+; non-reserved C function; its header is "name.h" or "<name.h>" (#5770).
+(require "std/csub" all:)
+(c-struct P (x Int))
+(c-extern by-value (P) -> Int "hal.h")
+(c-extern aura-thing () -> Int)
+(c-extern callback ((Fn (Int) Int)) -> Void "hal.h")
+(c-extern bad-header () -> Int "<hal.h")
+(c-sig f (Int) -> Int)
+(define (f x) x)
+(c-export f)
+
+;; expect: S023 5:21
+;; expect: S016 6:11
+;; expect: S016 7:21
+;; expect: S016 8:32

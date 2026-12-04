@@ -1,0 +1,10 @@
+; S004: (c-extern name (ParamType ...) -> ReturnType "header.h") (#5770).
+(require "std/csub" all:)
+(c-extern hal-read (Int) Int)
+(c-extern hal-write (Int) -> Void hal.h)
+(c-sig f (Int) -> Int)
+(define (f x) x)
+(c-export f)
+
+;; expect: S004 3:1
+;; expect: S004 4:1

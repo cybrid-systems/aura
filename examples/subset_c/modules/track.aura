@@ -1,0 +1,43 @@
+; #5770: one subset file using another (geom) and a C function (hal.h).
+;   aura --emit-c --no-runtime geom.aura geom.c
+;   aura --emit-c --no-runtime track.aura track.c
+;   cc -c geom.c track.c hal.c          ; hal.c is the board's C code
+; In the interpreter, bind a stand-in for the C function first:
+;   (csub-bind-extern! 'hal-ticks (lambda () 1000))
+(require "std/csub" all:)
+(require "./geom")
+(c-prefix track-)
+
+(c-extern hal-ticks () -> Int "hal.h")
+(c-extern hal-log (Int Int) -> Void "hal.h")
+
+(c-struct Track (last Vec) (here Vec) (dist Int) (stamp Int))
+
+(c-sig start ((Ptr Track)) -> Void)
+(define (start t)
+  (vec-put (Track-last t) 0 0)
+  (vec-put (Track-here t) 0 0)
+  (set-Track-dist! t 0)
+  (set-Track-stamp! t (hal-ticks)))
+
+(c-sig step ((Ptr Track) Int Int) -> Int)
+(define (step t x y)
+  (vec-put (Track-last t) (Vec-x (Track-here t)) (Vec-y (Track-here t)))
+  (vec-put (Track-here t) x y)
+  (set-Track-dist! t (+ (Track-dist t) (manhattan (Track-last t) (Track-here t))))
+  (hal-log (Track-dist t) (- (hal-ticks) (Track-stamp t)))
+  (Track-dist t))
+
+; the self-test both sides run: a fixed walk, the total distance
+(c-sig walk (Int) -> Int)
+(define (walk n)
+  (with-region 128
+    (lambda (r)
+      (let ((t (alloc r Track)))
+        (start t)
+        (let loop ((i 0) (d 0))
+          (if (= i n)
+              d
+              (loop (+ i 1) (step t (* i 3) (- 0 (* i i))))))))))
+
+(c-export start step walk)

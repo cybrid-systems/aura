@@ -1,0 +1,18 @@
+; #5770: a subset module. Another subset file requires it with
+; (require "./geom"); `aura --emit-c --no-runtime geom.aura geom.c` writes
+; geom.c / geom.h, which that file's C includes and links.
+(require "std/csub" all:)
+(c-prefix geom-)
+
+(c-struct Vec (x Int) (y Int))
+
+(c-sig vec-put ((Ptr Vec) Int Int) -> Void)
+(define (vec-put v x y)
+  (set-Vec-x! v x)
+  (set-Vec-y! v y))
+
+(c-sig manhattan ((ConstPtr Vec) (ConstPtr Vec)) -> Int)
+(define (manhattan a b)
+  (+ (abs (- (Vec-x a) (Vec-x b))) (abs (- (Vec-y a) (Vec-y b)))))
+
+(c-export vec-put manhattan)
