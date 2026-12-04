@@ -273,6 +273,16 @@ thread_local int t_fiber_body_depth = 0;
 // Issue #5274: this body is inside a certified park (aura_fiber_body_park).
 thread_local int t_fiber_body_parked = 0;
 thread_local bool t_sweep_gate_owner = false;
+// Issue #5761: bodies a tree-walker collector cannot certify right now. A body
+// counts here unless its thread is a walking PLAIN segment that already passed
+// the #5754 walk-entry handshake: such a segment parks on the #4713 STW epoch
+// at every node-entry safepoint, so a collector on another thread waits for
+// that park (bounded) and marks its frames exactly like the main thread's.
+// g_fiber_bodies_running keeps its meaning for every other reader; only the
+// tree-walker stand-down reads this narrower count.
+std::atomic<int> g_fiber_bodies_uncertified{0};
+thread_local bool t_fiber_body_walk_certified = false;
+thread_local bool t_fiber_body_uncertified = false;
 } // namespace
 
 extern "C" void aura_gc_note_pending_reclaim() noexcept {
@@ -457,9 +467,28 @@ extern "C" int aura_fiber_spawn_starting() noexcept {
     return g_fiber_spawn_starting.load(std::memory_order_seq_cst);
 }
 
+namespace {
+// Issue #5761: re-derive this thread's contribution to the uncertified count.
+// Becoming uncertified increments BEFORE the caller hands anything back to
+// unrooted C++ (a collector that starts afterwards stands down on the count);
+// becoming certified decrements only after the walk-entry handshake.
+bool fiber_body_sync_uncertified() noexcept {
+    const bool want = t_fiber_body_depth > 0 && !t_fiber_body_walk_certified;
+    if (want == t_fiber_body_uncertified)
+        return false;
+    t_fiber_body_uncertified = want;
+    if (want)
+        g_fiber_bodies_uncertified.fetch_add(1, std::memory_order_seq_cst);
+    else
+        g_fiber_bodies_uncertified.fetch_sub(1, std::memory_order_seq_cst);
+    return want;
+}
+} // namespace
+
 extern "C" void aura_fiber_body_enter() noexcept {
     g_fiber_bodies_running.fetch_add(1, std::memory_order_seq_cst);
     ++t_fiber_body_depth;
+    (void)fiber_body_sync_uncertified();
     // A sweep that asserted the gate before this body incremented has already
     // (or is about to) read the counters and will not see this body: wait for
     // it instead of minting under its release.
@@ -469,12 +498,38 @@ extern "C" void aura_fiber_body_enter() noexcept {
 extern "C" void aura_fiber_body_exit() noexcept {
     if (t_fiber_body_depth > 0)
         --t_fiber_body_depth;
+    (void)fiber_body_sync_uncertified();
     g_fiber_bodies_running.fetch_sub(1, std::memory_order_seq_cst);
 }
 
 extern "C" int aura_fiber_bodies_running_other() noexcept {
     const int self = t_fiber_body_depth > 0 ? 1 : 0;
     return g_fiber_bodies_running.load(std::memory_order_seq_cst) - self;
+}
+
+// Issue #5761: the tree-walker stand-down. Other bodies that are neither a
+// certified walking segment nor parked in a blocking wait (a parked body is
+// walking, hence already certified). The collector's own body is excluded.
+extern "C" int aura_fiber_bodies_uncertified_other() noexcept {
+    const int self = t_fiber_body_uncertified ? 1 : 0;
+    return g_fiber_bodies_uncertified.load(std::memory_order_seq_cst) - self;
+}
+
+// Issue #5761: the plain walker of this thread entered (on=1, after the #5754
+// handshake) or is about to leave (on=0, frames already empty, plain_walking
+// still set) the tree-walker. Leaving: count the body as uncertified first,
+// then wait out a sweep that already passed its stand-down read WITHOUT
+// parking: the walker's return value is held only in C++ now, so this segment
+// must not be certified empty under it. Such a sweep is waiting for this
+// segment to park and gives up after its bounded STW budget.
+extern "C" void aura_fiber_body_walk_certify(int on) noexcept {
+    t_fiber_body_walk_certified = on != 0;
+    if (!fiber_body_sync_uncertified())
+        return;
+    if (t_sweep_gate_owner)
+        return;
+    while (g_file_heap_sweep_active.load(std::memory_order_seq_cst))
+        std::this_thread::yield();
 }
 
 // Issue #5274: a body that BLOCKS in a primitive wait is certifiably parked —

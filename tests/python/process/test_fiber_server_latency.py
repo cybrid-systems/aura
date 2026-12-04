@@ -15,6 +15,11 @@ Rows:
   * a heavier per-request allocation (more collection triggers per request)
     still answers every request without a stall (main hung after ~4 here).
 
+  * #5761: the server reclaims while it serves. The main thread parked in
+    accept takes the collection its bodies defer to it (#4758), and a walking
+    body no longer stands that collection down. 1000 heavy requests grew RSS
+    by ~310 MB before, ~60 MB after.
+
 #5754 itself stays covered by test_fiber_plain_reclaim.py (a busy plain
 walker next to a churning fiber still reclaims).
 """
@@ -42,6 +47,11 @@ PROCESS_TIMEOUT = 180
 PROCESS_GATE = "memory"
 CASES = (
     (5776, "test_requests_answer_fast", "TestFiberServerLatency.test_requests_answer_fast"),
+    (
+        5761,
+        "test_server_reclaims_while_serving",
+        "TestFiberServerLatency.test_server_reclaims_while_serving",
+    ),
     (
         5776,
         "test_heavy_requests_do_not_stall",
@@ -79,7 +89,16 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _run(trace: bool, junk: int = 64, requests: int = REQUESTS) -> tuple[list[float], str]:
+def _rss_kb(pid: int) -> int:
+    for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1])
+    return 0
+
+
+def _run(
+    trace: bool, junk: int = 64, requests: int = REQUESTS, rss: list[int] | None = None
+) -> tuple[list[float], str]:
     """Start the server, send `requests` sequential PINGs, return (latencies ms, stderr)."""
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "echo_fiber.aura"
@@ -110,6 +129,8 @@ def _run(trace: bool, junk: int = 64, requests: int = REQUESTS) -> tuple[list[fl
                         if not s.recv(100):
                             raise AssertionError("server closed the connection")
                         lat.append((time.monotonic() - t) * 1000)
+                        if rss is not None and len(lat) in (requests // 10, requests):
+                            rss.append(_rss_kb(proc.pid))
             finally:
                 proc.kill()
                 proc.wait(10)
@@ -129,6 +150,15 @@ class TestFiberServerLatency(unittest.TestCase):
         # Broken: main answered 4 of 1000 such requests (p50 ~1.8 s) before the
         # 10 s client timeout. Fixed: p50 ~11 ms, max ~40 ms.
         self.assertLess(max(lat), 2000.0, f"max {max(lat):.0f} ms over {len(lat)} requests")
+
+    def test_server_reclaims_while_serving(self) -> None:
+        rss: list[int] = []
+        _, err = _run(trace=True, junk=2000, requests=1000, rss=rss)
+        done = err.count('"phase":"total"')
+        grew_mb = (rss[-1] - rss[0]) / 1024
+        self.assertGreaterEqual(done, 5, f"only {done} completed collections while serving")
+        # Before: +310 MB (no collection ran while the bodies served). After: ~+60 MB.
+        self.assertLess(grew_mb, 160.0, f"RSS grew {grew_mb:.0f} MB over 900 requests ({rss} kB)")
 
 
 if __name__ == "__main__":

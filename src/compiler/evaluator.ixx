@@ -6322,6 +6322,9 @@ public:
     }
     // Loop-head safepoint. No-op under the allocation threshold.
     void maybe_reclaim_tw_unreachable();
+    // Issue #5761: the same, taken by a plain walker blocked in a primitive
+    // wait (no-op unless this thread is a walking tree-walker segment).
+    void reclaim_tw_at_blocked_wait();
     // Issue #4816: sweep now, no trigger. True = ran, false = stood down.
     bool reclaim_tw_unreachable_now();
     // Issue #5715 / #5739: incremental tri-color mark + SATB write barrier +

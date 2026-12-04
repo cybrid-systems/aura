@@ -1673,6 +1673,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     });
 
     // Shared non-blocking accept helper (timeout_ms < 0 = infinite).
+    // Issue #5761: the script-mode wait slice between collection checks (the
+    // CLI-fiber poll uses the same 20 ms for its cancel checks).
+    static constexpr int kAcceptReclaimSliceMs = 20;
     auto accept_with_timeout_ms = [&ev, set_fd_nonblock, io_wait_fd, make_io_cancel_cond](
                                       int lfd, int timeout_ms, const char* op_name) -> EvalValue {
         set_fd_nonblock(lfd);
@@ -1710,11 +1713,31 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 if (left_ms < 1)
                     left_ms = 1;
             }
-            aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io, op_name);
-            const auto wst = io_wait_fd(lfd, kIoReadMask, left_ms);
+            // Issue #5761: a script-mode server's main thread is the plain
+            // parent its fiber bodies defer their sweeps to (#4758: a body
+            // does not sweep while a plain thread is parked; the parent sweeps
+            // once it unparks). Parked in accept it would never unpark while
+            // the bodies serve, so nothing was reclaimed. Wait in slices and
+            // take the collection here between them; maybe_reclaim is a no-op
+            // under the allocation window.
+            const bool serve_reclaim =
+                aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() == 0;
+            const int wait_ms = serve_reclaim && (left_ms < 0 || left_ms > kAcceptReclaimSliceMs)
+                                    ? kAcceptReclaimSliceMs
+                                    : left_ms;
+            aura::serve::FdWaitStatus wst{};
+            {
+                aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                         op_name);
+                wst = io_wait_fd(lfd, kIoReadMask, wait_ms);
+            }
             if (wst == aura::serve::FdWaitStatus::Cancelled) {
                 (void)aura_fiber_cancel_take_current();
                 return make_io_cancel_cond();
+            }
+            if (wst == aura::serve::FdWaitStatus::Timeout && wait_ms != left_ms) {
+                ev.reclaim_tw_at_blocked_wait();
+                continue;
             }
             if (wst != aura::serve::FdWaitStatus::Ready)
                 return make_void();
