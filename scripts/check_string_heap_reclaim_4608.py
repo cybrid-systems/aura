@@ -145,7 +145,11 @@ def main() -> int:
     # ── AC2: the mark + the release in both reclaim paths ───────────
     mark = _between(gc, "static void file_reclaim_mark_value(", "bool Evaluator::reclaim_file_mode_unreachable(")
     must("seen_string" in mark, "AC2: the file-mode mark marks the string slots")
-    must("if (is_string(v))" in mark, "AC2: the mark handles a string value (the slot index)")
+    # #5737 replaced the is_string(v) test with the single-step tag dispatch
+    must(
+        "if (is_string(v))" in mark or "low8 == aura::compiler::types::kStringLow8" in mark,
+        "AC2: the mark handles a string value (the slot index)",
+    )
     file_mode = _between(
         gc, "bool Evaluator::reclaim_file_mode_unreachable(", "bool Evaluator::reclaim_tw_unreachable("
     )

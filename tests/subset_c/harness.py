@@ -9,6 +9,7 @@ and compare the two (#5582). Nothing here talks to libaura_rt.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -149,12 +150,26 @@ def driver_source(header: str, mapping: dict, cs: list[Call]) -> str:
     return "\n".join(lines)
 
 
+def parse_float(text: str) -> float:
+    """C printf %.17g ("nan", "-inf") or the interpreter's display ("+nan.0")."""
+    t = text.strip().lstrip("+")
+    if ("nan" in t or "inf" in t) and t.endswith(".0"):
+        t = t[:-2]
+    return float(t)
+
+
 def same_value(interp: str, native: str, ret: str) -> bool:
+    """#5763: Floats compare by bits that matter: NaN matches NaN (payload and
+    sign are not portable), and +0.0 / -0.0 must agree in sign."""
     if ret == "Float":
         try:
-            return float(interp) == float(native)
+            a = parse_float(interp)
+            b = parse_float(native)
         except ValueError:
             return False
+        if math.isnan(a) or math.isnan(b):
+            return math.isnan(a) and math.isnan(b)
+        return a == b and math.copysign(1.0, a) == math.copysign(1.0, b)
     return interp == native
 
 

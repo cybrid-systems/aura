@@ -214,6 +214,38 @@ def _cmd_memory_regression_gate() -> int:
     return 0
 
 
+def _cmd_subset_c_gate() -> int:
+    """Issue #5764: the no-runtime C subset theme under both gcc and clang.
+
+    The generated .c must build with -Wall -Wextra -Werror under either
+    compiler (clang alone flags unused static inline helpers), so the
+    PROCESS_GATE = "subset-c" themes run once per compiler on PATH.
+    """
+    import shutil
+
+    print(f"{B}═══ No-runtime C subset under gcc and clang (process themes with PROCESS_GATE = subset-c, #5764) ═══{N}")
+    if not (BUILD / "aura").is_file():
+        if not (BUILD / "CMakeCache.txt").is_file():
+            info("subset-c: no build tree (static gate) — skipped")
+            return 0
+        fail(f"subset-c: {BUILD / 'aura'} missing in a configured tree; build it first")
+        return 1
+    compilers = [cc for cc in ("gcc", "clang") if shutil.which(cc)]
+    if not compilers:
+        info("subset-c: no C compiler on PATH — skipped")
+        return 0
+    runner = ROOT / "tests" / "python" / "run.py"
+    for cc in compilers:
+        env = os.environ.copy()
+        env["CC"] = cc
+        r = subprocess.run([sys.executable, str(runner), "process", "--gate", "subset-c"], cwd=ROOT, env=env)
+        if r.returncode != 0:
+            fail(f"subset-c themes failed with CC={cc}")
+            return r.returncode
+    ok(f"subset-c themes clean with CC={' and CC='.join(compilers)}")
+    return 0
+
+
 def _cmd_cmake_no_llvm_configure() -> int:
     """Issue #5343: a configure without LLVM must succeed.
 
@@ -354,7 +386,12 @@ def cmd_gate():
     if changed and not full:
         info("changed mode: skipping chaos runtime profiles (static coverage already ran)")
     else:
-        rc = cmd_chaos_release_blocker_2902() or cmd_chaos_pr_hard_fail_gate() or _cmd_memory_regression_gate()
+        rc = (
+            cmd_chaos_release_blocker_2902()
+            or cmd_chaos_pr_hard_fail_gate()
+            or _cmd_memory_regression_gate()
+            or _cmd_subset_c_gate()
+        )
         if rc:
             return rc
 

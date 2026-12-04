@@ -17,6 +17,7 @@
 ;   (define (f a b) body ...)                 ; a plain define
 ;   (c-export f ...)          ; C ABI symbol + prototype in the header
 ;   (c-export-runtime f ...)  ; also callable from Aura via the std/ffi bridge
+;   (c-prefix mb-)            ; exported C names and struct typedefs get mb_
 ;
 ;   (with-region CAPACITY (lambda (r) body ...))  ; a region of CAPACITY bytes
 ;   (alloc r T)          ; zeroed T in region r -> (Ptr T)
@@ -75,6 +76,8 @@
 ; names and print nothing when a file ends with them.
 (defmacro (c-export . names) (list 'define 'aura-sub-exports (list 'quote names)))
 (defmacro (c-export-runtime . names) (list 'define 'aura-sub-runtime-exports (list 'quote names)))
+; (c-prefix mb-) prefixes the C names (#5765); nothing to do here.
+(defmacro (c-prefix p) (list 'define 'aura-sub-c-prefix (list 'quote p)))
 
 ; The expansion is built with list/cons, not quasiquote (see std/record).
 (defmacro (c-struct name . fields)

@@ -1,0 +1,30 @@
+; S016 / S019 (#5765): C standard library names, '__' anywhere and the
+; <stdint.h> families are reserved for exports, struct typedefs and members;
+; a member may still be named after a library function (time).
+(require "std/csub" all:)
+(c-struct size_t (a Int))
+(c-struct uint8_t (a Int))
+(c-struct Hdr (NULL Int) (INT64-MAX Int) (errno Int) (a--b Int) (va-list Int) (time Int))
+(c-sig abort () -> Void)
+(define (abort) (c-assert (> 0 1)))
+(c-sig memset (Int) -> Int)
+(define (memset x) x)
+(c-sig offsetof (Int) -> Int)
+(define (offsetof x) x)
+(c-sig get-a--b (Int) -> Int)
+(define (get-a--b x) x)
+(c-sig use-hdr ((Ptr Hdr)) -> Int)
+(define (use-hdr h) (Hdr-time h))
+(c-export abort memset offsetof get-a--b use-hdr)
+
+;; expect: S019 5:11
+;; expect: S019 6:11
+;; expect: S019 7:16
+;; expect: S019 7:27
+;; expect: S019 7:43
+;; expect: S019 7:55
+;; expect: S019 7:66
+;; expect: S016 18:11
+;; expect: S016 18:17
+;; expect: S016 18:24
+;; expect: S016 18:33

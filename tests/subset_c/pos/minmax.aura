@@ -1,0 +1,48 @@
+; #5763 corpus: min/max/abs on NaN and signed zeros give the interpreter's
+; exact result (std::min/std::max: the first argument wins a tie or an
+; unordered compare; abs of -0.0 is +0.0).
+(require "std/csub" all:)
+
+(c-sig fnan () -> Float)
+(define (fnan) (let ((z 0.0)) (/ z z)))
+
+(c-sig fmin-pick (Int Float) -> Float)
+(define (fmin-pick k x)
+  (cond ((= k 0) (min (fnan) x))
+        ((= k 1) (min x (fnan)))
+        ((= k 2) (max (fnan) x))
+        ((= k 3) (max x (fnan)))
+        ((= k 4) (min 0.0 (- 0.0)))
+        ((= k 5) (min (- 0.0) 0.0))
+        ((= k 6) (max 0.0 (- 0.0)))
+        ((= k 7) (max (- 0.0) 0.0))
+        ((= k 8) (abs (- 0.0)))
+        (else (min x 2.5))))
+
+; a NaN that went through min/max is still detected as NaN by the caller
+(c-sig nan-count (Float) -> Int)
+(define (nan-count x)
+  (let ((a (min (fnan) x)) (b (min x (fnan))) (c (max (fnan) x)) (d (max x (fnan))))
+    (+ (if (= a a) 0 1) (if (= b b) 0 1) (if (= c c) 0 1) (if (= d d) 0 1))))
+
+(c-sig imin-imax (Int Int) -> Int)
+(define (imin-imax a b) (- (* 3 (min a b)) (max a b)))
+
+(c-export fnan fmin-pick nan-count imin-imax)
+
+;; call: (fnan)
+;; call: (fmin-pick 0 1.5)
+;; call: (fmin-pick 1 1.5)
+;; call: (fmin-pick 2 1.5)
+;; call: (fmin-pick 3 1.5)
+;; call: (fmin-pick 4 1.5)
+;; call: (fmin-pick 5 1.5)
+;; call: (fmin-pick 6 1.5)
+;; call: (fmin-pick 7 1.5)
+;; call: (fmin-pick 8 1.5)
+;; call: (fmin-pick 9 -7.25)
+;; call: (nan-count 1.5)
+;; call: (nan-count -0.0)
+;; call: (imin-imax 4 -9)
+;; call: (imin-imax -9 4)
+;; call: (imin-imax 5 5)

@@ -1,5 +1,5 @@
 // Issue #5574 (v0.3.8): aura --emit-c --no-runtime [--freestanding]
-// [--no-line] [--check-only] [--bridge LIB] prog.aura [out.c]
+// [--no-line] [--check-only] [--bridge LIB] [--prefix PFX] prog.aura [out.c]
 //
 // The statically typed subset goes to plain C17 without libaura_rt. The
 // checker and emitter live in src/compiler/subset_c.ixx; this file only
@@ -18,7 +18,7 @@ namespace cli_subset_c_5574 {
 inline void usage() {
     std::println(std::cerr,
                  "usage: aura --emit-c --no-runtime [--freestanding] [--no-line] [--check-only]\n"
-                 "                    [--bridge LIB.so] prog.aura [out.c]\n"
+                 "                    [--bridge LIB.so] [--prefix PFX] prog.aura [out.c]\n"
                  "  writes out.c, out.h and out.map.json (default: prog.c beside prog.aura)\n"
                  "  rules: docs/subset-c.md");
 }
@@ -73,6 +73,17 @@ inline int run(int argc, char** argv) {
                 opt.bridge_library = argv[++i];
             } else {
                 opt.bridge_library = std::string(a.substr(9));
+            }
+        } else if (a == "--prefix" || a.starts_with("--prefix=")) {
+            // #5765: prepended to exported functions and struct typedefs
+            if (a == "--prefix") {
+                if (i + 1 >= argc) {
+                    std::println(std::cerr, "error: --prefix needs a C name prefix, e.g. mb_");
+                    return 1;
+                }
+                opt.prefix = argv[++i];
+            } else {
+                opt.prefix = std::string(a.substr(9));
             }
         } else if (a == "--error-format") {
             // --emit-c dispatches before main's global pre-scan runs
