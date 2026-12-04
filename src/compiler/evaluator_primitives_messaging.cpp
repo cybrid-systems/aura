@@ -2224,13 +2224,41 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // (cli_main_body_lock_acquire_impl); a body never touches it, so
             // the wait/join handoff helpers below become no-ops on the body
             // path (s_tls_cli_body_lock() stays null).
-            // Note (#5714 / #5729): do NOT auto-wrap an entire fiber:spawn
-            // body in a single request arena — a spawned fiber may be a
-            // long-lived event loop or worker whose temporary garbage must be
-            // reclaimed by periodic GC while the fiber is still running.
-            // Bounded request boundaries use serve_async exec auto-wrap or
-            // explicit (with-request-arena thunk).
-            *result_ptr = ev.apply_closure(cid, {});
+            // Issue #5761 (L1 step 1): the body runs in a fiber-private frame.
+            // What it allocates and never lets escape is handed back as one
+            // block when the body returns, without a shared mark. The #5714 /
+            // #5729 objection to one whole-body request arena (a long-lived
+            // event loop's garbage must still be reclaimed while it runs) is
+            // met by graduation: once the frame has tagged
+            // kFiberPrivateGraduateObjs objects, the next safepoint turns them
+            // into shared-heap objects for the periodic GC, so at most one
+            // window is ever held out of it. AURA_FIBER_PRIVATE_HEAP=0 runs
+            // the body in the shared heap as before.
+            {
+                struct FiberPrivateHeapScope {
+                    Evaluator& ev;
+                    aura::req_arena::RequestArenaFrame* frame;
+                    std::optional<EvalValue>& out;
+                    FiberPrivateHeapScope(Evaluator& e, aura::req_arena::RequestArenaFrame* f,
+                                          std::optional<EvalValue>& o) noexcept
+                        : ev(e)
+                        , frame(f)
+                        , out(o) {}
+                    ~FiberPrivateHeapScope() {
+                        if (frame == nullptr)
+                            return;
+                        // The result escapes to every joiner: promote it, then
+                        // release everything else the body left in the frame.
+                        const EvalValue r = out.has_value() ? *out : make_void();
+                        (void)ev.exit_request_arena(frame, r);
+                    }
+                    FiberPrivateHeapScope(const FiberPrivateHeapScope&) = delete;
+                    FiberPrivateHeapScope& operator=(const FiberPrivateHeapScope&) = delete;
+                    FiberPrivateHeapScope(FiberPrivateHeapScope&&) = delete;
+                    FiberPrivateHeapScope& operator=(FiberPrivateHeapScope&&) = delete;
+                } private_heap(ev, ev.enter_fiber_private_heap(), *result_ptr);
+                *result_ptr = ev.apply_closure(cid, {});
+            }
             // Issue #4699: publish the body end so a sibling body that is
             // waiting for its turn (a cooperative yield) does not stall on
             // a takeover that will never come.

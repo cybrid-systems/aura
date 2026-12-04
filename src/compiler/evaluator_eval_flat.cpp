@@ -2209,6 +2209,9 @@ std::uint64_t Evaluator::gc_pacer_target_pause_us() const noexcept {
 }
 
 void Evaluator::maybe_reclaim_tw_unreachable() {
+    // Issue #5761: a full fiber-private window graduates first, so the
+    // collection below sees its objects as ordinary shared-heap objects.
+    maybe_graduate_fiber_private_heap();
     // #4474: the pacer cooldown skips a due mark while the pair freelist is
     // empty, and the next slice waits out the assist stride, so a 5000-cons
     // loop grew pairs_ by 5000. The default slice budget finishes that one

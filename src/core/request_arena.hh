@@ -24,6 +24,11 @@ namespace aura::req_arena {
 inline constexpr std::uint8_t kPoisonByte = 0xDE;
 inline constexpr std::size_t kDefaultChunkBytes = 64uz * 1024;
 inline constexpr std::size_t kMaxNestingDepth = 16;
+// Issue #5761 (L1 step 1): a fiber-private frame that has tagged this many
+// objects since its last graduation hands them to the shared heap at the next
+// safepoint, so a long-lived fiber falls back to periodic shared-heap GC with
+// at most this many objects held out of it.
+inline constexpr std::uint64_t kFiberPrivateGraduateObjs = 1uz << 14;
 
 // Escape site categories for metrics & high-promotion diagnostics.
 enum class EscapeSite : std::uint8_t {
@@ -104,6 +109,27 @@ inline bool auto_wrap_enabled() noexcept {
     return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
 }
 
+// Issue #5761: fiber:spawn bodies run in a fiber-private frame (default ON).
+inline bool fiber_private_heap_enabled() noexcept {
+    const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FIBER_PRIVATE_HEAP);
+    if (!raw || raw[0] == '\0')
+        return true;
+    const std::string_view v(raw);
+    return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
+}
+
+// Issue #5761: objects a fiber-private frame may hold before it graduates.
+inline std::uint64_t fiber_private_window() noexcept {
+    const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FIBER_PRIVATE_WINDOW);
+    if (!raw || raw[0] == '\0')
+        return kFiberPrivateGraduateObjs;
+    char* end = nullptr;
+    const unsigned long long v = std::strtoull(raw, &end, 10);
+    if (end == raw || v == 0)
+        return kFiberPrivateGraduateObjs;
+    return v < 256 ? 256 : static_cast<std::uint64_t>(v);
+}
+
 inline bool poison_enabled() noexcept {
     const char* raw = ::aura::config::raw(::aura::config::Key::AURA_ARENA_POISON);
     if (raw && raw[0] != '\0') {
@@ -164,6 +190,13 @@ struct RequestArenaFrame {
     std::uint64_t promoted_bytes = 0;
     std::array<std::uint64_t, kEscapeSiteCount> site_promotions{};
     EscapeSite dominant_site = EscapeSite::Return;
+    // Issue #5761: set for the frame a fiber:spawn body runs in. Only such a
+    // frame graduates; request frames keep the #5714 whole-request contract.
+    bool fiber_private = false;
+    std::uint64_t since_graduation = 0;
+    std::uint64_t graduate_window = kFiberPrivateGraduateObjs;
+    std::uint64_t graduations = 0;
+    std::uint64_t graduated_objs = 0;
 
     ~RequestArenaFrame() { destroy_chunks(); }
 
@@ -219,6 +252,34 @@ struct RequestArenaFrame {
     void note_alloc(std::uint64_t bytes) noexcept {
         ++alloc_objs;
         alloc_bytes += bytes;
+        if (fiber_private)
+            ++since_graduation;
+    }
+
+    [[nodiscard]] bool graduation_due() const noexcept {
+        return fiber_private && since_graduation >= graduate_window;
+    }
+
+    // Issue #5761: after the owner tags of every listed slot were cleared,
+    // forget the lists (they live in the bump chunks) and keep the frame id,
+    // so the fiber goes on allocating privately.
+    void finish_graduation(std::uint64_t objs) noexcept {
+        while (extra_chunks) {
+            BumpChunk* p = extra_chunks->prev;
+            std::free(extra_chunks);
+            extra_chunks = p;
+        }
+        if (head_chunk)
+            head_chunk->used = 0;
+        pairs_head = nullptr;
+        vectors_head = nullptr;
+        strings_head = nullptr;
+        hashes_head = nullptr;
+        closures_head = nullptr;
+        cells_head = nullptr;
+        since_graduation = 0;
+        ++graduations;
+        graduated_objs += objs;
     }
 
     void note_promote(EscapeSite site, std::uint64_t objs, std::uint64_t bytes) noexcept {
@@ -244,6 +305,11 @@ struct RequestArenaFrame {
         promoted_bytes = 0;
         site_promotions.fill(0);
         dominant_site = EscapeSite::Return;
+        fiber_private = false;
+        since_graduation = 0;
+        graduate_window = kFiberPrivateGraduateObjs;
+        graduations = 0;
+        graduated_objs = 0;
         if (head_chunk)
             head_chunk->used = 0;
     }
@@ -300,6 +366,9 @@ struct RequestArenaStats {
     std::uint64_t arena_promoted_bytes_total = 0;
     std::uint64_t high_promotion_warnings = 0;
     std::uint64_t poison_runs = 0;
+    std::uint64_t fiber_private_frames = 0;
+    std::uint64_t fiber_private_graduations = 0;
+    std::uint64_t fiber_private_graduated = 0;
     std::array<std::uint64_t, kEscapeSiteCount> by_site{};
     std::string last_diagnostic;
 };
@@ -315,6 +384,9 @@ struct GlobalState {
     std::atomic<std::uint64_t> arena_promoted_bytes_total{0};
     std::atomic<std::uint64_t> high_promotion_warnings{0};
     std::atomic<std::uint64_t> poison_runs{0};
+    std::atomic<std::uint64_t> fiber_private_frames{0};
+    std::atomic<std::uint64_t> fiber_private_graduations{0};
+    std::atomic<std::uint64_t> fiber_private_graduated{0};
     std::array<std::atomic<std::uint64_t>, kEscapeSiteCount> by_site{};
     std::mutex diag_mu;
     std::string last_diagnostic;
@@ -389,6 +461,11 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
     g.arena_reclaimed_total.fetch_add(reclaimed_objs, std::memory_order_relaxed);
     g.arena_promoted_total.fetch_add(f->promoted_objs, std::memory_order_relaxed);
     g.arena_promoted_bytes_total.fetch_add(f->promoted_bytes, std::memory_order_relaxed);
+    if (f->fiber_private) {
+        g.fiber_private_frames.fetch_add(1, std::memory_order_relaxed);
+        g.fiber_private_graduations.fetch_add(f->graduations, std::memory_order_relaxed);
+        g.fiber_private_graduated.fetch_add(f->graduated_objs, std::memory_order_relaxed);
+    }
     for (std::size_t i = 0; i < kEscapeSiteCount; ++i) {
         if (f->site_promotions[i] > 0)
             g.by_site[i].fetch_add(f->site_promotions[i], std::memory_order_relaxed);
@@ -448,6 +525,9 @@ inline RequestArenaStats snapshot_stats() {
     out.arena_promoted_bytes_total = g.arena_promoted_bytes_total.load(std::memory_order_relaxed);
     out.high_promotion_warnings = g.high_promotion_warnings.load(std::memory_order_relaxed);
     out.poison_runs = g.poison_runs.load(std::memory_order_relaxed);
+    out.fiber_private_frames = g.fiber_private_frames.load(std::memory_order_relaxed);
+    out.fiber_private_graduations = g.fiber_private_graduations.load(std::memory_order_relaxed);
+    out.fiber_private_graduated = g.fiber_private_graduated.load(std::memory_order_relaxed);
     for (std::size_t i = 0; i < kEscapeSiteCount; ++i)
         out.by_site[i] = g.by_site[i].load(std::memory_order_relaxed);
     {

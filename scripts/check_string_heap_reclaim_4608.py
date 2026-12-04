@@ -73,6 +73,7 @@ Exit 0 = all rows satisfied. Exit 1 = missing gate or contract row.
 from __future__ import annotations
 
 import glob
+import re
 import sys
 from pathlib import Path
 
@@ -168,8 +169,10 @@ def main() -> int:
         must("free_slot_snapshot()" in body, f"AC2: the {name} reclaim snapshots the free slots")
         must("short_str_cache_" in body, f"AC2: the {name} reclaim roots the intern caches")
         must("live_strings" in body, f"AC2: the {name} reclaim counts the live string slots")
+    # a789453c9 wrapped this call (clang-format), so match it across whitespace.
     must(
-        "note_live_set_for_reclaim_trigger(live_pairs + live_vecs + live_strings" in file_mode,
+        re.search(r"note_live_set_for_reclaim_trigger\(\s*live_pairs\s*\+\s*live_vecs\s*\+\s*live_strings", file_mode)
+        is not None,
         "AC2: the file-mode trigger counts the live string slots",
     )
     must("live_cells + live_strings" in tw, "AC2: the tree-walker trigger counts the live string slots")
