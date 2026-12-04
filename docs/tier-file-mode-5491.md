@@ -53,3 +53,15 @@ Fresh process, min of three, OrbStack Linux aarch64:
   not this TW hook.
 - `test_tier_jit_file_mode_5491` runs the probe as a real file, checks
   the tier trace and the tier-off/tier-on equality.
+
+## Follow-up: no entry for closures that can never run native (#5760)
+
+The call-head fallback above let every fresh closure reach the hook under
+its call-head name: a named-let `loop`, or a per-call lambda. The hook's
+map is keyed by closure word and closure ids are never reused, so each one
+left an entry and a `TierSlot4682` behind for the life of the service
+(about 980 B per `evo:trial`, four `loop` closures each, in the #5662
+window). Only the current top binding of a name can run native
+(`tw_tier_self_bound_4682_`), so the hook now creates an entry only for
+such a closure, and prunes entries whose closure was rebound away once the
+map doubles. The `sum` probe above still tiers (0.113 s vs 0.109 s before).

@@ -7695,8 +7695,15 @@ public:
         std::uint32_t body_id = 0;
         std::uint64_t lifetime_version = 0;
         std::string name;
+        // Issue #5760: the closure word itself, so a prune can re-ask
+        // tw_tier_self_bound_4682_ whether this entry can still run native.
+        types::EvalValue fn{};
     };
     std::unordered_map<std::int64_t, TwTierEntry4682> tw_tier_4682_;
+    // Issue #5760: size at which the next insert prunes entries whose closure
+    // is no longer the top binding of its name (amortised: doubles each time).
+    static constexpr std::size_t kTwTierPruneFloor4682 = 64;
+    std::size_t tw_tier_prune_at_4682_ = kTwTierPruneFloor4682;
     // name -> (self cell index, closure word last stored there)
     std::unordered_map<std::string, std::pair<std::uint32_t, types::EvalValue>> tw_self_cell_4682_;
     std::thread::id tw_tier_thread_4682_ = std::this_thread::get_id();
@@ -7845,13 +7852,40 @@ public:
         return *v == fnv;
     }
 
+    // Issue #5760: drop entries whose closure was rebound away (a hot
+    // define redefined in a loop, an evo:trial rebind) once the map doubles
+    // since the last prune. A queued job keeps its own shared_ptr to the
+    // slot, so erasing here never frees a slot the worker still writes.
+    void tw_tier_prune_4682_() {
+        if (tw_tier_4682_.size() < tw_tier_prune_at_4682_)
+            return;
+        std::erase_if(tw_tier_4682_, [this](const auto& kv) {
+            return !tw_tier_self_bound_4682_(kv.second.name, kv.second.fn);
+        });
+        tw_tier_prune_at_4682_ = std::max(kTwTierPruneFloor4682, tw_tier_4682_.size() * 2);
+    }
+
     std::optional<types::EvalValue> tw_tier_try_4682_(types::EvalValue fnv, std::string_view name,
                                                       const void* flat, const void* pool,
                                                       std::uint32_t body_id, std::uint64_t lv,
                                                       std::span<const types::EvalValue> args) {
         if (std::this_thread::get_id() != tw_tier_thread_4682_)
             return std::nullopt;
-        auto& e = tw_tier_4682_[fnv.val];
+        // Issue #5760: closure words come from a monotonic id allocator, so
+        // every fresh closure is a new key. Only the current top binding of
+        // `name` can ever run native (tw_tier_self_bound_4682_ below), so a
+        // closure that is not one - a named-let `loop` or a per-call lambda
+        // reaching the hook through its call-head name (#5491) - gets no
+        // entry at all. Before this, each such closure left an entry and a
+        // TierSlot behind for the life of the service (~980 B per evo:trial).
+        auto it = tw_tier_4682_.find(fnv.val);
+        if (it == tw_tier_4682_.end()) {
+            if (!tw_tier_self_bound_4682_(name, fnv))
+                return std::nullopt;
+            tw_tier_prune_4682_();
+            it = tw_tier_4682_.try_emplace(fnv.val).first;
+        }
+        auto& e = it->second;
         if (!e.slot || e.flat != flat || e.body_id != body_id || e.lifetime_version != lv ||
             e.name != name) {
             e.slot = std::make_shared<TierSlot4682>();
@@ -7859,6 +7893,7 @@ public:
             e.body_id = body_id;
             e.lifetime_version = lv;
             e.name = std::string(name);
+            e.fn = fnv;
         }
         auto slot_ref = e.slot; // the map may rehash under a nested call
         auto& slot = *slot_ref;

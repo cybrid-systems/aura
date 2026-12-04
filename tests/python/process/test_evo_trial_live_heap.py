@@ -7,6 +7,7 @@ import unittest
 PROCESS_THEME = "evo-trial-live-heap"
 PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 900
+PROCESS_GATE = "memory"  # Issue #5760: build.py gate runs this theme
 PARTS = ("evo_trial_live_heap",)
 CASES = (
     (

@@ -156,6 +156,7 @@ class TestTickPairLeak5668(unittest.TestCase):
 PROCESS_THEME = "tick-pair-leak"
 PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 300
+PROCESS_GATE = "memory"  # Issue #5760: build.py gate runs this theme
 PARTS = ()
 CASES = (
     (
