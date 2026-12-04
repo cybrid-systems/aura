@@ -3016,10 +3016,9 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                     if (st == std::cv_status::timeout && !is_ready() &&
                         ev.tw_blocked_wait_reclaim_due()) {
                         lock.unlock();
-                        aura_tw_plain_park_end(park_5729.parked);
-                        park_5729.parked = 0;
+                        park_5729.unpark();
                         ev.reclaim_tw_at_blocked_wait();
-                        park_5729.parked = aura_tw_plain_park_begin();
+                        park_5729.repark();
                         lock.lock();
                     }
                 }

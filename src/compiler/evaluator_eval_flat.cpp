@@ -1825,6 +1825,8 @@ namespace {
         bool requested = false;
         // Issue #5761: the wait ran out of budget (not a stand-down).
         bool timed_out = false;
+        // Issue #5761: tw_stw_release ran; the collect mutex is still held.
+        bool released = false;
     };
 
     void tw_stw_end(TwStwHandle& h);
@@ -1934,11 +1936,22 @@ namespace {
         return h.ok;
     }
 
-    void tw_stw_end(TwStwHandle& h) {
-        if (h.epoch == 0)
+    // Issue #5761: let the parked threads run again but keep the collect
+    // mutex, so no other collector starts an epoch while this one still
+    // finishes work outside the stop (the closure sweep). tw_stw_end then
+    // only drops the mutex.
+    void tw_stw_release(TwStwHandle& h) {
+        if (h.epoch == 0 || h.released)
             return;
         t_tw_stw_owner = false;
         g_tw_stw_release.store(h.epoch, std::memory_order_release);
+        h.released = true;
+    }
+
+    void tw_stw_end(TwStwHandle& h) {
+        if (h.epoch == 0)
+            return;
+        tw_stw_release(h);
         h.epoch = 0;
         g_tw_collect_mu.unlock();
     }
@@ -3054,14 +3067,31 @@ bool Evaluator::reclaim_tw_unreachable_now() {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
             // Issue #5761: a trim now would run before the deferred frees
             // below and miss their pages; owe it to the next epoch instead.
-            if (deferred_frees.snaps.empty() && deferred_frees.closures.empty())
+            if (deferred_frees.snaps.empty() && !deferred_frees.closure_sweep.armed)
                 ::malloc_trim(0);
             else
                 tw_trim_pending_.store(true, std::memory_order_relaxed);
         }
     }
+    // Issue #5761: the closure shards are locked inside the epoch, the
+    // parked fibers released, then the registry is swept shard by shard
+    // while they run. The collect mutex is held until that sweep is done.
+    tw_closure_sweep_lock(deferred_frees);
     // Issue #4713: release every parked fiber only after the sweep.
+    tw_stw_release(stw);
+    const std::uint64_t cl_sweep_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t cl_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
+    const bool cl_sweep = deferred_frees.closure_sweep.armed;
+    tw_closure_sweep_run(deferred_frees);
     tw_stw_end(stw);
+    if (cl_sweep) {
+        // Issue #5761: not a stop — only threads that touch a locked shard
+        // waited — but kept visible next to the pause it came out of.
+        aura::gc_trace::record_stw_phase("closures_after_stw", "tw_reclaim", cl_sweep_start_us,
+                                         aura::gc_trace::now_steady_us(), cl_sweep_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms(), 0,
+                                         deferred_frees.closures.size());
+    }
     if (swept) {
         // Issue #5732: feed the pause budget and report the live/freed
         // counts the mark actually saw (the trace used to say 0/0).

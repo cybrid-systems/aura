@@ -18,7 +18,8 @@
 // tree-walker frame (a condvar / poll / accept / recv); the bracket asserts
 // that the segment is stable for its whole lifetime, which is exactly what a
 // blocked primitive can promise and a running one cannot.
-#pragma once
+#ifndef AURA_COMPILER_TW_PLAIN_PARK_H
+#define AURA_COMPILER_TW_PLAIN_PARK_H
 
 extern "C" {
 // 1 = this thread's plain segment is parked for the caller; 0 = nothing to
@@ -34,15 +35,28 @@ namespace aura::compiler {
 // RAII face. Declare it BEFORE the lock guard of the wait it wraps so the
 // lock is released before the segment is handed back (the unpark can wait out
 // a sweep, and a peer must not queue behind that while we hold a hot mutex).
-struct TwPlainPark {
-    int parked = 0;
+class TwPlainPark {
+public:
     TwPlainPark() noexcept
-        : parked(aura_tw_plain_park_begin()) {}
-    ~TwPlainPark() { aura_tw_plain_park_end(parked); }
+        : parked_(aura_tw_plain_park_begin()) {}
+    ~TwPlainPark() { aura_tw_plain_park_end(parked_); }
     TwPlainPark(const TwPlainPark&) = delete;
     TwPlainPark& operator=(const TwPlainPark&) = delete;
     TwPlainPark(TwPlainPark&&) = delete;
     TwPlainPark& operator=(TwPlainPark&&) = delete;
+
+    // Step out of the park for a while (e.g. to take a collection between
+    // wait slices) and back in; the destructor then undoes only the re-park.
+    void unpark() noexcept {
+        aura_tw_plain_park_end(parked_);
+        parked_ = 0;
+    }
+    void repark() noexcept { parked_ = aura_tw_plain_park_begin(); }
+
+private:
+    int parked_ = 0;
 };
 
 } // namespace aura::compiler
+
+#endif // AURA_COMPILER_TW_PLAIN_PARK_H
