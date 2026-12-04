@@ -197,7 +197,10 @@ class TestSubsetC(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         undefined = h.nm_undefined(self.work / "ringbuf.o")
         self.assertFalse({s for s in undefined if s.startswith("aura_")}, undefined)
-        self.assertLessEqual(undefined, {"abort", "__stack_chk_fail"}, undefined)
+        # Ubuntu's gcc defaults to -fstack-protector-strong; the arm64
+        # prologue reads the libc canary through __stack_chk_guard (x86_64
+        # reaches it through %fs). Both are libc symbols, not runtime deps.
+        self.assertLessEqual(undefined, {"abort", "__stack_chk_fail", "__stack_chk_guard"}, undefined)
         r = sh([self.cc, "-std=c17", "-Wall", "-Wextra", "-Werror", "ringbuf.o", "main.c", "-o", "rb"], cwd=self.work)
         self.assertEqual(r.returncode, 0, r.stderr)
         run = subprocess.run([str(self.work / "rb")], capture_output=True, text=True, timeout=30)
