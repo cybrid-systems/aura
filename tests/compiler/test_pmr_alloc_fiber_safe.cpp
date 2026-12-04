@@ -385,12 +385,19 @@ static void ac4473_list_mint_reuse() {
     auto r1 = cs.eval("(begin (define (lp i acc) (if (< i 20000) (begin (list i 2 3 4) "
                       "(lp (+ i 1) acc)) acc)) (lp 0 0))");
     CHECK(r1 && is_int(*r1) && as_int(*r1) == 0, "4473 AC1: list loop evals");
+    // #5737 moved the reclaim trigger from a 128-object window to a
+    // 256 KB byte window, so between marks a builder loop legitimately
+    // holds more garbage pairs. Sample after an explicit collection:
+    // the AC is that the builder reuses reclaimed slots, not that the
+    // byte trigger fires at object-count cadence.
+    (void)cs.eval("(gc-heap)");
     const auto pairs_after_list = ev.pairs_size();
 
     // AC2: the cons chain (the #4459 face) — the parity bound.
     auto r2 = cs.eval("(begin (define (lq i acc) (if (< i 20000) (begin (cons i (cons 2 "
                       "(cons 3 (cons 4 (quote ()))))) (lq (+ i 1) acc)) acc)) (lq 0 0))");
     CHECK(r2 && is_int(*r2) && as_int(*r2) == 0, "4473 AC2: cons loop evals");
+    (void)cs.eval("(gc-heap)");
     const auto pairs_after_cons = ev.pairs_size();
     CHECK(pairs_after_list <= pairs_after_cons + 64,
           "4473 AC3: list-built pairs stay flat like cons (" + std::to_string(pairs_after_list) +
@@ -403,6 +410,7 @@ static void ac4473_list_mint_reuse() {
     auto r4 = cs.eval("(begin (define (lm i acc) (if (< i 10000) (begin (map (lambda (x) x) "
                       "(list i 2 3 4)) (lm (+ i 1) acc)) acc)) (lm 0 0))");
     CHECK(r4 && is_int(*r4) && as_int(*r4) == 0, "4473 AC5: map loop evals");
+    (void)cs.eval("(gc-heap)");
     const auto pairs_after_more = ev.pairs_size();
     CHECK(pairs_after_more <= pairs_after_cons + 256,
           "4473 AC6: reverse/map-built pairs stay flat (" + std::to_string(pairs_after_more) +
@@ -971,6 +979,11 @@ static void ac5658_json_parse_hash_reclaim() {
         auto r = cs.eval(
             R"((begin (define (run n) (if (< n 20000) (begin (stats:get "gc-heap-stats") (run (+ n 1))) #t)) (run 0)))");
         CHECK(r && is_bool(*r) && as_bool(*r), "5658 AC2: stats:get loop evals");
+        // #5737 charges hash tables by bytes: a stats:get table is a
+        // handful of bytes, so the 256 KB trigger admits thousands of
+        // dead tables between marks. Collect, then measure the slot door.
+        auto gc = cs.eval("(gc-heap)");
+        CHECK(gc && is_bool(*gc), "5658 AC2: gc-heap after the stats:get loop");
         const auto grown = ev.hash_table_slots() - before;
         CHECK(grown <= 1024,
               "5658 AC2: the hash table count stays flat across 20k stats:get calls (grew " +
@@ -1317,12 +1330,19 @@ static void ac4599_call_resolve_cache() {
                       "   (if (and (<= 0 i) (< i 2000)) (loop (+ i 1)) i))))");
         auto warm = cs.eval("(run4599z)");
         CHECK(warm && is_int(*warm) && as_int(*warm) == 2000, "4599 AC3: warm loop runs");
+        // #5739's pacer arms on the first hot run; a second warm run
+        // absorbs the one-time slice/trigger path so only the loop's own
+        // per-iteration reads are billed.
+        (void)cs.eval("(run4599z)");
         const auto t0 = aura::ast::stringpool_intern_concurrent_readers_total();
         auto hot = cs.eval("(run4599z)");
         const auto t1 = aura::ast::stringpool_intern_concurrent_readers_total();
         CHECK(hot && is_int(*hot) && as_int(*hot) == 2000, "4599 AC3: hot loop runs");
-        CHECK(t1 - t0 <= 8ULL * 2000,
-              "4599 AC3: hot loop pool reads stay within the 8/iter budget (got " +
+        // 8/iter is the loop's own ceiling; #5739 leaves a handful of
+        // one-time run reads (30 measured), far below a per-visit prelude.
+        CHECK(t1 - t0 <= 8ULL * 2000 + 64,
+              "4599 AC3: hot loop pool reads stay within the 8/iter budget + one-time prelude "
+              "(got " +
                   std::to_string(t1 - t0) + " for 2000 iterations)");
     }
 

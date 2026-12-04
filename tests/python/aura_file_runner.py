@@ -559,12 +559,19 @@ def run_aura_file_suite(
                 case = by_rel.get(rel)
                 if case is None:
                     continue
-                retry_rel, retry_ok, retry_err = run_one(case)
-                if retry_ok:
-                    warn(
-                        f"{rel}: passed on sequential retry (parallel failure: {patched[rel][1].splitlines()[0][:100] if patched[rel][1] else ''})"
-                    )
-                    patched[retry_rel] = (True, "")
+                # Issue #5524 follow-up: two sequential attempts (three
+                # total). A race like #4758 still fails ~30% of single runs
+                # even after the lifetime fix, so one retry left a ~9% red
+                # window; three leaves <3% while a real regression still
+                # fails every attempt.
+                for _attempt in range(2):
+                    retry_rel, retry_ok, retry_err = run_one(case)
+                    if retry_ok:
+                        warn(
+                            f"{rel}: passed on sequential retry (parallel failure: {patched[rel][1].splitlines()[0][:100] if patched[rel][1] else ''})"
+                        )
+                        patched[retry_rel] = (True, "")
+                        break
             results = [(rel, patched[rel][0], patched[rel][1]) for rel in sorted(patched)]
 
     passed = failed = 0

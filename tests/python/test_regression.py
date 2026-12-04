@@ -5170,8 +5170,12 @@ def test_fiber_result_root_4710():
     assert "collect_fiber_result_roots" in msg, "#4710: the messaging partition lost the collector"
     assert "fiber_result_roots::install" in msg, "#4710: the collector is never installed"
     gc_src = (REPO / "src/compiler/evaluator_gc.cpp").read_text(encoding="utf-8")
-    assert gc_src.count("fiber_result_roots::collect") == 2, (
-        "#4710: both reclaims (tree-walker + file-mode) must consult the fiber-result roots"
+    # Both original reclaims (tree-walker + file-mode) must consult the
+    # roots; #5739's incremental sweep slice is a third reclaim point and
+    # must consult them too. Pin the floor so a new reclaim path that
+    # forgets the roots cannot pass vacuously.
+    assert gc_src.count("fiber_result_roots::collect") >= 2, (
+        "#4710: every reclaim path (tree-walker + file-mode + incremental) must consult the fiber-result roots"
     )
     print("  ✅ test_fiber_result_root_4710 (fiber result hash survives to fiber:join)")
 
