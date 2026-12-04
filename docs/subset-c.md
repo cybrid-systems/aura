@@ -83,7 +83,7 @@ A subset file is plain Aura that requires `std/csub`:
 | `(ConstPtr T)` | `const T *` | writes through it are S020 |
 | `(Array T N)` | `T[N]` | only as a struct field or behind a pointer (`alloc`) |
 | `Region` | `aura_sub_region *` | parameter type only |
-| `(Fn (T ...) R)` | function pointer | no captures; internal only: not in an exported signature (S016) |
+| `(Fn (T ...) R)` | function pointer (`aura_sub_fn_...` typedef) | no captures; in an exported or `c-extern` signature it is a C callback, and the header declares its typedef (#5770) |
 | `Name` (a `c-struct`) | `struct Name` | by pointer only, never by value |
 | `U8` `U16` `U32` | `uint8_t` `uint16_t` `uint32_t` | storage only (#5770): a struct field or an array element |
 | `I8` `I16` `I32` | `int8_t` `int16_t` `int32_t` | storage only; see below |
@@ -113,6 +113,19 @@ named `let` (compiled to a C loop; every recursive call must be a tail call),
   an error / trap 1. Each compiles to one C operation plus its checks.
   Mixing Int and Float is an error (S007); convert with `exact->inexact`
   (or `inexact`) and `float->int` (truncates toward zero).
+* Float math (#5770): `sqrt sin cos tan asin acos atan exp log log10 floor`
+  `ceil`/`ceiling`, `trunc`/`truncate` (one Float) and `pow` (two), each
+  returning a Float, as the interpreter's (which call the same C library
+  functions, so results agree bit for bit on one host). The `.c` includes
+  `<math.h>` and calls them (link with `-lm`); `--freestanding` output has
+  no `<math.h>` and calls `__builtin_sqrt` etc., which GCC and Clang inline
+  where the target has an instruction and otherwise turn into a call to the
+  libm function the embedder links (MISRA DEV-005). An Int operand is S007
+  (convert with `exact->inexact`). `round` is not compiled (the interpreter
+  returns an Int or a Float depending on the value); it and other C math
+  (`fmod`, `atan2`, `hypot`, ...) are S003 with a hint to declare the C
+  function: `(c-extern fmod (Float Float) -> Float "<math.h>")`. A function
+  of the file with one of these names is called instead.
 * Memory: `(with-region CAP (lambda (r) ...))`, `(alloc r T)`,
   `(alloc r (Array T N))`, `aref aset! alen`, `ptr-ref ptr-set!`, the struct
   accessors.
@@ -171,7 +184,7 @@ Every diagnostic is `file:line:col: error[Sxxx title]: message`; with
 <a id="S013"></a>**S013 pointer-rebind** `set!` on a pointer, region or function variable.
 <a id="S014"></a>**S014 region-use** `alloc` without a Region, a malformed `with-region`, a Region returned or stored.
 <a id="S015"></a>**S015 non-tail-loop** a call to a named `let` loop that is not in tail position.
-<a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, an unknown export, an exported function with a `(Fn ...)` parameter, or a `c-prefix`/`--prefix` that does not start a valid non-reserved C name.
+<a id="S016"></a>**S016 c-abi** an export whose C name is invalid or reserved, an unknown export, or a `c-prefix`/`--prefix` that does not start a valid non-reserved C name.
 <a id="S017"></a>**S017 runtime-boundary** a `c-export-runtime` function whose signature is not Int/Float only.
 <a id="S018"></a>**S018 top-level** a top-level form other than `require`, `c-struct`, `c-sig`, `c-extern`, `define` of a function or literal constant, `c-prefix` and exports; a file without `(require "std/csub" all:)` (it could not run in the interpreter); a `require` of a missing, cyclic or non-compiling subset file, or of a std module other than std/csub (#5770).
 <a id="S019"></a>**S019 struct-definition** a struct containing itself by value, a duplicate field, a struct or field whose C name is invalid or reserved.
@@ -194,7 +207,7 @@ A subset file can call C and use other subset files (#5770):
 * `(c-extern name (T ...) -> R ["header.h" | "<header.h>"])` declares a C
   function. Its C name is the export spelling of `name` (`hal-ticks` is
   `hal_ticks`; no prefix). Parameters are Int, Float, Bool or pointers
-  (S023 for a struct by value, S016 for a function value); the result is
+  (S023 for a struct by value) or `(Fn ...)` callbacks; the result is
   one of those or `Void`. The `.c` includes the header, or declares
   `extern R name(T ...);` when there is none. The stack budget (#5771)
   counts a C function as 0 bytes of region buffers.
@@ -212,6 +225,42 @@ A subset file can call C and use other subset files (#5770):
   first is quoted) and a std module other than std/csub are S018.
 * `examples/subset_c/modules/` (geom, track, hal.c) is compiled, linked and
   compared with the interpreter by `tests/python/process/test_subset_c_modules.py`.
+
+## Device registers and callbacks
+
+For firmware (#5770 step 3):
+
+```scheme
+(mmio-write32! (+ base CR) (bitwise-ior (mmio-read32 (+ base CR)) 13))
+(mmio-write8! (+ base DR) b)
+(mmio-read16 (+ base RXCNT))
+```
+
+* `(mmio-read8 a)`, `(mmio-read16 a)`, `(mmio-read32 a)` return the register
+  at Int address `a` as an Int; `(mmio-write8! a v)`, `mmio-write16!`,
+  `mmio-write32!` store one. In C each is exactly one volatile load or store
+  (`*(volatile uint32_t *)(uintptr_t)a`), so the compiler neither drops nor
+  merges them, and a read whose value is unused is still performed. An
+  address below 0 or not aligned to the width traps 2; a value that does not
+  fit the width traps 1. The integer-to-pointer cast is MISRA R11.4/R11.6
+  (advisory), which `scripts/subset_c_misra.py` does not scan.
+* In the interpreter the registers are a simulated little-endian byte
+  memory, so the same driver runs against a model:
+  `(csub-mmio-on-read! addr (lambda () value))` makes a register act (a
+  status bit that sets after some polls), `(csub-mmio-on-write! addr
+  (lambda (v) ...))` sees stores, `(csub-mmio-reset!)` clears all.
+* Callbacks: an exported function may take a `(Fn (T ...) R)` parameter,
+  and so may a `c-extern` function. The header declares the function-pointer
+  typedef (`typedef void (*aura_sub_fn_ii_v)(int64_t, int64_t);`; the name
+  spells the signature and is guarded, so two modules can both declare it).
+  C passes any function of that type; the subset passes one of its own
+  functions or a non-capturing lambda, which the board's C may keep and call
+  later (an interrupt handler). The stack budget (#5771) does not see into a
+  C callback, as with any C function.
+* `examples/subset_c/mmio/` (uart.aura, board.c) runs on a host array in C
+  and on the model in the interpreter and must print the same values;
+  `tests/python/process/test_subset_c_mmio.py` also checks the traps, the
+  `--freestanding` object and the MISRA gate.
 
 ## Memory: regions
 
@@ -378,7 +427,7 @@ without a licensed tool:
 * scanned: Dir 4.6, R11.5 (an explicit `(T *)p` or an initialisation
   `T *q = p;` from a name declared `void *`, and the allocator cast), R15.1,
   R15.6, R16 (no `switch` at all), R17.1, R17.2 (call graph, including calls
-  through `aura_sub_fnN` parameters and variables and through any
+  through `aura_sub_fn_<signature>` parameters and variables and through any
   `(*name)(...)` function-pointer object, which may reach every function
   whose address is taken, also in a file-scope initialiser), R18.8,
   R19.2, R20.1, R20.5, R20.10, R21.2, R21.3, R21.4, R21.5, R21.6, R21.8,
@@ -399,7 +448,8 @@ reason, an accepted review verdict); an undocumented finding fails. The
 current deviations: DEV-001 R21.8 (`abort()` in the hosted default trap),
 DEV-002 R11.5 (the region allocator's `void *` result), DEV-003 R17.2 (one
 recursive test fixture), DEV-004 R21.4 (`<setjmp.h>` in `--bridge` output,
-#5767).
+#5767), DEV-005 R21.2 (`__builtin_` Float math in `--freestanding` output,
+#5770).
 
 ```sh
 aura --emit-c --no-runtime prog.aura prog.c

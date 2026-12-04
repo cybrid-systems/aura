@@ -1,0 +1,47 @@
+; #5582 corpus (#5770 step 4): Float math is <math.h> in C (__builtin_ with
+; --freestanding) and the interpreter's sin/sqrt/... here.
+(require "std/csub" all:)
+
+(c-sig hyp (Float Float) -> Float)
+(define (hyp a b) (sqrt (+ (* a a) (* b b))))
+
+(c-sig wave (Float) -> Float)
+(define (wave t) (+ (sin t) (+ (* 0.5 (cos (* 2.0 t))) (atan t))))
+
+(c-sig trig (Float) -> Float)
+(define (trig x) (+ (tan x) (+ (asin (/ x 4.0)) (acos (/ x 4.0)))))
+
+(c-sig growth (Float Float) -> Float)
+(define (growth r n) (pow (+ 1.0 r) n))
+
+(c-sig decibel (Float) -> Float)
+(define (decibel p) (* 10.0 (log10 p)))
+
+(c-sig ln-exp (Float) -> Float)
+(define (ln-exp x) (+ (log x) (exp x)))
+
+(c-sig rounding (Float) -> Float)
+(define (rounding x)
+  (+ (floor x) (+ (* 10.0 (ceiling x)) (+ (* 100.0 (truncate x)) (* 1000.0 (ceil (trunc x)))))))
+
+(c-sig steps (Float) -> Int)
+(define (steps x) (float->int (floor (* x 8.0))))
+
+(c-export hyp wave trig growth decibel ln-exp rounding steps)
+
+;; call: (hyp 3.0 4.0)
+;; call: (hyp 1.0 1.0)
+;; call: (wave 0.7)
+;; call: (wave -2.5)
+;; call: (trig 1.0)
+;; call: (growth 0.05 10.0)
+;; call: (growth -1.5 0.5)
+;; call: (decibel 2.0)
+;; call: (decibel 0.0)
+;; call: (ln-exp 2.5)
+;; call: (ln-exp -1.0)
+;; call: (rounding 2.5)
+;; call: (rounding -2.5)
+;; call: (rounding -0.25)
+;; call: (steps 1.3)
+;; call: (steps -1.3)

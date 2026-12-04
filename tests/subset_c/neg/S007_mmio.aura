@@ -1,0 +1,10 @@
+; S007/S006: a register address and value are Int (#5770 step 3).
+(require "std/csub" all:)
+(c-sig f (Float) -> Int)
+(define (f x) (mmio-read32 x))
+(c-sig g (Int) -> Void)
+(define (g a) (mmio-write16! a #t))
+(c-export f g)
+
+;; expect: S007 4:28
+;; expect: S006 6:32

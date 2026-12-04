@@ -29,6 +29,13 @@
       "scope": {"file": "*.c", "pattern": "<setjmp\\.h>"},
       "reason": "Runtime bridge only (--bridge with c-export-runtime, #5767). A trap inside a call that came from the Aura runtime must not end the host process; aura_sub_fail longjmps back to the aura_sub_bridge_* shim that armed the thread-local jmp_buf, and the generated .bridge.aura raises a catchable Aura error. Plain C callers never arm it, so their traps behave as before. No automatic objects of the trapped function are used after the jump (the shim's result is volatile).",
       "review": {"verdict": "accepted", "by": "#5767 implementation review", "note": "emitted only in --bridge output; not in --freestanding output"}
+    },
+    {
+      "id": "DEV-005",
+      "rule": "R21.2",
+      "scope": {"file": "*.c", "function": "*", "pattern": "__builtin_(?:sqrt|sin|cos|tan|asin|acos|atan|exp|log|log10|pow|floor|ceil|trunc)\\("},
+      "reason": "Float math in --freestanding output (#5770). There is no <math.h> without a hosted library, so the generator calls the compiler's __builtin_ math functions: GCC and Clang inline them where the target has an instruction (sqrt, floor, ceil, trunc on most FPUs) and otherwise emit a call to the libm function of the same name, which the embedder links. The identifier is used, not declared or defined.",
+      "review": {"verdict": "accepted", "by": "#5770 implementation review", "note": "only the 14 functions the subset compiles; hosted output includes <math.h> instead"}
     }
   ]
 }

@@ -76,6 +76,9 @@ PID = EXAMPLES / "pid"
 MISRA = ROOT / "scripts" / "subset_c_misra.py"
 CORPUS = sorted(h.POS.glob("*.aura")) + [EXAMPLES / "ringbuf" / "ringbuf.aura", EXAMPLES / "checksum" / "checksum.aura"]
 FREESTANDING_OK = {"aura_sub_trap", "memset", "memcpy", "memmove", "memcmp"}
+# #5770: Float math with --freestanding calls __builtin_<f>; what the target
+# has no instruction for becomes a libm call the embedder links
+LIBM = {"sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "log", "log10", "pow", "floor", "ceil", "trunc"}
 
 
 def sh(cmd: list[str], cwd: Path, timeout: int = 120) -> subprocess.CompletedProcess[str]:
@@ -305,7 +308,8 @@ class TestSubsetC(unittest.TestCase):
                     cwd=out,
                 )  # fmt: skip
                 self.assertEqual(r.returncode, 0, f"{src.name} {opt}: {r.stderr}")
-                self.assertLessEqual(h.nm_undefined(obj), FREESTANDING_OK, f"{src.name} {opt}")
+                allowed = FREESTANDING_OK | (LIBM if src.stem == "floatmath" else set())
+                self.assertLessEqual(h.nm_undefined(obj), allowed, f"{src.name} {opt}")
 
     # -- #5581 ---------------------------------------------------------
     def test_runtime_bridge(self) -> None:
@@ -442,7 +446,8 @@ class TestSubsetC(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr)
         report = json.loads(r.stdout)
         self.assertEqual(report["undocumented"], [])
-        self.assertEqual(set(report["deviations_used"]), {"DEV-001", "DEV-002", "DEV-003"})
+        # DEV-005: __builtin_ math in the --freestanding output of pos/floatmath.aura (#5770)
+        self.assertEqual(set(report["deviations_used"]), {"DEV-001", "DEV-002", "DEV-003", "DEV-005"})
         print(f"\nsubset-c MISRA: {len(files)} files, {len(report['findings'])} deviated findings", file=sys.stderr)
         # an undocumented violation turns the gate red
         target = Path(files[0])

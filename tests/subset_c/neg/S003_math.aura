@@ -1,0 +1,14 @@
+; S003 with a hint: math the subset does not compile names what to use
+; instead (#5770 step 4); S007: the math primitives take Float.
+(require "std/csub" all:)
+(c-sig f (Float) -> Float)
+(define (f x) (round x))
+(c-sig g (Float) -> Float)
+(define (g x) (fmod x 2.0))
+(c-sig k (Int) -> Float)
+(define (k n) (sqrt n))
+(c-export f g k)
+
+;; expect: S003 5:16
+;; expect: S003 7:16
+;; expect: S007 9:21

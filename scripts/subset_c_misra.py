@@ -272,10 +272,11 @@ def call_graph_findings(path: Path, code: str) -> list[Finding]:
     taken: set[str] = set()
     indirect: set[str] = set()
     # #5769: function-pointer objects anywhere in the file: (*name)(...) /
-    # (*const name)(...) declarators and aura_sub_fnN-typed variables. A call
-    # through one may reach any function whose address is taken.
+    # (*const name)(...) declarators and aura_sub_fn_<sig>-typed variables
+    # (aura_sub_fnN before #5770). A call through one may reach any function
+    # whose address is taken.
     fp_vars = set(re.findall(r"\(\s*\*\s*(?:const\s+)?([A-Za-z_]\w*)\s*\)\s*\(", code))
-    fp_vars |= set(re.findall(r"\baura_sub_fn\d+\s+(?:const\s+)?([A-Za-z_]\w*)", code))
+    fp_vars |= set(re.findall(r"\baura_sub_fn(?:\d+|_\w+)\s+(?:const\s+)?([A-Za-z_]\w*)", code))
     # an address taken outside any function body (a file-scope initialiser)
     pos = 0
     for _, s, e, _ in sorted(spans, key=lambda t: t[1]):
@@ -288,7 +289,7 @@ def call_graph_findings(path: Path, code: str) -> list[Finding]:
             taken.add(m.group(1))
     for name, s, e, params in spans:
         body = code[s:e]
-        fn_params = set(re.findall(r"aura_sub_fn\d+\s+(\w+)", params)) | fp_vars
+        fn_params = set(re.findall(r"aura_sub_fn(?:\d+|_\w+)\s+(\w+)", params)) | fp_vars
         for m in re.finditer(r"\b([A-Za-z_]\w*)\b(\s*\()?", body):
             ident, call = m.group(1), m.group(2)
             if ident in names:

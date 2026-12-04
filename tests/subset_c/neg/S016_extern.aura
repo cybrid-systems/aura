@@ -1,5 +1,6 @@
-; S016: a c-extern function takes scalars and pointers and names a valid,
-; non-reserved C function; its header is "name.h" or "<name.h>" (#5770).
+; S016: a c-extern function takes scalars, pointers and callbacks and names
+; a valid, non-reserved C function; its header is "name.h" or "<name.h>"
+; (#5770). A (Fn ...) parameter is a C callback since step 3.
 (require "std/csub" all:)
 (c-struct P (x Int))
 (c-extern by-value (P) -> Int "hal.h")
@@ -10,7 +11,6 @@
 (define (f x) x)
 (c-export f)
 
-;; expect: S023 5:21
-;; expect: S016 6:11
-;; expect: S016 7:21
-;; expect: S016 8:32
+;; expect: S023 6:21
+;; expect: S016 7:11
+;; expect: S016 9:32
