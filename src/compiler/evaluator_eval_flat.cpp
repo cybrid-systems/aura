@@ -1176,20 +1176,6 @@ namespace {
         else
             g_tw_stw_timeouts_in_row.store(0, std::memory_order_relaxed);
     }
-
-    // Issue #5761: allocations to count again before a full collect that
-    // gave up is retried. A wait that ran out of the short budget cost the
-    // parked threads only kTwStwWaitBudgetShort, so the collect comes back
-    // after a quarter of the trigger instead of a whole one (#4713 still
-    // keeps it off the very next opcode); any other stand-down waits the
-    // whole trigger as before.
-    [[nodiscard]] std::uint32_t tw_stw_retry_allocs_since(std::uint32_t trigger,
-                                                          std::chrono::milliseconds budget,
-                                                          bool timed_out) noexcept {
-        if (timed_out && budget == kTwStwWaitBudgetShort)
-            return trigger - trigger / 4;
-        return 0;
-    }
     constexpr auto kTwStwInflightBudget = std::chrono::milliseconds(250);
 
     std::mutex g_tw_reg_mu;
@@ -2515,11 +2501,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     cur_allocs + gc_pacer_assist_stride_.load(std::memory_order_relaxed),
                     std::memory_order_relaxed);
             } else {
-                file_heap_allocs_since_reclaim_.store(
-                    tw_stw_retry_allocs_since(
-                        file_heap_allocs_trigger_.load(std::memory_order_relaxed), stw_wait,
-                        stw.timed_out),
-                    std::memory_order_relaxed);
+                file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
             }
         }
         return false;
@@ -2869,8 +2851,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const std::uint64_t trace_total_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_total_wall_start_ms = aura::gc_trace::now_wall_ms();
     TwStwHandle stw;
-    const auto stw_wait = tw_stw_wait_budget();
-    const bool stw_ok = tw_stw_begin(stw, stw_wait);
+    const bool stw_ok = tw_stw_begin(stw, tw_stw_wait_budget());
     if (stw.requested)
         tw_stw_wait_budget_note(stw.timed_out);
     if (stw.timed_out) {
@@ -2885,10 +2866,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
         // opcode — that would stall every back-edge behind the same body for
         // a full budget each time. Postpone by one trigger interval instead.
         if (stw.requested)
-            file_heap_allocs_since_reclaim_.store(
-                tw_stw_retry_allocs_since(file_heap_allocs_trigger_.load(std::memory_order_relaxed),
-                                          stw_wait, stw.timed_out),
-                std::memory_order_relaxed);
+            file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
         return false;
     }
     // This sweep is the one the process-global request waited for. Clear at
