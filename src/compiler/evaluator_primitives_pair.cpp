@@ -1279,6 +1279,24 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
         mutate_general(2, "(pair any) -> void", "Set the cdr of a pair."));
 }
 
+// Issue #5790: a fiber-private frame hides the content index, so each
+// fiber minted and then bulk-freed its own copy of text the others
+// already had. spawnA (300 waves × 8 short fibers) spent that storm
+// under the heap lock, about 2× the shared heap, and the extra time
+// was not in the GC pauses. Suppress the frame around the mint.
+// string-append then shares one slot for identical text. number->string
+// keeps a fresh arena slot: it does not consult the index, and a shared
+// slot would only move the free onto the collector. Cons cells stay
+// private.
+struct ShareFiberPrivateString {
+    std::optional<aura::req_arena::GlobalAllocGuard> guard;
+    ShareFiberPrivateString() noexcept {
+        const auto* frame = aura::req_arena::active_stack().raw_top();
+        if (frame != nullptr && frame->fiber_private)
+            guard.emplace();
+    }
+};
+
 void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev,
                                         std::pmr::vector<Pair>& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
@@ -1300,6 +1318,8 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev,
         add, ev, "string-append",
         [&ev, &pairs, &string_heap, &error_values,
          primitive_error_counter](std::span<const EvalValue> a) {
+            // Issue #5790: see ShareFiberPrivateString.
+            ShareFiberPrivateString share_intern;
             // Issue #2651: overnight multi-agent long-context pads call
             // string-append heavily under fiber fanout. Unlocked push_back
             // races pmr::vector / monotonic_buffer_resource → SIGSEGV in

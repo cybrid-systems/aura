@@ -4573,6 +4573,10 @@ bool Evaluator::reclaim_tw_incremental_step(
             } else if (st.sweep_stage == 1) {
                 // Stage 1: string_heap_
                 std::scoped_lock lock(alloc_storage_lock_);
+                // Issue #5790: arena pairs may name interned shared strings the
+                // mark did not reach. Shade before this chunk; the lock keeps
+                // a new pair from appearing mid-release.
+                shade_arena_pair_strings(st.seen_string);
                 const std::size_t str_n = std::min(st.n_strings, string_heap_.size());
                 const std::size_t end = std::min(str_n, st.sweep_cursor + kSweepChunk);
                 const auto [chunk_live, chunk_freed] = string_heap_.release_unmarked_range(

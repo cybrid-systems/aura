@@ -11467,6 +11467,29 @@ public:
             string_slot_tenants_.resize(idx + 1, 0);
         string_slot_tenants_[idx] = capability_tenant_id_ + 1;
     }
+    // Issue #5790: fiber-private string-append interns into the shared heap,
+    // so the slot is not arena-owned. A sweep that keeps an arena pair must
+    // keep the strings that pair names even when the mark did not reach it.
+    // Caller holds alloc_storage_lock_.
+    void shade_arena_pair_strings(std::vector<std::uint8_t>& seen_string) noexcept {
+        const auto pair_limit = std::min(pairs_.size(), pair_arena_owner_.size());
+        for (std::size_t pair_index = 0; pair_index < pair_limit; ++pair_index) {
+            if (pair_arena_owner_[pair_index] == 0)
+                continue;
+            if (types::is_string(pairs_[pair_index].car)) {
+                const auto car_index =
+                    static_cast<std::size_t>(types::as_string_idx(pairs_[pair_index].car));
+                if (car_index > 0 && car_index < seen_string.size())
+                    seen_string[car_index] = 1;
+            }
+            if (types::is_string(pairs_[pair_index].cdr)) {
+                const auto cdr_index =
+                    static_cast<std::size_t>(types::as_string_idx(pairs_[pair_index].cdr));
+                if (cdr_index > 0 && cdr_index < seen_string.size())
+                    seen_string[cdr_index] = 1;
+            }
+        }
+    }
     // Issue #4608: release the string slots the reclaim proved
     // unreachable. seen_string[i] != 0 means slot i is still
     // referenced; free_at_mark is the free-slot snapshot taken when
@@ -11479,7 +11502,10 @@ public:
         std::scoped_lock lock(alloc_storage_lock_);
         // Issue #5714: protect slots currently owned by a live request arena
         // from global STW sweep — the arena bulk-releases them on pop.
+        // Issue #5790: also pins strings named by an arena pair (interned
+        // shared slots are not themselves arena-owned).
         std::vector<std::uint8_t> effective_seen = seen_string;
+        shade_arena_pair_strings(effective_seen);
         const std::size_t lim = std::min(effective_seen.size(), string_arena_owner_.size());
         for (std::size_t i = 0; i < lim; ++i) {
             if (string_arena_owner_[i] != 0)
