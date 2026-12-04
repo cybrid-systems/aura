@@ -22,6 +22,11 @@ out = "out"
 # resolve from the project root, std/* ships with aura.
 [dependencies]
 aura = "{{channel}}"
+# Other dependencies are inline tables. aura run records them and does not
+# fetch or resolve:
+#   aura-pg = { git = "https://github.com/cybrid-systems/aura-pg", version = "^0.1" }
+#   mylib = { path = "../mylib" }
+#   aura-kafka = { version = "^0.1" }
 )AURA"},
     {"app", ".github/workflows/ci.yml", R"AURA(name: ci
 on: [push, pull_request]
@@ -83,6 +88,11 @@ out = "out"
 # resolve from the project root, std/* ships with aura.
 [dependencies]
 aura = "{{channel}}"
+# Other dependencies are inline tables. aura run records them and does not
+# fetch or resolve:
+#   aura-pg = { git = "https://github.com/cybrid-systems/aura-pg", version = "^0.1" }
+#   mylib = { path = "../mylib" }
+#   aura-kafka = { version = "^0.1" }
 )AURA"},
     {"evolve", ".github/workflows/ci.yml", R"AURA(name: ci
 on: [push, pull_request]
@@ -176,6 +186,11 @@ out = "out"
 # resolve from the project root, std/* ships with aura.
 [dependencies]
 aura = "{{channel}}"
+# Other dependencies are inline tables. aura run records them and does not
+# fetch or resolve:
+#   aura-pg = { git = "https://github.com/cybrid-systems/aura-pg", version = "^0.1" }
+#   mylib = { path = "../mylib" }
+#   aura-kafka = { version = "^0.1" }
 )AURA"},
     {"evolve-moo", ".github/workflows/ci.yml", R"AURA(name: ci
 on: [push, pull_request]
@@ -300,6 +315,11 @@ out = "out"
 # resolve from the project root, std/* ships with aura.
 [dependencies]
 aura = "{{channel}}"
+# Other dependencies are inline tables. aura run records them and does not
+# fetch or resolve:
+#   aura-pg = { git = "https://github.com/cybrid-systems/aura-pg", version = "^0.1" }
+#   mylib = { path = "../mylib" }
+#   aura-kafka = { version = "^0.1" }
 )AURA"},
     {"agent", ".github/workflows/ci.yml", R"AURA(name: ci
 on: [push, pull_request]

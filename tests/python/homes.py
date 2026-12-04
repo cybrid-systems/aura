@@ -627,6 +627,14 @@ HOMES: tuple[Home, ...] = (
         note=("Production sandbox / Restricted process checks. Behavior assertions do not go in this file."),
     ),
     _h(
+        "package manifest",
+        "python",
+        "tests/python/process/test_package_manifest.py",
+        ("aura.toml", "package manifest"),
+        roots=("src/cli/package_manifest.cpp", "src/cli/package_manifest.hh"),
+        note="aura.toml package manifest: git, path, and index dependencies are parsed, not fetched.",
+    ),
+    _h(
         "arena",
         "cpp",
         "tests/core/test_arena_batch.cpp",

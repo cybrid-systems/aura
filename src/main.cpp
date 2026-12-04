@@ -24,6 +24,7 @@
 #include <unistd.h>
 #include "compiler/json_escape.hh"   // #5234: one RFC 8259 escaper
 #include "compiler/module_search.hh" // #5258: one require search path (runtime + LSP)
+#include "cli/package_manifest.hh"   // #5694: aura.toml package manifest
 #include <cerrno>                    // #5258: LSP transport read errors
 #include <poll.h>                    // #5258: LSP debounce without blocking reads
 #include <signal.h>
@@ -1608,6 +1609,17 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         ::setenv("AURA_PATH", ap.c_str(), 1);
         ::aura::config::reload(); // Issue #5245: same single-parse snapshot
         const auto toml = *root / "aura.toml";
+        // Issue #5694: only this project face checks the manifest. A
+        // single-file run does not. Dump prints the struct and returns
+        // before entry resolution, so it does not run the program.
+        switch (aura::cli::check_project_manifest(toml)) {
+            case aura::cli::ManifestCheck::Fail:
+                return 1;
+            case aura::cli::ManifestCheck::Dump:
+                return 0;
+            case aura::cli::ManifestCheck::Ok:
+                break;
+        }
         if (sub == "test")
             return aura_test_4913(*root, opts, abs_pos, update);
         // Issue #4910: a project run keeps its worldline in .aura/evo/log.jsonl

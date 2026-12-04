@@ -152,6 +152,9 @@ These compare processes, faces, and grants. Behavior assertions do not go here.
 | Diagnostic location (`--load` vs file face vs oneshot) | `tests/python/process/test_diagnostic_location.py` | `--load`, `oneshot` |
 | cross-mode | `tests/python/process/test_cross_mode.py` | `cross-mode` |
 | sandbox / Restricted | `tests/python/process/test_sandbox.py` | `Restricted`, `AURA_SANDBOX` |
+| package manifest (`aura.toml`) | `tests/python/process/test_package_manifest.py` | `aura.toml`, `package manifest` |
+
+Package manifest roots: `src/cli/package_manifest.cpp`, `src/cli/package_manifest.hh`.
 
 A change to the home file, or to a module named in its `PARTS` tuple,
 selects that theme. The fast loop runs the theme file. It does not run

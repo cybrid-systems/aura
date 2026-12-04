@@ -30,13 +30,23 @@ project you can edit:
 | `aura test` | runs every `tests/*.aura` and compares stdout with the `.golden` beside it; `--update` rewrites the goldens |
 | `(require "lib/x")` | resolves from the project root; `"./x"` stays relative to the requiring file |
 
-`aura.toml` keys read today: `entry`, `preset`, `out`. Its `[dependencies]`
-table records `aura = "<channel>"`: the aura release the project was made with
-(`nightly` from a nightly or local build, `X.Y.Z` from a release). The generated
-CI runs `ghcr.io/cybrid-systems/aura:<channel>`, so it works before any stable
+`aura.toml` keys the runner uses for the program itself: `entry`, `preset`,
+`out`. Its `[dependencies]` table records `aura = "<channel>"`: the aura
+release the project was made with (`nightly` from a nightly or local build,
+`X.Y.Z` from a release). The generated CI runs
+`ghcr.io/cybrid-systems/aura:<channel>`, so it works before any stable
 release exists; bump both lines together to move the project to a release.
 Modules are files in the project (`require` resolves from the root) and `std/*`
 ships with aura; there is no package registry yet.
+
+`aura run` and `aura test` also check the rest of the file. A dependency other
+than the `aura` pin is an inline table: `git` plus a version constraint
+(`^`, `~`, `=`, or `>=`), a `path` for a local checkout, or a `version` alone.
+Those lines are recorded and are not fetched. `[package]`, `[native]`, and
+`[allow-native]` describe a package. An unknown field or table is an error
+at `aura.toml:line`. An application `name` is a free string. A package name
+is lowercase letters, digits, and hyphens; the `aura-` prefix is reserved
+for the official packages listed in `src/cli/package_manifest.cpp`.
 
 ## Capability presets
 
