@@ -2337,8 +2337,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         if (e)
             note_env_chain(e);
 
-    // Issue #4790 / #5784: the capture-snapshot cache is NOT an additional
-    // root here. note_env_chain already pushed the bindings of live stack
+    // Issue #4790 / #5784:
+    // the capture-snapshot cache is NOT an additional root here.
+    // note_env_chain already pushed the bindings of live stack
     // envs and the values of the snapshots those envs hold. Rooting the
     // whole cache resurrected every dead capture frame (#4787). A snapshot
     // is not always an exact copy of a frame this sweep will scan: the
