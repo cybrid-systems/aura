@@ -8,3 +8,8 @@ out = "out"
 # resolve from the project root, std/* ships with aura.
 [dependencies]
 aura = "{{channel}}"
+# Other dependencies are inline tables. aura run records them and does not
+# fetch or resolve:
+#   aura-pg = { git = "https://github.com/cybrid-systems/aura-pg", version = "^0.1" }
+#   mylib = { path = "../mylib" }
+#   aura-kafka = { version = "^0.1" }
