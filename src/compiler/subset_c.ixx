@@ -310,6 +310,10 @@ namespace detail {
         bool is_const = false;          // Ptr: (ConstPtr T)
         std::vector<Ty> params;         // Fn
         std::shared_ptr<const Ty> ret;  // Fn
+        // #5770: a fixed-width storage Int (U8 U16 U32 I8 I16 I32): only a
+        // struct field or an array element. Its value is a plain Int.
+        std::uint8_t width = 0; // bits; 0 = the 62-bit Int
+        bool is_signed = false; // I8 I16 I32
 
         [[nodiscard]] static Ty of(TK k) {
             Ty t;
@@ -324,6 +328,7 @@ namespace detail {
             return t;
         }
         [[nodiscard]] bool is(TK k) const noexcept { return kind == k; }
+        [[nodiscard]] bool narrow() const noexcept { return kind == TK::Int && width != 0; }
         [[nodiscard]] bool scalar() const noexcept {
             return kind == TK::Int || kind == TK::Float || kind == TK::Bool;
         }
@@ -338,7 +343,8 @@ namespace detail {
             case TK::Error:
                 return "<error>";
             case TK::Int:
-                return "Int";
+                return t.width == 0 ? std::string("Int")
+                                    : std::format("{}{}", t.is_signed ? 'I' : 'U', t.width);
             case TK::Float:
                 return "Float";
             case TK::Bool:
@@ -369,6 +375,20 @@ namespace detail {
 
     [[nodiscard]] bool same(const Ty& a, const Ty& b) {
         return show(a) == show(b);
+    }
+
+    // #5770: what reading a slot of type t yields (a fixed-width Int reads
+    // as Int) and the C helper that range-checks a store into it.
+    [[nodiscard]] Ty value_ty(const Ty& t) {
+        return t.narrow() ? Ty::of(TK::Int) : t;
+    }
+    [[nodiscard]] std::string narrow_store(const Ty& t, const std::string& v) {
+        if (!t.narrow())
+            return v;
+        return std::format("aura_sub_{}{}({})", t.is_signed ? 'i' : 'u', t.width, v);
+    }
+    [[nodiscard]] std::string narrow_load(const Ty& t, const std::string& lv) {
+        return t.narrow() ? std::format("((int64_t){})", lv) : lv;
     }
 
     // `from` may be passed where `to` is expected: equal, or (Ptr T) where
@@ -724,6 +744,20 @@ namespace detail {
         [[nodiscard]] std::string fn_typedef(const Ty& fn);
 
         static constexpr std::size_t kMaxDiagnostics = 50;
+        // #5770: fixed-width types are accepted only where storage is parsed
+        bool narrow_ok_ = false;
+        struct NarrowScope {
+            bool& flag;
+            bool saved;
+            NarrowScope(bool& f, bool on) noexcept
+                : flag(f)
+                , saved(f) {
+                flag = on;
+            }
+            ~NarrowScope() { flag = saved; }
+            NarrowScope(const NarrowScope&) = delete;
+            NarrowScope& operator=(const NarrowScope&) = delete;
+        };
 
         const Options& opt_;
         std::vector<Diagnostic> diags_;
@@ -782,6 +816,24 @@ namespace detail {
                 return Ty::of(TK::Float);
             if (n.text == "Bool")
                 return Ty::of(TK::Bool);
+            for (const auto& [nm, w, sg] :
+                 {std::tuple{"U8", 8, false}, std::tuple{"U16", 16, false},
+                  std::tuple{"U32", 32, false}, std::tuple{"I8", 8, true},
+                  std::tuple{"I16", 16, true}, std::tuple{"I32", 32, true}}) {
+                if (n.text != nm)
+                    continue;
+                if (!narrow_ok_) {
+                    diag(n, "S006",
+                         std::format("{} is a storage type: use it for a struct field or an array "
+                                     "element; its values are Int",
+                                     n.text));
+                    return std::nullopt;
+                }
+                Ty t = Ty::of(TK::Int);
+                t.width = static_cast<std::uint8_t>(w);
+                t.is_signed = sg;
+                return t;
+            }
             if (n.text == "Void") {
                 if (!allow_void) {
                     diag(n, "S006", "Void is only a return type");
@@ -831,7 +883,11 @@ namespace detail {
                 diag(n, "S021", std::format("({} T) takes one type", head));
                 return std::nullopt;
             }
-            auto to = parse_type(n.kids[1], false, true, false);
+            std::optional<Ty> to;
+            {
+                const NarrowScope ns(narrow_ok_, false); // (Ptr U8): use (Ptr (Array U8 N))
+                to = parse_type(n.kids[1], false, true, false);
+            }
             if (!to)
                 return std::nullopt;
             if (to->kind == TK::Fn) {
@@ -852,7 +908,11 @@ namespace detail {
                      "through (Ptr (Array T N))");
                 return std::nullopt;
             }
-            auto el = parse_type(n.kids[1], false, false, false);
+            std::optional<Ty> el;
+            {
+                const NarrowScope ns(narrow_ok_, true); // #5770: (Array U8 N)
+                el = parse_type(n.kids[1], false, false, false);
+            }
             if (!el)
                 return std::nullopt;
             std::int64_t len = 0;
@@ -935,6 +995,8 @@ namespace detail {
     std::string Program::c_type(const Ty& t) {
         switch (t.kind) {
             case TK::Int:
+                if (t.narrow())
+                    return std::format("{}int{}_t", t.is_signed ? "" : "u", t.width);
                 return "int64_t";
             case TK::Float:
                 return "double";
@@ -2089,6 +2151,35 @@ namespace detail {
             out.c = std::format("aura_sub_f2i({})", a.c);
             return discard ? void_val() : out;
         }
+        if (h == "bitwise-and" || h == "bitwise-ior" || h == "bitwise-xor" || h == "bitwise-not" ||
+            h == "shift-left" || h == "shift-right") {
+            // #5770: on Int; and/ior/xor/not cannot leave the fixnum range,
+            // shift-left traps 1 like *, shift-right is arithmetic (floor)
+            const bool unary = h == "bitwise-not";
+            if (!arity(n, unary ? 1 : 2, unary ? 1 : 2))
+                return error_val();
+            const Val a = ev(n.kids[1]);
+            if (!expect(a, Ty::of(TK::Int), n.kids[1], "the operand"))
+                return error_val();
+            Val out;
+            out.ty = Ty::of(TK::Int);
+            if (unary) {
+                out.c = std::format("aura_sub_bnot({})", a.c);
+                return discard ? void_val() : out;
+            }
+            const Val b = ev(n.kids[2]);
+            if (!expect(b, Ty::of(TK::Int), n.kids[2], "the operand"))
+                return error_val();
+            const std::string_view fn = h == "bitwise-and"   ? "band"
+                                        : h == "bitwise-ior" ? "bor"
+                                        : h == "bitwise-xor" ? "bxor"
+                                        : h == "shift-left"  ? "shl"
+                                                             : "shr";
+            out.c = std::format("aura_sub_{}({}, {})", fn, a.c, b.c);
+            if (h == "shift-left" || h == "shift-right")
+                return bind(out.ty, out.c, n, discard, {}, "arith");
+            return discard ? void_val() : out;
+        }
         if (h == "aref" || h == "aset!" || h == "alen")
             return ev_array(n, h, discard);
         if (h == "ptr-ref" || h == "ptr-set!")
@@ -2734,10 +2825,10 @@ namespace detail {
                 return error_val();
             }
             const Val v = ev(n.kids[2]);
-            if (!expect(v, f.ty, n.kids[2], "the stored value"))
+            if (!expect(v, value_ty(f.ty), n.kids[2], "the stored value"))
                 return error_val();
             check_store(p, v, n);
-            stmt(std::format("{}->{} = {};", p.c, f.c_name, v.c), n, "field");
+            stmt(std::format("{}->{} = {};", p.c, f.c_name, narrow_store(f.ty, v.c)), n, "field");
             return void_val();
         }
         Val out;
@@ -2753,9 +2844,9 @@ namespace detail {
             stmt(std::format("if ({} == NULL) {{ aura_sub_fail(5); }}", out.c), n, "field");
             return discard ? void_val() : out;
         } else {
-            out.ty = f.ty;
+            out.ty = value_ty(f.ty);
             out.prov = {};
-            out.c = std::format("{}->{}", p.c, f.c_name);
+            out.c = narrow_load(f.ty, std::format("{}->{}", p.c, f.c_name));
         }
         return discard ? void_val() : out;
     }
@@ -2796,16 +2887,17 @@ namespace detail {
                 return error_val();
             }
             const Val v = ev(n.kids[3]);
-            if (!expect(v, el, n.kids[3], "the stored value"))
+            if (!expect(v, value_ty(el), n.kids[3], "the stored value"))
                 return error_val();
             check_store(a, v, n);
-            stmt(std::format("{} = {};", idx, v.c), n, "index");
+            stmt(std::format("{} = {};", idx, narrow_store(el, v.c)), n, "index");
             return void_val();
         }
         if (el.kind == TK::Struct)
             return bind(Ty::ptr(el, a.ty.is_const), std::format("(&{})", idx), n, discard, a.prov,
                         "index");
-        Val out = bind(el, idx, n, false, el.kind == TK::Ptr ? a.prov : Prov{}, "index");
+        Val out = bind(value_ty(el), narrow_load(el, idx), n, false,
+                       el.kind == TK::Ptr ? a.prov : Prov{}, "index");
         if (el.kind == TK::Ptr)
             stmt(std::format("if ({} == NULL) {{ aura_sub_fail(5); }}", out.c), n, "index");
         return discard ? void_val() : out;
@@ -2963,8 +3055,8 @@ namespace detail {
                 case TK::Int:
                 case TK::Float:
                 case TK::Ptr:
-                    sz = 8;
-                    al = 8;
+                    sz = t.narrow() ? t.width / 8U : 8U;
+                    al = sz;
                     return true;
                 case TK::Bool:
                     sz = 1;
@@ -3017,8 +3109,8 @@ namespace detail {
             case TK::Float:
             case TK::Ptr:
             case TK::Fn:
-                sz = 8;
-                al = 8;
+                sz = t.narrow() ? t.width / 8U : 8U;
+                al = sz;
                 return true;
             case TK::Bool:
                 sz = 1;
@@ -3275,7 +3367,11 @@ namespace detail {
                         diag(fd.kids[0], "S019", std::format("duplicate field '{}'", fname));
                         continue;
                     }
-                    auto ty = parse_type(fd.kids[1], false, true, false);
+                    std::optional<Ty> ty;
+                    {
+                        const NarrowScope ns(narrow_ok_, true); // #5770: a U8 field
+                        ty = parse_type(fd.kids[1], false, true, false);
+                    }
                     if (!ty)
                         continue;
                     if (ty->kind == TK::Array && ty->elem->kind == TK::Array) {
@@ -3567,7 +3663,7 @@ static inline void aura_sub_region_init(aura_sub_region *r, unsigned char *buf, 
         std::string_view deps; // space-separated helper names, all earlier in the table
         std::string_view text;
     };
-    constexpr std::array<Helper, 20> kHelperTable{{
+    constexpr std::array<Helper, 32> kHelperTable{{
         {"fixdefs", "",
          R"(/* ---- subset helpers (static; no runtime library) ----
    Aura Int is a 62-bit fixnum carried in int64_t (#5558): +, -, * and
@@ -3760,6 +3856,108 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
     }
     r->used = off + size;
     return p;
+}
+)"},
+        {"band", "",
+         R"(static inline int64_t aura_sub_band(int64_t a, int64_t b)
+{
+    return (int64_t)((uint64_t)a & (uint64_t)b);
+}
+)"},
+        {"bor", "",
+         R"(static inline int64_t aura_sub_bor(int64_t a, int64_t b)
+{
+    return (int64_t)((uint64_t)a | (uint64_t)b);
+}
+)"},
+        {"bxor", "",
+         R"(static inline int64_t aura_sub_bxor(int64_t a, int64_t b)
+{
+    return (int64_t)((uint64_t)a ^ (uint64_t)b);
+}
+)"},
+        {"bnot", "",
+         R"(static inline int64_t aura_sub_bnot(int64_t a)
+{
+    return (int64_t)(~(uint64_t)a);
+}
+)"},
+        {"shl", "mul fail",
+         R"(static inline int64_t aura_sub_shl(int64_t a, int64_t n)
+{
+    if ((n < INT64_C(0)) || (n > INT64_C(61))) {
+        aura_sub_fail(1);
+    }
+    return aura_sub_mul(a, (int64_t)((uint64_t)1u << (uint64_t)n));
+}
+)"},
+        {"shr", "fail",
+         R"(static inline int64_t aura_sub_shr(int64_t a, int64_t n)
+{
+    int64_t r;
+    if ((n < INT64_C(0)) || (n > INT64_C(63))) {
+        aura_sub_fail(1);
+    }
+    if (a >= INT64_C(0)) {
+        r = (int64_t)((uint64_t)a >> (uint64_t)n);
+    } else {
+        r = (int64_t)(~((~(uint64_t)a) >> (uint64_t)n));
+    }
+    return r;
+}
+)"},
+        {"u8", "fail",
+         R"(static inline uint8_t aura_sub_u8(int64_t v)
+{
+    if ((v < INT64_C(0)) || (v > INT64_C(255))) {
+        aura_sub_fail(1);
+    }
+    return (uint8_t)v;
+}
+)"},
+        {"u16", "fail",
+         R"(static inline uint16_t aura_sub_u16(int64_t v)
+{
+    if ((v < INT64_C(0)) || (v > INT64_C(65535))) {
+        aura_sub_fail(1);
+    }
+    return (uint16_t)v;
+}
+)"},
+        {"u32", "fail",
+         R"(static inline uint32_t aura_sub_u32(int64_t v)
+{
+    if ((v < INT64_C(0)) || (v > INT64_C(4294967295))) {
+        aura_sub_fail(1);
+    }
+    return (uint32_t)v;
+}
+)"},
+        {"i8", "fail",
+         R"(static inline int8_t aura_sub_i8(int64_t v)
+{
+    if ((v < INT64_C(-128)) || (v > INT64_C(127))) {
+        aura_sub_fail(1);
+    }
+    return (int8_t)v;
+}
+)"},
+        {"i16", "fail",
+         R"(static inline int16_t aura_sub_i16(int64_t v)
+{
+    if ((v < INT64_C(-32768)) || (v > INT64_C(32767))) {
+        aura_sub_fail(1);
+    }
+    return (int16_t)v;
+}
+)"},
+        {"i32", "fail",
+         R"(static inline int32_t aura_sub_i32(int64_t v)
+{
+    if ((v < (-INT64_C(2147483647) - INT64_C(1))) || (v > INT64_C(2147483647))) {
+        aura_sub_fail(1);
+    }
+    return (int32_t)v;
 }
 )"},
     }};
