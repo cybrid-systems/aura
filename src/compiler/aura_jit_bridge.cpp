@@ -34,8 +34,9 @@
 #include <stdlib.h>   // mkdtemp
 #include <poll.h>
 #include <sys/wait.h>
-#include <fcntl.h>                         // pipe2 / O_CLOEXEC (#5214)
-#include <unistd.h>                        // Issue #237 v4: readlink for /proc/self/exe lookup
+#include "compiler/tw_plain_park.h" // Issue #5791: park across a compiler waitpid
+#include <fcntl.h>                  // pipe2 / O_CLOEXEC (#5214)
+#include <unistd.h>                 // Issue #237 v4: readlink for /proc/self/exe lookup
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "core/ownership.hh" // #4936 unique_file / immortal<T>
 
@@ -5915,9 +5916,13 @@ static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
     }
     int status = 0;
     pid_t waited = -1;
-    do {
-        waited = ::waitpid(pid, &status, 0);
-    } while (waited < 0 && errno == EINTR);
+    {
+        // Issue #5791: gcc/clang waitpid is not a safepoint.
+        aura::compiler::TwPlainPark park_5791;
+        do {
+            waited = ::waitpid(pid, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+    }
     if (waited < 0)
         return 127;
     if (WIFEXITED(status))
@@ -5994,6 +5999,8 @@ static std::string run_capture(const std::vector<std::string>& args) {
     std::string gathered;
     constexpr std::size_t kCap = 8192;
     std::array<char, 4096> buffer{};
+    // Issue #5791: the capture read blocks until the compiler exits.
+    aura::compiler::TwPlainPark park_5791;
     while (gathered.size() < kCap) {
         const ssize_t got = ::read(pipes.read_fd, buffer.data(), buffer.size());
         if (got > 0) {
