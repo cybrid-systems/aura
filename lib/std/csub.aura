@@ -34,6 +34,12 @@
 ;   U8 U16 U32 I8 I16 I32 ; fixed-width struct fields and array elements:
 ;                          ; they read as Int, and storing a value outside
 ;                          ; the type's range is an error here, trap 1 in C
+;   (mmio-read32 addr) (mmio-write32! addr v)  ; also 8 and 16 (#5770): a
+;       device register through a volatile pointer in C; here a simulated
+;       little-endian byte memory, with (csub-mmio-on-read! addr proc) /
+;       (csub-mmio-on-write! addr proc) for registers that act, and
+;       (csub-mmio-reset!). Address < 0 or unaligned: trap 2; a value that
+;       does not fit the width: trap 1.
 ;
 ; Types are values here: Int, Float and Bool are box constructors, and
 ; (Array T N) / (Ptr T) return constructors, so (alloc r T) is a call.
@@ -134,6 +140,54 @@
 (define (ptr-set! p v) (vector-set! p 0 v))
 (define (c-assert c) (if c #t (error "c-assert failed (trap 4)")))
 (define (float->int f) (exact (truncate f)))
+
+; #5770 step 3: simulated device registers for mmio-read/mmio-write.
+(define csub-mmio-bytes '())   ; ((addr . byte) ...)
+(define csub-mmio-readers '()) ; ((addr . (lambda () value)) ...)
+(define csub-mmio-writers '()) ; ((addr . (lambda (value) ...)) ...)
+(define (csub-mmio-reset!)
+  (set! csub-mmio-bytes '())
+  (set! csub-mmio-readers '())
+  (set! csub-mmio-writers '())
+  (void))
+(define (csub-mmio-on-read! addr proc)
+  (set! csub-mmio-readers (cons (cons addr proc) csub-mmio-readers))
+  (void))
+(define (csub-mmio-on-write! addr proc)
+  (set! csub-mmio-writers (cons (cons addr proc) csub-mmio-writers))
+  (void))
+(define (csub-mmio-addr a n)
+  (if (and (integer? a) (>= a 0) (= (remainder a n) 0))
+      a
+      (error "mmio: register address is negative or not aligned (trap 2)" a n)))
+(define (csub-mmio-byte a)
+  (let ((hit (assv a csub-mmio-bytes))) (if hit (cdr hit) 0)))
+(define (csub-mmio-load a n)
+  (let loop ((i (- n 1)) (v 0))
+    (if (< i 0) v (loop (- i 1) (+ (* v 256) (csub-mmio-byte (+ a i)))))))
+(define (csub-mmio-store! a n v)
+  (let loop ((i 0) (v v))
+    (if (< i n)
+        (begin
+          (let ((hit (assv (+ a i) csub-mmio-bytes)) (b (remainder v 256)))
+            (if hit
+                (set-cdr! hit b)
+                (set! csub-mmio-bytes (cons (cons (+ a i) b) csub-mmio-bytes))))
+          (loop (+ i 1) (quotient v 256)))
+        (void))))
+(define (csub-mmio-read a n)
+  (let* ((a (csub-mmio-addr a n)) (hook (assv a csub-mmio-readers)))
+    (if hook ((cdr hook)) (csub-mmio-load a n))))
+(define (csub-mmio-write a n t v)
+  (let* ((a (csub-mmio-addr a n)) (v (csub-check t v)) (hook (assv a csub-mmio-writers)))
+    (if hook ((cdr hook) v) (csub-mmio-store! a n v))
+    (void)))
+(define (mmio-read8 a) (csub-mmio-read a 1))
+(define (mmio-read16 a) (csub-mmio-read a 2))
+(define (mmio-read32 a) (csub-mmio-read a 4))
+(define (mmio-write8! a v) (csub-mmio-write a 1 U8 v))
+(define (mmio-write16! a v) (csub-mmio-write a 2 U16 v))
+(define (mmio-write32! a v) (csub-mmio-write a 4 U32 v))
 
 ; #5770: c-extern functions are C code; the interpreter calls an Aura stand-in
 ; bound by the test or the driver: (csub-bind-extern! 'hal-millis (lambda () 7)).

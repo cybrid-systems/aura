@@ -1,0 +1,75 @@
+; #5770 step 3: a UART driver on memory-mapped registers, with callbacks.
+;   aura --emit-c --no-runtime uart.aura uart.c     ; uart.c + uart.h
+;   cc -c uart.c board.c                            ; board.c: the board's C
+; Registers are 32-bit words at BASE + offset. In C each access is one
+; volatile load or store; in the interpreter they are a simulated byte
+; memory (csub-mmio-*), so the same driver runs against a model.
+(require "std/csub" all:)
+(c-prefix uart-)
+
+(define SR 0)      ; status: bit 7 TXE (transmit empty)
+(define DR 4)      ; data
+(define BRR 8)     ; baud divider
+(define CR 12)     ; control: bit 0 UE, bit 2 RE, bit 3 TE
+(define RXCNT 16)  ; bytes waiting (16-bit)
+(define ECHOED 20) ; sum of bytes echoed by the rx handler
+(define TXE 128)
+(define SPIN 1000) ; polls before put gives up
+
+; the board's C registers an rx handler and calls it from its interrupt
+(c-extern board-attach-rx (Int (Fn (Int Int) Void)) -> Void "board.h")
+
+(c-sig init (Int Int) -> Void)
+(define (init base div)
+  (mmio-write32! (+ base CR) 0)
+  (mmio-write32! (+ base BRR) div)
+  (mmio-write32! (+ base CR) (bitwise-ior (mmio-read32 (+ base CR)) 13)))
+
+(c-sig put (Int Int) -> Bool)
+(define (put base b)
+  (let loop ((i 0))
+    (cond ((= i SPIN) #f)
+          ((zero? (bitwise-and (mmio-read32 (+ base SR)) TXE)) (loop (+ i 1)))
+          (else (mmio-write8! (+ base DR) b) #t))))
+
+(c-sig send (Int (Ptr (Array U8 16)) Int) -> Int)
+(define (send base buf n)
+  (let loop ((i 0))
+    (if (or (= i n) (not (put base (aref buf i))))
+        i
+        (loop (+ i 1)))))
+
+; read every waiting byte and hand it to the handler: a C function or one
+; of this file
+(c-sig drain (Int (Fn (Int Int) Void)) -> Int)
+(define (drain base handler)
+  (let ((n (mmio-read16 (+ base RXCNT))))
+    (let loop ((i 0))
+      (if (= i n)
+          n
+          (begin
+            (handler base (mmio-read8 (+ base DR)))
+            (loop (+ i 1)))))))
+
+(c-sig echo (Int Int) -> Void)
+(define (echo base b)
+  (mmio-write32! (+ base ECHOED) (+ (mmio-read32 (+ base ECHOED)) b)))
+
+(c-sig drain-echo (Int) -> Int)
+(define (drain-echo base) (drain base echo))
+
+(c-sig attach (Int) -> Void)
+(define (attach base) (board-attach-rx base echo))
+
+; the self-test both sides run
+(c-sig hello (Int) -> Int)
+(define (hello base)
+  (with-region 16
+    (lambda (r)
+      (let ((buf (alloc r (Array U8 16))))
+        (aset! buf 0 104)
+        (aset! buf 1 105)
+        (aset! buf 2 33)
+        (send base buf 3)))))
+
+(c-export init put send drain drain-echo attach hello)

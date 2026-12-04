@@ -762,6 +762,7 @@ namespace detail {
         static constexpr std::size_t kMaxDiagnostics = 50;
         // #5770: fixed-width types are accepted only where storage is parsed
         bool narrow_ok_ = false;
+        bool uses_math_ = false; // #5770 step 4: hosted output includes <math.h>
         struct NarrowScope {
             bool& flag;
             bool saved;
@@ -996,7 +997,40 @@ namespace detail {
         const auto key = show(fn);
         if (const auto it = fn_typedefs_.find(key); it != fn_typedefs_.end())
             return it->second;
-        const auto name = std::format("aura_sub_fn{}", fn_typedefs_.size());
+        // #5770 step 3: the name spells the signature, so the same callback
+        // type in two modules' headers is one typedef (guarded), and a header
+        // that exports a (Fn ...) parameter can declare it
+        const std::function<std::string(const Ty&)> code = [&](const Ty& t) -> std::string {
+            switch (t.kind) {
+                case TK::Int:
+                    return "i";
+                case TK::Float:
+                    return "d";
+                case TK::Bool:
+                    return "b";
+                case TK::Void:
+                    return "v";
+                case TK::Region:
+                    return "r";
+                case TK::Ptr: {
+                    const Ty& to = t.elem->kind == TK::Array ? *t.elem->elem : *t.elem;
+                    std::string inner = code(to);
+                    if (to.kind == TK::Struct) {
+                        const auto sn = sanitize(c_type(to));
+                        inner = std::format("s{}{}", sn.size(), sn);
+                    }
+                    return std::format("{}p{}_", t.is_const ? "c" : "", inner);
+                }
+                default:
+                    return sanitize(c_type(t));
+            }
+        };
+        std::string name = "aura_sub_fn_";
+        for (const auto& pt : fn.params)
+            name += code(pt);
+        if (fn.params.empty())
+            name += "v";
+        name += "_" + code(*fn.ret);
         fn_typedefs_.emplace(key, name);
         std::string params;
         for (std::size_t i = 0; i < fn.params.size(); ++i) {
@@ -1006,8 +1040,12 @@ namespace detail {
         }
         if (params.empty())
             params = "void";
+        std::string guard = "AURA_SUB_FNT_";
+        for (const char c : name.substr(std::string_view("aura_sub_fn_").size()))
+            guard += static_cast<char>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
         fn_typedef_order_.push_back(
-            std::format("typedef {} (*{})({});", c_type(*fn.ret), name, params));
+            std::format("#ifndef {}\n#define {}\ntypedef {} (*{})({});\n#endif", guard, guard,
+                        c_type(*fn.ret), name, params));
         return name;
     }
 
@@ -1164,12 +1202,7 @@ namespace detail {
                 ok = false;
                 continue;
             }
-            if (t->kind == TK::Fn) {
-                diag(pt, "S016", "a c-extern function takes no function values");
-                ok = false;
-                continue;
-            }
-            sig.params.push_back(std::move(*t));
+            sig.params.push_back(std::move(*t)); // #5770 step 3: (Fn ...) is a C callback
         }
         auto r = parse_type(form.kids[4], true, false, false);
         if (!r || r->kind == TK::Struct || r->kind == TK::Fn) {
@@ -1414,6 +1447,46 @@ namespace detail {
             fn.export_line = n.line;
             fn.export_column = n.column;
         }
+    }
+
+    // #5770 step 4: the interpreter's Float math primitives and their C names
+    [[nodiscard]] std::string_view math_c_name(std::string_view head) noexcept {
+        static constexpr std::array<std::pair<std::string_view, std::string_view>, 16> kMath{{
+            {"sqrt", "sqrt"},
+            {"sin", "sin"},
+            {"cos", "cos"},
+            {"tan", "tan"},
+            {"asin", "asin"},
+            {"acos", "acos"},
+            {"atan", "atan"},
+            {"exp", "exp"},
+            {"log", "log"},
+            {"log10", "log10"},
+            {"pow", "pow"},
+            {"floor", "floor"},
+            {"ceil", "ceil"},
+            {"ceiling", "ceil"},
+            {"trunc", "trunc"},
+            {"truncate", "trunc"},
+        }};
+        for (const auto& [aura, c] : kMath)
+            if (aura == head)
+                return c;
+        return {};
+    }
+
+    // names the subset does not compile, with what to use instead
+    [[nodiscard]] std::string_view math_hint(std::string_view head) noexcept {
+        if (head == "round")
+            return "'round' returns an Int or a Float depending on the value; (c-extern rint "
+                   "(Float) -> Float \"<math.h>\") rounds halves to even as the interpreter does";
+        if (head == "expt" || head == "atan2" || head == "fmod" || head == "hypot" ||
+            head == "cbrt" || head == "exp2" || head == "log2" || head == "fabs" ||
+            head == "sinh" || head == "cosh" || head == "tanh")
+            return "the subset compiles sqrt sin cos tan asin acos atan exp log log10 pow floor "
+                   "ceil/ceiling trunc/truncate on Float; declare any other C math function, e.g. "
+                   "(c-extern fmod (Float Float) -> Float \"<math.h>\")";
+        return {};
     }
 
     [[nodiscard]] std::string_view forbidden_reason(std::string_view head) noexcept {
@@ -2377,6 +2450,53 @@ namespace detail {
                 return bind(out.ty, out.c, n, discard, {}, "arith");
             return discard ? void_val() : out;
         }
+        if (h == "mmio-read8" || h == "mmio-read16" || h == "mmio-read32" || h == "mmio-write8!" ||
+            h == "mmio-write16!" || h == "mmio-write32!") {
+            // #5770 step 3: a device register at an Int address, through a
+            // volatile pointer; the address must be >= 0 and aligned (trap
+            // 2), a written value must fit the width (trap 1)
+            const bool write = h.starts_with("mmio-write");
+            if (!arity(n, write ? 2 : 1, write ? 2 : 1))
+                return error_val();
+            const Val a = ev(n.kids[1]);
+            if (!expect(a, Ty::of(TK::Int), n.kids[1], "the register address"))
+                return error_val();
+            const auto width = h.ends_with("8") || h.ends_with("8!")     ? "8"
+                               : h.ends_with("16") || h.ends_with("16!") ? "16"
+                                                                         : "32";
+            if (write) {
+                const Val v = ev(n.kids[2]);
+                if (!expect(v, Ty::of(TK::Int), n.kids[2], "the register value"))
+                    return error_val();
+                stmt(std::format("aura_sub_mmio_w{}({}, {});", width, a.c, v.c), n, "deref");
+                return void_val();
+            }
+            return bind(Ty::of(TK::Int), std::format("aura_sub_mmio_r{}({})", width, a.c), n,
+                        discard, {}, "deref");
+        }
+        if (const auto cm = math_c_name(h); !cm.empty() && !p_.fn_index_.contains(h)) {
+            // #5770 step 4: Float -> Float, as the interpreter's std::sin etc.
+            // Hosted C calls <math.h>; --freestanding calls __builtin_<f>,
+            // which the compiler inlines or turns into a libm call.
+            const bool binary = h == "pow";
+            if (!arity(n, binary ? 2 : 1, binary ? 2 : 1))
+                return error_val();
+            const Val a = ev(n.kids[1]);
+            if (!expect(a, Ty::of(TK::Float), n.kids[1], "the operand"))
+                return error_val();
+            std::string args = a.c;
+            if (binary) {
+                const Val b = ev(n.kids[2]);
+                if (!expect(b, Ty::of(TK::Float), n.kids[2], "the exponent"))
+                    return error_val();
+                args += ", " + b.c;
+            }
+            p_.uses_math_ = true;
+            Val out;
+            out.ty = Ty::of(TK::Float);
+            out.c = std::format("{}{}({})", p_.opt_.freestanding ? "__builtin_" : "", cm, args);
+            return discard ? void_val() : out;
+        }
         if (h == "aref" || h == "aset!" || h == "alen")
             return ev_array(n, h, discard);
         if (h == "ptr-ref" || h == "ptr-set!")
@@ -2395,6 +2515,10 @@ namespace detail {
         }
         if (p_.poisoned_.contains(h))
             return error_val(); // the rejected field / struct is already reported
+        if (const auto hint = math_hint(h); !hint.empty()) {
+            p_.diag(n.kids[0], "S003", std::format("'{}' is not a subset primitive: {}", h, hint));
+            return error_val();
+        }
         p_.diag(n.kids[0], "S003",
                 std::format("'{}' is not a subset primitive or a function of this file", h));
         return error_val();
@@ -3712,12 +3836,6 @@ namespace detail {
                              std::format("'{}' and '{}' both map to C name '{}'", it->second,
                                          fn.name, fn.impl_name));
                 }
-                for (const auto& t : fn.sig->params)
-                    if (t.kind == TK::Fn) {
-                        diag_at(fn.export_line, fn.export_column, "S016",
-                                "an exported function takes Int, Float, Bool, pointers or Region");
-                        break;
-                    }
                 if (fn.runtime) {
                     bool bad = false;
                     for (const auto& t : fn.sig->params)
@@ -3855,7 +3973,7 @@ static inline void aura_sub_region_init(aura_sub_region *r, unsigned char *buf, 
         std::string_view deps; // space-separated helper names, all earlier in the table
         std::string_view text;
     };
-    constexpr std::array<Helper, 32> kHelperTable{{
+    constexpr std::array<Helper, 38> kHelperTable{{
         {"fixdefs", "",
          R"(/* ---- subset helpers (static; no runtime library) ----
    Aura Int is a 62-bit fixnum carried in int64_t (#5558): +, -, * and
@@ -4152,6 +4270,62 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
     return (int32_t)v;
 }
 )"},
+        {"mmio_r8", "fail",
+         R"(/* #5770: device register access; the address is an Aura Int (R11.4/R11.6
+   advisory: an integer becomes a pointer to a volatile register). */
+static inline int64_t aura_sub_mmio_r8(int64_t a)
+{
+    if (a < INT64_C(0)) {
+        aura_sub_fail(2);
+    }
+    return (int64_t)(*(volatile const uint8_t *)(uintptr_t)a);
+}
+)"},
+        {"mmio_w8", "fail u8",
+         R"(static inline void aura_sub_mmio_w8(int64_t a, int64_t v)
+{
+    if (a < INT64_C(0)) {
+        aura_sub_fail(2);
+    }
+    *(volatile uint8_t *)(uintptr_t)a = aura_sub_u8(v);
+}
+)"},
+        {"mmio_r16", "fail",
+         R"(static inline int64_t aura_sub_mmio_r16(int64_t a)
+{
+    if ((a < INT64_C(0)) || ((a & INT64_C(1)) != INT64_C(0))) {
+        aura_sub_fail(2);
+    }
+    return (int64_t)(*(volatile const uint16_t *)(uintptr_t)a);
+}
+)"},
+        {"mmio_w16", "fail u16",
+         R"(static inline void aura_sub_mmio_w16(int64_t a, int64_t v)
+{
+    if ((a < INT64_C(0)) || ((a & INT64_C(1)) != INT64_C(0))) {
+        aura_sub_fail(2);
+    }
+    *(volatile uint16_t *)(uintptr_t)a = aura_sub_u16(v);
+}
+)"},
+        {"mmio_r32", "fail",
+         R"(static inline int64_t aura_sub_mmio_r32(int64_t a)
+{
+    if ((a < INT64_C(0)) || ((a & INT64_C(3)) != INT64_C(0))) {
+        aura_sub_fail(2);
+    }
+    return (int64_t)(*(volatile const uint32_t *)(uintptr_t)a);
+}
+)"},
+        {"mmio_w32", "fail u32",
+         R"(static inline void aura_sub_mmio_w32(int64_t a, int64_t v)
+{
+    if ((a < INT64_C(0)) || ((a & INT64_C(3)) != INT64_C(0))) {
+        aura_sub_fail(2);
+    }
+    *(volatile uint32_t *)(uintptr_t)a = aura_sub_u32(v);
+}
+)"},
     }};
 
     std::string Program::render_header() {
@@ -4212,9 +4386,14 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
         for (const auto& s : structs_)
             emit_struct(s);
         bool any = false;
+        std::string protos;
+        std::set<std::string> header_fn_types;
         for (const auto& fn : functions_) {
             if (!fn.exported || fn.lifted || !fn.sig)
                 continue;
+            for (const auto& t : fn.sig->params)
+                if (t.kind == TK::Fn)
+                    header_fn_types.insert(fn_typedef(t)); // #5770 step 3: callbacks
             std::string params;
             for (std::size_t i = 0; i < fn.sig->params.size(); ++i) {
                 if (i != 0)
@@ -4224,10 +4403,21 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
             if (params.empty())
                 params = "void";
             const auto ret = c_type(fn.sig->ret);
-            h += std::format("/* {} */\n{}{}{}({});\n", fn.sig->text, ret,
-                             ret.ends_with('*') ? "" : " ", fn.c_name, params);
+            protos += std::format("/* {} */\n{}{}{}({});\n", fn.sig->text, ret,
+                                  ret.ends_with('*') ? "" : " ", fn.c_name, params);
             any = true;
         }
+        if (!header_fn_types.empty()) {
+            h += "/* callback types of the exported functions (#5770) */\n";
+            for (const auto& td : fn_typedef_order_)
+                for (const auto& name : header_fn_types)
+                    if (td.find(std::format("(*{})", name)) != std::string::npos) {
+                        h += td + "\n";
+                        break;
+                    }
+            h += "\n";
+        }
+        h += protos;
         if (any)
             h += "\n";
         h += std::format("#ifdef __cplusplus\n}}\n#endif\n\n#endif /* {} */\n", guard);
@@ -4254,6 +4444,8 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
                         "   from regions; see docs/subset-c.md (Aura #5574). */",
                         opt_.freestanding ? " --freestanding" : "", opt_.source_path));
         add(std::format("#include \"{}\"", opt_.header_name));
+        if (uses_math_ && !opt_.freestanding)
+            add("#include <math.h>"); // #5770 step 4
         // #5770: the headers that declare the c-extern functions
         {
             std::vector<std::string> seen;
@@ -4357,6 +4549,11 @@ static inline double aura_sub_fmin(double a, double b) { return (b < a) ? b : a;
             }
             add("#endif");
         }
+        for (const auto& fn : functions_)
+            if (fn.external && fn.sig)
+                for (const auto& t : fn.sig->params)
+                    if (t.kind == TK::Fn)
+                        (void)fn_typedef(t); // before the prototypes below
         for (const auto& td : fn_typedef_order_)
             add(td);
         // #5770: a c-extern without a header gets its prototype here

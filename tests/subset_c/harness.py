@@ -195,7 +195,8 @@ def build_native(
     drv = work / f"{src.stem}__driver.c"
     drv.write_text(driver_source(src.stem + ".h", mapping, cs))
     exe = work / f"{src.stem}__native"
-    cmd = [cc, *CFLAGS, *extra_cflags, "-O2", "-I", str(work), str(c_path), str(drv), "-o", str(exe)]
+    # -lm: Float math compiles to <math.h> calls (#5770)
+    cmd = [cc, *CFLAGS, *extra_cflags, "-O2", "-I", str(work), str(c_path), str(drv), "-o", str(exe), "-lm"]
     rc = run(cmd, cwd=work)
     if rc.returncode != 0:
         raise AssertionError(f"cc failed for {src.name}: {' '.join(cmd)}\n{rc.stderr}")
