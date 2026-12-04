@@ -80,6 +80,10 @@ def _run() -> dict[str, dict]:
     # body on the call that queues it, so the warmup absorbs the cache
     # and the measured window is the trial path itself.
     env["AURA_TIER_JIT_SYNC"] = "1"
+    # The sample must be a completed full mark/sweep, not one incremental
+    # slice: (gc-heap) returns #t when the collection ran, but the slice may
+    # stop before the sweep, so the window measured shared garbage (#5739).
+    env["AURA_GC_INCREMENTAL"] = "0"
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(_source())
         path = f.name
