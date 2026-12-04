@@ -88,6 +88,16 @@ namespace detail {
         return snap;
     }
 
+    // Issue #5761: bumped by reload() after it publishes a new snapshot. A
+    // reader re-loads the published pointer only when this moved, so a hot
+    // knob read is one relaxed-cost load instead of an atomic shared_ptr load
+    // plus a refcount round trip on a line every thread shares (33% of a
+    // four-fiber profile sat in slot()).
+    inline std::atomic<std::uint64_t>& generation() noexcept {
+        static std::atomic<std::uint64_t> gen{0};
+        return gen;
+    }
+
     inline std::mutex& build_mutex() noexcept {
         static std::mutex build_lock;
         return build_lock;
@@ -155,7 +165,14 @@ namespace detail {
     inline const Slot& slot(Key key) {
         // Keep the snapshot alive across the caller's use of the returned pointer.
         thread_local std::shared_ptr<const Snapshot> held;
-        held = current();
+        thread_local std::uint64_t held_generation = 0;
+        // Acquire pairs with reload()'s release bump: a reader that sees the
+        // new generation also sees the snapshot published before it.
+        const std::uint64_t gen = generation().load(std::memory_order_acquire);
+        if (!held || held_generation != gen) {
+            held = current();
+            held_generation = gen;
+        }
         return held->slots.at(static_cast<std::size_t>(key));
     }
 
@@ -181,6 +198,7 @@ inline void reload() {
         ++idx;
     }
     detail::published().store(next, std::memory_order_release);
+    detail::generation().fetch_add(1, std::memory_order_acq_rel);
 }
 
 inline const Entry& entry(Key key) noexcept {

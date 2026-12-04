@@ -6154,8 +6154,7 @@ public:
     // collecting thread once every parked thread is running again. Null:
     // destroy in place, as before.
     struct TwSweepDeferred {
-        std::vector<std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>>::node_type>
-            snaps;
+        std::vector<std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>>::node_type> snaps;
         std::vector<std::unordered_map<ClosureId, Closure>::node_type> closures;
     };
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,

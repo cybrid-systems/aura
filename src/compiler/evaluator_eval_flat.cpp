@@ -2864,8 +2864,6 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     }
     // Issue #4713: release every parked fiber only after the sweep.
     tw_stw_end(stw);
-    deferred_frees.snaps.clear();
-    deferred_frees.closures.clear();
     if (swept) {
         // Issue #5732: feed the pause budget and report the live/freed
         // counts the mark actually saw (the trace used to say 0/0).
@@ -2880,6 +2878,10 @@ bool Evaluator::reclaim_tw_unreachable_now() {
                                          tw_last_live_.load(std::memory_order_relaxed),
                                          tw_last_freed_.load(std::memory_order_relaxed));
     }
+    // Issue #5761: the deferred frees run here, after the pause was billed
+    // above, so the pause budget sees the stop-the-world cost only.
+    deferred_frees.snaps.clear();
+    deferred_frees.closures.clear();
     return swept;
 }
 
