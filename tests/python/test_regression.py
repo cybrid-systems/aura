@@ -5518,6 +5518,10 @@ def test_fiber_gc_root_registry_4713():
 
     env = os.environ.copy()
     env["AURA_TIER_JIT"] = "0"
+    # This row counts full tree-walker reclaims (`query:tw-root-reclaims`).
+    # #5739's incremental slices are counted separately and the churn can
+    # finish inside slices, so pin the full-sweep arm the counter describes.
+    env["AURA_GC_INCREMENTAL"] = "0"
     env["AURA_PIPELINE_STRICT"] = "0"
     env["AURA_SANDBOX"] = "off"
     env.pop("AURA_SOFT", None)
