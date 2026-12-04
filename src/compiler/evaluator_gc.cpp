@@ -2168,7 +2168,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // mutation_boundary_depth: a boundary held across cs.eval would disable
     // file-mode reclaim for the whole program.
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
-        has_panic_checkpoint())
+        has_panic_checkpoint() || codec_inflight_roots::active())
         return false;
     inc_gc_abort();
     struct Active {
@@ -2837,7 +2837,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // A whole-eval mutation boundary is NOT a skip — file mode holds
     // none on this path, and treating one as fatal would disable reclaim.
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
-        has_panic_checkpoint() ||
+        has_panic_checkpoint() || codec_inflight_roots::active() ||
         aura::core::envframe_lifetime::should_block_compact_for_guards()) {
         tw_closure_allocs_.store(0, std::memory_order_relaxed);
         reset_file_heap_allocs_since_reclaim();

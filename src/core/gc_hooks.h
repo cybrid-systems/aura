@@ -381,8 +381,11 @@ enum class GcDeferReason : std::uint32_t {
     None = 0,
     Panic = 1u << 0,
     FfiPin = 1u << 1,
-    RenderPin = 1u << 2,    // Issue #2160: frame-level render-critical present defer
-    MutationHold = 1u << 3, // Issue #2204: outermost MutationBoundaryGuard hold
+    RenderPin = 1u << 2,     // Issue #2160: frame-level render-critical present defer
+    MutationHold = 1u << 3,  // Issue #2204: outermost MutationBoundaryGuard hold
+    ParallelBatch = 1u << 4, // #5739: a parallel-intend batch owns EvalValues
+                             // outside the walker root sets; no destructive GC
+                             // may sweep them until every task result is joined
 };
 inline constexpr std::uint32_t kGcDeferReasonNone = 0;
 // Issue #2088: process-wide defer-reason bitmask. Atomic bitmask

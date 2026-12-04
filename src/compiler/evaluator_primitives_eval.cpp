@@ -19,6 +19,7 @@ module;
 #include "float_repr.hh"                    // Issue #4746: one decimal spelling (#4468)
 #include "compiler/chunk_io.hh"             // #4936 std::array file chunks
 #include "compiler/form_split.hh"           // #5239: single form splitter
+#include "codec_inflight_roots.hh"          // #5294: defer marks while eval builds a program
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -1226,6 +1227,12 @@ void RegSplitParts::register_eval_primitive(PrimRegistrar add, Evaluator& ev) {
     // Issue #1071: bounds-check string_heap_ before indexing (same
     // OOB family as #1040). is_string only checks the tag.
     add("eval", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        // #4758/#5294: eval builds a FlatAST + closure that are not visible to
+        // another thread's walker roots until the call returns. A sibling's
+        // periodic sweep recycled a live node slot (StaleWorkspace on the
+        // map/fiber:join line). The codec-inflight frame makes both reclaims
+        // stand down for the parse/eval window, like a channel decode.
+        codec_inflight_roots::ScopedFrame eval_inflight_frame;
         if (a.empty())
             return make_void();
         // Issue #4749: eval takes a DATUM as well as a string. Before this a

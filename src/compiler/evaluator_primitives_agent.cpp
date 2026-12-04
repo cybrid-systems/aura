@@ -12,7 +12,8 @@
 
 module;
 
-#include "compiler/json_escape.hh" // #5234: shared RFC 8259 escaper
+#include "compiler/json_escape.hh"  // #5234: shared RFC 8259 escaper
+#include "compiler/tw_plain_park.h" // #5274: certify the host join wait
 #include "runtime_shared.h"
 #include "messaging_bridge.h" // Issue #4904: EvalMutexWaitLockGuard
 // Issue #444: CompilerMetrics is the central observability
@@ -3706,6 +3707,29 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
     // eval / exec mutexes across the join exactly like fiber:join and a
     // mailbox wait do (#4711 / #4717); they come back before the results
     // are read. A scheduler-fiber caller keeps its existing behaviour.
+    // #5274/#5739: a host-thread body that blocks in the batch join is a
+    // plain walker with live frames. Without this certified park a collector
+    // snapshots its segment and waits a full STW budget for a safepoint the
+    // sleeping thread can never reach, so the worker's GC slices livelock.
+    // Declared before the lock guard so the unpark's sweep wait happens after
+    // the eval/exec mutexes are released.
+    // #5739: the batch owns task closures and results in C++ structures
+    // outside the tree-walker root sets. A sibling's (gc-heap) sweep can
+    // therefore free a captured env still in use (repro: 4 tasks x
+    // (gc-heap) with (list k acc) returned (1 ...) for every task). Defer
+    // destructive GC for the batch's lifetime; the closure-id pins stay
+    // for the sweep that runs after the join.
+    struct ParallelBatchGcDefer {
+        ParallelBatchGcDefer() noexcept {
+            aura::gc_hooks::arm_defer(aura::gc_hooks::GcDeferReason::ParallelBatch);
+        }
+        ~ParallelBatchGcDefer() {
+            aura::gc_hooks::release_defer(aura::gc_hooks::GcDeferReason::ParallelBatch);
+        }
+        ParallelBatchGcDefer(const ParallelBatchGcDefer&) = delete;
+        ParallelBatchGcDefer& operator=(const ParallelBatchGcDefer&) = delete;
+    } batch_gc_defer_5739;
+    aura::compiler::TwPlainPark host_join_park_5739;
     std::optional<aura::messaging::EvalMutexWaitLockGuard> host_join_wait_4904;
     if (aura::serve::g_current_fiber == nullptr)
         host_join_wait_4904.emplace();

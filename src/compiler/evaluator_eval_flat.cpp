@@ -1237,9 +1237,20 @@ namespace {
             seg.parked_epoch.store(e, std::memory_order_seq_cst);
             if (g_tw_stw_epoch.load(std::memory_order_seq_cst) != e)
                 continue;
-            while (g_tw_stw_release.load(std::memory_order_acquire) < e)
+            // A collector that bumps the epoch after that second load waits
+            // for this segment at its newer epoch while we wait for a release
+            // it never owes: republish at the newer epoch instead of
+            // burning its STW budget and retrying the same race.
+            bool newer = false;
+            while (g_tw_stw_release.load(std::memory_order_acquire) < e) {
+                if (g_tw_stw_epoch.load(std::memory_order_acquire) != e) {
+                    newer = true;
+                    break;
+                }
                 std::this_thread::yield();
-            return;
+            }
+            if (!newer)
+                return;
         }
     }
 
@@ -1725,12 +1736,29 @@ namespace {
                 return;
             set = t_tw_default.seg;
         }
-        const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
-        if (e <= set->parked_epoch.load(std::memory_order_relaxed))
-            return;
-        set->parked_epoch.store(e, std::memory_order_release);
-        while (g_tw_stw_release.load(std::memory_order_acquire) < e)
-            std::this_thread::yield();
+        // A collector can start between the epoch load and the park store.
+        // It then waits for this set at its newer epoch while we wait for a
+        // release it does not owe (it releases only the newer epoch), which
+        // deadlocks until the collector's STW budget expires. If the epoch
+        // moves while we wait, republish at the new epoch and wait for that
+        // release instead; collectors are serialized, so its release also
+        // covers the earlier epoch.
+        for (;;) {
+            const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
+            if (e <= set->parked_epoch.load(std::memory_order_relaxed))
+                return;
+            set->parked_epoch.store(e, std::memory_order_release);
+            bool newer = false;
+            while (g_tw_stw_release.load(std::memory_order_acquire) < e) {
+                if (g_tw_stw_epoch.load(std::memory_order_acquire) != e) {
+                    newer = true;
+                    break;
+                }
+                std::this_thread::yield();
+            }
+            if (!newer)
+                return;
+        }
     }
 
     // Issue #4713: one collector at a time. A concurrent collector would wait
@@ -1809,6 +1837,10 @@ namespace {
                           !set->plain_walking.load(std::memory_order_seq_cst)))
                 continue;
             while (set->parked_epoch.load(std::memory_order_acquire) < h.epoch) {
+                // A segment whose owner finished while we wait can never
+                // reach the epoch; drop it instead of burning the budget.
+                if (set->dead.load(std::memory_order_acquire))
+                    break;
                 // Issue #5754: a plain owner that left the walker or entered a
                 // certified park no longer needs to reach a safepoint.
                 if (plain && (!set->plain_walking.load(std::memory_order_acquire) ||
@@ -1868,11 +1900,21 @@ extern "C" void aura_tw_roots_attach(void* state) noexcept {
     for (;;) {
         const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
         set->parked_epoch.store(e, std::memory_order_release);
-        if (g_tw_stw_epoch.load(std::memory_order_acquire) == e) {
-            while (g_tw_stw_release.load(std::memory_order_acquire) < e)
-                std::this_thread::yield();
-            break;
+        if (g_tw_stw_epoch.load(std::memory_order_acquire) != e)
+            continue;
+        // Same race as tw_stw_safepoint: a collector that started after
+        // our epoch read waits at a newer epoch while we wait here for a
+        // release it never owes. Republish at the newer epoch on a change.
+        bool newer = false;
+        while (g_tw_stw_release.load(std::memory_order_acquire) < e) {
+            if (g_tw_stw_epoch.load(std::memory_order_acquire) != e) {
+                newer = true;
+                break;
+            }
+            std::this_thread::yield();
         }
+        if (!newer)
+            break;
     }
     set->dirty_since_mark.store(true, std::memory_order_release);
     t_tw_cur = set;
@@ -2224,6 +2266,11 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     } sweep_gate_4768;
     if (!sweep_gate_4768.held)
         return false;
+    // #4758/#5294: (eval ...) and a codec decode hold a FlatAST/closure that
+    // the walker roots cannot name yet; a slice here recycled a live node and
+    // the caller saw StaleWorkspace / "unsupported node type". Stand down.
+    if (codec_inflight_roots::active())
+        return false;
     // Scheduler idle/yield entry: only run if an incremental cycle is active or
     // sufficient pending work has accumulated; never churn an empty heap.
     if (sched_mode >= 0 && !inc_gc_active_.load(std::memory_order_relaxed)) {
@@ -2521,6 +2568,13 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     } sweep_gate_4768;
     if (!sweep_gate_4768.held)
         return false;
+    // #4758/#5294: an in-flight (eval ...) / codec decode has not published
+    // its FlatAST or closure to the walker roots; stand down and leave the
+    // request pending for the next walker.
+    if (codec_inflight_roots::active()) {
+        aura_gc_note_pending_reclaim();
+        return false;
+    }
     // Issue #4768: snapshot BEFORE the stand-down read; a sibling body that
     // starts walking after this point mints newborn ids the release must keep.
     aura_gc_sweep_publish_closure_hi(closure_id_watermark());
