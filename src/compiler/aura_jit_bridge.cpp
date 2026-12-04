@@ -3664,14 +3664,35 @@ extern "C" int aura_jit_peek_prologue_deopt_sentinel(void) noexcept {
 // in the 8MB stack and 8000 fault, so 2048 refuses first. fib(20) and
 // sum(100) stay under it. The text has no "fiber=" suffix — main.cpp
 // would otherwise resume the form on the IR path and hide the refuse.
+//
+// Issue #5308: AURA_IR_MAX_CALL_DEPTH below that ceiling has to refuse
+// here too. On x86 the map/range-list shape tier-JITs, 520 frames fit
+// under 2048, and the process exits 0 with no depth diagnostic. A cap
+// of 0, an unset cap, or a cap at or above 2048 keeps the native ceiling:
+// #4620's 50000-deep row with the cap at 100000 still completes on the
+// IR heap stack, and the default 2^20 row still stops there.
 constexpr int kJitMaxNativeDepth = 2048;
 static const char kJitDepthMessage[] = "recursion depth exceeded (>2048)";
 static thread_local int g_jit_frame_depth = 0;
 static thread_local int g_jit_depth_exceeded = 0;
+static thread_local int g_jit_depth_limit_hit = 0;
+static thread_local char g_jit_depth_message_buf[64];
+
+static int jit_configured_depth_limit() noexcept {
+    static const int limit = [] {
+        const long long v = ::aura::config::integer(::aura::config::Key::AURA_IR_MAX_CALL_DEPTH);
+        if (v <= 0 || v >= kJitMaxNativeDepth)
+            return kJitMaxNativeDepth;
+        return static_cast<int>(v);
+    }();
+    return limit;
+}
 
 extern "C" int aura_jit_depth_enter(void) noexcept {
-    if (g_jit_frame_depth >= kJitMaxNativeDepth) {
+    const int limit = jit_configured_depth_limit();
+    if (g_jit_frame_depth >= limit) {
         g_jit_depth_exceeded = 1;
+        g_jit_depth_limit_hit = limit;
         aura_jit_note_prologue_deopt_sentinel();
         return 1;
     }
@@ -3687,9 +3708,15 @@ extern "C" void aura_jit_depth_leave(void) noexcept {
 extern "C" const char* aura_jit_take_depth_message(void) noexcept {
     if (!g_jit_depth_exceeded)
         return nullptr;
+    const int limit = g_jit_depth_limit_hit;
     g_jit_depth_exceeded = 0;
     g_jit_frame_depth = 0;
-    return kJitDepthMessage;
+    g_jit_depth_limit_hit = 0;
+    if (limit == kJitMaxNativeDepth || limit <= 0)
+        return kJitDepthMessage;
+    std::snprintf(g_jit_depth_message_buf, sizeof(g_jit_depth_message_buf),
+                  "recursion depth exceeded (>%d)", limit);
+    return g_jit_depth_message_buf;
 }
 
 extern "C" std::int64_t aura_jit_deopt_to_interpreter(const char* name) {

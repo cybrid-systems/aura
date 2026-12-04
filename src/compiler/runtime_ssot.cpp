@@ -273,11 +273,13 @@ thread_local int t_fiber_body_depth = 0;
 // Issue #5274: this body is inside a certified park (aura_fiber_body_park).
 thread_local int t_fiber_body_parked = 0;
 thread_local bool t_sweep_gate_owner = false;
-// Issue #5761: bodies a tree-walker collector cannot certify right now. A body
-// counts here unless its thread is a walking PLAIN segment that already passed
-// the #5754 walk-entry handshake: such a segment parks on the #4713 STW epoch
-// at every node-entry safepoint, so a collector on another thread waits for
-// that park (bounded) and marks its frames exactly like the main thread's.
+// Issue #5761: bodies a tree-walker collector cannot certify right now.
+// A CLI std::thread body stays in this count for the whole walk (#4768).
+// Entering the plain walker is not enough: the body's JIT frames are not
+// in that segment, and treating the walk as certified let a sibling sweep
+// free hashes the body still probed (hash-ref key missing). A parked body
+// drops out — aura_fiber_body_park publishes the segment first, and that
+// is the state the accept-side collection is allowed to mark (#5761).
 // g_fiber_bodies_running keeps its meaning for every other reader; only the
 // tree-walker stand-down reads this narrower count.
 std::atomic<int> g_fiber_bodies_uncertified{0};
@@ -522,7 +524,15 @@ extern "C" int aura_fiber_bodies_uncertified_other() noexcept {
 // parking: the walker's return value is held only in C++ now, so this segment
 // must not be certified empty under it. Such a sweep is waiting for this
 // segment to park and gives up after its bounded STW budget.
+//
+// Issue #4768: a running CLI body does not take the on=1 path. Its JIT
+// frames are not roots of the plain segment, so certifying it at walk
+// entry dropped the stand-down and the sibling sweep freed live hashes.
+// on=0 still runs, so a body that parked (and was certified there) cannot
+// stay certified once it leaves the walker.
 extern "C" void aura_fiber_body_walk_certify(int on) noexcept {
+    if (on != 0 && t_fiber_body_depth > 0 && t_fiber_body_parked == 0)
+        return;
     t_fiber_body_walk_certified = on != 0;
     if (!fiber_body_sync_uncertified())
         return;
@@ -549,12 +559,22 @@ extern "C" void aura_fiber_body_walk_certify(int on) noexcept {
 extern "C" int aura_fiber_body_park() noexcept {
     if (t_fiber_body_depth <= 0 || t_fiber_body_parked != 0)
         return 0;
+    // Parked before the certify call: walk_certify refuses a running body,
+    // and the plain-park bracket has already published the segment.
     t_fiber_body_parked = 1;
     g_fiber_bodies_running.fetch_sub(1, std::memory_order_seq_cst);
+    // Issue #5761: the accept-side collection may mark this segment now.
+    // The running body stayed uncertified (#4768); the park is the point
+    // its roots are stable.
+    aura_fiber_body_walk_certify(1);
     return 1;
 }
 
 extern "C" void aura_fiber_body_unpark() noexcept {
+    // Uncertify while t_fiber_body_parked is still set, so walk_certify
+    // does not take the running-body refusal. A sweep that already passed
+    // its stand-down read is waited out before the walker resumes.
+    aura_fiber_body_walk_certify(0);
     g_fiber_bodies_running.fetch_add(1, std::memory_order_seq_cst);
     t_fiber_body_parked = 0;
     gate_wait_held_sweep(/*may_skip=*/false);

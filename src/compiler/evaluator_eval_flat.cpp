@@ -1268,11 +1268,14 @@ namespace {
         if (walking) {
             seg.plain_walking.store(true, std::memory_order_seq_cst);
             tw_plain_walk_handshake(seg);
-            // Issue #5761: a fiber body on this thread is certifiable from here.
+            // Issue #5761 / #4768: the main thread certifies here. A CLI
+            // fiber body does not (aura_fiber_body_walk_certify): its JIT
+            // frames are not in this segment, so it stays in the stand-down
+            // count until aura_fiber_body_park.
             aura_fiber_body_walk_certify(1);
         } else {
-            // Issue #5761: a fiber body becomes uncertified BEFORE the segment
-            // stops being a walking one (see aura_fiber_body_walk_certify).
+            // Issue #5761: a certified body becomes uncertified BEFORE the
+            // segment stops being a walking one (see aura_fiber_body_walk_certify).
             aura_fiber_body_walk_certify(0);
             // Frames are empty again: a collector that has not yet read this
             // segment skips it; one that is reading it is serving an epoch
@@ -2215,6 +2218,21 @@ std::uint64_t Evaluator::gc_pacer_target_pause_us() const noexcept {
     return gc_pace_config_5739().target_pause_us;
 }
 
+// Issue #5761: the accept-slice collector. A running CLI body stays
+// uncertified so a busy mutator (the #4768 cons spin) does not sweep under
+// JIT frames the segment does not root. This waiter is idle and holds the
+// STW for the whole mark and free, which is the collection those bodies
+// defer. The flag lets that one sweep proceed; spawn-starting threads and
+// foreign IR drains still stand it down.
+thread_local bool t_tw_blocked_wait_collect = false;
+
+struct BlockedWaitCollectGuard {
+    BlockedWaitCollectGuard() noexcept { t_tw_blocked_wait_collect = true; }
+    ~BlockedWaitCollectGuard() noexcept { t_tw_blocked_wait_collect = false; }
+    BlockedWaitCollectGuard(const BlockedWaitCollectGuard&) = delete;
+    BlockedWaitCollectGuard& operator=(const BlockedWaitCollectGuard&) = delete;
+};
+
 // Issue #5761: the collection a plain thread takes while it waits in a
 // blocking primitive (script-mode tcp-accept between poll slices): a full
 // cycle when the shared window is due or a stood-down body left it pending. Only a
@@ -2231,6 +2249,7 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
     // node entry for the mark, as for any tree-walker collection).
     if (!tw_reclaim_due() && !aura_gc_pending_reclaim())
         return;
+    const BlockedWaitCollectGuard blocked_wait_collect;
     (void)reclaim_tw_unreachable_now();
 }
 
@@ -2726,9 +2745,13 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // #4758: a fiber body does not sweep while a plain parent is parked in
     // fiber:join. #5754 keeps a sweep running against a walking plain
     // segment, and #5274 still lets a plain thread sweep a parked body.
-    // #5761: walking sibling bodies are certified (see above).
+    // #4768: a running CLI body stays uncertified, so a busy mutator stands
+    // down. #5761: the idle accept-slice collector (t_tw_blocked_wait_collect)
+    // is the exception — it holds STW across the free.
+    const bool uncertified_blocks =
+        !t_tw_blocked_wait_collect && aura_fiber_bodies_uncertified_other() > 0;
     if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
-        aura_fiber_bodies_uncertified_other() > 0 || aura_fiber_spawn_starting() > 0 ||
+        uncertified_blocks || aura_fiber_spawn_starting() > 0 ||
         (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0)) {
         aura_gc_note_pending_reclaim();
         return false;
