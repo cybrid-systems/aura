@@ -1415,6 +1415,11 @@ struct TwCallMeta {
     std::uint8_t linear_state = 0;
     bool must_deopt_before_next_call = false;
     std::uint64_t workspace_epoch = Closure::kNoWorkspaceEpoch;
+    // Issue #4758: the (eval ...) program that owns flat / pool. The
+    // inline call walks that flat after the caller's closure pin drops,
+    // and a sweep erases an unreferenced closure. Copying the owner here
+    // keeps the flat alive for the stack copy of this meta.
+    std::shared_ptr<EvalProgram> program;
 
     [[nodiscard]] Closure to_closure() const {
         Closure c;
@@ -1430,6 +1435,7 @@ struct TwCallMeta {
         c.linear_state = linear_state;
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
+        c.program = program;
         return c;
     }
 
@@ -1445,6 +1451,7 @@ struct TwCallMeta {
         linear_state = c.linear_state;
         must_deopt_before_next_call = c.must_deopt_before_next_call;
         workspace_epoch = c.workspace_epoch;
+        program = c.program;
         if (c.params.size() <= inline_params.size()) {
             for (std::size_t i = 0; i < c.params.size(); ++i)
                 inline_params[i] = c.params[i];
@@ -1524,6 +1531,8 @@ namespace {
                 continue;
             if (s.epoch != epoch) {
                 s.ok = false;
+                // A stale slot must not keep a reclaimed (eval ...) program.
+                s.cl.program.reset();
                 continue;
             }
             return &s;
@@ -1533,8 +1542,10 @@ namespace {
 
     void tw_meta_drop_cid_5066(std::uint64_t instance, std::uint64_t cid) noexcept {
         for (auto& s : tls_tw_meta_5066.slots) {
-            if (s.instance_id == instance && s.cid == cid)
+            if (s.instance_id == instance && s.cid == cid) {
                 s.ok = false;
+                s.cl.program.reset();
+            }
         }
     }
 
@@ -1599,6 +1610,7 @@ namespace {
         dst.linear_state = src.linear_state;
         dst.must_deopt_before_next_call = src.must_deopt_before_next_call;
         dst.workspace_epoch = src.workspace_epoch;
+        dst.program = src.program;
         if (src.params.size() <= dst.inline_params.size()) {
             for (std::size_t i = 0; i < src.params.size(); ++i)
                 dst.inline_params[i] = src.params[i];
@@ -1827,6 +1839,12 @@ namespace {
         }
         const auto t0 = std::chrono::steady_clock::now();
         bool ready = true;
+        // A fiber that already passed the parked-parent stand-down can still
+        // watch the parent enter fiber:join during this wait. Sweeping that
+        // transition frees nodes the parent resumes on (#4758). A plain
+        // collector marks the certified park (#5274). The busy-loop case
+        // never parks: it reaches the safepoint and stays sweepable (#5754).
+        const bool fiber_collector = aura_fiber_body_active() != 0;
         for (const auto& sp : h.snapshot) {
             TwRootSet* set = sp.get();
             if (set == self_cur || set == self_def)
@@ -1834,21 +1852,31 @@ namespace {
             if (set->dead.load(std::memory_order_acquire))
                 continue;
             const bool plain = !set->fiber_owned;
+            if (plain && !set->plain_walking.load(std::memory_order_seq_cst))
+                continue; // outside the walker: nothing to certify
             // A plain segment parked in a primitive is already certified
-            // (#5274); a plain segment outside the walker holds nothing.
-            if (plain && (set->plain_parked.load(std::memory_order_acquire) ||
-                          !set->plain_walking.load(std::memory_order_seq_cst)))
-                continue;
+            // (#5274) for a plain collector. A fiber collector stands down:
+            // sweeping across the parent's fiber:join park frees nodes the
+            // parent resumes on (#4758).
+            if (plain && set->plain_parked.load(std::memory_order_acquire)) {
+                if (fiber_collector) {
+                    ready = false;
+                    break;
+                }
+                continue; // #5274: already certified
+            }
             while (set->parked_epoch.load(std::memory_order_acquire) < h.epoch) {
                 // A segment whose owner finished while we wait can never
                 // reach the epoch; drop it instead of burning the budget.
                 if (set->dead.load(std::memory_order_acquire))
                     break;
-                // Issue #5754: a plain owner that left the walker or entered a
-                // certified park no longer needs to reach a safepoint.
-                if (plain && (!set->plain_walking.load(std::memory_order_acquire) ||
-                              set->plain_parked.load(std::memory_order_acquire)))
+                if (plain && !set->plain_walking.load(std::memory_order_acquire))
+                    break; // left the walker; the segment holds nothing
+                if (plain && set->plain_parked.load(std::memory_order_acquire)) {
+                    if (fiber_collector)
+                        ready = false;
                     break;
+                }
                 if (std::chrono::steady_clock::now() - t0 > budget) {
                     ready = false;
                     break;
@@ -12023,6 +12051,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // define paths often lower to IR (PendingCall) and
         // appeared TCO-safe while named-let did not.
         if (cl.body_id != aura::ast::NULL_NODE && cl.flat) {
+            // Issue #4758: the continue below walks cl.flat after this
+            // function returns and TwPinResult drops the closure id. A
+            // sweep then erases an unreferenced (eval ...) closure and
+            // ~FlatAST runs under the walk (tag still published, children_
+            // already released). The frame holds the program until the
+            // inlined body returns; an arena closure stores a null pin.
+            cur.inline_eval_program = cl.program;
             f = cl.flat;
             if (cl.pool)
                 p = cl.pool;

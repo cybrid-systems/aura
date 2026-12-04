@@ -7311,6 +7311,11 @@ private:
         // active reader registration on, or nullptr. Held until the
         // eval_flat_body frame exits so rebind never recycles its nodes.
         aura::ast::FlatAST*& ws_reader_flat; // NOLINT(misc-non-private-member-variables-in-classes)
+        // Issue #4758: owner of the flat this frame is inlining. Set when a
+        // closure call tail-continues into an (eval ...) body, whose raw
+        // flat pointer would otherwise die with the swept closure.
+        std::shared_ptr<EvalProgram>
+            inline_eval_program{}; // NOLINT(misc-non-private-member-variables-in-classes)
         // Issue #5477: stable copies of the borrowed SoA spans in the
         // NodeView. FlatAST children_/params_ can reallocate (or be
         // rebuilt) under this frame between get() and the dispatch that
