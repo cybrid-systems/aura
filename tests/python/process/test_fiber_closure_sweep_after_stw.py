@@ -86,9 +86,10 @@ RESURRECT_SRC = """(define tbl (make-hash-table))
         (let check ((g got) (bad 0) (cnt 0))
           (if (null? g) (list "stolen" (> cnt 0) "bad" bad)
               (check (cdr g) (if (= ((cdr (car g))) (* 3 (car (car g)))) bad (+ bad 1)) (+ cnt 1))))
-        (let ((k (hash-ref state "i")))
-          (if (hash-has-key? tbl k)
-              (loop (if (= 0 (modulo n 50)) (cons (cons k (hash-ref tbl k)) got) got) (+ n 1))
+        ;; one lookup: the producer may remove k between a has-key? and a ref
+        (let* ((k (hash-ref state "i")) (f (hash-ref tbl k #f)))
+          (if f
+              (loop (if (= 0 (modulo n 50)) (cons (cons k f) got) got) (+ n 1))
               (loop got (+ n 1)))))))
 (define p (fiber:spawn (lambda () (producer 120000))))
 (define s (fiber:spawn (lambda () (stealer))))
