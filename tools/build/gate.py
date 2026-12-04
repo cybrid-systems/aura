@@ -182,6 +182,38 @@ def _gate_changed_runtime_suites() -> int:
     return rc
 
 
+def _cmd_memory_regression_gate() -> int:
+    """Issue #5760: run the PROCESS_GATE = "memory" process themes.
+
+    The live-heap / RSS probes (evo-trial #5662, fiber reclaim #5754, tick
+    leak #5668) lived only in the process tier, which the gate never ran:
+    the #5662 window regressed to ~965 B/trial behind a green gate. They
+    need the aura binary, so like the chaos runtime profiles they run when
+    the tree is configured and are skipped only in a static (unconfigured)
+    checkout.
+    """
+    print(f"{B}═══ Memory regression probes (process themes with PROCESS_GATE = memory, #5760) ═══{N}")
+    aura_bin = BUILD / "aura"
+    if not aura_bin.is_file():
+        if not (BUILD / "CMakeCache.txt").is_file():
+            info("memory probes: no build tree (static gate) — skipped")
+            return 0
+        fail(f"memory probes: {aura_bin} missing in a configured tree; build it first")
+        return 1
+    env = os.environ.copy()
+    # Three short themes; at most three at once keeps the peak-RSS probes
+    # off each other's cores without serialising the whole step.
+    jobs = env.get("AURA_TEST_JOBS", "").strip()
+    env["AURA_TEST_JOBS"] = str(min(3, int(jobs))) if jobs.isdigit() and int(jobs) > 0 else "3"
+    runner = ROOT / "tests" / "python" / "run.py"
+    r = subprocess.run([sys.executable, str(runner), "process", "--gate", "memory"], cwd=ROOT, env=env)
+    if r.returncode != 0:
+        fail("memory probes failed — a live-heap / RSS regression (see the theme output above)")
+        return r.returncode
+    ok("memory probes clean")
+    return 0
+
+
 def _cmd_cmake_no_llvm_configure() -> int:
     """Issue #5343: a configure without LLVM must succeed.
 
@@ -322,7 +354,7 @@ def cmd_gate():
     if changed and not full:
         info("changed mode: skipping chaos runtime profiles (static coverage already ran)")
     else:
-        rc = cmd_chaos_release_blocker_2902() or cmd_chaos_pr_hard_fail_gate()
+        rc = cmd_chaos_release_blocker_2902() or cmd_chaos_pr_hard_fail_gate() or _cmd_memory_regression_gate()
         if rc:
             return rc
 

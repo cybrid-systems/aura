@@ -211,7 +211,12 @@ def _cmd_affected(args: argparse.Namespace) -> int:
     return main_affected(list(args.paths), plan_only=args.plan)
 
 
-_PROCESS_FIELDS = ("PROCESS_THEME", "PROCESS_TIMEOUT", "PROCESS_TIER", "CASES", "PARTS")
+_PROCESS_FIELDS = ("PROCESS_THEME", "PROCESS_TIMEOUT", "PROCESS_TIER", "CASES", "PARTS", "PROCESS_GATE")
+# Issue #5760: optional PROCESS_GATE marks a fast theme that `build.py gate`
+# runs as a runtime step. "memory" = a live-heap / RSS regression probe; a
+# green static gate used to hide those (the #5662 evo-trial window regressed
+# to ~965 B/trial and nothing failed).
+_PROCESS_GATES = ("memory",)
 
 
 def _assigned_literals(path: Path) -> dict[str, object]:
@@ -257,10 +262,10 @@ def _test_methods(path: Path) -> list[tuple[str, str]]:
     return found
 
 
-def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str]]]:
-    """Return (errors, [(theme path, timeout seconds, tier)]). Does not import."""
+def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str, str]]]:
+    """Return (errors, [(theme path, timeout seconds, tier, gate)]). Does not import."""
     errors: list[str] = []
-    themes: list[tuple[Path, int, str]] = []
+    themes: list[tuple[Path, int, str, str]] = []
     referenced: set[str] = set()
     for path in sorted(proc.glob("test_*.py")):
         try:
@@ -273,6 +278,7 @@ def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str]
         timeout = meta.get("PROCESS_TIMEOUT")
         cases = meta.get("CASES")
         parts = meta.get("PARTS", ())
+        gate = meta.get("PROCESS_GATE", "")
         if not isinstance(theme, str) or not theme:
             errors.append(f"{path.name}: missing PROCESS_THEME")
             continue
@@ -281,6 +287,9 @@ def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str]
             continue
         if not isinstance(timeout, int) or timeout <= 0:
             errors.append(f"{path.name}: PROCESS_TIMEOUT must be a positive int")
+            continue
+        if gate and (gate not in _PROCESS_GATES or tier != "fast"):
+            errors.append(f"{path.name}: PROCESS_GATE must be one of {_PROCESS_GATES} on a fast theme")
             continue
         if not isinstance(parts, tuple) or not all(isinstance(part, str) for part in parts):
             errors.append(f"{path.name}: PARTS must be a tuple of module names")
@@ -350,7 +359,7 @@ def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str]
             for cls, method in listed_part.get(part, set()):
                 if (cls, method) not in methods:
                     errors.append(f"{path.name}: CASES lists missing {part}.{cls}.{method}")
-        themes.append((path, timeout, tier))
+        themes.append((path, timeout, tier, gate))
     for part in sorted(proc.glob("*.py")):
         if part.name.startswith("test_"):
             continue
@@ -441,7 +450,14 @@ def _cmd_process(args: argparse.Namespace) -> int:
         for line in errors:
             print(line, file=sys.stderr)
         return 1
-    selected = [(path, timeout) for path, timeout, tier in themes if tier == args.tier]
+    gate = getattr(args, "gate", None)
+    if gate:
+        selected = [(path, timeout) for path, timeout, _tier, theme_gate in themes if theme_gate == gate]
+        if not selected:
+            print(f"process --gate {gate}: no theme carries PROCESS_GATE = {gate!r}", file=sys.stderr)
+            return 1
+    else:
+        selected = [(path, timeout) for path, timeout, tier, _gate in themes if tier == args.tier]
     lock = threading.Lock()
     jobs = _process_jobs()
     results: dict[str, int] = {}
@@ -460,7 +476,7 @@ def _cmd_process(args: argparse.Namespace) -> int:
         for rel, rc in failed:
             print(f"FAIL {rel} rc={rc}", file=sys.stderr)
         return 1
-    print(f"process: {len(selected)} theme(s) passed ({args.tier})")
+    print(f"process: {len(selected)} theme(s) passed ({'gate ' + gate if gate else args.tier})")
     return 0
 
 
@@ -538,6 +554,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run tests/python/process themes (default tier: fast; l2 is the soak tier)",
     )
     p_proc.add_argument("--tier", choices=("fast", "l2"), default="fast")
+    p_proc.add_argument(
+        "--gate",
+        choices=_PROCESS_GATES,
+        default=None,
+        help="run only the themes marked PROCESS_GATE (the build.py gate runtime step, #5760)",
+    )
     p_proc.set_defaults(func=_cmd_process)
 
     p_aff = sub.add_parser("affected", help=AFFECTED_DOC)

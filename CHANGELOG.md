@@ -17,6 +17,18 @@
   fiber segment; the repro now peaks at 53,952 kB. The IR-side sweep and the
   #4768 running-body stand-down are unchanged.
   `tests/python/process/test_fiber_plain_reclaim.py`.
+- The tree-walker tier no longer keeps a map entry for every fresh closure
+  (#5760). Since #5491 a closure with an empty name reached the tier hook
+  under its call-head name, so every named-let `loop` and per-call lambda
+  left an entry and a tier slot behind (closure ids are never reused). The
+  #5662 evo-trial window grew 957-980 B/trial (threshold 64); it is now
+  0.5 B/trial, and the steady-state live heap is 15.46 MB instead of
+  20.2 MB. The hook only creates an entry for the current top binding of a
+  name (the only closure that can run native) and prunes rebound-away
+  entries when the map doubles. Memory-regression process themes now carry
+  `PROCESS_GATE = "memory"` and `build.py gate` runs them
+  (`tests/python/run.py process --gate memory`): evo-trial live heap,
+  fiber plain reclaim, tick leak.
 
 ## 0.3.7
 
