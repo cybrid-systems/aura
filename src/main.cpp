@@ -22,14 +22,15 @@
 #include "compiler/observability_metrics.h"
 #include "compiler/observability_logger.h" // for snapshot_to_json
 #include <unistd.h>
-#include "compiler/json_escape.hh"   // #5234: one RFC 8259 escaper
-#include "compiler/module_search.hh" // #5258: one require search path (runtime + LSP)
-#include "cli/package_manifest.hh"   // #5694: aura.toml package manifest
-#include "cli/package_lock.hh"       // #5695: minimal version selection, aura.lock
-#include "cli/package_index.hh"      // #5697: sparse index read and publish line
-#include "compiler/package_roots.hh" // #5696: fetch, cache, vendor, require map
-#include <cerrno>                    // #5258: LSP transport read errors
-#include <poll.h>                    // #5258: LSP debounce without blocking reads
+#include "compiler/json_escape.hh"    // #5234: one RFC 8259 escaper
+#include "compiler/module_search.hh"  // #5258: one require search path (runtime + LSP)
+#include "cli/package_manifest.hh"    // #5694: aura.toml package manifest
+#include "cli/package_lock.hh"        // #5695: minimal version selection, aura.lock
+#include "cli/package_index.hh"       // #5697: sparse index read and publish line
+#include "compiler/package_roots.hh"  // #5696: fetch, cache, vendor, require map
+#include "compiler/package_native.hh" // #5698: native artifact build and call
+#include <cerrno>                     // #5258: LSP transport read errors
+#include <poll.h>                     // #5258: LSP debounce without blocking reads
 #include <signal.h>
 #include <stdlib.h>
 #if defined(__linux__) && !defined(__APPLE__)
@@ -1256,6 +1257,13 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "commit and the worktree must be clean. --index appends that line under DIR.\n"
      "The same commit and tree is left unchanged. This command does not open a\n"
      "pull request.\n"},
+    {"pkg", "build or call a native artifact",
+     "usage: aura pkg build [--target TARGET] [--dest DIR]\n"
+     "       aura pkg call <package> <symbol>\n"
+     "\n"
+     "build compiles native/ext.c into <name>-<version>-<target>.tar.zst and\n"
+     "writes aura.lock.local. It does not change aura.lock and it does not upload.\n"
+     "call loads the locked host artifact and prints one integer.\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1626,6 +1634,62 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         }
         std::println("{}", line);
         return 0;
+    }
+    if (sub == "pkg") {
+        const auto* pkg_help = find_sub_4935("pkg");
+        auto usage = [&]() {
+            std::print(std::cerr, "{}", pkg_help->usage);
+            return 1;
+        };
+        if (argc < 3)
+            return usage();
+        const std::string_view action(argv[2]);
+        std::error_code pkg_ec;
+        const auto pkg_cwd = std::filesystem::current_path(pkg_ec);
+        const auto pkg_root = find_project_root_4913(pkg_cwd);
+        if (!pkg_root) {
+            std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
+                         pkg_cwd.string());
+            return 1;
+        }
+        if (action == "build") {
+            std::string target;
+            std::filesystem::path dest;
+            for (int i = 3; i < argc; ++i) {
+                const std::string_view flag(argv[i]);
+                if (flag != "--target" && flag != "--dest")
+                    return usage();
+                if (i + 1 >= argc)
+                    return usage();
+                if (flag == "--target")
+                    target = argv[++i];
+                else
+                    dest = argv[++i];
+            }
+            aura::pkg::BuiltArtifact built;
+            std::string pkg_error;
+            if (!aura::pkg::build_native_package(*pkg_root, target, dest, built, pkg_error)) {
+                std::println(std::cerr, "{}", pkg_error);
+                return 1;
+            }
+            std::println("{{\"target\":\"{}\",\"url\":\"{}\",\"sha256\":\"{}\"}}",
+                         json_escape(built.target), json_escape(built.url),
+                         json_escape(built.sha256));
+            return 0;
+        }
+        if (action == "call") {
+            if (argc != 5)
+                return usage();
+            int value = 0;
+            std::string pkg_error;
+            if (!aura::pkg::call_locked_native(*pkg_root, argv[3], argv[4], value, pkg_error)) {
+                std::println(std::cerr, "{}", pkg_error);
+                return 1;
+            }
+            std::println("{}", value);
+            return 0;
+        }
+        return usage();
     }
     if (sub == "lsp")
         return aura_lsp_4911();

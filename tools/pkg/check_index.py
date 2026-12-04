@@ -3,7 +3,8 @@
 
 The index layout, the canonical tree hash, and the ed25519 payload are
 docs/pkg/index.md. This script does not publish and does not open a pull
-request. Artifact URLs are file paths or one http(s) GET.
+request. Artifact URLs are file paths or one http(s) GET. A native sig, when
+present, is ed25519 over the raw SHA-256 of those bytes.
 """
 
 from __future__ import annotations
@@ -227,7 +228,7 @@ def check_package(obj: object, rel: str) -> dict[str, object]:
     if not isinstance(native, list):
         fail("error: schema: native")
     for art in native:
-        if not isinstance(art, dict) or set(art) - {"target", "url", "sha256"}:
+        if not isinstance(art, dict) or set(art) - {"target", "url", "sha256", "sig", "key"}:
             fail("error: schema: native")
         target = art.get("target")
         url = art.get("url")
@@ -241,6 +242,17 @@ def check_package(obj: object, rel: str) -> dict[str, object]:
             or _SHA.fullmatch(digest) is None
         ):
             fail("error: schema: native")
+        has_sig = "sig" in art
+        has_key = "key" in art
+        if has_sig != has_key:
+            fail("error: native signature")
+        if has_sig:
+            sig = art.get("sig")
+            key = art.get("key")
+            if not isinstance(sig, str) or _SIG.fullmatch(sig) is None:
+                fail("error: schema: native")
+            if not isinstance(key, str) or _KEY.fullmatch(key) is None:
+                fail("error: schema: native")
     return obj
 
 
@@ -455,10 +467,25 @@ def artifact_bytes(url: str) -> bytes:
     return b""
 
 
-def check_natives(obj: dict[str, object]) -> None:
+def artifact_sig_ok(digest_hex: str, sig: str, key: str) -> bool:
+    if _SIG.fullmatch(sig) is None or _KEY.fullmatch(key) is None:
+        return False
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(key[len("ed25519:") :])).verify(
+            bytes.fromhex(sig[len("ed25519:") :]),
+            bytes.fromhex(digest_hex),
+        )
+    except (InvalidSignature, ValueError):
+        return False
+    return True
+
+
+def check_natives(obj: dict[str, object], keys: list[bytes]) -> None:
     native = obj.get("native", [])
     if not isinstance(native, list):
         fail("error: schema: native")
+    name = obj.get("name")
+    official = isinstance(name, str) and name.startswith("aura-")
     for art in native:
         if not isinstance(art, dict):
             fail("error: schema: native")
@@ -472,6 +499,15 @@ def check_natives(obj: dict[str, object]) -> None:
             fail("error: cannot read artifact")
         if hashlib.sha256(data).hexdigest() != expect:
             fail("error: artifact sha256 mismatch")
+        sig = art.get("sig")
+        key = art.get("key")
+        if isinstance(sig, str) or isinstance(key, str):
+            if not isinstance(sig, str) or not isinstance(key, str) or not artifact_sig_ok(expect, sig, key):
+                fail("error: bad signature")
+            if official and bytes.fromhex(key[len("ed25519:") :]) not in keys:
+                fail("error: reserved name")
+        elif official:
+            fail("error: native signature")
 
 
 def body_bytes(obj: dict[str, object]) -> bytes:
@@ -498,7 +534,7 @@ def check(root: Path, base: Path | None) -> None:
         work = Path(tmp)
         for obj in rows:
             check_source(obj, work)
-            check_natives(obj)
+            check_natives(obj, keys)
 
 
 def main(argv: list[str] | None = None) -> int:

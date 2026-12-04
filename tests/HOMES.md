@@ -156,6 +156,7 @@ These compare processes, faces, and grants. Behavior assertions do not go here.
 | package lock (`aura.lock`) | `tests/python/process/test_package_lock.py` | `aura.lock`, `minimal version selection` |
 | package cache (`aura vendor`) | `tests/python/process/test_package_fetch.py` | `package cache`, `aura vendor` |
 | package index (`aura publish`) | `tests/python/process/test_package_index.py` | `package index`, `aura publish` |
+| package native (`aura pkg`) | `tests/python/process/test_package_native.py` | `package native`, `aura pkg` |
 
 Package manifest roots: `src/cli/package_manifest.cpp`, `src/cli/package_manifest.hh`.
 
@@ -164,6 +165,8 @@ Package lock roots: `src/cli/package_lock.cpp`, `src/cli/package_lock.hh`.
 Package cache roots: `src/compiler/package_roots.cpp`, `src/compiler/package_roots.hh`, `src/compiler/package_tree.hh`, `src/compiler/module_search.hh`.
 
 Package index roots: `src/cli/package_index.cpp`, `src/cli/package_index.hh`, `tools/pkg/check_index.py`, `docs/pkg/index.md`.
+
+Package native roots: `src/compiler/package_native.cpp`, `src/compiler/package_native.hh`, `src/compiler/ed25519_verify.cpp`, `src/compiler/ed25519_verify.hh`, `docs/pkg/native.md`.
 
 A change to the home file, or to a module named in its `PARTS` tuple,
 selects that theme. The fast loop runs the theme file. It does not run

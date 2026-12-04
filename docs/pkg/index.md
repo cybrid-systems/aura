@@ -54,7 +54,9 @@ Required fields are `name`, `vers` (`X.Y.Z`, no `v`), `git` (a URL), `commit`,
 have a non-yanked version in the index that satisfies `req`.
 
 `caps` is a subset of `network`, `io-read`, `io-write`, `exec`, `ffi`,
-`mutate`, `self-evo`.
+`mutate`, `self-evo`. A native object may add optional `sig` and `key`
+together, an ed25519 signature over the raw SHA-256 of the artifact bytes,
+separate from this index line.
 
 Names are lowercase letters, digits, and hyphens, with no leading, trailing,
 or doubled hyphen.
@@ -85,7 +87,8 @@ body; this command does not open a GitHub pull request.
 checker an index repository runs in CI. It rejects a bad schema, a file at
 the wrong path, a tampered tree hash (it clones the tag and hashes the
 tree), a rewritten version, an `aura-` name without an official signature, a
-signature that does not verify, a missing required dependency, and a native
-artifact whose sha256 does not match. `--base` allows `yanked` to change and
+signature that does not verify, a missing required dependency, a native
+artifact whose sha256 does not match, and a native signature that does not
+verify. `--base` allows `yanked` to change and
 rejects every other change to a version that was already published. Artifact
 URLs in the checker are `file://` paths or `http(s)` GET.

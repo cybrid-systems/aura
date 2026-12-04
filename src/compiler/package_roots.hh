@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace aura::pkg {
 
@@ -34,6 +35,11 @@ struct LocateResult {
 // The host's native artifact is included when the lock names one.
 [[nodiscard]] bool vendor_project(const std::filesystem::path& project, bool offline,
                                   std::string& error);
+
+// Load the locked host artifact and call one exported int function.
+[[nodiscard]] bool call_locked_native(const std::filesystem::path& project,
+                                      std::string_view package, std::string_view symbol, int& value,
+                                      std::string& error);
 
 } // namespace aura::pkg
 

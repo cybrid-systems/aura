@@ -47,6 +47,8 @@ namespace {
         std::string target;
         std::string url;
         std::string sha256;
+        std::string sig;
+        std::string key;
     };
 
     struct Release {
@@ -261,6 +263,10 @@ namespace {
                 out += "target = " + toml_quote(native.target) + "\n";
                 out += "url = " + toml_quote(native.url) + "\n";
                 out += "sha256 = " + toml_quote(native.sha256) + "\n";
+                if (!native.sig.empty())
+                    out += "sig = " + toml_quote(native.sig) + "\n";
+                if (!native.key.empty())
+                    out += "key = " + toml_quote(native.key) + "\n";
             }
         }
         return out;
@@ -339,6 +345,8 @@ namespace {
         bool saw_target = false;
         bool saw_url = false;
         bool saw_sha = false;
+        bool saw_sig = false;
+        bool saw_key = false;
         std::vector<Release> packages;
 
         std::string locate(int at_line, const std::string& message) const {
@@ -524,6 +532,8 @@ namespace {
                 saw_target = false;
                 saw_url = false;
                 saw_sha = false;
+                saw_sig = false;
+                saw_key = false;
                 return true;
             }
             error = locate(header_line, std::format("unknown table \"{}\"", name));
@@ -644,6 +654,25 @@ namespace {
                 native.sha256 = std::move(value);
                 return true;
             }
+            if (key == "sig" || key == "key") {
+                const bool signature = key == "sig";
+                if (!take(signature ? saw_sig : saw_key, key, key_line, error))
+                    return false;
+                lower_ascii(value);
+                constexpr std::string_view kPrefix = "ed25519:";
+                const std::size_t digits = signature ? 128 : 64;
+                if (!value.starts_with(kPrefix) ||
+                    !hex_digits(std::string_view(value).substr(kPrefix.size()), digits)) {
+                    error = locate(key_line, signature ? "sig must be ed25519 and 128 hex digits"
+                                                       : "key must be ed25519 and 64 hex digits");
+                    return false;
+                }
+                if (signature)
+                    native.sig = std::move(value);
+                else
+                    native.key = std::move(value);
+                return true;
+            }
             error = locate(key_line, std::format("unknown field \"{}\"", key));
             return false;
         }
@@ -653,6 +682,10 @@ namespace {
                 return true;
             if (!saw_target || !saw_url || !saw_sha) {
                 error = locate(line, "native entry needs target, url, and sha256");
+                return false;
+            }
+            if (native.sig.empty() != native.key.empty()) {
+                error = locate(line, "native entry needs sig and key together");
                 return false;
             }
             current.natives.push_back(std::move(native));
@@ -806,6 +839,38 @@ namespace {
                 error =
                     std::format("error: native target \"{}\" has no artifact hash", native.target);
                 return false;
+            }
+            bool have_sig = false;
+            bool have_key = false;
+            std::string sig;
+            std::string key;
+            if (!read_optional_line(dir / (native.target + ".sig"), have_sig, sig, error) ||
+                !read_optional_line(dir / (native.target + ".key"), have_key, key, error))
+                return false;
+            if (have_sig != have_key) {
+                error = std::format("error: native target \"{}\" needs sig and key", native.target);
+                return false;
+            }
+            if (have_sig) {
+                lower_ascii(sig);
+                lower_ascii(key);
+                constexpr std::string_view kPrefix = "ed25519:";
+                if (!sig.starts_with(kPrefix) ||
+                    !hex_digits(std::string_view(sig).substr(kPrefix.size()), 128)) {
+                    error = std::format(
+                        "error: native target \"{}\" sig must be ed25519 and 128 hex digits",
+                        native.target);
+                    return false;
+                }
+                if (!key.starts_with(kPrefix) ||
+                    !hex_digits(std::string_view(key).substr(kPrefix.size()), 64)) {
+                    error = std::format(
+                        "error: native target \"{}\" key must be ed25519 and 64 hex digits",
+                        native.target);
+                    return false;
+                }
+                native.sig = std::move(sig);
+                native.key = std::move(key);
             }
             natives.push_back(std::move(native));
         }
@@ -1309,6 +1374,8 @@ namespace {
                 art.target = native.target;
                 art.url = native.url;
                 art.sha256 = native.sha256;
+                art.sig = native.sig;
+                art.key = native.key;
                 release.natives.push_back(std::move(art));
             }
             release.manifest.has_package = true;

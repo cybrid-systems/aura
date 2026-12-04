@@ -669,6 +669,20 @@ HOMES: tuple[Home, ...] = (
         note="Sparse package index: resolve a version constraint from a local directory and append one publish line.",
     ),
     _h(
+        "package native",
+        "python",
+        "tests/python/process/test_package_native.py",
+        ("package native", "aura pkg"),
+        roots=(
+            "src/compiler/package_native.cpp",
+            "src/compiler/package_native.hh",
+            "src/compiler/ed25519_verify.cpp",
+            "src/compiler/ed25519_verify.hh",
+            "docs/pkg/native.md",
+        ),
+        note="Precompiled native artifacts: build a tar.zst, verify ed25519, and call the host export.",
+    ),
+    _h(
         "arena",
         "cpp",
         "tests/core/test_arena_batch.cpp",

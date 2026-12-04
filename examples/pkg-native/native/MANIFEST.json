@@ -1,0 +1,1 @@
+{"abi":1,"value_abi":4,"link":"dynamic","probe":"leftpkg_probe","exports":[{"name":"leftpkg_probe","sig":"i"}],"libs":[{"soname":"libc.so.6","min":"2.34"}]}

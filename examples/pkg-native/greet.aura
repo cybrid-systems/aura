@@ -1,0 +1,2 @@
+(export greet)
+(define (greet) "hello-native")

@@ -475,6 +475,17 @@ namespace {
         return true;
     }
 
+    [[nodiscard]] bool ed25519_token(std::string text, std::size_t digits, std::string& out) {
+        aura::pkg::lower_ascii(text);
+        constexpr std::string_view kPrefix = "ed25519:";
+        if (!text.starts_with(kPrefix))
+            return false;
+        if (!aura::pkg::hex_digits(std::string_view(text).substr(kPrefix.size()), digits))
+            return false;
+        out = std::move(text);
+        return true;
+    }
+
     [[nodiscard]] bool release_from_object(const JVal& object, IndexRelease& release,
                                            std::string& error) {
         if (object.kind != JKind::Object) {
@@ -610,7 +621,8 @@ namespace {
                     return false;
                 }
                 for (const std::string& key : item.keys) {
-                    if (key != "target" && key != "url" && key != "sha256") {
+                    if (key != "target" && key != "url" && key != "sha256" && key != "sig" &&
+                        key != "key") {
                         error = std::format("error: unknown field \"{}\"", key);
                         return false;
                     }
@@ -624,6 +636,22 @@ namespace {
                     !aura::pkg::hex_digits(art.sha256, 64)) {
                     error = "error: index native sha256 must be 64 hex digits";
                     return false;
+                }
+                const JVal* sig = find_field(item, "sig");
+                const JVal* key = find_field(item, "key");
+                if ((sig == nullptr) != (key == nullptr)) {
+                    error = "error: index native signature needs sig and key";
+                    return false;
+                }
+                if (sig != nullptr) {
+                    if (sig->kind != JKind::String || !ed25519_token(sig->text, 128, art.sig)) {
+                        error = "error: index native sig must be ed25519 and 128 hex digits";
+                        return false;
+                    }
+                    if (key->kind != JKind::String || !ed25519_token(key->text, 64, art.key)) {
+                        error = "error: index native key must be ed25519 and 64 hex digits";
+                        return false;
+                    }
                 }
                 release.natives.push_back(std::move(art));
             }

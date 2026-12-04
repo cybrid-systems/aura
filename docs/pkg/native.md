@@ -1,0 +1,55 @@
+# Native artifacts
+
+A native artifact is a zstd-compressed ustar named
+`<name>-<version>-<target>.tar.zst`. The targets are `linux-x86_64-gnu` and
+`linux-arm64-gnu` (`linux-aarch64-gnu` is the same arm64 host). musl is later.
+The archive holds `lib<name>_ext.so` (hyphens in the package name become
+underscores) and `MANIFEST.json`.
+
+`MANIFEST.json` names `abi` (1), `value_abi` (4), `link` (`dynamic` or
+`static`), and `exports` (`name`, `sig`). Optional fields are `probe`, `libs`
+(`soname`, `min`), and `license`. A static archive must name a license. A
+dynamic archive is loaded after each declared soname; a missing library
+reports that soname and its minimum version.
+
+## Build
+
+From a package that contains `native/ext.c`:
+
+```
+aura pkg build [--target linux-arm64-gnu|linux-x86_64-gnu] [--dest DIR]
+```
+
+The default target is the host (`linux-arm64-gnu` on aarch64). The default
+directory is `dist/`. The command prints one JSON object with `target`, `url`,
+and `sha256`. The same bytes are a no-op. Different bytes for that file name
+are `error: artifact overwrite` and the file is left unchanged. The product
+hash is written to `aura.lock.local` in this checkout. `aura.lock` is not
+modified and nothing is uploaded.
+
+`aura.lock.local` replaces the host artifact for this checkout only. A later
+`aura pkg call <package> <symbol>` or a require of the package checks that
+hash, unpacks the archive, and calls the export. The call prints one integer.
+
+## Signature
+
+An ed25519 signature covers the raw SHA-256 of the compressed archive, not the
+hex text and not the index line. The index object and the lock may carry
+optional `sig` and `key`, both or neither, each prefixed with `ed25519:`.
+Official `aura-` artifacts must be signed by a key listed in the index
+`config.json`. An unsigned community archive is refused unless the project
+`aura.toml` contains `[allow-native]` and `<name> = true`. A local override is
+the artifact this machine built, so it is not required to carry a signature.
+
+The private release key stays in the CI secret of the package repository. It
+is not stored in this source tree. The variable-time verifier used here is
+not the standard-library crypto suite.
+
+## Publish
+
+Package repositories call `.github/workflows/pkg-native.yml`. That workflow
+compiles `native/ext.c` for one target. Publishing uploads the archive to a
+GitHub Release. Uploading an asset whose name already exists fails, so a
+published file stays immutable. This repository does not upload a release and
+does not open a pull request. A local `--dest` directory plus the overwrite
+error is the same rule for a file that is already present.

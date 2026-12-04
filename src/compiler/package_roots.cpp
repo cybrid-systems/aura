@@ -7,6 +7,7 @@
 
 #include "compiler/package_roots.hh"
 
+#include "compiler/package_native.hh"
 #include "compiler/package_tree.hh"
 
 #include <chrono>
@@ -18,7 +19,6 @@
 #include <fstream>
 #include <string>
 #include <string_view>
-#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <utility>
@@ -33,6 +33,8 @@ namespace {
         std::string target;
         std::string url;
         std::string sha256;
+        std::string sig;
+        std::string key;
     };
 
     struct Pin {
@@ -158,6 +160,10 @@ namespace {
                     native.url = value;
                 else if (key == "sha256")
                     native.sha256 = value;
+                else if (key == "sig")
+                    native.sig = value;
+                else if (key == "key")
+                    native.key = value;
             } else if (key == "name") {
                 current->name = value;
             } else if (key == "version") {
@@ -212,27 +218,44 @@ namespace {
     }
 
     std::string host_target() {
-        struct utsname info{};
-        if (::uname(&info) != 0)
-            return "unknown";
-        std::string sys = info.sysname;
-        std::string mach = info.machine;
-        lower_ascii(sys);
-        lower_ascii(mach);
-        if (mach == "arm64")
-            mach = "aarch64";
-        if (mach == "amd64")
-            mach = "x86_64";
-        return sys + "-" + mach + "-gnu";
+        return host_target_name();
     }
 
     const Native* host_native(const Pin& pin) {
-        const std::string target = host_target();
+        const std::string host = host_target();
+        const Native* alias = nullptr;
         for (const Native& native : pin.natives) {
-            if (native.target == target)
+            if (native.target == host)
                 return &native;
+            if (alias == nullptr && targets_compatible(native.target, host))
+                alias = &native;
         }
-        return nullptr;
+        return alias;
+    }
+
+    bool effective_native(const fs::path& project, const Pin& pin, bool& present, bool& local_build,
+                          Native& native, std::string& error) {
+        present = false;
+        local_build = false;
+        bool found = false;
+        LocalNative local;
+        if (!read_local_native(project, pin.name, pin.version, found, local, error))
+            return false;
+        if (found) {
+            present = true;
+            local_build = true;
+            native = Native{};
+            native.target = local.target;
+            native.url = local.path;
+            native.sha256 = local.sha256;
+            return true;
+        }
+        const Native* selected = host_native(pin);
+        if (selected == nullptr)
+            return true;
+        present = true;
+        native = *selected;
+        return true;
     }
 
     std::string bare_sha(std::string text) {
@@ -606,59 +629,94 @@ namespace {
         fs::permissions(root, dir_bits, fs::perm_options::replace, ec);
     }
 
-    bool verify_native_file(const Pin& pin, const fs::path& dir, bool allow_missing,
-                            std::string& error) {
-        const Native* native = host_native(pin);
-        if (native == nullptr)
+    bool finish_native_file(const fs::path& project, const Pin& pin, const Native& native,
+                            bool local_build, const fs::path& file, std::string& error) {
+        if (!native_archive_file(file))
             return true;
-        const fs::path file = dir / native->target;
+        NativeLoad spec;
+        spec.target = native.target;
+        spec.sha256 = native.sha256;
+        spec.sig = native.sig;
+        spec.key = native.key;
+        spec.local = local_build;
+        return accept_native_archive(project, pin.name, spec, file, error);
+    }
+
+    bool verify_native_file(const fs::path& project, const Pin& pin, const fs::path& dir,
+                            bool allow_missing, std::string& error) {
+        bool present = false;
+        bool local_build = false;
+        Native native;
+        if (!effective_native(project, pin, present, local_build, native, error))
+            return false;
+        if (!present)
+            return true;
+        const fs::path file = dir / native.target;
         std::error_code ec;
         if (!fs::is_regular_file(file, ec)) {
             if (allow_missing)
                 return true;
             error = std::format("error: native artifact for \"{}\" {} {} is missing", pin.name,
-                                pin.version, native->target);
+                                pin.version, native.target);
             return false;
         }
         std::string actual;
         if (!file_sha(file, actual, error))
             return false;
-        const std::string expected = bare_sha(native->sha256);
+        const std::string expected = bare_sha(native.sha256);
         if (actual != expected) {
             error = std::format(
                 "error: artifact sha256 mismatch for \"{}\" {} {}\nexpected {}\nactual {}",
-                pin.name, pin.version, native->target, expected, actual);
+                pin.name, pin.version, native.target, expected, actual);
             return false;
         }
-        return true;
+        return finish_native_file(project, pin, native, local_build, file, error);
     }
 
-    bool install_native(const Pin& pin, const fs::path& tree, std::string& error) {
-        const Native* native = host_native(pin);
-        if (native == nullptr || native->url.empty())
+    bool install_native(const fs::path& project, const Pin& pin, const fs::path& tree,
+                        std::string& error) {
+        bool present = false;
+        bool local_build = false;
+        Native native;
+        if (!effective_native(project, pin, present, local_build, native, error))
+            return false;
+        if (!present || native.url.empty())
             return true;
         const fs::path dir = native_dir_for(tree);
-        const fs::path file = dir / native->target;
+        const fs::path file = dir / native.target;
         std::error_code ec;
-        if (fs::is_regular_file(file, ec))
-            return verify_native_file(pin, dir, false, error);
-        if (offline_mode())
+        if (fs::is_regular_file(file, ec)) {
+            std::string actual;
+            if (!file_sha(file, actual, error))
+                return false;
+            if (actual == bare_sha(native.sha256))
+                return finish_native_file(project, pin, native, local_build, file, error);
+            if (!local_build) {
+                error = std::format(
+                    "error: artifact sha256 mismatch for \"{}\" {} {}\nexpected {}\nactual {}",
+                    pin.name, pin.version, native.target, bare_sha(native.sha256), actual);
+                return false;
+            }
+            fs::remove(file, ec);
+            fs::remove_all(fs::path(file.string() + ".d"), ec);
+        }
+        if (offline_mode() && !local_build)
             return true;
-        const fs::path tmp = dir / (native->target + ".tmp");
+        const fs::path tmp = dir / (native.target + ".tmp");
         fs::create_directories(dir, ec);
-        if (!place_bytes(native->url, tmp, error))
+        if (!place_bytes(native.url, tmp, error))
             return false;
         std::string actual;
         if (!file_sha(tmp, actual, error)) {
             fs::remove(tmp, ec);
             return false;
         }
-        const std::string expected = bare_sha(native->sha256);
+        const std::string expected = bare_sha(native.sha256);
         if (actual != expected) {
             fs::remove(tmp, ec);
             error = std::format(
                 "error: artifact sha256 mismatch for \"{}\" {} {}\nexpected {}\nactual {}",
-                pin.name, pin.version, native->target, expected, actual);
+                pin.name, pin.version, native.target, expected, actual);
             return false;
         }
         fs::rename(tmp, file, ec);
@@ -669,7 +727,7 @@ namespace {
         fs::permissions(file,
                         fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read,
                         fs::perm_options::replace, ec);
-        return true;
+        return finish_native_file(project, pin, native, local_build, file, error);
     }
 
     bool hoist_single_dir(const fs::path& dest, const Pin& pin, std::string& error) {
@@ -785,7 +843,8 @@ namespace {
         return walk(cwd);
     }
 
-    bool ensure_cached(const Pin& pin, fs::path& root, std::string& error) {
+    bool ensure_cached(const fs::path& project, const Pin& pin, fs::path& root,
+                       std::string& error) {
         const fs::path final = cache_path(pin, error);
         if (final.empty())
             return false;
@@ -793,10 +852,18 @@ namespace {
         if (fs::is_directory(final, ec)) {
             if (!tree_matches(final, pin, error))
                 return false;
-            if (!verify_native_file(pin, native_dir_for(final), true, error))
+            // A local override replaces a cached published blob. verify_native_file
+            // refuses that mismatch; install_native removes it and copies the override.
+            bool present = false;
+            bool local_build = false;
+            Native preview;
+            if (!effective_native(project, pin, present, local_build, preview, error))
+                return false;
+            if (!local_build &&
+                !verify_native_file(project, pin, native_dir_for(final), true, error))
                 return false;
             root = final;
-            return install_native(pin, final, error);
+            return install_native(project, pin, final, error);
         }
         if (offline_mode()) {
             error = std::format(
@@ -826,13 +893,13 @@ namespace {
             fs::remove_all(tmp, ec);
             if (fs::is_directory(final, ec) && tree_matches(final, pin, error)) {
                 root = final;
-                return install_native(pin, final, error);
+                return install_native(project, pin, final, error);
             }
             error = std::format("error: cannot install cache for \"{}\"", pin.name);
             return false;
         }
         root = final;
-        return install_native(pin, final, error);
+        return install_native(project, pin, final, error);
     }
 
     bool use_vendor_pin(const fs::path& project, const Pin& pin, const Pin* lock_pin,
@@ -848,7 +915,7 @@ namespace {
         if (!tree_matches(dir, pin, error))
             return false;
         const fs::path natives = project / "vendor" / (pin.name + ".native");
-        if (!verify_native_file(pin, natives, true, error))
+        if (!verify_native_file(project, pin, natives, true, error))
             return false;
         root = dir;
         return true;
@@ -874,7 +941,7 @@ namespace {
             root = dir;
             return true;
         }
-        return ensure_cached(source, root, error);
+        return ensure_cached(project, source, root, error);
     }
 
     std::string manifest_text(const std::vector<Pin>& pins, const fs::path& vendor) {
@@ -895,6 +962,10 @@ namespace {
                 out += "target = " + quote(native->target) + "\n";
                 out += "url = " + quote(native->url) + "\n";
                 out += "sha256 = " + quote(bare_sha(native->sha256)) + "\n";
+                if (!native->sig.empty())
+                    out += "sig = " + quote(native->sig) + "\n";
+                if (!native->key.empty())
+                    out += "key = " + quote(native->key) + "\n";
             }
         }
         return out;
@@ -1009,6 +1080,8 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         error = std::format("error: cannot create {}", vendor.string());
         return false;
     }
+    std::vector<Pin> recorded;
+    recorded.reserve(pins.size());
     for (const Pin& pin : pins) {
         fs::path root;
         if (!ensure_pin(project, pin, &pin, root, error))
@@ -1025,10 +1098,16 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
                 return false;
             }
         }
-        const Native* native = host_native(pin);
-        if (native != nullptr) {
-            const fs::path src = native_dir_for(root) / native->target;
-            const fs::path native_dest = vendor / (pin.name + ".native") / native->target;
+        Pin copy = pin;
+        copy.natives.clear();
+        bool present = false;
+        bool local_build = false;
+        Native native;
+        if (!effective_native(project, pin, present, local_build, native, error))
+            return false;
+        if (present) {
+            const fs::path src = native_dir_for(root) / native.target;
+            const fs::path native_dest = vendor / (pin.name + ".native") / native.target;
             if (fs::is_regular_file(src, ec)) {
                 fs::create_directories(native_dest.parent_path(), ec);
                 fs::copy_file(src, native_dest, fs::copy_options::overwrite_existing, ec);
@@ -1037,8 +1116,24 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
                         std::format("error: cannot vendor native artifact for \"{}\"", pin.name);
                     return false;
                 }
+                const fs::path src_dir(src.string() + ".d");
+                const fs::path dest_dir(native_dest.string() + ".d");
+                if (fs::is_directory(src_dir, ec)) {
+                    grant_owner_write(dest_dir);
+                    fs::remove_all(dest_dir, ec);
+                    ec.clear();
+                    if (!copy_entries(src_dir, dest_dir, error)) {
+                        if (error.empty()) {
+                            error = std::format("error: cannot vendor native artifact for \"{}\"",
+                                                pin.name);
+                        }
+                        return false;
+                    }
+                }
+                copy.natives.push_back(std::move(native));
             }
         }
+        recorded.push_back(std::move(copy));
     }
     const fs::path manifest = vendor / "MANIFEST";
     const fs::path tmp = vendor / "MANIFEST.tmp";
@@ -1048,7 +1143,7 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
             error = "error: cannot write vendor/MANIFEST";
             return false;
         }
-        out << manifest_text(pins, vendor);
+        out << manifest_text(recorded, vendor);
         out.close();
         if (!out) {
             error = "error: cannot write vendor/MANIFEST";
@@ -1061,6 +1156,34 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         return false;
     }
     return true;
+}
+
+bool call_locked_native(const fs::path& project, std::string_view package, std::string_view symbol,
+                        int& value, std::string& error) {
+    std::vector<Pin> pins;
+    if (!load_pins(project / "aura.lock", pins, error))
+        return false;
+    const std::string name(package);
+    const Pin* pin = find_pin(pins, name);
+    if (pin == nullptr) {
+        error = std::format("error: package \"{}\" is not locked", name);
+        return false;
+    }
+    fs::path root;
+    if (!ensure_pin(project, *pin, pin, root, error))
+        return false;
+    bool present = false;
+    bool local_build = false;
+    Native native;
+    if (!effective_native(project, *pin, present, local_build, native, error))
+        return false;
+    if (!present) {
+        error = std::format("error: native artifact for \"{}\" is missing", name);
+        return false;
+    }
+    const fs::path object =
+        native_dir_for(root) / (native.target + ".d") / native_object_name(name);
+    return call_native_object(object, name, symbol, value, error);
 }
 
 } // namespace aura::pkg

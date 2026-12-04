@@ -1,0 +1,7 @@
+name = "pkg-native"
+entry = "greet.aura"
+preset = "dev"
+
+[package]
+name = "leftpkg"
+version = "1.0.0"

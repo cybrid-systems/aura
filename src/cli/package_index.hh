@@ -19,6 +19,8 @@ struct IndexNative {
     std::string target;
     std::string url;
     std::string sha256;
+    std::string sig;
+    std::string key;
 };
 
 struct IndexDep {

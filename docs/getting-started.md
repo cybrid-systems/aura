@@ -60,6 +60,14 @@ directory by the same minimal version selection and recorded in `aura.lock`.
 `aura publish` prints one line for the package in the working tree and, with
 `--index`, appends it. The command does not open a pull request.
 
+`aura pkg build` compiles `native/ext.c` into
+`<name>-<version>-<target>.tar.zst` for `linux-x86_64-gnu` or
+`linux-arm64-gnu` and records that product in `aura.lock.local`. It does not
+change `aura.lock` and it does not upload a release. The client checks an
+ed25519 signature over the artifact's SHA-256 before it loads the shared
+object. An unsigned community archive is refused unless `[allow-native]`
+names that package. See `docs/pkg/native.md`.
+
 A locked git package is fetched when a program requires it, or by
 `aura vendor`. The fetch is a shallow `git` clone of the locked tag, checked
 against the lock's commit and tree hash, then stored read-only under

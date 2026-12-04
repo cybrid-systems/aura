@@ -1,0 +1,39 @@
+# Reusable package build. workflow_call only, so a push of this repository
+# does not run it. The release signing key is a secret of the calling
+# repository and is not stored here. Uploading a release asset whose name
+# already exists fails, which keeps a published artifact immutable.
+name: pkg-native
+
+on:
+  workflow_call:
+    inputs:
+      package_dir:
+        description: Directory that contains native/ext.c
+        required: true
+        type: string
+      target:
+        description: linux-x86_64-gnu or linux-arm64-gnu
+        required: true
+        type: string
+
+jobs:
+  artifact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile the native object
+        env:
+          PACKAGE_DIR: ${{ inputs.package_dir }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            linux-x86_64-gnu) cc=gcc ;;
+            linux-arm64-gnu) cc=aarch64-linux-gnu-gcc ;;
+            *) echo "error: unknown target" >&2; exit 1 ;;
+          esac
+          test -f "$PACKAGE_DIR/native/ext.c"
+          "$cc" -shared -fPIC -O2 -o "$TARGET.so" "$PACKAGE_DIR/native/ext.c"
+          echo "compiled $TARGET from $PACKAGE_DIR"
+          echo "sign with the calling repository's release secret, then upload"
+          echo "gh release upload rejects an asset name that already exists"
