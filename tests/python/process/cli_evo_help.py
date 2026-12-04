@@ -56,6 +56,27 @@ MODULES: tuple[tuple[str, str, str], ...] = (
     ("swarm", "swarm:help", "#4740"),
 )
 
+# #5693: these eight leave for aura-evo-algos. require prints one stderr
+# line, and a nested require of another leaving module may print more.
+# evo-core, proposer, and evo-meta stay, so their stderr stays empty.
+LEAVING_FOR_EVO_ALGOS = frozenset(
+    {
+        "pareto",
+        "moead",
+        "qd",
+        "surrogate",
+        "portfolio",
+        "algo-select",
+        "hyper-heuristic",
+        "swarm",
+    }
+)
+
+
+def leaving_warning(module: str) -> str:
+    return f"warning: std/{module} is leaving the standard library for the aura-evo-algos package (#5707)"
+
+
 # (snapshot name, argv): the command-line half of the same promise.
 CLI: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("cli-top", ("--help",)),
@@ -112,7 +133,13 @@ class ModuleHelp(unittest.TestCase):
             with self.subTest(module=module):
                 r = run(["-e", f'(require "std/{module}" all:)(display ({symbol}))'], self.d)
                 self.assertEqual(r.returncode, 0, f"{module}: {r.stderr}")
-                self.assertEqual(r.stderr, "", f"{module} help must not warn: {r.stderr}")
+                if module in LEAVING_FOR_EVO_ALGOS:
+                    lines = [ln for ln in r.stderr.splitlines() if ln]
+                    self.assertIn(leaving_warning(module), lines, r.stderr)
+                    for ln in lines:
+                        self.assertIn("is leaving the standard library for the ", ln, ln)
+                else:
+                    self.assertEqual(r.stderr, "", f"{module} help must not warn: {r.stderr}")
                 out = r.stdout
                 self.assertTrue(out.strip(), f"{module}: empty help")
                 self.assertIn(f"std/{module}", out)

@@ -1,4 +1,4 @@
-; lib/std/pso.aura — Issue #2877 Particle Swarm Optimization surface
+; lib/std/pso.aura — leaving for aura-evo-algos (#5707). Issue #2877 Particle Swarm Optimization surface
 ;
 ; Canonical continuous backend for std/swarm (kind "pso"). Pure numeric
 ; loops; fitness is caller-supplied (higher better). Apply best knobs

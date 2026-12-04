@@ -1,5 +1,7 @@
 # std/fss — Fish School Search (#2880)
 
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+
 Feeding-driven continuous optimizer for [`std/swarm`](swarm.md)
 (`kind: "fss"`). Complements PSO (always the same velocity rules) with a
 **volitive** step scale: expand exploration when the school stagnates,

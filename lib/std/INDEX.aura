@@ -18,6 +18,17 @@
 ; updating scripts/coverage/checks/check_stdlib_require_export_audit_2769.py
 ; (use --fix to reorder).
 
+; ── Leaving std (#5693) ─────────────────────────────────────────
+; require of a package-bound module prints one stderr warning and
+; names the package. The implementation stays until that issue.
+; Modules with no recommended-registry entry are marked here.
+;   下沉 core (std keeps the wrapper) #5711: vector-math
+;   删除 delete #5710: compat edsl-test-harness
+;   移出 tests/bench (with bench-tasks.json) #5710: bench
+;   移出 tools/ #5710: ast-viz
+;   迁出 aura-evo-algos #5707: ant
+;   迁出 aura-kir #5708: cgen kir kir-build kir-gpu kir-sched
+;   迁出 aura-mcp #5709: mcp
 (export stdlib:list stdlib:help stdlib:examples
         stdlib:by-prefix stdlib:by-tag)
 
@@ -34,7 +45,7 @@
       (list "Query + observability stats unified layer (stats:list for the live key set)"
             "(stats:get \"query:envframe-dualpath-stats\")"))
     (list "synthesize"
-      (list "Synthesize namespace stdlib wrappers (LLM template registration)"
+      (list "Scheduled removal (#5710). Synthesize namespace stdlib wrappers (LLM template registration)"
             "(synthesize:list-templates)"))
     (list "query"
       (list "High-level query: namespace Agent API"
@@ -59,14 +70,14 @@
             "(require \"std/evo-core\" all:)(evo:ask (evo:search (hash \"algo\" \"mock\" \"seed\" 42 \"budget\" 8)) 2)"))
     ; Issue #4940: the multi-objective layer of the v0.2 search stack
     (list "pareto"
-      (list "Pareto archive/commit gate, non-dominated sort, crowding, exact 2/3-objective HV, IGD, NSGA-II"
+      (list "Leaving for aura-evo-algos (#5707). Pareto archive/commit gate, non-dominated sort, crowding, exact 2/3-objective HV, IGD, NSGA-II"
             "(require \"std/pareto\" all:)(pareto:nd-sort (list (list 1 2) (list 2 1)) (hash \"dirs\" (list \"min\" \"min\")))"))
     (list "moead"
-      (list "MOEA/D decomposition search (Tchebycheff/PBI/weighted sum), Das-Dennis weights, MOEA/DD archive"
+      (list "Leaving for aura-evo-algos (#5707). MOEA/D decomposition search (Tchebycheff/PBI/weighted sum), Das-Dennis weights, MOEA/DD archive"
             "(require \"std/moead\" all:)(moead:ask (moead:make (hash \"n-obj\" 2 \"H\" 12)) 4)"))
     ; Issue #4941: quality diversity next to the objective-space archive
     (list "qd"
-      (list "MAP-Elites (grid/CVT), novelty, island model, DGM parent selection, structural de-duplication"
+      (list "Leaving for aura-evo-algos (#5707). MAP-Elites (grid/CVT), novelty, island model, DGM parent selection, structural de-duplication"
             "(require \"std/qd\" all:)(qd:coverage (qd:map-elites (hash \"descriptors\" (list (list \"tokens\" 0 20000 10)))))"))
     ; Issue #4942: proposal layer over evo-core — EoH/ReEvo/MCTS-AHD/EoH-S
     (list "proposer"
@@ -74,17 +85,17 @@
             "(require \"std/proposer\" all:)(prop:propose (prop:grammar (hash \"seed\" 7)) (prop:ctx (hash \"defines\" (list \"score\"))))"))
     ; Issue #4943: cheap prescreening before the expensive evaluation
     (list "surrogate"
-      (list "GP (rbf/matern52) + kNN surrogate, EI/LCB/TS prescreen with audit, staged eval, statistical race"
+      (list "Leaving for aura-evo-algos (#5707). GP (rbf/matern52) + kNN surrogate, EI/LCB/TS prescreen with audit, staged eval, statistical race"
             "(require \"std/surrogate\" all:)(surr:prescreen (surr:fit! (surr:gp (hash)) X y) cands 5 (hash \"acq\" \"ei\"))"))
     ; Issue #4945: algorithm portfolio + selection + hyper-heuristic (NFL)
     (list "portfolio"
-      (list "Algorithm portfolio: budgeted member runs (equal/halving/UCB/Thompson), performance matrix, VBS/SBS"
+      (list "Leaving for aura-evo-algos (#5707). Algorithm portfolio: budgeted member runs (equal/halving/UCB/Thompson), performance matrix, VBS/SBS"
             "(require \"std/portfolio\" all:)(portfolio:run (portfolio:add! (portfolio:make (hash)) \"moead\" f) inst (hash \"budget-ms\" 8000))"))
     (list "algo-select"
-      (list "Per-instance algorithm selection: offline kNN/tree/pairwise from a performance matrix, online context bandit, drift"
+      (list "Leaving for aura-evo-algos (#5707). Per-instance algorithm selection: offline kNN/tree/pairwise from a performance matrix, online context bandit, drift"
             "(require \"std/algo-select\" all:)(select:choose (select:offline (select:make (hash)) mtx) inst 2)"))
     (list "hyper-heuristic"
-      (list "FRRMAB operator credit, irace-lite config racing, multi-seed t-gate, parameter adaptation"
+      (list "Leaving for aura-evo-algos (#5707). FRRMAB operator credit, irace-lite config racing, multi-seed t-gate, parameter adaptation"
             "(require \"std/hyper-heuristic\" all:)(hh:next (hh:make (hash \"low-level\" (list a b))))"))
     ; Issue #4944: the depth-1 meta layer (recursive self-improvement)
     (list "evo-meta"
@@ -104,7 +115,7 @@
             "(require \"std/validation\" all:)(val:split-count (val:split 200 (hash \"train\" 60 \"test\" 20 \"purge\" 5 \"embargo\" 5)))"))
     ; Issue #5271: negative selection over already-accepted behaviour
     (list "negative"
-      (list "Negative-selection anomaly detection: self = already-KEEP behaviour vectors, V-detectors fire only outside it; a hit is a queryable anomaly record and one #5253 detector-set source (warn by default, reject refuses through the same gate, no evidence reports skipped)"
+      (list "Leaving for aura-evo-algos (#5707). Negative-selection anomaly detection: self = already-KEEP behaviour vectors, V-detectors fire only outside it; a hit is a queryable anomaly record and one #5253 detector-set source (warn by default, reject refuses through the same gate, no evidence reports skipped)"
             "(require \"std/negative\" all:)(negative:detect (negative:train \"t\" (list (list 0.0 0.0))) (list 9.0 9.0))"))
     ; ── Aura layer (#5004): agent / orch / evo are written in Aura over the
     ;    primitives; the Scheme layer below is engine + host prims. ──
@@ -137,19 +148,19 @@
     ; fss/ant keep their module names for one release; boids is coupling
     ; between agents, so the orchestration example lives in std/orch.
     (list "swarm"
-      (list "Legacy (use std/search): process-state swarm family grid/pso/ant/abc/boids/fss"
+      (list "Leaving for aura-evo-algos (#5707). Legacy (use std/search): process-state swarm family grid/pso/ant/abc/boids/fss"
             "(require \"std/search\" all:)(search:init \"pso\" (hash \"dim\" 2 \"pop\" 12))"))
     (list "pso"
-      (list "Legacy (use std/search kind pso): particle swarm surface"
+      (list "Leaving for aura-evo-algos (#5707). Legacy (use std/search kind pso): particle swarm surface"
             "(require \"std/search\" all:)(search:init \"pso\" (hash \"dim\" 2 \"pop\" 12))"))
     (list "abc"
-      (list "Legacy (use std/search kind abc): artificial bee colony surface"
+      (list "Leaving for aura-evo-algos (#5707). Legacy (use std/search kind abc): artificial bee colony surface"
             "(require \"std/search\" all:)(search:init \"abc\" (hash \"dim\" 2 \"pop\" 12))"))
     (list "boids"
-      (list "Coordination example for std/orch, not a search kind: separation/alignment/cohesion"
+      (list "Leaving for aura-evo-algos (#5707). Coordination example for std/orch, not a search kind: separation/alignment/cohesion"
             "(require \"std/boids\" all:)(boids:step positions velocities (hash \"sep\" 1.0))"))
     (list "fss"
-      (list "Legacy (use std/search kind fss): fish school search surface"
+      (list "Leaving for aura-evo-algos (#5707). Legacy (use std/search kind fss): fish school search surface"
             "(require \"std/search\" all:)(search:init \"fss\" (hash \"dim\" 2 \"pop\" 16))"))
     ; Issue #5003: SRFI-132 sorting is std/sort; algorithmic helpers stay here.
     (list "algorithm"
@@ -172,7 +183,7 @@
     ; macro-generating libraries. (list "edsl" ...) removed.
     ; ── Pipeline + agent ──
     (list "pipeline"
-      (list "Synthesize pipeline names (v2 implementation detail of std/synthesize; not a parallel surface)"
+      (list "Scheduled removal (#5710). Synthesize pipeline names (v2 implementation detail of std/synthesize; not a parallel surface)"
             "(require \"std/synthesize\" all:)(synthesize:run-tests code tests)"))
     ; ── Collection + data ──
     (list "list"
@@ -206,7 +217,7 @@
       (list "R7RS case-lambda: arity-dispatched procedures"
             "((case-lambda (() 0) ((a) a)) 7)"))
     (list "bytevector"
-      (list "R7RS bytevectors + UTF-8 (tagged vector; bytevector? discriminates)"
+      (list "Binary base sinks to a bytes type (#5711); this R7RS wrapper stays. R7RS bytevectors + UTF-8 (tagged vector; bytevector? discriminates)"
             "(utf8->string (string->utf8 \"héllo\"))"))
     (list "r7rs"
       (list "R7RS-small coverage table (every export: kernel / std / this-version / no)"
@@ -265,7 +276,7 @@
       (list "TCP client+server host prims — sandbox requires network effect (#3174)"
             "(require \"std/socket\" all:)"))
     (list "git"
-      (list "Git host prims — sandbox requires exec+write (#3174)"
+      (list "Leaving for aura-git (#5709). Git host prims — sandbox requires exec+write (#3174)"
             "(require \"std/git\" all:)"))
     (list "process"
       (list "shell/command/sys-* host prims — sandbox requires exec (#3174)"

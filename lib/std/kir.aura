@@ -1,4 +1,4 @@
-; kir.aura — 类型化 kernel IR（Issue #4802 第二阶段）
+; kir.aura — leaving for aura-kir (#5708). 类型化 kernel IR（Issue #4802 第二阶段）
 ;
 ; A kernel is a plain datum (homoiconic: set-code / mutate / ast:snapshot apply),
 ; type-checked by kir-check and lowered by printers (C here; CUDA / PTX / Triton

@@ -1,5 +1,7 @@
 # std/abc — Artificial Bee Colony (#2878)
 
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+
 Multi-candidate **exploit / abandon / scout** search backend for
 [`std/swarm`](swarm.md) (`kind: "abc"`).
 

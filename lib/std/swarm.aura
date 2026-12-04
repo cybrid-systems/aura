@@ -1,4 +1,4 @@
-; lib/std/swarm.aura — Issue #2874 / #2875 pluggable swarm control family
+; lib/std/swarm.aura — leaving for aura-evo-algos (#5707). Issue #2874 / #2875 pluggable swarm control family
 ;
 ; Pure-Aura population search next to std/ant. Callers own fitness and apply;
 ; this module only searches parameter individuals (list of numbers / genes).

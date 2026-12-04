@@ -1,4 +1,4 @@
-; lib/std/fss.aura — Issue #2880 Fish School Search surface
+; lib/std/fss.aura — leaving for aura-evo-algos (#5707). Issue #2880 Fish School Search surface
 ;
 ; Feeding-driven continuous search for std/swarm (kind "fss"). Complements
 ; PSO (fixed velocity rules) with volitive step size: expand exploration

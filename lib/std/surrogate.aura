@@ -1,4 +1,4 @@
-; lib/std/surrogate.aura — Issue #4943 (v0.2 P4): cheap prescreening for
+; lib/std/surrogate.aura — leaving for aura-evo-algos (#5707). Issue #4943 (v0.2 P4): cheap prescreening for
 ; expensive evaluations — small-sample Gaussian processes, a kNN fallback,
 ; EI / LCB / Thompson acquisition, multi-fidelity staged evaluation and
 ; statistical racing.

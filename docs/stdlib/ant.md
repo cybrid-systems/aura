@@ -1,5 +1,7 @@
 # std/ant — mutation-type pheromone + colony search
 
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+
 ## Model (Issues #2876 / #444)
 
 This is **not** classical graph ACO / TSP. Trails score **mutation operator

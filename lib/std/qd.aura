@@ -1,4 +1,4 @@
-; lib/std/qd.aura — Issue #4941 (v0.2 P2): quality diversity and open-ended
+; lib/std/qd.aura — leaving for aura-evo-algos (#5707). Issue #4941 (v0.2 P2): quality diversity and open-ended
 ; search — MAP-Elites over a descriptor grid or a CVT, novelty, the island
 ; model, DGM-style parent selection, and structural de-duplication.
 ;

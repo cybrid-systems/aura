@@ -1,4 +1,4 @@
-; lib/std/boids.aura — Issue #2879 Boids-style coordination (not physics sim)
+; lib/std/boids.aura — leaving for aura-evo-algos (#5707). Issue #2879 Boids-style coordination (not physics sim)
 ;
 ; Pure functions on abstract state vectors for multi-agent / strategy
 ; populations: separation (diversity), alignment (shared search dir),

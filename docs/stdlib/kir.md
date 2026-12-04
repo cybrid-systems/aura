@@ -1,5 +1,7 @@
 # std/kir — typed kernel IR, schedules and C / CUDA / PTX / Triton backends and build cache (#4802, #4803)
 
+> `kir`, `kir-gpu`, `kir-sched`, `kir-build`, and `cgen` are leaving the standard library for the `aura-kir` package (#5708). `cbuild` stays in std. The implementations stay here until that issue moves them.
+
 A kernel is a plain Aura datum: it can be stored in the workspace, diffed,
 mutated by `set-code` / `mutate`, proposed by an agent, and lowered by a
 backend. Everything is checked before it is printed, so an ill-typed or racy
