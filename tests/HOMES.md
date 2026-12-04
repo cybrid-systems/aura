@@ -153,8 +153,11 @@ These compare processes, faces, and grants. Behavior assertions do not go here.
 | cross-mode | `tests/python/process/test_cross_mode.py` | `cross-mode` |
 | sandbox / Restricted | `tests/python/process/test_sandbox.py` | `Restricted`, `AURA_SANDBOX` |
 | package manifest (`aura.toml`) | `tests/python/process/test_package_manifest.py` | `aura.toml`, `package manifest` |
+| package lock (`aura.lock`) | `tests/python/process/test_package_lock.py` | `aura.lock`, `minimal version selection` |
 
 Package manifest roots: `src/cli/package_manifest.cpp`, `src/cli/package_manifest.hh`.
+
+Package lock roots: `src/cli/package_lock.cpp`, `src/cli/package_lock.hh`.
 
 A change to the home file, or to a module named in its `PARTS` tuple,
 selects that theme. The fast loop runs the theme file. It does not run

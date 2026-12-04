@@ -42,7 +42,17 @@ ships with aura; there is no package registry yet.
 `aura run` and `aura test` also check the rest of the file. A dependency other
 than the `aura` pin is an inline table: `git` plus a version constraint
 (`^`, `~`, `=`, or `>=`), a `path` for a local checkout, or a `version` alone.
-Those lines are recorded and are not fetched. `[package]`, `[native]`, and
+Those lines are recorded and are not fetched. When `AURA_PKG_CATALOG` points
+at a local directory of published tags, `aura run` and `aura test` select
+dependencies by minimal version selection: the highest lower bound allowed
+by every constraint, then the lowest published tag still inside the range.
+One package name keeps one major version. The selection is written to
+`aura.lock` with the tag commit, a canonical tar hash of the source tree
+(paths sorted, mode normalized, mtime stripped), and any artifact hash. A
+moved tag or a hash mismatch is an error and prints the expected and actual
+values; the lock is not rewritten to follow a moved tag. This step does not
+open a network connection. `--locked` fails when the lock disagrees with the
+manifest. `--frozen` does not write a lock. `[package]`, `[native]`, and
 `[allow-native]` describe a package. An unknown field or table is an error
 at `aura.toml:line`. An application `name` is a free string. A package name
 is lowercase letters, digits, and hyphens; the `aura-` prefix is reserved

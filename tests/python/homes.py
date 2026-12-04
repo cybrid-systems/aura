@@ -635,6 +635,14 @@ HOMES: tuple[Home, ...] = (
         note="aura.toml package manifest: git, path, and index dependencies are parsed, not fetched.",
     ),
     _h(
+        "package lock",
+        "python",
+        "tests/python/process/test_package_lock.py",
+        ("aura.lock", "minimal version selection"),
+        roots=("src/cli/package_lock.cpp", "src/cli/package_lock.hh"),
+        note="MVS resolver and aura.lock. Published tags come from a local catalog. No network fetch.",
+    ),
+    _h(
         "arena",
         "cpp",
         "tests/core/test_arena_batch.cpp",

@@ -25,6 +25,7 @@
 #include "compiler/json_escape.hh"   // #5234: one RFC 8259 escaper
 #include "compiler/module_search.hh" // #5258: one require search path (runtime + LSP)
 #include "cli/package_manifest.hh"   // #5694: aura.toml package manifest
+#include "cli/package_lock.hh"       // #5695: minimal version selection, aura.lock
 #include <cerrno>                    // #5258: LSP transport read errors
 #include <poll.h>                    // #5258: LSP debounce without blocking reads
 #include <signal.h>
@@ -1231,11 +1232,15 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "usage: aura run [entry.aura] [options] [args…]\n"
      "\n"
      "Run the entry of the enclosing project (aura.toml `entry`, default main.aura).\n"
-     "  --preset dev|ci|prod, --grant CAPS, --deny CAPS, --quiet, --keep-going\n"},
+     "  --preset dev|ci|prod, --grant CAPS, --deny CAPS, --quiet, --keep-going\n"
+     "  --locked  fail when aura.lock disagrees with the manifest\n"
+     "  --frozen  do not write aura.lock or use the network\n"},
     {"test", "run tests/*.aura against tests/*.golden",
      "usage: aura test [--update] [tests/x.aura …]\n"
      "\n"
-     "  --update  rewrite the .golden files from the current output\n"},
+     "  --update  rewrite the .golden files from the current output\n"
+     "  --locked  fail when aura.lock disagrees with the manifest\n"
+     "  --frozen  do not write aura.lock or use the network\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1562,11 +1567,15 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
     namespace fs = std::filesystem;
     if (sub == "run" || sub == "test") {
         std::vector<std::string> opts, pos;
-        bool quiet = false, update = false;
+        bool quiet = false, update = false, want_locked = false, want_frozen = false;
         for (int i = 2; i < argc; ++i) {
             const std::string_view a(argv[i]);
             if (a == "--update" && sub == "test") {
                 update = true;
+            } else if (a == "--locked") {
+                want_locked = true;
+            } else if (a == "--frozen") {
+                want_frozen = true;
             } else if (!a.empty() && a[0] == '-') {
                 quiet = quiet || a == "--quiet";
                 opts.emplace_back(a);
@@ -1620,6 +1629,16 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             case aura::cli::ManifestCheck::Ok:
                 break;
         }
+        // Issue #5695: load aura.lock on this project face. A moved tag or a
+        // mismatched tree or artifact hash fails before the program runs.
+        // No catalog and no lock keeps the previous record-only behavior.
+        aura::cli::LockMode lock_mode = aura::cli::LockMode::Update;
+        if (want_locked)
+            lock_mode = aura::cli::LockMode::Locked;
+        if (want_frozen)
+            lock_mode = aura::cli::LockMode::Frozen;
+        if (aura::cli::check_project_lock(*root, lock_mode) == aura::cli::LockCheck::Fail)
+            return 1;
         if (sub == "test")
             return aura_test_4913(*root, opts, abs_pos, update);
         // Issue #4910: a project run keeps its worldline in .aura/evo/log.jsonl
