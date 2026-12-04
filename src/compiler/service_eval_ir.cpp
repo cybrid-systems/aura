@@ -179,6 +179,12 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     if (expanded_root == aura::ast::NULL_NODE) {
         return EvalResult(types::make_void());
     }
+    // Issue #5766: a call to a macro a required module registered, or a
+    // (load ...) that can register more at run time, is expanded by the
+    // walker; lowering would compile the macro call as a call to a value
+    // (#5195, the same arm as eval()).
+    if (calls_walker_only_macro(*flat_ptr, *pool_ptr, expanded_root, /*with_load=*/true))
+        return evaluator_.eval_flat(*flat_ptr, *pool_ptr, expanded_root, evaluator_.top_env());
 
     // Update root to expanded version
     flat_ptr->root = expanded_root;

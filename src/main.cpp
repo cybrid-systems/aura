@@ -2730,7 +2730,8 @@ static int run_sync_serve(const OneshotLaunch& launch) {
 }
 
 static bool inline_emit_module_sources(std::string& input, const std::string& from_path,
-                                       std::vector<std::string>* visited_modules = nullptr) {
+                                       std::vector<std::string>* visited_modules = nullptr,
+                                       std::vector<std::string>* std_macro_names = nullptr) {
     // ── Resolve import/require: prepend module source (recursive) ──
     // Replace (import "std/name") / (require "std/name") with the
     // module's source code so defines are processed inline by eval_ir.
@@ -2905,6 +2906,19 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
                     }
                     // Skip the original form in src (don't copy it to out)
                 } else {
+                    // Issue #5766: name the std macros so the evaluator
+                    // keeps them stdlib-owned (#5195) once inlined.
+                    if (head == "defmacro" && std_macro_names && path.starts_with(std_root)) {
+                        while (h < form_end && (src[h] == ' ' || src[h] == '\n' || src[h] == '\t' ||
+                                                src[h] == '\r' || src[h] == '('))
+                            h++;
+                        std::string name;
+                        while (h < form_end && src[h] != ' ' && src[h] != '\n' && src[h] != '\t' &&
+                               src[h] != '\r' && src[h] != ')' && src[h] != '(')
+                            name += src[h++];
+                        if (!name.empty())
+                            std_macro_names->push_back(std::move(name));
+                    }
                     out += form;
                     out += '\n';
                 }
@@ -3508,6 +3522,40 @@ static int aot_refuse_unimplemented_call(std::string_view user_source, const std
 // comes from infer_required_effects_from_name (security_side_effect.hh),
 // not a second table. The message is the interpreter's effect-denied line.
 // Returns 0 when nothing is refused, 4 when an effect is denied.
+// Issue #5766: the name of the first top-level-looking (defmacro ...) in
+// program text outside strings and comments, or "" when there is none.
+static std::string find_legacy_defmacro_5766(std::string_view text) {
+    bool in_str = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (in_str) {
+            if (c == '\\')
+                ++i;
+            else if (c == '"')
+                in_str = false;
+            continue;
+        }
+        if (c == '"') {
+            in_str = true;
+        } else if (c == ';') {
+            while (i < text.size() && text[i] != '\n')
+                ++i;
+        } else if (c == '(' && text.substr(i + 1).starts_with("defmacro") && i + 9 < text.size() &&
+                   (text[i + 9] == ' ' || text[i + 9] == '\n' || text[i + 9] == '\t')) {
+            std::size_t h = i + 9;
+            while (h < text.size() && (text[h] == ' ' || text[h] == '\n' || text[h] == '\t' ||
+                                       text[h] == '\r' || text[h] == '('))
+                ++h;
+            std::string name;
+            while (h < text.size() && text[h] != ' ' && text[h] != '\n' && text[h] != '\t' &&
+                   text[h] != '\r' && text[h] != ')' && text[h] != '(')
+                name += text[h++];
+            return name.empty() ? std::string("defmacro") : name;
+        }
+    }
+    return {};
+}
+
 static int aot_refuse_ungranted_effect(std::string_view user_source, const std::string& path,
                                        std::uint16_t granted, bool enforce) {
     if (!enforce)
@@ -3517,6 +3565,13 @@ static int aot_refuse_ungranted_effect(std::string_view user_source, const std::
     scan.grant_only = true;
     scan.granted = granted;
     aot_collect_bindings(scan);
+    // Issue #5766: std/csub's forms are the subset's syntax and contract
+    // check, not std/ffi's c-* host calls; requiring std/csub binds them, as
+    // in the interpreter.
+    if (user_source.contains("\"std/csub\""))
+        for (const char* name :
+             {"c-sig", "c-struct", "c-export", "c-export-runtime", "c-prefix", "c-assert"})
+            scan.bound.insert(name);
     scan.i = 0;
     scan.line = 1;
     scan.col = 1;
@@ -4094,6 +4149,19 @@ static std::string prune_unused_prelude_defines_5683(const std::string& program,
 
     std::unordered_set<std::string> needed;
     collect_identifiers_5683(std::string_view(program).substr(user_begin), needed);
+    // Issue #5766: code the program loads or evaluates at run time (load,
+    // eval, a nested require) may call any std define, and nothing here can
+    // see its text: keep the whole prelude.
+    for (const char* dynamic : {"load", "eval", "eval-current", "require", "import", "use"})
+        if (needed.contains(dynamic))
+            return program;
+    // Issue #5766: a kept non-define form runs too. A defmacro body calls
+    // string->symbol / symbol->string when the user's macro call expands, so
+    // its names are roots like the user's own.
+    for (const auto& form : forms)
+        if (!form.define)
+            collect_identifiers_5683(
+                std::string_view(program).substr(form.begin, form.end - form.begin), needed);
     bool changed = true;
     while (changed) {
         changed = false;
@@ -4184,12 +4252,14 @@ static int emit_c_translation(int argc, char** argv) {
             // Issue #5678: a module the AOT prelude cannot open makes the
             // image wrong at run time; refuse the emit instead of writing
             // a file with the module silently missing.
-            if (!inline_emit_module_sources(prelude, src_path, &inlined_modules)) {
+            std::vector<std::string> std_macros;
+            if (!inline_emit_module_sources(prelude, src_path, &inlined_modules, &std_macros)) {
                 std::println(std::cerr,
                              "error: cannot emit C: required module could not be inlined");
                 discard_new_output();
                 return 1;
             }
+            cs.evaluator().note_inlined_stdlib_macros(std::move(std_macros));
             if (prelude.empty() || prelude.back() != '\n')
                 prelude.push_back('\n');
             input = prelude + user_body;
@@ -4237,6 +4307,19 @@ static int emit_c_translation(int argc, char** argv) {
     if (user_is_suffix && !src_path.empty())
         user_file_id = aura::diag::register_source_file(src_path, user_source);
 
+    // Issue #5766: a legacy defmacro (std/csub's c-sig, c-struct, ... or the
+    // user's own) expands at run time and has no IR, so eval_ir would run the
+    // whole program on the walker and then find no module. Refuse before
+    // anything runs, and name the macro and the modes that do work.
+    if (const auto at = find_legacy_defmacro_5766(input); !at.empty()) {
+        std::println(std::cerr,
+                     "error: cannot emit C with the runtime: '{}' is a defmacro, which expands "
+                     "at run time and has no IR; run the file with aura, --jit or --ir, or "
+                     "compile a no-runtime subset file with --emit-c --no-runtime",
+                     at);
+        discard_new_output();
+        return 1;
+    }
     // Static macros expand in the host, then eval_ir lowers that program
     // instead of stopping at the tree-walker fallback.
     ::setenv("AURA_EMIT_C_LOWER", "1", 1);
@@ -7239,10 +7322,12 @@ static int run_cli_jit(int argc, char** argv) {
         std::string module_forms = build_lazy_oneshot_std_prelude(input);
         module_forms += lifted;
         std::vector<std::string> inlined_modules;
+        std::vector<std::string> std_macros;
         // The #5570 PGO loop keys its rows by the user source; keep that
         // face's shape (a profile of the inlined std would poison the rows).
         if (!module_forms.empty() && profile_out.empty() &&
-            inline_emit_module_sources(module_forms, source_path, &inlined_modules)) {
+            inline_emit_module_sources(module_forms, source_path, &inlined_modules, &std_macros)) {
+            cs.evaluator().note_inlined_stdlib_macros(std::move(std_macros));
             // Issue #5718: inlining a std module bypasses Evaluator's require
             // path, which normally installs deferred host prims (c-*, shell,
             // tcp-*, http-*, file-*) and enforces std/ffi's load-time fence.
@@ -7272,11 +7357,13 @@ static int run_cli_jit(int argc, char** argv) {
     }
     // Issue #5687: diagnostics inside the inlined std prefix are library
     // code, not the user's; suppress them on the --jit face.
+    std::uint32_t jit_prefix_lines = 0;
     if (jit_input.size() > input.size()) {
         const auto prefix_len = jit_input.size() - input.size();
         const auto lines =
             std::count(jit_input.begin(), jit_input.begin() + prefix_len, static_cast<char>(10));
-        cs.set_jit_type_warning_floor(static_cast<std::uint32_t>(lines));
+        jit_prefix_lines = static_cast<std::uint32_t>(lines);
+        cs.set_jit_type_warning_floor(jit_prefix_lines);
     }
 
 // Quick test: compile empty function and call it
@@ -7288,9 +7375,14 @@ static int run_cli_jit(int argc, char** argv) {
         std::println(std::cerr, "warning: cannot write profile '{}'", profile_out);
     }
     if (!result) {
-        std::println(std::cerr, "error: {}", result.error().format());
+        // Issue #5766: a line in the user's text is reported against the
+        // file, not the inlined std prefix (149 for the user's line 59).
+        aura::diag::Diagnostic err = result.error();
+        if (err.location.file_id == 0 && err.location.line > jit_prefix_lines)
+            err.location.line -= jit_prefix_lines;
+        std::println(std::cerr, "error: {}", err.format());
         // Issue #5241: same #5240 bucket as the eval faces.
-        return exit_code_for_kind(result.error().kind);
+        return exit_code_for_kind(err.kind);
     }
     if (aura::compiler::types::is_error(*result)) {
         print_top_level_error(cs, *result, input);
