@@ -4665,6 +4665,42 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
     std::erase_if(cell_reuse_eval_, [cells_n](std::size_t id) { return id >= cells_n; });
 }
 
+// Issue #5781: native car/cdr of an interpreter pair. Ids below the JIT
+// base are pairs_ indexes and the segment cell is left empty (#5631), so
+// aura_pair_car / aura_pair_cdr used to return fixnum 0. A real field of 0
+// is success (*out = 0, return 1). No evaluator, an id past pairs_, or a
+// production-face tenant deny returns 0 and the caller keeps the miss.
+extern "C" void aura_set_eval_pair_field_fn(int (*fn)(std::uint64_t, int, std::int64_t*)) noexcept;
+
+extern "C" int aura_eval_pair_field(std::uint64_t id, int want_car, std::int64_t* out) {
+    if (out == nullptr || id >= aura_pair_jit_base())
+        return 0;
+    auto* ev = Evaluator::get_query_evaluator();
+    if (ev == nullptr)
+        return 0;
+    // Same critical section as the car/cdr primitives (#5561): pairs_
+    // reallocates under a fiber cons. The mutex is recursive.
+    std::scoped_lock lock(ev->alloc_storage_lock_);
+    auto& pairs = ev->pairs();
+    if (id >= pairs.size())
+        return 0;
+    // Issue #4298: the in-range stamp, not g_pair_slot_tenants (that array
+    // is the JIT cell's owner). Soft/Off returns before the stamp load.
+    if (!ev->inrange_slot_tenant_allows(static_cast<std::size_t>(id), /*vector_heap=*/false,
+                                        /*required_effects=*/0, want_car ? "car" : "cdr"))
+        return 0;
+    const auto& slot = pairs[static_cast<std::size_t>(id)];
+    *out = want_car ? slot.car.val : slot.cdr.val;
+    return 1;
+}
+
+namespace {
+    struct EvalPairFieldInstall {
+        EvalPairFieldInstall() noexcept { aura_set_eval_pair_field_fn(&aura_eval_pair_field); }
+    };
+    const EvalPairFieldInstall g_eval_pair_field_install{};
+} // namespace
+
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     auto* req_frame = aura::req_arena::current_frame();
