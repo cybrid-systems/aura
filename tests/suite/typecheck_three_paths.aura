@@ -82,4 +82,42 @@
   (check (integer? (hash-ref rec "column")))
   (check (>= (hash-ref rec "line") 1)))
 
+; ── #5782: an optional-argument builtin passed as a one-argument callback ──
+; number->string / string->number carry an optional radix and are typed as
+; variadic functions (fixed prefix + optional tail). As first-class values
+; they must meet map's (a -> b) the way a direct one-argument call does; the
+; oracle and the post-mutate gate rejected even an identity rebind.
+(test-case "optional-arg builtin as map callback" (hash "issue" 5782 "tags" (list "typecheck"))
+  (check (equal? (list "1" "2" "3") (map number->string (list 1 2 3))))
+  (set-code "(define (csv xs) (map number->string xs))\n")
+  (eval-current)
+  (check (eq? (typecheck-status) #t))
+  (check (equal? (list "1" "2") (csv (list 1 2))))
+  (check (eq? (mutate :rebind "csv" "(lambda (xs) (map number->string xs))" "identity") #t))
+  (check (eq? (mutate :rebind "csv" "(lambda (xs) (map (lambda (n) (number->string n)) xs))"
+                      "eta")
+              #t))
+  (check (equal? (list "7") (csv (list 7))))
+  (set-code "(define (cnt xs) (map string->number xs))\n")
+  (eval-current)
+  (check (eq? (typecheck-status) #t))
+  (check (eq? (mutate :rebind "cnt" "(lambda (xs) (map string->number xs))" "identity") #t))
+  (check (equal? (list 4 5) (cnt (list "4" "5")))))
+
+(test-case "dotted-rest define as map callback" (hash "issue" 5782 "tags" (list "typecheck"))
+  (set-code "(define (vr a . rest) a)\n(define (use-vr xs) (map vr xs))\n")
+  (eval-current)
+  (check (eq? (typecheck-status) #t))
+  (check (equal? (list 1 2) (use-vr (list 1 2)))))
+
+; Real arity mismatches still report: a fixed two-argument function, and a
+; dotted lambda whose minimum arity (2) exceeds the callback's.
+(test-case "callback arity mismatch still reports" (hash "issue" 5782 "tags" (list "typecheck"))
+  (set-code "(define (two a b) a)\n(define (bad xs) (map two xs))\n")
+  (eval-current)
+  (check (not (eq? (typecheck-status) #t)))
+  (set-code "(define (v2 a b . rest) a)\n(define (bad2 xs) (map v2 xs))\n")
+  (eval-current)
+  (check (not (eq? (typecheck-status) #t))))
+
 (test-finish)

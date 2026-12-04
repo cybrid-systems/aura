@@ -2004,6 +2004,36 @@ bool ConstraintSystem::occurs_check(TypeId var, TypeId ty) {
     return false;
 }
 
+// Issue #5782: how many leading parameter slots two function types share,
+// or nullopt when their arities cannot meet. FuncType.variadic marks a
+// dotted/optional tail (#2578): the value accepts args.size()-1 or more
+// arguments, so it is a valid first-class value wherever a fixed-arity
+// function of at least that many parameters is expected — the same rule
+// the call site applies to a direct application. number->string /
+// string->number carry an optional radix and are registered that way, so
+// (map number->string xs) must meet map's (a -> b). Mirrors the call site:
+// it unifies argument i against slot i for i < min(num_args, args.size())
+// and leaves arguments past the registered slots unconstrained.
+// `value_may_be_variadic` / `expected_may_be_variadic` choose which side may
+// carry the tail: a fixed-arity value cannot stand in for a variadic one
+// under subtyping, while unify / consistent_unify are symmetric.
+static std::optional<std::size_t> shared_func_slots(const FuncType& value, const FuncType& expected,
+                                                    bool expected_may_be_variadic) {
+    if (value.variadic == expected.variadic) {
+        if (value.args.size() != expected.args.size())
+            return std::nullopt;
+        return value.args.size();
+    }
+    const FuncType& var_side = value.variadic ? value : expected;
+    const FuncType& fixed_side = value.variadic ? expected : value;
+    if (!value.variadic && !expected_may_be_variadic)
+        return std::nullopt;
+    const std::size_t min_arity = var_side.args.empty() ? 0 : var_side.args.size() - 1;
+    if (fixed_side.args.size() < min_arity)
+        return std::nullopt;
+    return std::min(fixed_side.args.size(), var_side.args.size());
+}
+
 bool ConstraintSystem::unify(TypeId t1, TypeId t2) {
     t1 = find(t1);
     t2 = find(t2);
@@ -2115,9 +2145,10 @@ bool ConstraintSystem::unify(TypeId t1, TypeId t2) {
     auto* f1 = reg_.func_of(t1);
     auto* f2 = reg_.func_of(t2);
     if (f1 && f2) {
-        if (f1->args.size() != f2->args.size())
+        const auto slots = shared_func_slots(*f1, *f2, /*expected_may_be_variadic=*/true);
+        if (!slots)
             return false;
-        for (std::size_t i = 0; i < f1->args.size(); i++)
+        for (std::size_t i = 0; i < *slots; i++)
             if (!unify(f1->args[i], f2->args[i]))
                 return false;
         return unify(f1->ret, f2->ret);
@@ -2244,10 +2275,11 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
     auto* f1 = reg_.func_of(t1);
     auto* f2 = reg_.func_of(t2);
     if (f1 && f2) {
-        if (f1->args.size() != f2->args.size())
+        const auto slots = shared_func_slots(*f1, *f2, /*expected_may_be_variadic=*/true);
+        if (!slots)
             return false;
         // Parameter contravariance: T2_i <:sub T1_i
-        for (std::size_t i = 0; i < f1->args.size(); i++)
+        for (std::size_t i = 0; i < *slots; i++)
             if (!consistent_subtype(f2->args[i], f1->args[i]))
                 return false;
         // Return covariance: T1_ret <:sub T2_ret
@@ -2377,10 +2409,11 @@ bool ConstraintSystem::consistent_subtype(TypeId sub, TypeId sup) {
     auto* f_sub = reg_.func_of(sub);
     auto* f_sup = reg_.func_of(sup);
     if (f_sub && f_sup) {
-        if (f_sub->args.size() != f_sup->args.size())
+        const auto slots = shared_func_slots(*f_sub, *f_sup, /*expected_may_be_variadic=*/false);
+        if (!slots)
             return false;
         // Parameter contravariance: sup.args[k] <:sub sub.args[k]
-        for (std::size_t i = 0; i < f_sub->args.size(); i++)
+        for (std::size_t i = 0; i < *slots; i++)
             if (!consistent_subtype(f_sup->args[i], f_sub->args[i]))
                 return false;
         // Return covariance: sub.ret <:sub sup.ret
