@@ -1544,8 +1544,8 @@ std::size_t FFIRuntime::recycle_unreachable_views(std::vector<void*>& oh,
             native_views_.erase(slot);
             continue;
         }
-        retire_native_view(
-            oh, types::pack_opaque_index(static_cast<std::uint32_t>(slot), opaque_generation_at(slot)));
+        retire_native_view(oh, types::pack_opaque_index(static_cast<std::uint32_t>(slot),
+                                                        opaque_generation_at(slot)));
         ++n;
     }
     return n;

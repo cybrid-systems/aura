@@ -142,14 +142,14 @@ void Evaluator::defer_std_host_prim(std::string name, PrimFn fn) {
 }
 
 namespace {
-// Issue #5711: the std/bytes surface (evaluator_primitives_bytes.cpp).
-[[nodiscard]] bool is_bytes_prim_name(std::string_view name) noexcept {
-    static constexpr std::array<std::string_view, 13> kNames{
-        "make-bytes",    "bytes?",        "bytes-length",  "bytes-ref",   "bytes-set!",
-        "bytes-slice",   "bytes-append",  "bytes-copy!",   "bytes-compare", "bytes->list",
-        "string->bytes", "bytes->string", "bytes=?"};
-    return std::ranges::find(kNames, name) != kNames.end();
-}
+    // Issue #5711: the std/bytes surface (evaluator_primitives_bytes.cpp).
+    [[nodiscard]] bool is_bytes_prim_name(std::string_view name) noexcept {
+        static constexpr std::array<std::string_view, 13> kNames{
+            "make-bytes",    "bytes?",        "bytes-length", "bytes-ref",     "bytes-set!",
+            "bytes-slice",   "bytes-append",  "bytes-copy!",  "bytes-compare", "bytes->list",
+            "string->bytes", "bytes->string", "bytes=?"};
+        return std::ranges::find(kNames, name) != kNames.end();
+    }
 } // namespace
 
 types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) {

@@ -171,8 +171,8 @@ namespace {
 
     // A new zeroed owner block of n bytes and its full view. Caller holds
     // the alloc lock. data_out stays null when out of memory.
-    [[nodiscard]] EvalValue mint_bytes_block(FFIRuntime& rt, std::vector<void*>& oh,
-                                             std::size_t n, unsigned char*& data_out) {
+    [[nodiscard]] EvalValue mint_bytes_block(FFIRuntime& rt, std::vector<void*>& oh, std::size_t n,
+                                             unsigned char*& data_out) {
         data_out = nullptr;
         auto* block = static_cast<unsigned char*>(std::calloc(n == 0 ? 1 : n, 1));
         if (block == nullptr)
@@ -269,62 +269,64 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
     };
 
     // (make-bytes n [fill]) | (make-bytes list-or-vector-of-u8) → bytes
-    ev.defer_std_host_prim("make-bytes", [&ev, err, mint_bytes, byte_of](const auto& a) -> EvalValue {
-        if (a.empty())
-            return err("make-bytes: expected (make-bytes n [fill]) or (make-bytes list|vector)");
-        std::vector<unsigned char> init;
-        std::size_t n = 0;
-        unsigned char fill = 0;
-        if (is_int(a[0])) {
-            if (as_int(a[0]) < 0 || as_int(a[0]) > kBytesMax)
-                return err("make-bytes: length must be in [0, 2^40]");
-            n = static_cast<std::size_t>(as_int(a[0]));
-            if (a.size() >= 2 && !byte_of(a[1], fill))
-                return err("make-bytes: fill must be an integer in [0, 255]");
-        } else if (is_vector(a[0]) || is_pair(a[0]) || types::is_void(a[0])) {
-            auto take = [&](const EvalValue& e) -> bool {
-                unsigned char b = 0;
-                if (!byte_of(e, b))
-                    return false;
-                init.push_back(b);
-                return true;
-            };
-            if (is_vector(a[0])) {
-                const auto vid = as_vector_idx(a[0]);
-                const auto vh = ev.vector_heap();
-                if (vid >= vh.size())
-                    return err("make-bytes: invalid vector");
-                for (const auto& e : vh[vid])
-                    if (!take(e))
-                        return err("make-bytes: every element must be an integer in [0, 255]");
-            } else {
-                EvalValue cur = a[0];
-                while (is_pair(cur)) {
-                    const auto pid = static_cast<std::size_t>(as_pair_idx(cur));
-                    if (pid >= ev.pairs_.size())
-                        return err("make-bytes: invalid list");
-                    const auto car = ev.pairs_[pid].car;
-                    const auto cdr = ev.pairs_[pid].cdr;
-                    if (!take(car))
-                        return err("make-bytes: every element must be an integer in [0, 255]");
-                    cur = cdr;
+    ev.defer_std_host_prim(
+        "make-bytes", [&ev, err, mint_bytes, byte_of](const auto& a) -> EvalValue {
+            if (a.empty())
+                return err(
+                    "make-bytes: expected (make-bytes n [fill]) or (make-bytes list|vector)");
+            std::vector<unsigned char> init;
+            std::size_t n = 0;
+            unsigned char fill = 0;
+            if (is_int(a[0])) {
+                if (as_int(a[0]) < 0 || as_int(a[0]) > kBytesMax)
+                    return err("make-bytes: length must be in [0, 2^40]");
+                n = static_cast<std::size_t>(as_int(a[0]));
+                if (a.size() >= 2 && !byte_of(a[1], fill))
+                    return err("make-bytes: fill must be an integer in [0, 255]");
+            } else if (is_vector(a[0]) || is_pair(a[0]) || types::is_void(a[0])) {
+                auto take = [&](const EvalValue& e) -> bool {
+                    unsigned char b = 0;
+                    if (!byte_of(e, b))
+                        return false;
+                    init.push_back(b);
+                    return true;
+                };
+                if (is_vector(a[0])) {
+                    const auto vid = as_vector_idx(a[0]);
+                    const auto vh = ev.vector_heap();
+                    if (vid >= vh.size())
+                        return err("make-bytes: invalid vector");
+                    for (const auto& e : vh[vid])
+                        if (!take(e))
+                            return err("make-bytes: every element must be an integer in [0, 255]");
+                } else {
+                    EvalValue cur = a[0];
+                    while (is_pair(cur)) {
+                        const auto pid = static_cast<std::size_t>(as_pair_idx(cur));
+                        if (pid >= ev.pairs_.size())
+                            return err("make-bytes: invalid list");
+                        const auto car = ev.pairs_[pid].car;
+                        const auto cdr = ev.pairs_[pid].cdr;
+                        if (!take(car))
+                            return err("make-bytes: every element must be an integer in [0, 255]");
+                        cur = cdr;
+                    }
                 }
+                n = init.size();
+            } else {
+                return err("make-bytes: expected a length, a list or a vector");
             }
-            n = init.size();
-        } else {
-            return err("make-bytes: expected a length, a list or a vector");
-        }
-        std::scoped_lock lock(ev.alloc_storage_lock_);
-        unsigned char* data = nullptr;
-        auto out = mint_bytes(n, data);
-        if (data == nullptr)
-            return err("make-bytes: out of memory");
-        if (!init.empty())
-            std::memcpy(data, init.data(), n);
-        else if (fill != 0)
-            std::memset(data, fill, n);
-        return out;
-    });
+            std::scoped_lock lock(ev.alloc_storage_lock_);
+            unsigned char* data = nullptr;
+            auto out = mint_bytes(n, data);
+            if (data == nullptr)
+                return err("make-bytes: out of memory");
+            if (!init.empty())
+                std::memcpy(data, init.data(), n);
+            else if (fill != 0)
+                std::memset(data, fill, n);
+            return out;
+        });
 
     ev.defer_std_host_prim("bytes?", [&ev, resolve](const auto& a) -> EvalValue {
         if (a.empty())
@@ -362,8 +364,8 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             const auto off = as_int(a[1]);
             const auto w = scalar_width(k.s);
             if (off < 0 || static_cast<std::uint64_t>(off) + w > n)
-                return err(std::format("bytes-ref: {} bytes at offset {} out of range for length {}",
-                                       w, off, n));
+                return err(std::format(
+                    "bytes-ref: {} bytes at offset {} out of range for length {}", w, off, n));
             std::array<unsigned char, 8> buf{};
             std::memcpy(buf.data(), b + off, w);
             order(buf.data(), w, k.big);
@@ -437,7 +439,8 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             std::array<unsigned char, 8> buf{};
             const auto w = scalar_width(k.s);
             if (fl) {
-                const double d = is_float(a[2]) ? as_float(a[2]) : static_cast<double>(as_int(a[2]));
+                const double d =
+                    is_float(a[2]) ? as_float(a[2]) : static_cast<double>(as_int(a[2]));
                 if (k.s == Scalar::F32) {
                     const auto f = static_cast<float>(d);
                     std::memcpy(buf.data(), &f, 4);
@@ -480,52 +483,55 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         });
 
     // (bytes-slice b start [end]) → bytes sharing b's memory (no copy).
-    ev.defer_std_host_prim("bytes-slice", [&ev, err, resolve, mint_view](const auto& a) -> EvalValue {
-        if (a.size() < 2 || !is_int(a[1]) || (a.size() >= 3 && !is_int(a[2])))
-            return err("bytes-slice: expected (bytes-slice bytes start [end])");
-        std::scoped_lock lock(ev.alloc_storage_lock_);
-        unsigned char* b = nullptr;
-        std::size_t n = 0;
-        NativeView m;
-        if (!resolve(a[0], b, n, &m))
-            return err("bytes-slice: expected bytes");
-        const auto s = as_int(a[1]);
-        const auto e = a.size() >= 3 ? as_int(a[2]) : static_cast<std::int64_t>(n);
-        if (s < 0 || e < s || static_cast<std::uint64_t>(e) > n)
-            return err(std::format("bytes-slice: [{}, {}) out of range for length {}", s, e, n));
-        return mint_view(m.owner, m.owner_gen, m.offset + static_cast<std::size_t>(s),
-                         static_cast<std::size_t>(e - s));
-    });
-
-    // (bytes-append b ...) → new bytes (a copy, also of a single argument).
-    ev.defer_std_host_prim("bytes-append", [&ev, err, resolve, mint_bytes](const auto& a) -> EvalValue {
-        std::scoped_lock lock(ev.alloc_storage_lock_);
-        std::size_t total = 0;
-        std::vector<std::pair<unsigned char*, std::size_t>> parts;
-        parts.reserve(a.size());
-        for (const auto& v : a) {
+    ev.defer_std_host_prim(
+        "bytes-slice", [&ev, err, resolve, mint_view](const auto& a) -> EvalValue {
+            if (a.size() < 2 || !is_int(a[1]) || (a.size() >= 3 && !is_int(a[2])))
+                return err("bytes-slice: expected (bytes-slice bytes start [end])");
+            std::scoped_lock lock(ev.alloc_storage_lock_);
             unsigned char* b = nullptr;
             std::size_t n = 0;
-            if (!resolve(v, b, n))
-                return err("bytes-append: every argument must be bytes");
-            total += n;
-            if (total > static_cast<std::size_t>(kBytesMax))
-                return err("bytes-append: result longer than 2^40");
-            parts.emplace_back(b, n);
-        }
-        // Copy the parts first: minting may grow opaque_heap_, but the
-        // blocks themselves never move, so the pointers stay valid.
-        unsigned char* data = nullptr;
-        auto out = mint_bytes(total, data);
-        if (data == nullptr)
-            return err("bytes-append: out of memory");
-        for (const auto& [p, n] : parts) {
-            if (n != 0)
-                std::memcpy(data, p, n);
-            data += n;
-        }
-        return out;
-    });
+            NativeView m;
+            if (!resolve(a[0], b, n, &m))
+                return err("bytes-slice: expected bytes");
+            const auto s = as_int(a[1]);
+            const auto e = a.size() >= 3 ? as_int(a[2]) : static_cast<std::int64_t>(n);
+            if (s < 0 || e < s || static_cast<std::uint64_t>(e) > n)
+                return err(
+                    std::format("bytes-slice: [{}, {}) out of range for length {}", s, e, n));
+            return mint_view(m.owner, m.owner_gen, m.offset + static_cast<std::size_t>(s),
+                             static_cast<std::size_t>(e - s));
+        });
+
+    // (bytes-append b ...) → new bytes (a copy, also of a single argument).
+    ev.defer_std_host_prim("bytes-append",
+                           [&ev, err, resolve, mint_bytes](const auto& a) -> EvalValue {
+                               std::scoped_lock lock(ev.alloc_storage_lock_);
+                               std::size_t total = 0;
+                               std::vector<std::pair<unsigned char*, std::size_t>> parts;
+                               parts.reserve(a.size());
+                               for (const auto& v : a) {
+                                   unsigned char* b = nullptr;
+                                   std::size_t n = 0;
+                                   if (!resolve(v, b, n))
+                                       return err("bytes-append: every argument must be bytes");
+                                   total += n;
+                                   if (total > static_cast<std::size_t>(kBytesMax))
+                                       return err("bytes-append: result longer than 2^40");
+                                   parts.emplace_back(b, n);
+                               }
+                               // Copy the parts first: minting may grow opaque_heap_, but the
+                               // blocks themselves never move, so the pointers stay valid.
+                               unsigned char* data = nullptr;
+                               auto out = mint_bytes(total, data);
+                               if (data == nullptr)
+                                   return err("bytes-append: out of memory");
+                               for (const auto& [p, n] : parts) {
+                                   if (n != 0)
+                                       std::memcpy(data, p, n);
+                                   data += n;
+                               }
+                               return out;
+                           });
 
     // (bytes-copy! dst at src) → void; overlapping ranges are fine.
     ev.defer_std_host_prim("bytes-copy!", [&ev, err, resolve](const auto& a) -> EvalValue {
