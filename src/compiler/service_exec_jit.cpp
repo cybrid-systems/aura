@@ -588,7 +588,8 @@ namespace {
             }
         }
 
-        // ── Run escape analysis pass ───────────────────────
+        // ── Run escape analysis pass (#5735 3-tier) ────────
+        escape_pass.set_primitives(&evaluator_.primitives());
         escape_pass.run(ir_mod);
 
         // Issue #5686: do not start a native run that is known to leave

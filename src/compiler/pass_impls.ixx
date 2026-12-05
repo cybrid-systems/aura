@@ -21,6 +21,7 @@ module;
 #include <vector>
 
 #include "core/cpp26_contract_stats.h"
+#include "core/escape_analysis.hh" // Issue #5735: unified 3-tier escape analysis
 #include "compiler/observability_metrics.h"
 #include "compiler/jit_typed_mutation_stats.h"
 #include "compiler/dce_elided_deopt_meta.h" // Issue #2611: elided CastOp deopt meta stamp
@@ -2471,16 +2472,28 @@ export class EscapeAnalysisPass {
 public:
     void run(aura::ir::IRModule& module) {
         escaped_slots_total_ = 0;
+        no_escape_allocs_ = 0;
+        fiber_local_allocs_ = 0;
+        escaped_allocs_ = 0;
         functions_analyzed_ = 0;
         dirty_blocks_analyzed_ = 0;
         dirty_reruns_ = 0;
-        for (auto& func : module.functions) {
-            run_on_function(func);
-            ++functions_analyzed_;
-            for (auto b : func.escape_map)
-                if (b)
-                    ++escaped_slots_total_;
+        summaries_.assign(module.functions.size(), aura::escape::FuncEscapeSummary{});
+        // Two-pass inter-procedural refinement: pass 1 builds per-function summaries,
+        // pass 2 refines call sites using callee summaries (bounded O(N), no whole-program blowup).
+        for (int pass_idx = 0; pass_idx < 2; ++pass_idx) {
+            for (std::size_t fn_idx = 0; fn_idx < module.functions.size(); ++fn_idx) {
+                auto& func = module.functions[fn_idx];
+                const auto* sum_ptr = (pass_idx > 0) ? &summaries_ : nullptr;
+                run_on_function_with_summaries(func, sum_ptr, &summaries_[fn_idx]);
+            }
         }
+        for (const auto& func : module.functions) {
+            ++functions_analyzed_;
+            tally_function_escape(func);
+        }
+        aura::escape::global_state().record_static_counts(no_escape_allocs_, fiber_local_allocs_,
+                                                          escaped_allocs_);
     }
 
     // Issue #1875: DirtyAware — only re-mark escape points in dirty
@@ -2493,11 +2506,9 @@ public:
         return block_dirty_pred_(block_id);
     }
     void run(aura::ir::IRFunction& func) {
-        run_on_function(func);
+        run_on_function_with_summaries(func, nullptr, nullptr);
         ++functions_analyzed_;
-        for (auto b : func.escape_map)
-            if (b)
-                ++escaped_slots_total_;
+        tally_function_escape(func);
     }
     void run(aura::ir::BasicBlock& /*block*/) {
         // Escape analysis is whole-function; per-block is a no-op.
@@ -2508,6 +2519,11 @@ public:
     // Issue #1531: observability for IR escape analysis.
     std::size_t escaped_slots_total() const { return escaped_slots_total_; }
     std::size_t functions_analyzed() const { return functions_analyzed_; }
+    // Issue #5735: per-tier static allocation counts & inter-procedural summaries.
+    std::size_t no_escape_allocs() const { return no_escape_allocs_; }
+    std::size_t fiber_local_allocs() const { return fiber_local_allocs_; }
+    std::size_t escaped_allocs() const { return escaped_allocs_; }
+    const std::vector<aura::escape::FuncEscapeSummary>& summaries() const { return summaries_; }
     // Issue #1875: dirty-scope incremental re-run counters.
     std::size_t dirty_blocks_analyzed() const { return dirty_blocks_analyzed_; }
     std::size_t dirty_reruns() const { return dirty_reruns_; }
@@ -2517,186 +2533,74 @@ public:
 
 private:
     std::size_t escaped_slots_total_ = 0;
+    std::size_t no_escape_allocs_ = 0;
+    std::size_t fiber_local_allocs_ = 0;
+    std::size_t escaped_allocs_ = 0;
     std::size_t functions_analyzed_ = 0;
     std::size_t dirty_blocks_analyzed_ = 0;
     std::size_t dirty_reruns_ = 0;
     BlockDirtyPred block_dirty_pred_;
-    // Returns true if the opcode is a "return" that escapes its
-    // operand value to the caller. Mirrors the escape-point
-    // list in the existing JIT implementation.
-    static bool is_escape_point(aura::ir::IROpcode op) {
-        switch (op) {
-            case aura::ir::IROpcode::Return:
-            case aura::ir::IROpcode::Call:
-            case aura::ir::IROpcode::Apply:
-            case aura::ir::IROpcode::Capture:
-            case aura::ir::IROpcode::CaptureRef:
-            case aura::ir::IROpcode::CellSet:
-            case aura::ir::IROpcode::HashSet:
-            case aura::ir::IROpcode::PrimCall:
-                return true;
-            default:
-                return false;
-        }
-    }
+    std::vector<aura::escape::FuncEscapeSummary> summaries_;
 
-    // Mark the operand indices of the given escape-point
-    // instruction as escaped in `escape_map`.
-    void mark_escape_point(const aura::ir::IRInstruction& instr, const aura::ir::BasicBlock& block,
-                           std::vector<std::uint8_t>& escape_map) {
-        const std::size_t n = block.instructions.size();
-        const std::size_t local_count = escape_map.size();
-        switch (instr.opcode) {
-            case aura::ir::IROpcode::Return:
-                // Return(value) — value escapes
-                if (instr.operands[0] < local_count)
-                    escape_map[instr.operands[0]] = 1;
-                break;
-            case aura::ir::IROpcode::Call:
-                // Call(callee, arg_base, arg_count, result) — callee + all args
-                if (instr.operands[0] < local_count)
-                    escape_map[instr.operands[0]] = 1;
-                for (std::uint32_t i = 0; i < instr.operands[2]; ++i) {
-                    auto slot = instr.operands[1] + i;
-                    if (slot < local_count)
-                        escape_map[slot] = 1;
-                }
-                break;
-            case aura::ir::IROpcode::Apply:
-                // Apply(closure, arg_count, result) — closure + args
-                if (instr.operands[0] < local_count)
-                    escape_map[instr.operands[0]] = 1;
-                for (std::uint32_t i = 0; i < instr.operands[1]; ++i) {
-                    auto slot = instr.operands[0] + 1 + i;
-                    if (slot < local_count)
-                        escape_map[slot] = 1;
-                }
-                break;
-            case aura::ir::IROpcode::Capture:
-            case aura::ir::IROpcode::CaptureRef:
-                // Capture(closure, env_idx, var) / CaptureRef(closure, env_idx, cell)
-                if (instr.operands[2] < local_count)
-                    escape_map[instr.operands[2]] = 1;
-                break;
-            case aura::ir::IROpcode::CellSet:
-                // CellSet(cell, val) — val escapes into persistent cell
-                if (instr.operands[1] < local_count)
-                    escape_map[instr.operands[1]] = 1;
-                break;
-            case aura::ir::IROpcode::HashSet:
-                // HashSet(result, hash, keyval) — keyval pair escapes
-                if (instr.operands[2] < local_count)
-                    escape_map[instr.operands[2]] = 1;
-                break;
-            case aura::ir::IROpcode::PrimCall:
-                // PrimCall(prim_id, arg_base, arg_count, result) — all args
-                for (std::uint32_t i = 0; i < instr.operands[2]; ++i) {
-                    auto slot = instr.operands[1] + i;
-                    if (slot < local_count)
-                        escape_map[slot] = 1;
-                }
-                break;
-            default:
-                break;
+    void tally_function_escape(const aura::ir::IRFunction& func) {
+        for (const auto raw_tier : func.escape_map) {
+            if (aura::escape::is_escaped(raw_tier))
+                ++escaped_slots_total_;
         }
-    }
-
-    // Backward propagation: if a result escapes, its operands
-    // escape (Local source, MakePair car/cdr).
-    bool propagate_backward(const aura::ir::IRFunction& func,
-                            std::vector<std::uint8_t>& escape_map) {
-        const std::size_t local_count = escape_map.size();
-        bool changed = false;
         for (const auto& block : func.blocks) {
             for (const auto& instr : block.instructions) {
-                if (!is_escape_point_or_pure_propagator(instr.opcode))
+                const auto opcode_num = static_cast<std::uint32_t>(instr.opcode);
+                if (!aura::escape::is_alloc_opcode(opcode_num, instr.operands[0]))
                     continue;
-                if (instr.operands[0] >= local_count)
-                    continue;
-                if (!escape_map[instr.operands[0]])
-                    continue;
-
-                switch (instr.opcode) {
-                    case aura::ir::IROpcode::Local:
-                        // Local(result, src) — src escapes
-                        if (instr.operands[1] < local_count && !escape_map[instr.operands[1]]) {
-                            escape_map[instr.operands[1]] = 1;
-                            changed = true;
-                        }
-                        break;
-                    case aura::ir::IROpcode::MakePair:
-                        // MakePair(result, car, cdr) — car + cdr escape
-                        if (instr.operands[1] < local_count && !escape_map[instr.operands[1]]) {
-                            escape_map[instr.operands[1]] = 1;
-                            changed = true;
-                        }
-                        if (instr.operands[2] < local_count && !escape_map[instr.operands[2]]) {
-                            escape_map[instr.operands[2]] = 1;
-                            changed = true;
-                        }
-                        break;
-                    // Issue #1531: linear ownership ops propagate escape
-                    // from result → source (Move/Borrow/LinearWrap).
-                    case aura::ir::IROpcode::MoveOp:
-                    case aura::ir::IROpcode::BorrowOp:
-                    case aura::ir::IROpcode::MutBorrowOp:
-                    case aura::ir::IROpcode::LinearWrap:
-                        if (instr.operands[1] < local_count && !escape_map[instr.operands[1]]) {
-                            escape_map[instr.operands[1]] = 1;
-                            changed = true;
-                        }
-                        break;
-                    default:
-                        break;
-                }
+                const std::uint32_t dst_slot = (instr.opcode == aura::ir::IROpcode::PrimCall)
+                                                   ? instr.operands[3]
+                                                   : instr.operands[0];
+                const std::uint8_t tier =
+                    dst_slot < func.escape_map.size()
+                        ? func.escape_map[dst_slot]
+                        : aura::escape::tier_to_byte(aura::escape::EscapeTier::Escape);
+                if (aura::escape::is_no_escape(tier))
+                    ++no_escape_allocs_;
+                else if (aura::escape::is_fiber_local(tier))
+                    ++fiber_local_allocs_;
+                else
+                    ++escaped_allocs_;
             }
         }
-        return changed;
     }
 
-    // True if this opcode is either an escape point OR a pure
-    // propagator (Local, MakePair, linear ownership ops) whose
-    // operands may need backward propagation.
-    static bool is_escape_point_or_pure_propagator(aura::ir::IROpcode op) {
-        return is_escape_point(op) || op == aura::ir::IROpcode::Local ||
-               op == aura::ir::IROpcode::MakePair || op == aura::ir::IROpcode::MoveOp ||
-               op == aura::ir::IROpcode::BorrowOp || op == aura::ir::IROpcode::MutBorrowOp ||
-               op == aura::ir::IROpcode::LinearWrap;
-    }
-
-    void run_on_function(aura::ir::IRFunction& func) {
-        // Allocate the escape_map (size = local_count, default 0).
-        // Issue #1875: when dirty-aware, preserve non-dirty block
-        // escape marks by merging: start from existing map if sized,
-        // else zero. Full re-mark of dirty blocks only.
+    void run_on_function_with_summaries(
+        aura::ir::IRFunction& func,
+        const std::vector<aura::escape::FuncEscapeSummary>* callee_summaries,
+        aura::escape::FuncEscapeSummary* out_summary) {
         const bool dirty_mode = static_cast<bool>(block_dirty_pred_);
-        if (!dirty_mode || func.escape_map.size() != func.local_count)
-            func.escape_map.assign(func.local_count, 0);
-        else if (dirty_mode)
+        if (dirty_mode && func.escape_map.size() == func.local_count)
             ++dirty_reruns_;
-
-        // Pass 1: mark direct escape points (dirty blocks only when set).
-        for (std::size_t bi = 0; bi < func.blocks.size(); ++bi) {
-            if (dirty_mode && !is_block_dirty(static_cast<std::uint32_t>(bi)))
-                continue;
-            if (dirty_mode)
-                ++dirty_blocks_analyzed_;
-            const auto& block = func.blocks[bi];
-            for (const auto& instr : block.instructions) {
-                if (is_escape_point(instr.opcode)) {
-                    mark_escape_point(instr, block, func.escape_map);
-                }
+        if (dirty_mode) {
+            for (std::size_t blk_idx = 0; blk_idx < func.blocks.size(); ++blk_idx) {
+                if (is_block_dirty(static_cast<std::uint32_t>(blk_idx)))
+                    ++dirty_blocks_analyzed_;
             }
         }
-
-        // Pass 2: backward propagation until fixpoint (whole function
-        // for soundness — O(N) and bounded; dirty-mode only reduced
-        // the mark pass cost).
-        bool changed = true;
-        int max_iters = 100; // safety bound
-        while (changed && max_iters-- > 0) {
-            changed = propagate_backward(func, func.escape_map);
-        }
+        auto for_each_instr = [&](auto&& visitor) {
+            for (const auto& block : func.blocks) {
+                for (const auto& instr : block.instructions) {
+                    aura::escape::InstrView view;
+                    view.block_id = block.id;
+                    view.opcode = static_cast<std::uint32_t>(instr.opcode);
+                    view.ops[0] = instr.operands[0];
+                    view.ops[1] = instr.operands[1];
+                    view.ops[2] = instr.operands[2];
+                    view.ops[3] = instr.operands[3];
+                    view.linear_state = instr.linear_ownership_state;
+                    visitor(view);
+                }
+            }
+        };
+        auto empty_prim_lookup = [](std::uint32_t) -> std::string_view { return {}; };
+        aura::escape::analyze_function_escape(
+            func.id, func.local_count, func.arg_count, !func.free_vars.empty(), for_each_instr,
+            callee_summaries, empty_prim_lookup, func.escape_map, out_summary);
     }
 };
 

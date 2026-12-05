@@ -346,8 +346,9 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         }
     }
 
-    // ── Run escape analysis pass ───────────────────────
+    // ── Run escape analysis pass (#5735 3-tier) ────────
     EscapeAnalysisWrap escape_pass;
+    escape_pass.set_primitives(&evaluator_.primitives());
     escape_pass.run(ir_mod);
 
     // Issue #5551: --emit-c only needs the module. Executing it would run
@@ -371,6 +372,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     const auto& live_ir_mod = *last_ir_mod_; // Issue #4936: engaged just above
     last_ir_stats_ = aura::ir::compute_ir_stats(live_ir_mod);
     last_escape_maps_ = escape_pass.take_maps();
+    last_escape_summaries_ = escape_pass.take_summaries();
     // Issue #2100: accumulate MacroIntroduced IR attrs for deopt restore.
     note_macro_ir_attrs_from_module(live_ir_mod);
 
@@ -383,6 +385,8 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     ir_interp.set_strategy(strategy_);
     if (!last_escape_maps_.empty())
         ir_interp.set_escape_maps(last_escape_maps_);
+    if (!last_escape_summaries_.empty())
+        ir_interp.set_escape_summaries(last_escape_summaries_);
     if (strict_mode_)
         ir_interp.set_strict_mode(true);
 

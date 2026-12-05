@@ -95,6 +95,16 @@ CASES = (
         "region heap four mode parity",
         "alloc_stats.AllocStats.test_region_heap_four_mode_parity",
     ),
+    (
+        5735,
+        "escape analysis dump ir aot zero heap and parity",
+        "alloc_stats.AllocStats.test_escape_analysis_dump_ir_aot_zero_heap_and_parity",
+    ),
+    (
+        5735,
+        "escape analysis s2 shared heap drop and site feedback",
+        "alloc_stats.AllocStats.test_escape_analysis_s2_shared_heap_drop_and_site_feedback",
+    ),
 )
 
 

@@ -7,6 +7,7 @@
 
 module;
 
+#include "core/escape_analysis.hh" // Issue #5735: NoEscape stack allocation in AOT-C
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -524,7 +525,31 @@ typedef int64_t aura_v;
 #define AURA_C_TY_ERROR 8u
 #define AURA_C_TY_VIEW 9u
 #define AURA_C_TY_LINEAR 10u
+/* Tag 12u is reserved for IMM_TY (immutable-hash) in lib/rt/prim.c. */
+#define AURA_C_TY_SPAIR 13u
+#define AURA_C_TY_SHASH 14u
+#define AURA_C_TY_SCLOSURE 15u
 #define AURA_C_CAP 4096u
+#define AURA_C_SPAIR_CAP 4096u
+#define AURA_C_SHASH_CAP 64u
+#define AURA_C_SHASH_SLOTS 32u
+#define AURA_C_SCLOSURE_CAP 128u
+#define AURA_C_SCLOSURE_ENV 16u
+
+/* Issue #5735: Stack-discipline bump pools for compile-time NoEscape pairs,
+ * local hashes, and internal closures — zero heap allocation, LIFO unwind on
+ * function exit, and visited by aura_c_visit_roots for GC root soundness. */
+static aura_v aura_c_sp_pool[AURA_C_SPAIR_CAP * 2u];
+static uint32_t aura_c_sp_top;
+static aura_v aura_c_sh_keys[AURA_C_SHASH_CAP * AURA_C_SHASH_SLOTS];
+static aura_v aura_c_sh_vals[AURA_C_SHASH_CAP * AURA_C_SHASH_SLOTS];
+static uint32_t aura_c_sh_len[AURA_C_SHASH_CAP];
+static aura_v aura_c_sh_overflow[AURA_C_SHASH_CAP];
+static uint32_t aura_c_sh_top;
+static uint32_t aura_c_sc_func[AURA_C_SCLOSURE_CAP];
+static uint32_t aura_c_sc_env_n[AURA_C_SCLOSURE_CAP];
+static aura_v aura_c_sc_env[AURA_C_SCLOSURE_CAP * AURA_C_SCLOSURE_ENV];
+static uint32_t aura_c_sc_top;
 
 static uint32_t aura_c_depth;
 static int aura_c_depth_hit;
@@ -597,6 +622,10 @@ struct AuraCAct {
     int susp;
     aura_v req_callee;
     aura_v result;
+    uint32_t sp_mark;
+    uint32_t sh_mark;
+    uint32_t sc_mark;
+    int marks_set;
     AuraRtFrame frame;
 };
 
@@ -853,6 +882,16 @@ static aura_v aura_c_cons(aura_v car, aura_v cdr) {
     return out;
 }
 
+static aura_v aura_c_spair_cons(aura_v car, aura_v cdr) {
+    if (aura_c_sp_top < AURA_C_SPAIR_CAP) {
+        uint32_t idx = aura_c_sp_top++;
+        aura_c_sp_pool[idx * 2u] = car;
+        aura_c_sp_pool[idx * 2u + 1u] = cdr;
+        return AURA_C_REF(AURA_C_TY_SPAIR, idx);
+    }
+    return aura_c_cons(car, cdr);
+}
+
 static int aura_c_act_fit(AuraCAct* act, uint32_t span) {
     aura_v* slots;
     if (act == 0 || span == 0u || span > 100000u)
@@ -902,6 +941,12 @@ static void aura_c_act_free(AuraCAct* act) {
 
 static aura_v aura_c_car(aura_v val) {
     int64_t out = 0;
+    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_SPAIR) {
+        unsigned long long idx = AURA_C_REF_IDX(val);
+        if (idx < (unsigned long long)aura_c_sp_top)
+            return aura_c_sp_pool[idx * 2u];
+        return aura_c_type_error("car: stack pair out of range");
+    }
     if (aura_rt_car(val, &out) != 0)
         return aura_c_type_error("car: not a pair");
     return out;
@@ -909,6 +954,12 @@ static aura_v aura_c_car(aura_v val) {
 
 static aura_v aura_c_cdr(aura_v val) {
     int64_t out = 0;
+    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_SPAIR) {
+        unsigned long long idx = AURA_C_REF_IDX(val);
+        if (idx < (unsigned long long)aura_c_sp_top)
+            return aura_c_sp_pool[idx * 2u + 1u];
+        return aura_c_type_error("cdr: stack pair out of range");
+    }
     if (aura_rt_cdr(val, &out) != 0)
         return aura_c_type_error("cdr: not a pair");
     return out;
@@ -921,7 +972,40 @@ static aura_v aura_c_make_closure(uint32_t func, uint32_t env_n) {
     return out;
 }
 
+static aura_v aura_c_sclosure_new(uint32_t func, uint32_t env_n) {
+    if (env_n <= AURA_C_SCLOSURE_ENV && aura_c_sc_top < AURA_C_SCLOSURE_CAP) {
+        uint32_t idx = aura_c_sc_top++;
+        uint32_t k;
+        aura_c_sc_func[idx] = func;
+        aura_c_sc_env_n[idx] = env_n;
+        for (k = 0; k < env_n; ++k)
+            aura_c_sc_env[idx * AURA_C_SCLOSURE_ENV + k] = AURA_V_VOID;
+        return AURA_C_REF(AURA_C_TY_SCLOSURE, idx);
+    }
+    return aura_c_make_closure(func, env_n);
+}
+
+static int aura_c_closure_open(aura_v callee, uint32_t* func, int64_t** env, uint32_t* env_n) {
+    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_SCLOSURE) {
+        unsigned long long idx = AURA_C_REF_IDX(callee);
+        if (idx < (unsigned long long)aura_c_sc_top) {
+            *func = aura_c_sc_func[idx];
+            *env_n = aura_c_sc_env_n[idx];
+            *env = &aura_c_sc_env[idx * AURA_C_SCLOSURE_ENV];
+            return 0;
+        }
+        return -1;
+    }
+    return aura_rt_closure_open(callee, func, env, env_n);
+}
+
 static void aura_c_capture(aura_v clos_v, uint32_t env_idx, aura_v val) {
+    if (AURA_C_IS_REF(clos_v) && AURA_C_REF_TYPE(clos_v) == AURA_C_TY_SCLOSURE) {
+        unsigned long long idx = AURA_C_REF_IDX(clos_v);
+        if (idx < (unsigned long long)aura_c_sc_top && env_idx < AURA_C_SCLOSURE_ENV)
+            aura_c_sc_env[idx * AURA_C_SCLOSURE_ENV + env_idx] = val;
+        return;
+    }
     aura_rt_closure_capture(clos_v, env_idx, val);
 }
 
@@ -1043,9 +1127,144 @@ static aura_v aura_c_hash_new(void) {
     return AURA_C_REF(AURA_C_TY_HASH, id);
 }
 
+static int aura_c_shash_set_kv(uint32_t sid, aura_v key, aura_v val);
+
+static aura_v aura_c_shash_new(aura_v* base, uint32_t argc) {
+    uint32_t sid;
+    uint32_t i;
+    if ((argc % 2u) != 0u)
+        return aura_c_type_error(
+            "hash: odd number of arguments (expects key/value pairs: (hash k1 v1 k2 v2 ...))");
+    if (aura_c_sh_top < AURA_C_SHASH_CAP && (argc / 2u) <= AURA_C_SHASH_SLOTS) {
+        sid = aura_c_sh_top++;
+        aura_c_sh_len[sid] = 0u;
+        aura_c_sh_overflow[sid] = AURA_V_VOID;
+        for (i = 0; i + 1u < argc; i += 2u) {
+            if (aura_c_shash_set_kv(sid, aura_c_arg_at(base, argc, i),
+                                    aura_c_arg_at(base, argc, i + 1u)) != 0)
+                return aura_c_make_error(AURA_V_VOID);
+        }
+        return AURA_C_REF(AURA_C_TY_SHASH, sid);
+    }
+    {
+        aura_v table = aura_c_hash_new();
+        if (aura_c_is_error(table))
+            return table;
+        for (i = 0; i + 1u < argc; i += 2u) {
+            uint32_t hid;
+            if (!aura_c_hash_id(table, &hid) ||
+                aura_rt_hash_set(hid, aura_c_arg_at(base, argc, i),
+                                 aura_c_arg_at(base, argc, i + 1u)) != 0)
+                return aura_c_make_error(table);
+        }
+        return table;
+    }
+}
+
+static int aura_c_shash_ref_kv(uint32_t sid, aura_v key, int64_t* out) {
+    uint32_t i;
+    uint32_t n;
+    aura_v* ks;
+    aura_v* vs;
+    if (sid >= aura_c_sh_top)
+        return -1;
+    if (aura_c_sh_overflow[sid] != AURA_V_VOID) {
+        uint32_t hid;
+        if (!aura_c_hash_id(aura_c_sh_overflow[sid], &hid))
+            return -1;
+        return aura_rt_hash_ref(hid, key, out);
+    }
+    n = aura_c_sh_len[sid];
+    ks = &aura_c_sh_keys[sid * AURA_C_SHASH_SLOTS];
+    vs = &aura_c_sh_vals[sid * AURA_C_SHASH_SLOTS];
+    for (i = 0; i < n; ++i) {
+        if (aura_c_same(ks[i], key)) {
+            *out = vs[i];
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static int aura_c_shash_set_kv(uint32_t sid, aura_v key, aura_v val) {
+    uint32_t i;
+    uint32_t n;
+    aura_v* ks;
+    aura_v* vs;
+    if (sid >= aura_c_sh_top)
+        return -1;
+    if (aura_c_sh_overflow[sid] != AURA_V_VOID) {
+        uint32_t hid;
+        if (!aura_c_hash_id(aura_c_sh_overflow[sid], &hid))
+            return -1;
+        return aura_rt_hash_set(hid, key, val);
+    }
+    n = aura_c_sh_len[sid];
+    ks = &aura_c_sh_keys[sid * AURA_C_SHASH_SLOTS];
+    vs = &aura_c_sh_vals[sid * AURA_C_SHASH_SLOTS];
+    for (i = 0; i < n; ++i) {
+        if (aura_c_same(ks[i], key)) {
+            vs[i] = val;
+            return 0;
+        }
+    }
+    if (n < AURA_C_SHASH_SLOTS) {
+        ks[n] = key;
+        vs[n] = val;
+        aura_c_sh_len[sid] = n + 1u;
+        return 0;
+    }
+    {
+        aura_v heap_h = aura_c_hash_new();
+        uint32_t hid;
+        if (aura_c_is_error(heap_h) || !aura_c_hash_id(heap_h, &hid))
+            return -1;
+        for (i = 0; i < n; ++i) {
+            if (aura_rt_hash_set(hid, ks[i], vs[i]) != 0)
+                return -1;
+        }
+        if (aura_rt_hash_set(hid, key, val) != 0)
+            return -1;
+        aura_c_sh_overflow[sid] = heap_h;
+        return 0;
+    }
+}
+
+static int aura_c_shash_del_kv(uint32_t sid, aura_v key) {
+    uint32_t i;
+    uint32_t n;
+    aura_v* ks;
+    aura_v* vs;
+    if (sid >= aura_c_sh_top)
+        return -1;
+    if (aura_c_sh_overflow[sid] != AURA_V_VOID) {
+        uint32_t hid;
+        if (!aura_c_hash_id(aura_c_sh_overflow[sid], &hid))
+            return -1;
+        return aura_rt_hash_del(hid, key);
+    }
+    n = aura_c_sh_len[sid];
+    ks = &aura_c_sh_keys[sid * AURA_C_SHASH_SLOTS];
+    vs = &aura_c_sh_vals[sid * AURA_C_SHASH_SLOTS];
+    for (i = 0; i < n; ++i) {
+        if (aura_c_same(ks[i], key)) {
+            ks[i] = ks[n - 1u];
+            vs[i] = vs[n - 1u];
+            aura_c_sh_len[sid] = n - 1u;
+            return 0;
+        }
+    }
+    return 0;
+}
+
 static aura_v aura_c_hash_ref(aura_v hash_v, aura_v key) {
     uint32_t id;
     int64_t got = 0;
+    if (AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_SHASH) {
+        if (aura_c_shash_ref_kv((uint32_t)AURA_C_REF_IDX(hash_v), key, &got) != 0)
+            return AURA_V_VOID;
+        return got;
+    }
     if (!aura_c_hash_id(hash_v, &id))
         return AURA_V_VOID;
     if (aura_rt_hash_ref(id, key, &got) != 0)
@@ -1059,6 +1278,11 @@ static aura_v aura_c_hash_set(aura_v hash_v, aura_v pair) {
     uint32_t id;
     if (aura_c_is_error(key))
         return key;
+    if (AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_SHASH) {
+        if (aura_c_shash_set_kv((uint32_t)AURA_C_REF_IDX(hash_v), key, val) != 0)
+            return aura_c_make_error(hash_v);
+        return hash_v;
+    }
     if (!aura_c_hash_id(hash_v, &id))
         return aura_c_make_error(hash_v);
     if (aura_rt_hash_set(id, key, val) != 0)
@@ -1068,6 +1292,10 @@ static aura_v aura_c_hash_set(aura_v hash_v, aura_v pair) {
 
 static aura_v aura_c_hash_remove(aura_v hash_v, aura_v key) {
     uint32_t id;
+    if (AURA_C_IS_REF(hash_v) && AURA_C_REF_TYPE(hash_v) == AURA_C_TY_SHASH) {
+        (void)aura_c_shash_del_kv((uint32_t)AURA_C_REF_IDX(hash_v), key);
+        return hash_v;
+    }
     if (!aura_c_hash_id(hash_v, &id))
         return AURA_V_VOID;
     if (aura_rt_hash_del(id, key) != 0)
@@ -1080,7 +1308,9 @@ static void aura_c_display(aura_v val, int depth, int quote);
 static void aura_c_display_pair(aura_v val, int depth, int quote) {
     int first = 1;
     fputc('(', stdout);
-    while (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR && depth > 0) {
+    while (AURA_C_IS_REF(val) &&
+           (AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR || AURA_C_REF_TYPE(val) == AURA_C_TY_SPAIR) &&
+           depth > 0) {
         if (!first)
             fputc(' ', stdout);
         first = 0;
@@ -1140,7 +1370,8 @@ static void aura_c_display(aura_v val, int depth, int quote) {
         fputs(text, stdout);
         return;
     }
-    if (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR) {
+    if (AURA_C_IS_REF(val) &&
+        (AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR || AURA_C_REF_TYPE(val) == AURA_C_TY_SPAIR)) {
         aura_c_display_pair(val, depth, quote);
         return;
     }
@@ -1478,11 +1709,82 @@ static aura_v aura_c_arg_at(aura_v* base, uint32_t argc, uint32_t idx) {
 
 static uint32_t aura_c_length(aura_v val) {
     uint32_t count = 0;
-    while (AURA_C_IS_REF(val) && AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR && count < AURA_C_CAP) {
+    while (AURA_C_IS_REF(val) &&
+           (AURA_C_REF_TYPE(val) == AURA_C_TY_PAIR || AURA_C_REF_TYPE(val) == AURA_C_TY_SPAIR) &&
+           count < AURA_C_CAP) {
         count++;
         val = aura_c_cdr(val);
     }
     return count;
+}
+
+static int aura_c_is_stack_ref(aura_v val) {
+    unsigned long long ty;
+    if (!AURA_C_IS_REF(val))
+        return 0;
+    ty = AURA_C_REF_TYPE(val);
+    return ty == AURA_C_TY_SPAIR || ty == AURA_C_TY_SHASH || ty == AURA_C_TY_SCLOSURE;
+}
+
+static aura_v aura_c_materialize_rt(aura_v val, int depth) {
+    unsigned long long ty;
+    unsigned long long idx;
+    if (depth <= 0 || !AURA_C_IS_REF(val))
+        return val;
+    ty = AURA_C_REF_TYPE(val);
+    idx = AURA_C_REF_IDX(val);
+    if (ty == AURA_C_TY_SPAIR) {
+        if (idx < (unsigned long long)aura_c_sp_top) {
+            aura_v mc = aura_c_materialize_rt(aura_c_sp_pool[idx * 2u], depth - 1);
+            aura_v md = aura_c_materialize_rt(aura_c_sp_pool[idx * 2u + 1u], depth - 1);
+            return aura_c_cons(mc, md);
+        }
+        return AURA_V_VOID;
+    }
+    if (ty == AURA_C_TY_SHASH) {
+        uint32_t sid = (uint32_t)idx;
+        if (sid < aura_c_sh_top) {
+            aura_v heap_h;
+            uint32_t hid;
+            uint32_t i;
+            uint32_t n;
+            aura_v* ks;
+            aura_v* vs;
+            if (aura_c_sh_overflow[sid] != AURA_V_VOID)
+                return aura_c_sh_overflow[sid];
+            heap_h = aura_c_hash_new();
+            if (aura_c_is_error(heap_h) || !aura_c_hash_id(heap_h, &hid))
+                return heap_h;
+            n = aura_c_sh_len[sid];
+            ks = &aura_c_sh_keys[sid * AURA_C_SHASH_SLOTS];
+            vs = &aura_c_sh_vals[sid * AURA_C_SHASH_SLOTS];
+            for (i = 0; i < n; ++i) {
+                aura_v mk = aura_c_materialize_rt(ks[i], depth - 1);
+                aura_v mv = aura_c_materialize_rt(vs[i], depth - 1);
+                if (aura_rt_hash_set(hid, mk, mv) != 0)
+                    return aura_c_make_error(heap_h);
+            }
+            return heap_h;
+        }
+        return AURA_V_VOID;
+    }
+    if (ty == AURA_C_TY_SCLOSURE) {
+        if (idx < (unsigned long long)aura_c_sc_top) {
+            uint32_t env_n = aura_c_sc_env_n[idx];
+            aura_v hc = aura_c_make_closure(aura_c_sc_func[idx], env_n);
+            uint32_t k;
+            if (aura_c_is_error(hc))
+                return hc;
+            for (k = 0; k < env_n; ++k) {
+                aura_v mv = aura_c_materialize_rt(
+                    aura_c_sc_env[idx * AURA_C_SCLOSURE_ENV + k], depth - 1);
+                aura_rt_closure_capture(hc, k, mv);
+            }
+            return hc;
+        }
+        return AURA_V_VOID;
+    }
+    return val;
 }
 
 static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
@@ -1507,14 +1809,41 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
         while (n-- > 0) {
             if (v == AURA_V_VOID || v == AURA_V_UNSPEC)
                 return AURA_V_VOID;
-            if (!(AURA_C_IS_REF(v) && AURA_C_REF_TYPE(v) == AURA_C_TY_PAIR))
+            if (!(AURA_C_IS_REF(v) &&
+                  (AURA_C_REF_TYPE(v) == AURA_C_TY_PAIR || AURA_C_REF_TYPE(v) == AURA_C_TY_SPAIR)))
                 return aura_c_make_error(v);
             v = aura_c_cdr(v);
         }
         return v;
     }
-    if (aura_rt_prim_known(name))
-        return aura_rt_prim_apply(name, base, argc);
+    if (aura_rt_prim_known(name)) {
+        int has_stack = 0;
+        uint32_t mi;
+        for (mi = 0; mi < argc; ++mi) {
+            if (aura_c_is_stack_ref(base[mi])) {
+                has_stack = 1;
+                break;
+            }
+        }
+        if (!has_stack)
+            return aura_rt_prim_apply(name, base, argc);
+        if (argc <= 16u) {
+            aura_v mbuf[16];
+            for (mi = 0; mi < argc; ++mi)
+                mbuf[mi] = aura_c_materialize_rt(base[mi], 128);
+            return aura_rt_prim_apply(name, mbuf, argc);
+        } else {
+            aura_v* mbuf = (aura_v*)malloc((size_t)argc * sizeof *mbuf);
+            aura_v res;
+            if (mbuf == 0)
+                return aura_c_make_error(AURA_V_VOID);
+            for (mi = 0; mi < argc; ++mi)
+                mbuf[mi] = aura_c_materialize_rt(base[mi], 128);
+            res = aura_rt_prim_apply(name, mbuf, argc);
+            free(mbuf);
+            return res;
+        }
+    }
     if (strcmp(name, "display") == 0) {
         if (argc > 0 && aura_c_is_error(a0)) {
             if (aura_c_try_depth > 0)
@@ -1554,8 +1883,10 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (strcmp(name, "null?") == 0)
         return (a0 == AURA_V_VOID) ? AURA_V_TRUE : AURA_V_FALSE;
     if (strcmp(name, "pair?") == 0)
-        return (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_PAIR) ? AURA_V_TRUE
-                                                                            : AURA_V_FALSE;
+        return (AURA_C_IS_REF(a0) &&
+                (AURA_C_REF_TYPE(a0) == AURA_C_TY_PAIR || AURA_C_REF_TYPE(a0) == AURA_C_TY_SPAIR))
+                   ? AURA_V_TRUE
+                   : AURA_V_FALSE;
     if (strcmp(name, "error?") == 0)
         return aura_c_is_error(a0) ? AURA_V_TRUE : AURA_V_FALSE;
     if (strcmp(name, "raise") == 0)
@@ -1665,6 +1996,14 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
     if (strcmp(name, "hash-ref") == 0) {
         uint32_t id;
         int64_t got = 0;
+        if (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_SHASH) {
+            if (aura_c_shash_ref_kv((uint32_t)AURA_C_REF_IDX(a0), a1, &got) != 0) {
+                if (argc >= 3u)
+                    return a2;
+                return aura_c_type_error("hash-ref: key not found");
+            }
+            return got;
+        }
         /* A missing key with a third argument is that default. Two
          * arguments and a missing key are an error, matching the
          * interpreter (#4855). A stored value of void is a hit. */
@@ -1676,11 +2015,39 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
         return got;
     }
     if (strcmp(name, "hash-set!") == 0) {
+        if (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_SHASH) {
+            if (aura_c_shash_set_kv((uint32_t)AURA_C_REF_IDX(a0), a1, a2) != 0)
+                return aura_c_make_error(a0);
+            return a0;
+        }
         aura_v pair = aura_c_cons(a1, a2);
         return aura_c_hash_set(a0, pair);
     }
     if (strcmp(name, "hash-remove!") == 0)
         return aura_c_hash_remove(a0, a1);
+    if (strcmp(name, "hash-has-key?") == 0) {
+        int64_t got = 0;
+        uint32_t id;
+        if (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_SHASH)
+            return aura_c_shash_ref_kv((uint32_t)AURA_C_REF_IDX(a0), a1, &got) == 0 ? AURA_V_TRUE
+                                                                                    : AURA_V_FALSE;
+        if (aura_c_hash_id(a0, &id) && aura_rt_hash_ref(id, a1, &got) == 0)
+            return AURA_V_TRUE;
+        return AURA_V_FALSE;
+    }
+    if (strcmp(name, "hash-length") == 0 || strcmp(name, "hash-count") == 0) {
+        if (AURA_C_IS_REF(a0) && AURA_C_REF_TYPE(a0) == AURA_C_TY_SHASH) {
+            uint32_t sid = (uint32_t)AURA_C_REF_IDX(a0);
+            if (sid < aura_c_sh_top && aura_c_sh_overflow[sid] == AURA_V_VOID)
+                return aura_c_box_i64((long long)aura_c_sh_len[sid]);
+        }
+        return aura_c_box_i64(0);
+    }
+    if (strcmp(name, "hash?") == 0)
+        return (AURA_C_IS_REF(a0) &&
+                (AURA_C_REF_TYPE(a0) == AURA_C_TY_HASH || AURA_C_REF_TYPE(a0) == AURA_C_TY_SHASH))
+                   ? AURA_V_TRUE
+                   : AURA_V_FALSE;
     if (strcmp(name, "string-length") == 0) {
         if (!AURA_C_IS_STRING(a0))
             return aura_c_box_i64(0);
@@ -1786,6 +2153,24 @@ static void aura_c_visit_roots(aura_rt_slot_fn visit, void* ctx, void* root_ctx)
             visit(&act->result, ctx);
         }
     }
+    {
+        uint32_t n;
+        for (n = 0; n < aura_c_sp_top * 2u; ++n)
+            visit(&aura_c_sp_pool[n], ctx);
+        for (n = 0; n < aura_c_sh_top; ++n) {
+            uint32_t k;
+            visit(&aura_c_sh_overflow[n], ctx);
+            for (k = 0; k < aura_c_sh_len[n]; ++k) {
+                visit(&aura_c_sh_keys[n * AURA_C_SHASH_SLOTS + k], ctx);
+                visit(&aura_c_sh_vals[n * AURA_C_SHASH_SLOTS + k], ctx);
+            }
+        }
+        for (n = 0; n < aura_c_sc_top; ++n) {
+            uint32_t k;
+            for (k = 0; k < aura_c_sc_env_n[n]; ++k)
+                visit(&aura_c_sc_env[n * AURA_C_SCLOSURE_ENV + k], ctx);
+        }
+    }
 }
 
 static void aura_c_use_runtime(void) {
@@ -1809,9 +2194,11 @@ static void aura_c_use_runtime(void) {
     (void)aura_c_is_error(scratch[3]);
     (void)aura_c_error_cause(scratch[3]);
     scratch[0] = aura_c_cons(scratch[0], scratch[1]);
+    scratch[0] = aura_c_spair_cons(scratch[0], scratch[1]);
     (void)aura_c_car(scratch[0]);
     (void)aura_c_cdr(scratch[0]);
     scratch[0] = aura_c_make_closure(0, 0);
+    scratch[0] = aura_c_sclosure_new(0, 0);
     aura_c_capture(scratch[0], 0, scratch[1]);
     scratch[1] = aura_c_cell_new();
     aura_c_cell_set(scratch[1], scratch[0]);
@@ -1822,6 +2209,7 @@ static void aura_c_use_runtime(void) {
     (void)aura_c_vec_ref(scratch[0], aura_c_box_i64(0));
     (void)aura_c_vec_set(scratch[0], aura_c_box_i64(0), AURA_V_VOID);
     scratch[0] = aura_c_hash_new();
+    scratch[0] = aura_c_shash_new(scratch, 0);
     (void)aura_c_hash_ref(scratch[0], AURA_V_VOID);
     (void)aura_c_hash_set(scratch[0], aura_c_cons(AURA_V_TRUE, AURA_V_FALSE));
     (void)aura_c_hash_remove(scratch[0], AURA_V_TRUE);
@@ -2076,8 +2464,14 @@ static void aura_c_use_runtime(void) {
                     refuse(result, site, name, "closure function id is outside the module");
                     return {};
                 }
-                stmt =
-                    std::format("{} = aura_c_make_closure({}, {});", slot(ops[0]), ops[1], ops[2]);
+                if (aura::escape::escape_enabled() && ops[0] < func.escape_map.size() &&
+                    aura::escape::is_no_escape(func.escape_map[ops[0]]) && ops[2] <= 16u) {
+                    stmt = std::format("/* [NoEscape] */ {} = aura_c_sclosure_new({}, {});",
+                                       slot(ops[0]), ops[1], ops[2]);
+                } else {
+                    stmt = std::format("{} = aura_c_make_closure({}, {});", slot(ops[0]), ops[1],
+                                       ops[2]);
+                }
                 break;
             case IROpcode::Capture:
             case IROpcode::CaptureRef:
@@ -2105,13 +2499,26 @@ static void aura_c_use_runtime(void) {
                 const auto prim_names = std::span{aura::ir::kPrimNames};
                 if (prim < prim_names.size())
                     pname = prim_names[prim].data();
-                stmt = std::format("{} = aura_c_prim_name(\"{}\", &{}, {});", slot(ops[3]),
-                                   c_escape(pname), slot(ops[1]), ops[2]);
+                if (prim == static_cast<std::uint32_t>(aura::ir::PrimId::Hash) &&
+                    aura::escape::escape_enabled() && ops[3] < func.escape_map.size() &&
+                    aura::escape::is_no_escape(func.escape_map[ops[3]])) {
+                    stmt = std::format("/* [NoEscape] */ {} = aura_c_shash_new(&{}, {});",
+                                       slot(ops[3]), slot(ops[1]), ops[2]);
+                } else {
+                    stmt = std::format("{} = aura_c_prim_name(\"{}\", &{}, {});", slot(ops[3]),
+                                       c_escape(pname), slot(ops[1]), ops[2]);
+                }
                 break;
             }
             case IROpcode::MakePair:
-                stmt = std::format("{} = aura_c_cons({}, {});", slot(ops[0]), slot(ops[1]),
-                                   slot(ops[2]));
+                if (aura::escape::escape_enabled() && ops[0] < func.escape_map.size() &&
+                    aura::escape::is_no_escape(func.escape_map[ops[0]])) {
+                    stmt = std::format("/* [NoEscape] */ {} = aura_c_spair_cons({}, {});",
+                                       slot(ops[0]), slot(ops[1]), slot(ops[2]));
+                } else {
+                    stmt = std::format("{} = aura_c_cons({}, {});", slot(ops[0]), slot(ops[1]),
+                                       slot(ops[2]));
+                }
                 break;
             case IROpcode::Car:
                 stmt = std::format("{} = aura_c_car({});", slot(ops[0]), slot(ops[1]));
@@ -2573,6 +2980,12 @@ static void aura_c_use_runtime(void) {
         out += "  (void)argc;\n  (void)args;\n";
         out += "  aura_c_result = AURA_V_VOID;\n";
         out += "  if (aura_c_act->pc != 0) goto aura_c_resume_dispatch;\n";
+        out += "  if (!aura_c_act->marks_set) {\n";
+        out += "    aura_c_act->sp_mark = aura_c_sp_top;\n";
+        out += "    aura_c_act->sh_mark = aura_c_sh_top;\n";
+        out += "    aura_c_act->sc_mark = aura_c_sc_top;\n";
+        out += "    aura_c_act->marks_set = 1;\n";
+        out += "  }\n";
         out += "  for (aura_c_i = 0; aura_c_i < ";
         out += std::format("{}u; ++aura_c_i) slot[aura_c_i] = AURA_V_VOID;\n", span);
         out += std::format("  aura_rt_frame_push(&aura_c_frame, slot, {}u);\n", span);
@@ -2628,6 +3041,11 @@ static void aura_c_use_runtime(void) {
         out += "    aura_c_try_depth--;\n";
         out += "  }\n";
         out += "  aura_rt_frame_pop(&aura_c_frame);\n";
+        out += "  if (aura_c_tail_on == 0) {\n";
+        out += "    aura_c_sp_top = aura_c_act->sp_mark;\n";
+        out += "    aura_c_sh_top = aura_c_act->sh_mark;\n";
+        out += "    aura_c_sc_top = aura_c_act->sc_mark;\n";
+        out += "  }\n";
         out += "  aura_c_act->result = aura_c_result;\n";
         out += "  return aura_c_result;\n";
         out += "#undef aura_c_try_sp\n";
@@ -3469,9 +3887,10 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
     body += "                           uint32_t* out_argc) {\n";
     body += "  uint32_t func = 0;\n  uint32_t env_n = 0;\n  uint32_t i;\n  int64_t* env = 0;\n";
     body += "  if (try_sp != 0 || aura_c_depth_hit || out_argc == 0) return 0;\n";
-    body += "  if (!AURA_C_IS_REF(callee) || AURA_C_REF_TYPE(callee) != AURA_C_TY_CLOSURE)\n";
+    body += "  if (!AURA_C_IS_REF(callee) || (AURA_C_REF_TYPE(callee) != AURA_C_TY_CLOSURE && "
+            "AURA_C_REF_TYPE(callee) != AURA_C_TY_SCLOSURE))\n";
     body += "    return 0;\n";
-    body += "  if (aura_rt_closure_open(callee, &func, &env, &env_n) != 0) return 0;\n";
+    body += "  if (aura_c_closure_open(callee, &func, &env, &env_n) != 0) return 0;\n";
     body += "  if (func >= aura_c_fn_n || user_n > 64u || env_n > 64u) return 0;\n";
     body += "  if (user_n > 0 && user == 0) return 0;\n";
     body += "  if (variadic == 0 && func == self_id && env_n == self_env &&\n";
@@ -3608,11 +4027,12 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
                 continue;
             }
             if (AURA_C_IS_REF(cur->req_callee) &&
-                AURA_C_REF_TYPE(cur->req_callee) == AURA_C_TY_CLOSURE) {
+                (AURA_C_REF_TYPE(cur->req_callee) == AURA_C_TY_CLOSURE ||
+                 AURA_C_REF_TYPE(cur->req_callee) == AURA_C_TY_SCLOSURE)) {
                 cfunc = 0;
                 cenv_n = 0;
                 cenv = 0;
-                if (aura_rt_closure_open(cur->req_callee, &cfunc, &cenv, &cenv_n) != 0) {
+                if (aura_c_closure_open(cur->req_callee, &cfunc, &cenv, &cenv_n) != 0) {
                     aura_c_ret = aura_c_make_error(cur->req_callee);
                     continue;
                 }
@@ -3663,6 +4083,11 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
             } else {
                 ret = aura_c_make_error(AURA_V_VOID);
             }
+        }
+        if (cur->marks_set) {
+            aura_c_sp_top = cur->sp_mark;
+            aura_c_sh_top = cur->sh_mark;
+            aura_c_sc_top = cur->sc_mark;
         }
         parent = cur->parent;
         aura_c_act_free(cur);
@@ -3770,8 +4195,8 @@ static int aura_c_host_is_proc(int64_t val) {
     if (!AURA_C_IS_REF(val))
         return 0;
     ty = AURA_C_REF_TYPE(val);
-    return ty == AURA_C_TY_CLOSURE || ty == AURA_C_TY_PRIM || ty == AURA_C_TY_CELL ||
-           ty == AURA_C_TY_FFI_FN;
+    return ty == AURA_C_TY_CLOSURE || ty == AURA_C_TY_SCLOSURE || ty == AURA_C_TY_PRIM ||
+           ty == AURA_C_TY_CELL || ty == AURA_C_TY_FFI_FN;
 }
 
 static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
@@ -3788,11 +4213,13 @@ static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
     }
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_FFI_FN)
         return aura_rt_ffi_call(callee, args, argc);
-    if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_CLOSURE) {
+    if (AURA_C_IS_REF(callee) &&
+        (AURA_C_REF_TYPE(callee) == AURA_C_TY_CLOSURE ||
+         AURA_C_REF_TYPE(callee) == AURA_C_TY_SCLOSURE)) {
         func = 0;
         env_n = 0;
         env = 0;
-        if (aura_rt_closure_open(callee, &func, &env, &env_n) != 0)
+        if (aura_c_closure_open(callee, &func, &env, &env_n) != 0)
             return aura_c_make_error(callee);
         return aura_c_drive(func, args, argc, (aura_v*)env, env_n);
     }

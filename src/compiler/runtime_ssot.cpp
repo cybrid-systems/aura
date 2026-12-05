@@ -12,6 +12,7 @@
 // libaura_tl_arena.so (runtime SSOT shared object; name kept for DT_NEEDED
 // stability) so aura_test_objects NEEDED-links the provider first.
 
+#include "core/escape_analysis.hh"
 #include "core/region_heap.hh"
 #include "core/runtime_config.hh"
 #include "runtime_shared.h"
@@ -1363,6 +1364,12 @@ static constexpr std::uint8_t kHashEmptySlot = 0xFF; // hash_meta.h kEmptySlot
 extern "C" void* aura_region_heap_global_ptr() noexcept {
     static aura::region_heap::RegionHeap* g_region_heap_5738 = new aura::region_heap::RegionHeap();
     return g_region_heap_5738;
+}
+
+extern "C" void* aura_escape_state_global_ptr() noexcept {
+    static aura::escape::GlobalEscapeState* g_escape_state_5735 =
+        new aura::escape::GlobalEscapeState();
+    return g_escape_state_5735;
 }
 
 FlatHashTable* FlatHashTable::create(uint64_t cap) {

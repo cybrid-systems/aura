@@ -1343,3 +1343,309 @@ class AllocStats(unittest.TestCase):
         self.assertEqual(r_ir.stdout.strip(), expected)
         self.assertEqual(r_jit.stdout.strip(), expected)
         self.assertEqual(r_aot.stdout.strip(), expected)
+
+    def test_escape_analysis_dump_ir_aot_zero_heap_and_parity(self) -> None:
+        """Issue #5735: 3-tier --dump-ir classification, AOT-C 0-heap NoEscape, AURA_ESCAPE=0, and 4-mode parity."""
+        full_prog = r"""
+(define (sum-temp-list n)
+  (let ((i 0) (acc 0))
+    (while (< i n)
+      (let ((p (cons i (+ i 1))))
+        (set! acc (+ acc (car p))))
+      (set! i (+ i 1)))
+    acc))
+
+(define (local-hash-work n)
+  (let ((h (hash "a" n "b" (+ n 1))))
+    (+ (hash-ref h "a" 0) (hash-ref h "b" 0))))
+
+(define (local-closure-work x)
+  (let ((f (lambda (y) (+ x y))))
+    (+ (f 1) (f 2))))
+
+(define g-sink '())
+(define (escape-return x) (cons x (+ x 1)))
+(define (escape-global x)
+  (let ((p (cons x 2)))
+    (set! g-sink p)
+    (car p)))
+(define (escape-mutate x)
+  (let ((p (cons x 1)))
+    (set-car! p 99)
+    (car p)))
+(define (escape-channel ch x)
+  (let ((p (cons x 1)))
+    (channel:send ch p)
+    0))
+(define (escape-fiber x)
+  (let ((p (cons x 1)))
+    (fiber:spawn (lambda () (car p)))))
+"""
+        parity_prog = r"""
+(define (sum-temp-list n)
+  (let loop ((i 0) (acc 0))
+    (if (= i n)
+        acc
+        (let ((p (cons i (+ i 1))))
+          (loop (+ i 1) (+ acc (car p)))))))
+
+(define (local-hash-work n)
+  (let ((h (hash "a" n "b" (+ n 1))))
+    (+ (hash-ref h "a" 0) (hash-ref h "b" 0))))
+
+(define (local-closure-work x)
+  (let ((f (lambda (y) (+ x y))))
+    (+ (f 1) (f 2))))
+
+(define g-sink '())
+(define (escape-return x) (cons x (+ x 1)))
+(define (escape-global x)
+  (let ((p (cons x 2)))
+    (set! g-sink p)
+    (car p)))
+
+(define er (escape-return 42))
+(define eg (escape-global 7))
+(display (list (sum-temp-list 10)
+               (local-hash-work 10)
+               (local-closure-work 18)
+               (car er)
+               (car (cons 3 4))
+               eg))
+(newline)
+"""
+        env_on = dict(os.environ)
+        env_on["AURA_SANDBOX"] = "off"
+        env_on["AURA_PIPELINE_STRICT"] = "0"
+        env_on["AURA_PATH"] = str(ROOT / "lib")
+        env_on["AURA_ESCAPE"] = "1"
+        env_off = dict(env_on)
+        env_off["AURA_ESCAPE"] = "0"
+
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f_full:
+            f_full.write(full_prog)
+            full_path = f_full.name
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f_par:
+            f_par.write(parity_prog)
+            par_path = f_par.name
+        c_path = par_path + ".c"
+        bin_path = par_path + ".bin"
+        try:
+            dump_on = subprocess.run(
+                [str(AURA_BIN), "--dump-ir", full_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=60,
+            )
+            dump_off = subprocess.run(
+                [str(AURA_BIN), "--dump-ir", full_path],
+                capture_output=True,
+                text=True,
+                env=env_off,
+                timeout=60,
+            )
+            self.assertEqual(dump_on.returncode, 0, dump_on.stderr[-600:])
+            self.assertEqual(dump_off.returncode, 0, dump_off.stderr[-600:])
+
+            # Split --dump-ir output by function block and inspect tiers.
+            sections: dict[str, str] = {}
+            cur_name = ""
+            for line in dump_on.stdout.splitlines():
+                if line.startswith("func["):
+                    parts = line.split()
+                    cur_name = parts[1] if len(parts) >= 2 else ""
+                    sections[cur_name] = line + "\n"
+                elif cur_name:
+                    sections[cur_name] += line + "\n"
+
+            self.assertIn("[NoEscape]", sections.get("sum-temp-list", ""))
+            self.assertIn("fiber_local_safe=1", sections.get("sum-temp-list", ""))
+            self.assertIn("[NoEscape]", sections.get("local-hash-work", ""))
+            self.assertIn("fiber_local_safe=1", sections.get("local-hash-work", ""))
+            self.assertIn("[NoEscape]", sections.get("local-closure-work", ""))
+            self.assertIn("fiber_local_safe=1", sections.get("local-closure-work", ""))
+
+            for esc_fn in ("escape-return", "escape-global", "escape-mutate", "escape-channel", "escape-fiber"):
+                sec = sections.get(esc_fn, "")
+                self.assertIn("[Escape]", sec, f"{esc_fn} should be [Escape]:\n{sec}")
+                self.assertIn("fiber_local_safe=0", sec, f"{esc_fn} must not be fiber_local_safe:\n{sec}")
+
+            self.assertIn("escape_enabled=0", dump_off.stdout)
+            self.assertIn("no-escape=0", dump_off.stdout)
+            self.assertIn("fiber-local=0", dump_off.stdout)
+
+            # Verify --emit-c emits stack-pool constructors with 0 heap cons/closure in NoEscape fns.
+            r_emit_c = subprocess.run(
+                [str(AURA_BIN), "--emit-c", par_path, c_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=60,
+            )
+            self.assertEqual(r_emit_c.returncode, 0, r_emit_c.stderr[-600:])
+            c_src = Path(c_path).read_text(encoding="utf-8")
+            self.assertIn("aura_c_spair_cons(", c_src)
+            self.assertIn("aura_c_shash_new(", c_src)
+            self.assertIn("aura_c_sclosure_new(", c_src)
+
+            # Verify 4-mode parity (interp / --ir / --jit / --emit-binary).
+            r_interp = subprocess.run(
+                [str(AURA_BIN), "--quiet", par_path], capture_output=True, text=True, env=env_on, timeout=60
+            )
+            r_ir = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--ir", par_path], capture_output=True, text=True, env=env_on, timeout=60
+            )
+            r_jit = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--jit", par_path], capture_output=True, text=True, env=env_on, timeout=60
+            )
+            r_emit_bin = subprocess.run(
+                [str(AURA_BIN), "--emit-binary", par_path, bin_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=90,
+            )
+            self.assertEqual(r_emit_bin.returncode, 0, r_emit_bin.stderr[-800:])
+            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env_on, timeout=60)
+        finally:
+            for path in (full_path, par_path, c_path, bin_path):
+                if os.path.exists(path):
+                    os.unlink(path)
+
+        for name, res in (("interp", r_interp), ("ir", r_ir), ("jit", r_jit), ("aot", r_aot)):
+            self.assertEqual(res.returncode, 0, f"{name} failed: {res.stderr[-600:]}")
+        expected = "(45 21 39 42 3 7)"
+        self.assertEqual(r_interp.stdout.strip(), expected)
+        self.assertEqual(r_ir.stdout.strip(), expected)
+        self.assertEqual(r_jit.stdout.strip(), expected)
+        self.assertEqual(r_aot.stdout.strip(), expected)
+
+    def test_escape_analysis_s2_shared_heap_drop_and_site_feedback(self) -> None:
+        """Issue #5735: S2 shared-heap drop >= 50% without manual arena + allocation-site feedback bypass."""
+        s2_prog = r"""
+(define (handle-request req-id)
+  (let ((i 0) (items '()))
+    (while (< i 300)
+      (set! items (cons (cons req-id i) items))
+      (set! i (+ i 1)))
+    (let ((acc 0) (cur items))
+      (while (pair? cur)
+        (set! acc (+ acc (car (car cur)) (cdr (car cur))))
+        (set! cur (cdr cur)))
+      acc)))
+
+(define total 0)
+(let ((r 0))
+  (while (< r 60)
+    (set! total (+ total (handle-request r)))
+    (set! r (+ r 1))))
+
+(define m (engine:metrics 'alloc))
+(display "SCHEMA=") (display (hash-ref m "schema" 0))
+(display " ENABLED=") (display (hash-ref m "escape-enabled" 0))
+(display " SHARED_B=") (display (hash-ref m "shared-heap-bytes" 0))
+(display " ARENA_B=") (display (hash-ref m "fiber-arena-bytes" 0))
+(display " AUTO_SCOPES=") (display (hash-ref m "auto-fiber-scopes" 0))
+(display " PROM=") (display (hash-ref m "arena-promotions" 0))
+(display " TOTAL=") (display total)
+(newline)
+"""
+        feedback_prog = r"""
+(define cache '())
+(define (always-escape-req id)
+  (with-request-arena
+    (lambda ()
+      (let ((i 0) (res '()))
+        (while (< i 80)
+          (set! res (cons (+ id i) res))
+          (set! i (+ i 1)))
+        res))))
+
+(let ((r 0))
+  (while (< r 12)
+    (set! cache (cons (always-escape-req r) cache))
+    (set! r (+ r 1))))
+
+(define m (engine:metrics 'alloc))
+(define ok (car (car cache)))
+(display "PROM=") (display (hash-ref m "arena-promotions" 0))
+(display " BYPASS_SITES=") (display (hash-ref m "feedback-sites-bypassed" 0))
+(display " BYPASS_ALLOCS=") (display (hash-ref m "feedback-bypass-allocs" 0))
+(display " CACHE_OK=") (display ok)
+(newline)
+"""
+
+        def parse_kv(stdout: str) -> dict[str, int]:
+            lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
+            self.assertTrue(lines, f"empty output: {stdout!r}")
+            return {tok.split("=")[0]: int(tok.split("=")[1]) for tok in lines[-1].split() if "=" in tok}
+
+        base_env = dict(os.environ)
+        base_env["AURA_SANDBOX"] = "off"
+        base_env["AURA_PIPELINE_STRICT"] = "0"
+        base_env["AURA_PATH"] = str(ROOT / "lib")
+        base_env["AURA_ARENA_POISON"] = "1"
+        env_off = dict(base_env, AURA_ESCAPE="0")
+        env_on = dict(base_env, AURA_ESCAPE="1")
+
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f_s2:
+            f_s2.write(s2_prog)
+            s2_path = f_s2.name
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f_fb:
+            f_fb.write(feedback_prog)
+            fb_path = f_fb.name
+        try:
+            r_s2_off = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--ir", s2_path], capture_output=True, text=True, env=env_off, timeout=60
+            )
+            r_s2_on = subprocess.run(
+                [str(AURA_BIN), "--quiet", "--ir", s2_path], capture_output=True, text=True, env=env_on, timeout=60
+            )
+            r_fb_off = subprocess.run(
+                [str(AURA_BIN), "--quiet", fb_path], capture_output=True, text=True, env=env_off, timeout=60
+            )
+            r_fb_on = subprocess.run(
+                [str(AURA_BIN), "--quiet", fb_path], capture_output=True, text=True, env=env_on, timeout=60
+            )
+        finally:
+            os.unlink(s2_path)
+            os.unlink(fb_path)
+
+        for label, res in (
+            ("s2_off", r_s2_off),
+            ("s2_on", r_s2_on),
+            ("fb_off", r_fb_off),
+            ("fb_on", r_fb_on),
+        ):
+            self.assertEqual(res.returncode, 0, f"{label} failed: {res.stderr[-600:]}")
+
+        s2_off = parse_kv(r_s2_off.stdout)
+        s2_on = parse_kv(r_s2_on.stdout)
+        self.assertEqual(s2_off["SCHEMA"], 5735, s2_off)
+        self.assertEqual(s2_on["SCHEMA"], 5735, s2_on)
+        self.assertEqual(s2_off["ENABLED"], 0, s2_off)
+        self.assertEqual(s2_on["ENABLED"], 1, s2_on)
+        self.assertEqual(s2_off["TOTAL"], s2_on["TOTAL"])
+        self.assertGreater(s2_off["SHARED_B"], 500_000, s2_off)
+        self.assertLessEqual(
+            s2_on["SHARED_B"],
+            s2_off["SHARED_B"] * 0.50,
+            f"expected >= 50% shared-heap drop: off={s2_off} on={s2_on}",
+        )
+        self.assertGreaterEqual(s2_on["AUTO_SCOPES"], 60, s2_on)
+        self.assertGreater(s2_on["ARENA_B"], 0, s2_on)
+        self.assertEqual(s2_on["PROM"], 0, s2_on)
+
+        fb_off = parse_kv(r_fb_off.stdout)
+        fb_on = parse_kv(r_fb_on.stdout)
+        self.assertEqual(fb_off["CACHE_OK"], 90, fb_off)
+        self.assertEqual(fb_on["CACHE_OK"], 90, fb_on)
+        self.assertGreaterEqual(fb_on["BYPASS_SITES"], 1, fb_on)
+        self.assertGreaterEqual(fb_on["BYPASS_ALLOCS"], 1, fb_on)
+        self.assertGreater(fb_off["PROM"], 0, fb_off)
+        self.assertLessEqual(
+            fb_on["PROM"],
+            fb_off["PROM"] * 0.50,
+            f"expected >= 50% promotion drop via feedback bypass: off={fb_off} on={fb_on}",
+        )

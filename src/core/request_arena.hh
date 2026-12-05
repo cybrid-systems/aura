@@ -5,6 +5,7 @@
 #ifndef AURA_CORE_REQUEST_ARENA_HH
 #define AURA_CORE_REQUEST_ARENA_HH
 
+#include "core/escape_analysis.hh"
 #include "core/perf_obs.hh"
 #include "core/region_heap.hh"
 #include "core/runtime_config.hh"
@@ -227,6 +228,8 @@ struct RequestArenaFrame {
     std::uint64_t graduate_window = kFiberPrivateGraduateObjs;
     std::uint64_t graduations = 0;
     std::uint64_t graduated_objs = 0;
+    std::uint64_t site_key = 0;
+    const char* site_label = "";
 
     ~RequestArenaFrame() { destroy_chunks(); }
 
@@ -296,7 +299,7 @@ struct RequestArenaFrame {
     void finish_graduation(std::uint64_t objs) noexcept {
         while (extra_chunks) {
             BumpChunk* p = extra_chunks->prev;
-            std::free(extra_chunks);
+            BumpChunk::release(extra_chunks);
             extra_chunks = p;
         }
         if (head_chunk)
@@ -340,6 +343,8 @@ struct RequestArenaFrame {
         graduate_window = kFiberPrivateGraduateObjs;
         graduations = 0;
         graduated_objs = 0;
+        site_key = aura::escape::tls_current_site_key;
+        site_label = aura::escape::tls_current_site_label;
         if (head_chunk)
             head_chunk->used = 0;
     }
@@ -503,6 +508,27 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
 
     if (f->promoted_objs > 0 || promote_dur_us > 0) {
         aura::perf_obs::record_arena_promote(promote_dur_us, f->promoted_objs, f->promoted_bytes);
+    }
+
+    // Issue #5735 R9: feed per-site allocation, escape, and survival/lifetime
+    // stats into GlobalEscapeState so always-escaping / long-lived sites bypass
+    // the request arena on subsequent calls and allocate directly in shared heap.
+    auto& esc = aura::escape::global_state();
+    if (f->alloc_bytes > 0)
+        esc.note_fiber_arena_alloc(f->alloc_bytes);
+    if (f->promoted_objs > 0)
+        esc.note_arena_promotion(f->promoted_objs);
+    if (f->site_key != 0 && f->alloc_objs > 0) {
+        const char* lbl = (f->site_label && f->site_label[0] != '\0')
+                              ? f->site_label
+                              : escape_site_name(f->dominant_site);
+        if (auto* entry =
+                esc.find_or_insert_site(f->site_key, lbl, aura::escape::EscapeTier::FiberLocal)) {
+            entry->allocs.fetch_add(f->alloc_objs, std::memory_order_relaxed);
+            entry->bytes_total.fetch_add(f->alloc_bytes, std::memory_order_relaxed);
+        }
+        if (f->promoted_objs > 0)
+            esc.record_site_escape(f->site_key, lbl, f->promoted_objs, f->promoted_objs);
     }
 
     // High-promotion diagnostic: if >= 50% of >= 64 arena objects escaped,
