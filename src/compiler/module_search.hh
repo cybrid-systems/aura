@@ -11,6 +11,7 @@
 #define AURA_COMPILER_MODULE_SEARCH_HH
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
@@ -23,6 +24,7 @@
 
 #include "compiler/package_roots.hh"
 #include "compiler/std_retired.hh"
+#include "core/ownership.hh"
 #include "core/runtime_config.hh"
 
 #include <iostream>
@@ -37,11 +39,11 @@ namespace aura::module_search {
 inline std::optional<std::string> try_load(const std::string& full) {
     // Issue #3266: realpath first, then lstat the canonical path.
     for (const std::string& candidate : {full, full + ".aura"}) {
-        char* real = ::realpath(candidate.c_str(), nullptr);
+        const aura::core::unique_c_ptr<char> real{::realpath(candidate.c_str(), nullptr)};
+        // #3266 coverage pin matches the text "if (!real)".
         if (!real)
             continue;
-        std::string out(real);
-        ::free(real);
+        std::string out(real.get());
         struct stat lst;
         if (::lstat(out.c_str(), &lst) != 0 || !S_ISREG(lst.st_mode))
             continue;
@@ -54,7 +56,7 @@ inline std::optional<std::string> try_load(const std::string& full) {
 // skipped, as the runtime does.
 inline std::vector<std::string> split_path_list(const char* value) {
     std::vector<std::string> out;
-    if (!value)
+    if (value == nullptr)
         return out;
     std::string_view rest(value);
     while (!rest.empty()) {
@@ -74,27 +76,38 @@ inline std::vector<std::string> split_path_list(const char* value) {
 // first.
 inline const std::string& executable_dir() {
     static const std::string dir = [] {
-        char buf[4096];
-        const auto n = ::readlink("/proc/self/exe", buf, sizeof buf - 1);
-        if (n <= 0)
+        std::array<char, 4096> buffer{};
+        const auto length = ::readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
+        if (length <= 0)
             return std::string{};
-        std::string exe(buf, static_cast<std::size_t>(n));
-        const auto slash = exe.rfind('/');
-        return slash == std::string::npos ? std::string{} : exe.substr(0, slash);
+        const std::string executable(buffer.data(), static_cast<std::size_t>(length));
+        const auto slash = executable.rfind('/');
+        return slash == std::string::npos ? std::string{} : executable.substr(0, slash);
     }();
     return dir;
+}
+
+// One buffer. An operator+ chain allocates a temporary per piece.
+inline std::string joined(std::string_view left, std::string_view middle, std::string_view right) {
+    std::string full;
+    full.reserve(left.size() + middle.size() + right.size());
+    full.append(left);
+    full.append(middle);
+    full.append(right);
+    return full;
 }
 
 // The library that ships with this binary. Packages and the project tree
 // are not consulted: a dependency that contains std/list cannot shadow it.
 inline std::optional<std::string> search_shipped_std(const std::string& path) {
-    if (const char* rt = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR); rt && *rt) {
-        if (auto hit = try_load(std::string(rt) + "/lib/" + path))
+    if (const char* runtime = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR);
+        runtime != nullptr && *runtime != '\0') {
+        if (auto hit = try_load(std::string(runtime) + "/lib/" + path))
             return hit;
     }
     if (const auto& exe = executable_dir(); !exe.empty()) {
         for (const char* rel : {"/lib/", "/../lib/"}) {
-            if (auto hit = try_load(exe + rel + path))
+            if (auto hit = try_load(joined(exe, rel, path)))
                 return hit;
         }
     }
@@ -140,15 +153,14 @@ inline std::optional<std::string> resolve(const std::string& path, std::string_v
             return hit;
     }
 
-    if (char* cwd = ::getcwd(nullptr, 0)) {
-        std::string dir(cwd);
-        ::free(cwd);
+    if (const aura::core::unique_c_ptr<char> cwd{::getcwd(nullptr, 0)}; cwd != nullptr) {
+        const std::string dir(cwd.get());
         if (auto hit = try_load(dir + "/" + path))
             return hit;
     }
 
     for (const auto& dir : split_path_list(::aura::config::raw(::aura::config::Key::AURA_PATH))) {
-        if (auto hit = try_load(dir + "/" + path))
+        if (auto hit = try_load(joined(dir, "/", path)))
             return hit;
     }
 
@@ -156,7 +168,7 @@ inline std::optional<std::string> resolve(const std::string& path, std::string_v
     // cwd-relative build/ → lib/ probes.
     if (const auto& exe = executable_dir(); !exe.empty()) {
         for (const char* rel : {"/lib/", "/../lib/"}) {
-            if (auto hit = try_load(exe + rel + path))
+            if (auto hit = try_load(joined(exe, rel, path)))
                 return hit;
         }
     }
@@ -175,14 +187,15 @@ inline std::optional<std::string> resolve(const std::string& path, std::string_v
 inline std::vector<std::pair<std::string, std::string>> std_module_files() {
     std::vector<std::pair<std::string, std::string>> out;
     std::vector<std::filesystem::path> dirs{std::filesystem::path("lib/std")};
-    if (const char* rt = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR); rt && *rt)
-        dirs.emplace_back(std::filesystem::path(rt) / "lib" / "std");
+    if (const char* runtime = ::aura::config::raw(::aura::config::Key::AURA_RUNTIME_DIR);
+        runtime != nullptr && *runtime != '\0')
+        dirs.emplace_back(std::filesystem::path(runtime) / "lib" / "std");
     for (const auto& dir : dirs) {
-        std::error_code ec;
-        if (!std::filesystem::is_directory(dir, ec))
+        std::error_code dir_error;
+        if (!std::filesystem::is_directory(dir, dir_error))
             continue;
-        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-            if (!entry.is_regular_file(ec))
+        for (const auto& entry : std::filesystem::directory_iterator(dir, dir_error)) {
+            if (!entry.is_regular_file(dir_error))
                 continue;
             const auto name = entry.path().filename().string();
             if (name.ends_with(".aura"))
@@ -191,10 +204,11 @@ inline std::vector<std::pair<std::string, std::string>> std_module_files() {
         if (!out.empty())
             break;
     }
-    std::ranges::sort(out, {}, [](const auto& p) { return p.first; });
-    out.erase(std::unique(out.begin(), out.end(),
-                          [](const auto& a, const auto& b) { return a.first == b.first; }),
-              out.end());
+    std::ranges::sort(out, {}, [](const auto& entry) { return entry.first; });
+    const auto same_stem = [](const auto& left, const auto& right) {
+        return left.first == right.first;
+    };
+    out.erase(std::unique(out.begin(), out.end(), same_stem), out.end());
     return out;
 }
 

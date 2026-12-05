@@ -21,6 +21,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <print>
@@ -2222,6 +2223,40 @@ bool package_index_root(fs::path& root, bool& present, std::string& error) {
 
 bool apply_index_official_names(const fs::path& root, std::string& error) {
     return apply_official_from(root, error);
+}
+
+// Lives with the index client, not in package_manifest.cpp. Test binaries
+// link that file for parse_manifest and must not also link this client.
+ManifestCheck check_project_manifest(const fs::path& path) {
+    fs::path index_root;
+    bool index_present = false;
+    std::string index_error;
+    if (!package_index_root(index_root, index_present, index_error)) {
+        std::println(std::cerr, "{}", index_error);
+        return ManifestCheck::Fail;
+    }
+    if (index_present && !apply_index_official_names(index_root, index_error)) {
+        std::println(std::cerr, "{}", index_error);
+        return ManifestCheck::Fail;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        std::println(std::cerr, "{}:1: cannot read aura.toml", path.string());
+        return ManifestCheck::Fail;
+    }
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const ManifestResult result = parse_manifest(text);
+    if (!result.ok()) {
+        for (const ManifestError& err : result.errors())
+            std::println(std::cerr, "{}:{}: {}", path.string(), err.line, err.message);
+        return ManifestCheck::Fail;
+    }
+    const char* dump = std::getenv("AURA_MANIFEST_DUMP");
+    if (dump != nullptr && std::string_view(dump) == "1") {
+        std::print("{}", format_manifest(result.manifest()));
+        return ManifestCheck::Dump;
+    }
+    return ManifestCheck::Ok;
 }
 
 bool sync_package_index(std::span<const std::string> packages, bool accept_keys, bool fetch_config,

@@ -48,21 +48,21 @@ struct StdVersion {
     out = {};
     int part = 0;
     bool any = false;
-    for (const char c : text) {
-        if (c == '.') {
+    for (const char digit : text) {
+        if (digit == '.') {
             if (!any || part == 2)
                 return false;
             ++part;
             any = false;
             continue;
         }
-        if (c < '0' || c > '9')
+        if (digit < '0' || digit > '9')
             return false;
         any = true;
         int& slot = part == 0 ? out.major : (part == 1 ? out.minor : out.patch);
         if (slot > 99)
             return false;
-        slot = slot * 10 + (c - '0');
+        slot = slot * 10 + (digit - '0');
     }
     return any && part == 2;
 }
@@ -80,7 +80,7 @@ struct StdVersion {
 [[nodiscard]] inline StdVersion std_current_version() noexcept {
     StdVersion current;
     if (const char* as_of = std::getenv("AURA_STD_AS_OF");
-        as_of != nullptr && as_of[0] != '\0' && parse_std_version(as_of, current))
+        as_of != nullptr && *as_of != '\0' && parse_std_version(as_of, current))
         return current;
     if (!parse_std_version(kStdProductVersion, current))
         current = {};

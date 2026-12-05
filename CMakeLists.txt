@@ -791,6 +791,10 @@ target_sources(test_ir PRIVATE
     src/parser/lexer_impl.cpp src/parser/parser_impl.cpp
     src/compiler/value_impl.cpp
     ${AURA_EVALUATOR_SOURCE_FILES}
+    # package_lint.cpp calls aura::cli::parse_manifest. The aura binary
+    # already compiles package_manifest.cpp, so it stays off
+    # AURA_EVALUATOR_SOURCE_FILES (a second copy would duplicate the symbol).
+    src/cli/package_manifest.cpp
     ${AURA_SERVICE_SOURCE_FILES}
     src/compiler/ffi_primitives_impl.cpp
     src/compiler/adt_runtime_impl.cpp  # ADT extraction (FFI pattern, hygiene 3.2)
@@ -1021,6 +1025,9 @@ add_library(aura_test_objects SHARED
     # Issue #1559: present_batch / draw_batch engine.
     # Issue #1980 / Epic #1979: half-block pixel framebuffer.
     ${AURA_EVALUATOR_SOURCE_FILES}
+    # package_lint.cpp calls aura::cli::parse_manifest. Same reason as test_ir:
+    # this SO needs the definition, and the aura binary already has its own copy.
+    src/cli/package_manifest.cpp
     ${AURA_SERVICE_SOURCE_FILES}
     src/compiler/cache_impl.cpp
     src/compiler/lowering_impl.cpp
@@ -1337,6 +1344,8 @@ target_sources(test_gc_evaluator_integration PRIVATE
     src/parser/lexer_impl.cpp src/parser/parser_impl.cpp
     src/compiler/value_impl.cpp
     ${AURA_EVALUATOR_SOURCE_FILES}
+    # package_lint.cpp calls aura::cli::parse_manifest. Same reason as test_ir.
+    src/cli/package_manifest.cpp
     ${AURA_SERVICE_SOURCE_FILES}
     src/compiler/ffi_primitives_impl.cpp
     src/compiler/adt_runtime_impl.cpp  # ADT extraction (FFI pattern, hygiene 3.2)
