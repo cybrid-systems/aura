@@ -102,15 +102,15 @@ public:
     // Issue #5738: release completely unused tail blocks under STW quiescence so
     // CellHeap capacity does not ratchet forever after a spike-and-free.
     std::size_t release_unused_tail_blocks() noexcept {
-        std::scoped_lock lock(mu_);
-        const std::size_t n = published_.load(std::memory_order_relaxed);
-        const std::size_t keep_blocks = (n + kBlockSize - 1) >> kBlockShift;
+        const std::scoped_lock lock(mu_);
+        const std::size_t live_count = published_.load(std::memory_order_relaxed);
+        const std::size_t keep_blocks = (live_count + kBlockSize - 1) >> kBlockShift;
         std::size_t freed = 0;
-        for (std::size_t bi = keep_blocks; bi < kMaxBlocks; ++bi) {
-            Block* b = blocks_[bi].load(std::memory_order_relaxed);
-            if (b != nullptr) {
-                blocks_[bi].store(nullptr, std::memory_order_release);
-                delete b;
+        for (std::size_t block_index = keep_blocks; block_index < kMaxBlocks; ++block_index) {
+            const Block* block = blocks_[block_index].load(std::memory_order_relaxed);
+            if (block != nullptr) {
+                blocks_[block_index].store(nullptr, std::memory_order_release);
+                delete block;
                 ++freed;
             }
         }

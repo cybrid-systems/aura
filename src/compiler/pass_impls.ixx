@@ -2520,10 +2520,12 @@ public:
     std::size_t escaped_slots_total() const { return escaped_slots_total_; }
     std::size_t functions_analyzed() const { return functions_analyzed_; }
     // Issue #5735: per-tier static allocation counts & inter-procedural summaries.
-    std::size_t no_escape_allocs() const { return no_escape_allocs_; }
-    std::size_t fiber_local_allocs() const { return fiber_local_allocs_; }
-    std::size_t escaped_allocs() const { return escaped_allocs_; }
-    const std::vector<aura::escape::FuncEscapeSummary>& summaries() const { return summaries_; }
+    [[nodiscard]] std::size_t no_escape_allocs() const { return no_escape_allocs_; }
+    [[nodiscard]] std::size_t fiber_local_allocs() const { return fiber_local_allocs_; }
+    [[nodiscard]] std::size_t escaped_allocs() const { return escaped_allocs_; }
+    [[nodiscard]] const std::vector<aura::escape::FuncEscapeSummary>& summaries() const {
+        return summaries_;
+    }
     // Issue #1875: dirty-scope incremental re-run counters.
     std::size_t dirty_blocks_analyzed() const { return dirty_blocks_analyzed_; }
     std::size_t dirty_reruns() const { return dirty_reruns_; }
