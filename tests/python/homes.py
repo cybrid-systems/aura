@@ -631,8 +631,11 @@ HOMES: tuple[Home, ...] = (
         "python",
         "tests/python/process/test_std_retired.py",
         ("std/pipeline", "std/synthesize-v2", "std/compat", "retired std module"),
-        roots=("src/compiler/std_retired.hh", "lib/std/synthesize.aura"),
-        note="lib/std modules retired from std: forwarded names warn once, removed names say where they went.",
+        roots=("src/compiler/std_retired.hh", "lib/std/synthesize.aura", "lib/contrib/aura-evo-algos/aura.toml"),
+        note=(
+            "lib/std modules retired from std: forwarded names warn once, removed names say where they "
+            "went, moved modules load from lib/contrib as their package."
+        ),
     ),
     _h(
         "package manifest",

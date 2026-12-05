@@ -26,7 +26,33 @@ CASES = (
     (5710, "forwarded names load and warn once", "StdRetired.test_forwarded_names_load_and_warn_once"),
     (5710, "removed names say where they went", "StdRetired.test_removed_names_say_where_they_went"),
     (5710, "moved files load by path", "StdRetired.test_moved_files_load_by_path"),
+    (5707, "std name loads the moved module and warns", "StdRetired.test_std_name_loads_the_moved_module_and_warns"),
+    (5707, "contrib package loads as a path dependency", "StdRetired.test_contrib_package_loads_as_a_path_dependency"),
+    (5707, "evo algos left lib std", "StdRetired.test_evo_algos_left_lib_std"),
 )
+
+EVO_ALGOS = (
+    "abc",
+    "algo-select",
+    "ant",
+    "boids",
+    "fss",
+    "hyper-heuristic",
+    "moead",
+    "negative",
+    "pareto",
+    "portfolio",
+    "pso",
+    "qd",
+    "surrogate",
+    "swarm",
+)
+CONTRIB_EVO = ROOT / "lib" / "contrib" / "aura-evo-algos"
+
+
+def leaving(stem: str, package: str, issue: str) -> str:
+    return f"warning: std/{stem} is leaving the standard library for the {package} package ({issue})"
+
 
 SYNTHESIZE_NAMES = (
     "synthesize:test-driven",
@@ -122,6 +148,53 @@ class StdRetired(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "#t#t")
         for stem in ("compat", "edsl-test-harness", "pipeline", "synthesize-v2", "ast-viz", "bench"):
             self.assertFalse((ROOT / "lib" / "std" / f"{stem}.aura").exists(), stem)
+
+    def test_std_name_loads_the_moved_module_and_warns(self) -> None:
+        src = (
+            '(require "std/swarm" all:)\n'
+            '(require "std/pareto" all:)\n'
+            '(require "std/swarm" all:)\n'
+            "(display (procedure? swarm:init))\n"
+            "(display (procedure? pareto:archive))\n"
+        )
+        r = self.run_file("w.aura", src)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "#t#t")
+        lines = [ln for ln in r.stderr.splitlines() if "is leaving" in ln]
+        self.assertEqual(
+            lines,
+            [leaving("swarm", "aura-evo-algos", "#5707"), leaving("pareto", "aura-evo-algos", "#5707")],
+        )
+
+    def test_contrib_package_loads_as_a_path_dependency(self) -> None:
+        proj = self.root / "app"
+        proj.mkdir()
+        (proj / "aura.toml").write_text(
+            f'name = "app"\nentry = "main.aura"\n\n[dependencies]\naura-evo-algos = {{ path = "{CONTRIB_EVO}" }}\n',
+            encoding="utf-8",
+        )
+        (proj / "main.aura").write_text(
+            '(require "aura-evo-algos/moead" all:)\n'
+            '(require "aura-evo-algos/swarm" all:)\n'
+            "(display (procedure? moead:make))\n"
+            "(display (procedure? swarm:init))\n",
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        r = subprocess.run([str(AURA_BIN), "run"], cwd=str(proj), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.strip().endswith("#t#t"), r.stdout)
+        self.assertNotIn("is leaving", r.stderr)
+        lock = (proj / "aura.lock").read_text(encoding="utf-8")
+        self.assertIn('name = "aura-evo-algos"', lock)
+
+    def test_evo_algos_left_lib_std(self) -> None:
+        self.assertTrue((CONTRIB_EVO / "aura.toml").is_file())
+        for stem in EVO_ALGOS:
+            with self.subTest(stem=stem):
+                self.assertFalse((ROOT / "lib" / "std" / f"{stem}.aura").exists())
+                self.assertTrue((CONTRIB_EVO / f"{stem}.aura").is_file())
 
 
 if __name__ == "__main__":
