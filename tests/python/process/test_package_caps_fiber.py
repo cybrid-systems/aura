@@ -107,8 +107,11 @@ def blob(proc: subprocess.CompletedProcess[str]) -> str:
 
 
 def no_package_source(fibers: int) -> str:
-    return f"""(define (work k)
-  (require "std/iter" all:)
+    # The require is top-level: concurrent first require inside fibers is
+    # #5827 (pre-existing, not package tracking). `while` is std/iter code,
+    # so every fiber still runs std frames on its own package stack.
+    return f"""(require "std/iter" all:)
+(define (work k)
   (let ((acc 0) (i 0) (add (lambda (x) (+ x k))))
     (while (lambda () (< i 200)) (lambda ()
       (set! acc (add acc))
