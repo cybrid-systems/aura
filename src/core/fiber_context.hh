@@ -44,11 +44,19 @@ struct TregLockFrame {
 };
 
 // One execution context per fiber (or per plain thread via the fallback).
-// The field comments name the thread_local each one replaced. Order stays
-// grouped by the issue that added each cluster; packing the padding would
-// scramble that, and there is one Context per fiber.
-// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
+// The field comments name the thread_local each one replaced.
+//
+// Issue #5805: the field ORDER is layout-critical. Members are grouped by
+// alignment (8-byte pointers/size_t/uint64/shared_ptr/string/records first,
+// then 4-byte, then 2-byte, then the bools), so the struct carries only the
+// padding clang-analyzer-optin.performance.Padding considers optimal. A new
+// member appended at the end of a mismatched group costs 7 padding bytes per
+// bool-before-pointer and pushes `src/core/fiber_context.hh|Padding` past the
+// clang-tidy baseline. Put new members in the group matching their alignment
+// (and keep the nested TcoReuseState definition above its use). This replaces
+// the b6ebbf780 NOLINTNEXTLINE suppression: the layout no longer needs it.
 struct Context {
+    // --- 8-byte aligned: pointers, 64-bit scalars, shared_ptr, string ---
     // IRInterpreter::t_active_ — the interpreter that owns the running frame
     // set (#4600 / #4617 deopt resume).
     void* ir_active = nullptr;
@@ -58,31 +66,10 @@ struct Context {
     // macro_expansion.cpp: inner expand checkpoint head + hygiene depth and
     // the per-expand MacroSelfEvo policy mirrors (#2023 / #2243 / #2806).
     void* macro_inner_ckpt = nullptr;
-    int macro_depth = 0;
-    int macro_effective_max_depth = 0;
-    bool macro_allow_rest_hygiene = true;
-    bool macro_force_hygienic = false;
-    std::uint32_t macro_max_gensym_map = 0;
-    std::uint32_t macro_max_violations = 0;
-    // type_impl.cpp: recursive TypeRegistry lock stack (#4404).
-    TregLockFrame treg_frames[kTregLockFrameCap];
-    int treg_top = 0;
     // resource_quota::t_quota_tenant (#3049 / #3668).
     std::uint64_t quota_tenant = 0;
     // evaluator_primitives_messaging.cpp: scoped CLI body lock (#4054).
     void* cli_body_lock = nullptr;
-    // Issue #4842: this execution context was spawned from inside an orch
-    // agent body (fiber:spawn, either backend). The parent body holds the
-    // per-Evaluator agent apply gate for its whole lifetime, so a nested
-    // scope/agent spawn from here must inherit the same gate waiver the
-    // parent body got -- otherwise the child queues on the gate and the
-    // parent's join waits out its full :timeout-ms. Per-context (not
-    // thread_local) so it follows a scheduler fiber across a steal.
-    bool orch_body_inherited = false;
-    // dirty_propagation.ixx: pipeline cascade roots for this drain.
-    std::vector<std::uint32_t> cascade_roots;
-    // persistent_child_vector.hh: live MutationCheckpoint depth (#3233).
-    std::uint32_t pcv_checkpoint_live = 0;
     // lowering_impl.cpp: #4681 call-slot scratch (lower-call scoped).
     const void* lower_call_slot_cells = nullptr;
     void* lower_call_slot_hits = nullptr;
@@ -94,6 +81,34 @@ struct Context {
     std::size_t eval_depth = 0;
     std::size_t last_gc_temp_eval_depth = 0;
     std::size_t last_auto_gc_eval_depth = 0;
+    // Issue #4717: file-mode outermost-eval bookkeeping (#4465/#4471) and the
+    // nested try-body depth (#4456). All three are per-body execution state;
+    // they used to be shared Evaluator members.
+    const void* file_diag_root_flat = nullptr;
+    // Issue #4717: the pool/flat the body's intern lookups are bound to.
+    // The intern TABLES are shared read-mostly data (#4719); which pool they
+    // are currently keyed for is per-body execution state.
+    const void* sym_intern_pool = nullptr;
+    std::uint64_t intern_pool_gen = 0;
+    const void* float_intern_flat = nullptr;
+    // Observability: owning fiber id (0 = plain thread fallback).
+    std::uint64_t owner_fiber = 0;
+    // Issue #4717: the #4599 name-resolution memo (#NameResEntry, keyed by
+    // node id) is a per-body cache: two bodies writing/reading one vector
+    // raced. Type-erased so this core header stays compiler-type free; the
+    // evaluator installs a typed deleter.
+    std::shared_ptr<void> name_res_cache;
+    // Issue #4717: #4595 let-binding kind memo, also node-id keyed and
+    // per-body for the same reason.
+    std::shared_ptr<void> let_bind_kind_cache;
+    // dirty_propagation.ixx: pipeline cascade roots for this drain.
+    std::vector<std::uint32_t> cascade_roots;
+    // Issue #4717 step 2: the one-line Soft rebind bracket
+    // (Evaluator::arm/disarm_rebind_light_path) describes the running body.
+    // As Evaluator members, two bodies clobbered each other's arm/disarm
+    // and focus; they live here now (fiber-local, plain-thread fallback
+    // preserves the old per-thread semantics).
+    std::string rebind_light_focus;
     // Issue #4599 self-TCO frame reuse, one stamp per running body.
     struct TcoReuseState {
         bool live = false;
@@ -106,47 +121,54 @@ struct Context {
         std::uint32_t syms[8] = {};
     };
     TcoReuseState tco;
-    // Issue #4717: file-mode outermost-eval bookkeeping (#4465/#4471) and the
-    // nested try-body depth (#4456). All three are per-body execution state;
-    // they used to be shared Evaluator members.
-    const void* file_diag_root_flat = nullptr;
+    // type_impl.cpp: recursive TypeRegistry lock stack (#4404).
+    TregLockFrame treg_frames[kTregLockFrameCap];
+
+    // --- 4-byte aligned ---
+    // macro_expansion.cpp: hygiene depth + per-expand MacroSelfEvo limits
+    // (#2023 / #2243 / #2806).
+    int macro_depth = 0;
+    int macro_effective_max_depth = 0;
+    std::uint32_t macro_max_gensym_map = 0;
+    std::uint32_t macro_max_violations = 0;
+    // type_impl.cpp: top of the recursive TypeRegistry lock stack (#4404).
+    int treg_top = 0;
+    // persistent_child_vector.hh: live MutationCheckpoint depth (#3233).
+    std::uint32_t pcv_checkpoint_live = 0;
+    // Issue #4717: file-mode diagnostic root / resume position.
     std::uint32_t file_diag_root_id = 0;
     std::uint32_t file_resume_line = 0;
     std::uint32_t file_resume_column = 0;
     std::uint32_t file_resume_file_id = 0;
+    // Issue #4717: nested try-body depth (#4456), per-body.
+    int try_body_depth = 0;
+
+    // --- 2-byte aligned ---
+    // Issue #5700: package-capability frames of the running body. This was
+    // one Evaluator array, so fiber:spawn threads pushed the same 64 slots
+    // and a same-package recursion overflowed it. Width matches
+    // Evaluator::kPackageStackCap.
+    static constexpr std::uint16_t kPackageCallStackCap = 64;
+    std::uint16_t package_depth = 0;
+    std::uint16_t package_stack[kPackageCallStackCap]{};
+
+    // --- 1-byte: bools (packed together, no trailing hole) ---
+    bool macro_allow_rest_hygiene = true;
+    bool macro_force_hygienic = false;
+    // Issue #4842: this execution context was spawned from inside an orch
+    // agent body (fiber:spawn, either backend). The parent body holds the
+    // per-Evaluator agent apply gate for its whole lifetime, so a nested
+    // scope/agent spawn from here must inherit the same gate waiver the
+    // parent body got -- otherwise the child queues on the gate and the
+    // parent's join waits out its full :timeout-ms. Per-context (not
+    // thread_local) so it follows a scheduler fiber across a steal.
+    bool orch_body_inherited = false;
     // Issue #5140: the --serve-async-bench face runs the whole bench script as
     // the top-level program on one fiber body. That body still owns file-mode
     // diagnostics (one located error with a snippet, like --load); only nested
     // bodies spawned from it are excluded (#5064). Set by the bench entry on
     // its own context, so it follows that body across a steal.
     bool file_diag_in_fiber_body = false;
-    int try_body_depth = 0;
-    // Issue #5700: package-capability frames of the running body. This was
-    // one Evaluator array, so fiber:spawn threads pushed the same 64 slots
-    // and a same-package recursion overflowed it. Width matches
-    // Evaluator::kPackageStackCap.
-    static constexpr std::uint16_t kPackageCallStackCap = 64;
-    std::uint16_t package_stack[kPackageCallStackCap]{};
-    std::uint16_t package_depth = 0;
-    // Issue #4717: the pool/flat the body's intern lookups are bound to.
-    // The intern TABLES are shared read-mostly data (#4719); which pool they
-    // are currently keyed for is per-body execution state.
-    const void* sym_intern_pool = nullptr;
-    std::uint64_t intern_pool_gen = 0;
-    const void* float_intern_flat = nullptr;
-    // Issue #4717: the #4599 name-resolution memo (#NameResEntry, keyed by
-    // node id) is a per-body cache: two bodies writing/reading one vector
-    // raced. Type-erased so this core header stays compiler-type free; the
-    // evaluator installs a typed deleter.
-    std::shared_ptr<void> name_res_cache;
-    // Issue #4717: #4595 let-binding kind memo, also node-id keyed and
-    // per-body for the same reason.
-    std::shared_ptr<void> let_bind_kind_cache;
-    // Issue #4717 step 2: the one-line Soft rebind bracket
-    // (Evaluator::arm/disarm_rebind_light_path) describes the running body.
-    // As Evaluator members, two bodies clobbered each other's arm/disarm
-    // and focus; they live here now (fiber-local, plain-thread fallback
-    // preserves the old per-thread semantics).
     bool rebind_light_path = false;
     bool rebind_light_cascaded = false;
     bool rebind_light_stamped = false;
@@ -158,9 +180,6 @@ struct Context {
     // AOT table epoch on every successful mutate. A rebind sets this so that
     // commit is not a second global deopt. Consumed by the commit.
     bool rebind_skip_bridge_bump = false;
-    std::string rebind_light_focus;
-    // Observability: owning fiber id (0 = plain thread fallback).
-    std::uint64_t owner_fiber = 0;
 };
 
 // Issue #4716: the running fiber's context, or nullptr on a plain thread.
