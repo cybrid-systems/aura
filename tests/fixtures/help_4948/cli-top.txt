@@ -19,7 +19,7 @@ Commands:
   outdated compare locked versions with newer published releases
   vendor copy locked packages into ./vendor
   cache  list, prune, or verify the package cache
-  publish append one package line to a local index
+  publish open the index pull request for this package
   index  fetch the package index into the local cache
   pkg    build, call, or audit a package
   repl   interactive REPL with hot reload

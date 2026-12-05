@@ -1362,14 +1362,17 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "--older-than deletes entries last used more than DAYS days ago. clean\n"
      "deletes the cache after restoring write permission. verify recomputes\n"
      "each tree hash and reports a tampered directory without deleting it.\n"},
-    {"publish", "append one package line to a local index",
-     "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]\n"
+    {"publish", "open the index pull request for this package",
+     "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]\n"
      "\n"
      "Print one index line for this package. The tag vX.Y.Z must be the current\n"
-     "commit and the worktree must be clean. --index appends that line under DIR.\n"
-     "The same commit and tree is left unchanged. --dry-run checks the same rules\n"
-     "and prints the line without writing. This command does not open a pull\n"
-     "request; the line is the index pull request's body.\n"},
+     "commit and the worktree must be clean. With GITHUB_TOKEN or a gh login it\n"
+     "forks the index, puts the line on branch publish/<name>-<version> of the\n"
+     "fork and opens (or updates) the pull request; running it again is safe.\n"
+     "Without credentials, or with --no-pr, it prints the line and the manual\n"
+     "steps and exits 0. --index appends the line under DIR instead; the same\n"
+     "commit and tree is left unchanged. --dry-run checks the same rules and\n"
+     "prints the line without writing. --json prints one object.\n"},
     {"index", "fetch the package index into the local cache",
      "usage: aura index update [--json] [--accept-keys] [--offline]\n"
      "\n"
@@ -1752,14 +1755,20 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         std::string signature;
         bool write_index = false;
         bool dry_run = false;
+        bool no_pr = false;
+        bool publish_json = false;
         for (int i = 2; i < argc; ++i) {
             const std::string_view flag(argv[i]);
             if (flag == "--dry-run") {
                 dry_run = true;
+            } else if (flag == "--no-pr") {
+                no_pr = true;
+            } else if (flag == "--json") {
+                publish_json = true;
             } else if (flag == "--index") {
                 if (i + 1 >= argc) {
                     std::println(std::cerr,
-                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
+                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]");
                     return 1;
                 }
                 index_dir = argv[++i];
@@ -1767,13 +1776,13 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             } else if (flag == "--sig") {
                 if (i + 1 >= argc) {
                     std::println(std::cerr,
-                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
+                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]");
                     return 1;
                 }
                 signature = argv[++i];
             } else {
                 std::println(std::cerr,
-                             "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
+                             "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]");
                 return 1;
             }
         }
@@ -1787,12 +1796,68 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         }
         std::string line;
         std::string publish_error;
+        // Issue #5821: no --index / --dry-run means "publish": open the index
+        // pull request with the publisher's own credentials when there are any.
+        std::string token;
+        std::string token_source;
+        const auto quote = [](std::string_view value) {
+            return std::format("\"{}\"", json_escape(value));
+        };
+        const bool open_pr = !write_index && !dry_run && !no_pr &&
+                             aura::cli::publisher_token(token, token_source);
+        if (open_pr) {
+            aura::cli::PublishPr pr;
+            const bool opened = aura::cli::publish_pull_request(*publish_root, signature, token,
+                                                                line, pr, publish_error);
+            std::ranges::fill(token, '\0');
+            if (!opened) {
+                std::println(std::cerr, "{}", publish_error);
+                return 1;
+            }
+            if (publish_json) {
+                std::println("{{\"line\":{},\"pr\":{{\"url\":{},\"number\":{},\"state\":{},"
+                             "\"branch\":{},\"fork\":{},\"credentials\":{}}}}}",
+                             line, quote(pr.url),
+                             pr.number.empty() ? std::string("null") : pr.number,
+                             quote(pr.state), quote(pr.branch),
+                             quote(pr.fork), quote(token_source));
+            } else {
+                std::println("{}", line);
+                std::println("pull request ({}): {}", pr.state, pr.url);
+            }
+            return 0;
+        }
         if (!aura::cli::publish_index_line(*publish_root, index_dir, write_index && !dry_run,
                                            signature, line, publish_error)) {
             std::println(std::cerr, "{}", publish_error);
             return 1;
         }
+        const bool manual = !write_index && !dry_run;
+        if (publish_json) {
+            std::string steps = "[";
+            if (manual) {
+                bool first = true;
+                for (const std::string& step : aura::cli::publish_manual_steps(line)) {
+                    if (!first)
+                        steps.push_back(',');
+                    first = false;
+                    steps += quote(step);
+                }
+            }
+            steps.push_back(']');
+            std::println("{{\"line\":{},\"pr\":null,\"manual\":{}}}", line, steps);
+            return 0;
+        }
         std::println("{}", line);
+        if (manual) {
+            std::println(std::cerr, "{}",
+                         no_pr ? "note: --no-pr; open the index pull request by hand:"
+                               : "note: no GitHub credentials (GITHUB_TOKEN or a gh login); "
+                                 "open the index pull request by hand:");
+            int step_no = 0;
+            for (const std::string& step : aura::cli::publish_manual_steps(line))
+                std::println(std::cerr, "  {}. {}", ++step_no, step);
+        }
         return 0;
     }
     if (sub == "pkg") {

@@ -276,11 +276,12 @@ It installs nothing.
 | Tool | Used for | Needed by |
 |---|---|---|
 | `git` | clone git sources; `aura publish` reads the project checkout | `aura fetch` / `run` of a git package not yet in the cache; `aura publish` |
-| `curl` | download https archives and native artifacts | an https package whose git fetch failed; a remote native artifact |
+| `curl` | download https archives and native artifacts; `aura publish` calls the GitHub API | an https package whose git fetch failed; a remote native artifact; `aura publish` with credentials |
 | `tar` | list and unpack source tarballs | a tarball source, the https archive fallback |
 | `zstd` | `tar --zstd` for `.tar.zst` source tarballs | `.tar.zst` sources only |
 | `libzstd.so.1` (dlopen) | unpack native artifacts (`AURA_PKG_LIBZSTD=<absolute path>` names another file) | packages with a native artifact for this target |
 | `cc` | compile `native/ext.c` | `aura pkg build` only |
+| `gh` | `aura publish` reads `gh auth token` when `GITHUB_TOKEN` is unset | optional; `aura pkg doctor` does not check it |
 
 Nothing is needed for path dependencies, `./vendor`, packages already in
 the cache, `--frozen`, or `AURA_PKG_OFFLINE=1`. A missing program is

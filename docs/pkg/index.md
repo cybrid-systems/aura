@@ -107,8 +107,9 @@ listed there cannot authorize an `aura-` name.
 `git` URL is `origin` when that remote exists, otherwise `file://` plus the
 package root. `aura publish --index <checkout>` appends the line at the
 sparse path. Publishing the same commit and tree again does nothing. A
-different body for that version is an error. The line is the pull-request
-body; this command does not open a GitHub pull request.
+different body for that version is an error. Without `--index` or
+`--dry-run`, `aura publish` opens the pull request with the publisher's own
+credentials (see [authoring.md](authoring.md#publishing)).
 
 ## Check
 
