@@ -8,7 +8,7 @@ targets, not the language release.
 
 `kir-build` builds through `std/cbuild`, which stays in std (native-trial,
 #5180, depends on it). Because the capability check judges std code by its
-nearest non-std caller, this package declares `exec`, `read`, and `write`.
+nearest non-std caller, this package declares `exec`, `io-read`, and `io-write`.
 
 This directory is laid out as the package: `aura.toml` declares it, and a
 module is `aura-kir/<name>`. Until the package has its own repository, it

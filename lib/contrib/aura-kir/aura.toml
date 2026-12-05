@@ -3,5 +3,5 @@ name = "aura-kir"
 version = "0.1.0"
 aura = ">=0.3.9"
 license = "Apache-2.0"
-capabilities = ["exec", "read", "write"]
+capabilities = ["exec", "io-read", "io-write"]
 exports = ["aura-kir/cgen", "aura-kir/kir", "aura-kir/kir-build", "aura-kir/kir-gpu", "aura-kir/kir-sched"]

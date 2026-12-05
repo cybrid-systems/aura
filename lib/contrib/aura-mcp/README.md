@@ -6,7 +6,7 @@ follows the MCP spec, not the Aura release.
 
 The client starts one short-lived server process per call through
 `std/process` and keeps its JSON-RPC exchange in a temporary directory, so the
-package declares `exec`, `read`, and `write`. Tool descriptions and results
+package declares `exec`, `io-read`, and `io-write`. Tool descriptions and results
 are returned as plain data; they never become a capability or a grant.
 
 This directory is laid out as the package: `aura.toml` declares it, and the
