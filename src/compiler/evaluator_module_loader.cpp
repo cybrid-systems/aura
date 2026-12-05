@@ -170,7 +170,10 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
         want = 1u << 1;
         bits = kEffectNetwork;
         op = llm_optional_http ? "std/llm" : "std/net";
-    } else if (is_mod("git")) {
+    } else if (is_mod("git") || module_path.find("/aura-git/git") != std::string_view::npos ||
+               module_path == "aura-git/git" || module_path.starts_with("aura-git/git.")) {
+        // Issue #5709: aura-git/git (and the std/git forwarder to it) gets
+        // git-jail + git-native, the policy half that stays in aura.
         want = 1u << 2;
         bits = static_cast<std::uint16_t>(kEffectExec | kEffectWrite);
         op = "std/git";

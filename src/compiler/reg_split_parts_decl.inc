@@ -58,9 +58,7 @@ struct RegSplitParts {
     static void register_agent_recover_primitive(PrimRegistrar add, Evaluator& ev);
     static void register_fiber_overlay_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_fiber_atomic_primitives(PrimRegistrar add, Evaluator& ev);
-    static void register_git_inspect_primitives(Evaluator& ev);
-    static void register_git_index_primitives(Evaluator& ev);
-    static void register_git_rev_parse_primitive(Evaluator& ev);
+    static void register_git_policy_primitive(Evaluator& ev);
     static void register_math_regex_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                std::vector<EvalValue>& error_values,

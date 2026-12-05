@@ -222,6 +222,14 @@ public:
     const FFIFunc& func_at(std::size_t i) const { return funcs_[i]; }
     // Appends one FFI row and publishes the JIT fast descriptor.
     std::uint64_t push_recorded_func(FFIFunc rec, ::aura::compiler::LockedStringHeap* string_heap);
+
+    // Issue #5709: closure for owner:name in an extension the runtime ships
+    // (aura-git's libgit2 backend). Loads lib_path once per process under
+    // owner. No std/ffi fence: only runtime prims call this, with a path
+    // they derive from the running executable. Error value on failure.
+    types::EvalValue bundled_ext_func(const std::string& lib_path, const std::string& owner,
+                                      const std::string& name,
+                                      ::aura::compiler::LockedStringHeap* string_heap);
     void* lib_at(std::size_t i) const { return libs_[i]; }
 
     // Issue #1230 Phase 1: opaque resource stats for leak detection.

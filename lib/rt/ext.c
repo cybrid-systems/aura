@@ -394,6 +394,20 @@ int aura_ext_lookup(int image, const char* name, aura_ext_sym* out) {
     return 1;
 }
 
+/* Issue #5709: the live image an owner loaded, or 0. A bundled package
+ * (aura-git) loads once per process; later evaluators reuse the image. */
+int aura_ext_image_of(const char* owner) {
+    uint32_t index;
+    if (owner == 0)
+        return 0;
+    for (index = 1; index < g_image_n; ++index) {
+        if (g_images[index].live && g_images[index].owner != 0 &&
+            strcmp(g_images[index].owner, owner) == 0)
+            return (int)index;
+    }
+    return 0;
+}
+
 int aura_ext_is_registered(const char* qualified) {
     return find_name(qualified) >= 0 ? 1 : 0;
 }

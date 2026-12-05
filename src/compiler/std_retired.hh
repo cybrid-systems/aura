@@ -55,7 +55,7 @@ inline constexpr StdLeaving kStdLeaving[] = {
     {"boids", "aura-evo-algos", "#5707", true},
     {"cgen", "aura-kir", "#5708", true},
     {"fss", "aura-evo-algos", "#5707", true},
-    {"git", "aura-git", "#5709", false},
+    {"git", "aura-git", "#5709", true},
     {"hyper-heuristic", "aura-evo-algos", "#5707", true},
     {"kir", "aura-kir", "#5708", true},
     {"kir-build", "aura-kir", "#5708", true},

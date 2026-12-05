@@ -1,0 +1,85 @@
+; aura-git/git — git-* for Aura (#5709; was std/git, #3174).
+; (require "aura-git/git" all:)
+;
+; The libgit2 backend is this package's native library
+; (native/git_ext.c, built beside aura as ext/libaura_git.so). aura keeps
+; the policy: every call first asks (git-jail op ...), which runs the
+; effect checks and the tenant exec jail. Under an armed jail
+; (Restricted+MT / Strict) git-jail runs a jailed git child and returns its
+; result; otherwise it answers 'passthrough and the call goes to libgit2.
+;
+;   (git-status)           → short status string
+;   (git-diff ["staged"])  → diff string
+;   (git-log [n])          → log string (n in 1..1000, default 10)
+;   (git-commit msg)       → 0, or a non-zero code
+;   (git-branch-current)   → branch name
+;   (git-stage path ...)   → 0, or a non-zero code
+;   (git-rev-parse)        → short HEAD sha
+
+(export git-status git-diff git-log git-commit git-branch-current git-stage git-rev-parse)
+
+(define %git-status #f)
+(define %git-diff #f)
+(define %git-log #f)
+(define %git-commit #f)
+(define %git-branch #f)
+(define %git-stage #f)
+(define %git-rev #f)
+
+(define (%pass? r) (eq? r 'passthrough))
+
+(define (git-status)
+  (let ((r (git-jail "status")))
+    (if (%pass? r)
+        (begin (if (not %git-status) (set! %git-status (git-native "status")))
+               (%git-status))
+        r)))
+
+(define (git-diff . opt)
+  (let ((r (if (null? opt) (git-jail "diff") (git-jail "diff" (car opt)))))
+    (if (%pass? r)
+        (begin (if (not %git-diff) (set! %git-diff (git-native "diff")))
+               (%git-diff (if (and (pair? opt) (equal? (car opt) "staged")) 1 0)))
+        r)))
+
+(define (git-log . opt)
+  (let* ((n (if (and (pair? opt) (integer? (car opt))) (car opt) 10))
+         (r (git-jail "log" n)))
+    (if (%pass? r)
+        (begin (if (not %git-log) (set! %git-log (git-native "log")))
+               (%git-log n))
+        r)))
+
+(define (git-commit msg)
+  (let ((r (git-jail "commit" msg)))
+    (if (%pass? r)
+        (begin (if (not %git-commit) (set! %git-commit (git-native "commit")))
+               (%git-commit msg))
+        r)))
+
+(define (git-branch-current)
+  (let ((r (git-jail "branch-current")))
+    (if (%pass? r)
+        (begin (if (not %git-branch) (set! %git-branch (git-native "branch_current")))
+               (%git-branch))
+        r)))
+
+(define (%stage-each paths)
+  (if (null? paths)
+      0
+      (let ((rc (%git-stage (car paths))))
+        (if (= rc 0) (%stage-each (cdr paths)) rc))))
+
+(define (git-stage . paths)
+  (let ((r (apply git-jail (cons "stage" paths))))
+    (if (%pass? r)
+        (begin (if (not %git-stage) (set! %git-stage (git-native "stage")))
+               (%stage-each paths))
+        r)))
+
+(define (git-rev-parse)
+  (let ((r (git-jail "rev-parse")))
+    (if (%pass? r)
+        (begin (if (not %git-rev) (set! %git-rev (git-native "rev_parse")))
+               (%git-rev))
+        r)))
