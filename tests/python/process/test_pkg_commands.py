@@ -1,4 +1,4 @@
-"""Process checks for aura add / remove / update / fetch / verify.
+"""Process checks for package commands, including tree, why, and outdated.
 
 The case table is the runner contract. Issue numbers stay in the rows,
 so this banner names no issue.
@@ -22,7 +22,7 @@ from _aura_harness import AURA_BIN  # noqa: E402
 
 PROCESS_THEME = "package commands"
 PROCESS_TIER = "fast"
-PROCESS_TIMEOUT = 240
+PROCESS_TIMEOUT = 360
 CASES = (
     (5703, "new, add two, run, update, vendor, offline run, verify", "PkgCommands.test_end_to_end"),
     (5703, "a failed add leaves aura.toml and aura.lock unchanged", "PkgCommands.test_failed_add_restores"),
@@ -30,6 +30,7 @@ CASES = (
     (5703, "help usage lines match docs/pkg/guide.md", "PkgCommands.test_help_matches_docs"),
     (5703, "--locked/--frozen refuse lock edits; fetch/verify honour them", "PkgCommands.test_locked_and_frozen"),
     (5703, "run reports a written or missing lock with a hint", "PkgCommands.test_run_lock_hints"),
+    (5813, "tree, why, and outdated explain a diamond and a yanked lock", "PkgCommands.test_dependency_observability"),
 )
 
 _DROP = (
@@ -46,7 +47,19 @@ _DROP = (
     "AURA_PKG_INDEX",
 )
 CHECKER = ROOT / "tools" / "pkg" / "check_index.py"
-COMMANDS = ("add", "remove", "update", "fetch", "verify", "publish", "index", "cache")
+COMMANDS = (
+    "add",
+    "remove",
+    "update",
+    "fetch",
+    "verify",
+    "publish",
+    "index",
+    "cache",
+    "tree",
+    "why",
+    "outdated",
+)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -75,14 +88,17 @@ class PkgCommands(unittest.TestCase):
                 os.chmod(Path(dirpath) / name, 0o755)
         shutil.rmtree(self.root, ignore_errors=True)
 
-    def aura(self, cwd: Path, *args: str, **extra: str) -> subprocess.CompletedProcess[str]:
+    def aura(self, cwd: Path, *args: str, index: bool = True, **extra: str) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
         for key in _DROP:
             env.pop(key, None)
         env["HOME"] = str(self.home)
         env["AURA_RUNTIME_DIR"] = str(ROOT)
-        env["AURA_PKG_INDEX"] = str(self.index)
+        if index:
+            env["AURA_PKG_INDEX"] = str(self.index)
         env.update(extra)
+        if not index:
+            env.pop("AURA_PKG_INDEX", None)
         return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
 
     def ok(self, cwd: Path, *args: str, **extra: str) -> str:
@@ -90,12 +106,15 @@ class PkgCommands(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, f"aura {' '.join(args)}\n{ran.stdout}\n{ran.stderr}")
         return ran.stdout
 
-    def release(self, name: str, version: str, word: str) -> None:
+    def release(self, name: str, version: str, word: str, deps: str = "", caps: str = "") -> None:
         repo = self.root / "repos" / name
         first = not repo.exists()
         repo.mkdir(parents=True, exist_ok=True)
+        cap_line = f"capabilities = [{caps}]\n" if caps else ""
+        dep_block = f"\n[dependencies]\n{deps}\n" if deps else ""
         (repo / "aura.toml").write_text(
-            f'name = "{name}"\nentry = "hello.aura"\n\n[package]\nname = "{name}"\nversion = "{version}"\n'
+            f'name = "{name}"\nentry = "hello.aura"\n\n[package]\nname = "{name}"\n'
+            f'version = "{version}"\n{cap_line}{dep_block}'
         )
         (repo / "hello.aura").write_text(f'(export {name}-hello)\n(define ({name}-hello) "{word}")\n')
         if first:
@@ -235,6 +254,129 @@ class PkgCommands(unittest.TestCase):
         self.assertEqual(ran.returncode, 1)
         self.assertIn("aura.lock is required by --locked", ran.stderr)
         self.assertIn("hint: 'aura update'", ran.stderr)
+
+    def test_dependency_observability(self) -> None:
+        for version in ("0.1.0", "0.1.5", "0.1.8", "2.0.0"):
+            self.release("shared", version, f"shared-{version}", caps='"io-read"')
+        self.release("left", "0.1.0", "left", deps='shared = { version = "^0.1" }')
+        self.release("right", "0.1.0", "right", deps='shared = { version = "^0.1.5" }')
+        project = self.app()
+        (project / "main.aura").write_text('(display "ok")\n(newline)\n')
+        self.ok(project, "add", "left@^0.1")
+        self.ok(project, "add", "right@^0.1")
+        lock = (project / "aura.lock").read_bytes()
+
+        outdated = json.loads(self.ok(project, "outdated", "--json"))
+        self.assertEqual(outdated["command"], "outdated")
+        self.assertTrue(outdated["ok"])
+        self.assertTrue(outdated["index_known"])
+        by_name = {row["name"]: row for row in outdated["packages"]}
+        self.assertEqual(by_name["shared"]["locked"], "0.1.5")
+        self.assertEqual(by_name["shared"]["newest_allowed"], "0.1.8")
+        self.assertEqual(by_name["shared"]["newest"], "2.0.0")
+        self.assertTrue(by_name["shared"]["index_known"])
+        self.assertEqual(by_name["left"]["locked"], "0.1.0")
+        self.assertEqual(by_name["left"]["newest_allowed"], "0.1.0")
+        self.assertEqual(by_name["left"]["newest"], "0.1.0")
+        self.assertEqual((project / "aura.lock").read_bytes(), lock)
+
+        tree = json.loads(self.ok(project, "tree", "--json"))
+        self.assertEqual(tree["command"], "tree")
+        self.assertTrue(tree["ok"])
+        self.assertIsNone(tree["depth"])
+        self.assertEqual(tree["root"], "app")
+        self.assertTrue(tree["index_known"])
+        nodes = tree["nodes"]
+        self.assertEqual([n["name"] for n in nodes], ["left", "shared", "right", "shared"])
+        self.assertEqual(nodes[0]["depth"], 1)
+        self.assertEqual(nodes[0]["from"], "app")
+        self.assertFalse(nodes[0]["duplicate"])
+        self.assertEqual(nodes[0]["origin"], "index")
+        shared = nodes[1]
+        self.assertEqual(shared["version"], "0.1.5")
+        self.assertEqual(shared["depth"], 2)
+        self.assertEqual(shared["from"], "left")
+        self.assertFalse(shared["duplicate"])
+        self.assertEqual(shared["origin"], "index")
+        self.assertEqual(shared["capabilities"], ["io-read"])
+        self.assertFalse(shared["native"])
+        self.assertFalse(shared["yanked"])
+        self.assertEqual(nodes[2]["name"], "right")
+        self.assertEqual(nodes[2]["depth"], 1)
+        self.assertEqual(nodes[3]["from"], "right")
+        self.assertTrue(nodes[3]["duplicate"])
+        self.assertEqual(nodes[3]["version"], "0.1.5")
+        shallow = json.loads(self.ok(project, "tree", "--depth", "1", "--json"))
+        self.assertEqual(shallow["depth"], 1)
+        self.assertEqual([n["name"] for n in shallow["nodes"]], ["left", "right"])
+        human = self.ok(project, "tree")
+        self.assertIn("duplicate", human)
+        self.assertNotIn("shared", self.ok(project, "tree", "--depth", "1"))
+
+        why = json.loads(self.ok(project, "why", "shared", "--json"))
+        self.assertEqual(why["command"], "why")
+        self.assertTrue(why["ok"])
+        self.assertEqual(why["package"], "shared")
+        self.assertEqual(why["version"], "0.1.5")
+        self.assertEqual(why["origin"], "index")
+        self.assertFalse(why["yanked"])
+        self.assertTrue(why["index_known"])
+        self.assertIn(["app", "left", "shared"], why["paths"])
+        self.assertIn(["app", "right", "shared"], why["paths"])
+        self.assertEqual(why["bounds"], [{"from": "right", "req": "^0.1.5"}])
+        self.assertEqual((project / "aura.lock").read_bytes(), lock)
+        missing = self.aura(project, "why", "absent")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("is not in aura.lock", missing.stderr)
+
+        index_file = self.index / "sh" / "ar" / "shared"
+        lines = index_file.read_text().splitlines()
+        flipped = False
+        rewritten = []
+        for line in lines:
+            if '"vers":"0.1.5"' in line and not flipped:
+                self.assertIn('"yanked":false', line)
+                line = line.replace('"yanked":false', '"yanked":true', 1)
+                flipped = True
+            rewritten.append(line)
+        self.assertTrue(flipped)
+        index_file.write_text("\n".join(rewritten) + "\n")
+
+        checked = self.aura(project, "verify")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertIn("shared", checked.stderr)
+        self.assertIn("0.1.5", checked.stderr)
+        self.assertIn("aura update shared", checked.stderr)
+        denied = self.aura(project, "verify", "--deny-yanked")
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertIn("aura update shared", denied.stderr)
+        audited = self.aura(project, "pkg", "audit")
+        self.assertEqual(audited.returncode, 0, audited.stdout + audited.stderr)
+        self.assertIn("shared", audited.stderr)
+        self.assertIn("0.1.5", audited.stderr)
+        self.assertIn("aura update shared", audited.stderr)
+        audit_denied = self.aura(project, "pkg", "audit", "--deny-yanked")
+        self.assertNotEqual(audit_denied.returncode, 0)
+        ran = self.aura(project, "run", "--quiet")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("note:", ran.stderr)
+        self.assertIn("shared", ran.stderr)
+        self.assertIn("0.1.5", ran.stderr)
+        self.assertEqual((project / "aura.lock").read_bytes(), lock)
+
+        for args in (("tree",), ("why", "shared"), ("outdated",)):
+            plain = self.aura(project, *args, index=False)
+            self.assertEqual(plain.returncode, 0, f"{args}\n{plain.stdout}\n{plain.stderr}")
+            self.assertIn("无索引，无法判断", plain.stdout)
+        unknown = json.loads(self.ok(project, "tree", "--json", index=False))
+        self.assertFalse(unknown["index_known"])
+        self.assertTrue(unknown["nodes"])
+        self.assertIsNone(unknown["nodes"][0]["yanked"])
+        stale = json.loads(self.ok(project, "outdated", "--json", index=False))
+        self.assertFalse(stale["index_known"])
+        self.assertIsNone(stale["packages"][0]["newest_allowed"])
+        self.assertIsNone(stale["packages"][0]["newest"])
+        self.assertEqual((project / "aura.lock").read_bytes(), lock)
 
     def test_help_matches_docs(self) -> None:
         guide = (ROOT / "docs" / "pkg" / "guide.md").read_text() + (ROOT / "docs" / "pkg" / "authoring.md").read_text()

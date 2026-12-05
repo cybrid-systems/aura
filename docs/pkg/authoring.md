@@ -62,4 +62,7 @@ it, publish the next version. Breaking changes raise the major version
 To yank, change `"yanked":false` to `"yanked":true` on that version's line
 in a pull request. Nothing else on the line may change, and the checker's
 `--base` mode enforces that. Existing `aura.lock` files keep working; new
-resolutions skip the version.
+resolutions skip the version. `aura verify` and `aura pkg audit` print the
+yanked name, version, and `aura update <pkg>`; `--deny-yanked` makes that
+check fail. `aura run` and `aura test` print one `note:` when the index is
+already local and do not fetch it.

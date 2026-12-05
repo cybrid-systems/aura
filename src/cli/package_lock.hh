@@ -70,6 +70,79 @@ struct LockedVersion {
 [[nodiscard]] bool newest_published(const Dependency& dep, std::string& version,
                                     std::string& error);
 
+// A locked version whose index line is yanked. Empty when the index is absent.
+struct YankHit {
+    std::string name;
+    std::string version;
+};
+
+// index_known is false when no local or cached index is on disk. This does
+// not fetch. out is empty in that case, and the call still succeeds.
+[[nodiscard]] bool yanked_locks(const std::filesystem::path& project, std::vector<YankHit>& out,
+                                bool& index_known, std::string& error);
+
+// One note per yanked locked package, plus `aura update <pkg>`.
+void warn_yanked(const std::vector<YankHit>& hits);
+
+enum class YankState { Unknown, No, Yes };
+
+struct TreeNode {
+    std::string name;
+    std::string version;
+    std::string origin;
+    std::vector<std::string> capabilities;
+    bool native = false;
+    YankState yanked = YankState::Unknown;
+    bool duplicate = false;
+    int depth = 0;
+    std::string from;
+};
+
+struct TreeReport {
+    std::string root;
+    bool index_known = false;
+    std::vector<TreeNode> nodes;
+};
+
+struct WhyBound {
+    std::string from;
+    std::string req;
+};
+
+struct WhyReport {
+    bool found = false;
+    std::string name;
+    std::string version;
+    std::string origin;
+    YankState yanked = YankState::Unknown;
+    bool index_known = false;
+    std::vector<std::vector<std::string>> paths;
+    std::vector<WhyBound> bounds;
+};
+
+struct OutdatedRow {
+    std::string name;
+    std::string locked;
+    std::string newest_allowed;
+    std::string newest;
+    bool index_known = false;
+};
+
+struct OutdatedReport {
+    bool index_known = false;
+    std::vector<OutdatedRow> packages;
+};
+
+// depth < 0 lists the whole graph. Read-only: does not write aura.lock or fetch.
+[[nodiscard]] bool dependency_tree(const std::filesystem::path& project, int depth, TreeReport& out,
+                                   std::string& error);
+
+[[nodiscard]] bool explain_package(const std::filesystem::path& project, std::string_view name,
+                                   WhyReport& out, std::string& error);
+
+[[nodiscard]] bool outdated_packages(const std::filesystem::path& project, OutdatedReport& out,
+                                     std::string& error);
+
 } // namespace aura::cli
 
 #endif // AURA_CLI_PACKAGE_LOCK_HH

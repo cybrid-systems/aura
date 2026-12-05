@@ -1,4 +1,5 @@
 // package_commands.cpp — aura add / remove / update / fetch / verify (#5703).
+// tree, why, and outdated read the lock (#5813). They do not resolve or write.
 #include "cli/package_commands.hh"
 
 #include "cli/package_index.hh"
@@ -44,7 +45,11 @@ namespace {
     constexpr std::string_view kFetchUsage =
         "usage: aura fetch [--locked] [--frozen] [--offline] [--json]";
     constexpr std::string_view kVerifyUsage =
-        "usage: aura verify [--locked] [--frozen] [--offline] [--json]";
+        "usage: aura verify [--locked] [--frozen] [--offline] [--json] [--deny-yanked]";
+    constexpr std::string_view kTreeUsage = "usage: aura tree [--depth N] [--json]";
+    constexpr std::string_view kWhyUsage = "usage: aura why <pkg> [--json]";
+    constexpr std::string_view kOutdatedUsage = "usage: aura outdated [--json]";
+    constexpr std::string_view kNoIndex = "无索引，无法判断";
 
     std::string json_str(std::string_view text) {
         std::string out = "\"";
@@ -236,6 +241,7 @@ namespace {
         bool json = false;
         bool locked = false; // --locked, or --frozen
         bool frozen = false; // --frozen: --locked plus --offline
+        bool deny_yanked = false;
         std::string git;
         std::string path;
         std::vector<std::string> positional;
@@ -243,11 +249,15 @@ namespace {
 
     // Every package command takes --locked, --frozen, --offline, and --json
     // (#5703). --offline and --frozen set AURA_PKG_OFFLINE for the process.
-    bool parse_flags(int argc, char** argv, bool allow_source, Flags& flags) {
+    // --deny-yanked is only meaningful for verify.
+    bool parse_flags(int argc, char** argv, bool allow_source, Flags& flags,
+                     bool allow_deny = false) {
         for (int i = 2; i < argc; ++i) {
             const std::string_view arg(argv[i]);
             if (arg == "--json") {
                 flags.json = true;
+            } else if (arg == "--deny-yanked" && allow_deny) {
+                flags.deny_yanked = true;
             } else if (arg == "--offline" || arg == "--frozen") {
                 ::setenv("AURA_PKG_OFFLINE", "1", 1);
                 flags.locked = flags.locked || arg == "--frozen";
@@ -650,7 +660,7 @@ namespace {
 
     int cmd_verify(const fs::path& project, int argc, char** argv) {
         Flags flags;
-        if (!parse_flags(argc, argv, false, flags) || !flags.positional.empty())
+        if (!parse_flags(argc, argv, false, flags, true) || !flags.positional.empty())
             return usage(kVerifyUsage);
         std::vector<aura::pkg::PinReport> rows;
         std::string error;
@@ -659,8 +669,304 @@ namespace {
             return fail(error);
         const bool ok = aura::pkg::verify_project(project, rows, error);
         print_rows("verify", rows, flags.json, ok);
+        std::vector<YankHit> hits;
+        bool index_known = false;
+        std::string yank_error;
+        const bool yank_ok = yanked_locks(project, hits, index_known, yank_error);
+        if (yank_ok && index_known)
+            warn_yanked(hits);
         if (!ok)
             return fail(error);
+        if (!yank_ok)
+            return fail(yank_error);
+        if (flags.deny_yanked && !hits.empty())
+            return 1;
+        return 0;
+    }
+
+    std::string yank_json(YankState state) {
+        switch (state) {
+            case YankState::Unknown:
+                return "null";
+            case YankState::No:
+                return "false";
+            case YankState::Yes:
+                return "true";
+        }
+        return "null";
+    }
+
+    std::string yank_text(YankState state) {
+        if (state == YankState::Yes)
+            return "true";
+        if (state == YankState::No)
+            return "false";
+        return std::string(kNoIndex);
+    }
+
+    std::string json_bool(bool value) {
+        return value ? "true" : "false";
+    }
+
+    std::string json_caps(const std::vector<std::string>& caps) {
+        std::string out = "[";
+        for (std::size_t i = 0; i < caps.size(); ++i) {
+            if (i != 0)
+                out.push_back(',');
+            out += json_str(caps[i]);
+        }
+        out.push_back(']');
+        return out;
+    }
+
+    std::string json_opt(const std::string& text) {
+        return text.empty() ? std::string("null") : json_str(text);
+    }
+
+    std::string caps_text(const std::vector<std::string>& caps) {
+        if (caps.empty())
+            return "-";
+        std::string out;
+        for (std::size_t i = 0; i < caps.size(); ++i) {
+            if (i != 0)
+                out.push_back(',');
+            out += caps[i];
+        }
+        return out;
+    }
+
+    bool parse_depth(std::string_view text, int& out) {
+        if (text.empty() || text.size() > 9)
+            return false;
+        int value = 0;
+        for (const char c : text) {
+            if (c < '0' || c > '9')
+                return false;
+            value = value * 10 + (c - '0');
+        }
+        out = value;
+        return true;
+    }
+
+    std::string json_tree(const TreeReport& report, bool saw_depth, int depth) {
+        std::string out = "{\"command\":\"tree\",\"ok\":true,\"index_known\":";
+        out += json_bool(report.index_known);
+        out += ",\"depth\":";
+        out += saw_depth ? std::to_string(depth) : "null";
+        out += ",\"root\":";
+        out += json_str(report.root);
+        out += ",\"nodes\":[";
+        for (std::size_t i = 0; i < report.nodes.size(); ++i) {
+            const TreeNode& node = report.nodes[i];
+            if (i != 0)
+                out.push_back(',');
+            out += "{\"name\":";
+            out += json_str(node.name);
+            out += ",\"version\":";
+            out += json_str(node.version);
+            out += ",\"origin\":";
+            out += json_str(node.origin);
+            out += ",\"capabilities\":";
+            out += json_caps(node.capabilities);
+            out += ",\"native\":";
+            out += json_bool(node.native);
+            out += ",\"yanked\":";
+            out += yank_json(node.yanked);
+            out += ",\"duplicate\":";
+            out += json_bool(node.duplicate);
+            out += ",\"depth\":";
+            out += std::to_string(node.depth);
+            out += ",\"from\":";
+            out += json_str(node.from);
+            out += "}";
+        }
+        out += "]}";
+        return out;
+    }
+
+    void print_tree_human(const TreeReport& report) {
+        if (!report.index_known)
+            std::println("{}", kNoIndex);
+        for (const TreeNode& node : report.nodes) {
+            const std::string indent(static_cast<std::size_t>(node.depth) * 2, ' ');
+            std::print("{}{} {} {} caps={} native={} yanked={}", indent, node.name, node.version,
+                       node.origin, caps_text(node.capabilities), node.native ? "true" : "false",
+                       yank_text(node.yanked));
+            if (node.duplicate)
+                std::print(" duplicate");
+            std::println("");
+        }
+    }
+
+    int cmd_tree(const fs::path& project, int argc, char** argv) {
+        bool json = false;
+        bool saw_depth = false;
+        int depth = -1;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view arg(argv[i]);
+            if (arg == "--json") {
+                json = true;
+            } else if (arg == "--depth") {
+                if (saw_depth || i + 1 >= argc || !parse_depth(argv[i + 1], depth))
+                    return usage(kTreeUsage);
+                saw_depth = true;
+                ++i;
+            } else {
+                return usage(kTreeUsage);
+            }
+        }
+        TreeReport report;
+        std::string error;
+        if (!dependency_tree(project, saw_depth ? depth : -1, report, error))
+            return fail(error);
+        if (json)
+            std::println("{}", json_tree(report, saw_depth, depth));
+        else
+            print_tree_human(report);
+        return 0;
+    }
+
+    std::string json_why(const WhyReport& report) {
+        std::string out = "{\"command\":\"why\",\"ok\":true,\"package\":";
+        out += json_str(report.name);
+        out += ",\"version\":";
+        out += json_str(report.version);
+        out += ",\"origin\":";
+        out += json_str(report.origin);
+        out += ",\"yanked\":";
+        out += yank_json(report.yanked);
+        out += ",\"index_known\":";
+        out += json_bool(report.index_known);
+        out += ",\"paths\":[";
+        for (std::size_t i = 0; i < report.paths.size(); ++i) {
+            if (i != 0)
+                out.push_back(',');
+            out.push_back('[');
+            const std::vector<std::string>& path = report.paths[i];
+            for (std::size_t j = 0; j < path.size(); ++j) {
+                if (j != 0)
+                    out.push_back(',');
+                out += json_str(path[j]);
+            }
+            out.push_back(']');
+        }
+        out += "],\"bounds\":[";
+        for (std::size_t i = 0; i < report.bounds.size(); ++i) {
+            if (i != 0)
+                out.push_back(',');
+            out += "{\"from\":";
+            out += json_str(report.bounds[i].from);
+            out += ",\"req\":";
+            out += json_str(report.bounds[i].req);
+            out += "}";
+        }
+        out += "]}";
+        return out;
+    }
+
+    void print_why_human(const WhyReport& report) {
+        if (!report.index_known)
+            std::println("{}", kNoIndex);
+        std::println("{} {} {} yanked={}", report.name, report.version, report.origin,
+                     yank_text(report.yanked));
+        for (const std::vector<std::string>& path : report.paths) {
+            std::string line = "path:";
+            for (std::size_t i = 0; i < path.size(); ++i) {
+                line += i == 0 ? " " : " -> ";
+                line += path[i];
+            }
+            std::println("{}", line);
+        }
+        for (const WhyBound& bound : report.bounds)
+            std::println("bound: {} {}", bound.from, bound.req);
+    }
+
+    int cmd_why(const fs::path& project, int argc, char** argv) {
+        bool json = false;
+        std::string name;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view arg(argv[i]);
+            if (arg == "--json") {
+                json = true;
+            } else if (arg.starts_with('-')) {
+                return usage(kWhyUsage);
+            } else if (!name.empty()) {
+                return usage(kWhyUsage);
+            } else {
+                name = std::string(arg);
+            }
+        }
+        if (name.empty())
+            return usage(kWhyUsage);
+        WhyReport report;
+        std::string error;
+        if (!explain_package(project, name, report, error))
+            return fail(error);
+        if (!report.found) {
+            std::println(std::cerr, "error: \"{}\" is not in aura.lock", name);
+            return 1;
+        }
+        if (json)
+            std::println("{}", json_why(report));
+        else
+            print_why_human(report);
+        return 0;
+    }
+
+    std::string json_outdated(const OutdatedReport& report) {
+        std::string out = "{\"command\":\"outdated\",\"ok\":true,\"index_known\":";
+        out += json_bool(report.index_known);
+        out += ",\"packages\":[";
+        for (std::size_t i = 0; i < report.packages.size(); ++i) {
+            const OutdatedRow& row = report.packages[i];
+            if (i != 0)
+                out.push_back(',');
+            out += "{\"name\":";
+            out += json_str(row.name);
+            out += ",\"locked\":";
+            out += json_str(row.locked);
+            out += ",\"newest_allowed\":";
+            out += json_opt(row.newest_allowed);
+            out += ",\"newest\":";
+            out += json_opt(row.newest);
+            out += ",\"index_known\":";
+            out += json_bool(row.index_known);
+            out += "}";
+        }
+        out += "]}";
+        return out;
+    }
+
+    void print_outdated_human(const OutdatedReport& report) {
+        if (!report.index_known)
+            std::println("{}", kNoIndex);
+        for (const OutdatedRow& row : report.packages) {
+            const std::string missing =
+                report.index_known ? std::string("-") : std::string(kNoIndex);
+            const std::string allowed = row.newest_allowed.empty() ? missing : row.newest_allowed;
+            const std::string newest = row.newest.empty() ? missing : row.newest;
+            std::println("{} locked={} allowed={} newest={}", row.name, row.locked, allowed,
+                         newest);
+        }
+    }
+
+    int cmd_outdated(const fs::path& project, int argc, char** argv) {
+        bool json = false;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view arg(argv[i]);
+            if (arg == "--json")
+                json = true;
+            else
+                return usage(kOutdatedUsage);
+        }
+        OutdatedReport report;
+        std::string error;
+        if (!outdated_packages(project, report, error))
+            return fail(error);
+        if (json)
+            std::println("{}", json_outdated(report));
+        else
+            print_outdated_human(report);
         return 0;
     }
 
@@ -1094,7 +1400,8 @@ namespace {
 } // namespace
 
 bool is_package_command(std::string_view sub) {
-    return sub == "add" || sub == "remove" || sub == "update" || sub == "fetch" || sub == "verify";
+    return sub == "add" || sub == "remove" || sub == "update" || sub == "fetch" ||
+           sub == "verify" || sub == "tree" || sub == "why" || sub == "outdated";
 }
 
 int run_package_command(const fs::path& project, int argc, char** argv) {
@@ -1107,6 +1414,12 @@ int run_package_command(const fs::path& project, int argc, char** argv) {
         return cmd_update(project, argc, argv);
     if (sub == "fetch")
         return cmd_fetch(project, argc, argv);
+    if (sub == "tree")
+        return cmd_tree(project, argc, argv);
+    if (sub == "why")
+        return cmd_why(project, argc, argv);
+    if (sub == "outdated")
+        return cmd_outdated(project, argc, argv);
     return cmd_verify(project, argc, argv);
 }
 

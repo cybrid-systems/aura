@@ -27,6 +27,7 @@ struct IndexNative {
 
 struct IndexDep {
     std::string name;
+    std::string req;
     VersionConstraint version;
     bool optional = false;
 };
@@ -46,10 +47,12 @@ struct IndexRelease {
     bool yanked = false;
 };
 
-// Read every package file under root. Yanked lines are omitted. config.json
-// is checked when it is present and is not a package file.
+// Read every package file under root. Yanked lines are omitted unless
+// include_yanked is set. config.json is checked when it is present and is not
+// a package file. Resolution uses the default and never selects a yanked line.
 [[nodiscard]] bool load_package_index(const std::filesystem::path& root,
-                                      std::vector<IndexRelease>& out, std::string& error);
+                                      std::vector<IndexRelease>& out, std::string& error,
+                                      bool include_yanked = false);
 
 // One index line for the package at project (tag vX.Y.Z on a clean tree).
 // When write is true, append it under index_root at the sparse path. The same
