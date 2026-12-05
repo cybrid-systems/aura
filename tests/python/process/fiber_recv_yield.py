@@ -68,6 +68,14 @@ SECOND_SPAWN
                'ask-second (hg a-second "ok" '?)
                'ms (- (monotonic-ms) t0)))
 (newline)
+; Join both workers before the program ends (#4831 exit discipline). Their
+; blocking recv times out after 3s and the body returns; leaving the bodies
+; live at exit let the scheduler's teardown free fiber state under two worker
+; threads (rare "smallbin corrupted" double free, ~1 in 700 CI runs). This
+; does not change what the ask assertions cover.
+(orch:agent-join "FIRST_NAME" :timeout-ms 5000)
+(orch:agent-join "SECOND_NAME" :timeout-ms 5000)
+(newline)
 """
 
 

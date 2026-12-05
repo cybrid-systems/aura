@@ -738,6 +738,32 @@ jobs:
     - name: Install aura binary
       run: bash scripts/ci/install_aura_compiler.sh
 
+    # Issue #5698: test_package_native builds both gnu targets and runs the
+    # x86 artifact under qemu. The CI image predates the package work, so
+    # install the cross toolchain only when one of the pieces is missing.
+    - name: Ensure package native toolchain (#5698)
+      run: |
+        set -euo pipefail
+        tools="aarch64-linux-gnu-gcc x86_64-linux-gnu-gcc qemu-x86_64 zstd"
+        missing=0
+        for tool in $tools; do
+          command -v "$tool" >/dev/null 2>&1 || missing=1
+        done
+        if [ "$missing" = 0 ]; then
+          echo "package native toolchain already present"
+          exit 0
+        fi
+        export DEBIAN_FRONTEND=noninteractive
+        sudo apt-get -o Acquire::Retries=3 update -qq
+        sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+          gcc-aarch64-linux-gnu gcc-x86-64-linux-gnu qemu-user zstd
+        for tool in $tools; do
+          command -v "$tool" >/dev/null 2>&1 || {
+            echo "::error::$tool is still missing after the install"
+            exit 1
+          }
+        done
+
     # Issue #4908: cross-mode consistency gate + the DX contract tests
     # (#4899-#4919, #4937). The corpus runs under {default, STRICT=0, force-soa} x
     # {direct, --load} and fails with a diff on any stdout / rc / first-error

@@ -381,19 +381,19 @@ public:
     }
     // Count meta with perf_tier=hot (may exceed hot_table until finalize).
     [[nodiscard]] std::size_t hot_meta_count() const noexcept {
-        std::size_t n = 0;
-        for (const auto& m : meta_)
-            if (m.perf_tier == kPrimPerfHot)
-                ++n;
-        return n;
+        std::size_t count = 0;
+        for (const auto& meta : meta_)
+            if (meta.perf_tier == kPrimPerfHot)
+                ++count;
+        return count;
     }
     // Issue #1563: count render-critical / stable_hot_path registrations.
     [[nodiscard]] std::size_t render_critical_meta_count() const noexcept {
-        std::size_t n = 0;
-        for (const auto& m : meta_)
-            if (is_render_critical_meta(m))
-                ++n;
-        return n;
+        std::size_t count = 0;
+        for (const auto& meta : meta_)
+            if (is_render_critical_meta(meta))
+                ++count;
+        return count;
     }
     [[nodiscard]] bool is_render_critical_name(std::string_view name) const noexcept {
         if (name.empty())

@@ -57,6 +57,20 @@ jobs:
           ninja -C build -j3 aura
       - name: Test
         run: |
+          # Issue #5698: test_package_native builds both gnu targets and runs
+          # the x86 artifact under qemu; the CI image predates the package
+          # work. Install the cross toolchain only when a piece is missing.
+          tools="aarch64-linux-gnu-gcc x86_64-linux-gnu-gcc qemu-x86_64 zstd"
+          missing=0
+          for tool in $tools; do
+            command -v "$tool" >/dev/null 2>&1 || missing=1
+          done
+          if [ "$missing" = 1 ]; then
+            export DEBIAN_FRONTEND=noninteractive
+            sudo apt-get -o Acquire::Retries=3 update -qq
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+              gcc-aarch64-linux-gnu gcc-x86-64-linux-gnu qemu-user zstd
+          fi
           pip install --break-system-packages -r requirements-dev.txt
           AURA_TEST_JOBS=4 python3 build.py test bash
           python3 tests/run.py process --tier fast
