@@ -64,7 +64,8 @@
     "K-EXC-5448": "string-byte-length returns the stored UTF-8 byte count in O(1); string-length counts code points and cannot answer Content-Length. The webhook module called an interpreted per-code-point loop (about 2.3 us/char) on every body and header, and the request path re-counted the whole accumulated body; no removable registration was available in the same change.",
     "K-EXC-5498": "Kernel exceptions for std/uuid host entropy (#5498): uuid-v4 and uuid-v4-compact need getrandom(2); Aura has no expression for an OS entropy source, and the previous std/uuid body was a fixed-seed LCG that repeated across processes. No removable registration existed in the same change.",
     "K-EXC-5543": "Native CSV parse, URL percent codec, and one PSO generation (#5543). An interpreted character loop measured 873 ms on a 200 KB CSV and 588 ms on a 22 KB url-encode (about 49x time for 10x input). The position update at dim 30 x pop 100 was an O(dim^2) list walk per particle. The gates need one host pass, with the tenant read gate in the body. std/csv, std/net, and std/search keep the public names. No registration was removable in the same change.",
-    "K-EXC-5561": "aot:freeze-host writes a host .so that links this process and is loaded by aot:reload (#5561). It runs contract:check-active, invokes the host C compiler, and stamps the func-table slot. Aura has no expression for that compile or for the shared heap callback. No registration was removable in the same change."
+    "K-EXC-5561": "aot:freeze-host writes a host .so that links this process and is loaded by aot:reload (#5561). It runs contract:check-active, invokes the host C compiler, and stamps the func-table slot. Aura has no expression for that compile or for the shared heap callback. No registration was removable in the same change.",
+    "K-EXC-5699": "ext:load, ext:func, and ext:registered? are the stable C ABI for a loaded .so (#5699). They dlopen a library, check AURA_EXT_ABI, and call a native function pointer. Aura has no expression for that boundary. They install with the c-* family on (require \"std/ffi\") under effect:ffi. No registration was removable in the same change."
   },
   "kernel_exceptions": [
     "%csv-parse",
@@ -102,6 +103,9 @@
     "cdddar",
     "cddddr",
     "eof-object",
+    "ext:func",
+    "ext:load",
+    "ext:registered?",
     "fiber:sleep",
     "integer-length",
     "orch:agent-ask",
@@ -153,7 +157,7 @@
     "vec:top-k"
   ],
   "counts": {
-    "kernel": 443,
+    "kernel": 446,
     "stdlib-candidate": 0,
     "delete": 1
   },
@@ -769,6 +773,21 @@
     "exp": {
       "tier": "kernel",
       "rule": "K-NUM"
+    },
+    "ext:func": {
+      "tier": "kernel",
+      "rule": "K-EXC-5699",
+      "note": "Loads a registered aura_ext primitive as an ordinary procedure (#5699); installed on (require \"std/ffi\") under effect:ffi"
+    },
+    "ext:load": {
+      "tier": "kernel",
+      "rule": "K-EXC-5699",
+      "note": "dlopen of an aura_ext ABI 1 library (#5699); installed on (require \"std/ffi\") under effect:ffi"
+    },
+    "ext:registered?": {
+      "tier": "kernel",
+      "rule": "K-EXC-5699",
+      "note": "Queries the shared aura_ext / c-func table (#5699); installed on (require \"std/ffi\") under effect:ffi"
     },
     "f32-bytes->f64vector": {
       "tier": "kernel",
