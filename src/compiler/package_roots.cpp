@@ -325,14 +325,20 @@ namespace {
 
     // Issue #5816: every git/curl/tar child runs through the shared guard:
     // private O_EXCL temp files, its own process group and a total timeout.
-    bool run_command(const std::vector<std::string>& args, std::string* output,
-                     std::string& error, bool* timed_out = nullptr) {
-        return guard::run_command(args, output, error, timed_out);
+    using guard::RunStatus;
+    using guard::Tool;
+
+    bool run_command(Tool tool, const std::vector<std::string>& args, std::string* output,
+                     std::string& error, RunStatus* status = nullptr) {
+        const RunStatus ran = guard::run_tool(tool, args, output, error);
+        if (status != nullptr)
+            *status = ran;
+        return ran == RunStatus::Ok;
     }
 
     bool git_head(const fs::path& repo, std::string& head, std::string& error) {
         std::string output;
-        if (!run_command({"git", "-C", repo.string(), "rev-parse", "HEAD"}, &output, error))
+        if (!run_command(Tool::Git, {"-C", repo.string(), "rev-parse", "HEAD"}, &output, error))
             return false;
         head = trim_view(output);
         lower_ascii(head);
@@ -379,8 +385,7 @@ namespace {
         for (const std::string& tag : tags) {
             fs::remove_all(dest, ec);
             std::string cmd_error;
-            const std::vector<std::string> args{"git",
-                                                "-c",
+            const std::vector<std::string> args{"-c",
                                                 "core.autocrlf=false",
                                                 "-c",
                                                 "advice.detachedHead=false",
@@ -392,13 +397,15 @@ namespace {
                                                 "--",
                                                 remote,
                                                 dest.string()};
-            bool hung = false;
-            if (!run_command(args, nullptr, cmd_error, &hung)) {
+            RunStatus ran = RunStatus::Ok;
+            if (!run_command(Tool::Git, args, nullptr, cmd_error, &ran)) {
                 last = cmd_error;
                 fs::remove_all(dest, ec);
-                if (hung) {
+                // A hang already used the whole timeout and a missing git
+                // will not appear for the next tag: stop here.
+                if (ran == RunStatus::TimedOut || ran == RunStatus::Missing) {
                     if (timed_out != nullptr)
-                        *timed_out = true;
+                        *timed_out = ran == RunStatus::TimedOut;
                     error = cmd_error;
                     return false;
                 }
@@ -427,14 +434,14 @@ namespace {
                 error = std::format("error: cannot create {}", dest.string());
                 return false;
             }
-            if (!run_command({"git", "-c", "core.autocrlf=false", "init", dest.string()}, nullptr,
+            if (!run_command(Tool::Git, {"-c", "core.autocrlf=false", "init", dest.string()}, nullptr,
                              error))
                 return false;
-            if (!run_command({"git", "-C", dest.string(), "remote", "add", "--", "origin", remote},
+            if (!run_command(Tool::Git, {"-C", dest.string(), "remote", "add", "--", "origin", remote},
                              nullptr, error))
                 return false;
             if (!run_command(
-                    {"git", "-C", dest.string(), "fetch", "--depth", "1", "origin", pin.commit},
+                    Tool::Git, {"-C", dest.string(), "fetch", "--depth", "1", "origin", pin.commit},
                     nullptr, error)) {
                 fs::remove_all(dest, ec);
                 if (!last.empty())
@@ -442,7 +449,7 @@ namespace {
                 return false;
             }
             if (!run_command(
-                    {"git", "-C", dest.string(), "checkout", "--detach", "--quiet", "FETCH_HEAD"},
+                    Tool::Git, {"-C", dest.string(), "checkout", "--detach", "--quiet", "FETCH_HEAD"},
                     nullptr, error)) {
                 fs::remove_all(dest, ec);
                 return false;
@@ -497,21 +504,19 @@ namespace {
             codec = {"--zstd"};
         else if (name.ends_with(".tar.gz") || name.ends_with(".tgz"))
             codec = {"-z"};
-        std::vector<std::string> list{"tar"};
-        list.insert(list.end(), codec.begin(), codec.end());
+        std::vector<std::string> list = codec;
         list.insert(list.end(), {"-tv", "-f", archive.string()});
         std::string listing;
         const guard::Limits lim = guard::limits();
-        if (!run_command(list, &listing, error) ||
+        if (!run_command(Tool::Tar, list, &listing, error) ||
             !guard::check_tar_listing(listing, lim, error)) {
             fs::remove_all(dest, ec);
             return false;
         }
-        std::vector<std::string> args{"tar"};
-        args.insert(args.end(), codec.begin(), codec.end());
+        std::vector<std::string> args = codec;
         args.insert(args.end(), {"--no-same-owner", "--no-same-permissions", "-x", "-f",
                                  archive.string(), "-C", dest.string()});
-        if (!run_command(args, nullptr, error) ||
+        if (!run_command(Tool::Tar, args, nullptr, error) ||
             !guard::check_tree_size(dest.string(), lim, error)) {
             fs::remove_all(dest, ec);
             return false;
@@ -531,7 +536,7 @@ namespace {
                                 url);
             return false;
         }
-        return run_command({"curl", "--fail", "--silent", "--show-error", "--location", "--proto",
+        return run_command(Tool::Curl, {"--fail", "--silent", "--show-error", "--location", "--proto",
                             proto, "--proto-redir", proto, "--connect-timeout", "10",
                             "--max-time", std::to_string(lim.timeout_seconds), "--max-filesize",
                             std::to_string(lim.max_bytes), "--output", dest.string(), url},
@@ -1148,6 +1153,63 @@ bool verify_project(const fs::path& project, std::vector<PinReport>& rows, std::
     if (!all_ok)
         error = "error: aura verify found a package that does not match aura.lock";
     return all_ok;
+}
+
+bool project_tool_needs(const fs::path& project, std::vector<ToolNeed>& needs,
+                        std::string& error) {
+    std::vector<Pin> pins;
+    if (!read_lock_pins(project, pins, error))
+        return false;
+    auto need = [&](std::string_view tool, const Pin& pin, std::string why, bool fallback) {
+        needs.push_back(ToolNeed{std::string(tool), pin.name, std::move(why), fallback});
+    };
+    auto archive_tools = [&](const Pin& pin, const std::string& name, bool fallback) {
+        need("tar", pin, "unpack source tarball " + name, fallback);
+        if (name.ends_with(".tar.zst") || name.ends_with(".tzst"))
+            need("zstd", pin, "tar --zstd for " + name, fallback);
+    };
+    for (const Pin& pin : pins) {
+        std::error_code ec;
+        if (pin.source.starts_with("path+"))
+            continue;
+        bool present = false;
+        bool local_build = false;
+        Native native;
+        if (!effective_native(project, pin, present, local_build, native, error))
+            return false;
+        if (present)
+            need("libzstd", pin, "unpack the native artifact (.tar.zst)", false);
+        if (fs::is_directory(project / "vendor" / pin.name, ec))
+            continue;
+        std::string ignored;
+        const fs::path cached = cache_path(pin, ignored);
+        if (!cached.empty() && fs::is_directory(cached, ec)) {
+            continue;
+        }
+        if (present && !local_build) {
+            fs::path local;
+            if (!as_local(rewrite_url(native.url), local))
+                need("curl", pin, "download native artifact " + native.url, false);
+        }
+        std::string remote = pin.source;
+        if (remote.starts_with("git+"))
+            remote.erase(0, 4);
+        remote = rewrite_url(remote);
+        fs::path local;
+        if (as_local(remote, local)) {
+            if (fs::is_directory(local, ec) && is_git_repo(local))
+                need("git", pin, "clone " + remote, false);
+            else if (fs::is_regular_file(local, ec))
+                archive_tools(pin, local.filename().string(), false);
+            continue;
+        }
+        need("git", pin, "clone " + remote, false);
+        if (remote.starts_with("https://") || remote.starts_with("http://")) {
+            need("curl", pin, "download the tag archive when git cannot fetch", true);
+            archive_tools(pin, "v" + pin.version + ".tar.gz", true);
+        }
+    }
+    return true;
 }
 
 bool vendor_project(const fs::path& project, bool offline, std::string& error) {

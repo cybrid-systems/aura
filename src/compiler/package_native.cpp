@@ -176,11 +176,31 @@ namespace {
     bool zstd_api(ZstdApi& api, std::string& error) {
         if (api.compress != nullptr)
             return true;
-        api.handle = ::dlopen("libzstd.so.1", RTLD_LAZY | RTLD_LOCAL);
-        if (api.handle == nullptr)
-            api.handle = ::dlopen("libzstd.so", RTLD_LAZY | RTLD_LOCAL);
+        // Issue #5818: AURA_PKG_LIBZSTD names the library explicitly (a path
+        // on machines that keep it outside the loader path).
+        const char* override_name = std::getenv("AURA_PKG_LIBZSTD");
+        const bool overridden = override_name != nullptr && *override_name != '\0';
+        std::string reason;
+        if (overridden) {
+            api.handle = ::dlopen(override_name, RTLD_LAZY | RTLD_LOCAL);
+        } else {
+            api.handle = ::dlopen("libzstd.so.1", RTLD_LAZY | RTLD_LOCAL);
+            if (api.handle == nullptr) {
+                if (const char* why = ::dlerror(); why != nullptr)
+                    reason = why;
+                api.handle = ::dlopen("libzstd.so", RTLD_LAZY | RTLD_LOCAL);
+            }
+        }
         if (api.handle == nullptr) {
-            error = "error: zstd is not available";
+            if (const char* why = ::dlerror(); reason.empty() && why != nullptr)
+                reason = why;
+            error = std::format(
+                "error: native packages need libzstd.so.1, which could not be loaded ({}); "
+                "install the zstd runtime library (Debian/Ubuntu: libzstd1, "
+                "Fedora/openEuler: libzstd) or set AURA_PKG_LIBZSTD=/path/to/libzstd.so.1; "
+                "run `aura pkg doctor`",
+                reason.empty() ? std::string(overridden ? override_name : "libzstd.so.1")
+                               : reason);
             return false;
         }
         api.compress = load_symbol<decltype(api.compress)>(api.handle, "ZSTD_compress");
@@ -191,7 +211,10 @@ namespace {
         api.is_error = load_symbol<decltype(api.is_error)>(api.handle, "ZSTD_isError");
         if (api.compress == nullptr || api.bound == nullptr || api.decompress == nullptr ||
             api.frame_size == nullptr || api.is_error == nullptr) {
-            error = "error: zstd is not available";
+            error = "error: libzstd.so.1 was loaded but lacks the ZSTD_* symbols aura needs; "
+                    "run `aura pkg doctor`";
+            ::dlclose(api.handle);
+            api = ZstdApi{}; // a partial load must not read as available next time
             return false;
         }
         return true;
@@ -1181,6 +1204,17 @@ namespace {
     }
 
 } // namespace
+
+bool zstd_library_status(std::string& detail) {
+    std::string error;
+    if (!zstd_api(zstd(), error)) {
+        detail = error;
+        return false;
+    }
+    const char* override_name = std::getenv("AURA_PKG_LIBZSTD");
+    detail = override_name != nullptr && *override_name != '\0' ? override_name : "libzstd.so.1";
+    return true;
+}
 
 bool native_recorded_signature_ok(std::string_view sha256_hex, std::string_view sig,
                                   std::string_view key, std::string& error) {

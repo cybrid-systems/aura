@@ -15,6 +15,9 @@
 
 namespace aura::pkg {
 
+// Issue #5818: whether libzstd (native artifact codec) can be loaded;
+// detail is the library used or the actionable error.
+[[nodiscard]] bool zstd_library_status(std::string& detail);
 [[nodiscard]] std::string host_target_name();
 [[nodiscard]] std::string canonical_target_name();
 [[nodiscard]] bool targets_compatible(std::string_view recorded, std::string_view host);

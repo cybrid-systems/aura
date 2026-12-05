@@ -244,12 +244,73 @@ bool check_tree_size(const std::string& root, const Limits& lim, std::string& er
     return true;
 }
 
-bool run_command(const std::vector<std::string>& args, std::string* output, std::string& error,
-                 bool* timed_out_out) {
-    if (args.empty()) {
-        error = "error: empty command";
-        return false;
+std::string_view tool_program(Tool tool) noexcept {
+    switch (tool) {
+    case Tool::Git:
+        return "git";
+    case Tool::Curl:
+        return "curl";
+    case Tool::Tar:
+        return "tar";
+    case Tool::Zstd:
+        return "zstd";
     }
+    return "?";
+}
+
+std::string_view tool_purpose(Tool tool) noexcept {
+    switch (tool) {
+    case Tool::Git:
+        return "clone git sources; aura publish reads the project checkout";
+    case Tool::Curl:
+        return "download https archives and native artifacts";
+    case Tool::Tar:
+        return "list and unpack source tarballs";
+    case Tool::Zstd:
+        return "tar --zstd for .tar.zst source tarballs";
+    }
+    return "";
+}
+
+std::string find_on_path(std::string_view program) {
+    if (program.find('/') != std::string_view::npos)
+        return ::access(std::string(program).c_str(), X_OK) == 0 ? std::string(program) : "";
+    const char* raw = std::getenv("PATH");
+    const std::string_view path = raw != nullptr ? raw : "/usr/bin:/bin";
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        std::size_t colon = path.find(':', start);
+        if (colon == std::string_view::npos)
+            colon = path.size();
+        std::string dir(path.substr(start, colon - start));
+        if (dir.empty())
+            dir = ".";
+        const std::string candidate = dir + "/" + std::string(program);
+        struct stat info {};
+        if (::stat(candidate.c_str(), &info) == 0 && S_ISREG(info.st_mode) &&
+            ::access(candidate.c_str(), X_OK) == 0)
+            return candidate;
+        start = colon + 1;
+    }
+    return {};
+}
+
+namespace {
+
+std::string missing_message(std::string_view program, int err) {
+    if (err == ENOENT)
+        return std::format("error: required program `{}` not found on PATH; run `aura pkg "
+                           "doctor` to see which tools this project needs",
+                           program);
+    return std::format("error: required program `{}` cannot be run ({}); run `aura pkg doctor`",
+                       program, std::generic_category().message(err));
+}
+
+} // namespace
+
+RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string* output,
+                   std::string& error) {
+    const std::string program(tool_program(tool));
     const Limits lim = limits();
     // Private capture directory: mkdtemp is 0700 and unpredictable, the files
     // are created O_EXCL | O_NOFOLLOW inside it, so nothing pre-placed in a
@@ -258,23 +319,30 @@ bool run_command(const std::vector<std::string>& args, std::string* output, std:
     std::string templ = (fs::temp_directory_path(ec) / "aura-pkg-XXXXXX").string();
     if (ec || ::mkdtemp(templ.data()) == nullptr) {
         error = "error: cannot create a private temp directory";
-        return false;
+        return RunStatus::Failed;
     }
     const fs::path dir(templ);
     const fs::path out_path = dir / "out";
     const fs::path err_path = dir / "err";
+    auto cleanup = [&] { fs::remove_all(dir, ec); };
     const int flags = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC;
     const int out_fd = ::open(out_path.c_str(), flags, 0600);
     const int err_fd = out_fd < 0 ? -1 : ::open(err_path.c_str(), flags, 0600);
-    auto cleanup = [&] { fs::remove_all(dir, ec); };
-    if (out_fd < 0 || err_fd < 0) {
-        if (out_fd >= 0)
-            ::close(out_fd);
+    // exec-status pipe: closed by a successful exec (CLOEXEC); a failed exec
+    // writes its errno, so "not installed" is never guessed from exit 127.
+    int exec_pipe[2] = {-1, -1};
+    if (out_fd < 0 || err_fd < 0 || ::pipe2(exec_pipe, O_CLOEXEC) != 0) {
+        for (const int fd : {out_fd, err_fd})
+            if (fd >= 0)
+                ::close(fd);
         cleanup();
         error = "error: cannot create capture files";
-        return false;
+        return RunStatus::Failed;
     }
-    std::vector<std::string> owned = args;
+    std::vector<std::string> owned;
+    owned.reserve(args.size() + 1);
+    owned.push_back(program);
+    owned.insert(owned.end(), args.begin(), args.end());
     std::vector<char*> argv;
     argv.reserve(owned.size() + 1);
     for (std::string& arg : owned)
@@ -283,11 +351,11 @@ bool run_command(const std::vector<std::string>& args, std::string* output, std:
     const std::string allow = git_allow_protocol();
     const pid_t pid = ::fork();
     if (pid < 0) {
-        ::close(out_fd);
-        ::close(err_fd);
+        for (const int fd : {out_fd, err_fd, exec_pipe[0], exec_pipe[1]})
+            ::close(fd);
         cleanup();
         error = "error: cannot fork";
-        return false;
+        return RunStatus::Failed;
     }
     if (pid == 0) {
         ::setpgid(0, 0);
@@ -298,11 +366,20 @@ bool run_command(const std::vector<std::string>& args, std::string* output, std:
         ::dup2(out_fd, STDOUT_FILENO);
         ::dup2(err_fd, STDERR_FILENO);
         ::execvp(argv[0], argv.data());
+        const int err = errno;
+        (void)!::write(exec_pipe[1], &err, sizeof err);
         ::_exit(127);
     }
     ::setpgid(pid, pid);
-    ::close(out_fd);
-    ::close(err_fd);
+    for (const int fd : {out_fd, err_fd, exec_pipe[1]})
+        ::close(fd);
+    int exec_errno = 0;
+    ssize_t got = 0;
+    do {
+        got = ::read(exec_pipe[0], &exec_errno, sizeof exec_errno);
+    } while (got < 0 && errno == EINTR);
+    ::close(exec_pipe[0]);
+    const bool exec_failed = got == static_cast<ssize_t>(sizeof exec_errno);
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::seconds(lim.timeout_seconds);
     int status = 0;
@@ -314,7 +391,7 @@ bool run_command(const std::vector<std::string>& args, std::string* output, std:
         if (done < 0 && errno != EINTR) {
             cleanup();
             error = "error: wait failed";
-            return false;
+            return RunStatus::Failed;
         }
         if (std::chrono::steady_clock::now() >= deadline) {
             timed_out = true;
@@ -324,7 +401,7 @@ bool run_command(const std::vector<std::string>& args, std::string* output, std:
                    std::chrono::steady_clock::now() < grace)
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
             ::kill(-pid, SIGKILL);
-            ::waitpid(pid, &status, 0);
+            (void)::waitpid(pid, &status, 0);
             break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -334,28 +411,32 @@ bool run_command(const std::vector<std::string>& args, std::string* output, std:
     slurp(out_path, stdout_text);
     slurp(err_path, stderr_text);
     cleanup();
-    if (timed_out_out != nullptr)
-        *timed_out_out = timed_out;
+    if (exec_failed) {
+        error = missing_message(program, exec_errno);
+        return RunStatus::Missing;
+    }
     if (timed_out) {
         error = std::format("error: {} timed out after {}s; set AURA_PKG_TIMEOUT=<seconds> to "
                             "change the limit",
-                            args[0], lim.timeout_seconds);
-        return false;
+                            program, lim.timeout_seconds);
+        return RunStatus::TimedOut;
     }
     if (output != nullptr)
         *output = stdout_text;
     if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-        return true;
+        return RunStatus::Ok;
+    // GNU tar runs the zstd program for --zstd; name it, not tar.
+    if (tool == Tool::Tar && stderr_text.find("zstd") != std::string::npos &&
+        stderr_text.find("Cannot exec") != std::string::npos) {
+        error = missing_message(tool_program(Tool::Zstd), ENOENT);
+        return RunStatus::Missing;
+    }
     std::string detail = trim(stderr_text);
     if (detail.size() > 240)
         detail.resize(240);
-    if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
-        error = std::format("error: {} is not installed", args[0]);
-    else if (detail.empty())
-        error = std::format("error: {} failed", args[0]);
-    else
-        error = std::format("error: {} failed: {}", args[0], detail);
-    return false;
+    error = detail.empty() ? std::format("error: {} failed", program)
+                           : std::format("error: {} failed: {}", program, detail);
+    return RunStatus::Failed;
 }
 
 } // namespace aura::pkg::guard

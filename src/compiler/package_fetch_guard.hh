@@ -51,12 +51,26 @@ struct Limits {
 // Total size and regular-file count of an extracted / cloned tree.
 [[nodiscard]] bool check_tree_size(const std::string& root, const Limits& lim, std::string& error);
 
-// Run a child with stdout/stderr captured in a private 0700 temp dir
-// (O_EXCL | O_NOFOLLOW). The child gets its own process group; past
-// lim.timeout_seconds the group gets SIGTERM, then SIGKILL, and the call
-// fails with the timeout and how to change it (*timed_out set when given).
-[[nodiscard]] bool run_command(const std::vector<std::string>& args, std::string* output,
-                               std::string& error, bool* timed_out = nullptr);
+// Issue #5818: every external program the package manager runs. A call
+// site names its Tool, so a new program cannot be run without a row here,
+// in tool_program/tool_purpose, and in the "External tools" table of
+// docs/pkg/guide.md (checked by tests/python/process/test_pkg_doctor.py).
+enum class Tool : std::uint8_t { Git, Curl, Tar, Zstd };
+[[nodiscard]] std::string_view tool_program(Tool tool) noexcept;
+[[nodiscard]] std::string_view tool_purpose(Tool tool) noexcept;
+
+// Absolute path of `program` on PATH (empty when absent).
+[[nodiscard]] std::string find_on_path(std::string_view program);
+
+enum class RunStatus : std::uint8_t { Ok, Failed, TimedOut, Missing };
+
+// Run `tool` with `args` (without the program name) and capture
+// stdout/stderr in a private 0700 temp dir (O_EXCL | O_NOFOLLOW). The
+// child gets its own process group; past the timeout the group gets
+// SIGTERM, then SIGKILL. A program that cannot be executed is reported by
+// name with a pointer to `aura pkg doctor`, never as a generic failure.
+[[nodiscard]] RunStatus run_tool(Tool tool, const std::vector<std::string>& args,
+                                 std::string* output, std::string& error);
 
 } // namespace aura::pkg::guard
 

@@ -122,6 +122,40 @@ ignores archive owners and modes. A plain-http `AURA_PKG_MIRROR` also needs
 Child output is captured in a private `mkdtemp` directory, never in a
 predictable `/tmp` name.
 
+## External tools
+
+The runtime uses only the C++ standard library; fetching hands off to these
+programs. `aura pkg doctor [--json]` checks each one, the `AURA_PKG_*`
+settings and the cache, and lists what the current project still needs.
+It installs nothing.
+
+| Tool | Used for | Needed by |
+|---|---|---|
+| `git` | clone git sources; `aura publish` reads the project checkout | `aura fetch` / `run` of a git package not yet in the cache; `aura publish` |
+| `curl` | download https archives and native artifacts | an https package whose git fetch failed; a remote native artifact |
+| `tar` | list and unpack source tarballs | a tarball source, the https archive fallback |
+| `zstd` | `tar --zstd` for `.tar.zst` source tarballs | `.tar.zst` sources only |
+| `libzstd.so.1` (dlopen) | unpack native artifacts (`AURA_PKG_LIBZSTD` names another path) | packages with a native artifact for this target |
+| `cc` | compile `native/ext.c` | `aura pkg build` only |
+
+Nothing is needed for path dependencies, `./vendor`, packages already in
+the cache, `--frozen`, or `AURA_PKG_OFFLINE=1`. A missing program is
+reported by name (``required program `git` not found on PATH``, with a
+pointer to `aura pkg doctor`), never as a generic fetch failure.
+
+`aura pkg doctor --json` prints one object:
+
+| Field | Meaning |
+|---|---|
+| `ok` | no check has status `fail`; the exit code is 0 exactly when true |
+| `project` | project root, or `null` outside a project |
+| `checks[]` | `name` (`tool:git`, `tool:curl`, `tool:tar`, `tool:zstd`, `lib:libzstd`, `env:AURA_PKG_INDEX`, `env:AURA_PKG_MIRROR`, `env:AURA_PKG_OFFLINE`, `cache`, `project`), `status` (`ok`/`warn`/`fail`), `detail`, `hint` |
+| `needs[]` | `tool`, `package`, `why`, `fallback` (only on the https archive path) |
+| `summary` | `no external tools needed`, the no-lock or no-project note, or empty when `needs` lists something |
+
+A tool the project needs that is missing is `fail`; one it does not need is
+`warn`.
+
 ## What a package may do
 
 `aura pkg audit` lists each dependency, the capabilities it declares, and

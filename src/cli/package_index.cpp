@@ -859,7 +859,8 @@ namespace {
     // process group, AURA_PKG_TIMEOUT).
     [[nodiscard]] bool run_git(const std::vector<std::string>& args, std::string* output,
                                std::string& error) {
-        return aura::pkg::guard::run_command(args, output, error);
+        return aura::pkg::guard::run_tool(aura::pkg::guard::Tool::Git, args, output, error) ==
+               aura::pkg::guard::RunStatus::Ok;
     }
 
     [[nodiscard]] bool normalize_sig(std::string_view text, std::string& out, std::string& error) {
@@ -985,7 +986,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     const std::string name = parsed.manifest.package.name;
     const std::string version = parsed.manifest.package.version;
     std::string toplevel;
-    if (!run_git({"git", "-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel,
+    if (!run_git({"-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel,
                  error)) {
         error = "error: package root is not a git checkout";
         return false;
@@ -998,14 +999,14 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         return false;
     }
     std::string porcelain;
-    if (!run_git({"git", "-C", project.string(), "status", "--porcelain"}, &porcelain, error))
+    if (!run_git({"-C", project.string(), "status", "--porcelain"}, &porcelain, error))
         return false;
     if (!aura::pkg::trim_copy(porcelain).empty()) {
         error = "error: worktree is not clean";
         return false;
     }
     std::string head;
-    if (!run_git({"git", "-C", project.string(), "rev-parse", "HEAD"}, &head, error))
+    if (!run_git({"-C", project.string(), "rev-parse", "HEAD"}, &head, error))
         return false;
     head = aura::pkg::trim_copy(head);
     aura::pkg::lower_ascii(head);
@@ -1016,7 +1017,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     const std::string spec = "v" + version + "^{commit}";
     std::string peeled;
     std::string tag_error;
-    if (!run_git({"git", "-C", project.string(), "rev-parse", "--verify", spec}, &peeled,
+    if (!run_git({"-C", project.string(), "rev-parse", "--verify", spec}, &peeled,
                  tag_error)) {
         error = std::format("error: tag v{} is missing", version);
         return false;
@@ -1032,7 +1033,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         return false;
     std::string remote;
     std::string remote_error;
-    if (!run_git({"git", "-C", project.string(), "remote", "get-url", "origin"}, &remote,
+    if (!run_git({"-C", project.string(), "remote", "get-url", "origin"}, &remote,
                  remote_error))
         remote.clear();
     remote = aura::pkg::trim_copy(remote);
