@@ -55,11 +55,13 @@ values; the lock is not rewritten to follow a moved tag. Resolving against
 the catalog does not open a network connection. `--locked` fails when the
 lock disagrees with the manifest. `--frozen` does not write a lock.
 
-`AURA_PKG_INDEX` is a local directory of index files (`docs/pkg/index.md`).
-A dependency written as `name = { version = "^0.1" }` is selected from that
-directory by the same minimal version selection and recorded in `aura.lock`.
-`aura publish` prints one line for the package in the working tree and, with
-`--index`, appends it. The command does not open a pull request.
+`AURA_PKG_INDEX` is a local directory or an `http(s)` URL of index files
+(`docs/pkg/index.md`). Unset, it is `https://github.com/cybrid-systems/aura-index`,
+cached by `aura index update`. A dependency written as
+`name = { version = "^0.1" }` is selected from that index by the same minimal
+version selection and recorded in `aura.lock`. `aura publish` prints one line
+for the package in the working tree and, with `--index`, appends it. The
+command does not open a pull request.
 
 `aura pkg build` compiles `native/ext.c` into
 `<name>-<version>-<target>.tar.zst` for `linux-x86_64-gnu` or
@@ -81,7 +83,8 @@ with aura, even when a package contains a file of the same name.
 `[package]`, `[native]`, and `[allow-native]` describe a package. An unknown field or table is an error
 at `aura.toml:line`. An application `name` is a free string. A package name
 is lowercase letters, digits, and hyphens; the `aura-` prefix is reserved
-for the official packages listed in `src/cli/package_manifest.cpp`.
+for the official packages named by the index `config.json` `packages` field
+when that field is present, and otherwise for the list compiled into the client.
 
 ## Capability presets
 

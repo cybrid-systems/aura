@@ -1396,8 +1396,9 @@ namespace {
         return true;
     }
 
-    // AURA_PKG_CATALOG, then AURA_PKG_INDEX merged into the same catalog.
-    // catalog_ptr stays null when neither is set.
+    // AURA_PKG_CATALOG, then the local index or the already-cached remote index.
+    // A remote source with no cached config.json leaves catalog_ptr unchanged.
+    // This function does not fetch.
     bool load_env_catalog(Catalog& catalog, const Catalog*& catalog_ptr, std::string& error) {
         const char* catalog_env = std::getenv("AURA_PKG_CATALOG");
         if (catalog_env != nullptr && catalog_env[0] != '\0') {
@@ -1405,9 +1406,12 @@ namespace {
                 return false;
             catalog_ptr = &catalog;
         }
-        const char* index_env = std::getenv("AURA_PKG_INDEX");
-        if (index_env != nullptr && index_env[0] != '\0') {
-            if (!merge_index(fs::path(index_env), catalog, error))
+        fs::path index_root;
+        bool index_present = false;
+        if (!package_index_root(index_root, index_present, error))
+            return false;
+        if (index_present) {
+            if (!merge_index(index_root, catalog, error))
                 return false;
             catalog_ptr = &catalog;
         }
@@ -1419,6 +1423,12 @@ namespace {
 
     bool run_lock(const fs::path& project, LockMode mode, std::string& error,
                   LockNote* note = nullptr) {
+        fs::path index_root;
+        bool index_present = false;
+        if (!package_index_root(index_root, index_present, error))
+            return false;
+        if (index_present && !apply_index_official_names(index_root, error))
+            return false;
         const fs::path manifest_path = project / "aura.toml";
         std::string manifest_text;
         if (!read_binary(manifest_path, manifest_text, error))
@@ -1548,8 +1558,8 @@ bool newest_published(const Dependency& dep, std::string& version, std::string& 
     return true;
 }
 
-// aura run / aura test: resolution reads only the local catalog
-// (AURA_PKG_INDEX), so nothing here goes to the network. A rewritten or
+// aura run / aura test: resolution reads only the local directory or the
+// cached index, so nothing here goes to the network. A rewritten or
 // missing lock is reported with the next step instead of passing silently.
 LockCheck check_project_lock(const fs::path& project, LockMode mode) {
     std::string error;
@@ -1573,10 +1583,9 @@ LockCheck check_project_lock(const fs::path& project, LockMode mode) {
             std::println(std::cerr, "hint: commit aura.lock; --locked fails instead of writing");
             break;
         case LockNote::NoCatalog:
-            std::println(std::cerr, "note: no aura.lock and no local index; remote dependencies "
+            std::println(std::cerr, "note: no aura.lock and no package index; remote dependencies "
                                     "are not resolved");
-            std::println(std::cerr, "hint: set AURA_PKG_INDEX and run 'aura update' to write "
-                                    "aura.lock");
+            std::println(std::cerr, "hint: aura index update");
             break;
         case LockNote::None:
             break;

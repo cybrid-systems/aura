@@ -7,6 +7,9 @@
 
 #include "cli/package_manifest.hh"
 
+#include "cli/package_index.hh"
+
+#include <algorithm>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -22,14 +25,25 @@
 namespace aura::cli {
 namespace {
 
-    // Closed list. Extend it only when an official package is added. aura-index
-    // is a repository, not a package, so it stays off this list.
+    // Closed list. Used only when the index config has no `packages` field.
+    // aura-index is a repository, not a package, so it stays off this list.
     constexpr std::string_view kOfficialPackages[] = {
         "aura-pg",        "aura-kafka", "aura-onnx", "aura-tls",
         "aura-evo-algos", "aura-kir",   "aura-git",  "aura-mcp",
     };
 
+    std::vector<std::string> g_index_official;
+    bool g_have_index_official = false;
+    bool g_warned_official = false;
+
     bool official_package(std::string_view name) {
+        if (g_have_index_official) {
+            for (const std::string& item : g_index_official) {
+                if (item == name)
+                    return true;
+            }
+            return false;
+        }
         for (const std::string_view item : kOfficialPackages) {
             if (item == name)
                 return true;
@@ -836,6 +850,33 @@ namespace {
 
 } // namespace
 
+void note_index_official_packages(std::vector<std::string> names) {
+    std::vector<std::string> builtin;
+    builtin.reserve(std::size(kOfficialPackages));
+    for (const std::string_view item : kOfficialPackages)
+        builtin.emplace_back(item);
+    std::vector<std::string> index = names;
+    std::sort(builtin.begin(), builtin.end());
+    std::sort(index.begin(), index.end());
+    g_index_official = std::move(names);
+    g_have_index_official = true;
+    if (g_warned_official || builtin == index)
+        return;
+    g_warned_official = true;
+    auto join = [](const std::vector<std::string>& list) {
+        std::string out;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (i != 0)
+                out += ", ";
+            out += list[i];
+        }
+        return out;
+    };
+    std::println(std::cerr, "warning: index official packages differ from the built-in list");
+    std::println(std::cerr, "index: {}", join(index));
+    std::println(std::cerr, "built-in: {}", join(builtin));
+}
+
 ManifestResult parse_manifest(std::string_view text) {
     std::string normalized;
     normalized.reserve(text.size());
@@ -890,6 +931,17 @@ std::string format_manifest(const Manifest& manifest) {
 }
 
 ManifestCheck check_project_manifest(const std::filesystem::path& path) {
+    std::filesystem::path index_root;
+    bool index_present = false;
+    std::string index_error;
+    if (!package_index_root(index_root, index_present, index_error)) {
+        std::println(std::cerr, "{}", index_error);
+        return ManifestCheck::Fail;
+    }
+    if (index_present && !apply_index_official_names(index_root, index_error)) {
+        std::println(std::cerr, "{}", index_error);
+        return ManifestCheck::Fail;
+    }
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         std::println(std::cerr, "{}:1: cannot read aura.toml", path.string());

@@ -295,7 +295,7 @@ def load_config(root: Path) -> dict[str, object]:
         fail("error: schema: config.json")
     if not isinstance(obj, dict):
         fail("error: schema: config.json")
-    if set(obj) - {"version", "dl-mirror", "keys"}:
+    if set(obj) - {"version", "dl-mirror", "keys", "packages"}:
         fail("error: schema: config field")
     if obj.get("version") != 1:
         fail("error: schema: config version")
@@ -305,6 +305,12 @@ def load_config(root: Path) -> dict[str, object]:
         fail("error: schema: dl-mirror")
     if not isinstance(keys, list) or not all(isinstance(item, str) and _KEY.fullmatch(item) for item in keys):
         fail("error: schema: key")
+    if "packages" in obj:
+        packages = obj["packages"]
+        if not isinstance(packages, list) or not all(
+            isinstance(item, str) and _NAME.fullmatch(item) is not None and item != "aura" for item in packages
+        ):
+            fail("error: schema: packages")
     obj["dl-mirror"] = mirrors
     obj["keys"] = keys
     return obj
@@ -366,12 +372,14 @@ def signature_ok(obj: dict[str, object], keys: list[bytes]) -> bool:
     return False
 
 
-def check_signatures(rows: list[dict[str, object]], keys: list[bytes]) -> None:
+def check_signatures(rows: list[dict[str, object]], keys: list[bytes], official: set[str] | None = None) -> None:
     for obj in rows:
         name = obj.get("name")
         if not isinstance(name, str):
             fail("error: schema: name")
         if name.startswith("aura-"):
+            if official is not None and name not in official:
+                fail("error: reserved name")
             if not signature_ok(obj, keys):
                 fail("error: reserved name")
         elif "sig" in obj and not signature_ok(obj, keys):
@@ -528,7 +536,9 @@ def check(root: Path, base: Path | None) -> None:
             if nxt is None or body_bytes(obj) != body_bytes(nxt):
                 fail("error: version overwrite")
     keys = decode_keys(config)
-    check_signatures(rows, keys)
+    listed = config.get("packages")
+    official = set(listed) if isinstance(listed, list) else None
+    check_signatures(rows, keys, official)
     check_dependencies(rows)
     with tempfile.TemporaryDirectory(prefix="aura-index-") as tmp:
         work = Path(tmp)
