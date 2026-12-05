@@ -88,8 +88,10 @@ class Help(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         lines = r.stdout.splitlines()
         # The old break was ~80 lines of libexec usage. One wrapped option
-        # put the short page at 26 lines; 32 still rejects that dump.
-        self.assertLessEqual(len(lines), 32, r.stdout)
+        # put the short page at 26 lines. The package commands (vendor /
+        # publish / pkg) brought it to 35; 36 still rejects the old dump
+        # while keeping every command named on the short page.
+        self.assertLessEqual(len(lines), 36, r.stdout)
         for sub in SUBS:
             self.assertIn(sub, r.stdout)
         self.assertEqual(run(["help"], self.d).stdout, r.stdout)

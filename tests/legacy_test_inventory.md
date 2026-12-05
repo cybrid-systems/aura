@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-02 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-05 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -1457,7 +1457,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_mutation_audit_wal.cpp` (—) [large, domain_suite, theme_compiler] — append/rotate, full effect/tenant/epoch fields, replay into ring,
 - `tests/compiler/test_mutation_boundary_batch.cpp` (—) [large, batch_driver, domain_suite, theme_compiler] — test_mutation_boundary_batch.cpp
 - `tests/serve/test_mutation_boundary_guard.cpp` (—) [domain_suite, theme_serve] — Issue #1747/#1897/#1931/#1950 (#1978 renamed): issue# moved from filename to header.
-- `tests/compiler/test_mutation_concurrency_health.cpp` (—) [domain_suite, theme_compiler] — AC1: Query returns health-bp + force-reason + components + schema/wired
+- `tests/compiler/test_mutation_concurrency_health.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Query returns health-bp + force-reason + components + schema/wired
 - `tests/serve/test_mutation_guard_try_acquire.cpp` (—) [domain_suite, theme_serve] — Issue #1547/#1556/#1590/#1628 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_mutation_guard_try_acquire_unit.cpp` (—) [large, domain_suite, theme_compiler] — AC1: check_mutation_guard_coverage.py --strict → 0 legacy ctor residual
 - `tests/compiler/test_mutation_guard_unit_batch.cpp` (—) [large, batch_driver, domain_suite, theme_compiler] — test_mutation_guard_unit_batch.cpp — consolidated mutation-theme drivers

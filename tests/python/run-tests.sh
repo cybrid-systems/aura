@@ -125,10 +125,19 @@ _finish_parallel() {
     FAIL=${FAIL:-0}
 }
 
+# A std module that is leaving the standard library prints one stderr
+# deprecation line when it is required (pinned by cli_evo_help). It is a
+# notice from the loader, not program output: drop exactly that line before
+# the combined-stream comparison so the case still checks the program's own
+# text (the #5238/#5004 quiet-load convention, applied to the leaving list).
+_strip_std_departure_warnings() {
+    sed -E '/^warning: std\/[^ ]+ is leaving the standard library for the [^ ]+ package \(#[0-9]+\)$/d'
+}
+
 _eval_case() {
     local name="$1" input="$2" expected="$3" to="$4"
     local result
-    result=$(printf '%s' "$input" | timeout "$to" "$AURA" 2>&1 | tr -d '\n')
+    result=$(printf '%s' "$input" | timeout "$to" "$AURA" 2>&1 | _strip_std_departure_warnings | tr -d '\n')
     if [ "$result" = "$expected" ]; then
         _record_pass "$name"
     else
@@ -617,7 +626,7 @@ _emit_case() {
     out_path="${bin_path}.out"
     printf '%s' "$input" | timeout 10 "$AURA" --emit-binary "$bin_path" 2>"$err_path" >"$out_path"
     if [ -x "$bin_path" ]; then
-        result=$("$bin_path" 2>&1 | tr -d '\n')
+        result=$("$bin_path" 2>&1 | _strip_std_departure_warnings | tr -d '\n')
         if [ "$result" = "$expected" ]; then
             _record_pass "$name"
         else
