@@ -913,10 +913,12 @@ void RegSplitParts::register_set_code_primitive(PrimRegistrar add, Evaluator& ev
             if (aura::compiler::security::panic_checkpoint_reinstall_depth() == 0 &&
                 !ev.require_effect(aura::compiler::security::kEffectMutate, set_code_op, 0,
                                    ev.capability_tenant_id())) {
-                return ev.make_refusal_error(aura::compiler::security::format_deny_reason(
-                    aura::compiler::security::kEffectMutate, ev.capability_tenant_id(),
-                    "set-code"));
+                return ev.make_refusal_error(ev.take_effect_deny_message(
+                    aura::compiler::security::kEffectMutate, set_code_op));
             }
+            // Issue #5700: code installed from here belongs to the application.
+            // The mutate check above still saw the calling package.
+            Evaluator::PackageFrame evolved_root(ev, 0);
             // Issue #4546: pre_cache (cache_define tree-walks a define whose
             // body stays off IR, e.g. a recursive letrec) re-keys top_ to the
             // new workspace pool via the Define arm's set_pool. Restore the
@@ -1981,6 +1983,9 @@ void RegSplitParts::register_eval_current_primitive(PrimRegistrar add, Evaluator
             }
         } restore_top_pool(ev.top_env());
 
+        // Issue #5700: evolved application code is root, even when a package
+        // called eval-current. Nested package loads push their own frame.
+        Evaluator::PackageFrame evolved_root(ev, 0);
         auto result = ev.eval_flat(*flat, *pool, expanded, ev.top_);
 
         // Issue #2579 / #687: after tree-walker multi-define, record value
@@ -2091,6 +2096,8 @@ void RegSplitParts::register_eval_current_output_primitive(PrimRegistrar add, Ev
     // Captures all display output during eval via fd-level redirection.
     // Wave1 B-03: same short-pin then unlock pattern as eval-current.
     add(aura::compiler::prim::kEvalCurrentOutput, [&ev, mev](const auto&) {
+        // Issue #5700: same root stamp as eval-current.
+        Evaluator::PackageFrame evolved_root(ev, 0);
         // Issue #5315: same catchable pending-parse face as eval-current.
         auto pending = ev.take_set_code_error();
         if (!pending.first.empty()) {

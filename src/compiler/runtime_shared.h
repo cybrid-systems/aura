@@ -413,6 +413,9 @@ extern "C" std::uint64_t aura_pair_capacity_exhausted_total();
 extern "C" void aura_retire_hash_table(FlatHashTable* table);
 extern "C" std::size_t aura_drain_retired_hash_tables();
 extern "C" std::size_t aura_retired_hash_table_count();
+// Issue #5738: bounded offline (STW) evacuation of live FlatHashTable blocks
+// from low-occupancy (<25%) L2 regions via the indirect g_hash_tables table.
+extern "C" std::size_t aura_gc_evacuate_sparse_hash_tables(std::size_t max_objs) noexcept;
 
 extern std::vector<FlatHashTable*> g_hash_tables;
 

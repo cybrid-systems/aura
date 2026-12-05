@@ -738,6 +738,41 @@ jobs:
     - name: Install aura binary
       run: bash scripts/ci/install_aura_compiler.sh
 
+    # Issue #5698: test_package_native builds the host target and the other
+    # GNU target, then runs the x86 artifact under qemu. The CI image predates
+    # the package work: it has neither cross gcc nor the cross libc dev (only
+    # a Recommends of the cross gcc). Install the pair this host needs.
+    - name: Ensure package native toolchain (#5698)
+      run: |
+        set -euo pipefail
+        export DEBIAN_FRONTEND=noninteractive
+        case "$(uname -m)" in
+          x86_64)
+            cross="gcc-aarch64-linux-gnu libc6-dev-arm64-cross"
+            libc=/usr/aarch64-linux-gnu/lib/libc.so
+            ;;
+          aarch64|arm64)
+            cross="gcc-x86-64-linux-gnu libc6-dev-amd64-cross"
+            libc=/usr/x86_64-linux-gnu/lib/libc.so
+            ;;
+          *)
+            echo "::error::unsupported runner arch $(uname -m)"
+            exit 1
+            ;;
+        esac
+        sudo apt-get -o Acquire::Retries=3 update -qq
+        sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends $cross qemu-user zstd
+        for tool in qemu-x86_64 zstd; do
+          command -v "$tool" >/dev/null 2>&1 || {
+            echo "::error::$tool is missing after the install"
+            exit 1
+          }
+        done
+        test -e "$libc" || {
+          echo "::error::cross libc $libc is missing after the install"
+          exit 1
+        }
+
     # Issue #4908: cross-mode consistency gate + the DX contract tests
     # (#4899-#4919, #4937). The corpus runs under {default, STRICT=0, force-soa} x
     # {direct, --load} and fails with a diff on any stdout / rc / first-error

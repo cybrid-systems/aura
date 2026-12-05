@@ -16,9 +16,10 @@ module;
 #include <utility>
 #include <variant>
 #include <vector>
-#include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
-#include "core/request_arena.hh" // Issue #5714: request-level arena IR ArenaPush/Pop
-#include "compiler/cct_probe.hh" // Issue #5122: live calling-context samples
+#include "core/escape_analysis.hh" // Issue #5735: 3-tier escape analysis & feedback
+#include "core/fiber_context.hh"   // Issue #4716: fiber-local execution context
+#include "core/request_arena.hh"   // Issue #5714: request-level arena IR ArenaPush/Pop
+#include "compiler/cct_probe.hh"   // Issue #5122: live calling-context samples
 #include "runtime_shared.h"
 #include "compiler/value_tags.h" // Issue #5640: bridged cell index mask
 #include "core/diag_print.hh"    // #4936 eprintln_nothrow
@@ -619,6 +620,17 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
     // registered native code via the OSR bridge. A different function
     // in the chain resets the count; a decline (no host / busy) is
     // sticky for the chain — the chain keeps interpreting.
+    auto unwind_auto_arenas = [&](std::size_t target_depth) {
+        if (!context_.evaluator)
+            return;
+        for (std::size_t idx = call_stack_.size(); idx > target_depth; --idx) {
+            if (auto* af = call_stack_[idx - 1].auto_arena_frame) {
+                call_stack_[idx - 1].auto_arena_frame = nullptr;
+                (void)context_.evaluator->exit_request_arena(af, make_void());
+            }
+        }
+    };
+
     std::uint64_t osr_tail_self = 0;
     bool osr_declined = false;
     while (call_stack_.size() > base) {
@@ -649,6 +661,7 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
                 const std::size_t max_depth = ir_max_call_depth();
                 if (max_depth > 0 && call_stack_.size() >= max_depth) {
                     depth_exceeded_ = true;
+                    unwind_auto_arenas(base);
                     call_stack_.resize(base);
                     return std::unexpected(
                         Diagnostic{ErrorKind::InternalError,
@@ -715,9 +728,14 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
                                                static_cast<std::uint32_t>(osr_slots.size()),
                                                static_cast<std::uint32_t>(pc.args.size()),
                                                &osr_bits) != 0) {
-                            const types::EvalValue osr_val(osr_bits);
+                            types::EvalValue osr_val(osr_bits);
                             const bool osr_top = call_stack_.back().is_top_level;
                             const std::uint32_t osr_slot = call_stack_.back().result_slot;
+                            if (auto* af = call_stack_.back().auto_arena_frame) {
+                                call_stack_.back().auto_arena_frame = nullptr;
+                                if (context_.evaluator)
+                                    osr_val = context_.evaluator->exit_request_arena(af, osr_val);
+                            }
                             call_stack_.pop_back();
                             if (osr_top || call_stack_.size() <= base)
                                 return osr_val;
@@ -733,6 +751,7 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
                 const bool tail_top = call_stack_.back().is_top_level;
                 const std::uint32_t tail_slot = call_stack_.back().result_slot;
                 const std::size_t tail_ex = call_stack_.back().ex_depth_at_entry;
+                auto* tail_arena = call_stack_.back().auto_arena_frame;
                 call_stack_.pop_back();
                 call_stack_.push_back({.func = pc.func,
                                        .current_block = pc.func->entry_block,
@@ -741,8 +760,23 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
                                        .resume_instr = 0,
                                        .is_top_level = tail_top,
                                        .result_slot = tail_slot,
-                                       .ex_depth_at_entry = tail_ex});
+                                       .ex_depth_at_entry = tail_ex,
+                                       .auto_arena_frame = tail_arena});
                 continue;
+            }
+            // Issue #5735: if compile-time escape analysis proved this callee is
+            // fiber_local_safe (no global/channel/spawn/mutate effects, scalar return)
+            // and has allocations, scope its temporary allocations in a fiber-local
+            // request arena automatically without user annotations!
+            aura::req_arena::RequestArenaFrame* auto_af = nullptr;
+            if (aura::escape::escape_enabled() && context_.evaluator != nullptr &&
+                aura::req_arena::active_stack().raw_top() == nullptr &&
+                pc.func->id < escape_summaries_.size() &&
+                escape_summaries_[pc.func->id].fiber_local_safe &&
+                escape_summaries_[pc.func->id].has_allocations) {
+                auto_af = context_.evaluator->enter_request_arena();
+                if (auto_af)
+                    aura::escape::global_state().note_auto_fiber_scope();
             }
             call_stack_.push_back({.func = pc.func,
                                    .current_block = pc.func->entry_block,
@@ -751,22 +785,34 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
                                    .resume_instr = 0,
                                    .is_top_level = false,
                                    .result_slot = pc.result_slot,
-                                   .ex_depth_at_entry = ex_stack_.size()});
+                                   .ex_depth_at_entry = ex_stack_.size(),
+                                   .auto_arena_frame = auto_af});
             continue;
         }
 
         auto& eval_res = std::get<EvalResult>(result);
         if (!eval_res) {
+            unwind_auto_arenas(base);
             call_stack_.resize(base);
             return eval_res;
         }
 
         if (is_top) {
+            if (auto* af = call_stack_.back().auto_arena_frame) {
+                call_stack_.back().auto_arena_frame = nullptr;
+                if (context_.evaluator)
+                    eval_res = context_.evaluator->exit_request_arena(af, *eval_res);
+            }
             call_stack_.pop_back();
             return eval_res;
         }
 
         auto retval = *eval_res;
+        if (auto* af = call_stack_.back().auto_arena_frame) {
+            call_stack_.back().auto_arena_frame = nullptr;
+            if (context_.evaluator)
+                retval = context_.evaluator->exit_request_arena(af, retval);
+        }
         call_stack_.pop_back();
         if (call_stack_.size() > base && result_slot < call_stack_.back().locals.size())
             call_stack_.back().locals[result_slot] = retval;
@@ -1261,6 +1307,24 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
                            .result_slot = 0,
                            .ex_depth_at_entry = ex_stack_.size()});
     depth_exceeded_ = false;
+    // Issue #5700: the tree walker pushes on apply. This arm covers an IR
+    // body that calls a protected primitive without re-entering apply.
+    struct IrPackageFrame {
+        Evaluator* evaluator_ = nullptr;
+        explicit IrPackageFrame(Evaluator* evaluator, std::uint64_t closure_id) noexcept {
+            if (evaluator == nullptr)
+                return;
+            const std::uint16_t frame_id = evaluator->package_frame_of_closure(closure_id);
+            if (evaluator->push_package_frame(frame_id))
+                evaluator_ = evaluator;
+        }
+        ~IrPackageFrame() noexcept {
+            if (evaluator_ != nullptr)
+                evaluator_->pop_package_frame();
+        }
+        IrPackageFrame(const IrPackageFrame&) = delete;
+        IrPackageFrame& operator=(const IrPackageFrame&) = delete;
+    } ir_package_frame(context_.evaluator, closure_id);
     auto result = drain_call_stack(base);
     if (!result && depth_exceeded_) {
         // Issue #4620: the service's bridge (dispatch_ir_define_closure)
@@ -2193,14 +2257,34 @@ namespace {
                 // g_pair_slots for arena/heap access by JIT runtime.
                 auto pfn = st.context.primitives.lookup("cons");
                 if (pfn) {
-                    locals[ops[0]] = (*pfn)({locals[ops[1]], locals[ops[2]]});
+                    // Issue #5735: consult 3-tier escape map & runtime site feedback.
+                    // Escape or feedback-bypassed sites bypass the request arena so
+                    // always-escaping pairs allocate directly in the shared heap.
+                    aura::escape::EscapeTier pair_tier = aura::escape::EscapeTier::Escape;
+                    if (aura::escape::escape_enabled() && g_use_arena &&
+                        func.id < st.escape_maps.size() &&
+                        ops[0] < st.escape_maps[func.id].size()) {
+                        pair_tier = aura::escape::tier_from_byte(st.escape_maps[func.id][ops[0]]);
+                    }
+                    const std::uint64_t pair_site_key =
+                        aura::escape::hash_site_key(func.name, static_cast<std::uint32_t>(ii));
+                    const bool bypass_arena =
+                        (pair_tier == aura::escape::EscapeTier::Escape) ||
+                        aura::escape::global_state().should_bypass_arena(pair_site_key);
+                    if (bypass_arena) {
+                        aura::req_arena::GlobalAllocGuard direct_shared;
+                        locals[ops[0]] = (*pfn)({locals[ops[1]], locals[ops[2]]});
+                    } else {
+                        aura::escape::ScopedAllocSite site_guard(pair_site_key, func.name.c_str());
+                        locals[ops[0]] = (*pfn)({locals[ops[1]], locals[ops[2]]});
+                    }
                     // Also push to shared g_pair_slots so JIT runtime + car/cdr
                     // fallback find this pair. Use arena alloc when non-escaping.
                     int64_t idx = static_cast<int64_t>(types::as_pair_idx(locals[ops[0]]));
-                    bool use_arena = false;
-                    if (g_use_arena && func.id < st.escape_maps.size() &&
-                        ops[0] < st.escape_maps[func.id].size()) {
-                        use_arena = (st.escape_maps[func.id][ops[0]] == 0);
+                    const bool use_arena =
+                        !bypass_arena && (pair_tier != aura::escape::EscapeTier::Escape);
+                    if (pair_tier == aura::escape::EscapeTier::NoEscape && !bypass_arena) {
+                        aura::escape::global_state().note_stack_replaced_alloc(1, 16);
                     }
                     // Only push to g_pair_slots if this is a new pair ID
                     // (cons already created it in pairs_). Ensure g_pair_slots
@@ -2492,16 +2576,34 @@ namespace {
                     const auto pname = kPrimNames[idx];
                     auto pfn = st.context.primitives.lookup_cstr(pname);
                     if (pfn) {
-                        if (st.context.evaluator) {
-                            presult = st.context.evaluator->invoke_prim_with_telemetry(
-                                pname, pargs, [&]() { return (*pfn)(pargs); });
-                        } else if (aura::compiler::typed_audit::production_defaults_active()) {
-                            // #3798 / #3720: production + null owner — void,
-                            // zero side effects (mirror HashRemove arm).
-                            presult = make_void();
+                        // Issue #5735: for allocating primitives, route Escape or
+                        // feedback-bypassed sites directly to shared heap bypassing arena.
+                        bool prim_bypass_arena = false;
+                        if (aura::escape::is_alloc_prim(ops[0]) && aura::escape::escape_enabled() &&
+                            func.id < st.escape_maps.size() &&
+                            result_slot < st.escape_maps[func.id].size()) {
+                            const auto ptier =
+                                aura::escape::tier_from_byte(st.escape_maps[func.id][result_slot]);
+                            const std::uint64_t psite = aura::escape::hash_site_key(
+                                func.name, static_cast<std::uint32_t>(ii));
+                            prim_bypass_arena =
+                                (ptier == aura::escape::EscapeTier::Escape) ||
+                                aura::escape::global_state().should_bypass_arena(psite);
+                        }
+                        auto invoke_prim = [&]() -> EvalResult {
+                            if (st.context.evaluator) {
+                                return st.context.evaluator->invoke_prim_with_telemetry(
+                                    pname, pargs, [&]() { return (*pfn)(pargs); });
+                            }
+                            if (aura::compiler::typed_audit::production_defaults_active())
+                                return make_void();
+                            return (*pfn)(pargs);
+                        };
+                        if (prim_bypass_arena) {
+                            aura::req_arena::GlobalAllocGuard direct_shared;
+                            presult = invoke_prim();
                         } else {
-                            // Soft/Off ownerless: historical raw pfn.
-                            presult = (*pfn)(pargs);
+                            presult = invoke_prim();
                         }
                     }
                 }
@@ -3570,8 +3672,17 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                                        (aura::compiler::types::kClosureIdHighBit - 1);
                         if (cell_heap_.size() <= cell_id)
                             cell_heap_.resize(cell_id + 1, make_void());
-                        if (aura::req_arena::current_frame() != nullptr && context_.evaluator)
+                        // Issue #5735: escape-guided write-barrier elision!
+                        // A strictly function-local NewCell (escape_map[cell] == NoEscape)
+                        // cannot outlive the active request arena, so elide promotion.
+                        const bool cell_is_local =
+                            aura::escape::escape_enabled() && func.id < escape_maps_.size() &&
+                            ops[0] < escape_maps_[func.id].size() &&
+                            aura::escape::is_no_escape(escape_maps_[func.id][ops[0]]);
+                        if (!cell_is_local && aura::req_arena::current_frame() != nullptr &&
+                            context_.evaluator) {
                             context_.evaluator->arena_promote_value(locals[ops[1]], "global-set");
+                        }
                         cell_heap_[cell_id] = locals[ops[1]];
                     }
                     break;

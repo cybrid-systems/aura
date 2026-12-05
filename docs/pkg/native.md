@@ -41,6 +41,12 @@ Official `aura-` artifacts must be signed by a key listed in the index
 `aura.toml` contains `[allow-native]` and `<name> = true`. A local override is
 the artifact this machine built, so it is not required to carry a signature.
 
+`[allow-native] <name> = true` means full trust. Native code is not constrained
+by the Aura sandbox. Process or Landlock isolation of an untrusted native
+package is a later change. A package that declares `ffi`, or that has a
+`[native]` table, fails to load until the application's `aura.toml` allows
+that package. See [capabilities](capabilities.md).
+
 The private release key stays in the CI secret of the package repository. It
 is not stored in this source tree. The variable-time verifier used here is
 not the standard-library crypto suite.

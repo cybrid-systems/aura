@@ -99,6 +99,23 @@ public:
         std::scoped_lock lock(mu_);
         published_.store(0, std::memory_order_release);
     }
+    // Issue #5738: release completely unused tail blocks under STW quiescence so
+    // CellHeap capacity does not ratchet forever after a spike-and-free.
+    std::size_t release_unused_tail_blocks() noexcept {
+        std::scoped_lock lock(mu_);
+        const std::size_t n = published_.load(std::memory_order_relaxed);
+        const std::size_t keep_blocks = (n + kBlockSize - 1) >> kBlockShift;
+        std::size_t freed = 0;
+        for (std::size_t bi = keep_blocks; bi < kMaxBlocks; ++bi) {
+            Block* b = blocks_[bi].load(std::memory_order_relaxed);
+            if (b != nullptr) {
+                blocks_[bi].store(nullptr, std::memory_order_release);
+                delete b;
+                ++freed;
+            }
+        }
+        return freed;
+    }
     void shrink_to_fit() noexcept {}
 
     // Issue #5636: each live block is value-initialized, so it is resident.

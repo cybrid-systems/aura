@@ -40,6 +40,11 @@ CASES = (
         "test_main_live_values_survive_fiber_sweeps",
         "TestFiberPlainReclaim.test_main_live_values_survive_fiber_sweeps",
     ),
+    (
+        5761,
+        "test_main_collects_with_two_waiting_bodies",
+        "TestFiberPlainReclaim.test_main_collects_with_two_waiting_bodies",
+    ),
 )
 
 WORK = """(require "std/iter" all:)
@@ -96,6 +101,32 @@ CROSS_SRC = (
 """
 )
 
+# Park two readers with live locals while main allocates and collects.
+TWO_READERS_SRC = """(require "std/iter" all:)
+(define ready (channel:create 2))
+(define done (channel:create 2))
+(define (reader key)
+  (let ((keep (list (string-append key "-keep") (number->string 12345))))
+    (channel:send ready key)
+    (channel:recv done)
+    keep))
+(define one (fiber:spawn (lambda () (reader "one"))))
+(define two (fiber:spawn (lambda () (reader "two"))))
+(channel:recv ready)
+(channel:recv ready)
+(define before (query :tw-root-reclaims))
+(let ((i 0) (s "x"))
+  (while (lambda () (< i 50000)) (lambda ()
+    (set! s (string-append "key-" (number->string i)))
+    (set! i (+ i 1))))
+  (display s) (newline))
+(display (> (query :tw-root-reclaims) before)) (newline)
+(channel:send done #t)
+(channel:send done #t)
+(display (fiber:join one)) (newline)
+(display (fiber:join two)) (newline)
+"""
+
 # Generous: before the fix the fiber run peaked 110+ MB above the control.
 MAX_EXTRA_KB = 40_000
 
@@ -142,6 +173,11 @@ class TestFiberPlainReclaim(unittest.TestCase):
             self.assertGreater(peak_f, 0)
             self.assertGreater(peak_m, 0)
             self.assertLess(peak_f, peak_m + MAX_EXTRA_KB, (peak_f, peak_m))
+
+    def test_main_collects_with_two_waiting_bodies(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rc, out, err, _peak = run_peak(TWO_READERS_SRC, Path(td), "readers.aura")
+            self.assertEqual((rc, out), (0, "key-49999\n#t\n(one-keep 12345)\n(two-keep 12345)\n"), err)
 
     def test_main_live_values_survive_fiber_sweeps(self) -> None:
         with tempfile.TemporaryDirectory() as td:

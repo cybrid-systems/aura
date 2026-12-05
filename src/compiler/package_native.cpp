@@ -1131,7 +1131,29 @@ namespace {
                 error = std::format("error: compiler \"{}\" is not available", args.front());
                 return false;
             }
-            error = std::format("error: compiler \"{}\" failed", args.front());
+            // Carry the compiler's own first line into the refusal. A
+            // missing cross libc dev (the crt/libc pair is only a Recommends
+            // of the cross gcc) otherwise reads as a bare "failed".
+            std::string log_text;
+            std::string read_error;
+            std::string detail;
+            if (read_file(stderr_path, log_text, read_error)) {
+                for (std::size_t begin = 0; begin < log_text.size() && detail.size() <= 200;) {
+                    const auto end = log_text.find('\n', begin);
+                    const std::size_t stop = end == std::string::npos ? log_text.size() : end;
+                    const std::string_view line(log_text.data() + begin, stop - begin);
+                    if (!line.empty()) {
+                        if (!detail.empty())
+                            detail += " | ";
+                        detail.append(line.substr(0, 200));
+                    }
+                    if (end == std::string::npos)
+                        break;
+                    begin = end + 1;
+                }
+            }
+            error = std::format("error: compiler \"{}\" failed{}", args.front(),
+                                detail.empty() ? std::string() : ": " + detail);
             return false;
         }
         return true;
