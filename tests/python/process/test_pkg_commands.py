@@ -28,6 +28,8 @@ CASES = (
     (5703, "a failed add leaves aura.toml and aura.lock unchanged", "PkgCommands.test_failed_add_restores"),
     (5703, "publish --dry-run writes nothing and the line passes the checker", "PkgCommands.test_publish_dry_run"),
     (5703, "help usage lines match docs/pkg/guide.md", "PkgCommands.test_help_matches_docs"),
+    (5703, "--locked/--frozen refuse lock edits; fetch/verify honour them", "PkgCommands.test_locked_and_frozen"),
+    (5703, "run reports a written or missing lock with a hint", "PkgCommands.test_run_lock_hints"),
 )
 
 _DROP = (
@@ -191,6 +193,46 @@ class PkgCommands(unittest.TestCase):
             [sys.executable, str(CHECKER), str(self.index)], capture_output=True, text=True, timeout=120
         )
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+
+    def test_locked_and_frozen(self) -> None:
+        self.release("alpha", "0.1.0", "alpha-0.1.0")
+        project = self.app()
+        self.ok(project, "add", "alpha")
+        manifest = (project / "aura.toml").read_bytes()
+        lock = (project / "aura.lock").read_bytes()
+        for flag in ("--locked", "--frozen"):
+            for args in (("add", "beta"), ("remove", "alpha"), ("update",)):
+                ran = self.aura(project, *args, flag)
+                self.assertEqual(ran.returncode, 1, (args, flag, ran.stderr))
+                self.assertIn(f"rewrites aura.lock, which {flag} forbids", ran.stderr)
+                self.assertIn("hint: ", ran.stderr)
+        self.assertEqual((project / "aura.toml").read_bytes(), manifest)
+        self.assertEqual((project / "aura.lock").read_bytes(), lock)
+        self.assertTrue(json.loads(self.ok(project, "fetch", "--frozen", "--json"))["ok"])
+        self.assertTrue(json.loads(self.ok(project, "verify", "--locked", "--json", "--offline"))["ok"])
+        (project / "aura.toml").write_text(manifest.decode().replace('version = "^0.1.0"', 'version = "^0.1"'))
+        ran = self.aura(project, "verify", "--frozen")
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("does not match the manifest", ran.stderr)
+
+    def test_run_lock_hints(self) -> None:
+        self.release("alpha", "0.1.0", "alpha-0.1.0")
+        self.release("beta", "1.0.0", "beta-1.0.0")
+        project = self.app()
+        self.ok(project, "add", "alpha")
+        self.ok(project, "add", "beta")
+        (project / "aura.lock").unlink()
+        ran = self.aura(project, "run", "--quiet")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("note: aura.lock was missing", ran.stderr)
+        self.assertIn("hint: commit aura.lock", ran.stderr)
+        quiet = self.aura(project, "run", "--quiet")
+        self.assertNotIn("note:", quiet.stderr)
+        (project / "aura.lock").unlink()
+        ran = self.aura(project, "run", "--locked")
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("aura.lock is required by --locked", ran.stderr)
+        self.assertIn("hint: 'aura update'", ran.stderr)
 
     def test_help_matches_docs(self) -> None:
         guide = (ROOT / "docs" / "pkg" / "guide.md").read_text() + (ROOT / "docs" / "pkg" / "authoring.md").read_text()

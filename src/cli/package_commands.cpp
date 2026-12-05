@@ -21,12 +21,16 @@ namespace {
 
     namespace fs = std::filesystem;
 
-    constexpr std::string_view kAddUsage =
-        "usage: aura add <name>[@<req>] [--git URL] [--path DIR] [--json] [--offline]";
-    constexpr std::string_view kRemoveUsage = "usage: aura remove <name> [--json] [--offline]";
-    constexpr std::string_view kUpdateUsage = "usage: aura update [<name>] [--json] [--offline]";
-    constexpr std::string_view kFetchUsage = "usage: aura fetch [--locked] [--json] [--offline]";
-    constexpr std::string_view kVerifyUsage = "usage: aura verify [--json]";
+    constexpr std::string_view kAddUsage = "usage: aura add <name>[@<req>] [--git URL] [--path "
+                                           "DIR] [--locked] [--frozen] [--offline] [--json]";
+    constexpr std::string_view kRemoveUsage =
+        "usage: aura remove <name> [--locked] [--frozen] [--offline] [--json]";
+    constexpr std::string_view kUpdateUsage =
+        "usage: aura update [<name>] [--locked] [--frozen] [--offline] [--json]";
+    constexpr std::string_view kFetchUsage =
+        "usage: aura fetch [--locked] [--frozen] [--offline] [--json]";
+    constexpr std::string_view kVerifyUsage =
+        "usage: aura verify [--locked] [--frozen] [--offline] [--json]";
 
     std::string json_str(std::string_view text) {
         std::string out = "\"";
@@ -185,21 +189,25 @@ namespace {
 
     struct Flags {
         bool json = false;
-        bool locked = false;
+        bool locked = false; // --locked, or --frozen
+        bool frozen = false; // --frozen: --locked plus --offline
         std::string git;
         std::string path;
         std::vector<std::string> positional;
     };
 
-    bool parse_flags(int argc, char** argv, bool allow_source, bool allow_locked,
-                     bool allow_offline, Flags& flags) {
+    // Every package command takes --locked, --frozen, --offline, and --json
+    // (#5703). --offline and --frozen set AURA_PKG_OFFLINE for the process.
+    bool parse_flags(int argc, char** argv, bool allow_source, Flags& flags) {
         for (int i = 2; i < argc; ++i) {
             const std::string_view arg(argv[i]);
             if (arg == "--json") {
                 flags.json = true;
-            } else if (arg == "--offline" && allow_offline) {
+            } else if (arg == "--offline" || arg == "--frozen") {
                 ::setenv("AURA_PKG_OFFLINE", "1", 1);
-            } else if (arg == "--locked" && allow_locked) {
+                flags.locked = flags.locked || arg == "--frozen";
+                flags.frozen = flags.frozen || arg == "--frozen";
+            } else if (arg == "--locked") {
                 flags.locked = true;
             } else if ((arg == "--git" || arg == "--path") && allow_source && i + 1 < argc) {
                 (arg == "--git" ? flags.git : flags.path) = argv[++i];
@@ -210,6 +218,19 @@ namespace {
             }
         }
         return flags.git.empty() || flags.path.empty();
+    }
+
+    // add, remove, and update exist to rewrite aura.lock; --locked and
+    // --frozen forbid that, so the command stops before touching a file.
+    int refuse_lock_write(std::string_view sub, const Flags& flags) {
+        std::println(std::cerr, "error: aura {} rewrites aura.lock, which {} forbids", sub,
+                     flags.frozen ? "--frozen" : "--locked");
+        std::println(std::cerr,
+                     "hint: drop {} to change dependencies; 'aura fetch {}' checks "
+                     "the existing lock",
+                     flags.frozen ? "--frozen" : "--locked",
+                     flags.frozen ? "--frozen" : "--locked");
+        return 1;
     }
 
     bool load_manifest(const fs::path& project, std::string& text, Manifest& manifest,
@@ -334,8 +355,10 @@ namespace {
 
     int cmd_add(const fs::path& project, int argc, char** argv) {
         Flags flags;
-        if (!parse_flags(argc, argv, true, false, true, flags) || flags.positional.size() != 1)
+        if (!parse_flags(argc, argv, true, flags) || flags.positional.size() != 1)
             return usage(kAddUsage);
+        if (flags.locked)
+            return refuse_lock_write("add", flags);
         std::string name = flags.positional.front();
         std::string req;
         if (const auto at = name.find('@'); at != std::string::npos) {
@@ -395,8 +418,10 @@ namespace {
 
     int cmd_remove(const fs::path& project, int argc, char** argv) {
         Flags flags;
-        if (!parse_flags(argc, argv, false, false, true, flags) || flags.positional.size() != 1)
+        if (!parse_flags(argc, argv, false, flags) || flags.positional.size() != 1)
             return usage(kRemoveUsage);
+        if (flags.locked)
+            return refuse_lock_write("remove", flags);
         const std::string& name = flags.positional.front();
         std::string text;
         Manifest manifest;
@@ -434,8 +459,10 @@ namespace {
 
     int cmd_update(const fs::path& project, int argc, char** argv) {
         Flags flags;
-        if (!parse_flags(argc, argv, false, false, true, flags) || flags.positional.size() > 1)
+        if (!parse_flags(argc, argv, false, flags) || flags.positional.size() > 1)
             return usage(kUpdateUsage);
+        if (flags.locked)
+            return refuse_lock_write("update", flags);
         std::string text;
         Manifest manifest;
         std::string error;
@@ -506,7 +533,7 @@ namespace {
 
     int cmd_fetch(const fs::path& project, int argc, char** argv) {
         Flags flags;
-        if (!parse_flags(argc, argv, false, true, true, flags) || !flags.positional.empty())
+        if (!parse_flags(argc, argv, false, flags) || !flags.positional.empty())
             return usage(kFetchUsage);
         std::string error;
         if (flags.locked && !run_project_lock(project, LockMode::Locked, error))
@@ -521,10 +548,13 @@ namespace {
 
     int cmd_verify(const fs::path& project, int argc, char** argv) {
         Flags flags;
-        if (!parse_flags(argc, argv, false, false, false, flags) || !flags.positional.empty())
+        if (!parse_flags(argc, argv, false, flags) || !flags.positional.empty())
             return usage(kVerifyUsage);
         std::vector<aura::pkg::PinReport> rows;
         std::string error;
+        // verify never fetches; --locked/--frozen add the manifest check.
+        if (flags.locked && !run_project_lock(project, LockMode::Locked, error))
+            return fail(error);
         const bool ok = aura::pkg::verify_project(project, rows, error);
         print_rows("verify", rows, flags.json, ok);
         if (!ok)

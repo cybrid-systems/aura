@@ -1414,7 +1414,11 @@ namespace {
         return true;
     }
 
-    bool run_lock(const fs::path& project, LockMode mode, std::string& error) {
+    // What run_lock did to aura.lock, for the run/test hints (#5703).
+    enum class LockNote : std::uint8_t { None, Wrote, Created, NoCatalog };
+
+    bool run_lock(const fs::path& project, LockMode mode, std::string& error,
+                  LockNote* note = nullptr) {
         const fs::path manifest_path = project / "aura.toml";
         std::string manifest_text;
         if (!read_binary(manifest_path, manifest_text, error))
@@ -1454,6 +1458,8 @@ namespace {
             if (!resolve(parsed.manifest, catalog_ptr, project, resolved, error))
                 return false;
         } else if (mode == LockMode::Update) {
+            if (note != nullptr && !lock_exists)
+                *note = LockNote::NoCatalog;
             return true;
         } else if (!lock_exists) {
             error = mode == LockMode::Frozen ? "error: aura.lock is required by --frozen"
@@ -1486,6 +1492,8 @@ namespace {
             error = "error: aura.lock does not match the manifest (--frozen does not update it)";
             return false;
         }
+        if (note != nullptr)
+            *note = lock_exists ? LockNote::Wrote : LockNote::Created;
         return write_lock(lock_path, rendered, error);
     }
 
@@ -1540,11 +1548,38 @@ bool newest_published(const Dependency& dep, std::string& version, std::string& 
     return true;
 }
 
+// aura run / aura test: resolution reads only the local catalog
+// (AURA_PKG_INDEX), so nothing here goes to the network. A rewritten or
+// missing lock is reported with the next step instead of passing silently.
 LockCheck check_project_lock(const fs::path& project, LockMode mode) {
     std::string error;
-    if (!run_lock(project, mode, error)) {
+    LockNote note = LockNote::None;
+    if (!run_lock(project, mode, error, &note)) {
         std::println(std::cerr, "{}", error);
+        if (mode != LockMode::Update)
+            std::println(std::cerr, "hint: 'aura update' or 'aura add' rewrites aura.lock; "
+                                    "commit it, then rerun");
         return LockCheck::Fail;
+    }
+    switch (note) {
+        case LockNote::Created:
+            std::println(std::cerr, "note: aura.lock was missing; wrote it from the local index");
+            std::println(std::cerr, "hint: commit aura.lock; --locked fails instead of writing");
+            break;
+        case LockNote::Wrote:
+            std::println(std::cerr,
+                         "note: aura.lock did not match aura.toml; rewrote it from the local "
+                         "index");
+            std::println(std::cerr, "hint: commit aura.lock; --locked fails instead of writing");
+            break;
+        case LockNote::NoCatalog:
+            std::println(std::cerr, "note: no aura.lock and no local index; remote dependencies "
+                                    "are not resolved");
+            std::println(std::cerr, "hint: set AURA_PKG_INDEX and run 'aura update' to write "
+                                    "aura.lock");
+            break;
+        case LockNote::None:
+            break;
     }
     return LockCheck::Ok;
 }

@@ -1270,23 +1270,23 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "  --locked  fail when aura.lock disagrees with the manifest\n"
      "  --frozen  do not write aura.lock or use the network\n"},
     {"add", "add a dependency and update aura.lock",
-     "usage: aura add <name>[@<req>] [--git URL] [--path DIR] [--json] [--offline]\n"
+     "usage: aura add <name>[@<req>] [--git URL] [--path DIR] [--locked] [--frozen] [--offline] [--json]\n"
      "\n"
      "Write the dependency into aura.toml [dependencies], resolve aura.lock, and\n"
      "fetch it. Without @<req>, the newest published version becomes ^X.Y.Z.\n"
      "A failed resolution or fetch leaves aura.toml and aura.lock unchanged.\n"},
     {"remove", "remove a dependency and update aura.lock",
-     "usage: aura remove <name> [--json] [--offline]\n"},
+     "usage: aura remove <name> [--locked] [--frozen] [--offline] [--json]\n"},
     {"update", "raise version constraints to the newest published release",
-     "usage: aura update [<name>] [--json] [--offline]\n"
+     "usage: aura update [<name>] [--locked] [--frozen] [--offline] [--json]\n"
      "\n"
      "Raise each constraint's floor to the newest published version it allows\n"
      "(^0.1 -> ^0.1.4) and re-resolve aura.lock; prints old -> new. =X.Y.Z pins\n"
      "and path dependencies stay.\n"},
     {"fetch", "fetch every locked package into the cache",
-     "usage: aura fetch [--locked] [--json] [--offline]\n"},
+     "usage: aura fetch [--locked] [--frozen] [--offline] [--json]\n"},
     {"verify", "re-check locked packages against aura.lock",
-     "usage: aura verify [--json]\n"
+     "usage: aura verify [--locked] [--frozen] [--offline] [--json]\n"
      "\n"
      "Re-hash the vendor copy, path source, or cache copy of every locked package\n"
      "and the host native artifact; a missing package fails. Does not fetch.\n"},

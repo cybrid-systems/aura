@@ -32,11 +32,11 @@ except `verify`, `--offline` (vendor and cache only, same as
 
 | Usage | Does |
 |---|---|
-| `aura add <name>[@<req>] [--git URL] [--path DIR] [--json] [--offline]` | add or replace the dependency line, resolve, fetch |
-| `aura remove <name> [--json] [--offline]` | drop the line and re-resolve |
-| `aura update [<name>] [--json] [--offline]` | raise constraints to the newest release they allow, print `old -> new` |
-| `aura fetch [--locked] [--json] [--offline]` | put every locked package in the cache |
-| `aura verify [--json]` | re-hash vendor, path, and cache copies and native artifacts against the lock |
+| `aura add <name>[@<req>] [--git URL] [--path DIR] [--locked] [--frozen] [--offline] [--json]` | add or replace the dependency line, resolve, fetch |
+| `aura remove <name> [--locked] [--frozen] [--offline] [--json]` | drop the line and re-resolve |
+| `aura update [<name>] [--locked] [--frozen] [--offline] [--json]` | raise constraints to the newest release they allow, print `old -> new` |
+| `aura fetch [--locked] [--frozen] [--offline] [--json]` | put every locked package in the cache |
+| `aura verify [--locked] [--frozen] [--offline] [--json]` | re-hash vendor, path, and cache copies and native artifacts against the lock |
 | `aura vendor [--frozen]` | copy every locked package into `./vendor` |
 | `aura pkg audit` | capabilities each package declares and this application allows |
 
