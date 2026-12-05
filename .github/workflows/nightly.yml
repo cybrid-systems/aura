@@ -292,6 +292,17 @@ jobs:
         AURA_SANDBOX: "off"
       run: ./build_tsan/test_offload_pool
 
+    # Issue #5820: the per-fiber package stack (#5700/#5800/#5803) under
+    # TSAN. Any race report fails the step (halt_on_error, exitcode=66).
+    - name: Package capability fibers under TSAN
+      env:
+        TSAN_OPTIONS: "halt_on_error=1:exitcode=66:second_deadlock_stack=1"
+        AURA_BUILD_DIR: build_tsan
+        AURA_PKG_FIBER_SCALE: "10"
+      run: |
+        python3 tests/python/process/test_package_caps_fiber.py -v
+        python3 tests/python/process/test_package_limits.py -v PackageLimits.test_four_fibers_recurse_independently
+
   # Issue #4889: 10-minute-shape soak. The round count is the knob; the
   # test measures VmRSS inside the process and asserts <10% growth plus a
   # drained queue.

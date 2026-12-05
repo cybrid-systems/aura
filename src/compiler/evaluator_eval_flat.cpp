@@ -3751,6 +3751,10 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
         // must be pushed so evolved code does not keep a package underneath.
         // The same id already on top is not a second package.
         PackageFrame package_frame(*this, cl_copy.package_frame, true);
+        // Issue #5819: never run the body as the caller's package.
+        if (package_frame.exceeded())
+            return make_typed_error(package_depth_exceeded_message(cl_copy.package_frame),
+                                    aura::diag::ErrorKind::InternalError);
         return apply_closure_tw(cid, args, cl_copy, snap_flat_4765, snap_pool_4765, metrics);
     }
 
