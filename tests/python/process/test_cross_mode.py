@@ -27,6 +27,7 @@ PARTS = (
     "xmode_workflow",
     "xmode_typecheck",
     "xmode_vector_math",
+    "xmode_bytes",
 )
 CASES = (
     (
@@ -348,6 +349,11 @@ CASES = (
         5711,
         "test_cosine_512_is_fast",
         "xmode_vector_math.VecHot.test_cosine_512_is_fast",
+    ),
+    (
+        5711,
+        "test_bytes_same_on_all_faces",
+        "xmode_bytes.BytesFaces.test_bytes_same_on_all_faces",
     ),
 )
 
