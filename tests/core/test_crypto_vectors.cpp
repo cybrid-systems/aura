@@ -196,18 +196,17 @@ int main() {
             carry = s >> 8;
         }
         check("ed25519 S+L rejected", !ed25519_verify(big, msg, pk));
-        check("ed25519 short sig rejected",
-              !ed25519_verify(std::span(sig).first(63), msg, pk));
+        check("ed25519 short sig rejected", !ed25519_verify(std::span(sig).first(63), msg, pk));
     }
     {
         std::vector<std::uint8_t> msg;
         for (int i = 0; i < 1000; ++i)
             msg.push_back(static_cast<std::uint8_t>(i % 251));
         check("ed25519 1000-byte message",
-              ed25519_verify(unhex("c64077ae8a59324fa67cdb4a92e0d82e976950f48e89ca459c6e079c54fe0e7ef"
-                                   "12304bd48a8087beb6e3f3c4bbad4bf5eafe800f9c25c2917fe2530fe56d509"),
-                             msg,
-                             unhex("08aac9e1ba313a0274a1e15fa258ad3b7328ddea4f24f6eda088805e7abfe291")));
+              ed25519_verify(
+                  unhex("c64077ae8a59324fa67cdb4a92e0d82e976950f48e89ca459c6e079c54fe0e7ef"
+                        "12304bd48a8087beb6e3f3c4bbad4bf5eafe800f9c25c2917fe2530fe56d509"),
+                  msg, unhex("08aac9e1ba313a0274a1e15fa258ad3b7328ddea4f24f6eda088805e7abfe291")));
     }
 
     check("ct_equal same", ct_equal(B("abc"), B("abc")));

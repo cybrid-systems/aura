@@ -74,12 +74,13 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
 
     // (crypto:sha1 data) (crypto:sha256 data) (crypto:sha512 data) → bytes
     auto one_shot = [&](const char* name, std::vector<std::uint8_t> (*fn)(crypto::Bytes)) {
-        ev.defer_std_host_prim(name, [err, data_of, to_bytes, name, fn](const auto& a) -> EvalValue {
-            std::string d;
-            if (a.empty() || !data_of(a[0], d))
-                return err(std::format("{}: expected bytes or a string", name));
-            return to_bytes(fn(octets(d)));
-        });
+        ev.defer_std_host_prim(
+            name, [err, data_of, to_bytes, name, fn](const auto& a) -> EvalValue {
+                std::string d;
+                if (a.empty() || !data_of(a[0], d))
+                    return err(std::format("{}: expected bytes or a string", name));
+                return to_bytes(fn(octets(d)));
+            });
     };
     one_shot("crypto:sha1", &crypto::sha1);
     one_shot("crypto:sha256", &crypto::sha256);
@@ -87,26 +88,27 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
 
     // (crypto:hash-init 'sha256) → context (bytes); update! mutates it;
     // final returns the digest and leaves the context spent (re-init).
-    ev.defer_std_host_prim("crypto:hash-init", [err, name_of, to_bytes](const auto& a) -> EvalValue {
-        const auto alg = a.empty() ? std::string("sha256") : name_of(a[0]);
-        std::vector<std::uint8_t> buf;
-        auto build = [&]<class H>(Alg tag) {
-            buf.resize(ctx_size<H>());
-            const CtxHeader h{kCtxMagic, tag};
-            const H s{};
-            std::memcpy(buf.data(), &h, sizeof h);
-            std::memcpy(buf.data() + sizeof h, &s, sizeof s);
-        };
-        if (alg == "sha1")
-            build.template operator()<crypto::Sha1>(Alg::Sha1);
-        else if (alg == "sha256")
-            build.template operator()<crypto::Sha256>(Alg::Sha256);
-        else if (alg == "sha512")
-            build.template operator()<crypto::Sha512>(Alg::Sha512);
-        else
-            return err("crypto:hash-init: algorithm must be sha1, sha256 or sha512");
-        return to_bytes(buf);
-    });
+    ev.defer_std_host_prim(
+        "crypto:hash-init", [err, name_of, to_bytes](const auto& a) -> EvalValue {
+            const auto alg = a.empty() ? std::string("sha256") : name_of(a[0]);
+            std::vector<std::uint8_t> buf;
+            auto build = [&]<class H>(Alg tag) {
+                buf.resize(ctx_size<H>());
+                const CtxHeader h{kCtxMagic, tag};
+                const H s{};
+                std::memcpy(buf.data(), &h, sizeof h);
+                std::memcpy(buf.data() + sizeof h, &s, sizeof s);
+            };
+            if (alg == "sha1")
+                build.template operator()<crypto::Sha1>(Alg::Sha1);
+            else if (alg == "sha256")
+                build.template operator()<crypto::Sha256>(Alg::Sha256);
+            else if (alg == "sha512")
+                build.template operator()<crypto::Sha512>(Alg::Sha512);
+            else
+                return err("crypto:hash-init: algorithm must be sha1, sha256 or sha512");
+            return to_bytes(buf);
+        });
 
     // Step a context: copy out, absorb (and maybe finish), store back.
     auto step = [&ev, err, data_of, to_bytes](const auto& a, bool finish,
@@ -159,43 +161,48 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
     });
 
     // (crypto:hmac 'sha256|'sha512 key msg) → bytes
-    ev.defer_std_host_prim("crypto:hmac", [err, data_of, to_bytes, name_of](const auto& a) -> EvalValue {
-        std::string k, m;
-        if (a.size() < 3 || !data_of(a[1], k) || !data_of(a[2], m))
-            return err("crypto:hmac: expected (crypto:hmac 'sha256|'sha512 key msg)");
-        const auto alg = name_of(a[0]);
-        if (alg != "sha256" && alg != "sha512")
-            return err("crypto:hmac: algorithm must be sha256 or sha512");
-        return to_bytes(crypto::hmac(alg == "sha256" ? crypto::Hash::Sha256 : crypto::Hash::Sha512,
-                                     octets(k), octets(m)));
-    });
+    ev.defer_std_host_prim(
+        "crypto:hmac", [err, data_of, to_bytes, name_of](const auto& a) -> EvalValue {
+            std::string k, m;
+            if (a.size() < 3 || !data_of(a[1], k) || !data_of(a[2], m))
+                return err("crypto:hmac: expected (crypto:hmac 'sha256|'sha512 key msg)");
+            const auto alg = name_of(a[0]);
+            if (alg != "sha256" && alg != "sha512")
+                return err("crypto:hmac: algorithm must be sha256 or sha512");
+            return to_bytes(
+                crypto::hmac(alg == "sha256" ? crypto::Hash::Sha256 : crypto::Hash::Sha512,
+                             octets(k), octets(m)));
+        });
 
     // (crypto:pbkdf2-sha256 password salt iterations length) → bytes
-    ev.defer_std_host_prim("crypto:pbkdf2-sha256", [err, data_of, to_bytes](const auto& a) -> EvalValue {
-        std::string p, s;
-        if (a.size() < 4 || !data_of(a[0], p) || !data_of(a[1], s) || !is_int(a[2]) ||
-            !is_int(a[3]))
-            return err("crypto:pbkdf2-sha256: expected (password salt iterations length)");
-        const auto it = as_int(a[2]);
-        const auto len = as_int(a[3]);
-        if (it < 1 || it > 100'000'000 || len < 1 || len > (1 << 20))
-            return err("crypto:pbkdf2-sha256: iterations in [1, 1e8], length in [1, 2^20]");
-        return to_bytes(crypto::pbkdf2_sha256(octets(p), octets(s), static_cast<std::uint32_t>(it),
-                                              static_cast<std::size_t>(len)));
-    });
+    ev.defer_std_host_prim(
+        "crypto:pbkdf2-sha256", [err, data_of, to_bytes](const auto& a) -> EvalValue {
+            std::string p, s;
+            if (a.size() < 4 || !data_of(a[0], p) || !data_of(a[1], s) || !is_int(a[2]) ||
+                !is_int(a[3]))
+                return err("crypto:pbkdf2-sha256: expected (password salt iterations length)");
+            const auto it = as_int(a[2]);
+            const auto len = as_int(a[3]);
+            if (it < 1 || it > 100'000'000 || len < 1 || len > (1 << 20))
+                return err("crypto:pbkdf2-sha256: iterations in [1, 1e8], length in [1, 2^20]");
+            return to_bytes(crypto::pbkdf2_sha256(octets(p), octets(s),
+                                                  static_cast<std::uint32_t>(it),
+                                                  static_cast<std::size_t>(len)));
+        });
 
     // (crypto:hkdf-sha256 ikm salt info length) → bytes
-    ev.defer_std_host_prim("crypto:hkdf-sha256", [err, data_of, to_bytes](const auto& a) -> EvalValue {
-        std::string ikm, salt, info;
-        if (a.size() < 4 || !data_of(a[0], ikm) || !data_of(a[1], salt) || !data_of(a[2], info) ||
-            !is_int(a[3]))
-            return err("crypto:hkdf-sha256: expected (ikm salt info length)");
-        const auto len = as_int(a[3]);
-        if (len < 1 || len > 255 * 32)
-            return err("crypto:hkdf-sha256: length must be in [1, 8160]");
-        return to_bytes(crypto::hkdf_sha256(octets(ikm), octets(salt), octets(info),
-                                            static_cast<std::size_t>(len)));
-    });
+    ev.defer_std_host_prim(
+        "crypto:hkdf-sha256", [err, data_of, to_bytes](const auto& a) -> EvalValue {
+            std::string ikm, salt, info;
+            if (a.size() < 4 || !data_of(a[0], ikm) || !data_of(a[1], salt) ||
+                !data_of(a[2], info) || !is_int(a[3]))
+                return err("crypto:hkdf-sha256: expected (ikm salt info length)");
+            const auto len = as_int(a[3]);
+            if (len < 1 || len > 255 * 32)
+                return err("crypto:hkdf-sha256: length must be in [1, 8160]");
+            return to_bytes(crypto::hkdf_sha256(octets(ikm), octets(salt), octets(info),
+                                                static_cast<std::size_t>(len)));
+        });
 
     // (crypto:ed25519-verify signature message public-key) → bool
     ev.defer_std_host_prim("crypto:ed25519-verify", [err, data_of](const auto& a) -> EvalValue {
