@@ -3761,6 +3761,10 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
         // must be pushed so evolved code does not keep a package underneath.
         // The same id already on top is not a second package.
         PackageFrame package_frame(*this, cl_copy.package_frame, true);
+        // Issue #5819: never run the body as the caller's package.
+        if (package_frame.exceeded())
+            return make_typed_error(package_depth_exceeded_message(cl_copy.package_frame),
+                                    aura::diag::ErrorKind::InternalError);
         return apply_closure_tw(cid, args, cl_copy, snap_flat_4765, snap_pool_4765, metrics);
     }
 
@@ -16558,31 +16562,25 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
             auto& package_ctx = eval_ctx();
             if (!inline_package_pushed) {
                 // Same package (or root on an empty stack): the capability
-                // owner does not change. Pushing a copy spent the 64-slot
-                // body stack on one recursive function.
-                if (!push_package_frame_unless_same(frame_id)) {
-                    const bool same =
-                        (frame_id == 0 && package_ctx.package_depth == 0) ||
-                        (package_ctx.package_depth > 0 &&
-                         package_ctx.package_stack[package_ctx.package_depth - 1] == frame_id);
-                    if (same)
-                        return std::nullopt;
+                // owner does not change, so nothing is pushed.
+                const auto pushed = push_package_frame_unless_same(frame_id);
+                if (pushed == PackagePush::DepthExceeded)
                     return std::unexpected(
                         aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,
-                                               "error: too many packages to track capabilities"});
-                }
-                inline_package_pushed = true;
+                                               package_depth_exceeded_message(frame_id)});
+                inline_package_pushed = pushed == PackagePush::Pushed;
                 return std::nullopt;
             }
             // A tail call into std keeps the caller's package. std runs
             // on that package's behalf; replacing the slot would judge
             // the primitive as root.
-            if (frame_id == 1 && package_ctx.package_depth > 0 &&
-                package_ctx.package_stack[package_ctx.package_depth - 1] != 1)
+            const auto top = package_top(package_ctx);
+            if (frame_id == 1 && package_ctx.package_depth > 0 && top != 1)
                 return std::nullopt;
-            if (package_ctx.package_depth > 0 &&
-                package_ctx.package_stack[package_ctx.package_depth - 1] != frame_id)
-                package_ctx.package_stack[package_ctx.package_depth - 1] = frame_id;
+            if (package_ctx.package_depth > 0 && top != frame_id)
+                set_package_frame_at(package_ctx,
+                                     static_cast<std::uint16_t>(package_ctx.package_depth - 1),
+                                     frame_id);
             return std::nullopt;
         };
 

@@ -2323,7 +2323,7 @@ bool Evaluator::deny_package_capability(std::uint16_t req_bits) noexcept {
     std::uint16_t owner = 0;
     bool found = false;
     for (std::uint16_t depth = package_depth; depth > 0; --depth) {
-        const auto frame_id = eval_ctx().package_stack[depth - 1];
+        const auto frame_id = package_frame_at(eval_ctx(), static_cast<std::uint16_t>(depth - 1));
         if (frame_id == 1)
             continue; // std executes as the nearest non-std caller
         owner = frame_id;
@@ -2385,14 +2385,48 @@ std::uint16_t Evaluator::bind_loaded_module_package(std::uint8_t kind, std::stri
         package_slots_[index].intersect = true;
         return static_cast<std::uint16_t>(index);
     }
-    if (package_slots_.size() >= kPackageStackCap)
-        return 0;
+    if (package_slots_.size() >= kPackageTableCap)
+        return 0; // caller reports package_table_full_message(name)
     PackageSlot slot;
     slot.name = std::move(name);
     slot.declared = masked;
     slot.intersect = true;
     package_slots_.push_back(std::move(slot));
     return static_cast<std::uint16_t>(package_slots_.size() - 1);
+}
+
+std::uint16_t Evaluator::initial_package_depth_limit() noexcept {
+    // Issue #5819: AURA_PACKAGE_DEPTH_LIMIT=N (1..65535) per process start;
+    // anything else keeps the default.
+    const char* raw = std::getenv("AURA_PACKAGE_DEPTH_LIMIT");
+    if (raw == nullptr || *raw == '\0')
+        return kPackageDepthDefault;
+    unsigned long value = 0;
+    const auto* end = raw + std::strlen(raw);
+    const auto [ptr, ec] = std::from_chars(raw, end, value);
+    if (ec != std::errc{} || ptr != end || value == 0 || value > 65535UL)
+        return kPackageDepthDefault;
+    return static_cast<std::uint16_t>(value);
+}
+
+std::string Evaluator::package_depth_exceeded_message(std::uint16_t frame_id) const {
+    std::string name;
+    if (frame_id == 0)
+        name = "<root>";
+    else if (frame_id == 1)
+        name = "<std>";
+    else if (frame_id < package_slots_.size() && !package_slots_[frame_id].name.empty())
+        name = package_slots_[frame_id].name;
+    else
+        name = "package";
+    return std::format("package-depth-exceeded: package {} at depth {} (limit {}); hint: "
+                       "set AURA_PACKAGE_DEPTH_LIMIT to raise it",
+                       name, eval_ctx().package_depth, package_depth_limit_);
+}
+
+std::string Evaluator::package_table_full_message(std::string_view name) {
+    return std::format("package-table-full: package {} (limit {} packages per process)",
+                       name.empty() ? std::string_view{"package"} : name, kPackageTableCap - 2);
 }
 
 std::uint16_t Evaluator::package_frame_of_closure(std::uint64_t closure_id) const noexcept {

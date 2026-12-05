@@ -8258,13 +8258,7 @@ private:
     // Erase bumps on its own, before the cid can be reused.
     void publish_closure_locked(ClosureId cid, Closure closure) {
         // Issue #5700: stamp before the move. The move ctor copies the field.
-        const auto package_depth = eval_ctx().package_depth;
-        std::uint16_t top_frame = 0;
-        if (package_depth != 0) {
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-            top_frame = eval_ctx().package_stack[package_depth - 1];
-        }
-        closure.package_frame = top_frame;
+        closure.package_frame = package_top(eval_ctx());
         auto& map = closures_shards_[closures_shard_index(cid)].map;
         const auto position = map.find(cid);
         if (position == map.end()) {
@@ -8313,10 +8307,18 @@ private:
     // defmacro registered in that window is stdlib-owned (see
     // MacroDef::stdlib_module).
     std::uint32_t stdlib_module_load_depth_ = 0;
-    // Issue #5700: named-package table cap. Index 0 is root and 1 is std;
-    // neither is intersected. Named packages start at 2. The call stack
-    // itself lives on the running body's fiber context (same width).
-    static constexpr std::uint16_t kPackageStackCap = 64;
+    // Issue #5700: package table. Index 0 is root and 1 is std; neither is
+    // intersected. Named packages start at 2. The call stack itself lives
+    // on the running body's fiber context.
+    // Issue #5819: the table grows on demand up to kPackageTableCap entries
+    // (per Evaluator, not a process table); a full table is
+    // `package-table-full`. Cross-package call depth is capped by
+    // package_depth_limit_ (default kPackageDepthDefault; AURA_PACKAGE_DEPTH_LIMIT
+    // overrides it, 1..65535); deeper is `package-depth-exceeded`.
+    static constexpr std::size_t kPackageTableCap = 1024;
+    static constexpr std::uint16_t kPackageDepthDefault = 4096;
+    [[nodiscard]] static std::uint16_t initial_package_depth_limit() noexcept;
+    std::uint16_t package_depth_limit_ = initial_package_depth_limit();
     struct PackageSlot {
         std::string name;
         std::uint16_t declared = 0;
@@ -8487,29 +8489,28 @@ private:
 
 public:
     // Issue #5700: push the package that owns the module or closure about to
-    // run. Overflow refuses the push; the caller must not pop. The slots
-    // are the running body's, so a second fiber cannot move this depth.
-    [[nodiscard]] bool push_package_frame(std::uint16_t frame_id) noexcept {
-        static_assert(kPackageStackCap == aura::core::fiber_ctx::Context::kPackageCallStackCap);
+    // run. The frames are the running body's, so a second fiber cannot move
+    // this depth.
+    // Issue #5819: DepthExceeded refuses the push (the caller must not pop
+    // and must fail closed with package_depth_exceeded_message()). Same:
+    // the package already on top keeps owning the capabilities, nothing was
+    // pushed, nothing to pop.
+    enum class PackagePush : std::uint8_t { Pushed, Same, DepthExceeded };
+    [[nodiscard]] PackagePush push_package_frame(std::uint16_t frame_id) noexcept {
         auto& ctx = eval_ctx();
-        if (ctx.package_depth >= kPackageStackCap)
-            return false;
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-        ctx.package_stack[ctx.package_depth] = frame_id;
+        if (ctx.package_depth >= package_depth_limit_ || !package_store_next(ctx, frame_id))
+            return PackagePush::DepthExceeded;
         ++ctx.package_depth;
-        return true;
+        return PackagePush::Pushed;
     }
-    // Same package already on top does not change the capability owner.
-    // A recursive body must not spend one of the 64 slots per frame.
-    // Root on an empty stack is already root. Returns true only when the
-    // caller must pop.
-    [[nodiscard]] bool push_package_frame_unless_same(std::uint16_t frame_id) noexcept {
+    // A recursive body of one package does not spend a frame per call.
+    // Root on an empty stack is already root.
+    [[nodiscard]] PackagePush push_package_frame_unless_same(std::uint16_t frame_id) noexcept {
         auto& ctx = eval_ctx();
         if (frame_id == 0 && ctx.package_depth == 0)
-            return false;
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-        if (ctx.package_depth > 0 && ctx.package_stack[ctx.package_depth - 1] == frame_id)
-            return false;
+            return PackagePush::Same;
+        if (ctx.package_depth > 0 && package_top(ctx) == frame_id)
+            return PackagePush::Same;
         return push_package_frame(frame_id);
     }
     void pop_package_frame() noexcept {
@@ -8517,17 +8518,21 @@ public:
         if (ctx.package_depth > 0)
             --ctx.package_depth;
     }
+    // `package-depth-exceeded: package NAME at depth N (limit M)`.
+    [[nodiscard]] std::string package_depth_exceeded_message(std::uint16_t frame_id) const;
+    // `package-table-full: package NAME (limit N)`.
+    [[nodiscard]] static std::string package_table_full_message(std::string_view name);
     class PackageFrame {
     public:
         // unless_same: a closure apply of the package already running does
-        // not push. Module load passes the default and still requires the
-        // depth to grow.
+        // not push. Module load passes the default and always pushes.
         explicit PackageFrame(Evaluator& evaluator, std::uint16_t frame_id,
                               bool unless_same = false) noexcept
             : evaluator_(&evaluator) {
-            const bool pushed = unless_same ? evaluator.push_package_frame_unless_same(frame_id)
+            const auto pushed = unless_same ? evaluator.push_package_frame_unless_same(frame_id)
                                             : evaluator.push_package_frame(frame_id);
-            if (!pushed)
+            exceeded_ = pushed == PackagePush::DepthExceeded;
+            if (pushed != PackagePush::Pushed)
                 evaluator_ = nullptr;
         }
         PackageFrame(const PackageFrame&) = delete;
@@ -8536,9 +8541,11 @@ public:
             if (evaluator_ != nullptr)
                 evaluator_->pop_package_frame();
         }
+        [[nodiscard]] bool exceeded() const noexcept { return exceeded_; }
 
     private:
         Evaluator* evaluator_ = nullptr;
+        bool exceeded_ = false;
     };
     // kind: 0 root, 1 std, 2 named. Named ids start at 2.
     [[nodiscard]] std::uint16_t bind_loaded_module_package(std::uint8_t kind, std::string name,

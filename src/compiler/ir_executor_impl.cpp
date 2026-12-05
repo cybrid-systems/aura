@@ -1311,12 +1311,18 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
     // body that calls a protected primitive without re-entering apply.
     struct IrPackageFrame {
         Evaluator* evaluator_ = nullptr;
+        // Issue #5819: a refused push must not run the body as the caller's
+        // package (fail closed, like the tree walker).
+        bool exceeded = false;
+        std::uint16_t frame_id = 0;
         explicit IrPackageFrame(Evaluator* evaluator, std::uint64_t closure_id) noexcept {
             if (evaluator == nullptr)
                 return;
-            const std::uint16_t frame_id = evaluator->package_frame_of_closure(closure_id);
+            frame_id = evaluator->package_frame_of_closure(closure_id);
             // Same package already running does not take another slot.
-            if (evaluator->push_package_frame_unless_same(frame_id))
+            const auto pushed = evaluator->push_package_frame_unless_same(frame_id);
+            exceeded = pushed == Evaluator::PackagePush::DepthExceeded;
+            if (pushed == Evaluator::PackagePush::Pushed)
                 evaluator_ = evaluator;
         }
         ~IrPackageFrame() noexcept {
@@ -1326,6 +1332,14 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
         IrPackageFrame(const IrPackageFrame&) = delete;
         IrPackageFrame& operator=(const IrPackageFrame&) = delete;
     } ir_package_frame(context_.evaluator, closure_id);
+    if (ir_package_frame.exceeded) {
+        call_stack_.resize(base);
+        Diagnostic diag{
+            ErrorKind::InternalError,
+            context_.evaluator->package_depth_exceeded_message(ir_package_frame.frame_id)};
+        context_.evaluator->park_raised_diagnostic(diag);
+        return std::unexpected(std::move(diag));
+    }
     auto result = drain_call_stack(base);
     if (!result && depth_exceeded_) {
         // Issue #4620: the service's bridge (dispatch_ir_define_closure)

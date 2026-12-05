@@ -919,6 +919,9 @@ void RegSplitParts::register_set_code_primitive(PrimRegistrar add, Evaluator& ev
             // Issue #5700: code installed from here belongs to the application.
             // The mutate check above still saw the calling package.
             Evaluator::PackageFrame evolved_root(ev, 0);
+            if (evolved_root.exceeded()) // Issue #5819: fail closed
+                return ev.make_typed_error(ev.package_depth_exceeded_message(0),
+                                           aura::diag::ErrorKind::InternalError);
             // Issue #4546: pre_cache (cache_define tree-walks a define whose
             // body stays off IR, e.g. a recursive letrec) re-keys top_ to the
             // new workspace pool via the Define arm's set_pool. Restore the
@@ -1986,6 +1989,9 @@ void RegSplitParts::register_eval_current_primitive(PrimRegistrar add, Evaluator
         // Issue #5700: evolved application code is root, even when a package
         // called eval-current. Nested package loads push their own frame.
         Evaluator::PackageFrame evolved_root(ev, 0);
+        if (evolved_root.exceeded()) // Issue #5819: fail closed
+            return ev.make_typed_error(ev.package_depth_exceeded_message(0),
+                                       aura::diag::ErrorKind::InternalError);
         auto result = ev.eval_flat(*flat, *pool, expanded, ev.top_);
 
         // Issue #2579 / #687: after tree-walker multi-define, record value
@@ -2098,6 +2104,9 @@ void RegSplitParts::register_eval_current_output_primitive(PrimRegistrar add, Ev
     add(aura::compiler::prim::kEvalCurrentOutput, [&ev, mev](const auto&) {
         // Issue #5700: same root stamp as eval-current.
         Evaluator::PackageFrame evolved_root(ev, 0);
+        if (evolved_root.exceeded()) // Issue #5819: fail closed
+            return ev.make_typed_error(ev.package_depth_exceeded_message(0),
+                                       aura::diag::ErrorKind::InternalError);
         // Issue #5315: same catchable pending-parse face as eval-current.
         auto pending = ev.take_set_code_error();
         if (!pending.first.empty()) {

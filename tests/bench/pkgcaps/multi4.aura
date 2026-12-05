@@ -1,0 +1,11 @@
+;; multi4: 4 fibers x 50k string-append (#5803 pause workload, #5820 gate).
+(require "std/iter" all:)
+(define (work tag)
+  (let ((i 0) (s ""))
+    (while (lambda () (< i 50000)) (lambda ()
+      (set! s (string-append tag (number->string i)))
+      (set! i (+ i 1))))
+    s))
+(define fs (map (lambda (t) (fiber:spawn (lambda () (work t)))) (list "a" "b" "c" "d")))
+(display (map fiber:join fs))
+(newline)
