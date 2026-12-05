@@ -61,7 +61,7 @@ inline constexpr StdLeaving kStdLeaving[] = {
     {"kir-build", "aura-kir", "#5708", true},
     {"kir-gpu", "aura-kir", "#5708", true},
     {"kir-sched", "aura-kir", "#5708", true},
-    {"mcp", "aura-mcp", "#5709", false},
+    {"mcp", "aura-mcp", "#5709", true},
     {"moead", "aura-evo-algos", "#5707", true},
     {"negative", "aura-evo-algos", "#5707", true},
     {"pareto", "aura-evo-algos", "#5707", true},

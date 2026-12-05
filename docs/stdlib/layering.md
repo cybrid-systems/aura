@@ -5,11 +5,12 @@ follows Aura) and a third-party package (its own repository, its own semver).
 Epic #5691 stays open. This page classifies `lib/std`. It does not move
 modules, and it does not add a package manager.
 
-The table is the live `lib/std/*.aura` set: **96** modules
-(留 92, 迁出 2, 下沉 2). #5710 removed the six 删除 and 移出 modules, #5707
+The table is the live `lib/std/*.aura` set: **95** modules
+(留 92, 迁出 1, 下沉 2). #5710 removed the six 删除 and 移出 modules, #5707
 moved the 14 `aura-evo-algos` modules to `lib/contrib/aura-evo-algos/`, and
-#5708 moved the 5 `aura-kir` modules to `lib/contrib/aura-kir/`; they are
-listed under [Retired](#retired-5710).
+#5708 moved the 5 `aura-kir` modules to `lib/contrib/aura-kir/`, and #5709
+moved `mcp` to `lib/contrib/aura-mcp/`; they are listed under
+[Retired](#retired-5710). `git` still leaves under #5709 (see that issue).
 The epic's "123 modules" was main `88886c2a`. A sibling `.aura-type` file is
 a companion, not a module. `lib/std/tests/` is not a std module.
 
@@ -177,7 +178,6 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `webhook` | 819 | 留 | Inbound HTTP stays until a std/http server exists (v0.3.10 nonblocking IO), then reimplement or drop. | std | — |
 | `workspace` | 201 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
 | `git` | 24 | 迁出 | Wraps the git CLI and needs exec. A specific external tool (criteria 1 and 2). | aura-git | #5709 |
-| `mcp` | 240 | 迁出 | MCP stdio client. Protocol version follows the MCP spec, not Aura (criteria 1 and 3). | aura-mcp | #5709 |
 | `bytevector` | 163 | 下沉 | R7RS surface stays as a wrapper. The binary base becomes a pinnable, zero-copy bytes type. | core (std keeps the wrapper) | #5711 |
 | `vector-math` | 261 | 下沉 | f64 batch ops (dot, norm, axpy, cosine) are a hot path. The module stays as a wrapper, with a pure reference for differential tests. | core (std keeps the wrapper) | #5711 |
 
@@ -234,3 +234,4 @@ capability check (#5700), not as std.
 | `kir-build` | package | `aura-kir` (`lib/contrib/aura-kir/kir-build.aura`, #5708) |
 | `kir-gpu` | package | `aura-kir` (`lib/contrib/aura-kir/kir-gpu.aura`, #5708) |
 | `kir-sched` | package | `aura-kir` (`lib/contrib/aura-kir/kir-sched.aura`, #5708) |
+| `mcp` | package | `aura-mcp` (`lib/contrib/aura-mcp/mcp.aura`, #5709) |
