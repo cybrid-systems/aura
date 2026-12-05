@@ -164,6 +164,19 @@ def probe_of(package: str) -> str:
     return package.replace("-", "_") + "_probe"
 
 
+def host_target() -> str:
+    machine = os.uname().machine
+    if machine in ("aarch64", "arm64"):
+        return "linux-arm64-gnu"
+    if machine in ("x86_64", "amd64"):
+        return "linux-x86_64-gnu"
+    raise AssertionError(machine)
+
+
+def other_target() -> str:
+    return "linux-x86_64-gnu" if host_target() == "linux-arm64-gnu" else "linux-arm64-gnu"
+
+
 def ext_source(symbol: str, value: int) -> str:
     return f"int {symbol}(void) {{ return {value}; }}\n"
 
@@ -277,7 +290,7 @@ class PackageNative(unittest.TestCase):
             "native": native,
         }
 
-    def qemu_probe(self, archive: Path, symbol: str) -> str:
+    def qemu_probe(self, archive: Path, symbol: str, target: str) -> str:
         raw = subprocess.run(["zstd", "-d", "-c", str(archive)], check=True, capture_output=True).stdout
         dest = self.root / "qemu-root" / archive.stem
         dest.mkdir(parents=True)
@@ -287,21 +300,21 @@ class PackageNative(unittest.TestCase):
         self.assertEqual(len(objects), 1, objects)
         caller_c = self.root / "caller.c"
         caller_c.write_text(CALLER)
-        caller = self.root / "caller-x86"
-        compiled = subprocess.run(
-            ["x86_64-linux-gnu-gcc", "-O2", "-o", str(caller), str(caller_c), "-ldl"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        caller = self.root / "caller-probe"
+        # The host artifact is a native .so. The other GNU target needs the
+        # cross driver and qemu, which CI installs for that one arch.
+        if target == host_target():
+            cc = ["gcc", "-O2", "-o", str(caller), str(caller_c), "-ldl"]
+            run = [str(caller), str(objects[0]), symbol]
+        elif target == "linux-x86_64-gnu":
+            cc = ["x86_64-linux-gnu-gcc", "-O2", "-o", str(caller), str(caller_c), "-ldl"]
+            run = ["qemu-x86_64", "-L", "/usr/x86_64-linux-gnu", str(caller), str(objects[0]), symbol]
+        else:
+            cc = ["aarch64-linux-gnu-gcc", "-O2", "-o", str(caller), str(caller_c), "-ldl"]
+            run = ["qemu-aarch64", "-L", "/usr/aarch64-linux-gnu", str(caller), str(objects[0]), symbol]
+        compiled = subprocess.run(cc, capture_output=True, text=True, check=False)
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
-        ran = subprocess.run(
-            ["qemu-x86_64", "-L", "/usr/x86_64-linux-gnu", str(caller), str(objects[0]), symbol],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
+        ran = subprocess.run(run, capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         return ran.stdout
 
@@ -312,15 +325,17 @@ class PackageNative(unittest.TestCase):
         sentinel = b"version = 1\n# shared lock stays byte-for-byte\n"
         (repo / "aura.lock").write_bytes(sentinel)
         dest = self.root / "dist"
-        arm = self.build(repo, "linux-arm64-gnu", dest)
-        again = self.build(repo, "linux-arm64-gnu", dest)
+        host = host_target()
+        other = other_target()
+        arm = self.build(repo, host, dest)
+        again = self.build(repo, host, dest)
         self.assertEqual(again["sha256"], arm["sha256"])
         self.assertEqual(len(list(dest.glob("*.tar.zst"))), 1)
-        cross = self.build(repo, "linux-x86_64-gnu", dest)
+        cross = self.build(repo, other, dest)
         self.assertEqual(len(list(dest.glob("*.tar.zst"))), 2)
         arm_bytes = Path(arm["url"].removeprefix("file://")).read_bytes()
         (repo / "native" / "ext.c").write_text(ext_source(probe_of("leftpkg"), 5700))
-        refused = self.invoke(repo, ["pkg", "build", "--target", "linux-arm64-gnu", "--dest", str(dest)])
+        refused = self.invoke(repo, ["pkg", "build", "--target", host, "--dest", str(dest)])
         self.assertNotEqual(refused.returncode, 0, refused.stdout)
         self.assertIn("error: artifact overwrite", refused.stderr)
         self.assertEqual(Path(arm["url"].removeprefix("file://")).read_bytes(), arm_bytes)
@@ -331,8 +346,8 @@ class PackageNative(unittest.TestCase):
         arm_path = Path(arm["url"].removeprefix("file://"))
         cross_path = Path(cross["url"].removeprefix("file://"))
         native = [
-            signed_native(arm_path, "linux-arm64-gnu", private),
-            signed_native(cross_path, "linux-x86_64-gnu", private),
+            signed_native(arm_path, host, private),
+            signed_native(cross_path, other, private),
         ]
         index = self.root / "index"
         self.write_index(
@@ -353,13 +368,13 @@ class PackageNative(unittest.TestCase):
         self.assertIn("git+" + file_url(repo), lock)
         self.assertIn(commit, lock)
         self.assertIn(tree, lock)
-        self.assertIn("linux-arm64-gnu", lock)
-        self.assertIn("linux-x86_64-gnu", lock)
+        self.assertIn(host, lock)
+        self.assertIn(other, lock)
         self.assertIn(native[0]["sig"], lock)
         self.assertIn(native[0]["key"], lock)
-        self.assertEqual(self.qemu_probe(cross_path, probe_of("leftpkg")), "5698\n")
+        self.assertEqual(self.qemu_probe(cross_path, probe_of("leftpkg"), other), "5698\n")
 
-        cached = [path for path in (self.home / ".aura" / "pkg" / "leftpkg").rglob("linux-arm64-gnu") if path.is_file()]
+        cached = [path for path in (self.home / ".aura" / "pkg" / "leftpkg").rglob(host) if path.is_file()]
         self.assertEqual(len(cached), 1)
         original = cached[0].read_bytes()
         cached[0].chmod(0o644)
@@ -386,10 +401,10 @@ class PackageNative(unittest.TestCase):
         self.init_package(repo, "leftpkg", "1.0.0", 5698, manifest_text(probe_of("leftpkg")))
         commit, tree = snap(repo, "v1.0.0")
         dest = self.root / "dist"
-        built = self.build(repo, "linux-arm64-gnu", dest)
+        built = self.build(repo, host_target(), dest)
         path = Path(built["url"].removeprefix("file://"))
         unsigned = {
-            "target": "linux-arm64-gnu",
+            "target": host_target(),
             "url": file_url(path),
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
@@ -420,7 +435,7 @@ class PackageNative(unittest.TestCase):
             manifest_text(probe_of("badlib"), soname="libno-such-pkg.so.0", minimum="1"),
         )
         bad_commit, bad_tree = snap(bad_repo, "v1.0.0")
-        bad_built = self.build(bad_repo, "linux-arm64-gnu", self.root / "bad-dist")
+        bad_built = self.build(bad_repo, host_target(), self.root / "bad-dist")
         bad_path = Path(bad_built["url"].removeprefix("file://"))
         private = Ed25519PrivateKey.generate()
         bad_index = self.root / "index-bad"
@@ -434,7 +449,7 @@ class PackageNative(unittest.TestCase):
                         bad_repo,
                         bad_commit,
                         bad_tree,
-                        [signed_native(bad_path, "linux-arm64-gnu", private)],
+                        [signed_native(bad_path, host_target(), private)],
                     )
                 ]
             },
@@ -449,12 +464,12 @@ class PackageNative(unittest.TestCase):
         official_repo = self.root / "repos" / "aura-pg"
         self.init_package(official_repo, "aura-pg", "0.1.0", 1, manifest_text(probe_of("aura-pg")))
         official_commit, official_tree = snap(official_repo, "v0.1.0")
-        official_built = self.build(official_repo, "linux-arm64-gnu", self.root / "official-dist")
+        official_built = self.build(official_repo, host_target(), self.root / "official-dist")
         official_path = Path(official_built["url"].removeprefix("file://"))
         official_key = Ed25519PrivateKey.generate()
         attacker = Ed25519PrivateKey.generate()
         bare = {
-            "target": "linux-arm64-gnu",
+            "target": host_target(),
             "url": file_url(official_path),
             "sha256": hashlib.sha256(official_path.read_bytes()).hexdigest(),
         }
@@ -473,7 +488,7 @@ class PackageNative(unittest.TestCase):
         self.assertNotEqual(official_run.returncode, 0)
         self.assertIn("official artifacts must be signed", official_run.stderr)
 
-        signed = signed_native(official_path, "linux-arm64-gnu", attacker)
+        signed = signed_native(official_path, host_target(), attacker)
         impostor = self.line("aura-pg", "0.1.0", official_repo, official_commit, official_tree, [signed])
         impostor_index = self.root / "index-official-impostor"
         self.write_index(
@@ -495,7 +510,7 @@ class PackageNative(unittest.TestCase):
         commit, tree = snap(repo, "v1.0.0")
         sentinel = b"version = 1\n# not rewritten by aura pkg build\n"
         (repo / "aura.lock").write_bytes(sentinel)
-        published = self.build(repo, "linux-arm64-gnu", self.root / "published")
+        published = self.build(repo, host_target(), self.root / "published")
         private = Ed25519PrivateKey.generate()
         path = Path(published["url"].removeprefix("file://"))
         index = self.root / "index-local"
@@ -509,7 +524,7 @@ class PackageNative(unittest.TestCase):
                         repo,
                         commit,
                         tree,
-                        [signed_native(path, "linux-arm64-gnu", private)],
+                        [signed_native(path, host_target(), private)],
                     )
                 ]
             },
@@ -522,7 +537,7 @@ class PackageNative(unittest.TestCase):
         called = self.invoke(project, ["pkg", "call", "leftpkg", probe_of("leftpkg")], AURA_PKG_INDEX=str(index))
         self.assertEqual(called.stdout, "5698\n")
         (repo / "native" / "ext.c").write_text(ext_source(probe_of("leftpkg"), 5700))
-        rebuilt = self.build(repo, "linux-arm64-gnu", self.root / "rebuilt")
+        rebuilt = self.build(repo, host_target(), self.root / "rebuilt")
         self.assertNotEqual(rebuilt["sha256"], published["sha256"])
         self.assertEqual((repo / "aura.lock").read_bytes(), sentinel)
         self.assertIn(rebuilt["sha256"], (repo / "aura.lock.local").read_text())

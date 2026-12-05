@@ -363,14 +363,21 @@ class CrossModeConsistency(unittest.TestCase):
             off = _emit_c_run(p1, off_env, keep_source=True)
             self.assertEqual(off["status"], "ran", off["stderr"][-800:])
             self.assertEqual(off["stdout"], base["stdout"])
-            emitted_on = on["source"].count("aura_c_make_closure(")
-            emitted_off = off["source"].count("aura_c_make_closure(")
+
+            # #5735 emits a NoEscape MakeClosure as aura_c_sclosure_new.
+            # The runtime prelude's aura_c_make_closure helpers stay in both
+            # translations, so that name alone no longer moves.
+            def closure_sites(source: str) -> int:
+                return source.count("aura_c_make_closure(") + source.count("aura_c_sclosure_new(")
+
+            emitted_on = closure_sites(on["source"])
+            emitted_off = closure_sites(off["source"])
             self.assertLess(emitted_on, emitted_off, (emitted_on, emitted_off))
 
             escaped = _emit_c_run(p2, _env(None), keep_source=True)
             self.assertEqual(escaped["status"], "ran", escaped["stderr"][-800:])
             self.assertEqual(escaped["stdout"], base["stdout"])
-            self.assertGreater(escaped["source"].count("aura_c_make_closure("), emitted_on)
+            self.assertGreater(closure_sites(escaped["source"]), emitted_on)
 
             jit = subprocess.run(
                 [str(AURA_BIN), "--jit", str(p1)],

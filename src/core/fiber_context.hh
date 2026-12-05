@@ -118,6 +118,13 @@ struct Context {
     // its own context, so it follows that body across a steal.
     bool file_diag_in_fiber_body = false;
     int try_body_depth = 0;
+    // Issue #5700: package-capability frames of the running body. This was
+    // one Evaluator array, so fiber:spawn threads pushed the same 64 slots
+    // and a same-package recursion overflowed it. Width matches
+    // Evaluator::kPackageStackCap.
+    static constexpr std::uint16_t kPackageCallStackCap = 64;
+    std::uint16_t package_stack[kPackageCallStackCap]{};
+    std::uint16_t package_depth = 0;
     // Issue #4717: the pool/flat the body's intern lookups are bound to.
     // The intern TABLES are shared read-mostly data (#4719); which pool they
     // are currently keyed for is per-body execution state.
