@@ -1,4 +1,5 @@
 // aura_jit.cpp — LLVM ORC JIT backend for Aura IR
+#include "core/escape_analysis.hh"
 #include "core/runtime_config.hh"
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include <bit>
@@ -1184,7 +1185,7 @@ struct LLVMBuilder {
         spair_car_f.assign(2ull * n, nullptr);
         spair_cdr_f.assign(2ull * n, nullptr);
         spair_f.assign(2ull * n, 0);
-        if (!jit_sr_enabled() || !jit_l1_enabled())
+        if (!jit_sr_enabled() || !jit_l1_enabled() || !aura::escape::escape_enabled())
             return;
         // Issue #4605 §1: the scalar-replaced pair nodes and the
         // provably-float field of each of them were computed together
@@ -1217,6 +1218,8 @@ struct LLVMBuilder {
         }
         if (metrics && replaced)
             metrics->l3_pairs_scalar_replaced_total.fetch_add(replaced, std::memory_order_relaxed);
+        if (replaced)
+            aura::escape::global_state().note_stack_replaced_alloc(replaced, replaced * 16);
         if (metrics && float_fields)
             metrics->l3_pairs_float_fields_total.fetch_add(float_fields, std::memory_order_relaxed);
     }
@@ -3673,9 +3676,12 @@ public:
                 // hot update.
                 if (fn.name && fn.name[0])
                     aura_note_ir_func_owner(static_cast<int64_t>(inst.ops[1]), fn.name);
-                // Check escape analysis: non-escaping closures use arena allocation
-                if (fn.escape_map && result_slot < fn.local_count && !fn.escape_map[result_slot]) {
-                    // NON_ESCAPING: arena-allocated closure
+                // Check 3-tier escape analysis (#5735): NoEscape (0) and FiberLocal (2)
+                // use arena allocation; Escape (1) or AURA_ESCAPE=0 uses shared heap.
+                if (aura::escape::escape_enabled() && fn.escape_map &&
+                    result_slot < fn.local_count &&
+                    !aura::escape::is_escaped(fn.escape_map[result_slot])) {
+                    // NoEscape / FiberLocal: arena-allocated closure
                     auto call = irb->CreateCall(llvm::FunctionCallee(fn_alloc_closure_arena),
                                                 llvm::ArrayRef<llvm::Value*>{c64(inst.ops[1])});
                     store(result_slot, call);
@@ -4393,8 +4399,9 @@ public:
                 // pair-allocator. The result is still a tagged AuraPair
                 // value (encoded as the address of the stack slot), but
                 // we avoid the call + the global heap round-trip.
-                if (inst_shape(inst) == kJitShapePair && fn.escape_map &&
-                    result_slot < fn.local_count && !fn.escape_map[result_slot]) {
+                if (aura::escape::escape_enabled() && inst_shape(inst) == kJitShapePair &&
+                    fn.escape_map && result_slot < fn.local_count &&
+                    !aura::escape::is_escaped(fn.escape_map[result_slot])) {
                     if (inst.narrow_evidence != 0 || inst.type_id != 0)
                         aura::compiler::jit_typed_mutation::record_type_propagation_stamp();
                     aura::compiler::typed_audit::capture_jit_hotpath_audit("jit-type-propagation");
@@ -4437,9 +4444,10 @@ public:
                     // alloca would go. Issue #60 acceptance #1 is L1+L2
                     // measurable gains; L2 is structural here.
                     store(result_slot, call);
-                } else if (fn.escape_map && result_slot < fn.local_count &&
-                           !fn.escape_map[result_slot]) {
-                    // NON_ESCAPING: allocate from TL arena
+                } else if (aura::escape::escape_enabled() && fn.escape_map &&
+                           result_slot < fn.local_count &&
+                           !aura::escape::is_escaped(fn.escape_map[result_slot])) {
+                    // NoEscape / FiberLocal: allocate from TL arena
                     auto call = irb->CreateCall(llvm::FunctionCallee(fn_alloc_pair_arena),
                                                 llvm::ArrayRef<llvm::Value*>{car, cdr});
                     store(result_slot, call);
@@ -5331,175 +5339,27 @@ public:
 // Store(hash, key, val), CellSet(cell, val).
 void run_escape_analysis(const std::vector<std::vector<FlatInstruction>>& flat_instrs,
                          uint32_t local_count, std::vector<uint8_t>& escape_map) {
-    // Use IROpcode values matching ir.ixx exactly
-    enum Op : uint32_t {
-        OpConstI64 = 1,
-        OpConstF64 = 2,
-        OpLocal = 3,
-        OpArg = 4,
-        OpAdd = 5,
-        OpSub = 6,
-        OpMul = 7,
-        OpDiv = 8,
-        OpEq = 9,
-        OpLt = 10,
-        OpGt = 11,
-        OpLe = 12,
-        OpGe = 13,
-        OpAnd = 14,
-        OpOr = 15,
-        OpNot = 16,
-        OpBranch = 17,
-        OpJump = 18,
-        OpCall = 19,
-        OpReturn = 20,
-        OpMakeClosure = 21,
-        OpCapture = 22,
-        OpCaptureRef = 23,
-        OpApply = 24,
-        OpNewCell = 25,
-        OpCellSet = 26,
-        OpCellGet = 27,
-        OpCastOp = 28,
-        OpConstString = 29,
-        OpPrimCall = 30,
-        OpPrimitive = 31,
-        /* unused: 32=ConstBool, 33=ConstVoid */
-        OpMakePair = 34,
-        OpCar = 35,
-        OpCdr = 36,
-        /* 37=Raise, 38=IsError */
-        OpHashRef = 39,
-        OpHashSet = 40,
-        OpHashRemove = 41,
-        /* M4 linear ownership: 42-47, not escape-relevant */
-        /* Arena */
-        OpArenaPush = 48,
-        OpArenaPop = 49,
+    // Issue #5735: delegate to unified 3-tier escape analysis in
+    // src/core/escape_analysis.hh (fixes the legacy -2 opcode drift where
+    // OpHashSet was 40 instead of 42 and adds TopCellStore/Raise/3-tier).
+    auto for_each_instr = [&](auto&& visitor) {
+        for (std::size_t bi = 0; bi < flat_instrs.size(); ++bi) {
+            for (const auto& inst : flat_instrs[bi]) {
+                aura::escape::InstrView view;
+                view.block_id = static_cast<std::uint32_t>(bi);
+                view.opcode = inst.opcode;
+                view.ops[0] = inst.ops[0];
+                view.ops[1] = inst.ops[1];
+                view.ops[2] = inst.ops[2];
+                view.ops[3] = inst.ops[3];
+                view.linear_state = inst.linear_ownership_state;
+                visitor(view);
+            }
+        }
     };
-
-    escape_map.assign(local_count, 0);
-
-    // First pass: mark escape points
-    // Escape points are instructions where a value reaches a location
-    // that outlives the current scope (return, store in hash, store in
-    // cell, pass to call, capture in closure).
-    for (auto& block : flat_instrs) {
-        for (auto& inst : block) {
-            uint32_t result = inst.ops[0];
-            switch (inst.opcode) {
-                case OpReturn:
-                    // Return(value) — value escapes to caller
-                    if (inst.ops[0] < local_count)
-                        escape_map[inst.ops[0]] = 1;
-                    break;
-                case OpCall:
-                    // Call(callee, arg_base, arg_count, result) — all operands escape
-                    {
-                        uint32_t callee = inst.ops[0];
-                        uint32_t arg_base = inst.ops[1];
-                        uint32_t arg_count = inst.ops[2];
-                        if (callee < local_count)
-                            escape_map[callee] = 1;
-                        for (uint32_t i = 0; i < arg_count && (arg_base + i) < local_count; ++i)
-                            escape_map[arg_base + i] = 1;
-                    }
-                    break;
-                case OpApply:
-                    // Apply(closure, arg_count, result) — closure + all inline args escape
-                    {
-                        uint32_t closure_slot = inst.ops[0];
-                        uint32_t arg_count = inst.ops[1];
-                        if (closure_slot < local_count)
-                            escape_map[closure_slot] = 1;
-                        for (uint32_t i = 0; i < arg_count && (closure_slot + 1 + i) < local_count;
-                             ++i)
-                            escape_map[closure_slot + 1 + i] = 1;
-                    }
-                    break;
-                case OpCapture:
-                case OpCaptureRef:
-                    // Capture(closure, env_idx, var) / CaptureRef(closure, env_idx, cell)
-                    // captured value escapes into closure env
-                    if (inst.ops[2] < local_count)
-                        escape_map[inst.ops[2]] = 1;
-                    // Issue #740: linear-owned captures must heap-allocate in
-                    // JIT L2 (not arena) after post-invalidate re-specialize.
-                    if (inst.linear_ownership_state != 0) {
-                        if (inst.ops[0] < local_count)
-                            escape_map[inst.ops[0]] = 1;
-                        if (inst.ops[2] < local_count)
-                            escape_map[inst.ops[2]] = 1;
-                    }
-                    break;
-                case OpCellSet:
-                    // CellSet(cell, val) — val escapes into persistent cell
-                    if (inst.ops[1] < local_count)
-                        escape_map[inst.ops[1]] = 1;
-                    break;
-                case OpHashSet:
-                    // HashSet(result, hash, keyval_pair) — pair stored in persistent hash
-                    // The keyval pair at ops[2] escapes into the hash
-                    if (inst.ops[2] < local_count)
-                        escape_map[inst.ops[2]] = 1;
-                    break;
-                case OpPrimCall:
-                    // PrimCall(prim_id, arg_base, arg_count, result)
-                    // Primitive calls can store values (e.g., vector-set!, hash-set! via PrimCall)
-                    {
-                        uint32_t arg_base = inst.ops[1];
-                        uint32_t arg_count = inst.ops[2];
-                        for (uint32_t i = 0; i < arg_count && (arg_base + i) < local_count; ++i)
-                            escape_map[arg_base + i] = 1;
-                    }
-                    break;
-                default:
-                    break;
-            }
-        }
-    }
-
-    // Backward propagation: if a result escapes, its operands escape
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (auto& block : flat_instrs) {
-            for (auto& inst : block) {
-                uint32_t result = inst.ops[0];
-                if (result >= local_count)
-                    continue;
-                if (!escape_map[result])
-                    continue; // result doesn't escape
-
-                switch (inst.opcode) {
-                    case OpLocal:
-                        // Local(result, src) — src escapes
-                        if (inst.ops[1] < local_count && !escape_map[inst.ops[1]]) {
-                            escape_map[inst.ops[1]] = 1;
-                            changed = true;
-                        }
-                        break;
-                    case OpMakePair:
-                        // MakePair(result, car, cdr) — car + cdr escape
-                        if (inst.ops[1] < local_count && !escape_map[inst.ops[1]]) {
-                            escape_map[inst.ops[1]] = 1;
-                            changed = true;
-                        }
-                        if (inst.ops[2] < local_count && !escape_map[inst.ops[2]]) {
-                            escape_map[inst.ops[2]] = 1;
-                            changed = true;
-                        }
-                        break;
-                    case OpCall:
-                        // Call(callee, arg_base, count, result) — propagate back to callee
-                        // (already marked in first pass)
-                        break;
-                    default:
-                        break;
-                }
-            }
-        }
-    }
+    auto empty_prim_lookup = [](std::uint32_t) -> std::string_view { return {}; };
+    aura::escape::analyze_function_escape(0, local_count, 0, false, for_each_instr, nullptr,
+                                          empty_prim_lookup, escape_map, nullptr);
 }
 
 // ── AuraJIT implementation ────────────────────────────────────

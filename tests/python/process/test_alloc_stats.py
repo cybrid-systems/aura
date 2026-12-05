@@ -85,6 +85,26 @@ CASES = (
         "scheduler cooperative gc yield idle and heartbeat",
         "alloc_stats.AllocStats.test_scheduler_cooperative_gc_yield_idle_and_heartbeat",
     ),
+    (
+        5738,
+        "region heap spike rss return and fragmentation",
+        "alloc_stats.AllocStats.test_region_heap_spike_rss_return_and_fragmentation",
+    ),
+    (
+        5738,
+        "region heap four mode parity",
+        "alloc_stats.AllocStats.test_region_heap_four_mode_parity",
+    ),
+    (
+        5735,
+        "escape analysis dump ir aot zero heap and parity",
+        "alloc_stats.AllocStats.test_escape_analysis_dump_ir_aot_zero_heap_and_parity",
+    ),
+    (
+        5735,
+        "escape analysis s2 shared heap drop and site feedback",
+        "alloc_stats.AllocStats.test_escape_analysis_s2_shared_heap_drop_and_site_feedback",
+    ),
 )
 
 

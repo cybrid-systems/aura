@@ -167,6 +167,9 @@ class TestNonBlockingSchedulerIO5716(unittest.TestCase):
 (require "std/socket")
 (define lfd (tcp-listen 0 "127.0.0.1"))
 (define port (tcp-local-port lfd))
+(define parks (stats:get "query:tw-plain-parks"))
+(tcp-accept-timeout-ms lfd 10)
+(display (> (stats:get "query:tw-plain-parks") parks)) (newline)
 (define c (tcp-connect "127.0.0.1" port))
 (define s (tcp-accept-timeout-ms lfd 1000))
 (tcp-send c "hello-top")
@@ -178,7 +181,7 @@ class TestNonBlockingSchedulerIO5716(unittest.TestCase):
 """
         p2 = _run_aura(["--load", "{PATH}"], top_src)
         self.assertEqual(p2.returncode, 0, f"stdout:\n{p2.stdout}\nstderr:\n{p2.stderr}")
-        self.assertIn("TOP=hello-top", p2.stdout)
+        self.assertEqual(p2.stdout.splitlines(), ["#t", "TOP=hello-top"])
 
     def test_single_worker_idle_connections_heartbeat_jitter(self) -> None:
         self.assertLessEqual(measure_heartbeat(500, AURA_BIN), 15)

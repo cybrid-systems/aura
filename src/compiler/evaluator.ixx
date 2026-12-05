@@ -28,6 +28,7 @@ module;
 #include "render_telemetry.hh"
 #include "core/arena_auto_policy_stats.h"
 #include "core/gc_hooks.h"
+#include "core/region_heap.hh"               // Issue #5738: regionized heap & page return
 #include "core/densify_consistency_report.h" // Issue #2368: DensifyRemapPairingResult
 #include "core/resource_quota.hh"            // Issue #1579
 #include "prim_heap_quota.hh"                // Issue #2916: pair/string/vector soft quotas
@@ -7230,6 +7231,10 @@ public:
     // never truncated. No-op when a compact remap is live (serve path).
     void trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
                                       std::size_t marked_pairs);
+    // Issue #5738: drop dead trailing vector slots and shrink oversized vector_heap_
+    // capacity after a mark/sweep without moving any live vector id.
+    void trim_vector_tail_after_reclaim(std::span<const std::uint8_t> seen_vec,
+                                        std::size_t marked_vecs);
     void clear_pair_remap() noexcept { pair_remap_.clear(); }
     // Issue #2001: compact string_heap_ + build string_remap_.
     // `live_mask[i]` is true if string_at(i) is live (keep).
@@ -8432,7 +8437,10 @@ private:
     // pmr::vector members can take its address in their
     // initializer (member init order matches declaration
     // order).
-    std::pmr::monotonic_buffer_resource runtime_resource_;
+    // Issue #5738: regionized pmr resource (replaces monotonic_buffer_resource)
+    // so grown/shrunk pairs_ buffers and dead StringSlotStore blocks return
+    // physical pages to the OS via RegionHeap instead of ratcheting RSS.
+    aura::region_heap::RegionMemoryResource runtime_resource_;
     CellHeap cells_;
     // Issue #4459: dead evaluator cells. The monotonic buffer does not
     // shrink; reuse stops cells_.size() from tracking the loop.

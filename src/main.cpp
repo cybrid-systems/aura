@@ -1,3 +1,4 @@
+#include "core/escape_analysis.hh" // Issue #5735: --dump-ir escape annotations
 #include "core/runtime_config.hh"
 #include <chrono>
 #include <csignal>
@@ -6540,6 +6541,132 @@ static int run_cli_ir(int argc, char** argv) {
     return aura_displayed_error_count() > 0 ? 1 : 0;
 }
 
+// Issue #5735: --dump-ir — lower + run escape analysis without executing
+// side effects, and print human-readable IR with [NoEscape] / [FiberLocal] /
+// [Escape] annotations on every allocation site.
+static int run_cli_dump_ir(int argc, char** argv) {
+    std::string source;
+    std::string src_path;
+    for (int i = 2; i < argc; ++i) {
+        std::string_view arg(argv[i]);
+        if (arg == "--quiet" || arg == "--no-arena")
+            continue;
+        if ((arg == "-e" || arg == "--eval") && i + 1 < argc) {
+            source = argv[++i];
+            continue;
+        }
+        if (src_path.empty())
+            src_path = std::string(arg);
+    }
+    if (source.empty()) {
+        if (!src_path.empty()) {
+            std::ifstream ifs(src_path);
+            if (!ifs) {
+                std::println(std::cerr, "error: cannot open {}", src_path);
+                return 1;
+            }
+            std::ostringstream ss;
+            ss << ifs.rdbuf();
+            source = ss.str();
+        } else {
+            std::ostringstream ss;
+            ss << std::cin.rdbuf();
+            source = ss.str();
+        }
+    }
+    if (source.empty())
+        return 0;
+
+    aura::compiler::CompilerService cs;
+    const char* prev_lower = std::getenv("AURA_EMIT_C_LOWER");
+    std::string saved_lower = prev_lower ? prev_lower : "";
+    ::setenv("AURA_EMIT_C_LOWER", "1", 1);
+    auto eval_res = cs.eval_ir(source);
+    if (prev_lower)
+        ::setenv("AURA_EMIT_C_LOWER", saved_lower.c_str(), 1);
+    else
+        ::unsetenv("AURA_EMIT_C_LOWER");
+
+    const auto& mod_opt = cs.last_ir_module();
+    if (!mod_opt || mod_opt->functions.empty()) {
+        if (!eval_res)
+            std::println(std::cerr, "error: {}", eval_res.error().format_with_source(source));
+        else
+            std::println(std::cerr, "dump-ir: no IR module available");
+        return 1;
+    }
+
+    const auto& mod = *mod_opt;
+    const auto& summaries = cs.last_escape_summaries();
+    const auto& prims = cs.evaluator().primitives();
+    std::uint64_t total_no_esc = 0;
+    std::uint64_t total_fiber_loc = 0;
+    std::uint64_t total_esc = 0;
+    const bool esc_on = aura::escape::escape_enabled();
+
+    for (std::size_t fi = 0; fi < mod.functions.size(); ++fi) {
+        const auto& fn = mod.functions[fi];
+        const bool fl_safe = (fi < summaries.size()) ? summaries[fi].fiber_local_safe : false;
+        std::println("func[{}] {} (args={}, locals={}, fiber_local_safe={}, escape_enabled={}):",
+                     fn.id, fn.name.empty() ? "<anon>" : fn.name, fn.arg_count, fn.local_count,
+                     fl_safe ? 1 : 0, esc_on ? 1 : 0);
+        for (const auto& blk : fn.blocks) {
+            std::println("  bb_{}:", blk.id);
+            for (std::size_t ii = 0; ii < blk.instructions.size(); ++ii) {
+                const auto& ins = blk.instructions[ii];
+                const auto* info = aura::ir::lookup_opcode(ins.opcode);
+                const std::string_view opname = info ? info->name : "unknown";
+                std::string detail;
+                if (ins.opcode == aura::ir::IROpcode::PrimCall) {
+                    const auto pid = ins.operands[0];
+                    const std::string_view pname =
+                        pid < std::size(aura::ir::kPrimNames) ? aura::ir::kPrimNames[pid] : "?";
+                    detail = std::format("prim-call {} base=r{} argc={} -> r{}", pname,
+                                         ins.operands[1], ins.operands[2], ins.operands[3]);
+                } else if (ins.opcode == aura::ir::IROpcode::Primitive) {
+                    const auto pslot = ins.operands[1];
+                    const std::string_view pname =
+                        pslot < prims.slot_count() ? std::string_view(prims.name_for_slot(pslot))
+                                                   : std::string_view("?");
+                    detail =
+                        std::format("primitive r{}, {} (slot {})", ins.operands[0], pname, pslot);
+                } else if (ins.opcode == aura::ir::IROpcode::MakeClosure) {
+                    detail = std::format("make-closure r{}, func[{}], env={}", ins.operands[0],
+                                         ins.operands[1], ins.operands[2]);
+                } else if (ins.opcode == aura::ir::IROpcode::MakePair) {
+                    detail = std::format("make-pair r{}, r{}, r{}", ins.operands[0],
+                                         ins.operands[1], ins.operands[2]);
+                } else {
+                    detail = std::format("{} {}, {}, {}, {}", opname, ins.operands[0],
+                                         ins.operands[1], ins.operands[2], ins.operands[3]);
+                }
+                std::string tag;
+                const auto op_num = static_cast<std::uint32_t>(ins.opcode);
+                if (aura::escape::is_alloc_opcode(op_num, ins.operands[0])) {
+                    const std::uint32_t dst = (ins.opcode == aura::ir::IROpcode::PrimCall)
+                                                  ? ins.operands[3]
+                                                  : ins.operands[0];
+                    const std::uint8_t raw =
+                        dst < fn.escape_map.size()
+                            ? fn.escape_map[dst]
+                            : aura::escape::tier_to_byte(aura::escape::EscapeTier::Escape);
+                    if (aura::escape::is_no_escape(raw))
+                        ++total_no_esc;
+                    else if (aura::escape::is_fiber_local(raw))
+                        ++total_fiber_loc;
+                    else
+                        ++total_esc;
+                    tag = std::format("  [{}]", aura::escape::tier_name_byte(raw));
+                }
+                std::println("    {:3}: {}{}", ii, detail, tag);
+            }
+        }
+    }
+    std::println("escape-summary: no-escape={} fiber-local={} escape={}", total_no_esc,
+                 total_fiber_loc, total_esc);
+    return 0;
+}
+
 static int run_cli_inspect_state(int argc, char** argv) {
     aura::compiler::CompilerService cs;
     std::string mode = (argc > 2) ? argv[2] : "ir";
@@ -8145,9 +8272,9 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
 static bool cli_tool_mode_5170(std::string_view a) {
     // Issue #5673: --jit sits beside --ir in the help and must accept the
     // same leading --preset/--grant/--deny/--quiet options.
-    return a == "--serve" || a == "--inspect" || a == "--typecheck" || a == "--ir" ||
-           a == "--query" || a == "--emit-c" || a == "--emit-binary" || a == "--doctor" ||
-           a == "--jit" || a == "--jit-session";
+    return a == "--serve" || a == "--inspect" || a == "--dump-ir" || a == "--typecheck" ||
+           a == "--ir" || a == "--query" || a == "--emit-c" || a == "--emit-binary" ||
+           a == "--doctor" || a == "--jit" || a == "--jit-session";
 }
 
 static bool cli_dispatch_mode_5170(std::string_view a) {
@@ -8326,6 +8453,10 @@ static int aura_main(int argc, char* argv[]) {
     // ── --ir: lower to IR and execute ─────────────────────────────
     if (argc > 1 && std::string_view(argv[1]) == "--ir")
         return run_cli_ir(argc, argv);
+
+    // ── --dump-ir: dump IR with 3-tier escape analysis tags (#5735)
+    if (argc > 1 && std::string_view(argv[1]) == "--dump-ir")
+        return run_cli_dump_ir(argc, argv);
 
     // ── --inspect: evaluate and dump compiler state as JSON ───────
     // Usage: ./aura --inspect [mode] [cache-file]
