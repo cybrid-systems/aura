@@ -49,16 +49,31 @@ it, publish the next version. Breaking changes raise the major version
    name, version, the `origin` URL, commit, tree hash, deps, `aura`, and
    capabilities. It also runs `aura pkg lint` and refuses a capability the
    package uses but does not declare. Full usage:
-   `aura publish [--dry-run] [--index DIR] [--sig HEX]`.
-3. Add the line to the index. `aura publish --index <index checkout>` appends
-   it at the right path; publishing the same commit again changes nothing,
-   and a different body for the same version is an error.
-4. Open a pull request on the index repository with that line as the body.
-   Its CI runs `tools/pkg/check_index.py <index> --base <previous>`, which
-   clones the tag, checks the tree hash, the schema, the path, the
+   `aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]`.
+3. `aura publish` opens the index pull request with your own credentials:
+   `GITHUB_TOKEN`, otherwise a logged-in `gh` (`gh auth token`). It forks
+   `cybrid-systems/aura-index` (or reuses your fork), puts the line on branch
+   `publish/<name>-<version>` of the fork, and opens the pull request, then
+   prints the line and `pull request (created): <url>`. Running it again
+   updates the same branch and pull request (`updated`, or `unchanged`).
+   There is no shared bot account and no key in the repository; the token is
+   never printed, logged, or passed on a command line.
+4. Without credentials, or with `--no-pr`, it prints the line and the manual
+   steps (fork, `aura publish --index <fork checkout>`, commit, push, open
+   the pull request) and exits 0 without any network request.
+   `aura publish --index <index checkout>` appends the line at the right
+   path; publishing the same commit again changes nothing, and a different
+   body for the same version is an error.
+5. The index CI runs `tools/pkg/check_index.py <index> --base <previous>`,
+   which clones the tag, checks the tree hash, the schema, the path, the
    dependencies, and signatures.
 
-`aura publish` never opens the pull request itself.
+`aura publish --json` prints one object: `line`, and `pr` with `url`,
+`number`, `state` (`created`/`updated`/`unchanged`), `branch`, `fork`, and
+`credentials` (`GITHUB_TOKEN` or `gh`); without a pull request `pr` is
+`null` and `manual` lists the steps. `AURA_PKG_INDEX_REPO=<owner>/<repo>`
+and `AURA_GITHUB_API=<url>` point at another index repository or API
+(GitHub Enterprise; `http://` only on loopback).
 
 ## Yanking
 

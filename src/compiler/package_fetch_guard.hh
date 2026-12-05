@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -55,7 +56,7 @@ struct Limits {
 // site names its Tool, so a new program cannot be run without a row here,
 // in tool_program/tool_purpose, and in the "External tools" table of
 // docs/pkg/guide.md (checked by tests/python/process/test_pkg_doctor.py).
-enum class Tool : std::uint8_t { Git, Curl, Tar, Zstd };
+enum class Tool : std::uint8_t { Git, Curl, Tar, Zstd, Gh };
 [[nodiscard]] std::string_view tool_program(Tool tool) noexcept;
 [[nodiscard]] std::string_view tool_purpose(Tool tool) noexcept;
 
@@ -63,6 +64,16 @@ enum class Tool : std::uint8_t { Git, Curl, Tar, Zstd };
 [[nodiscard]] std::string find_on_path(std::string_view program);
 
 enum class RunStatus : std::uint8_t { Ok, Failed, TimedOut, Missing };
+
+// A fresh 0700 directory under the temp dir (mkdtemp: unpredictable name,
+// nothing pre-placed can stand in for it). The caller removes it.
+[[nodiscard]] bool make_private_dir(std::filesystem::path& dir, std::string& error);
+
+// Create `path` with mode 0600 (O_EXCL | O_NOFOLLOW) and write `content`.
+// Used for request headers that carry a credential: curl reads them with
+// `-H @file`, so the secret is never on a command line.
+[[nodiscard]] bool write_private_file(const std::filesystem::path& path, std::string_view content,
+                                      std::string& error);
 
 // Run `tool` with `args` (without the program name) and capture
 // stdout/stderr in a private 0700 temp dir (O_EXCL | O_NOFOLLOW). The

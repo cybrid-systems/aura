@@ -41,6 +41,9 @@ _DROP = (
     "AURA_PKG_MIRROR",
     "AURA_PKG_PROJECT",
     "AURA_PKG_INDEX",
+    # A host token or gh login would make plain `aura publish` open a real PR.
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
 )
 CHECKER = ROOT / "tools" / "pkg" / "check_index.py"
 
@@ -122,7 +125,7 @@ class PkgTemplates(unittest.TestCase):
         self.assertEqual(self.ok(local, "run", "--quiet"), "hello, path\n")
 
         release(pkg, "v0.1.0")
-        line = json.loads(self.ok(pkg, "publish"))
+        line = json.loads(self.ok(pkg, "publish", "--no-pr"))
         self.assertEqual((line["name"], line["vers"], line["yanked"]), ("greeter", "0.1.0", False))
         index = self.root / "index"
         index.mkdir()
@@ -159,7 +162,7 @@ class PkgTemplates(unittest.TestCase):
         self.assertEqual(json.loads((pkg / "native" / "MANIFEST.json").read_text())["probe"], "fastsum_probe")
         self.ok(pkg, "test")
         release(pkg, "v0.1.0")
-        line = json.loads(self.ok(pkg, "publish"))
+        line = json.loads(self.ok(pkg, "publish", "--no-pr"))
         built = json.loads(self.ok(pkg, "pkg", "build", "--dest", str(self.root / "dist")))
         self.assertEqual(set(built), {"target", "url", "sha256"})
         line["native"] = [built]

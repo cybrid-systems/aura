@@ -63,6 +63,32 @@ struct IndexRelease {
                                       std::string_view signature, std::string& line,
                                       std::string& error);
 
+// Issue #5821: the index pull request `aura publish` opens with the
+// publisher's own credentials. state is created, updated (the fork branch
+// got the line, the open pull request follows it) or unchanged.
+struct PublishPr {
+    std::string fork;
+    std::string branch;
+    std::string url;
+    std::string number;
+    std::string state;
+};
+
+// GITHUB_TOKEN, else `gh auth token` when gh is installed and logged in.
+// source names where the token came from; the token itself is never printed.
+[[nodiscard]] bool publisher_token(std::string& token, std::string& source);
+
+// Fork AURA_PKG_INDEX_REPO (default cybrid-systems/aura-index) through the
+// GitHub API (AURA_GITHUB_API, default https://api.github.com), put the line
+// on branch publish/<name>-<version> of the fork with the same rules as
+// --index, and open or reuse the pull request. Safe to run again.
+[[nodiscard]] bool publish_pull_request(const std::filesystem::path& project,
+                                        std::string_view signature, std::string_view token,
+                                        std::string& line, PublishPr& result, std::string& error);
+
+// Steps for opening the pull request by hand (no credentials, or --no-pr).
+[[nodiscard]] std::vector<std::string> publish_manual_steps(std::string_view line);
+
 inline constexpr std::string_view kDefaultIndexUrl = "https://github.com/cybrid-systems/aura-index";
 
 struct IndexFileState {

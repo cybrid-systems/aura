@@ -263,6 +263,8 @@ std::string_view tool_program(Tool tool) noexcept {
             return "tar";
         case Tool::Zstd:
             return "zstd";
+        case Tool::Gh:
+            return "gh";
     }
     return "?";
 }
@@ -272,11 +274,14 @@ std::string_view tool_purpose(Tool tool) noexcept {
         case Tool::Git:
             return "clone git sources; aura publish reads the project checkout";
         case Tool::Curl:
-            return "download https archives and native artifacts";
+            return "download https archives and native artifacts; aura publish calls the "
+                   "GitHub API";
         case Tool::Tar:
             return "list and unpack source tarballs";
         case Tool::Zstd:
             return "tar --zstd for .tar.zst source tarballs";
+        case Tool::Gh:
+            return "aura publish reads `gh auth token` when GITHUB_TOKEN is unset";
     }
     return "";
 }
@@ -317,22 +322,56 @@ namespace {
 
 } // namespace
 
-RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string* output,
-                   std::string& error) {
-    const std::string program(tool_program(tool));
-    const Limits lim = limits();
-    // Private capture directory: mkdtemp is 0700 and unpredictable, the files
-    // are created O_EXCL | O_NOFOLLOW inside it, so nothing pre-placed in a
-    // shared /tmp can redirect the writes.
+bool make_private_dir(fs::path& dir, std::string& error) {
     std::error_code err_code;
     std::string templ = (fs::temp_directory_path(err_code) / "aura-pkg-XXXXXX").string();
     // mkdtemp is POSIX, declared by <cstdlib>.
     // NOLINTNEXTLINE(misc-include-cleaner)
     if (err_code || ::mkdtemp(templ.data()) == nullptr) {
         error = "error: cannot create a private temp directory";
-        return RunStatus::Failed;
+        return false;
     }
-    const fs::path dir(templ);
+    dir = templ;
+    return true;
+}
+
+bool write_private_file(const fs::path& path, std::string_view content, std::string& error) {
+    const int flags = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC;
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
+    const int fdesc = ::open(path.c_str(), flags, 0600);
+    if (fdesc < 0) {
+        error = "error: cannot create a private temp file";
+        return false;
+    }
+    std::string_view rest = content;
+    while (!rest.empty()) {
+        const ssize_t written = ::write(fdesc, rest.data(), rest.size());
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0) {
+            ::close(fdesc);
+            error = "error: cannot write a private temp file";
+            return false;
+        }
+        rest.remove_prefix(static_cast<std::size_t>(written));
+    }
+    if (::close(fdesc) != 0) {
+        error = "error: cannot write a private temp file";
+        return false;
+    }
+    return true;
+}
+
+RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string* output,
+                   std::string& error) {
+    const std::string program(tool_program(tool));
+    const Limits lim = limits();
+    // Private capture directory: the files are created O_EXCL | O_NOFOLLOW
+    // inside it, so nothing pre-placed in a shared /tmp can redirect the writes.
+    fs::path dir;
+    if (!make_private_dir(dir, error))
+        return RunStatus::Failed;
+    std::error_code err_code;
     const fs::path out_path = dir / "out";
     const fs::path err_path = dir / "err";
     const auto cleanup = [&] { fs::remove_all(dir, err_code); };

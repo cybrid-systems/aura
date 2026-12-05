@@ -60,8 +60,9 @@ lock disagrees with the manifest. `--frozen` does not write a lock.
 cached by `aura index update`. A dependency written as
 `name = { version = "^0.1" }` is selected from that index by the same minimal
 version selection and recorded in `aura.lock`. `aura publish` prints one line
-for the package in the working tree and, with `--index`, appends it. The
-command does not open a pull request.
+for the package in the working tree and opens the index pull request with
+your own `GITHUB_TOKEN` or `gh` login; without credentials it prints the
+manual steps, and `--index` appends the line to a local checkout.
 
 `aura pkg build` compiles `native/ext.c` into
 `<name>-<version>-<target>.tar.zst` for `linux-x86_64-gnu` or

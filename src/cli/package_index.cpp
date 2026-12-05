@@ -12,17 +12,23 @@
 #include "compiler/package_tree.hh"
 
 #include <algorithm>
+#include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <print>
 #include <set>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1686,6 +1692,513 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     previous += line;
     previous.push_back('\n');
     return write_atomic(dest, previous, error);
+}
+
+namespace {
+
+    // ── Issue #5821: aura publish opens the index pull request ──────────
+    // With the publisher's own credentials (GITHUB_TOKEN, else `gh auth
+    // token`), like `brew bump-formula-pr`: fork the index, put the line on
+    // branch publish/<name>-<version> of the fork, open (or reuse) the pull
+    // request. The token lives in memory and in a 0600 header file inside a
+    // private 0700 directory; it is never on a command line, in output, or
+    // in an error message.
+
+    constexpr std::string_view kB64 =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    [[nodiscard]] std::string base64_encode(std::string_view bytes) {
+        std::string out;
+        out.reserve(((bytes.size() + 2) / 3) * 4);
+        std::size_t index = 0;
+        while (index + 3 <= bytes.size()) {
+            const auto triple =
+                (static_cast<unsigned>(static_cast<unsigned char>(bytes[index])) << 16U) |
+                (static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 1])) << 8U) |
+                static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 2]));
+            out.push_back(kB64[(triple >> 18U) & 63U]);
+            out.push_back(kB64[(triple >> 12U) & 63U]);
+            out.push_back(kB64[(triple >> 6U) & 63U]);
+            out.push_back(kB64[triple & 63U]);
+            index += 3;
+        }
+        const std::size_t left = bytes.size() - index;
+        if (left > 0) {
+            unsigned triple = static_cast<unsigned>(static_cast<unsigned char>(bytes[index]))
+                              << 16U;
+            if (left == 2)
+                triple |= static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 1])) << 8U;
+            out.push_back(kB64[(triple >> 18U) & 63U]);
+            out.push_back(kB64[(triple >> 12U) & 63U]);
+            out.push_back(left == 2 ? kB64[(triple >> 6U) & 63U] : '=');
+            out.push_back('=');
+        }
+        return out;
+    }
+
+    // GitHub wraps base64 content at 60 columns; whitespace is skipped.
+    [[nodiscard]] bool base64_decode(std::string_view text, std::string& out) {
+        out.clear();
+        unsigned acc = 0;
+        int bits = 0;
+        bool padded = false;
+        for (const char chr : text) {
+            if (chr == '\n' || chr == '\r' || chr == ' ')
+                continue;
+            if (chr == '=') {
+                padded = true;
+                continue;
+            }
+            const std::size_t value = kB64.find(chr);
+            if (value == std::string_view::npos || padded)
+                return false;
+            acc = (acc << 6U) | static_cast<unsigned>(value);
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                out.push_back(static_cast<char>((acc >> static_cast<unsigned>(bits)) & 0xFFU));
+            }
+        }
+        return true;
+    }
+
+    [[nodiscard]] std::string json_text(const JVal* value) {
+        if (value == nullptr || (value->kind != JKind::String && value->kind != JKind::Number))
+            return {};
+        return value->text;
+    }
+
+    [[nodiscard]] bool loopback_http(std::string_view base) {
+        for (const std::string_view host :
+             {"http://127.0.0.1:", "http://127.0.0.1/", "http://localhost:", "http://localhost/",
+              "http://[::1]:", "http://[::1]/"}) {
+            if (base.starts_with(host))
+                return true;
+        }
+        return false;
+    }
+
+    struct GitHubApi {
+        std::string base;     // https://api.github.com (AURA_GITHUB_API)
+        fs::path dir;         // private 0700 scratch directory
+        fs::path header_file; // Authorization + Accept headers, 0600
+        unsigned serial = 0;
+        GitHubApi() = default;
+        GitHubApi(const GitHubApi&) = delete;
+        GitHubApi& operator=(const GitHubApi&) = delete;
+        GitHubApi(GitHubApi&&) = delete;
+        GitHubApi& operator=(GitHubApi&&) = delete;
+        ~GitHubApi() {
+            if (!dir.empty()) {
+                std::error_code err_code;
+                fs::remove_all(dir, err_code);
+            }
+        }
+    };
+
+    struct ApiReply {
+        int code = 0;
+        std::string body;
+        JVal json;
+    };
+
+    [[nodiscard]] bool api_open(GitHubApi& api, std::string_view token, std::string& error) {
+        const char* base = std::getenv("AURA_GITHUB_API");
+        api.base = base != nullptr && *base != '\0' ? std::string(base) : "https://api.github.com";
+        while (!api.base.empty() && api.base.back() == '/')
+            api.base.pop_back();
+        if (!api.base.starts_with("https://") && !loopback_http(api.base)) {
+            error = "error: AURA_GITHUB_API must be an https:// URL (http:// only on loopback)";
+            return false;
+        }
+        if (!aura::pkg::guard::make_private_dir(api.dir, error))
+            return false;
+        api.header_file = api.dir / "headers";
+        std::string headers = "Authorization: Bearer ";
+        headers += token;
+        headers += "\nAccept: application/vnd.github+json\nX-GitHub-Api-Version: "
+                   "2022-11-28\nUser-Agent: aura-publish\n";
+        const bool written = aura::pkg::guard::write_private_file(api.header_file, headers, error);
+        std::fill(headers.begin(), headers.end(), '\0');
+        return written;
+    }
+
+    // One REST call. `body` is a JSON document or empty. Errors never carry
+    // the token: curl only sees it through the 0600 header file.
+    [[nodiscard]] bool api_call(GitHubApi& api, std::string_view method, const std::string& path,
+                                const std::string& body, ApiReply& reply, std::string& error) {
+        ++api.serial;
+        const fs::path out_path = api.dir / std::format("reply-{}", api.serial);
+        std::vector<std::string> args{"--silent",
+                                      "--show-error",
+                                      "--proto",
+                                      api.base.starts_with("https://") ? "=https" : "=http",
+                                      "--connect-timeout",
+                                      "10",
+                                      "--max-time",
+                                      "60",
+                                      "--max-filesize",
+                                      "8388608",
+                                      "-X",
+                                      std::string(method),
+                                      "-H",
+                                      "@" + api.header_file.string(),
+                                      "--output",
+                                      out_path.string(),
+                                      "-w",
+                                      "%{http_code}"};
+        if (!body.empty()) {
+            const fs::path body_path = api.dir / std::format("body-{}", api.serial);
+            if (!aura::pkg::guard::write_private_file(body_path, body, error))
+                return false;
+            args.insert(args.end(), {"-H", "Content-Type: application/json", "--data-binary",
+                                     "@" + body_path.string()});
+        }
+        args.push_back(api.base + path);
+        std::string code;
+        std::string detail;
+        const auto status =
+            aura::pkg::guard::run_tool(aura::pkg::guard::Tool::Curl, args, &code, detail);
+        if (status == aura::pkg::guard::RunStatus::Missing) {
+            error = detail;
+            return false;
+        }
+        if (status != aura::pkg::guard::RunStatus::Ok) {
+            error =
+                std::format("error: cannot reach the GitHub API at {} (network failure)", api.base);
+            return false;
+        }
+        code = aura::pkg::trim_copy(code);
+        reply = ApiReply{};
+        const auto [ptr, ec] =
+            std::from_chars(std::to_address(code.begin()), std::to_address(code.end()), reply.code);
+        if (ec != std::errc{} || reply.code == 0) {
+            error =
+                std::format("error: cannot reach the GitHub API at {} (network failure)", api.base);
+            return false;
+        }
+        std::error_code exists_ec;
+        if (fs::is_regular_file(out_path, exists_ec) &&
+            !aura::pkg::read_binary(out_path, reply.body, error))
+            return false;
+        std::string parse_error;
+        if (!reply.body.empty() && !parse_document(reply.body, reply.json, parse_error))
+            reply.json = JVal{};
+        return true;
+    }
+
+    // "<what> failed (HTTP <code>): <GitHub message>" without echoing input.
+    [[nodiscard]] std::string api_failure(std::string_view what, const ApiReply& reply) {
+        std::string message = json_text(find_field(reply.json, "message"));
+        if (message.size() > 200)
+            message.resize(200);
+        std::string_view kind = "request rejected";
+        if (reply.code == 401)
+            kind = "credentials are invalid";
+        else if (reply.code == 403 || reply.code == 404)
+            kind = "permission denied";
+        return message.empty()
+                   ? std::format("error: {}: {} (HTTP {})", what, kind, reply.code)
+                   : std::format("error: {}: {} (HTTP {}: {})", what, kind, reply.code, message);
+    }
+
+    [[nodiscard]] std::string
+    json_object(std::initializer_list<std::pair<std::string_view, std::string_view>> fields) {
+        std::string out = "{";
+        bool first = true;
+        for (const auto& [key, value] : fields) {
+            if (!first)
+                out.push_back(',');
+            first = false;
+            append_json_string(out, key);
+            out.push_back(':');
+            append_json_string(out, value);
+        }
+        out.push_back('}');
+        return out;
+    }
+
+    [[nodiscard]] std::string upstream_repo() {
+        const char* repo = std::getenv("AURA_PKG_INDEX_REPO");
+        if (repo != nullptr && *repo != '\0')
+            return repo;
+        constexpr std::string_view kGitHub = "https://github.com/";
+        std::string_view url = kDefaultIndexUrl;
+        url.remove_prefix(kGitHub.size());
+        return std::string(url);
+    }
+
+    [[nodiscard]] bool repo_name_ok(std::string_view repo) {
+        const std::size_t slash = repo.find('/');
+        if (slash == std::string_view::npos || slash == 0 || slash + 1 >= repo.size() ||
+            repo.find('/', slash + 1) != std::string_view::npos)
+            return false;
+        return std::ranges::all_of(repo, [](char chr) {
+            return (chr >= 'a' && chr <= 'z') || (chr >= 'A' && chr <= 'Z') ||
+                   (chr >= '0' && chr <= '9') || chr == '-' || chr == '_' || chr == '.' ||
+                   chr == '/';
+        });
+    }
+
+    // Read one file of the fork branch into `dest` (absent: nothing written).
+    [[nodiscard]] bool fetch_content(GitHubApi& api, const std::string& fork,
+                                     const std::string& rel, const std::string& branch,
+                                     const fs::path& dest, std::string& blob_sha,
+                                     std::string& error) {
+        blob_sha.clear();
+        ApiReply reply;
+        if (!api_call(api, "GET", std::format("/repos/{}/contents/{}?ref={}", fork, rel, branch),
+                      "", reply, error))
+            return false;
+        if (reply.code == 404)
+            return true;
+        if (reply.code != 200) {
+            error = api_failure(std::format("cannot read {} on {}", rel, fork), reply);
+            return false;
+        }
+        std::string bytes;
+        if (!base64_decode(json_text(find_field(reply.json, "content")), bytes)) {
+            error = std::format("error: cannot decode {} from {}", rel, fork);
+            return false;
+        }
+        blob_sha = json_text(find_field(reply.json, "sha"));
+        std::error_code err_code;
+        fs::create_directories(dest.parent_path(), err_code);
+        return write_atomic(dest, bytes, error);
+    }
+
+} // namespace
+
+bool publisher_token(std::string& token, std::string& source) {
+    token.clear();
+    source.clear();
+    if (const char* env = std::getenv("GITHUB_TOKEN"); env != nullptr && *env != '\0') {
+        token = aura::pkg::trim_copy(env);
+        source = "GITHUB_TOKEN";
+        return !token.empty();
+    }
+    std::string output;
+    std::string ignored;
+    if (aura::pkg::guard::run_tool(aura::pkg::guard::Tool::Gh, {"auth", "token"}, &output,
+                                   ignored) != aura::pkg::guard::RunStatus::Ok)
+        return false;
+    token = aura::pkg::trim_copy(output);
+    std::fill(output.begin(), output.end(), '\0');
+    source = "gh";
+    return !token.empty();
+}
+
+std::vector<std::string> publish_manual_steps(std::string_view line) {
+    JVal parsed;
+    std::string ignored;
+    std::string name;
+    std::string version;
+    if (parse_document(line, parsed, ignored)) {
+        name = json_text(find_field(parsed, "name"));
+        version = json_text(find_field(parsed, "vers"));
+    }
+    std::string rel;
+    if (!index_relpath(name, rel))
+        rel = "<sparse path of the package>";
+    const std::string repo = upstream_repo();
+    return {
+        std::format("fork https://github.com/{} and clone the fork", repo),
+        std::format("on a new branch publish/{}-{}, run: aura publish --index <fork checkout>",
+                    name, version),
+        std::format("commit {} and push the branch to the fork", rel),
+        std::format("open a pull request against {} with the line above as the body", repo),
+    };
+}
+
+bool publish_pull_request(const fs::path& project, std::string_view signature,
+                          std::string_view token, std::string& line, PublishPr& result,
+                          std::string& error) {
+    result = PublishPr{};
+    if (!publish_index_line(project, {}, false, signature, line, error))
+        return false;
+    JVal parsed;
+    if (!parse_document(line, parsed, error))
+        return false;
+    const std::string name = json_text(find_field(parsed, "name"));
+    const std::string version = json_text(find_field(parsed, "vers"));
+    const std::string tree = json_text(find_field(parsed, "tree"));
+    const std::string commit = json_text(find_field(parsed, "commit"));
+    std::string rel;
+    if (!index_relpath(name, rel)) {
+        error = std::format("error: package name \"{}\" is not valid", name);
+        return false;
+    }
+    const std::string upstream = upstream_repo();
+    if (!repo_name_ok(upstream)) {
+        error = "error: AURA_PKG_INDEX_REPO must be <owner>/<repo>";
+        return false;
+    }
+    GitHubApi api;
+    if (!api_open(api, token, error))
+        return false;
+    ApiReply reply;
+
+    if (!api_call(api, "GET", "/user", "", reply, error))
+        return false;
+    if (reply.code != 200) {
+        error = api_failure("GitHub rejected the publisher credentials", reply);
+        return false;
+    }
+    const std::string login = json_text(find_field(reply.json, "login"));
+    if (login.empty() || !repo_name_ok(login + "/x")) {
+        error = "error: GitHub did not return the publisher login";
+        return false;
+    }
+
+    if (!api_call(api, "GET", "/repos/" + upstream, "", reply, error))
+        return false;
+    if (reply.code != 200) {
+        error = api_failure(std::format("cannot read {}", upstream), reply);
+        return false;
+    }
+    std::string base = json_text(find_field(reply.json, "default_branch"));
+    if (base.empty())
+        base = "main";
+
+    // Fork (GitHub returns the existing fork when there is one).
+    if (!api_call(api, "POST", std::format("/repos/{}/forks", upstream),
+                  R"({"default_branch_only":true})", reply, error))
+        return false;
+    if (reply.code != 202 && reply.code != 200) {
+        error = api_failure(std::format("cannot fork {}", upstream), reply);
+        return false;
+    }
+    std::string fork = json_text(find_field(reply.json, "full_name"));
+    if (fork.empty() || !repo_name_ok(fork))
+        fork = login + "/" + upstream.substr(upstream.find('/') + 1);
+    result.fork = fork;
+    // Keep the fork's base branch level with the index; a fork that cannot
+    // fast-forward still gets a branch from its own base.
+    if (!api_call(api, "POST", std::format("/repos/{}/merge-upstream", fork),
+                  json_object({{"branch", base}}), reply, error))
+        return false;
+
+    // A new fork may take a few seconds to appear.
+    std::string base_sha;
+    for (int attempt = 0; attempt < 30; ++attempt) {
+        if (!api_call(api, "GET", std::format("/repos/{}/git/ref/heads/{}", fork, base), "", reply,
+                      error))
+            return false;
+        if (reply.code == 200) {
+            const JVal* object = find_field(reply.json, "object");
+            if (object != nullptr)
+                base_sha = json_text(find_field(*object, "sha"));
+            break;
+        }
+        if (reply.code != 404 && reply.code != 409) {
+            error = api_failure(std::format("cannot read {} on {}", base, fork), reply);
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+    if (base_sha.empty()) {
+        error = std::format("error: fork {} is not ready yet; run aura publish again", fork);
+        return false;
+    }
+
+    const std::string branch = std::format("publish/{}-{}", name, version);
+    result.branch = branch;
+    if (!api_call(api, "GET", std::format("/repos/{}/git/ref/heads/{}", fork, branch), "", reply,
+                  error))
+        return false;
+    if (reply.code == 404) {
+        if (!api_call(api, "POST", std::format("/repos/{}/git/refs", fork),
+                      json_object({{"ref", "refs/heads/" + branch}, {"sha", base_sha}}), reply,
+                      error))
+            return false;
+        if (reply.code != 201) {
+            error = api_failure(std::format("cannot create branch {} on {}", branch, fork), reply);
+            return false;
+        }
+    } else if (reply.code != 200) {
+        error = api_failure(std::format("cannot read branch {} on {}", branch, fork), reply);
+        return false;
+    }
+
+    // Same rules as `aura publish --index`: the fork's files go into a
+    // scratch index, publish_index_line appends (or finds the same line,
+    // or rejects a different body for this version).
+    const fs::path scratch = api.dir / "index";
+    std::string config_sha;
+    std::string blob_sha;
+    if (!fetch_content(api, fork, "config.json", branch, scratch / "config.json", config_sha,
+                       error) ||
+        !fetch_content(api, fork, rel, branch, scratch / rel, blob_sha, error))
+        return false;
+    std::string before;
+    std::error_code exists_ec;
+    if (fs::is_regular_file(scratch / rel, exists_ec) &&
+        !aura::pkg::read_binary(scratch / rel, before, error))
+        return false;
+    std::string written_line;
+    if (!publish_index_line(project, scratch, true, signature, written_line, error))
+        return false;
+    std::string after;
+    if (!aura::pkg::read_binary(scratch / rel, after, error))
+        return false;
+    bool changed = false;
+    if (after != before) {
+        std::string put = "{";
+        append_json_string(put, "message");
+        put.push_back(':');
+        append_json_string(put, std::format("publish {} {}", name, version));
+        put += ",\"content\":";
+        append_json_string(put, base64_encode(after));
+        put += ",\"branch\":";
+        append_json_string(put, branch);
+        if (!blob_sha.empty()) {
+            put += ",\"sha\":";
+            append_json_string(put, blob_sha);
+        }
+        put.push_back('}');
+        if (!api_call(api, "PUT", std::format("/repos/{}/contents/{}", fork, rel), put, reply,
+                      error))
+            return false;
+        if (reply.code != 200 && reply.code != 201) {
+            error = api_failure(std::format("cannot write {} on {}", rel, fork), reply);
+            return false;
+        }
+        changed = true;
+    }
+
+    const std::string owner = fork.substr(0, fork.find('/'));
+    if (!api_call(api, "GET",
+                  std::format("/repos/{}/pulls?state=open&head={}:{}", upstream, owner, branch), "",
+                  reply, error))
+        return false;
+    if (reply.code != 200) {
+        error = api_failure(std::format("cannot list pull requests on {}", upstream), reply);
+        return false;
+    }
+    if (reply.json.kind == JKind::Array && !reply.json.elements.empty()) {
+        result.url = json_text(find_field(reply.json.elements.front(), "html_url"));
+        result.number = json_text(find_field(reply.json.elements.front(), "number"));
+        result.state = changed ? "updated" : "unchanged";
+        return true;
+    }
+    std::string pr_body = std::format("Publish `{}` {}.\n\n- tree: `{}`\n- commit: `{}`\n\nIndex "
+                                      "line (`{}`):\n\n```json\n{}\n```\n\nOpened by `aura "
+                                      "publish`; the index CI checks the line.\n",
+                                      name, version, tree, commit, rel, line);
+    std::string post = json_object({{"title", std::format("{} {}", name, version)},
+                                    {"head", std::format("{}:{}", owner, branch)},
+                                    {"base", base},
+                                    {"body", pr_body}});
+    if (!api_call(api, "POST", std::format("/repos/{}/pulls", upstream), post, reply, error))
+        return false;
+    if (reply.code != 201) {
+        error = api_failure(std::format("cannot open a pull request on {}", upstream), reply);
+        return false;
+    }
+    result.url = json_text(find_field(reply.json, "html_url"));
+    result.number = json_text(find_field(reply.json, "number"));
+    result.state = "created";
+    return true;
 }
 
 bool package_index_root(fs::path& root, bool& present, std::string& error) {
