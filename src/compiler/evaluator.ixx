@@ -8393,6 +8393,10 @@ private:
     };
     std::unordered_map<const Env*, std::unordered_map<std::string, ImportBindOrigin>>
         import_bind_origin_;
+    // Issue #5822: module envs whose (export ...) list filtered them. A
+    // bare require prefixes every name of these; a module without a list
+    // gets only its own bindings prefixed. Dropped with the origin records.
+    std::unordered_set<const Env*> export_listed_envs_;
     void warn_import_overwrite(Env* env, const std::string& name, const types::EvalValue& val,
                                std::string_view module_path);
     void forget_import_bind_origin(const Env* env) noexcept;

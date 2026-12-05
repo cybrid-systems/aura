@@ -201,6 +201,11 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
         // memory the runtime owns (never a foreign pointer).
         want = 1u << 5;
         op = "std/bytes";
+    } else if (is_mod("crypto")) {
+        // Issue #5701: hashes / MACs / KDFs / ed25519 verify / CSPRNG. No
+        // effect: pure computation plus getrandom(2).
+        want = 1u << 6;
+        op = "std/crypto";
     } else if (is_mod("ffi")) {
         want = 1u << 4;
         bits = kEffectFfi;
@@ -244,6 +249,8 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
             match = name.starts_with("file-") || name == "directory-list";
         else if (want == (1u << 5))
             match = is_bytes_prim_name(name);
+        else if (want == (1u << 6))
+            match = name.starts_with("crypto:");
         else if (want == (1u << 4))
             // Issue #5699: ext:load / ext:func / ext:registered? share this fence.
             match = name.starts_with("c-") || name.starts_with("ext:");
@@ -507,6 +514,7 @@ std::optional<std::string> Evaluator::apply_module_export_filter(Env* mod_env) {
             kept.push_back(b);
     }
     mod_env->replace_string_bindings(kept);
+    export_listed_envs_.insert(mod_env); // Issue #5822
     // Issue #5197: leave the names in the innermost set. The load frame
     // discards that set on return and restores the parent. Clearing here
     // would wipe the parent if this ran outside the frame.

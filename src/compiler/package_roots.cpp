@@ -921,8 +921,23 @@ namespace {
         return true;
     }
 
+    // pkg call only installs the host artifact, so a forged signature on
+    // another target (the arm64 row sorts first on x86) used to be ignored.
+    // Every recorded signature has to match its own sha256.
+    bool recorded_signatures_ok(const Pin& pin, std::string& error) {
+        for (const Native& native : pin.natives) {
+            if (native.sig.empty() && native.key.empty())
+                continue;
+            if (!native_recorded_signature_ok(native.sha256, native.sig, native.key, error))
+                return false;
+        }
+        return true;
+    }
+
     bool ensure_pin(const fs::path& project, const Pin& pin, const Pin* lock_pin, fs::path& root,
                     std::string& error) {
+        if (!recorded_signatures_ok(lock_pin != nullptr ? *lock_pin : pin, error))
+            return false;
         std::string vendor_error;
         if (use_vendor_pin(project, pin, lock_pin, root, vendor_error))
             return true;

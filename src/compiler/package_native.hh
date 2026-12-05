@@ -40,6 +40,12 @@ struct NativeLoad {
     bool local = false;
 };
 
+// ed25519 over the raw SHA-256 (64 hex digits, optional "sha256:" prefix).
+// An empty sig and key is not checked here. A present but forged signature
+// fails with "error: bad signature".
+[[nodiscard]] bool native_recorded_signature_ok(std::string_view sha256_hex, std::string_view sig,
+                                                std::string_view key, std::string& error);
+
 // Check the signature or allow-native, unpack the archive, and call its probe.
 [[nodiscard]] bool accept_native_archive(const std::filesystem::path& project,
                                          const std::string& package, const NativeLoad& spec,

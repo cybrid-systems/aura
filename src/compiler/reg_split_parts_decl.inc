@@ -109,6 +109,10 @@ struct RegSplitParts {
     static types::EvalValue bytes_mint_copy(Evaluator& ev, const unsigned char* p, std::size_t n);
     static bool bytes_copy_out(Evaluator& ev, const types::EvalValue& v, std::string& out);
     static int bytes_equal(Evaluator& ev, const types::EvalValue& x, const types::EvalValue& y);
+    // bytes_store: write [p, p+n) at off; false unless v is live bytes and it fits.
+    static bool bytes_store(Evaluator& ev, const types::EvalValue& v, std::size_t off,
+                            const unsigned char* p, std::size_t n);
+    static void register_crypto_primitives(Evaluator& ev); // Issue #5701 (std/crypto)
     static void register_string_basics(PrimRegistrar add, Evaluator& ev,
                                        std::pmr::vector<Pair>& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,

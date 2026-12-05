@@ -78,6 +78,14 @@ jobs:
         ninja -C build -j 4 test_fiber_guard_hardening
         ./build/test_fiber_guard_hardening
 
+    # Issue #5701: std/crypto vectors must match on arm64 too (byte-wise,
+    # endian-neutral code; this is the cross-arch check). Same build dir.
+    - name: Crypto vectors on arm64 (#5701)
+      run: |
+        ninja -C build -j 4 test_crypto_vectors test_crypto_vectors_san
+        ./build/test_crypto_vectors
+        ./build/test_crypto_vectors_san
+
   # #5429/#5430: LLVM SpecJIT test + AST hotpath bench on arm64. The
   # hotpath AC is allocation-based (platform-independent); the arm64
   # timing is recorded in the log for the #398 platform comparison.
