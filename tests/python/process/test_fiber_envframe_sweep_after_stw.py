@@ -39,9 +39,7 @@ PROCESS_THEME = "fiber-envframe-sweep"
 PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 300
 PROCESS_GATE = "memory"
-CASES = (
-    (5761, "test_frame_reuse_during_clear", "TestEnvFrameSweepAfterStw.test_frame_reuse_during_clear"),
-)
+CASES = ((5761, "test_frame_reuse_during_clear", "TestEnvFrameSweepAfterStw.test_frame_reuse_during_clear"),)
 
 FRAMES_SRC = """(define (mk a b)
   (let ((x (* a 3)))
