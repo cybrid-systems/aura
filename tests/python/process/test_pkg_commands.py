@@ -46,7 +46,7 @@ _DROP = (
     "AURA_PKG_INDEX",
 )
 CHECKER = ROOT / "tools" / "pkg" / "check_index.py"
-COMMANDS = ("add", "remove", "update", "fetch", "verify", "publish", "index")
+COMMANDS = ("add", "remove", "update", "fetch", "verify", "publish", "index", "cache")
 
 
 def git(repo: Path, *args: str) -> str:

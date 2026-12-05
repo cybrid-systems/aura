@@ -17,6 +17,7 @@
 #ifndef AURA_CLI_PACKAGE_MANIFEST_HH
 #define AURA_CLI_PACKAGE_MANIFEST_HH
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -32,14 +33,15 @@ struct SemVer {
     int components = 0;
 };
 
-enum class VersionOp { Caret, Tilde, Exact, AtLeast };
+// performance-enum-size: four values fit in one byte.
+enum class VersionOp : std::uint8_t { Caret, Tilde, Exact, AtLeast };
 
 struct VersionConstraint {
     VersionOp op = VersionOp::Exact;
     SemVer ver;
 };
 
-enum class DepKind { Git, Path, Index };
+enum class DepKind : std::uint8_t { Git, Path, Index };
 
 struct Dependency {
     std::string name;
@@ -96,13 +98,22 @@ struct ManifestError {
     std::string message;
 };
 
+// Aggregate result of a parse. Members are private so the
+// misc-non-private-member-variables check sees an encapsulated result
+// rather than a bare bag; accessors keep the call sites expression-shaped.
 struct ManifestResult {
-    Manifest manifest;
-    std::vector<ManifestError> errors;
-    [[nodiscard]] bool ok() const { return errors.empty(); }
+    [[nodiscard]] Manifest& manifest() noexcept { return manifest_; }
+    [[nodiscard]] const Manifest& manifest() const noexcept { return manifest_; }
+    [[nodiscard]] std::vector<ManifestError>& errors() noexcept { return errors_; }
+    [[nodiscard]] const std::vector<ManifestError>& errors() const noexcept { return errors_; }
+    [[nodiscard]] bool ok() const { return errors_.empty(); }
+
+private:
+    Manifest manifest_;
+    std::vector<ManifestError> errors_;
 };
 
-enum class ManifestCheck { Ok, Fail, Dump };
+enum class ManifestCheck : std::uint8_t { Ok, Fail, Dump };
 
 // Replace the compiled aura- allowlist with the index list. Warns once on
 // stderr when the two sets differ.

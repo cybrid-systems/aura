@@ -227,9 +227,9 @@ namespace {
             if (!has_error)
                 finish_table();
             ManifestResult result;
-            result.manifest = std::move(manifest);
+            result.manifest() = std::move(manifest);
             if (has_error)
-                result.errors.push_back(std::move(error));
+                result.errors().push_back(std::move(error));
             return result;
         }
 
@@ -950,13 +950,13 @@ ManifestCheck check_project_manifest(const std::filesystem::path& path) {
     const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     const ManifestResult result = parse_manifest(text);
     if (!result.ok()) {
-        for (const ManifestError& err : result.errors)
+        for (const ManifestError& err : result.errors())
             std::println(std::cerr, "{}:{}: {}", path.string(), err.line, err.message);
         return ManifestCheck::Fail;
     }
     const char* dump = std::getenv("AURA_MANIFEST_DUMP");
     if (dump != nullptr && std::string_view(dump) == "1") {
-        std::print("{}", format_manifest(result.manifest));
+        std::print("{}", format_manifest(result.manifest()));
         return ManifestCheck::Dump;
     }
     return ManifestCheck::Ok;

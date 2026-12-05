@@ -38,6 +38,7 @@ except `verify`, `--offline` (vendor and cache only, same as
 | `aura fetch [--locked] [--frozen] [--offline] [--json]` | put every locked package in the cache |
 | `aura verify [--locked] [--frozen] [--offline] [--json]` | re-hash vendor, path, and cache copies and native artifacts against the lock |
 | `aura vendor [--frozen]` | copy every locked package into `./vendor` |
+| `aura cache ls [--json] [--dry-run]` | list the package cache: name, version, hash, size, last use |
 | `aura index update [--json] [--accept-keys] [--offline]` | fetch `config.json` into the index cache; package files are fetched on demand |
 | `aura pkg audit` | capabilities each package declares and this application allows |
 
@@ -120,6 +121,42 @@ aura verify            # every copy still matches aura.lock
 `./vendor` is preferred when `vendor/MANIFEST` exists. Offline and frozen
 runs read only `./vendor`, the package cache (`~/.aura/pkg/`), and the
 index cache (`~/.aura/index/`). They do not fetch the index.
+
+`aura add`, `aura remove`, `aura update`, and `aura vendor` take an
+exclusive flock on `.aura/pkg.flock` in the project before they read or
+write `aura.toml`, `aura.lock`, or `vendor/`. The wait is limited. If the
+lock is still held, the command fails with `lock busy` and the holder pid
+and does not overwrite either file. Temp files use a unique name opened
+with `O_EXCL`. The lock disappears with the process, including after
+`kill -9`.
+
+## The package cache
+
+Installed packages live in `~/.aura/pkg/<name>/<version>-<hash>/`. That
+tree is read-only. Last use is the mtime of the sibling `<dir>.used`
+file, written when a package is loaded from the cache, not inside the
+tree. The full tree hash is the sibling `<dir>.hash`.
+
+```
+aura cache ls [--json] [--dry-run]
+aura cache prune --tmp [--json] [--dry-run]
+aura cache prune --older-than DAYS [--json] [--dry-run]
+aura cache clean [--json] [--dry-run]
+aura cache verify [--json] [--dry-run]
+```
+
+`prune --tmp` deletes `.tmp-*` install directories whose pid is gone or
+whose directory is older than one hour, and leaves live entries alone.
+`prune --older-than` deletes entries last used more than that many days
+ago. `clean` restores write permission and deletes the whole cache;
+`aura fetch` fills it again. `verify` recomputes each tree hash and
+reports a tampered directory. It does not delete it. `--dry-run` prints
+what prune and clean would remove.
+
+In CI, persist `~/.aura/pkg` between jobs and leave `.tmp-*` out of that
+cache. Run `aura cache prune --tmp` at the start of the job and
+`aura cache verify` before trusting the restored tree. If verify fails,
+`aura cache clean` and fetch again.
 
 ## What a package may do
 
