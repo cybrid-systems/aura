@@ -156,6 +156,8 @@ These compare processes, faces, and grants. Behavior assertions do not go here.
 | package cache (`aura vendor`) | `tests/python/process/test_package_fetch.py` | `package cache`, `aura vendor` |
 | package index (`aura publish`) | `tests/python/process/test_package_index.py` | `package index`, `aura publish` |
 | package native (`aura pkg`) | `tests/python/process/test_package_native.py` | `package native`, `aura pkg` |
+| package templates (`aura new package`) | `tests/python/process/test_pkg_templates.py` | `package templates`, `aura new package` |
+| package commands (`aura add`) | `tests/python/process/test_pkg_commands.py` | `package commands`, `aura add` |
 | package capability (`aura pkg audit`) | `tests/python/process/test_package_caps.py` | `package capability`, `pkg audit` |
 | aura ext (`ext load`) | `tests/python/process/test_aura_ext.py` | `aura ext`, `ext load` |
 

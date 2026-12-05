@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace aura::pkg {
 
@@ -35,6 +36,30 @@ struct LocateResult {
 // The host's native artifact is included when the lock names one.
 [[nodiscard]] bool vendor_project(const std::filesystem::path& project, bool offline,
                                   std::string& error);
+
+// One aura.lock package as seen by `aura fetch` / `aura verify` (#5703).
+// where is the directory that was checked (vendor, cache, or path source).
+struct PinReport {
+    std::string name;
+    std::string version;
+    std::string source;
+    std::string where;
+    bool ok = false;
+    std::string error;
+};
+
+// Materialize every locked package (vendor, path source, or the cache; a cache
+// miss is fetched unless offline) and verify each tree hash and host artifact.
+// Stops at the first failure; rows hold the packages checked so far.
+[[nodiscard]] bool fetch_project(const std::filesystem::path& project, std::vector<PinReport>& rows,
+                                 std::string& error);
+
+// Re-check every locked package without fetching: the vendor copy when there
+// is one, the path source, and the cache copy, each against the lock's tree
+// hash and the host artifact's sha256 / signature. A package that is not on
+// disk is reported as missing. Returns false when any row failed.
+[[nodiscard]] bool verify_project(const std::filesystem::path& project,
+                                  std::vector<PinReport>& rows, std::string& error);
 
 // Load the locked host artifact and call one exported int function.
 [[nodiscard]] bool call_locked_native(const std::filesystem::path& project,

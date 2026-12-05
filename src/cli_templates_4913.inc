@@ -410,4 +410,171 @@ jobs:
     (channel:send out (list i src "check"
                            (format "~a  ~a" got (if (= got 42) "KEEP" "REJECT"))))))
 )AURA"},
+    {"package", ".gitignore", R"AURA(out/
+dist/
+aura.lock.local
+)AURA"},
+    {"package", "README.md", R"AURA(# {{name}}
+
+An Aura package. Its module is `{{name}}/greet`.
+
+    aura test        # runs tests/*.aura and compares stdout with tests/*.golden
+    aura run         # runs main.aura
+
+Use it from another project:
+
+```toml
+[dependencies]
+{{name}} = { path = "../{{name}}" }
+```
+
+```lisp
+(require "{{name}}/greet" all:)
+```
+
+Publish: commit, tag `v0.1.0`, and run `aura publish`; see the package author
+guide (`docs/pkg/authoring.md` in the aura repository).
+)AURA"},
+    {"package", "aura.toml", R"AURA(name = "{{name}}"
+entry = "main.aura"
+preset = "dev"
+
+# This directory is a package. Other projects depend on it by name and
+# require its modules as "{{name}}/<module>": greet.aura is "{{name}}/greet".
+# aura publish reads this table; docs/pkg/authoring.md explains each field.
+[package]
+name = "{{name}}"
+version = "0.1.0"
+license = "Apache-2.0"
+# The capabilities the package's own code needs: network, io-read, io-write,
+# exec, ffi, mutate, self-evo. greet.aura needs none.
+capabilities = []
+exports = ["{{name}}/greet"]
+)AURA"},
+    {"package", ".github/workflows/ci.yml", R"AURA(name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/cybrid-systems/aura:{{channel}}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: aura test
+      # On a vX.Y.Z tag, print the index line; it is the body of the index
+      # pull request (docs/pkg/authoring.md).
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: aura publish
+)AURA"},
+    {"package", "greet.aura", R"AURA(; {{name}}/greet — the package's one module. Consumers write
+;   (require "{{name}}/greet" all:)
+(export greet)
+
+(define (greet who)
+  (string-append "hello, " who))
+)AURA"},
+    {"package", "main.aura", R"AURA(; aura run in the package checkout loads the module the way a consumer does.
+(require "greet" all:)
+(display (greet "aura"))
+(newline)
+)AURA"},
+    {"package", "tests/greet_test.aura", R"AURA((require "greet" all:)
+(display (greet "test"))
+(newline)
+)AURA"},
+    {"package", "tests/greet_test.golden", R"AURA(hello, test
+)AURA"},
+    {"native-package", ".gitignore", R"AURA(out/
+dist/
+aura.lock.local
+)AURA"},
+    {"native-package", "README.md", R"AURA(# {{name}}
+
+An Aura package with a precompiled native part (`native/ext.c`).
+
+    aura test                    # tests/*.aura against tests/*.golden
+    aura pkg build --dest dist   # dist/{{name}}-0.1.0-<target>.tar.zst
+
+An application that depends on it allows the native code explicitly:
+
+```toml
+[dependencies]
+{{name}} = { version = "^0.1" }
+
+[allow-native]
+{{name}} = true
+```
+
+Native code runs outside the Aura sandbox. See the native package guide
+(`docs/pkg/native.md` in the aura repository).
+)AURA"},
+    {"native-package", "aura.toml", R"AURA(name = "{{name}}"
+entry = "main.aura"
+preset = "dev"
+
+# A package with a precompiled native part. aura pkg build compiles
+# native/ext.c into {{name}}-<version>-<target>.tar.zst together with
+# native/MANIFEST.json (docs/pkg/native.md). An application that depends on
+# it must allow it with [allow-native] {{name}} = true.
+[package]
+name = "{{name}}"
+version = "0.1.0"
+license = "Apache-2.0"
+capabilities = ["ffi"]
+exports = ["{{name}}/greet"]
+)AURA"},
+    {"native-package", ".github/workflows/ci.yml", R"AURA(name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/cybrid-systems/aura:{{channel}}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: aura test
+      # Host artifact into dist/: prints {"target","url","sha256"}.
+      - run: aura pkg build --dest dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native
+          path: dist/
+      # On a vX.Y.Z tag, print the index line; add the signed native entries
+      # to it before the index pull request (docs/pkg/native.md).
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: aura publish
+)AURA"},
+    {"native-package", "greet.aura", R"AURA(; {{name}}/greet — the package's one module. Consumers write
+;   (require "{{name}}/greet" all:)
+(export greet)
+
+(define (greet who)
+  (string-append "hello, " who))
+)AURA"},
+    {"native-package", "main.aura", R"AURA(; aura run in the package checkout loads the module the way a consumer does.
+(require "greet" all:)
+(display (greet "aura"))
+(newline)
+)AURA"},
+    {"native-package", "native/MANIFEST.json", R"AURA({"abi":1,"value_abi":4,"link":"dynamic","probe":"{{ident}}_probe","exports":[{"name":"{{ident}}_probe","sig":"i"}],"libs":[{"soname":"libc.so.6","min":"2.34"}]}
+)AURA"},
+    {"native-package", "native/ext.c", R"AURA(/* {{name}} native part. aura pkg build compiles this file with
+ * cc -shared -fPIC -O2; the probe symbol named in MANIFEST.json is what
+ * `aura pkg call {{name}} {{ident}}_probe` calls. A library that exports the
+ * stable extension ABI (aura_ext.h) is loaded with ext:load instead; see
+ * docs/abi/aura-ext.md in the aura repository. */
+int {{ident}}_probe(void) { return 42; }
+)AURA"},
+    {"native-package", "tests/greet_test.aura", R"AURA((require "greet" all:)
+(display (greet "test"))
+(newline)
+)AURA"},
+    {"native-package", "tests/greet_test.golden", R"AURA(hello, test
+)AURA"},
 };

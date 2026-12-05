@@ -1,0 +1,15 @@
+name = "{{name}}"
+entry = "main.aura"
+preset = "dev"
+
+# This directory is a package. Other projects depend on it by name and
+# require its modules as "{{name}}/<module>": greet.aura is "{{name}}/greet".
+# aura publish reads this table; docs/pkg/authoring.md explains each field.
+[package]
+name = "{{name}}"
+version = "0.1.0"
+license = "Apache-2.0"
+# The capabilities the package's own code needs: network, io-read, io-write,
+# exec, ffi, mutate, self-evo. greet.aura needs none.
+capabilities = []
+exports = ["{{name}}/greet"]

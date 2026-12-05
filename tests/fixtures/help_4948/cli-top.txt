@@ -9,6 +9,11 @@ Commands:
   demo   watch a definition evolve in the terminal
   run    run the project entry with its aura.toml preset
   test   run tests/*.aura against tests/*.golden
+  add    add a dependency and update aura.lock
+  remove remove a dependency and update aura.lock
+  update raise version constraints to the newest published release
+  fetch  fetch every locked package into the cache
+  verify re-check locked packages against aura.lock
   vendor copy locked packages into ./vendor
   publish append one package line to a local index
   pkg    build, call, or audit a package

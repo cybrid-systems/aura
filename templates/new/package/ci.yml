@@ -1,0 +1,17 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/cybrid-systems/aura:{{channel}}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: aura test
+      # On a vX.Y.Z tag, print the index line; it is the body of the index
+      # pull request (docs/pkg/authoring.md).
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: aura publish

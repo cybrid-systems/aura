@@ -1,0 +1,4 @@
+; aura run in the package checkout loads the module the way a consumer does.
+(require "greet" all:)
+(display (greet "aura"))
+(newline)
