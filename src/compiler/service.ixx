@@ -971,6 +971,10 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "vec:cosine",
         "vec:l2",
         "vec:release!",
+        // Issue #5711
+        "vec:dot",
+        "vec:norm",
+        "vec:axpy",
     };
     return kSafe.contains(name);
 }
@@ -1006,7 +1010,8 @@ namespace {
     return name == "ac:build" || name == "ac:find-all" || name == "ac:pattern-count" ||
            name == "ac:release!" || name == "vec:f32-pack" || name == "vec:f64-pack" ||
            name == "vec:f32-matrix" || name == "vec:f64-matrix" || name == "vec:top-k" ||
-           name == "vec:cosine" || name == "vec:l2" || name == "vec:release!";
+           name == "vec:cosine" || name == "vec:l2" || name == "vec:release!" ||
+           name == "vec:dot" || name == "vec:norm" || name == "vec:axpy";
 }
 
 // Issue #5723: convert JIT pair lists & vectors containing JIT strings into

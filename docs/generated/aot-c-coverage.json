@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 430,
+  "count": 433,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 416,
+    "other": 419,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 416,
+    "other": 419,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -24,7 +24,7 @@
     "by_class": {
       "native": 186,
       "reject-nontarget": 95,
-      "todo": 149
+      "todo": 152
     },
     "by_batch": {
       "B1": 0,
@@ -33,7 +33,7 @@
       "B4": 0,
       "B5": 0,
       "B6": 1,
-      "B7": 12,
+      "B7": 15,
       "E1": 15,
       "host": 121
     },
@@ -72,7 +72,7 @@
       "other": {
         "native": 186,
         "reject-nontarget": 91,
-        "todo": 139
+        "todo": 142
       },
       "query": {
         "native": 0,
@@ -2425,7 +2425,17 @@
       "category": "uuid"
     },
     {
+      "name": "vec:axpy",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
       "name": "vec:cosine",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:dot",
       "class": "todo",
       "batch": "B7"
     },
@@ -2451,6 +2461,11 @@
     },
     {
       "name": "vec:l2",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "vec:norm",
       "class": "todo",
       "batch": "B7"
     },

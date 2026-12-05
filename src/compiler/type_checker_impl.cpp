@@ -5473,6 +5473,10 @@ void InferenceEngine::init_primitive_env_part2(TypeId Int, TypeId Bool, TypeId F
     register_primitive("vec:top-k", {Dyn, Dyn, Int}, Dyn, true);
     register_primitive("vec:cosine", {Dyn, Dyn}, Dyn);
     register_primitive("vec:l2", {Dyn, Dyn}, Dyn);
+    // Issue #5711: native dot / norm / axpy.
+    register_primitive("vec:dot", {Dyn, Dyn}, Dyn);
+    register_primitive("vec:norm", {Dyn}, Dyn);
+    register_primitive("vec:axpy", {Dyn, Dyn, Dyn}, Dyn);
     register_primitive("vec:release!", {Int}, Bool);
 
     // std/algorithm

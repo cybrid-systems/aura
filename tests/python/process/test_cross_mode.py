@@ -26,6 +26,7 @@ PARTS = (
     "xmode_when_unless",
     "xmode_workflow",
     "xmode_typecheck",
+    "xmode_vector_math",
 )
 CASES = (
     (
@@ -332,6 +333,21 @@ CASES = (
         5250,
         "test_required_file_diagnostic_names_that_file",
         "xmode_typecheck.TypecheckThreePaths.test_required_file_diagnostic_names_that_file",
+    ),
+    (
+        5711,
+        "test_native_matches_reference_on_all_faces",
+        "xmode_vector_math.VecHot.test_native_matches_reference_on_all_faces",
+    ),
+    (
+        5711,
+        "test_int_overflow_is_the_arithmetic_error",
+        "xmode_vector_math.VecHot.test_int_overflow_is_the_arithmetic_error",
+    ),
+    (
+        5711,
+        "test_cosine_512_is_fast",
+        "xmode_vector_math.VecHot.test_cosine_512_is_fast",
     ),
 )
 
