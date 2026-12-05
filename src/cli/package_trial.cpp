@@ -35,7 +35,8 @@ namespace {
         "\n"
         "  NEW.lock is usually the lock aura update wrote in a scratch copy of the\n"
         "  project; the aura.toml beside it (or --manifest) comes with it, since\n"
-        "  the lock must match its manifest. Install both in place, run the replay set (aura test --locked, and\n"
+        "  the lock must match its manifest. Install both in place, run the replay set (aura test "
+        "--locked, and\n"
         "  aura bus-repro FILE when --bus is given) N times (default 3) in child\n"
         "  processes under the old lock and then under the new one, and keep the\n"
         "  new lock only when the baseline passes and every candidate run passes.\n"
@@ -83,9 +84,8 @@ namespace {
     }
 
     std::string json_str(std::string_view text) {
-        std::string out = "\"";
-        aura::evo::json_escape_into(out, text);
-        out += '"';
+        std::string out;
+        aura::evo::json_escape_into(out, text); // emits the surrounding quotes
         return out;
     }
 
@@ -121,7 +121,8 @@ namespace {
         for (const auto& arg : args)
             argv.push_back(const_cast<char*>(arg.c_str()));
         argv.push_back(nullptr);
-        const int log_fd = ::open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+        const int log_fd =
+            ::open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
         if (log_fd < 0)
             return -1;
         const pid_t pid = ::fork();
@@ -183,14 +184,16 @@ namespace {
             if (rc == 0) {
                 ++arm.passed;
             } else if (arm.first_failure.empty()) {
-                arm.first_failure = std::format("{} run {} exited {} (log {})", what, run + 1,
-                                                rc, log_path.string());
+                arm.first_failure = std::format("{} run {} exited {} (log {})", what, run + 1, rc,
+                                                log_path.string());
             }
         }
         return arm;
     }
 
-    fs::path evo_dir(const fs::path& project) { return project / ".aura" / "evo"; }
+    fs::path evo_dir(const fs::path& project) {
+        return project / ".aura" / "evo";
+    }
 
     // The project's worldline, unless the operator named another (#4910).
     void use_project_log(const fs::path& project) {
@@ -361,8 +364,7 @@ namespace {
                     swap.keep();
                 } else {
                     reason = std::format("{}/{} candidate runs passed; first failure: {}",
-                                         candidate.passed, candidate.runs,
-                                         candidate.first_failure);
+                                         candidate.passed, candidate.runs, candidate.first_failure);
                 }
             }
         }
@@ -373,13 +375,13 @@ namespace {
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                 .count();
         const std::string target = lock_summary(before, after);
-        const std::string evidence = std::format(
-            "{{\"old_lock\":\"sha256:{}\",\"new_lock\":\"sha256:{}\",\"runs\":{},"
-            "\"baseline_passed\":{},\"candidate_passed\":{},\"candidate_runs\":{},"
-            "\"manifest_changed\":{},\"bus\":{}}}",
-            old_hex, new_hex, flags.runs, baseline.passed, candidate.passed, candidate.runs,
-            old_manifest == new_manifest ? "false" : "true",
-            flags.bus.empty() ? std::string("null") : json_str(flags.bus));
+        const std::string evidence =
+            std::format("{{\"old_lock\":\"sha256:{}\",\"new_lock\":\"sha256:{}\",\"runs\":{},"
+                        "\"baseline_passed\":{},\"candidate_passed\":{},\"candidate_runs\":{},"
+                        "\"manifest_changed\":{},\"bus\":{}}}",
+                        old_hex, new_hex, flags.runs, baseline.passed, candidate.passed,
+                        candidate.runs, old_manifest == new_manifest ? "false" : "true",
+                        flags.bus.empty() ? std::string("null") : json_str(flags.bus));
         use_project_log(project);
         aura::evo::Entry entry;
         entry.kind = "pkg-trial";
@@ -461,9 +463,8 @@ namespace {
         }
         (void)read_locked_versions(project, after, error);
         const std::string target = lock_summary(before, after);
-        const std::string evidence =
-            std::format("{{\"old_lock\":\"sha256:{}\",\"new_lock\":\"sha256:{}\"}}", current_hex,
-                        hex);
+        const std::string evidence = std::format(
+            "{{\"old_lock\":\"sha256:{}\",\"new_lock\":\"sha256:{}\"}}", current_hex, hex);
         use_project_log(project);
         aura::evo::Entry entry;
         entry.kind = "pkg-rollback";
