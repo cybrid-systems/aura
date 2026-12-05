@@ -2,21 +2,17 @@
 
 # Standard library index (generated)
 
-**115** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**101** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
 | `std/INDEX` | `stdlib:list` `stdlib:help` `stdlib:examples` `stdlib:by-prefix` `stdlib:by-tag` | lib/std/INDEX.aura — Stdlib discoverability index (Issue #565) |
-| `std/abc` | `abc:init` `abc:init-hash` `abc:step!` `abc:best` `abc:population` `abc:report` `abc:export` `abc:help` … (+7) | lib/std/abc.aura — leaving for aura-evo-algos (#5707). Issue #2878 Artificial Bee Colony surface |
 | `std/adaptive` | `string-contains?` `string-trim` `measure-distance` `structured-diagnosis` `pid:analyze` `get-api-ref` `get-full-api-ref` | lib/std/adaptive.aura -- adaptive intend decision module |
 | `std/agent` | `auto-grow` `edsl-fix` `safe-eval` `llm-ask` `llm:extract-code` `agent-alist-ref` `agent:decision-metrics` `agent:decide` … (+14) | lib/std/agent.aura — one closed loop, six phases (#5004) |
-| `std/algo-select` | `select:make` `select:features-fn!` `select:offline` `select:choose` `select:feedback!` `select:report` `select:drift?` `select:drift-score` … (+2) | lib/std/algo-select.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): choose the algorithm |
 | `std/algorithm` | `sort-stable` `sort-by` `binary-search` `merge-sorted` `merge` `sorted?` `unique` `min-by` … (+3) | Aura standard algorithm library |
-| `std/ant` | `pheromone:init` `pheromone:update` `pheromone:rank` `pheromone:score` `pheromone:export` `pheromone:evaporate!` `pheromone:types` `colony:search` | lib/std/ant.aura -- leaving for aura-evo-algos (#5707). mutation-type pheromone ranking + colony:search |
 | `std/ast` | `ast:summary-formatted` `ast:diff-formatted` `ast:validate-summary` `ast:version-summary` `ast:ref-stats` `ast:memory-pressure` `;` `thin` … (+14) | lib/std/ast.aura — High-level AST helpers (Issue #563 / #2734) |
 | `std/atomic-swap` | `make-binding` `binding-id` `binding-target-version` `binding-artifact-id` `binding-pending-target-version` `binding-pending-artifact-id` `binding-dirty?` `binding-target` … (+15) | lib/std/atomic-swap.aura — Issue #1380 |
 | `std/bitwise` | `bitwise-not` `bitwise-and` `bitwise-ior` `bitwise-xor` `arithmetic-shift` `bit-count` `integer-length` `bitwise-if` … (+7) | lib/std/bitwise.aura — SRFI-151 bitwise operations (Issue #5003) |
-| `std/boids` | `boids:vec-add` `boids:vec-sub` `boids:vec-scale` `boids:vec-len` `boids:distance` `boids:separation` `boids:alignment` `boids:cohesion` … (+4) | lib/std/boids.aura — leaving for aura-evo-algos (#5707). Issue #2879 Boids-style coordination (not physics sim) |
 | `std/bus` | `bus:attach` `bus:detach` `bus:subscribe` `bus:publish` `bus:query` `bus:host` `bus:unhost` `bus:host?` … (+63) | std/bus — local tool bus surface (v0.3.0, Issue #5127) |
 | `std/bus_agent_cli` | — | lib/std/bus_agent_cli.aura — the `aura agent` runner (#5400) |
 | `std/bytevector` | `bytevector?` `bytevector` `make-bytevector` `bytevector-length` `bytevector-u8-ref` `bytevector-u8-set!` `bytevector-copy` `bytevector-copy!` … (+5) | lib/std/bytevector.aura — R7RS bytevectors + UTF-8 (Issue #5005) |
@@ -44,7 +40,6 @@
 | `std/feedback` | `feedback:fields` `feedback:snapshot` `feedback:record` `feedback:transform` `feedback:rebind` `feedback:test-result` `feedback:test-selection` `feedback:metrics-keys` … (+1) | lib/std/feedback.aura — one transformation's feedback record (Issue #5254) |
 | `std/ffi` | `c-load` `c-func` `c-alloc` `c-free` `c-opaque` `c-opaque?` `c-opaque->int` `c-struct-size` … (+17) | ffi.aura — C FFI host prims (Issue #3176) |
 | `std/fs` | `path-join` `path-dirname` `path-basename` `path-extname` `file-read` `file-write` `file-exists?` `file-size` … (+3) | lib/std/fs.aura — File system utilities |
-| `std/fss` | `fss:init` `fss:init-hash` `fss:step!` `fss:best` `fss:population` `fss:report` `fss:export` `fss:help` … (+8) | lib/std/fss.aura — leaving for aura-evo-algos (#5707). Issue #2880 Fish School Search surface |
 | `std/gate` | `gate:schema` `gate:help` `gate:new` `gate:gate?` `gate:name` `gate:potential` `gate:compare` `gate:invariants` … (+25) | — |
 | `std/git` | `git-status` `git-diff` `git-log` `git-commit` `git-branch-current` `git-stage` `git-rev-parse` | git.aura — leaving for aura-git (#5709). Git integration host prims (Issue #3174) |
 | `std/hash` | `hash-set` `hash-ref` `hash-get` `hash-remove` `hash-copy` `hash-keys` `hash-values` `hash-length` … (+39) | hash.aura -- Hash table operations. hash-set / hash-remove are COPY-ON-WRITE (#4614): they return a NEW hash and leave the argument unchanged. |
@@ -54,7 +49,6 @@
 | `std/hot-update-region` | `region:own-mask` `region:isolate!` `region:get` `region:compatible?` `region:clear!` | lib/std/hot-update-region.aura — Issue #1370 |
 | `std/hot-update-reload` | `make-manual-reload` `make-threshold-reload` `make-composite-reload` `make-once-reload` | lib/std/hot-update-reload.aura — Issue #1370 |
 | `std/hot-update` | `hot-update:make-config` `hot-update:default-config` `hot-update:config-version` `hot-update:config-retries` `hot-update:config-telemetry?` `hot-update:reload` `hot-update:reload-with` `hot-update:reload-version` … (+8) | lib/std/hot-update.aura — Issue #1370 |
-| `std/hyper-heuristic` | `hh:make` `hh:next` `hh:credit!` `hh:report` `hh:usage` `hh:help` `tune:gate` `tune:race` … (+3) | lib/std/hyper-heuristic.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): adaptive operator |
 | `std/io` | `file-exists?` `file-size` `file-copy` `file-rename` `file-delete` `file-read` `file-write` `file->string` … (+21) | lib/std/io.aura — file verbs + R7RS ports (Issues #5003, #5005) |
 | `std/iter` | `;;` `List` `operations` `any?` `every?` `find` `find-index` `count` … (+25) | iter.aura — Iterator and collection utilities |
 | `std/json` | `json-stringify` `json-escape` `json-value` `c2s` `json-arr-items` `json-obj-items` | Aura JSON library -- product names over C++ hot-path prims (#1440). |
@@ -68,22 +62,16 @@
 | `std/math` | `;` `Constants` `pi` `e` `phi` `tau` `Basic` `square` … (+53) | Aura standard math library |
 | `std/maybe` | `maybe?` `maybe-ref` `maybe-default` `map-maybe` `filter-maybe` | maybe.aura — Maybe/Option type |
 | `std/mcp` | `mcp:client` `mcp:initialize` `mcp:list-tools` `mcp:call-tool` `mcp:tool-names` `mcp:help` | lib/std/mcp — leaving for aura-mcp (#5709). a Model Context Protocol client over stdio (#5416) |
-| `std/moead` | `moead:make` `moead:ask` `moead:tell!` `moead:run!` `moead:front` `moead:weights` `moead:report` `moead:help` … (+2) | lib/std/moead.aura — leaving for aura-evo-algos (#5707). Issue #4940 (v0.2 P1): MOEA/D as the main |
 | `std/mutate` | `mutate:summary` `mutate:by-operator` `mutate:last-info` `mutate:operator-count` `mutate:rolled-back?` `mutate:rollback-rate` `mutate:boundary-depth` `mutate:boundary-safe?` … (+13) | — |
 | `std/mutation-atomic` | `typed-mutate-atomic-all` | lib/std/mutation-atomic.aura — Issue #1442 convenience over (typed-mutate-atomic) |
-| `std/negative` | `negative:schema` `negative:help` `negative:train` `negative:train-from-trace` `negative:detector-set?` `negative:name` `negative:version` `negative:detectors` … (+24) | lib/std/negative.aura — leaving for aura-evo-algos (#5707). Issue #5271 (v0.2.6, W2): negative selection — |
 | `std/net` | `http-get-json` `http-post-json` `url-encode` `url-decode` `url-join` `fetch-try` | lib/std/net.aura — Network client library |
 | `std/orch` | `orch:spawn` `orch:handle` `orch:list` `orch:status` `orch:stop` `orch:restart` `orch:local?` `orch:registry-epoch` … (+50) | lib/std/orch.aura — multi-agent orchestration on the five primitives (#5004) |
 | `std/parameter` | `make-parameter` `parameterize` `parameter?` `parameter-set!` | lib/std/parameter.aura — R7RS parameters (Issue #5005) |
-| `std/pareto` | `pareto:archive` `pareto:archive?` `pareto:insert!` `pareto:entries` `pareto:front` `pareto:size` `pareto:dominates?` `pareto:cd-dominates?` … (+17) | lib/std/pareto.aura — leaving for aura-evo-algos (#5707). Issue #4940 (v0.2 P1): algorithm-independent Pareto |
 | `std/persist` | `persist:save` `persist:load` `persist:info` `persist:version` `persist:format-version` `persist:round-trip?` | lib/std/persist.aura — Issue #1381 / #5144 |
-| `std/portfolio` | `portfolio:make` `portfolio:add!` `portfolio:members` `portfolio:member` `portfolio:external` `portfolio:run` `portfolio:matrix` `portfolio:vbs` … (+2) | lib/std/portfolio.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): algorithm portfolios, |
 | `std/primitives` | `primitives:help` `primitives:list` `primitives:categories` `primitives:entry-points` `primitives:registry-file` `primitives:discover` `primitives:reference` | lib/std/primitives.aura — Engine primitives discoverability (#1552) |
 | `std/process` | `sh` `sh-ok?` `which` `command-line` `get-environment-variable` `get-environment-variables` | lib/std/process.aura — Process management |
 | `std/prompt` | `build-sys-prompt` `get-api-ref-for-modules` | lib/std/prompt.aura — Unified prompt builder for LLM code generation |
 | `std/proposer` | `prop:help` `prop:schema` `prop:ctx` `prop:propose` `prop:adapt` `prop:mock` `prop:grammar` `prop:llm` … (+33) | lib/std/proposer.aura — Issue #4942 (v0.2 P3): the proposal layer for |
-| `std/pso` | `pso:init` `pso:init-hash` `pso:step!` `pso:best` `pso:population` `pso:report` `pso:export` `pso:help` … (+12) | lib/std/pso.aura — leaving for aura-evo-algos (#5707). Issue #2877 Particle Swarm Optimization surface |
-| `std/qd` | `qd:map-elites` `qd:insert!` `qd:elites` `qd:coverage` `qd:qd-score` `qd:best` `qd:novelty` `qd:select-parent` … (+16) | lib/std/qd.aura — leaving for aura-evo-algos (#5707). Issue #4941 (v0.2 P2): quality diversity and open-ended |
 | `std/query-workspace` | `query:macro-introduced-calls` `query:macro-introduced-defines` | — |
 | `std/query` | `query:list-categories` `query:help` `query:help-topics` `query:nodes-with-marker` `query:find-by-name` `query:subtree` `query:defines` `query:defines-by-marker` … (+8) | lib/std/query.aura — query: namespace high-level Agent API |
 | `std/queue` | `make-queue` `enqueue` `dequeue` `queue-front` `queue-rest` `queue-empty?` `queue-length` `queue->list` … (+1) | queue.aura — FIFO queue (two-list, immutable, amortized O(1)) |
@@ -107,8 +95,6 @@
 | `std/string` | `string-split` `string-split-words` `string-join` `string-trim` `string-upcase` `string-downcase` `string-contains?` `string-prefix?` … (+20) | Aura standard string library |
 | `std/struct` | — | Aura struct library — define-struct as a macro |
 | `std/surface` | `;` `──` `string` `(stdlib` `composition)` `string-split` `string-split-words` `string-join` … (+89) | lib/std/surface.aura — recommended public convenience surface (P3) |
-| `std/surrogate` | `surr:gp` `surr:knn` `surr:auto` `surr:model?` `surr:fit!` `surr:predict` `surr:ei` `surr:lcb` … (+7) | lib/std/surrogate.aura — leaving for aura-evo-algos (#5707). Issue #4943 (v0.2 P4): cheap prescreening for |
-| `std/swarm` | `swarm:init` `swarm:step!` `swarm:best` `swarm:population` `swarm:report` `swarm:export` `swarm:kind` `swarm:gen` … (+6) | lib/std/swarm.aura — leaving for aura-evo-algos (#5707). Issue #2874 / #2875 pluggable swarm control family |
 | `std/synthesize` | `synthesize:test-driven` `synthesize:debug` `synthesize:project` `synthesize:compose` `synthesize:run-tests` `synthesize:eval-test` `synthesize:list-templates` `synthesize:list-help` … (+1) | lib/std/synthesize.aura — synthesize: namespace in std |
 | `std/test` | `check-success` `test-suite` `test-file` `test-case` `test-case-run` `test-finish` `test-record` `check` … (+3) | Aura Testing Framework |
 | `std/text` | `ac:build` `ac:find-all` `ac:pattern-count` `ac:release!` `ac:find-all-ref` | lib/std/text.aura — Issue #5723: Aho-Corasick multi-pattern text matching |

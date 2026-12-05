@@ -1,4 +1,4 @@
-; lib/std/surrogate.aura — leaving for aura-evo-algos (#5707). Issue #4943 (v0.2 P4): cheap prescreening for
+; aura-evo-algos/surrogate.aura — moved out of lib/std (#5707). Issue #4943 (v0.2 P4): cheap prescreening for
 ; expensive evaluations — small-sample Gaussian processes, a kNN fallback,
 ; EI / LCB / Thompson acquisition, multi-fidelity staged evaluation and
 ; statistical racing.
@@ -11,7 +11,7 @@
 ; Everything is a value: a model is a hash, a prescreen returns its audit
 ; rows, and the staged evaluator / race return counters. No module state.
 ;
-; Import: (require "std/surrogate" all:)
+; Import: (require "aura-evo-algos/surrogate" all:)
 ;
 ;   (surr:gp (hash "kernel" "rbf" "noise" 1e-6 "max-n" 200 "sense" "min"))
 ;   (surr:knn (hash "k" 5))

@@ -159,7 +159,10 @@ class ModuleHelp(unittest.TestCase):
 
     def test_type_signature_has_help(self) -> None:
         for module, symbol, _ in MODULES:
+            # #5707: a module that moved keeps its signatures beside it in lib/contrib.
             typed = ROOT / "lib" / "std" / f"{module}.aura-type"
+            if module in LEAVING_FOR_EVO_ALGOS:
+                typed = ROOT / "lib" / "contrib" / "aura-evo-algos" / f"{module}.aura-type"
             if not typed.exists():
                 continue
             with self.subTest(module=module):

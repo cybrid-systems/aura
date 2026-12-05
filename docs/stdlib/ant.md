@@ -1,6 +1,6 @@
 # std/ant — mutation-type pheromone + colony search
 
-> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation now lives in `lib/contrib/aura-evo-algos/` (`aura-evo-algos/<name>`); `std/<name>` still loads it for one release with a warning.
 
 ## Model (Issues #2876 / #444)
 

@@ -1,6 +1,6 @@
 # std/pso — Particle Swarm Optimization (#2877)
 
-> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation now lives in `lib/contrib/aura-evo-algos/` (`aura-evo-algos/<name>`); `std/<name>` still loads it for one release with a warning.
 
 Continuous parameter search backend for [`std/swarm`](swarm.md) (`kind: "pso"`).
 

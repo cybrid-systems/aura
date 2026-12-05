@@ -232,7 +232,7 @@ HOMES: tuple[Home, ...] = (
         tag="validation",
         requires=("std/validation", "std/gate", "std/hyper-heuristic"),
         body=('(check= 1 (val:split-count (val:split 100 (hash "train" 40 "test" 20))))'),
-        roots=("lib/std/validation.aura", "lib/std/gate.aura", "lib/std/hyper-heuristic.aura"),
+        roots=("lib/std/validation.aura", "lib/std/gate.aura", "lib/contrib/aura-evo-algos/hyper-heuristic.aura"),
         note=(
             "Time-ordered train/test splits with purge and embargo, the "
             "deflated metric (#5316), and the out-of-sample evidence a "
@@ -336,9 +336,9 @@ HOMES: tuple[Home, ...] = (
         requires=("std/negative", "std/contract", "std/feedback", "std/workspace"),
         body='(check (negative:detector-set? (negative:train "t" (list (list 0.0 0.0)))))',
         roots=(
-            "lib/std/negative.aura",
-            "lib/std/qd.aura",
-            "lib/std/qd.aura-type",
+            "lib/contrib/aura-evo-algos/negative.aura",
+            "lib/contrib/aura-evo-algos/qd.aura",
+            "lib/contrib/aura-evo-algos/qd.aura-type",
             "lib/std/contract.aura",
         ),
         note=(
@@ -466,7 +466,7 @@ HOMES: tuple[Home, ...] = (
         tag="portfolio",
         requires=("std/portfolio",),
         body="(check (hash? (portfolio:make (hash))))",
-        roots=("lib/std/portfolio.aura",),
+        roots=("lib/contrib/aura-evo-algos/portfolio.aura",),
         note=(
             "Algorithm portfolios (#4945): registry, budgeted runs with a watchdog, "
             "equal / successive-halving / ucb / thompson allocation, performance matrix."

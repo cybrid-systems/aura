@@ -1,4 +1,4 @@
-; lib/std/algo-select.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): choose the algorithm
+; aura-evo-algos/algo-select.aura — moved out of lib/std (#5707). Issue #4945 (v0.2 P8): choose the algorithm
 ; per instance from features, offline from a performance matrix and online
 ; from real feedback. No Free Lunch (Wolpert & Macready 1997) is the
 ; premise: a portfolio needs a *selector*, not a champion.
@@ -7,7 +7,7 @@
 ; Selection" (2019, arXiv:1811.11597); MOEA/D-FRRMAB (Li et al., TEVC 2014)
 ; for the online credit assignment that std/hyper-heuristic implements.
 ;
-; Import: (require "std/algo-select" all:)
+; Import: (require "aura-evo-algos/algo-select" all:)
 ;
 ;   (define s (select:make (hash "model" "knn" "k" 3 "sense" "max")))
 ;   (define s (select:features-fn! s (lambda (inst) (hash "kind" (inst-kind inst)))))

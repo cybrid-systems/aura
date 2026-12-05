@@ -5,9 +5,10 @@ follows Aura) and a third-party package (its own repository, its own semver).
 Epic #5691 stays open. This page classifies `lib/std`. It does not move
 modules, and it does not add a package manager.
 
-The table is the live `lib/std/*.aura` set: **115** modules
-(留 92, 迁出 21, 下沉 2). #5710 removed the six 删除 and 移出 modules; they
-are listed under [Retired](#retired-5710).
+The table is the live `lib/std/*.aura` set: **101** modules
+(留 92, 迁出 7, 下沉 2). #5710 removed the six 删除 and 移出 modules, and
+#5707 moved the 14 `aura-evo-algos` modules to `lib/contrib/aura-evo-algos/`;
+they are listed under [Retired](#retired-5710).
 The epic's "123 modules" was main `88886c2a`. A sibling `.aura-type` file is
 a companion, not a module. `lib/std/tests/` is not a std module.
 
@@ -69,7 +70,7 @@ warning: std/<module> is leaving the standard library for the <package> package 
 ```
 
 A second `require` in the same process does not print it again. The list is
-`kStdLeaving` in `src/compiler/evaluator_module_loader.cpp`. The layering
+`kStdLeaving` in `src/compiler/std_retired.hh`. The layering
 check fails when that array and the 迁出 rows disagree. The line is not an
 internal error. It is not written with `(display ...)`, which would land on
 stdout. Delete, move-to-tools, and core-sink modules do not warn.
@@ -174,27 +175,13 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `verify` | 20 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
 | `webhook` | 819 | 留 | Inbound HTTP stays until a std/http server exists (v0.3.10 nonblocking IO), then reimplement or drop. | std | — |
 | `workspace` | 201 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
-| `abc` | 66 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `algo-select` | 601 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `ant` | 368 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `boids` | 192 | 迁出 | Flocking rules. INDEX calls it an orch example, but orch does not require it (swarm does). Criterion 4; #5707 names it. | aura-evo-algos | #5707 |
 | `cgen` | 135 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
-| `fss` | 63 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
 | `git` | 24 | 迁出 | Wraps the git CLI and needs exec. A specific external tool (criteria 1 and 2). | aura-git | #5709 |
-| `hyper-heuristic` | 462 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
 | `kir` | 511 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
 | `kir-build` | 69 | 迁出 | Per-function native builds for kir. It requires std/cbuild; cbuild does not require it. | aura-kir | #5708 |
 | `kir-gpu` | 734 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
 | `kir-sched` | 191 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
 | `mcp` | 240 | 迁出 | MCP stdio client. Protocol version follows the MCP spec, not Aura (criteria 1 and 3). | aura-mcp | #5709 |
-| `moead` | 793 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `negative` | 701 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `pareto` | 1253 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `portfolio` | 461 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `pso` | 422 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `qd` | 963 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `surrogate` | 692 | 迁出 | Domain evolution or optimization algorithm. Its cadence is the algorithm, not Aura. evo-core does not require it. | aura-evo-algos | #5707 |
-| `swarm` | 1176 | 迁出 | Facade over the swarm family. std/search replaces it for callers (#5007). Domain algorithm, not language infrastructure. | aura-evo-algos | #5707 |
 | `bytevector` | 163 | 下沉 | R7RS surface stays as a wrapper. The binary base becomes a pinnable, zero-copy bytes type. | core (std keeps the wrapper) | #5711 |
 | `vector-math` | 261 | 下沉 | f64 batch ops (dot, norm, axpy, cosine) are a hot path. The module stays as a wrapper, with a pure reference for differential tests. | core (std keeps the wrapper) | #5711 |
 
@@ -203,8 +190,9 @@ until it has a row here. A row whose module is gone fails the same check.
 
 ## Retired (#5710)
 
-These names are no longer `lib/std` modules. The list is `kStdRetired` in
-`src/compiler/std_retired.hh`; the layering check fails when it and this
+These names are no longer `lib/std` modules. The lists are `kStdRetired`
+(forward, removed) and the moved rows of `kStdLeaving` (package) in
+`src/compiler/std_retired.hh`; the layering check fails when they and this
 table disagree, or when a retired name is back on disk or in the table above.
 
 A forwarded name still loads, for one release, and prints one stderr line:
@@ -215,6 +203,14 @@ warning: std/<name> was merged into std/<target> (#5710); use <hint>
 
 A removed name fails the `require`, and the failure names where it went.
 
+A package name (#5707) has moved to `lib/contrib/<package>/<name>.aura`, laid
+out as that package (`aura.toml` with `[package]`). For one release
+`(require "std/<name>")` still loads it from there and prints the
+leaving-std warning above. `lib/contrib` is not on the std search path for
+any other spec; a project uses the package through a path dependency, then
+`(require "<package>/<name>")`. The module is judged as that package by the
+capability check (#5700), not as std.
+
 | name | kind | now |
 |------|------|-----|
 | `synthesize-v2` | forward | `std/synthesize` |
@@ -223,3 +219,17 @@ A removed name fails the `require`, and the failure names where it went.
 | `edsl-test-harness` | removed | `std/test` (`test-case` / `check`) |
 | `ast-viz` | removed | `tools/ast-viz.aura` |
 | `bench` | removed | `tests/bench/bench.aura` (with `tests/bench/bench-tasks.json`) |
+| `abc` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/abc.aura`, #5707) |
+| `algo-select` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/algo-select.aura`, #5707) |
+| `ant` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/ant.aura`, #5707) |
+| `boids` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/boids.aura`, #5707) |
+| `fss` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/fss.aura`, #5707) |
+| `hyper-heuristic` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/hyper-heuristic.aura`, #5707) |
+| `moead` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/moead.aura`, #5707) |
+| `negative` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/negative.aura`, #5707) |
+| `pareto` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pareto.aura`, #5707) |
+| `portfolio` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/portfolio.aura`, #5707) |
+| `pso` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pso.aura`, #5707) |
+| `qd` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/qd.aura`, #5707) |
+| `surrogate` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/surrogate.aura`, #5707) |
+| `swarm` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/swarm.aura`, #5707) |

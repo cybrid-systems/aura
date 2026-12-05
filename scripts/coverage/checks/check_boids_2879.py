@@ -35,8 +35,8 @@ def main() -> int:
         if n not in hay:
             fails.append(f"{label}: missing {n!r}")
 
-    boids = _read("lib/std/boids.aura")
-    swarm = _read("lib/std/swarm.aura")
+    boids = _read("lib/contrib/aura-evo-algos/boids.aura")
+    swarm = _read("lib/contrib/aura-evo-algos/swarm.aura")
     docs = _read("docs/stdlib/boids.md")
     suite = _read("tests/suite/boids_2879.aura")
     index = _read("lib/std/INDEX.aura")

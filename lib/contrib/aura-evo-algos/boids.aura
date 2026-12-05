@@ -1,11 +1,11 @@
-; lib/std/boids.aura — leaving for aura-evo-algos (#5707). Issue #2879 Boids-style coordination (not physics sim)
+; aura-evo-algos/boids.aura — moved out of lib/std (#5707). Issue #2879 Boids-style coordination (not physics sim)
 ;
 ; Pure functions on abstract state vectors for multi-agent / strategy
 ; populations: separation (diversity), alignment (shared search dir),
 ; cohesion (promising region). Use with orch multi-agent or as
 ; std/swarm kind "boids" — not a sole global optimizer.
 ;
-;   (require "std/boids" all:)
+;   (require "aura-evo-algos/boids" all:)
 ;   (boids:step positions velocities
 ;     (hash "sep" 1.0 "align" 0.5 "cohere" 0.3 "radius" 0.5
 ;           "bounds" (list (list -1.0 1.0) (list -1.0 1.0))
