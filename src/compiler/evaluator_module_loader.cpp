@@ -641,12 +641,14 @@ static void warn_std_forwarded(const std::string& spec) {
 // Issue #5693: modules leaving std for a package. The table is
 // docs/stdlib/layering.md and the list is kStdLeaving in std_retired.hh.
 // One warning per stem per process, keyed on the require spec, so a module
-// that already moved to lib/contrib (#5707) still names its package. A
-// cache hit returns before this runs. Delete, tools, and core-sink modules
-// are absent.
-static void warn_std_package_departure(const std::string& spec) {
+// that already moved to lib/contrib (#5707) still names its package.
+// `moved` selects the rows: a moved module warns right after resolve, since
+// the package's own relative requires may have cached the same file under
+// its new name; a module still in lib/std warns once its file is read.
+// Delete, tools, and core-sink modules are absent.
+static void warn_std_package_departure(const std::string& spec, bool moved) {
     const auto* hit = aura::module_search::std_leaving(spec);
-    if (hit == nullptr)
+    if (hit == nullptr || hit->moved != moved)
         return;
     static std::mutex seen_mu;
     static std::unordered_set<std::string_view> seen;
@@ -656,8 +658,8 @@ static void warn_std_package_departure(const std::string& spec) {
             return;
     }
     std::println(std::cerr,
-                 "warning: std/{} is leaving the standard library for the {} package ({})", hit->stem,
-                 hit->package, hit->issue);
+                 "warning: std/{} is leaving the standard library for the {} package ({})",
+                 hit->stem, hit->package, hit->issue);
 }
 
 types::EvalValue Evaluator::load_module_file(const std::string& path) {
@@ -752,6 +754,7 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         return fail_unresolved_module(path, host_policy, gated);
     // #5710: a forwarded std name warns on every first use, cache hit or not.
     warn_std_forwarded(path);
+    warn_std_package_departure(path, /*moved=*/true);
     // Issue #3174 / #3176: install deferred host prims
     // (git/tcp/http/shell/sys/file-*/c-*) before evaluating the std module.
     // Sandbox without grant → error.
@@ -808,7 +811,7 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // #5693: warn only after the file is in hand. An unresolved path and a
     // failed open stay quiet. The mutex is the function's own; this call
     // does not take workspace_mtx_.
-    warn_std_package_departure(path);
+    warn_std_package_departure(path, /*moved=*/false);
     const auto mt_read = std::chrono::steady_clock::now();
 
     // 5. Parse

@@ -11,7 +11,7 @@ Commands:
   test   run tests/*.aura against tests/*.golden
   vendor copy locked packages into ./vendor
   publish append one package line to a local index
-  pkg    build or call a native artifact
+  pkg    build, call, or audit a package
   repl   interactive REPL with hot reload
   agent  attach a planner/worker/supervisor bus peer
   bus-repro re-run a bus KEEP's admission decision from its repro package
