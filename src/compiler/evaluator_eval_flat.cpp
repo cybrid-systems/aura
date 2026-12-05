@@ -2434,6 +2434,11 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #5715 / #5739: if an incremental mark/sweep cycle is already in
     // progress, advance one bounded mark-assist time-slice once the pacer
     // stride elapses.
+    // Issue #4617: that slice's bitmap was snapshotted before a suspended IR
+    // frame built its pair chain. A later sweep then frees the inner cons
+    // (cadr reads the junk cell the next list reused) while the head stays.
+    // The precise full mark walks the live frame. Use it while an IR driver
+    // is on this thread; a fiber drain still stands down inside that mark.
     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
                 inc_next_slice_alloc_.load(std::memory_order_relaxed) &&
@@ -2442,6 +2447,10 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             return;
         if (codec_inflight_roots::active())
             return;
+        if (ir_inflight::distinct_drivers() > 0) {
+            (void)reclaim_tw_unreachable_now();
+            return;
+        }
         if (reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
             gc_pacer_assists_total_.fetch_add(1, std::memory_order_relaxed);
         return;
@@ -2546,7 +2555,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             }
         }
     }
-    if (inc_gc_enabled_5715()) {
+    if (inc_gc_enabled_5715() && ir_inflight::distinct_drivers() == 0) {
         // 1000 µs sits between the SATB stress budget (250) and the default
         // (1500). Below that, one slice and return so the mutator writes
         // while the mark is still active.
@@ -2556,6 +2565,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
         }
     } else {
+        // #4617: same precise mark when the cycle starts under a live IR frame.
         (void)reclaim_tw_unreachable_now();
     }
 }

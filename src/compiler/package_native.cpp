@@ -1183,6 +1183,19 @@ namespace {
 
 } // namespace
 
+bool native_recorded_signature_ok(std::string_view sha256_hex, std::string_view sig,
+                                  std::string_view key, std::string& error) {
+    std::string digest(sha256_hex);
+    lower_ascii(digest);
+    constexpr std::string_view kPrefix = "sha256:";
+    if (digest.starts_with(kPrefix))
+        digest.erase(0, kPrefix.size());
+    NativeLoad spec;
+    spec.sig = std::string(sig);
+    spec.key = std::string(key);
+    return signature_ok(spec, digest, error);
+}
+
 std::string host_target_name() {
     struct utsname info{};
     if (::uname(&info) != 0)
