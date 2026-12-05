@@ -247,6 +247,16 @@ matrix are in [install.md](install.md#from-the-install-line-to-a-report) (23–5
 arm64/Ubuntu 26.10; the Ubuntu 24.04 x86_64 and arm64 cells are gated at
 ≤600 s in CI).
 
+## Packages
+
+Evolution does not rewrite packages: a `mutate:rebind` of a package's
+procedure is refused (`frozen-package`), and the application's wrapper is
+what evolves. An upgrade is `aura evo pkg-trial NEW.lock`: the replay set
+runs under the old and the new lock in child processes, the new lock is kept
+only when every run passes, and the decision is a `pkg-trial` record with
+both lock hashes. `aura evo pkg-rollback` switches back. See
+[pkg/guide.md](pkg/guide.md#packages-are-frozen-upgrades-are-trials).
+
 ## Migration: std/evolve is deprecated
 
 `std/evolve` (`evolve-strategy`) is a regex edit of a prompt body and will be

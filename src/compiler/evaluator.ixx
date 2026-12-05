@@ -8533,6 +8533,11 @@ public:
     [[nodiscard]] std::uint16_t bind_loaded_module_package(std::uint8_t kind, std::string name,
                                                            std::uint16_t declared);
     [[nodiscard]] std::uint16_t package_frame_of_closure(std::uint64_t closure_id) const noexcept;
+    // Issue #5704: a package is a frozen surface. When the top-level binding
+    // `name` holds a procedure a named package defined, this is that
+    // package's name; otherwise empty. An application define of the same
+    // name (a wrapper or an override) is root-owned, so it stays evolvable.
+    [[nodiscard]] std::string frozen_package_of_binding(std::string_view name);
     // Package denial when one is parked; otherwise the process sentence.
     [[nodiscard]] std::string take_effect_deny_message(std::uint16_t req_bits, std::string_view op);
     // Issue #1397: uniform mutex guarding `cells_` / `pairs_` /

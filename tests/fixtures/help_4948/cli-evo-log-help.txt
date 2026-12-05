@@ -1,5 +1,7 @@
 usage: aura evo log [--json] [--all] [--run ID|last] [--front] [--lineage ID]
        aura evo report --html DIR
+       aura evo pkg-trial NEW.lock [--runs N] [--bus FILE] [--json]
+       aura evo pkg-rollback [SHA256] [--json]
 
   log --front       only the non-dominated candidates (first two objectives)
   log --lineage ID  ancestor chain of one record, root -> ID
@@ -8,3 +10,6 @@ usage: aura evo log [--json] [--all] [--run ID|last] [--front] [--lineage ID]
                     An unknown id is an error when the log has records.
   report            score curve, Pareto scatter, HV curve, QD heat map,
                     lineage tree, candidate folds, surrogate pre-screen
+  pkg-trial         replay the project under NEW.lock; keep it only when
+                    the baseline and every candidate run pass (#5704)
+  pkg-rollback      switch aura.lock back to a lock pkg-trial saved

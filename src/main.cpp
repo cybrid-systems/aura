@@ -28,6 +28,7 @@
 #include "cli/package_manifest.hh"    // #5694: aura.toml package manifest
 #include "cli/package_lock.hh"        // #5695: minimal version selection, aura.lock
 #include "cli/package_commands.hh"    // #5703: add / remove / update / fetch / verify
+#include "cli/package_trial.hh"       // #5704: aura evo pkg-trial / pkg-rollback
 #include "cli/package_index.hh"       // #5697: sparse index read and publish line
 #include "compiler/package_roots.hh"  // #5696: fetch, cache, vendor, require map
 #include "compiler/package_native.hh" // #5698: native artifact build and call
@@ -1345,6 +1346,8 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "usage: aura evo log [--json] [--all] [--run ID|last] [--front] "
      "[--lineage ID]\n"
      "       aura evo report --html DIR\n"
+     "       aura evo pkg-trial NEW.lock [--runs N] [--bus FILE] [--json]\n"
+     "       aura evo pkg-rollback [SHA256] [--json]\n"
      "\n"
      "  log --front       only the non-dominated candidates (first two objectives)\n"
      "  log --lineage ID  ancestor chain of one record, root -> ID\n"
@@ -1352,7 +1355,10 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "                    or a candidate name (v2 \"candidate\" or the target column).\n"
      "                    An unknown id is an error when the log has records.\n"
      "  report            score curve, Pareto scatter, HV curve, QD heat map,\n"
-     "                    lineage tree, candidate folds, surrogate pre-screen\n"},
+     "                    lineage tree, candidate folds, surrogate pre-screen\n"
+     "  pkg-trial         replay the project under NEW.lock; keep it only when\n"
+     "                    the baseline and every candidate run pass (#5704)\n"
+     "  pkg-rollback      switch aura.lock back to a lock pkg-trial saved\n"},
     {"lsp", "language server on stdio (see docs/editor.md)", "usage: aura lsp\n"},
     {"config", "list AURA_* runtime knobs and their current values",
      "usage: aura config [--set] [--json]\n"

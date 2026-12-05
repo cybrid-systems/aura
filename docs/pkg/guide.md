@@ -111,3 +111,37 @@ the application's grant and its own declaration. Native code needs
 
 The standard library and package split is in
 [docs/stdlib/layering.md](../stdlib/layering.md).
+
+## Packages are frozen; upgrades are trials
+
+Evolution (`mutate:*`, `evo:trial`, hot strategies) changes the
+application, not its packages. `mutate:rebind` of a name whose procedure a
+package defined is refused with a `frozen-package` error that names the
+package. Wrap the export in an application define, or define the same name
+in the application, and evolve that. The cache is read-only and every load
+checks the tree hash in `aura.lock`.
+
+Upgrading a package is a gated evolution:
+
+```
+cp -r app /tmp/app-up && (cd /tmp/app-up && aura update)
+aura evo pkg-trial /tmp/app-up/aura.lock --runs 3      # in app/
+aura evo pkg-rollback                                  # back to the previous lock
+```
+
+`pkg-trial NEW.lock` takes the `aura.toml` beside `NEW.lock` (or
+`--manifest FILE`), since a lock only matches its own manifest. It runs the
+replay set, `aura test --locked` and, with `--bus FILE`, `aura bus-repro
+FILE`, `--runs` times in child processes, first under the current lock and
+then with the new files installed. The new lock stays only when every
+baseline and every candidate run passes. Otherwise both files go back to
+their previous bytes. Each decision is one evo log record of kind
+`pkg-trial` (`aura evo log`) whose evidence holds `old_lock` and `new_lock`
+(`sha256:` of the lock files). Every lock and its manifest are kept under
+`.aura/evo/locks/<sha256>.lock` and `.toml`, so `aura evo pkg-rollback
+[SHA256]` switches back without fetching anything. A process that already
+loaded the package keeps the old code until it restarts or reloads the
+module. A vendored project (`vendor/MANIFEST`) is refused: vendor pins take
+precedence over `aura.lock`. A package with a native extension is loaded
+only in the child processes, so a crashing upgrade cannot take down the
+caller.
