@@ -40,6 +40,13 @@ except `verify`, `--offline` (vendor and cache only, same as
 | `aura vendor [--frozen]` | copy every locked package into `./vendor` |
 | `aura pkg audit` | capabilities each package declares and this application allows |
 
+`--locked` means aura.lock must already match aura.toml; `--frozen` adds
+`--offline`. `add`, `remove`, and `update` rewrite the lock, so they refuse
+both flags and change nothing. `fetch --frozen` and `verify --locked` check
+the lock first. `aura run` and `aura test` resolve from the local index only;
+when they write a missing or stale lock they print a `note:` and a `hint:`,
+and with `--locked` they fail instead.
+
 ## Versions
 
 Constraints are `^`, `~`, `=`, and `>=`. Selection is minimal: the highest
