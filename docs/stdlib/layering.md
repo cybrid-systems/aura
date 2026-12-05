@@ -178,8 +178,9 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `verify` | 20 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
 | `webhook` | 819 | 留 | Inbound HTTP stays until a std/http server exists (v0.3.10 nonblocking IO), then reimplement or drop. | std | — |
 | `workspace` | 201 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
+| `bytes` | 45 | 下沉 | Thin wrapper over the core bytes type: native U8 views, zero-copy slices, pinned memory for FFI. | core (std keeps the wrapper) | #5711 |
 | `crypto` | 40 | 下沉 | Thin wrapper over core crypto:* primitives (pure C++26 SHA/HMAC/KDF/Ed25519 verify, getrandom). TLS and ciphers stay out (aura-tls). | core (std keeps the wrapper) | #5701 |
-| `bytevector` | 163 | 下沉 | R7RS surface stays as a wrapper. The binary base becomes a pinnable, zero-copy bytes type. | core (std keeps the wrapper) | #5711 |
+| `bytevector` | 61 | 下沉 | R7RS surface stays as a wrapper over std/bytes (the pinnable, zero-copy core type). | core (std keeps the wrapper) | #5711 |
 | `vector-math` | 261 | 下沉 | f64 batch ops (dot, norm, axpy, cosine) are a hot path. The module stays as a wrapper, with a pure reference for differential tests. | core (std keeps the wrapper) | #5711 |
 
 A new `lib/std/*.aura` fails `scripts/coverage/checks/check_stdlib_layering.py`
