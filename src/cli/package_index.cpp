@@ -5,14 +5,10 @@
 
 #include "cli/package_index.hh"
 
+#include "compiler/package_fetch_guard.hh"
 #include "compiler/package_tree.hh"
 
-#include <fcntl.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include <algorithm>
-#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -859,67 +855,11 @@ namespace {
         out.push_back('"');
     }
 
+    // Issue #5816: same guarded runner as package fetch (private temp files,
+    // process group, AURA_PKG_TIMEOUT).
     [[nodiscard]] bool run_git(const std::vector<std::string>& args, std::string* output,
                                std::string& error) {
-        if (args.empty()) {
-            error = "error: empty command";
-            return false;
-        }
-        std::vector<std::string> owned = args;
-        std::vector<char*> argv;
-        argv.reserve(owned.size() + 1);
-        for (std::string& arg : owned)
-            argv.push_back(arg.data());
-        argv.push_back(nullptr);
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        const fs::path out_path =
-            fs::temp_directory_path() /
-            std::format("aura-index-{}-{}.out", static_cast<long long>(::getpid()), stamp);
-        const fs::path err_path =
-            fs::temp_directory_path() /
-            std::format("aura-index-{}-{}.err", static_cast<long long>(::getpid()), stamp);
-        const pid_t pid = ::fork();
-        if (pid < 0) {
-            error = "error: cannot fork";
-            return false;
-        }
-        if (pid == 0) {
-            ::setenv("GIT_TERMINAL_PROMPT", "0", 1);
-            const int out_fd = ::open(out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            const int err_fd = ::open(err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            if (out_fd < 0 || err_fd < 0 || ::dup2(out_fd, STDOUT_FILENO) < 0 ||
-                ::dup2(err_fd, STDERR_FILENO) < 0)
-                ::_exit(127);
-            ::close(out_fd);
-            ::close(err_fd);
-            ::execvp(argv[0], argv.data());
-            ::_exit(127);
-        }
-        int status = 0;
-        if (::waitpid(pid, &status, 0) < 0) {
-            error = "error: wait failed";
-            std::error_code ec;
-            fs::remove(out_path, ec);
-            fs::remove(err_path, ec);
-            return false;
-        }
-        std::string stdout_text;
-        std::string stderr_text;
-        std::string ignored;
-        aura::pkg::read_binary(out_path, stdout_text, ignored);
-        aura::pkg::read_binary(err_path, stderr_text, ignored);
-        std::error_code ec;
-        fs::remove(out_path, ec);
-        fs::remove(err_path, ec);
-        if (output != nullptr)
-            *output = std::move(stdout_text);
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-            return true;
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
-            error = std::format("error: {} is not installed", args[0]);
-        else
-            error = std::format("error: {} failed", args[0]);
-        return false;
+        return aura::pkg::guard::run_command(args, output, error);
     }
 
     [[nodiscard]] bool normalize_sig(std::string_view text, std::string& out, std::string& error) {

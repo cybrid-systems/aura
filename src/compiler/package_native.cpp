@@ -6,6 +6,8 @@
 
 #include "compiler/package_native.hh"
 
+#include "compiler/package_fetch_guard.hh"
+
 #include "compiler/ed25519_verify.hh"
 #include "compiler/package_tree.hh"
 
@@ -291,13 +293,10 @@ namespace {
         tar.append(pad, '\0');
     }
 
+    // Issue #5816: one member-name rule for artifacts and source archives;
+    // artifacts keep the ustar 100-byte name field as their bound.
     bool safe_member_name(const std::string& name) {
-        if (name.empty() || name.size() > 100 || name.front() == '/' ||
-            name.find('\\') != std::string::npos)
-            return false;
-        if (name.find("..") != std::string::npos)
-            return false;
-        return true;
+        return guard::safe_member_name(name, 100);
     }
 
     struct Member {

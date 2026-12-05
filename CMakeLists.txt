@@ -159,6 +159,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/core/crypto.cpp
     src/compiler/evaluator_primitives_mutation.cpp
     src/compiler/package_roots.cpp
+    src/compiler/package_fetch_guard.cpp # Issue #5816: fetch transport guard
     src/compiler/package_native.cpp
     src/compiler/package_caps.cpp
     src/compiler/ed25519_verify.cpp

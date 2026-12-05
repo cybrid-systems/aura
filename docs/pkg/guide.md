@@ -101,6 +101,27 @@ aura verify            # every copy still matches aura.lock
 `./vendor` is preferred when `vendor/MANIFEST` exists. Offline and frozen
 runs read only `./vendor` and the cache (`~/.aura/pkg/`).
 
+## How sources are fetched
+
+Tree hashes check what arrives; these limits bound how it is fetched.
+Transitive git URLs come from downloaded manifests and are untrusted.
+
+| Rule | Default | Change with |
+|---|---|---|
+| git URLs: `https://`, `ssh://`, `git@host:path`, `file://`, absolute path; never a leading `-` | `git://`, `http://` refused | `AURA_PKG_ALLOW_INSECURE=1` |
+| curl downloads: https only, also across redirects | on | `AURA_PKG_ALLOW_INSECURE=1` |
+| Total time per git/curl/tar process (then SIGTERM, SIGKILL to its group) | 120 s | `AURA_PKG_TIMEOUT=<seconds>` |
+| Bytes per download and per fetched package | 256 MiB | `AURA_PKG_MAX_BYTES=<bytes>` |
+| Files per fetched package | 20000 | `AURA_PKG_MAX_FILES=<n>` |
+
+Source tarballs are listed before extraction: only regular files and
+directories with relative, `..`-free names pass, and the listing must fit
+the limits above. Nothing is written when the listing fails. Extraction
+ignores archive owners and modes. A plain-http `AURA_PKG_MIRROR` also needs
+`AURA_PKG_ALLOW_INSECURE=1`; directory and `file://` mirrors do not.
+Child output is captured in a private `mkdtemp` directory, never in a
+predictable `/tmp` name.
+
 ## What a package may do
 
 `aura pkg audit` lists each dependency, the capabilities it declares, and
