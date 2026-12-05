@@ -57,20 +57,37 @@ jobs:
           ninja -C build -j3 aura
       - name: Test
         run: |
-          # Issue #5698: test_package_native builds both gnu targets and runs
-          # the x86 artifact under qemu; the CI image predates the package
-          # work. Install the cross toolchain only when a piece is missing.
-          tools="aarch64-linux-gnu-gcc x86_64-linux-gnu-gcc qemu-x86_64 zstd"
-          missing=0
-          for tool in $tools; do
-            command -v "$tool" >/dev/null 2>&1 || missing=1
+          # Issue #5698: test_package_native builds the host target and the
+          # other GNU target, then runs the x86 artifact under qemu. The CI
+          # image predates the package work: it has neither cross gcc nor the
+          # cross libc dev (only a Recommends of the cross gcc).
+          export DEBIAN_FRONTEND=noninteractive
+          case "$(uname -m)" in
+            x86_64)
+              cross="gcc-aarch64-linux-gnu libc6-dev-arm64-cross"
+              libc=/usr/aarch64-linux-gnu/lib/libc.so
+              ;;
+            aarch64|arm64)
+              cross="gcc-x86-64-linux-gnu libc6-dev-amd64-cross"
+              libc=/usr/x86_64-linux-gnu/lib/libc.so
+              ;;
+            *)
+              echo "::error::unsupported runner arch $(uname -m)"
+              exit 1
+              ;;
+          esac
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends $cross qemu-user zstd
+          for tool in qemu-x86_64 zstd; do
+            command -v "$tool" >/dev/null 2>&1 || {
+              echo "::error::$tool is missing after the install"
+              exit 1
+            }
           done
-          if [ "$missing" = 1 ]; then
-            export DEBIAN_FRONTEND=noninteractive
-            sudo apt-get -o Acquire::Retries=3 update -qq
-            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-              gcc-aarch64-linux-gnu gcc-x86-64-linux-gnu qemu-user zstd
-          fi
+          test -e "$libc" || {
+            echo "::error::cross libc $libc is missing after the install"
+            exit 1
+          }
           pip install --break-system-packages -r requirements-dev.txt
           AURA_TEST_JOBS=4 python3 build.py test bash
           python3 tests/run.py process --tier fast
