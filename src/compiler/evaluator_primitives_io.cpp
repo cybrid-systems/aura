@@ -1638,7 +1638,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         });
 
     // (tcp-send-bytes sock bytes [offset]) → bytes-sent | -1 | fiber-cancelled (#5716)
-    // Accepts either an Aura bytevector #(bytevector b0 b1 ...) or a byte string.
+    // Accepts a bytes value (#5711), a legacy tagged vector #(bytevector b0 ...)
+    // or a byte string.
     ev.defer_std_host_prim(
         "tcp-send-bytes", [&ev, send_buf_nonblock](std::span<const EvalValue> a) -> EvalValue {
             if (a.size() < 2 || !types::is_int(a[0]))
@@ -1660,6 +1661,10 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                                      "tcp-send-bytes"))
                     return types::make_int(-1);
                 raw = ev.string_at(sidx);
+            } else if (types::is_opaque(a[1])) {
+                // Issue #5711: a bytes value (std/bytes, R7RS bytevector).
+                if (!RegSplitParts::bytes_copy_out(ev, a[1], raw))
+                    return types::make_int(-1);
             } else if (types::is_vector(a[1])) {
                 const auto vidx = static_cast<std::size_t>(types::as_vector_idx(a[1]));
                 std::vector<EvalValue> elems;
@@ -1688,7 +1693,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
 
     // Shared non-blocking recv helper:
     //   return_timeout_sym: true -> returns 'timeout on timeout; false -> returns () on timeout.
-    //   as_bytes: true -> returns bytevector #(bytevector b0 ...); false -> returns string.
+    //   as_bytes: true -> returns a bytes value (#5711); false -> returns string.
     auto recv_with_timeout_ms = [&ev, set_fd_nonblock, io_wait_fd,
                                  make_io_cancel_cond](int fd, std::size_t maxlen, int timeout_ms,
                                                       bool return_timeout_sym, bool as_bytes,
@@ -1709,15 +1714,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             if (n > 0) {
                 const auto got = static_cast<std::size_t>(n);
                 if (as_bytes) {
-                    std::vector<EvalValue> elems;
-                    elems.reserve(got + 1);
-                    elems.push_back(ev.intern_symbol("bytevector"));
-                    for (std::size_t i = 0; i < got; ++i) {
-                        elems.push_back(types::make_int(static_cast<std::uint8_t>(buf[i])));
-                    }
+                    // Issue #5711: a bytes value (one native block, no
+                    // per-byte vector cells).
                     aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Bytes, got);
-                    const auto vid = ev.mint_vector(std::move(elems), true);
-                    return types::make_vector(vid);
+                    return RegSplitParts::bytes_mint_copy(
+                        ev, reinterpret_cast<const unsigned char*>(buf.data()), got);
                 }
                 buf.resize(got);
                 const auto sidx = ev.string_heap_.mint(std::move(buf));
@@ -1795,7 +1796,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                         /*as_bytes=*/false, "tcp-recv-timeout");
         });
 
-    // (tcp-recv-bytes socket maxlen) → bytevector | () | fiber-cancelled (#5716)
+    // (tcp-recv-bytes socket maxlen) → bytes | () | fiber-cancelled (#5716)
     ev.defer_std_host_prim(
         "tcp-recv-bytes", [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
             if (a.empty() || !types::is_int(a[0]))
@@ -1813,7 +1814,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                         /*as_bytes=*/true, "tcp-recv-bytes");
         });
 
-    // (tcp-recv-bytes-timeout socket maxlen ms) → bytevector | 'timeout | () | fiber-cancelled
+    // (tcp-recv-bytes-timeout socket maxlen ms) → bytes | 'timeout | () | fiber-cancelled
     // (#5716)
     ev.defer_std_host_prim("tcp-recv-bytes-timeout",
                            [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {

@@ -2859,6 +2859,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         std::scoped_lock lock(alloc_storage_lock_);
         ffi_runtime_.mark_live_view_owners(seen_opaque);
         native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque);
+        // Issue #5711: dead views (std/bytes slices) give their slot back.
+        (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, seen_opaque);
     }
     for (const auto& fp : native_fins)
         FFIRuntime::run_native_finalizer(fp.first, fp.second);
@@ -3850,6 +3852,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         std::scoped_lock lock(alloc_storage_lock_);
         ffi_runtime_.mark_live_view_owners(seen_opaque);
         native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque);
+        // Issue #5711: dead views (std/bytes slices) give their slot back.
+        (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, seen_opaque);
     }
     for (const auto& fp : native_fins)
         FFIRuntime::run_native_finalizer(fp.first, fp.second);

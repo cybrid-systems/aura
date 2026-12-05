@@ -101,6 +101,14 @@ struct RegSplitParts {
     static void register_view_consistent_primitive(PrimRegistrar add, Evaluator& ev);
     static void register_f64vector_bulk_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_handle_primitives(PrimRegistrar add, Evaluator& ev);
+    static void register_bytes_primitives(Evaluator& ev); // Issue #5711 (std/bytes)
+    // Issue #5711: bytes values for other prims (tcp-*-bytes, equal?).
+    // bytes_mint_copy: fresh bytes holding [p, p+n) (void when out of memory).
+    // bytes_copy_out: false when v is not a live bytes value.
+    // bytes_equal: -1 unless both are bytes, else 0 / 1 by content.
+    static types::EvalValue bytes_mint_copy(Evaluator& ev, const unsigned char* p, std::size_t n);
+    static bool bytes_copy_out(Evaluator& ev, const types::EvalValue& v, std::string& out);
+    static int bytes_equal(Evaluator& ev, const types::EvalValue& x, const types::EvalValue& y);
     static void register_string_basics(PrimRegistrar add, Evaluator& ev,
                                        std::pmr::vector<Pair>& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,

@@ -4596,6 +4596,13 @@ static int emit_c_translation(int argc, char** argv) {
     // deferred c-* host primitives so IR lowering sees Primitive slots instead
     // of unbound top-refs.
     for (const auto& mod_path : inlined_modules) {
+        // Issue #5711: std/bytes has no fence; its host prims only need to
+        // be registered so lowering sees Primitive slots (lib/rt/ffi.c
+        // implements them in the image).
+        if (mod_path.find("/std/bytes.") != std::string::npos || mod_path == "std/bytes") {
+            (void)cs.evaluator().ensure_std_host_prims(mod_path);
+            continue;
+        }
         if (mod_path.find("/std/ffi") == std::string::npos && mod_path != "std/ffi")
             continue;
         if (spec.enforce && (spec.granted & aura::compiler::security::kEffectFfi) == 0) {

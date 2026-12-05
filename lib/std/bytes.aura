@@ -1,0 +1,45 @@
+; bytes.aura — the bytes type (Issue #5711)
+; (require "std/bytes" all:)
+;
+; A bytes value is a fixed-length block of native memory the runtime owns.
+; Slices share memory with their source (no copy), and the block never
+; moves, so a bytes value can be handed to C (std/ffi c-view, aura_ext) as
+; is. The block is freed once no bytes value over it is reachable.
+; Needs no effect: it is plain memory, never a foreign pointer.
+;
+;   (make-bytes n [fill])          → n bytes (0 or fill in 0..255)
+;   (make-bytes list|vector)       → bytes holding those u8 values
+;   (bytes? x)  (bytes-length b)
+;   (bytes-ref b off [kind])       → int | float
+;   (bytes-set! b off x [kind])    → void
+;       kind: u8 (default) i8 u16le u16be i16le i16be u32le u32be i32le
+;       i32be u64le u64be i64le i64be f32le f32be f64le f64be. Integer
+;       stores check the range of kind; u64/i64 loads must fit a fixnum.
+;   (bytes-slice b start [end])    → bytes sharing b's memory
+;   (bytes-append b ...)           → fresh bytes (always a copy)
+;   (bytes-copy! dst at src)       → void (overlap is fine)
+;   (bytes-compare a b)            → -1 | 0 | 1 (unsigned lexicographic)
+;   (bytes=? a b)                  → bool
+;   (bytes->list b)                → list of u8
+;   (string->bytes s)              → UTF-8 encoding of s
+;   (bytes->string b)              → string; ill-formed UTF-8 is an error
+;
+; Value aliases, same pattern as std/ffi (#3176).
+
+(export make-bytes bytes? bytes-length bytes-ref bytes-set!
+        bytes-slice bytes-append bytes-copy! bytes-compare bytes=?
+        bytes->list string->bytes bytes->string)
+
+(define make-bytes make-bytes)
+(define bytes? bytes?)
+(define bytes-length bytes-length)
+(define bytes-ref bytes-ref)
+(define bytes-set! bytes-set!)
+(define bytes-slice bytes-slice)
+(define bytes-append bytes-append)
+(define bytes-copy! bytes-copy!)
+(define bytes-compare bytes-compare)
+(define bytes=? bytes=?)
+(define bytes->list bytes->list)
+(define string->bytes string->bytes)
+(define bytes->string bytes->string)

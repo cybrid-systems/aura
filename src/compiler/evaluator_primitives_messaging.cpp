@@ -1255,7 +1255,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
     // loudly, at any depth. The datum kind rides in ChannelMessage::kind as
     // a value beyond kImmediate, local to this TU.
     //   'I' u64 raw | 'S' u64 n bytes | 'L' u64 n elems... tail
-    //   'V' u64 n elems... | 'H' u64 n (key value)...
+    //   'V' u64 n elems... | 'H' u64 n (key value)... | 'B' u64 n bytes (#5711)
     constexpr int kChannelDatumMaxDepth4763 = 256;
     constexpr std::size_t kChannelDatumMaxNodes4763 = 4'000'000;
     MessagingChannelCodec codec;
@@ -1363,6 +1363,14 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                         return false;
                 return true;
             }
+            // Issue #5711: a bytes value (std/bytes, R7RS bytevector) is
+            // copied by content; the receiver gets fresh bytes.
+            if (std::string raw; types::is_opaque(v) && RegSplitParts::bytes_copy_out(ev, v, raw)) {
+                out.push_back('B');
+                put_u64(raw.size());
+                out.append(raw);
+                return true;
+            }
             why = depth == 0
                       ? channel_payload_kind_name(v)
                       : std::string(channel_payload_kind_name(v)) + " nested in a list/vector/hash";
@@ -1444,6 +1452,17 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                     const EvalValue vec = (*l2v)({acc});
                     codec_inflight_roots::push(frame.id(), vec.val);
                     return vec;
+                }
+                case 'B': {
+                    const auto n = static_cast<std::size_t>(get_u64());
+                    const std::size_t at = std::min(pos, in.size());
+                    const std::size_t take = std::min(n, in.size() - at);
+                    pos += n;
+                    codec_inflight_roots::CreationGuard guard;
+                    const EvalValue b = RegSplitParts::bytes_mint_copy(
+                        ev, reinterpret_cast<const unsigned char*>(in.data() + at), take);
+                    codec_inflight_roots::push(frame.id(), b.val);
+                    return b;
                 }
                 case 'H': {
                     const auto n = static_cast<std::size_t>(get_u64());

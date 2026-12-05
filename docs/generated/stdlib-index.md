@@ -2,7 +2,7 @@
 
 # Standard library index (generated)
 
-**94** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**95** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
@@ -15,6 +15,7 @@
 | `std/bitwise` | `bitwise-not` `bitwise-and` `bitwise-ior` `bitwise-xor` `arithmetic-shift` `bit-count` `integer-length` `bitwise-if` … (+7) | lib/std/bitwise.aura — SRFI-151 bitwise operations (Issue #5003) |
 | `std/bus` | `bus:attach` `bus:detach` `bus:subscribe` `bus:publish` `bus:query` `bus:host` `bus:unhost` `bus:host?` … (+63) | std/bus — local tool bus surface (v0.3.0, Issue #5127) |
 | `std/bus_agent_cli` | — | lib/std/bus_agent_cli.aura — the `aura agent` runner (#5400) |
+| `std/bytes` | `make-bytes` `bytes?` `bytes-length` `bytes-ref` `bytes-set!` `bytes-slice` `bytes-append` `bytes-copy!` … (+5) | bytes.aura — the bytes type (Issue #5711) |
 | `std/bytevector` | `bytevector?` `bytevector` `make-bytevector` `bytevector-length` `bytevector-u8-ref` `bytevector-u8-set!` `bytevector-copy` `bytevector-copy!` … (+5) | lib/std/bytevector.aura — R7RS bytevectors + UTF-8 (Issue #5005) |
 | `std/capability` | — | std/capability.aura — Capability discovery surface (Issue #4276) |
 | `std/case-lambda` | `case-lambda` | lib/std/case-lambda.aura — R7RS (scheme case-lambda) (Issue #5005) |

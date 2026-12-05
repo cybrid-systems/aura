@@ -364,6 +364,12 @@ public:
     // kept). Same close as take_native_handle. Finalizers are not called.
     [[nodiscard]] std::vector<std::pair<void*, void*>>
     take_unreachable_handles(std::vector<void*>& oh, const std::vector<std::uint8_t>& seen);
+    // Issue #5711: a view is a value (std/bytes hands them out per slice),
+    // so an unmarked view slot is recycled like any dead object. Run after
+    // mark_live_view_owners and take_unreachable_handles; newborn slots
+    // (past seen) are kept. Returns the number of slots recycled.
+    std::size_t recycle_unreachable_views(std::vector<void*>& oh,
+                                          const std::vector<std::uint8_t>& seen);
     // Live handle whose tag equals `tag` and whose pointer is non-null.
     [[nodiscard]] bool live_tagged_handle(const std::vector<void*>& oh, std::uint64_t packed,
                                           std::string_view tag, void*& ptr) const {

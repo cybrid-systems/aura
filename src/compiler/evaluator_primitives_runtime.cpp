@@ -658,6 +658,13 @@ struct StructuralEqual {
             return as_float(x) == as_float(y);
         if (is_bool(x) && is_bool(y))
             return as_bool(x) == as_bool(y);
+        // Issue #5711: two bytes values (std/bytes, R7RS bytevectors) are
+        // equal? when their contents are; other opaques stay identity.
+        if (types::is_opaque(x) && types::is_opaque(y)) {
+            const int be = RegSplitParts::bytes_equal(e, x, y);
+            if (be >= 0)
+                return be == 1;
+        }
         // Issue #2568: quoted symbols are string-heap values; equal?
         // compares by content so same-name symbols/strings match even
         // if intern paths produced distinct indices (defense in depth).

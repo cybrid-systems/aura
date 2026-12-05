@@ -27,6 +27,7 @@ PARTS = (
     "xmode_workflow",
     "xmode_typecheck",
     "xmode_vector_math",
+    "xmode_bytes",
 )
 CASES = (
     (
@@ -353,6 +354,11 @@ CASES = (
         5809,
         "test_aot_long_vector_constructors",
         "xmode_vector_math.VecHot.test_aot_long_vector_constructors",
+    ),
+    (
+        5711,
+        "test_bytes_same_on_all_faces",
+        "xmode_bytes.BytesFaces.test_bytes_same_on_all_faces",
     ),
 )
 

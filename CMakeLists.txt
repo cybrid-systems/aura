@@ -154,6 +154,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_primitives_misc.cpp
     src/compiler/evaluator_primitives_control.cpp
     src/compiler/evaluator_primitives_char.cpp
+    src/compiler/evaluator_primitives_bytes.cpp
     src/compiler/evaluator_primitives_mutation.cpp
     src/compiler/package_roots.cpp
     src/compiler/package_native.cpp
