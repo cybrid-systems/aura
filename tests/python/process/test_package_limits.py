@@ -119,10 +119,7 @@ def write_project(root: Path, main: str, packages: dict[str, tuple[str, str]]) -
 
 
 def numbered(count: int) -> dict[str, tuple[str, str]]:
-    return {
-        f"p{i}": (package_toml(f"p{i}"), f"(export v{i})\n(define (v{i}) {i})\n")
-        for i in range(count)
-    }
+    return {f"p{i}": (package_toml(f"p{i}"), f"(export v{i})\n(define (v{i}) {i})\n") for i in range(count)}
 
 
 class PackageLimits(unittest.TestCase):
@@ -154,14 +151,18 @@ class PackageLimits(unittest.TestCase):
 
     def test_alternating_callbacks_depth_500(self) -> None:
         project = self.root / "deep"
-        write_project(project, RECURSE + "(display (again 500))\n(newline)\n", {"walker": (package_toml("walker"), WALKER)})
+        write_project(
+            project, RECURSE + "(display (again 500))\n(newline)\n", {"walker": (package_toml("walker"), WALKER)}
+        )
         ran = invoke(project, ["run", "--quiet"])
         self.assertEqual(ran.returncode, 0, blob(ran))
         self.assertEqual(ran.stdout, "500\n")
 
     def test_depth_limit_is_configurable(self) -> None:
         project = self.root / "limited"
-        write_project(project, RECURSE + "(display (again 200))\n(newline)\n", {"walker": (package_toml("walker"), WALKER)})
+        write_project(
+            project, RECURSE + "(display (again 200))\n(newline)\n", {"walker": (package_toml("walker"), WALKER)}
+        )
         ran = invoke(project, ["run", "--quiet"], {"AURA_PACKAGE_DEPTH_LIMIT": "100"})
         text = blob(ran)
         self.assertNotEqual(ran.returncode, 0, text)

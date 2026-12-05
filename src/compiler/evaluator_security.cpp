@@ -2323,7 +2323,7 @@ bool Evaluator::deny_package_capability(std::uint16_t req_bits) noexcept {
     std::uint16_t owner = 0;
     bool found = false;
     for (std::uint16_t depth = package_depth; depth > 0; --depth) {
-        const auto frame_id = eval_ctx().package_frame_at(static_cast<std::uint16_t>(depth - 1));
+        const auto frame_id = package_frame_at(eval_ctx(), static_cast<std::uint16_t>(depth - 1));
         if (frame_id == 1)
             continue; // std executes as the nearest non-std caller
         owner = frame_id;

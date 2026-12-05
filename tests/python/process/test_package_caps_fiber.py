@@ -192,7 +192,9 @@ class PackageCapsFiber(unittest.TestCase):
 
     def test_package_callbacks_in_fibers(self) -> None:
         project = self.root / "callbacks"
-        each = "(export each-sum)\n(define (each-sum xs f)\n  (if (null? xs) 0 (+ (f (car xs)) (each-sum (cdr xs) f))))\n"
+        each = (
+            "(export each-sum)\n(define (each-sum xs f)\n  (if (null? xs) 0 (+ (f (car xs)) (each-sum (cdr xs) f))))\n"
+        )
         main = """(require "each/mod")
 (define (job k)
   (each-sum (iota 50 1) (lambda (x) (+ k (each-sum (list x x) (lambda (y) y))))))

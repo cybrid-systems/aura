@@ -16574,12 +16574,13 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
             // A tail call into std keeps the caller's package. std runs
             // on that package's behalf; replacing the slot would judge
             // the primitive as root.
-            const auto top = package_ctx.package_top();
+            const auto top = package_top(package_ctx);
             if (frame_id == 1 && package_ctx.package_depth > 0 && top != 1)
                 return std::nullopt;
             if (package_ctx.package_depth > 0 && top != frame_id)
-                package_ctx.set_package_frame_at(
-                    static_cast<std::uint16_t>(package_ctx.package_depth - 1), frame_id);
+                set_package_frame_at(package_ctx,
+                                     static_cast<std::uint16_t>(package_ctx.package_depth - 1),
+                                     frame_id);
             return std::nullopt;
         };
 

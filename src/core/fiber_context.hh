@@ -154,46 +154,13 @@ struct Context {
     // fiber, so spawned bodies never share one stack).
     // Issue #5819: the first kPackageInlineFrames frames live inline (the
     // hot path never allocates); deeper frames go to package_spill. The
-    // depth limit is the Evaluator's (default 4096, configurable).
+    // depth limit is the Evaluator's (default 4096, configurable). Read
+    // and write frames only through package_frame_at / package_store_next
+    // below (free functions: Context stays a plain aggregate).
     static constexpr std::uint16_t kPackageInlineFrames = 64;
     static constexpr std::size_t kPackageSpillChunk = 256;
     std::uint16_t package_depth = 0;
     std::uint16_t package_stack[kPackageInlineFrames]{};
-
-    [[nodiscard]] std::uint16_t package_frame_at(std::uint16_t index) const noexcept {
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-        return index < kPackageInlineFrames ? package_stack[index]
-                                            : package_spill[index - kPackageInlineFrames];
-    }
-    void set_package_frame_at(std::uint16_t index, std::uint16_t frame_id) noexcept {
-        if (index < kPackageInlineFrames)
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-            package_stack[index] = frame_id;
-        else
-            package_spill[index - kPackageInlineFrames] = frame_id;
-    }
-    [[nodiscard]] std::uint16_t package_top() const noexcept {
-        return package_depth == 0 ? 0 : package_frame_at(package_depth - 1);
-    }
-    // Store frame_id at package_depth. False only when a new spill segment
-    // could not be allocated (the caller fails closed).
-    [[nodiscard]] bool package_store_next(std::uint16_t frame_id) noexcept {
-        if (package_depth < kPackageInlineFrames) {
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-            package_stack[package_depth] = frame_id;
-            return true;
-        }
-        const std::size_t spill_index = package_depth - kPackageInlineFrames;
-        if (spill_index >= package_spill.size()) {
-            try {
-                package_spill.resize(package_spill.size() + kPackageSpillChunk);
-            } catch (const std::bad_alloc&) {
-                return false;
-            }
-        }
-        package_spill[spill_index] = frame_id;
-        return true;
-    }
 
     // --- 1-byte: bools (packed together, no trailing hole) ---
     bool macro_allow_rest_hygiene = true;
@@ -224,6 +191,51 @@ struct Context {
     // commit is not a second global deopt. Consumed by the commit.
     bool rebind_skip_bridge_bump = false;
 };
+
+// Issue #5819: package frame accessors over the inline package_stack and
+// the package_spill segments of one Context.
+[[nodiscard]] inline std::uint16_t package_frame_at(const Context& ctx,
+                                                    std::uint16_t index) noexcept {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+    return index < Context::kPackageInlineFrames
+               ? ctx.package_stack[index]
+               : ctx.package_spill[index - Context::kPackageInlineFrames];
+}
+
+inline void set_package_frame_at(Context& ctx, std::uint16_t index,
+                                 std::uint16_t frame_id) noexcept {
+    if (index < Context::kPackageInlineFrames)
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        ctx.package_stack[index] = frame_id;
+    else
+        ctx.package_spill[index - Context::kPackageInlineFrames] = frame_id;
+}
+
+[[nodiscard]] inline std::uint16_t package_top(const Context& ctx) noexcept {
+    return ctx.package_depth == 0
+               ? 0
+               : package_frame_at(ctx, static_cast<std::uint16_t>(ctx.package_depth - 1));
+}
+
+// Store frame_id at package_depth. False only when a new spill segment could
+// not be allocated (the caller fails closed).
+[[nodiscard]] inline bool package_store_next(Context& ctx, std::uint16_t frame_id) noexcept {
+    if (ctx.package_depth < Context::kPackageInlineFrames) {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        ctx.package_stack[ctx.package_depth] = frame_id;
+        return true;
+    }
+    const std::size_t spill_index = ctx.package_depth - Context::kPackageInlineFrames;
+    if (spill_index >= ctx.package_spill.size()) {
+        try {
+            ctx.package_spill.resize(ctx.package_spill.size() + Context::kPackageSpillChunk);
+        } catch (const std::bad_alloc&) {
+            return false;
+        }
+    }
+    ctx.package_spill[spill_index] = frame_id;
+    return true;
+}
 
 // Issue #4716: the running fiber's context, or nullptr on a plain thread.
 // Defined in fiber_context.cpp — ONE definition process-wide (a header

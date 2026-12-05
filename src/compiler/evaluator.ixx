@@ -8258,7 +8258,7 @@ private:
     // Erase bumps on its own, before the cid can be reused.
     void publish_closure_locked(ClosureId cid, Closure closure) {
         // Issue #5700: stamp before the move. The move ctor copies the field.
-        closure.package_frame = eval_ctx().package_top();
+        closure.package_frame = package_top(eval_ctx());
         auto& map = closures_shards_[closures_shard_index(cid)].map;
         const auto position = map.find(cid);
         if (position == map.end()) {
@@ -8498,7 +8498,7 @@ public:
     enum class PackagePush : std::uint8_t { Pushed, Same, DepthExceeded };
     [[nodiscard]] PackagePush push_package_frame(std::uint16_t frame_id) noexcept {
         auto& ctx = eval_ctx();
-        if (ctx.package_depth >= package_depth_limit_ || !ctx.package_store_next(frame_id))
+        if (ctx.package_depth >= package_depth_limit_ || !package_store_next(ctx, frame_id))
             return PackagePush::DepthExceeded;
         ++ctx.package_depth;
         return PackagePush::Pushed;
@@ -8509,7 +8509,7 @@ public:
         auto& ctx = eval_ctx();
         if (frame_id == 0 && ctx.package_depth == 0)
             return PackagePush::Same;
-        if (ctx.package_depth > 0 && ctx.package_top() == frame_id)
+        if (ctx.package_depth > 0 && package_top(ctx) == frame_id)
             return PackagePush::Same;
         return push_package_frame(frame_id);
     }
