@@ -5,7 +5,9 @@
 #ifndef AURA_CORE_REQUEST_ARENA_HH
 #define AURA_CORE_REQUEST_ARENA_HH
 
+#include "core/escape_analysis.hh"
 #include "core/perf_obs.hh"
+#include "core/region_heap.hh"
 #include "core/runtime_config.hh"
 
 #include <array>
@@ -149,19 +151,46 @@ inline bool poison_enabled() noexcept {
 
 struct BumpChunk {
     BumpChunk* prev = nullptr;
+    aura::region_heap::RegionDesc* l1_region = nullptr;
     std::size_t cap = 0;
     std::size_t used = 0;
     alignas(16) std::uint8_t data[1];
 
     static BumpChunk* create(std::size_t cap_bytes, BumpChunk* prev_chunk) noexcept {
-        const std::size_t total = offsetof(BumpChunk, data) + cap_bytes;
-        auto* c = static_cast<BumpChunk*>(std::malloc(total));
-        if (!c)
+        // Issue #5738: back request-level L1 private chunks with whole L1
+        // regions from the global RegionHeap so fiber/request exit returns the
+        // entire region back to the pool without fragmenting glibc malloc.
+        auto& rheap = aura::region_heap::global_heap();
+        const std::size_t hdr = offsetof(BumpChunk, data);
+        if (cap_bytes + hdr <= rheap.region_bytes()) {
+            if (auto* reg = rheap.acquire_l1_region()) {
+                auto* chunk = reinterpret_cast<BumpChunk*>(reg->base);
+                chunk->prev = prev_chunk;
+                chunk->l1_region = reg;
+                chunk->cap = reg->region_bytes - hdr;
+                chunk->used = 0;
+                return chunk;
+            }
+        }
+        const std::size_t total = hdr + cap_bytes;
+        auto* chunk = static_cast<BumpChunk*>(std::malloc(total));
+        if (!chunk)
             return nullptr;
-        c->prev = prev_chunk;
-        c->cap = cap_bytes;
-        c->used = 0;
-        return c;
+        chunk->prev = prev_chunk;
+        chunk->l1_region = nullptr;
+        chunk->cap = cap_bytes;
+        chunk->used = 0;
+        return chunk;
+    }
+
+    static void release(BumpChunk* chunk) noexcept {
+        if (!chunk)
+            return;
+        if (auto* reg = chunk->l1_region) {
+            aura::region_heap::global_heap().release_l1_region(reg);
+        } else {
+            std::free(chunk);
+        }
     }
 };
 
@@ -199,17 +228,19 @@ struct RequestArenaFrame {
     std::uint64_t graduate_window = kFiberPrivateGraduateObjs;
     std::uint64_t graduations = 0;
     std::uint64_t graduated_objs = 0;
+    std::uint64_t site_key = 0;
+    const char* site_label = "";
 
     ~RequestArenaFrame() { destroy_chunks(); }
 
     void destroy_chunks() noexcept {
         while (extra_chunks) {
             BumpChunk* p = extra_chunks->prev;
-            std::free(extra_chunks);
+            BumpChunk::release(extra_chunks);
             extra_chunks = p;
         }
         if (head_chunk) {
-            std::free(head_chunk);
+            BumpChunk::release(head_chunk);
             head_chunk = nullptr;
         }
     }
@@ -268,7 +299,7 @@ struct RequestArenaFrame {
     void finish_graduation(std::uint64_t objs) noexcept {
         while (extra_chunks) {
             BumpChunk* p = extra_chunks->prev;
-            std::free(extra_chunks);
+            BumpChunk::release(extra_chunks);
             extra_chunks = p;
         }
         if (head_chunk)
@@ -312,6 +343,8 @@ struct RequestArenaFrame {
         graduate_window = kFiberPrivateGraduateObjs;
         graduations = 0;
         graduated_objs = 0;
+        site_key = aura::escape::tls_current_site_key;
+        site_label = aura::escape::tls_current_site_label;
         if (head_chunk)
             head_chunk->used = 0;
     }
@@ -321,7 +354,7 @@ struct RequestArenaFrame {
             BumpChunk* p = extra_chunks->prev;
             if (do_poison && extra_chunks->used > 0)
                 std::memset(extra_chunks->data, kPoisonByte, extra_chunks->used);
-            std::free(extra_chunks);
+            BumpChunk::release(extra_chunks);
             extra_chunks = p;
         }
         if (head_chunk) {
@@ -475,6 +508,27 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
 
     if (f->promoted_objs > 0 || promote_dur_us > 0) {
         aura::perf_obs::record_arena_promote(promote_dur_us, f->promoted_objs, f->promoted_bytes);
+    }
+
+    // Issue #5735 R9: feed per-site allocation, escape, and survival/lifetime
+    // stats into GlobalEscapeState so always-escaping / long-lived sites bypass
+    // the request arena on subsequent calls and allocate directly in shared heap.
+    auto& esc = aura::escape::global_state();
+    if (f->alloc_bytes > 0)
+        esc.note_fiber_arena_alloc(f->alloc_bytes);
+    if (f->promoted_objs > 0)
+        esc.note_arena_promotion(f->promoted_objs);
+    if (f->site_key != 0 && f->alloc_objs > 0) {
+        const char* lbl = (f->site_label && f->site_label[0] != '\0')
+                              ? f->site_label
+                              : escape_site_name(f->dominant_site);
+        if (auto* entry =
+                esc.find_or_insert_site(f->site_key, lbl, aura::escape::EscapeTier::FiberLocal)) {
+            entry->allocs.fetch_add(f->alloc_objs, std::memory_order_relaxed);
+            entry->bytes_total.fetch_add(f->alloc_bytes, std::memory_order_relaxed);
+        }
+        if (f->promoted_objs > 0)
+            esc.record_site_escape(f->site_key, lbl, f->promoted_objs, f->promoted_objs);
     }
 
     // High-promotion diagnostic: if >= 50% of >= 64 arena objects escaped,

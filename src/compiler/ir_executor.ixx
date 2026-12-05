@@ -11,8 +11,10 @@ module;
 #include <utility>
 #include <variant>
 #include <vector>
-#include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
-#include "core/perf_obs.hh"      // Issue #5720: closure allocation accounting
+#include "core/escape_analysis.hh" // Issue #5735: 3-tier escape analysis & summaries
+#include "core/fiber_context.hh"   // Issue #4716: fiber-local execution context
+#include "core/perf_obs.hh"        // Issue #5720: closure allocation accounting
+#include "core/request_arena.hh"   // Issue #5735: auto fiber-local arena frame pointer
 #include "observability_metrics.h"
 #include "value_tags.h" // kClosureIdHighBit #907
 export module aura.compiler.ir_executor;
@@ -99,6 +101,8 @@ struct ExecFrame {
     // entered (so popping back across a function boundary
     // unwinds handlers opened in this frame, not outer frames).
     std::size_t ex_depth_at_entry = 0;
+    // Issue #5735: compiler-proven fiber-local request arena frame owned by this call.
+    aura::req_arena::RequestArenaFrame* auto_arena_frame = nullptr;
 };
 
 // Issue #124: per-interpreter exception stack. Each TryBegin
@@ -335,10 +339,12 @@ public:
     void set_strict_mode(bool s) { strict_mode_ = s; }
     bool strict_mode() const { return strict_mode_; }
 
-    // Escape analysis: set per-function escape maps.
-    // escape_maps_[func_id] is a vector<uint8_t>: 1=ESCAPED, 0=NON_ESCAPING.
+    // Escape analysis: set per-function escape maps (0=NoEscape, 1=Escape, 2=FiberLocal).
     void set_escape_maps(std::vector<std::vector<std::uint8_t>> maps) {
         escape_maps_ = std::move(maps);
+    }
+    void set_escape_summaries(std::vector<aura::escape::FuncEscapeSummary> summaries) {
+        escape_summaries_ = std::move(summaries);
     }
     bool has_escape_info() const { return !escape_maps_.empty(); }
 
@@ -536,10 +542,10 @@ private:
     [[nodiscard]] std::optional<aura::diag::Diagnostic>
     effect_deny_diagnostic_4896_(const EvalValue& v) const;
 
-    // Per-function escape maps from IR escape analysis.
-    // escape_maps_[func_id][slot] = 1 (ESCAPED) or 0 (NON_ESCAPING).
-    // Empty if no escape info available.
+    // Per-function escape maps & inter-procedural summaries from IR escape analysis.
+    // escape_maps_[func_id][slot]: 0=NoEscape, 1=Escape, 2=FiberLocal (#5735).
     std::vector<std::vector<std::uint8_t>> escape_maps_;
+    std::vector<aura::escape::FuncEscapeSummary> escape_summaries_;
 
     // Issue #4459: reclaim unreachable IR closures / cells at an instruction
     // boundary once this many capturing closures or cells have been minted

@@ -1,4 +1,5 @@
 module;
+#include "core/escape_analysis.hh"          // Issue #5735: 3-tier escape analysis & feedback
 #include "core/ownership.hh"                // Issue #4936: immortal<T>
 #include "core/request_arena.hh"            // Issue #5714: request-level arena JIT bridge
 #include "rebind_phase_stats.h"             // per-phase rebind timing (opt-in)
@@ -1454,10 +1455,13 @@ export inline std::size_t run_dirty_escape_on_soa(IRModuleV2& soa_mod,
 // adds tests/test_issue_143.cpp to verify it end-to-end.
 export struct EscapeAnalysisWrap {
     // Per-function escape maps (indexed by IR function id).
-    // Each entry: 0=NON_ESCAPING, 1=ESCAPED.
+    // Each entry: 0=NoEscape, 1=Escape, 2=FiberLocal (#5735).
     std::vector<std::vector<std::uint8_t>> maps;
+    std::vector<aura::escape::FuncEscapeSummary> summaries;
     BlockDirtyPred block_dirty_pred_;
+    const Primitives* primitives_ = nullptr;
 
+    void set_primitives(const Primitives* prims) noexcept { primitives_ = prims; }
     void set_block_dirty_pred(BlockDirtyPred pred) noexcept { block_dirty_pred_ = pred; }
     // Issue #3042: test-only function-pointer setter (non-capturing).
     void set_block_dirty_fn(bool (*fn)(std::uint32_t)) noexcept {
@@ -1469,34 +1473,52 @@ export struct EscapeAnalysisWrap {
         return block_dirty_pred_(block_id);
     }
 
-    // Issue #1574: IncrementalPass entry points for dirty pipeline.
-    void run(aura::ir::IRFunction& func) {
+    // Issue #1574 / #5735: unified 3-tier escape analysis (NoEscape/FiberLocal/Escape).
+    void run_with_summaries(aura::ir::IRFunction& func,
+                            const std::vector<aura::escape::FuncEscapeSummary>* callee_summaries,
+                            aura::escape::FuncEscapeSummary* out_summary) {
         if (!g_use_arena)
             return;
         if (func.id >= maps.size())
             maps.resize(func.id + 1);
-        std::vector<std::vector<aura::jit::FlatInstruction>> flat_instrs(func.blocks.size());
-        for (std::size_t bi = 0; bi < func.blocks.size(); ++bi) {
-            if (block_dirty_pred_ && !is_block_dirty(static_cast<std::uint32_t>(bi)))
+        const bool dirty_mode = static_cast<bool>(block_dirty_pred_);
+        for (std::size_t blk_idx = 0; blk_idx < func.blocks.size(); ++blk_idx) {
+            if (dirty_mode && !is_block_dirty(static_cast<std::uint32_t>(blk_idx)))
                 continue;
-            for (auto& instr : func.blocks[bi].instructions) {
+            for (const auto& instr : func.blocks[blk_idx].instructions) {
                 if (instr.linear_ownership_state != 0 && instr.narrow_evidence != 0)
                     linear_occurrence_mutate::record_escape_violation_prevented();
-                flat_instrs[bi].push_back(
-                    {static_cast<std::uint32_t>(instr.opcode),
-                     {instr.operands[0], instr.operands[1], instr.operands[2], instr.operands[3]},
-                     0,
-                     instr.narrow_evidence,
-                     instr.type_id,
-                     instr.linear_ownership_state,
-                     0,
-                     // Issue #1610 / #1616: IR→JIT marker + provenance
-                     instr.source_marker,
-                     instr.provenance});
             }
         }
-        aura::jit::run_escape_analysis(flat_instrs, func.local_count, maps[func.id]);
+        auto for_each_instr = [&](auto&& visitor) {
+            for (std::size_t blk_idx = 0; blk_idx < func.blocks.size(); ++blk_idx) {
+                if (dirty_mode && !is_block_dirty(static_cast<std::uint32_t>(blk_idx)))
+                    continue;
+                for (const auto& instr : func.blocks[blk_idx].instructions) {
+                    aura::escape::InstrView view;
+                    view.block_id = func.blocks[blk_idx].id;
+                    view.opcode = static_cast<std::uint32_t>(instr.opcode);
+                    view.ops[0] = instr.operands[0];
+                    view.ops[1] = instr.operands[1];
+                    view.ops[2] = instr.operands[2];
+                    view.ops[3] = instr.operands[3];
+                    view.linear_state = instr.linear_ownership_state;
+                    visitor(view);
+                }
+            }
+        };
+        auto lookup_prim = [this](std::uint32_t slot_idx) -> std::string_view {
+            if (primitives_ != nullptr && slot_idx < primitives_->slot_count())
+                return primitives_->name_for_slot(slot_idx);
+            return {};
+        };
+        aura::escape::analyze_function_escape(
+            func.id, func.local_count, func.arg_count, !func.free_vars.empty(), for_each_instr,
+            callee_summaries, lookup_prim, maps[func.id], out_summary);
+        func.escape_map = maps[func.id];
     }
+
+    void run(aura::ir::IRFunction& func) { run_with_summaries(func, nullptr, nullptr); }
     void run(aura::ir::BasicBlock& /*block*/) {
         // Escape analysis is whole-function; per-block is a no-op.
     }
@@ -1504,11 +1526,49 @@ export struct EscapeAnalysisWrap {
     void run(aura::ir::IRModule& module) {
         if (!g_use_arena) {
             maps.clear();
+            summaries.clear();
             return;
         }
         maps.resize(module.functions.size());
-        for (auto& func : module.functions)
-            run(func);
+        summaries.assign(module.functions.size(), aura::escape::FuncEscapeSummary{});
+        const std::uint64_t live_epoch =
+            aura::core::current_mutation_epoch() + aura::core::current_bridge_epoch();
+        // 2-pass inter-procedural refinement: pass 0 gathers callee summaries,
+        // pass 1 refines callers using those summaries.
+        for (int pass_idx = 0; pass_idx < 2; ++pass_idx) {
+            for (std::size_t fn_idx = 0; fn_idx < module.functions.size(); ++fn_idx) {
+                auto& func = module.functions[fn_idx];
+                const auto* sum_ptr = (pass_idx > 0) ? &summaries : nullptr;
+                run_with_summaries(func, sum_ptr, &summaries[fn_idx]);
+                summaries[fn_idx].epoch = live_epoch;
+            }
+        }
+        std::uint64_t no_esc_cnt = 0;
+        std::uint64_t fiber_loc_cnt = 0;
+        std::uint64_t esc_cnt = 0;
+        for (const auto& func : module.functions) {
+            for (const auto& block : func.blocks) {
+                for (const auto& instr : block.instructions) {
+                    const auto op_num = static_cast<std::uint32_t>(instr.opcode);
+                    if (!aura::escape::is_alloc_opcode(op_num, instr.operands[0]))
+                        continue;
+                    const std::uint32_t dst_slot = (instr.opcode == aura::ir::IROpcode::PrimCall)
+                                                       ? instr.operands[3]
+                                                       : instr.operands[0];
+                    const std::uint8_t tier =
+                        dst_slot < func.escape_map.size()
+                            ? func.escape_map[dst_slot]
+                            : aura::escape::tier_to_byte(aura::escape::EscapeTier::Escape);
+                    if (aura::escape::is_no_escape(tier))
+                        ++no_esc_cnt;
+                    else if (aura::escape::is_fiber_local(tier))
+                        ++fiber_loc_cnt;
+                    else
+                        ++esc_cnt;
+                }
+            }
+        }
+        aura::escape::global_state().record_static_counts(no_esc_cnt, fiber_loc_cnt, esc_cnt);
     }
 
     // Issue #3795: ProductionPureWrapPass SoA dirty peel (columnar).
@@ -1540,6 +1600,8 @@ export struct EscapeAnalysisWrap {
     // Get the full storage (for passing to JIT/IRInterpreter)
     const std::vector<std::vector<std::uint8_t>>& all_maps() const { return maps; }
     std::vector<std::vector<std::uint8_t>> take_maps() { return std::move(maps); }
+    const std::vector<aura::escape::FuncEscapeSummary>& all_summaries() const { return summaries; }
+    std::vector<aura::escape::FuncEscapeSummary> take_summaries() { return std::move(summaries); }
 };
 
 static_assert(DirtyAwarePass<EscapeAnalysisWrap>,
@@ -2232,6 +2294,7 @@ public:
         last_closures_.clear();
         last_cells_.clear();
         last_escape_maps_.clear();
+        last_escape_summaries_.clear();
         for (auto& [_, entry] : ir_cache_v2_) {
             entry.dirty = true;
             entry.mark_all_blocks_dirty();
@@ -9363,8 +9426,11 @@ public:
         return per_defuse_index_tracker_;
     }
 
-    // Get last compiled IR module (for --inspect dump).
+    // Get last compiled IR module (for --inspect / --dump-ir).
     const std::optional<aura::ir::IRModule>& last_ir_module() const { return last_ir_mod_; }
+    const std::vector<aura::escape::FuncEscapeSummary>& last_escape_summaries() const {
+        return last_escape_summaries_;
+    }
     // Issue #5551: variable node id → name for the --emit-c support walk.
     // Empty unless this eval_ir ran with AURA_EMIT_C_LOWER=1.
     [[nodiscard]] const std::unordered_map<std::uint32_t, std::string>& emit_c_var_names() const {
@@ -11348,6 +11414,7 @@ private:
     aura::ir::IRStatsSnapshot
         last_ir_stats_; // Issue #375: snapshot taken on last_ir_mod_ assignment
     std::vector<std::vector<std::uint8_t>> last_escape_maps_;
+    std::vector<aura::escape::FuncEscapeSummary> last_escape_summaries_;
 
     // Set of loaded module names (for ArenaGroup tracking).
     std::unordered_set<std::string> loaded_modules_;

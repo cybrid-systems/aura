@@ -23,7 +23,8 @@ module;
 #include <sys/resource.h>
 
 #include "core/alloc_account.hh"
-#include "core/request_arena.hh" // Issue #5714: with-request-arena primitive
+#include "core/escape_analysis.hh" // Issue #5735: allocation-site escape feedback & arena bypass
+#include "core/request_arena.hh"   // Issue #5714: with-request-arena primitive
 #include "serve/metrics.h"
 
 module aura.compiler.evaluator;
@@ -517,6 +518,12 @@ void RegSplitParts::register_memory_heap_reset_primitives(
         if (swept < 0)
             swept = ev.reclaim_tw_unreachable_now() ? 1 : 0;
         if (swept > 0) {
+            // Issue #5738: explicit (gc-heap) aggressively returns empty regions
+            // and glibc free pages back to the OS so spike-and-free RSS drops promptly.
+            (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/true);
+#if defined(__GLIBC__)
+            ::malloc_trim(0);
+#endif
             g_gc_heap_collected_4816.fetch_add(1, std::memory_order_relaxed);
             return types::make_bool(true);
         }
@@ -2357,6 +2364,25 @@ void register_memory_primitives(PrimRegistrar add, Evaluator& ev,
                                         ev.primitive_error_counter_ptr());
         }
         const auto cid = types::as_closure_id(a[0]);
+        std::uint64_t site_key = 0;
+        {
+            auto& sh = ev.closures_shards_[Evaluator::closures_shard_index(cid)];
+            std::shared_lock<std::shared_mutex> lk(sh.mu);
+            if (auto it = sh.map.find(cid); it != sh.map.end()) {
+                site_key = aura::escape::hash_site_key(
+                    "with-request-arena", static_cast<std::uint32_t>(it->second.body_id));
+            }
+        }
+        if (site_key != 0 && aura::escape::global_state().should_bypass_arena(site_key)) {
+            // Issue #5735 R9: site feedback identified this thunk as always-escaping /
+            // long-lived; allocate directly in the shared heap without entering arena.
+            aura::escape::global_state().record_site_alloc(
+                site_key, "with-request-arena", aura::escape::EscapeTier::Escape, 0, true);
+            aura::req_arena::GlobalAllocGuard bypass_guard;
+            auto res = ev.apply_closure(cid, {});
+            return res ? *res : types::make_void();
+        }
+        aura::escape::ScopedAllocSite site_scope(site_key, "with-request-arena");
         auto* frame = ev.enter_request_arena();
         tl_arena_push(&g_tl_arena);
         auto res = ev.apply_closure(cid, {});

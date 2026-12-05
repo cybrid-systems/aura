@@ -19,6 +19,7 @@ module;
 #include "compiler/shape.h"
 #include "compiler/value_tags.h"
 #include "core/cpp26_contract_stats.h"
+#include "core/escape_analysis.hh"     // Issue #5735: (engine:metrics 'alloc) stats
 #include "core/workspace_isolation.hh" // Issue #3630: undeclared MT posture keys
 #include "core/provenance_tracker.hh"  // Issue #3630: autodetect posture flag
 #include "core/arena_auto_policy_stats.h"
@@ -3030,8 +3031,9 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
     ObservabilityPrims::register_stats_impl(
         "query:gc-pause-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             const auto summary = aura::gc_trace::snapshot_summary();
+            const auto rsnap = aura::region_heap::global_heap().snapshot();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(40)));
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(64)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", 5713);
@@ -3086,6 +3088,119 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(summary.grow_events_over_1ms));
             insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));
             insert_kv("grow-max-us", static_cast<std::int64_t>(summary.grow_max_us));
+            // Issue #5738: regionized heap, page return & fragmentation metrics.
+            insert_kv("gc-region-size-bytes", static_cast<std::int64_t>(rsnap.region_size_bytes));
+            insert_kv("gc-region-superblocks", static_cast<std::int64_t>(rsnap.superblocks));
+            insert_kv("gc-region-count-total", static_cast<std::int64_t>(rsnap.regions_total));
+            insert_kv("gc-region-count-l1", static_cast<std::int64_t>(rsnap.regions_l1));
+            insert_kv("gc-region-count-l2", static_cast<std::int64_t>(rsnap.regions_l2));
+            insert_kv("gc-region-count-l3", static_cast<std::int64_t>(rsnap.regions_l3));
+            insert_kv("gc-region-count-free", static_cast<std::int64_t>(rsnap.regions_free));
+            insert_kv("gc-region-count-scavenged",
+                      static_cast<std::int64_t>(rsnap.regions_scavenged));
+            insert_kv("gc-region-committed-bytes",
+                      static_cast<std::int64_t>(rsnap.committed_bytes));
+            insert_kv("gc-region-live-bytes", static_cast<std::int64_t>(rsnap.live_bytes));
+            insert_kv("gc-region-free-bytes", static_cast<std::int64_t>(rsnap.free_bytes));
+            insert_kv("gc-region-l3-bytes", static_cast<std::int64_t>(rsnap.l3_bytes));
+            insert_kv("gc-region-returned-pages", static_cast<std::int64_t>(rsnap.returned_pages));
+            insert_kv("gc-region-returned-bytes", static_cast<std::int64_t>(rsnap.returned_bytes));
+            insert_kv("gc-region-fragmentation-pct",
+                      static_cast<std::int64_t>(rsnap.fragmentation_pct));
+            insert_kv("gc-region-occ-0-25", static_cast<std::int64_t>(rsnap.occ_hist[0]));
+            insert_kv("gc-region-occ-25-50", static_cast<std::int64_t>(rsnap.occ_hist[1]));
+            insert_kv("gc-region-occ-50-75", static_cast<std::int64_t>(rsnap.occ_hist[2]));
+            insert_kv("gc-region-occ-75-100", static_cast<std::int64_t>(rsnap.occ_hist[3]));
+            insert_kv("gc-region-evacuations-total",
+                      static_cast<std::int64_t>(rsnap.evacuations_total));
+            insert_kv("gc-region-evacuated-objs-total",
+                      static_cast<std::int64_t>(rsnap.evacuated_objs_total));
+            return insert_kv.finish();
+        });
+    ObservabilityPrims::register_stats_impl(
+        "query:gc-region-stats", [&ev, &string_heap](const auto&) -> EvalValue {
+            const auto rsnap = aura::region_heap::global_heap().snapshot();
+            primitives_detail::StatsKvTable insert_kv(
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(28)));
+            if (!insert_kv.ok())
+                return make_void();
+            insert_kv("schema", 5738);
+            insert_kv("region-size-bytes", static_cast<std::int64_t>(rsnap.region_size_bytes));
+            insert_kv("superblocks", static_cast<std::int64_t>(rsnap.superblocks));
+            insert_kv("regions-total", static_cast<std::int64_t>(rsnap.regions_total));
+            insert_kv("regions-l1", static_cast<std::int64_t>(rsnap.regions_l1));
+            insert_kv("regions-l2", static_cast<std::int64_t>(rsnap.regions_l2));
+            insert_kv("regions-l3", static_cast<std::int64_t>(rsnap.regions_l3));
+            insert_kv("regions-free", static_cast<std::int64_t>(rsnap.regions_free));
+            insert_kv("regions-scavenged", static_cast<std::int64_t>(rsnap.regions_scavenged));
+            insert_kv("committed-bytes", static_cast<std::int64_t>(rsnap.committed_bytes));
+            insert_kv("live-bytes", static_cast<std::int64_t>(rsnap.live_bytes));
+            insert_kv("free-bytes", static_cast<std::int64_t>(rsnap.free_bytes));
+            insert_kv("l3-bytes", static_cast<std::int64_t>(rsnap.l3_bytes));
+            insert_kv("returned-pages", static_cast<std::int64_t>(rsnap.returned_pages));
+            insert_kv("returned-bytes", static_cast<std::int64_t>(rsnap.returned_bytes));
+            insert_kv("fragmentation-pct", static_cast<std::int64_t>(rsnap.fragmentation_pct));
+            insert_kv("occ-0-25", static_cast<std::int64_t>(rsnap.occ_hist[0]));
+            insert_kv("occ-25-50", static_cast<std::int64_t>(rsnap.occ_hist[1]));
+            insert_kv("occ-50-75", static_cast<std::int64_t>(rsnap.occ_hist[2]));
+            insert_kv("occ-75-100", static_cast<std::int64_t>(rsnap.occ_hist[3]));
+            insert_kv("evacuations-total", static_cast<std::int64_t>(rsnap.evacuations_total));
+            insert_kv("evacuated-objs-total",
+                      static_cast<std::int64_t>(rsnap.evacuated_objs_total));
+            return insert_kv.finish();
+        });
+
+    // Issue #5735: (engine:metrics 'alloc) / (engine:metrics "query:alloc-stats") —
+    // 3-tier escape analysis static classification counts, runtime shared-heap vs
+    // fiber-arena vs stack-replaced bytes, promotion rate, and site feedback bypasses.
+    ObservabilityPrims::register_stats_impl(
+        "query:alloc-stats", [&ev, &string_heap](const auto&) -> EvalValue {
+            const auto esnap = aura::escape::global_state().snapshot();
+            const auto asnap = aura::perf_obs::snapshot_alloc();
+            const auto rsnap = aura::req_arena::snapshot_stats();
+            std::uint64_t total_alloc_bytes = 0;
+            for (const auto& st : asnap.by_type)
+                total_alloc_bytes += st.bytes;
+            const std::uint64_t direct_shared_bytes =
+                total_alloc_bytes > rsnap.arena_alloc_bytes_total
+                    ? (total_alloc_bytes - rsnap.arena_alloc_bytes_total)
+                    : 0;
+            const std::uint64_t shared_heap_bytes =
+                direct_shared_bytes + rsnap.arena_promoted_bytes_total;
+            const std::uint64_t prom_rate =
+                rsnap.arena_allocs_total > 0
+                    ? std::min<std::uint64_t>(100, (rsnap.arena_promoted_total * 100) /
+                                                       rsnap.arena_allocs_total)
+                    : 0;
+            primitives_detail::StatsKvTable insert_kv(
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(24)));
+            if (!insert_kv.ok())
+                return make_void();
+            insert_kv("schema", 5735);
+            insert_kv("escape-enabled", esnap.escape_enabled ? 1 : 0);
+            insert_kv("summary-epoch",
+                      static_cast<std::int64_t>(aura::core::current_mutation_epoch() +
+                                                aura::core::current_bridge_epoch()));
+            insert_kv("static-no-escape", static_cast<std::int64_t>(esnap.static_no_escape));
+            insert_kv("static-fiber-local", static_cast<std::int64_t>(esnap.static_fiber_local));
+            insert_kv("static-escape", static_cast<std::int64_t>(esnap.static_escape));
+            insert_kv("total-alloc-bytes", static_cast<std::int64_t>(total_alloc_bytes));
+            insert_kv("shared-heap-bytes", static_cast<std::int64_t>(shared_heap_bytes));
+            insert_kv("fiber-arena-bytes",
+                      static_cast<std::int64_t>(rsnap.arena_alloc_bytes_total));
+            insert_kv("stack-replaced-objs", static_cast<std::int64_t>(esnap.stack_replaced_objs));
+            insert_kv("stack-replaced-bytes",
+                      static_cast<std::int64_t>(esnap.stack_replaced_bytes));
+            insert_kv("arena-allocs", static_cast<std::int64_t>(rsnap.arena_allocs_total));
+            insert_kv("arena-promotions", static_cast<std::int64_t>(rsnap.arena_promoted_total));
+            insert_kv("promotion-rate-pct", static_cast<std::int64_t>(prom_rate));
+            insert_kv("feedback-sites-tracked",
+                      static_cast<std::int64_t>(esnap.feedback_sites_tracked));
+            insert_kv("feedback-sites-bypassed",
+                      static_cast<std::int64_t>(esnap.feedback_sites_bypassed));
+            insert_kv("feedback-bypass-allocs",
+                      static_cast<std::int64_t>(esnap.feedback_bypass_allocs));
+            insert_kv("auto-fiber-scopes", static_cast<std::int64_t>(esnap.auto_fiber_scopes));
             return insert_kv.finish();
         });
 }
