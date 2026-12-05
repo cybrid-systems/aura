@@ -84,8 +84,7 @@ struct PublishPr {
 // --index, and open or reuse the pull request. Safe to run again.
 [[nodiscard]] bool publish_pull_request(const std::filesystem::path& project,
                                         std::string_view signature, std::string_view token,
-                                        std::string& line, PublishPr& result,
-                                        std::string& error);
+                                        std::string& line, PublishPr& result, std::string& error);
 
 // Steps for opening the pull request by hand (no credentials, or --no-pr).
 [[nodiscard]] std::vector<std::string> publish_manual_steps(std::string_view line);

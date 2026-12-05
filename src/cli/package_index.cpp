@@ -1712,9 +1712,10 @@ namespace {
         out.reserve(((bytes.size() + 2) / 3) * 4);
         std::size_t index = 0;
         while (index + 3 <= bytes.size()) {
-            const auto triple = (static_cast<unsigned>(static_cast<unsigned char>(bytes[index])) << 16U) |
-                                (static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 1])) << 8U) |
-                                static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 2]));
+            const auto triple =
+                (static_cast<unsigned>(static_cast<unsigned char>(bytes[index])) << 16U) |
+                (static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 1])) << 8U) |
+                static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 2]));
             out.push_back(kB64[(triple >> 18U) & 63U]);
             out.push_back(kB64[(triple >> 12U) & 63U]);
             out.push_back(kB64[(triple >> 6U) & 63U]);
@@ -1723,7 +1724,8 @@ namespace {
         }
         const std::size_t left = bytes.size() - index;
         if (left > 0) {
-            unsigned triple = static_cast<unsigned>(static_cast<unsigned char>(bytes[index])) << 16U;
+            unsigned triple = static_cast<unsigned>(static_cast<unsigned char>(bytes[index]))
+                              << 16U;
             if (left == 2)
                 triple |= static_cast<unsigned>(static_cast<unsigned char>(bytes[index + 1])) << 8U;
             out.push_back(kB64[(triple >> 18U) & 63U]);
@@ -1862,8 +1864,8 @@ namespace {
             return false;
         }
         if (status != aura::pkg::guard::RunStatus::Ok) {
-            error = std::format("error: cannot reach the GitHub API at {} (network failure)",
-                                api.base);
+            error =
+                std::format("error: cannot reach the GitHub API at {} (network failure)", api.base);
             return false;
         }
         code = aura::pkg::trim_copy(code);
@@ -1871,8 +1873,8 @@ namespace {
         const auto [ptr, ec] =
             std::from_chars(std::to_address(code.begin()), std::to_address(code.end()), reply.code);
         if (ec != std::errc{} || reply.code == 0) {
-            error = std::format("error: cannot reach the GitHub API at {} (network failure)",
-                                api.base);
+            error =
+                std::format("error: cannot reach the GitHub API at {} (network failure)", api.base);
             return false;
         }
         std::error_code exists_ec;
@@ -1895,13 +1897,13 @@ namespace {
             kind = "credentials are invalid";
         else if (reply.code == 403 || reply.code == 404)
             kind = "permission denied";
-        return message.empty() ? std::format("error: {}: {} (HTTP {})", what, kind, reply.code)
-                               : std::format("error: {}: {} (HTTP {}: {})", what, kind,
-                                             reply.code, message);
+        return message.empty()
+                   ? std::format("error: {}: {} (HTTP {})", what, kind, reply.code)
+                   : std::format("error: {}: {} (HTTP {}: {})", what, kind, reply.code, message);
     }
 
-    [[nodiscard]] std::string json_object(
-        std::initializer_list<std::pair<std::string_view, std::string_view>> fields) {
+    [[nodiscard]] std::string
+    json_object(std::initializer_list<std::pair<std::string_view, std::string_view>> fields) {
         std::string out = "{";
         bool first = true;
         for (const auto& [key, value] : fields) {
@@ -2079,8 +2081,8 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
     // A new fork may take a few seconds to appear.
     std::string base_sha;
     for (int attempt = 0; attempt < 30; ++attempt) {
-        if (!api_call(api, "GET", std::format("/repos/{}/git/ref/heads/{}", fork, base), "",
-                      reply, error))
+        if (!api_call(api, "GET", std::format("/repos/{}/git/ref/heads/{}", fork, base), "", reply,
+                      error))
             return false;
         if (reply.code == 200) {
             const JVal* object = find_field(reply.json, "object");
@@ -2166,8 +2168,8 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
 
     const std::string owner = fork.substr(0, fork.find('/'));
     if (!api_call(api, "GET",
-                  std::format("/repos/{}/pulls?state=open&head={}:{}", upstream, owner, branch),
-                  "", reply, error))
+                  std::format("/repos/{}/pulls?state=open&head={}:{}", upstream, owner, branch), "",
+                  reply, error))
         return false;
     if (reply.code != 200) {
         error = api_failure(std::format("cannot list pull requests on {}", upstream), reply);

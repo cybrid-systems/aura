@@ -1825,22 +1825,23 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
                 publish_json = true;
             } else if (flag == "--index") {
                 if (i + 1 >= argc) {
-                    std::println(std::cerr,
-                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]");
+                    std::println(std::cerr, "usage: aura publish [--dry-run] [--index DIR] [--sig "
+                                            "HEX] [--no-pr] [--json]");
                     return 1;
                 }
                 index_dir = argv[++i];
                 write_index = true;
             } else if (flag == "--sig") {
                 if (i + 1 >= argc) {
-                    std::println(std::cerr,
-                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]");
+                    std::println(std::cerr, "usage: aura publish [--dry-run] [--index DIR] [--sig "
+                                            "HEX] [--no-pr] [--json]");
                     return 1;
                 }
                 signature = argv[++i];
             } else {
-                std::println(std::cerr,
-                             "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]");
+                std::println(
+                    std::cerr,
+                    "usage: aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]");
                 return 1;
             }
         }
@@ -1861,8 +1862,8 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         const auto quote = [](std::string_view value) {
             return std::format("\"{}\"", json_escape(value));
         };
-        const bool open_pr = !write_index && !dry_run && !no_pr &&
-                             aura::cli::publisher_token(token, token_source);
+        const bool open_pr =
+            !write_index && !dry_run && !no_pr && aura::cli::publisher_token(token, token_source);
         if (open_pr) {
             aura::cli::PublishPr pr;
             const bool opened = aura::cli::publish_pull_request(*publish_root, signature, token,
@@ -1876,9 +1877,8 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
                 std::println("{{\"line\":{},\"pr\":{{\"url\":{},\"number\":{},\"state\":{},"
                              "\"branch\":{},\"fork\":{},\"credentials\":{}}}}}",
                              line, quote(pr.url),
-                             pr.number.empty() ? std::string("null") : pr.number,
-                             quote(pr.state), quote(pr.branch),
-                             quote(pr.fork), quote(token_source));
+                             pr.number.empty() ? std::string("null") : pr.number, quote(pr.state),
+                             quote(pr.branch), quote(pr.fork), quote(token_source));
             } else {
                 std::println("{}", line);
                 std::println("pull request ({}): {}", pr.state, pr.url);
