@@ -155,6 +155,8 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_primitives_control.cpp
     src/compiler/evaluator_primitives_char.cpp
     src/compiler/evaluator_primitives_bytes.cpp
+    src/compiler/evaluator_primitives_crypto.cpp
+    src/core/crypto.cpp
     src/compiler/evaluator_primitives_mutation.cpp
     src/compiler/package_roots.cpp
     src/compiler/package_native.cpp
@@ -1378,6 +1380,14 @@ add_executable(test_linenoise_core tests/core/test_linenoise_core.cpp)
 aura_test_compile_options(test_linenoise_core)
 target_include_directories(test_linenoise_core PRIVATE src)
 add_test(NAME linenoise_core COMMAND ./test_linenoise_core)
+
+# Issue #5701: src/core/crypto against FIPS 180-4 / RFC 4231 / RFC 7914 /
+# RFC 5869 / RFC 8032 vectors. Standalone (no modules), so it also builds
+# directly with -fsanitize=address,undefined (see the PR for that run).
+add_executable(test_crypto_vectors tests/core/test_crypto_vectors.cpp src/core/crypto.cpp)
+aura_test_compile_options(test_crypto_vectors)
+target_include_directories(test_crypto_vectors PRIVATE src)
+add_test(NAME crypto_vectors COMMAND ./test_crypto_vectors)
 
 # Link JIT for test_gc_evaluator_integration when LLVM is available
 if(LLVM_FOUND)

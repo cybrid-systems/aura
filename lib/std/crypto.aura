@@ -1,0 +1,40 @@
+; crypto.aura — minimal cryptography (Issue #5701)
+; (require "std/crypto" all:)
+;
+; Pure C++26 (src/core/crypto.cpp), no third-party library. Inputs are
+; bytes (std/bytes) or strings (their UTF-8 octets); digests, MACs, keys
+; and random output are bytes.
+;
+;   (sha1 data) (sha256 data) (sha512 data)          → bytes
+;   (hash-init 'sha1|'sha256|'sha512)                → context (bytes)
+;   (hash-update! ctx data)  (hash-final ctx)        → void / digest bytes
+;   (hmac 'sha256|'sha512 key msg)                   → bytes
+;   (pbkdf2-sha256 password salt iterations length)  → bytes
+;   (hkdf-sha256 ikm salt info length)               → bytes
+;   (ed25519-verify signature message public-key)    → #t | #f (RFC 8032)
+;   (random-bytes n)                                 → n bytes from getrandom(2)
+;   (crypto-equal? a b)                              → constant-time equality
+;   (bytes->hex b)  (hex->bytes s)
+;
+; Not here: TLS, ciphers (AES-GCM, ChaCha20), RSA/ECDSA, X.509 — those
+; belong to the aura-tls package. std/random stays a deterministic PRNG
+; and is not for security use.
+
+(export sha1 sha256 sha512 hash-init hash-update! hash-final
+        hmac pbkdf2-sha256 hkdf-sha256 ed25519-verify
+        random-bytes crypto-equal? bytes->hex hex->bytes)
+
+(define sha1 crypto:sha1)
+(define sha256 crypto:sha256)
+(define sha512 crypto:sha512)
+(define hash-init crypto:hash-init)
+(define hash-update! crypto:hash-update!)
+(define hash-final crypto:hash-final)
+(define hmac crypto:hmac)
+(define pbkdf2-sha256 crypto:pbkdf2-sha256)
+(define hkdf-sha256 crypto:hkdf-sha256)
+(define ed25519-verify crypto:ed25519-verify)
+(define random-bytes crypto:random-bytes)
+(define crypto-equal? crypto:equal?)
+(define bytes->hex crypto:bytes->hex)
+(define hex->bytes crypto:hex->bytes)

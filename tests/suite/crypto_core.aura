@@ -1,0 +1,58 @@
+;; std/crypto (#5701): digests, streaming, HMAC, KDFs, Ed25519 verify,
+;; constant-time compare, random bytes, hex. Full vector coverage lives in
+;; tests/core/test_crypto_vectors.cpp; this file checks the Aura surface.
+(require "std/test" all:)
+(require "std/bytes" all:)
+(require "std/crypto" all:)
+(test-file "crypto_core.aura")
+
+(define (fails? thunk) (guard (e (#t #t)) (begin (thunk) #f)))
+
+(test-case "digests" (hash "issue" 5701 "tags" (list "crypto"))
+  (check= "a9993e364706816aba3e25717850c26c9cd0d89d" (bytes->hex (sha1 "abc")))
+  (check= "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          (bytes->hex (sha256 "abc")))
+  (check= "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          (bytes->hex (sha256 (string->bytes "abc"))))
+  (check= "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+          (bytes->hex (sha512 "abc")))
+  (check= 32 (bytes-length (sha256 "")))
+  (check (fails? (lambda () (sha256 42)))))
+
+(test-case "streaming" (hash "issue" 5701 "tags" (list "crypto"))
+  (define ctx (hash-init 'sha256))
+  (hash-update! ctx "ab")
+  (hash-update! ctx (string->bytes "c"))
+  (check= (bytes->hex (sha256 "abc")) (bytes->hex (hash-final ctx)))
+  (define c5 (hash-init 'sha512))
+  (hash-update! c5 "abc")
+  (check= (bytes->hex (sha512 "abc")) (bytes->hex (hash-final c5)))
+  (check (fails? (lambda () (hash-init 'md5)))))
+
+(test-case "hmac-and-kdf" (hash "issue" 5701 "tags" (list "crypto"))
+  (check= "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+          (bytes->hex (hmac 'sha256 "Jefe" "what do ya want for nothing?")))
+  (check= 64 (bytes-length (hmac 'sha512 "k" "m")))
+  (check= "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"
+          (bytes->hex (pbkdf2-sha256 "passwd" "salt" 1 64)))
+  (check= "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"
+          (bytes->hex (hkdf-sha256 (make-bytes 22 11) (make-bytes 0) (make-bytes 0) 42))))
+
+(test-case "ed25519-verify" (hash "issue" 5701 "tags" (list "crypto"))
+  (define pk (hex->bytes "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"))
+  (define sig (hex->bytes "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"))
+  (check (ed25519-verify sig (hex->bytes "72") pk))
+  (check (not (ed25519-verify sig (hex->bytes "73") pk)))
+  (check (not (ed25519-verify (bytes-slice sig 0 63) (hex->bytes "72") pk))))
+
+(test-case "equal-random-hex" (hash "issue" 5701 "tags" (list "crypto"))
+  (check (crypto-equal? (sha256 "x") (sha256 "x")))
+  (check (not (crypto-equal? (sha256 "x") (sha256 "y"))))
+  (check (not (crypto-equal? (make-bytes 3) (make-bytes 4))))
+  (define r (random-bytes 32))
+  (check= 32 (bytes-length r))
+  (check (not (crypto-equal? r (random-bytes 32))))
+  (check= "00ff10" (bytes->hex (hex->bytes "00ff10")))
+  (check= "00ff10" (bytes->hex (hex->bytes "00FF10")))
+  (check (fails? (lambda () (hex->bytes "abc"))))
+  (check (fails? (lambda () (hex->bytes "zz")))))

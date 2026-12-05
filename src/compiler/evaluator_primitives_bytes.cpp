@@ -214,6 +214,19 @@ bool RegSplitParts::bytes_copy_out(Evaluator& ev, const EvalValue& v, std::strin
     return true;
 }
 
+bool RegSplitParts::bytes_store(Evaluator& ev, const EvalValue& v, std::size_t off,
+                                const unsigned char* p, std::size_t n) {
+    std::scoped_lock lock(ev.alloc_storage_lock_);
+    unsigned char* b = nullptr;
+    std::size_t len = 0;
+    if (!resolve_bytes(ev.ffi_runtime_, ev.opaque_heap_, v, b, len, nullptr) || off > len ||
+        n > len - off)
+        return false;
+    if (n != 0)
+        std::memcpy(b + off, p, n);
+    return true;
+}
+
 int RegSplitParts::bytes_equal(Evaluator& ev, const EvalValue& x, const EvalValue& y) {
     std::scoped_lock lock(ev.alloc_storage_lock_);
     unsigned char *xb = nullptr, *yb = nullptr;
