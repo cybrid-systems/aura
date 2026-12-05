@@ -196,10 +196,10 @@ struct Context {
 // the package_spill segments of one Context.
 [[nodiscard]] inline std::uint16_t package_frame_at(const Context& ctx,
                                                     std::uint16_t index) noexcept {
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
-    return index < Context::kPackageInlineFrames
-               ? ctx.package_stack[index]
-               : ctx.package_spill[index - Context::kPackageInlineFrames];
+    if (index < Context::kPackageInlineFrames)
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        return ctx.package_stack[index];
+    return ctx.package_spill[index - Context::kPackageInlineFrames];
 }
 
 inline void set_package_frame_at(Context& ctx, std::uint16_t index,
