@@ -1,5 +1,5 @@
 (require "std/test" all:)
-(require "std/ast-viz" all:)
+(require "../../tools/ast-viz" all:)
 
 (test-suite "ast-viz:dot"
   (set-code "(define (f x) (+ x 1))")

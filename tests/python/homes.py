@@ -367,14 +367,14 @@ HOMES: tuple[Home, ...] = (
             "transform feedback record",
         ),
         tag="feedback",
-        requires=("std/feedback", "std/workspace", "std/ast", "std/ast-viz"),
+        requires=("std/feedback", "std/workspace", "std/ast", "tools/ast-viz"),
         body='(check (hash? (feedback:rebind "f" "(lambda (x) (* x 2))")))',
         roots=(
             "lib/std/feedback.aura",
             "lib/std/source-diff.aura",
             "lib/std/workspace.aura",
             "lib/std/ast.aura",
-            "lib/std/ast-viz.aura",
+            "tools/ast-viz.aura",
         ),
         note=(
             "One transformation's feedback record (#5254): identity, define-level "
@@ -625,6 +625,14 @@ HOMES: tuple[Home, ...] = (
         "tests/python/process/test_sandbox.py",
         ("Restricted", "AURA_SANDBOX", "sandbox", "production sandbox"),
         note=("Production sandbox / Restricted process checks. Behavior assertions do not go in this file."),
+    ),
+    _h(
+        "std retired",
+        "python",
+        "tests/python/process/test_std_retired.py",
+        ("std/pipeline", "std/synthesize-v2", "std/compat", "retired std module"),
+        roots=("src/compiler/std_retired.hh", "lib/std/synthesize.aura"),
+        note="lib/std modules retired from std: forwarded names warn once, removed names say where they went.",
     ),
     _h(
         "package manifest",

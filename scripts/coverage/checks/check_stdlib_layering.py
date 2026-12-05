@@ -4,12 +4,15 @@
 docs/stdlib/layering.md is the boundary between std and third-party packages.
 A new lib/std/*.aura fails until it has a row. A row whose module is gone
 fails too. A 迁出 row must match kStdLeaving in the module loader, which is
-the process-wide require warning.
+the process-wide require warning. The Retired table (#5710) must match
+kStdRetired in std_retired.hh, and a retired name must not be back on disk
+or in the module table.
 
 Paths this check reads, so a later --changed run selects it:
   lib/std
   docs/stdlib/layering.md
   src/compiler/evaluator_module_loader.cpp
+  src/compiler/std_retired.hh
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[3]
 LAYERING = ROOT / "docs" / "stdlib" / "layering.md"
 STD = ROOT / "lib" / "std"
 LOADER = ROOT / "src" / "compiler" / "evaluator_module_loader.cpp"
+RETIRED_HH = ROOT / "src" / "compiler" / "std_retired.hh"
 
 ROW_RE = re.compile(
     r"^\|\s*`([A-Za-z0-9_-]+)`\s*\|\s*(\d+)\s*\|\s*"
@@ -29,6 +33,8 @@ ROW_RE = re.compile(
 )
 LEAVING_RE = re.compile(r'\{\s*"([a-z0-9-]+)"\s*,\s*"(aura-[a-z0-9-]+)"\s*,\s*"(#\d+)"\s*\}')
 ISSUE_RE = re.compile(r"^#\d+$")
+RETIRED_ROW_RE = re.compile(r"^\|\s*`([A-Za-z0-9_-]+)`\s*\|\s*(forward|removed)\s*\|\s*([^|]*)\|\s*$")
+RETIRED_HH_RE = re.compile(r'\{\s*"([a-z0-9-]+)"\s*,\s*"([a-z0-9-]*)"\s*,')
 WARN_NEEDLE = "warning: std/{} is leaving the standard library for the {} package ({})"
 
 
@@ -96,11 +102,44 @@ def main() -> int:
     for name in sorted(set(leaving) - set(rows)):
         fails.append(f"kStdLeaving names {name}, which has no layering row")
 
+    # #5710: retired names. The table rows come after the "## Retired" heading.
+    retired_doc: dict[str, tuple[str, str]] = {}
+    at = text.find("## Retired")
+    for line in text[at:].splitlines() if at >= 0 else []:
+        m = RETIRED_ROW_RE.match(line)
+        if m:
+            retired_doc[m.group(1)] = (m.group(2), m.group(3).strip())
+    hh = RETIRED_HH.read_text(encoding="utf-8") if RETIRED_HH.is_file() else ""
+    start = hh.find("kStdRetired[]")
+    end = hh.find("};", start) if start >= 0 else -1
+    retired_src = {m.group(1): m.group(2) for m in RETIRED_HH_RE.finditer(hh[start:end] if end > start else "")}
+    if not retired_src:
+        fails.append("std_retired.hh has no kStdRetired array")
+    for name in sorted(set(retired_doc) ^ set(retired_src)):
+        where = "layering.md Retired table" if name in retired_doc else "kStdRetired"
+        fails.append(f"retired std/{name} is only in the {where}")
+    for name, target in sorted(retired_src.items()):
+        if name in disk:
+            fails.append(f"retired std/{name} is back as lib/std/{name}.aura")
+        if name in rows:
+            fails.append(f"retired std/{name} still has a module row")
+        doc = retired_doc.get(name)
+        if doc is None:
+            continue
+        kind, now = doc
+        if (kind == "forward") != bool(target):
+            fails.append(f"retired std/{name}: table kind {kind} disagrees with kStdRetired")
+        if target:
+            if target not in disk:
+                fails.append(f"retired std/{name} forwards to std/{target}, which is not on disk")
+            if f"`std/{target}`" not in now:
+                fails.append(f"retired std/{name}: table target {now!r} != std/{target}")
+
     if fails:
         for item in fails:
             print(f"FAIL: {item}", file=sys.stderr)
         return 1
-    print(f"ok: {len(rows)} std modules, {len(leaving)} leaving")
+    print(f"ok: {len(rows)} std modules, {len(leaving)} leaving, {len(retired_src)} retired")
     return 0
 
 

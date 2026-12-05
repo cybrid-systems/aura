@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "compiler/package_roots.hh"
+#include "compiler/std_retired.hh"
 #include "core/runtime_config.hh"
 
 #include <iostream>
@@ -114,6 +115,9 @@ inline std::optional<std::string> resolve(const std::string& path, std::string_v
 
     const bool std_spec = path == "std" || path.starts_with("std/");
     if (std_spec) {
+        // Issue #5710: a forwarded std name loads the module that holds it now.
+        if (const auto forwarded = std_forward_spec(path))
+            return search_shipped_std(*forwarded);
         if (auto hit = search_shipped_std(path))
             return hit;
     } else {

@@ -40,7 +40,7 @@ rng = random.Random(SEED if SEED is not None else None)
 PIPELINES = [
     # 2-step: fill templates
     """
-    (require "std/pipeline" all:)
+    (require "std/synthesize" all:)
     (set-code "(begin)")
     (synthesize:register-template "add" "(define (add-{a} x y) (+ x y))" "a")
     (synthesize:register-template "mul" "(define (mul-{a} x y) (* x y))" "a")
@@ -50,7 +50,7 @@ PIPELINES = [
     """,
     # 3-step: fill + mutate
     """
-    (require "std/pipeline" all:)
+    (require "std/synthesize" all:)
     (set-code "(define (f x) x)")
     (synthesize:register-template "double" "(define (double-{n} x) (* 2 x))" "n")
     (synthesize:pipeline "triple"
@@ -60,7 +60,7 @@ PIPELINES = [
     """,
     # Single step
     """
-    (require "std/pipeline" all:)
+    (require "std/synthesize" all:)
     (set-code "(define x 1)")
     (synthesize:pipeline "single"
       (set-code "(define x 99)"))

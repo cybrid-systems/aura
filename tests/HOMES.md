@@ -51,8 +51,7 @@ Append one named case under `tests/suite/`. The only API to teach is
 `std/test`: `(test-file …)`, `(test-case name meta body…)`, `(test-finish)`.
 `meta` is `(hash)` or `(hash "issue" N "tags" (list "…"))`. A failure prints
 `file:name (#issue) FAILED` and the process exits non-zero after the other
-cases. `std/edsl-test-harness` is a shim for old `it` / `summary` call sites.
-Do not start a new per-file `*fails*` counter.
+cases. Do not start a new per-file `*fails*` counter.
 
 Ask before creating a file:
 
@@ -119,7 +118,7 @@ A stem (no `.` in the last component) matches the end, `/`, `.`, or `_`.
 - std/gate: `lib/std/gate.aura`, `lib/std/evo-core.aura`, `lib/std/contract.aura`, `lib/std/agent.aura`, `lib/std/safe-refactor.aura`, `lib/std/hot-strategy.aura`, `lib/std/rule.aura`
 - std/validation: `lib/std/validation.aura`, `lib/std/gate.aura`, `lib/std/hyper-heuristic.aura`
 - std/negative: `lib/std/negative.aura`, `lib/std/qd.aura`, `lib/std/contract.aura`
-- std/feedback: `lib/std/feedback.aura`, `lib/std/source-diff.aura`, `lib/std/workspace.aura`, `lib/std/ast.aura`, `lib/std/ast-viz.aura`
+- std/feedback: `lib/std/feedback.aura`, `lib/std/source-diff.aura`, `lib/std/workspace.aura`, `lib/std/ast.aura`, `tools/ast-viz.aura`
 - std/search: `lib/std/search.aura`
 - std/edit-search: `lib/std/edit-search.aura`
 - std/race: `lib/std/race.aura`
@@ -135,7 +134,7 @@ A stem (no `.` in the last component) matches the end, `/`, `.`, or `_`.
 - query / query: semantic view: `src/compiler/evaluator_primitives_query`, `src/compiler/evaluator_defuse_index.cpp`, `lib/std/query.aura`
 
 Core, when a home is selected or one of these files changes:
-`lib/std/test.aura`, `lib/std/edsl-test-harness.aura`,
+`lib/std/test.aura`,
 `tests/fixtures/smoke.json`, `tests/python/smoke_cases.py`.
 
 These files may still use an older harness. New cases use `std/test`.

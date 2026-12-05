@@ -36,14 +36,12 @@ PROD_GLOBS = (
     re.compile(r"^src/compiler/primitives_meta\.h$"),
     re.compile(r"^src/compiler/security_capabilities\.h$"),
     re.compile(r"^src/compiler/service\.ixx$"),
-    re.compile(r"^lib/std/edsl-test-harness\.aura$"),
     re.compile(r"^lib/std/stats\.aura$"),
     re.compile(r"^lib/std/engine-metrics\.aura$"),
 )
 
 TEST_PREFIXES = (
     "tests/",
-    "lib/std/edsl-test-harness.aura",
     "lib/std/test.aura",
     "lib/std/tests/",
     "scripts/run_pets_regression.py REMOVED per Anqi 2026-07-19 directive wave 11 (broken — referenced deleted demos).",

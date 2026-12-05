@@ -2420,9 +2420,9 @@ void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegis
     }};
 
     // Issue #1449 / Tier-1 demotion: (query:siblings) removed from the public
-    // engine registry. Use lib/std/compat.aura shim or:
+    // engine registry. Compose the engine forms instead (the std/compat
+    // shim was removed in #5710):
     //   (filter (lambda (s) (not (= s n))) (query :children (query :parent n)))
-    // See lib/std/compat.aura for the demotion shim.
 
     // ═══════════════════════════════════════════════════════════════
     // P8a: Query/Transform EDSL — combined filter/where (P1)
