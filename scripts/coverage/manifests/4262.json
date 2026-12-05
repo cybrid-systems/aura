@@ -17,7 +17,7 @@
       "path": "src/compiler/service.ixx",
       "contains": [
         "DirtySoAEntryPass<EscapeAnalysisWrap>",
-        "aura::jit::run_escape_analysis(flat_instrs"
+        "aura::escape::analyze_function_escape("
       ]
     },
     {

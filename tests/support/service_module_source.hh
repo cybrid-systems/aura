@@ -28,21 +28,36 @@ inline std::string service_module_source() {
     // Units first, interface last: a source-cite row that finds a function by
     // its bare name must land on the out-of-class definition, not the
     // in-class declaration.
-    std::vector<std::string> units;
-    std::error_code ec;
-    for (std::filesystem::directory_iterator it("src/compiler", ec), end; !ec && it != end;
-         it.increment(ec)) {
-        const auto name = it->path().filename().string();
-        if (name.rfind("service_", 0) == 0 && it->path().extension() == ".cpp")
-            units.push_back("src/compiler/" + name);
+    //
+    // The test binaries run from build/, so the glob has to try both the
+    // source-relative and build-relative roots. A glob that only tried
+    // "src/compiler" (the pre-#5735 spelling) silently returned no units
+    // from build/ and every body cite failed as "missing".
+    std::vector<std::string> names;
+    for (const char* dir : {"src/compiler", "../src/compiler"}) {
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end;
+             it.increment(ec)) {
+            const auto name = it->path().filename().string();
+            if (name.rfind("service_", 0) == 0 && it->path().extension() == ".cpp")
+                names.push_back(name);
+        }
     }
-    std::sort(units.begin(), units.end());
-    units.push_back("src/compiler/service.ixx");
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
     std::string all;
-    for (const auto& unit : units) {
-        std::string text = read_service_text(unit);
+    for (const auto& name : names) {
+        std::string text = read_service_text("src/compiler/" + name);
         if (text.empty())
-            text = read_service_text(std::string("../") + unit);
+            text = read_service_text("../src/compiler/" + name);
+        all += text;
+        if (!all.empty() && all.back() != '\n')
+            all += '\n';
+    }
+    {
+        std::string text = read_service_text("src/compiler/service.ixx");
+        if (text.empty())
+            text = read_service_text("../src/compiler/service.ixx");
         all += text;
         if (!all.empty() && all.back() != '\n')
             all += '\n';

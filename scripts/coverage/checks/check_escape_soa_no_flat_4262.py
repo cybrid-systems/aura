@@ -9,7 +9,9 @@ in place. Soft AoS grandfather unchanged.
 Contract:
   AC1  run_dirty_escape_on_soa has no FlatInstruction; uses run_escape_on_soa_fn
   AC2  escape maps still update; shape-stable skip unchanged (#3701)
-  AC3  Soft AoS EscapeAnalysisWrap::run(IRFunction&) + FlatInstruction kept
+  AC3  Soft AoS EscapeAnalysisWrap::run(IRFunction&) runs the IR-level
+       analyze_function_escape and does not materialize FlatInstruction
+       (the Flat path was replaced by the #5735 3-tier analysis)
   AC4  extends test_soa_dirty_aware_pipeline; linter + gf + manifest + build.py
        no invent / docs/design / schema-4262
 
@@ -73,7 +75,15 @@ def main() -> int:
     must("g_fn_shape_stable_probe", "AC2 shape-stable", svc)
     must("DirtySoAEntryPass<EscapeAnalysisWrap>", "AC3 Soft DirtySoAEntry", svc)
     must("void run(aura::ir::IRFunction& func)", "AC3 Soft AoS run", svc)
-    must("aura::jit::run_escape_analysis(flat_instrs", "AC3 Soft Flat path", svc)
+    must("aura::escape::analyze_function_escape(", "AC3 Soft IR path", svc)
+    ir_start = svc.find("void run_with_summaries(")
+    ir_end = svc.find("func.escape_map = maps[func.id];", ir_start)
+    if ir_start < 0 or ir_end < 0:
+        fails.append("AC3: missing the Soft AoS run_with_summaries body")
+    else:
+        win_ir = re.sub(r"//[^\n]*", "", svc[ir_start:ir_end])
+        if "FlatInstruction" in win_ir:
+            fails.append("AC3: Soft AoS run materializes FlatInstruction again")
 
     must("4262 AC1", "AC4 test", test)
     must("4262 AC3", "AC4 test Soft", test)

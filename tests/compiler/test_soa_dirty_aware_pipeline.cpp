@@ -795,11 +795,20 @@ int run_test_soa_dirty_aware_pipeline() {
             CHECK(win.find("std::vector<std::vector<aura::jit::FlatInstruction>>") ==
                       std::string::npos,
                   "4262 AC1: no FlatInstruction AoS vector materialize");
-            // Soft AoS grandfather retained
+            // Soft AoS grandfather retained. #5735 replaced its Flat path
+            // with the IR-level 3-tier analyze_function_escape.
             CHECK(svc.find("void run(aura::ir::IRFunction& func)") != std::string::npos,
                   "4262 AC3: Soft AoS run(IRFunction&) kept");
-            CHECK(svc.find("aura::jit::run_escape_analysis(flat_instrs") != std::string::npos,
-                  "4262 AC3: Soft FlatInstruction path retained on AoS");
+            CHECK(svc.find("aura::escape::analyze_function_escape(") != std::string::npos,
+                  "4262 AC3: Soft AoS runs the IR-level escape analysis");
+            const auto soft = svc.find("void run_with_summaries(");
+            CHECK(soft != std::string::npos, "4262 AC3: Soft AoS run_with_summaries present");
+            if (soft != std::string::npos) {
+                const auto soft_end = svc.find("func.escape_map = maps[func.id];", soft);
+                const auto soft_len = soft_end == std::string::npos ? 4000U : soft_end - soft;
+                CHECK(svc.substr(soft, soft_len).find("FlatInstruction") == std::string::npos,
+                      "4262 AC3: Soft AoS does not materialize FlatInstruction");
+            }
             CHECK(svc.find("schema-4262") == std::string::npos, "4262: no new query key");
             CHECK(read_file("tests/compiler/test_issue_4262.cpp").empty(), "4262: no invent");
             CHECK(read_file("docs/design/4262-escape-soa-no-flat.md").empty(),
