@@ -31,6 +31,14 @@ namespace {
 
     namespace fs = std::filesystem;
 
+    // POSIX open(2) with a mode argument is variadic. The bounds check counts
+    // every call as a C variadic call; the mode is positional here, so route
+    // the three cache-writer opens through one annotated helper.
+    [[nodiscard]] int open_with_mode(const char* path, int flags, mode_t mode) noexcept {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
+        return ::open(path, flags, mode);
+    }
+
     struct Native {
         std::string target;
         std::string url;
@@ -49,7 +57,9 @@ namespace {
     };
 
     std::string trim_view(std::string_view text) {
-        auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+        auto space = [](char chr) {
+            return chr == ' ' || chr == '\t' || chr == '\r' || chr == '\n';
+        };
         std::size_t begin = 0;
         while (begin < text.size() && space(text[begin]))
             ++begin;
@@ -60,9 +70,9 @@ namespace {
     }
 
     void lower_ascii(std::string& text) {
-        for (char& c : text) {
-            if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c - 'A' + 'a');
+        for (char& chr : text) {
+            if (chr >= 'A' && chr <= 'Z')
+                chr = static_cast<char>(chr - 'A' + 'a');
         }
     }
 
@@ -73,8 +83,8 @@ namespace {
             return false;
         out.clear();
         for (std::size_t index = 1; index + 1 < text.size(); ++index) {
-            const char c = text[index];
-            if (c == '\\' && index + 2 < text.size()) {
+            const char chr = text[index];
+            if (chr == '\\' && index + 2 < text.size()) {
                 const char next = text[index + 1];
                 ++index;
                 if (next == 'n')
@@ -84,7 +94,7 @@ namespace {
                 else
                     out.push_back(next);
             } else {
-                out.push_back(c);
+                out.push_back(chr);
             }
         }
         return true;
@@ -93,16 +103,16 @@ namespace {
     std::string quote(std::string_view text) {
         std::string out;
         out.push_back('"');
-        for (const unsigned char c : text) {
-            if (c == '\\' || c == '"') {
+        for (const unsigned char chr : text) {
+            if (chr == '\\' || chr == '"') {
                 out.push_back('\\');
-                out.push_back(static_cast<char>(c));
-            } else if (c == '\n') {
+                out.push_back(static_cast<char>(chr));
+            } else if (chr == '\n') {
                 out += "\\n";
-            } else if (c == '\t') {
+            } else if (chr == '\t') {
                 out += "\\t";
             } else {
-                out.push_back(static_cast<char>(c));
+                out.push_back(static_cast<char>(chr));
             }
         }
         out.push_back('"');
@@ -851,43 +861,44 @@ namespace {
     // beside it: <dir>.used and <dir>.hash. A failure here does not fail the
     // fetch; verify falls back to the directory name's hash prefix.
     void note_cache_use(const fs::path& final, std::string_view tree_hash) {
-        std::error_code ec;
+        std::error_code err;
         if (!tree_hash.empty()) {
             const fs::path hash_path(final.string() + ".hash");
-            if (!fs::is_regular_file(hash_path, ec)) {
+            if (!fs::is_regular_file(hash_path, err)) {
                 const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
                 const fs::path tmp = hash_path.string() +
                                      std::format(".tmp-{}-{}", static_cast<long long>(::getpid()),
                                                  static_cast<long long>(stamp));
-                const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-                if (fd >= 0) {
+                const int file_fd =
+                    open_with_mode(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+                if (file_fd >= 0) {
                     std::string body(tree_hash);
                     body.push_back('\n');
                     std::string_view rest(body);
                     bool wrote = true;
                     while (!rest.empty()) {
-                        const ssize_t n = ::write(fd, rest.data(), rest.size());
-                        if (n < 0) {
+                        const ssize_t got = ::write(file_fd, rest.data(), rest.size());
+                        if (got < 0) {
                             if (errno == EINTR)
                                 continue;
                             wrote = false;
                             break;
                         }
-                        rest.remove_prefix(static_cast<std::size_t>(n));
+                        rest.remove_prefix(static_cast<std::size_t>(got));
                     }
-                    if (wrote && ::close(fd) != 0)
+                    if (wrote && ::close(file_fd) != 0)
                         wrote = false;
                     else if (!wrote)
-                        ::close(fd);
+                        ::close(file_fd);
                     if (wrote)
-                        fs::rename(tmp, hash_path, ec);
-                    if (!wrote || ec)
-                        fs::remove(tmp, ec);
+                        fs::rename(tmp, hash_path, err);
+                    if (!wrote || err)
+                        fs::remove(tmp, err);
                 }
             }
         }
         const fs::path used_path(final.string() + ".used");
-        const int used = ::open(used_path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+        const int used = open_with_mode(used_path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
         if (used >= 0) {
             ::futimens(used, nullptr);
             ::close(used);
@@ -1315,7 +1326,7 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         const fs::path tmp =
             vendor / std::format("MANIFEST.tmp-{}-{}", static_cast<long long>(::getpid()),
                                  static_cast<long long>(stamp) + attempt);
-        const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        const int fd = open_with_mode(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
         if (fd < 0) {
             if (errno == EEXIST)
                 continue;
