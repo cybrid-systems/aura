@@ -37,7 +37,8 @@ release the project was made with (`nightly` from a nightly or local build,
 `ghcr.io/cybrid-systems/aura:<channel>`, so it works before any stable
 release exists; bump both lines together to move the project to a release.
 Modules are files in the project (`require` resolves from the root) and `std/*`
-ships with aura; there is no package registry yet.
+ships with aura. Packages: [using them](pkg/guide.md) and
+[writing one](pkg/authoring.md) (`aura new package <dir>`).
 
 `aura run` and `aura test` also check the rest of the file. A dependency other
 than the `aura` pin is an inline table: `git` plus a version constraint

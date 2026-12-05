@@ -683,6 +683,19 @@ HOMES: tuple[Home, ...] = (
         note="Precompiled native artifacts: build a tar.zst, verify ed25519, and call the host export.",
     ),
     _h(
+        "package templates",
+        "python",
+        "tests/python/process/test_pkg_templates.py",
+        ("package templates", "aura new package"),
+        roots=(
+            "templates/new/package",
+            "templates/new/native-package",
+            "docs/pkg/guide.md",
+            "docs/pkg/authoring.md",
+        ),
+        note="aura new package / native-package: test, publish, resolve, vendor, yank, and call the native probe.",
+    ),
+    _h(
         "package capability",
         "python",
         "tests/python/process/test_package_caps.py",

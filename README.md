@@ -42,6 +42,7 @@ aura test
 ## Learn more
 
 - [Getting started](docs/getting-started.md)
+- [Packages](docs/pkg/guide.md)
 - [Install details](docs/install.md)
 - [Editor and the REPL](docs/editor.md)
 - [Evolution log](docs/evo.md)

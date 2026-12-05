@@ -65,3 +65,24 @@ error is the same rule for a file that is already present.
 loaded with `ext:load`. See [the extension ABI](../abi/aura-ext.md). The
 package manifest's `abi` / `value_abi` fields are the artifact contract, not
 `AURA_EXT_ABI`.
+
+## Start from the template
+
+```
+aura new native-package fastsum
+cd fastsum && aura test && aura pkg build --dest dist
+```
+
+The template has `native/ext.c` with one probe symbol (`fastsum_probe`),
+`native/MANIFEST.json` naming it, `capabilities = ["ffi"]`, and a CI job
+that builds the host artifact. Add each artifact `{"target","url","sha256"}`
+(plus `sig` and `key` for a signed one) to the `native` array of the index
+line from `aura publish`. An application that depends on the package needs
+`[allow-native] fastsum = true`; `aura pkg call fastsum fastsum_probe` then
+prints the probe's integer.
+
+Values, flags, zero-copy views, and blocking calls (`wait_fd`) of the
+stable extension ABI are in [the extension ABI](../abi/aura-ext.md). The
+loader checks `aura_ext_abi` and `aura_ext_value_abi` before `aura_ext_init`;
+a major mismatch fails the load with a queryable error, so rebuild the
+artifact when either version changes.
