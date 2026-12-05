@@ -1,0 +1,14 @@
+sha1: Any -> Any
+sha256: Any -> Any
+sha512: Any -> Any
+hash-init: Any -> Any
+hash-update!: Any Any -> Void
+hash-final: Any -> Any
+hmac: Any Any Any -> Any
+pbkdf2-sha256: Any Any Any Any -> Any
+hkdf-sha256: Any Any Any Any -> Any
+ed25519-verify: Any Any Any -> Bool
+random-bytes: Any -> Any
+crypto-equal?: Any Any -> Bool
+bytes->hex: Any -> String
+hex->bytes: Any -> Any

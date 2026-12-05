@@ -201,6 +201,11 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
         // memory the runtime owns (never a foreign pointer).
         want = 1u << 5;
         op = "std/bytes";
+    } else if (is_mod("crypto")) {
+        // Issue #5701: hashes / MACs / KDFs / ed25519 verify / CSPRNG. No
+        // effect: pure computation plus getrandom(2).
+        want = 1u << 6;
+        op = "std/crypto";
     } else if (is_mod("ffi")) {
         want = 1u << 4;
         bits = kEffectFfi;
@@ -244,6 +249,8 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
             match = name.starts_with("file-") || name == "directory-list";
         else if (want == (1u << 5))
             match = is_bytes_prim_name(name);
+        else if (want == (1u << 6))
+            match = name.starts_with("crypto:");
         else if (want == (1u << 4))
             // Issue #5699: ext:load / ext:func / ext:registered? share this fence.
             match = name.starts_with("c-") || name.starts_with("ext:");
