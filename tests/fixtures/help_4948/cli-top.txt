@@ -14,6 +14,9 @@ Commands:
   update raise version constraints to the newest published release
   fetch  fetch every locked package into the cache
   verify re-check locked packages against aura.lock
+  tree   list locked packages by dependency edges
+  why    explain why a locked package is at its version
+  outdated compare locked versions with newer published releases
   vendor copy locked packages into ./vendor
   cache  list, prune, or verify the package cache
   publish append one package line to a local index

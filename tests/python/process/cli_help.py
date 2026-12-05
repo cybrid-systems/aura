@@ -90,9 +90,10 @@ class Help(unittest.TestCase):
         # The old break was ~80 lines of libexec usage. One wrapped option
         # put the short page at 26 lines. vendor / publish / pkg brought it
         # to 35. add / remove / update / fetch / verify (#5703) name five
-        # more commands; 44 still rejects the old dump and keeps every
-        # command on the short page.
-        self.assertLessEqual(len(lines), 44, r.stdout)
+        # more commands, and tree / why / outdated (#5813) three more; 46
+        # still rejects the old dump and keeps every command on the short
+        # page.
+        self.assertLessEqual(len(lines), 46, r.stdout)
         for sub in SUBS:
             self.assertIn(sub, r.stdout)
         self.assertEqual(run(["help"], self.d).stdout, r.stdout)
