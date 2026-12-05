@@ -1,6 +1,6 @@
 # std/swarm — pluggable population search (Issues #2874 / #2875)
 
-> Leaving the standard library for the `aura-evo-algos` package (#5707). Callers that want the protocol use `std/search`. The implementation stays here until that issue moves it.
+> Leaving the standard library for the `aura-evo-algos` package (#5707). Callers that want the protocol use `std/search`. The implementation now lives in `lib/contrib/aura-evo-algos/` (`aura-evo-algos/<name>`); `std/<name>` still loads it for one release with a warning.
 
 Pure-Aura control-layer module next to `std/ant`. Callers supply **fitness**
 and own **apply** (policy knobs, `hot-strategy:swap!`, `mutate:rebind`, …).

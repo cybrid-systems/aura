@@ -1,4 +1,4 @@
-; kir-build.aura — leaving for aura-kir (#5708). per-function incremental native builds for std/kir modules (Issue #4803)
+; aura-kir/kir-build.aura — moved out of lib/std (#5708). per-function incremental native builds for std/kir modules (Issue #4803)
 ;
 ; Each module item is compiled as its own C translation unit:
 ;   includes + prototypes of the item's callees + (kir->c item)
@@ -15,9 +15,9 @@
 ;   (kir-rebuild-set old-m new-m) -> names of items whose unit changed (new or edited)
 ;   (kir-build-memo-stats) -> (("hits" . n) ("misses" . n));  (kir-build-memo-clear!)
 (export kir-build! kir-item-unit kir-rebuild-set kir-build-memo-stats kir-build-memo-clear!)
-(require "std/kir" all:)
+(require "./kir" all:)
 (require "std/cbuild" all:)
-(require "std/cgen" all:)
+(require "./cgen" all:)
 
 (define *kb-memo* (hash))
 (define *kb-hits* 0)

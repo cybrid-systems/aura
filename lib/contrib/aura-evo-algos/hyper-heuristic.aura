@@ -1,4 +1,4 @@
-; lib/std/hyper-heuristic.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): adaptive operator
+; aura-evo-algos/hyper-heuristic.aura — moved out of lib/std (#5707). Issue #4945 (v0.2 P8): adaptive operator
 ; selection and irace-style configuration racing.
 ;
 ; No Free Lunch means an operator set cannot have a permanent champion
@@ -8,7 +8,7 @@
 ; (the winner's curse the downstream hit when a training-set gain did not
 ; survive the holdout).
 ;
-; Import: (require "std/hyper-heuristic" all:)
+; Import: (require "aura-evo-algos/hyper-heuristic" all:)
 ;
 ;   (define hh (hh:make (hash "low-level" (list "crossover" "mutate" "ls")
 ;                            "credit" "frr" "window" 50 "decay" 0.5)))

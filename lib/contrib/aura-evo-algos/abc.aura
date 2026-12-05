@@ -1,11 +1,11 @@
-; lib/std/abc.aura — leaving for aura-evo-algos (#5707). Issue #2878 Artificial Bee Colony surface
+; aura-evo-algos/abc.aura — moved out of lib/std (#5707). Issue #2878 Artificial Bee Colony surface
 ;
 ; Employed / onlooker / scout continuous neighborhood search backend
 ; for std/swarm (kind "abc"). Prefer when multi-cand exploit+abandon
 ; fits denseness better than pure grid; use PSO for velocity-style
 ; continuous params, ant for mutation-type ranking.
 ;
-;   (require "std/abc" all:)
+;   (require "aura-evo-algos/abc" all:)
 ;   (abc:init 2 12 (list (list -5.0 5.0) (list -5.0 5.0)))
 ;   (abc:step! fitness)  ; higher better
 ;   (abc:best)
@@ -17,7 +17,7 @@
         swarm:init swarm:step! swarm:best swarm:report swarm:export
         swarm:population)
 
-(require "std/swarm" all:)
+(require "./swarm" all:)
 
 (define (abc:defaults)
   (hash "kind" "abc"

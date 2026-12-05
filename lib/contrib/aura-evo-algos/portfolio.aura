@@ -1,10 +1,10 @@
-; lib/std/portfolio.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): algorithm portfolios,
+; aura-evo-algos/portfolio.aura — moved out of lib/std (#5707). Issue #4945 (v0.2 P8): algorithm portfolios,
 ; compute alignment and budget allocation. No Free Lunch (Wolpert &
 ; Macready, IEEE TEVC 1997): no algorithm wins on every instance, so the
 ; library ships the *combination* mechanism — register members behind one
 ; interface, run them under one budget, and report which one won.
 ;
-; Import: (require "std/portfolio" all:)
+; Import: (require "aura-evo-algos/portfolio" all:)
 ;
 ;   (define pf (portfolio:make (hash "sense" "max")))
 ;   (portfolio:add! pf "moead" moead-factory (hash "kind" "moo"))

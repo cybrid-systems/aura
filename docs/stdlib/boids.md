@@ -1,6 +1,6 @@
 # std/boids — flocking coordination (#2879)
 
-> Leaving the standard library for the `aura-evo-algos` package (#5707). INDEX also calls this an orchestration example; `orch` does not require it. The implementation stays here until that issue moves it.
+> Leaving the standard library for the `aura-evo-algos` package (#5707). INDEX also calls this an orchestration example; `orch` does not require it. The implementation now lives in `lib/contrib/aura-evo-algos/` (`aura-evo-algos/<name>`); `std/<name>` still loads it for one release with a warning.
 
 Pure-Aura **Boids-style** rules on abstract state vectors for multi-agent /
 strategy populations. **Not** a 3D graphics physics engine, and **not** a

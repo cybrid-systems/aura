@@ -1,10 +1,10 @@
-; lib/std/fss.aura — leaving for aura-evo-algos (#5707). Issue #2880 Fish School Search surface
+; aura-evo-algos/fss.aura — moved out of lib/std (#5707). Issue #2880 Fish School Search surface
 ;
 ; Feeding-driven continuous search for std/swarm (kind "fss"). Complements
 ; PSO (fixed velocity rules) with volitive step size: expand exploration
 ; when the school stagnates, contract when sum-fitness improves.
 ;
-;   (require "std/fss" all:)
+;   (require "aura-evo-algos/fss" all:)
 ;   (fss:init 2 16 (list (list -5.0 5.0) (list -5.0 5.0)))
 ;   (fss:step! fitness)  ; higher better
 ;   (fss:best)
@@ -16,7 +16,7 @@
         swarm:init swarm:step! swarm:best swarm:report swarm:export
         swarm:population)
 
-(require "std/swarm" all:)
+(require "./swarm" all:)
 
 (define (fss:defaults)
   (hash "kind" "fss"

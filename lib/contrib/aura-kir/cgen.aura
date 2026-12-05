@@ -1,4 +1,4 @@
-; cgen.aura — leaving for aura-kir (#5708). C 代码生成 EDSL（最小原型，Issue #4802 第一步）
+; aura-kir/cgen.aura — moved out of lib/std (#5708). C 代码生成 EDSL（最小原型，Issue #4802 第一步）
 ;
 ; Kernels written as Aura S-expressions, emitted as C text. The program is a
 ; plain datum, so it lives in the workspace and can be queried / mutated

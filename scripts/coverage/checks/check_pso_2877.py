@@ -35,8 +35,8 @@ def main() -> int:
         if n not in hay:
             fails.append(f"{label}: missing {n!r}")
 
-    swarm = _read("lib/std/swarm.aura")
-    pso = _read("lib/std/pso.aura")
+    swarm = _read("lib/contrib/aura-evo-algos/swarm.aura")
+    pso = _read("lib/contrib/aura-evo-algos/pso.aura")
     docs = _read("docs/stdlib/pso.md")
     suite = _read("tests/suite/pso_2877.aura")
     _read("docs/stdlib/swarm.md")

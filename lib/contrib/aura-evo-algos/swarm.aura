@@ -1,9 +1,9 @@
-; lib/std/swarm.aura — leaving for aura-evo-algos (#5707). Issue #2874 / #2875 pluggable swarm control family
+; aura-evo-algos/swarm.aura — moved out of lib/std (#5707). Issue #2874 / #2875 pluggable swarm control family
 ;
 ; Pure-Aura population search next to std/ant. Callers own fitness and apply;
 ; this module only searches parameter individuals (list of numbers / genes).
 ;
-;   (require "std/swarm" all:)
+;   (require "aura-evo-algos/swarm" all:)
 ;   (swarm:init (hash "kind" "grid" "dim" 2 "pop" 16
 ;                     "bounds" (list (list -5.0 5.0) (list -5.0 5.0))))
 ;   (swarm:step! (lambda (ind) (- 0.0 (fitness-of ind))))  ; higher better
@@ -25,9 +25,9 @@
         swarm:archive-size
         swarm:help)
 
-(require "std/pareto" all:)
-(require "std/ant" all:)
-(require "std/boids" all:)
+(require "./pareto" all:)
+(require "./ant" all:)
+(require "./boids" all:)
 
 ; ── Process-local swarm state ───────────────────────────────────
 (define *swarm-kind* "grid")

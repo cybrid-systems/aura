@@ -1,10 +1,10 @@
-; lib/std/pso.aura — leaving for aura-evo-algos (#5707). Issue #2877 Particle Swarm Optimization surface
+; aura-evo-algos/pso.aura — moved out of lib/std (#5707). Issue #2877 Particle Swarm Optimization surface
 ;
 ; Canonical continuous backend for std/swarm (kind "pso"). Pure numeric
 ; loops; fitness is caller-supplied (higher better). Apply best knobs
 ; outside this module (hot-strategy / policy write / mutate).
 ;
-;   (require "std/pso" all:)
+;   (require "aura-evo-algos/pso" all:)
 ;   (pso:init 3 16 (list (list 0 64) (list 0 64) (list 1 128)))
 ;   ; or full opts:
 ;   (pso:init-hash (hash "dim" 2 "pop" 16 "bounds" ... "w" 0.7 "c1" 1.4 "c2" 1.4 "seed" 1))
@@ -35,7 +35,7 @@
         swarm:init swarm:step! swarm:best swarm:report swarm:export
         swarm:population)
 
-(require "std/swarm" all:)
+(require "./swarm" all:)
 
 ; Defaults from issue #2877: w=0.7, c1=c2=1.4, pop=16
 (define (pso:defaults)
