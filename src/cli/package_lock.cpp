@@ -66,6 +66,7 @@ namespace {
         std::vector<std::string> capabilities;
         std::vector<NativeArt> natives;
         Manifest manifest;
+        bool yanked = false;
     };
 
     struct Req {
@@ -1096,7 +1097,8 @@ namespace {
 
     bool select_all(const std::vector<Req>& reqs, const Catalog* catalog, const fs::path& project,
                     std::map<std::string, Release>& path_cache,
-                    std::map<std::string, Release>& selected, std::string& error) {
+                    std::map<std::string, Release>& selected, std::string& error,
+                    const std::set<std::string>* allow_yanked) {
         std::map<std::string, std::vector<const Req*>> groups;
         for (const Req& req : reqs)
             groups[req.name].push_back(&req);
@@ -1159,6 +1161,11 @@ namespace {
             const Release* best = nullptr;
             if (found != catalog->by_name.end()) {
                 for (const Release& release : found->second) {
+                    if (release.yanked) {
+                        const std::string key = release.name + "\n" + release.version_text;
+                        if (allow_yanked == nullptr || !allow_yanked->contains(key))
+                            continue;
+                    }
                     if (!source_matches(release, source))
                         continue;
                     bool fits = true;
@@ -1200,7 +1207,8 @@ namespace {
     }
 
     bool resolve(const Manifest& manifest, const Catalog* catalog, const fs::path& project,
-                 std::vector<Release>& packages, std::string& error) {
+                 std::vector<Release>& packages, std::string& error,
+                 const std::set<std::string>* allow_yanked) {
         std::vector<Req> reqs;
         for (const Dependency& dep : manifest.deps)
             push_req(reqs, dep);
@@ -1209,7 +1217,7 @@ namespace {
         std::set<std::string> expanded;
         for (int pass = 0; pass < 10000; ++pass) {
             std::map<std::string, Release> next;
-            if (!select_all(reqs, catalog, project, path_cache, next, error))
+            if (!select_all(reqs, catalog, project, path_cache, next, error, allow_yanked))
                 return false;
             bool grew = next.size() != selected.size();
             if (!grew) {
@@ -1371,7 +1379,7 @@ namespace {
 
     bool merge_index(const fs::path& root, Catalog& catalog, std::string& error) {
         std::vector<IndexRelease> releases;
-        if (!load_package_index(root, releases, error))
+        if (!load_package_index(root, releases, error, true))
             return false;
         for (const IndexRelease& item : releases) {
             Ver ver;
@@ -1394,6 +1402,7 @@ namespace {
             release.commit = item.commit;
             release.tree_hash = item.tree;
             release.capabilities = item.capabilities;
+            release.yanked = item.yanked;
             for (const IndexNative& native : item.natives) {
                 NativeArt art;
                 art.target = native.target;
@@ -1414,6 +1423,7 @@ namespace {
                 dep.kind = DepKind::Index;
                 dep.has_version = true;
                 dep.version = edge.version;
+                dep.version_text = edge.req;
                 release.manifest.deps.push_back(std::move(dep));
             }
             bucket.push_back(std::move(release));
@@ -1446,8 +1456,22 @@ namespace {
     // What run_lock did to aura.lock, for the run/test hints (#5703).
     enum class LockNote : std::uint8_t { None, Wrote, Created, NoCatalog };
 
+    bool same_selection(const LockFile& existing, const std::vector<Release>& resolved) {
+        if (existing.packages.size() != resolved.size())
+            return false;
+        std::map<std::string, std::string> locked;
+        for (const Release& package : existing.packages)
+            locked.emplace(package.name, package.version_text);
+        for (const Release& package : resolved) {
+            const auto found = locked.find(package.name);
+            if (found == locked.end() || found->second != package.version_text)
+                return false;
+        }
+        return true;
+    }
+
     bool run_lock(const fs::path& project, LockMode mode, std::string& error,
-                  LockNote* note = nullptr) {
+                  LockNote* note = nullptr, bool keep_yanked = false) {
         fs::path index_root;
         bool index_present = false;
         if (!package_index_root(index_root, index_present, error))
@@ -1488,9 +1512,25 @@ namespace {
             }
         }
         const bool remote = root_has_remote(parsed.manifest());
+        std::set<std::string> allow_yanked;
+        if (keep_yanked && lock_exists && catalog_ptr != nullptr) {
+            for (const Release& package : existing.packages) {
+                const Release* published = find_published(*catalog_ptr, package.name, package.ver);
+                if (published != nullptr && published->yanked)
+                    allow_yanked.insert(package.name + "\n" + package.version_text);
+            }
+        }
         std::vector<Release> resolved;
         if (catalog_ptr != nullptr || !remote) {
-            if (!resolve(parsed.manifest(), catalog_ptr, project, resolved, error))
+            if (!allow_yanked.empty()) {
+                std::vector<Release> kept;
+                std::string kept_error;
+                if (resolve(parsed.manifest(), catalog_ptr, project, kept, kept_error,
+                            &allow_yanked) &&
+                    same_selection(existing, kept))
+                    return true;
+            }
+            if (!resolve(parsed.manifest(), catalog_ptr, project, resolved, error, nullptr))
                 return false;
         } else if (mode == LockMode::Update) {
             if (note != nullptr && !lock_exists)
@@ -1532,6 +1572,263 @@ namespace {
         return write_lock(lock_path, rendered, error);
     }
 
+    // Read-only view of aura.toml, aura.lock, and a local index (#5813).
+    // Missing vendor or cache manifests contribute no edges. An invalid
+    // manifest is an error. This does not fetch and does not write the lock.
+    struct ObservedEdge {
+        std::string from;
+        std::string to;
+        std::string req;
+        bool has = false;
+        VersionConstraint constraint;
+    };
+
+    struct Observation {
+        bool index_known = false;
+        std::string root;
+        Manifest manifest;
+        LockFile lock;
+        std::vector<IndexRelease> index;
+        std::map<std::string, std::size_t> index_by_key;
+        std::vector<ObservedEdge> edges;
+    };
+
+    void add_manifest_edges(Observation& obs, const std::string& from, const Manifest& manifest) {
+        for (const Dependency& dep : manifest.deps) {
+            ObservedEdge edge;
+            edge.from = from;
+            edge.to = dep.name;
+            edge.req = dep.version_text;
+            edge.has = dep.has_version;
+            edge.constraint = dep.version;
+            obs.edges.push_back(std::move(edge));
+        }
+    }
+
+    bool add_edges_from_file(Observation& obs, const std::string& from, const fs::path& file,
+                             std::string& error) {
+        std::error_code ec;
+        if (!fs::is_regular_file(file, ec))
+            return true;
+        std::string text;
+        if (!read_binary(file, text, error))
+            return false;
+        const ManifestResult parsed = parse_manifest(text);
+        if (!parsed.ok()) {
+            const ManifestError& err = parsed.errors().front();
+            error = std::format("{}:{}: {}", file.string(), err.line, err.message);
+            return false;
+        }
+        add_manifest_edges(obs, from, parsed.manifest());
+        return true;
+    }
+
+    const IndexRelease* index_line(const Observation& obs, std::string_view name,
+                                   std::string_view version) {
+        const auto found = obs.index_by_key.find(std::string(name) + "\n" + std::string(version));
+        if (found == obs.index_by_key.end())
+            return nullptr;
+        return &obs.index[found->second];
+    }
+
+    const Release* find_locked(const Observation& obs, const std::string& name) {
+        for (const Release& package : obs.lock.packages)
+            if (package.name == name)
+                return &package;
+        return nullptr;
+    }
+
+    std::string origin_of(const Release& package, const IndexRelease* line) {
+        if (package.source.starts_with("path+"))
+            return "path";
+        if (line != nullptr)
+            return "index";
+        if (package.source.starts_with("git+"))
+            return "git";
+        return "index";
+    }
+
+    YankState yank_of(bool index_known, const IndexRelease* line) {
+        if (!index_known)
+            return YankState::Unknown;
+        if (line != nullptr && line->yanked)
+            return YankState::Yes;
+        return YankState::No;
+    }
+
+    bool cache_manifest(const Release& package, fs::path& out) {
+        constexpr std::string_view kPrefix = "sha256:";
+        if (!package.tree_hash.starts_with(kPrefix) ||
+            package.tree_hash.size() != kPrefix.size() + 64)
+            return false;
+        const char* home = std::getenv("HOME");
+        if (home == nullptr || home[0] == '\0')
+            return false;
+        const std::string prefix = package.tree_hash.substr(kPrefix.size(), 8);
+        out = fs::path(home) / ".aura" / "pkg" / package.name /
+              (package.version_text + "-" + prefix) / "aura.toml";
+        return true;
+    }
+
+    bool load_observation(const fs::path& project, Observation& obs, std::string& error) {
+        obs = Observation{};
+        const fs::path manifest_path = project / "aura.toml";
+        std::string manifest_text;
+        if (!read_binary(manifest_path, manifest_text, error))
+            return false;
+        const ManifestResult parsed = parse_manifest(manifest_text);
+        if (!parsed.ok()) {
+            const ManifestError& err = parsed.errors().front();
+            error = std::format("{}:{}: {}", manifest_path.string(), err.line, err.message);
+            return false;
+        }
+        obs.manifest = parsed.manifest();
+        obs.root = obs.manifest.name.empty() ? std::string("app") : obs.manifest.name;
+        const fs::path lock_path = project / "aura.lock";
+        std::error_code ec;
+        if (fs::is_regular_file(lock_path, ec)) {
+            std::string bytes;
+            if (!read_binary(lock_path, bytes, error) ||
+                !parse_lock_text(bytes, lock_path, obs.lock, error))
+                return false;
+        } else if (fs::exists(lock_path, ec)) {
+            error = "error: aura.lock is not a file";
+            return false;
+        }
+        fs::path index_root;
+        if (!package_index_root(index_root, obs.index_known, error))
+            return false;
+        if (obs.index_known) {
+            if (!load_package_index(index_root, obs.index, error, true))
+                return false;
+            for (std::size_t i = 0; i < obs.index.size(); ++i)
+                obs.index_by_key.emplace(obs.index[i].name + "\n" + obs.index[i].version, i);
+        }
+        add_manifest_edges(obs, obs.root, obs.manifest);
+        for (const Release& package : obs.lock.packages) {
+            const IndexRelease* line = index_line(obs, package.name, package.version_text);
+            if (line != nullptr) {
+                for (const IndexDep& dep : line->deps) {
+                    if (dep.optional)
+                        continue;
+                    ObservedEdge edge;
+                    edge.from = package.name;
+                    edge.to = dep.name;
+                    edge.req = dep.req;
+                    edge.has = true;
+                    edge.constraint = dep.version;
+                    obs.edges.push_back(std::move(edge));
+                }
+                continue;
+            }
+            if (package.source.starts_with("path+")) {
+                const std::string rel = package.source.substr(std::string("path+").size());
+                const fs::path dir = fs::path(rel).is_absolute() ? fs::path(rel) : project / rel;
+                if (!add_edges_from_file(obs, package.name, dir / "aura.toml", error))
+                    return false;
+                continue;
+            }
+            const fs::path vendored = project / "vendor" / package.name / "aura.toml";
+            if (fs::is_regular_file(vendored, ec)) {
+                if (!add_edges_from_file(obs, package.name, vendored, error))
+                    return false;
+                continue;
+            }
+            fs::path cached;
+            if (cache_manifest(package, cached) &&
+                !add_edges_from_file(obs, package.name, cached, error))
+                return false;
+        }
+        return true;
+    }
+
+    void append_tree_node(const Observation& obs, const Release& package, const std::string& from,
+                          int level, bool duplicate, std::vector<TreeNode>& nodes) {
+        const IndexRelease* line = index_line(obs, package.name, package.version_text);
+        TreeNode node;
+        node.name = package.name;
+        node.version = package.version_text;
+        node.origin = origin_of(package, line);
+        node.capabilities = package.capabilities;
+        node.native = !package.natives.empty();
+        node.yanked = yank_of(obs.index_known, line);
+        node.duplicate = duplicate;
+        node.depth = level;
+        node.from = from;
+        nodes.push_back(std::move(node));
+    }
+
+    void walk_tree(const Observation& obs, const std::string& from, int level, int depth,
+                   std::set<std::string>& expanded, std::vector<TreeNode>& nodes) {
+        for (const ObservedEdge& edge : obs.edges) {
+            if (edge.from != from)
+                continue;
+            const Release* package = find_locked(obs, edge.to);
+            if (package == nullptr)
+                continue;
+            if (depth >= 0 && level > depth)
+                continue;
+            const bool duplicate = expanded.contains(package->name);
+            append_tree_node(obs, *package, from, level, duplicate, nodes);
+            if (duplicate)
+                continue;
+            expanded.insert(package->name);
+            if (depth < 0 || level < depth)
+                walk_tree(obs, package->name, level + 1, depth, expanded, nodes);
+        }
+    }
+
+    void walk_why(const Observation& obs, const std::string& at, const std::string& target,
+                  std::vector<std::string>& path, std::vector<std::vector<std::string>>& paths) {
+        for (const ObservedEdge& edge : obs.edges) {
+            if (edge.from != at)
+                continue;
+            if (find_locked(obs, edge.to) == nullptr)
+                continue;
+            if (std::find(path.begin(), path.end(), edge.to) != path.end())
+                continue;
+            path.push_back(edge.to);
+            if (edge.to == target)
+                paths.push_back(path);
+            else
+                walk_why(obs, edge.to, target, path, paths);
+            path.pop_back();
+        }
+    }
+
+    Ver ver_of(const IndexRelease& release) {
+        Ver ver;
+        ver.major = release.major;
+        ver.minor = release.minor;
+        ver.patch = release.patch;
+        return ver;
+    }
+
+    bool index_version_matches(const IndexRelease& release, const Release& locked) {
+        if (locked.source.starts_with("path+"))
+            return false;
+        if (locked.source == "git+" + release.git)
+            return true;
+        return locked.source == "index+" + release.name;
+    }
+
+    // false only when a bound overflows. fits is false when a bound excludes ver.
+    bool version_fits(const Ver& ver, const std::vector<const ObservedEdge*>& bounds, bool& fits,
+                      std::string& error) {
+        fits = true;
+        for (const ObservedEdge* edge : bounds) {
+            std::string bound_error;
+            const bool ok = satisfies(ver, edge->constraint, bound_error);
+            if (!bound_error.empty()) {
+                error = std::move(bound_error);
+                return false;
+            }
+            if (!ok)
+                fits = false;
+        }
+        return true;
+    }
+
 } // namespace
 
 bool run_project_lock(const fs::path& project, LockMode mode, std::string& error) {
@@ -1568,6 +1865,8 @@ bool newest_published(const Dependency& dep, std::string& version, std::string& 
     (void)push_req(reqs, dep);
     const Release* best = nullptr;
     for (const Release& release : found->second) {
+        if (release.yanked)
+            continue;
         if (!source_matches(release, reqs.front().source))
             continue;
         if (!satisfies(release.ver, dep.version, error)) {
@@ -1583,13 +1882,138 @@ bool newest_published(const Dependency& dep, std::string& version, std::string& 
     return true;
 }
 
+bool yanked_locks(const fs::path& project, std::vector<YankHit>& out, bool& index_known,
+                  std::string& error) {
+    out.clear();
+    Observation obs;
+    if (!load_observation(project, obs, error))
+        return false;
+    index_known = obs.index_known;
+    if (!index_known)
+        return true;
+    for (const Release& package : obs.lock.packages) {
+        const IndexRelease* line = index_line(obs, package.name, package.version_text);
+        if (line != nullptr && line->yanked)
+            out.push_back(YankHit{package.name, package.version_text});
+    }
+    return true;
+}
+
+void warn_yanked(const std::vector<YankHit>& hits) {
+    for (const YankHit& hit : hits) {
+        std::println(std::cerr, "note: {} {} is yanked", hit.name, hit.version);
+        std::println(std::cerr, "hint: aura update {}", hit.name);
+    }
+}
+
+bool dependency_tree(const fs::path& project, int depth, TreeReport& out, std::string& error) {
+    Observation obs;
+    if (!load_observation(project, obs, error))
+        return false;
+    out = TreeReport{};
+    out.root = obs.root;
+    out.index_known = obs.index_known;
+    std::set<std::string> expanded;
+    walk_tree(obs, obs.root, 1, depth, expanded, out.nodes);
+    return true;
+}
+
+bool explain_package(const fs::path& project, std::string_view name, WhyReport& out,
+                     std::string& error) {
+    Observation obs;
+    if (!load_observation(project, obs, error))
+        return false;
+    out = WhyReport{};
+    out.name = std::string(name);
+    out.index_known = obs.index_known;
+    const Release* locked = find_locked(obs, out.name);
+    if (locked == nullptr) {
+        out.found = false;
+        return true;
+    }
+    out.found = true;
+    out.version = locked->version_text;
+    const IndexRelease* line = index_line(obs, locked->name, locked->version_text);
+    out.origin = origin_of(*locked, line);
+    out.yanked = yank_of(obs.index_known, line);
+    std::vector<std::string> path;
+    path.push_back(obs.root);
+    walk_why(obs, obs.root, out.name, path, out.paths);
+    std::sort(out.paths.begin(), out.paths.end());
+    Ver best_floor;
+    bool any_floor = false;
+    for (const ObservedEdge& edge : obs.edges) {
+        if (edge.to != out.name || !edge.has)
+            continue;
+        const Ver floor = floor_of(edge.constraint);
+        if (!any_floor || cmp_ver(floor, best_floor) > 0) {
+            any_floor = true;
+            best_floor = floor;
+            out.bounds.clear();
+        } else if (cmp_ver(floor, best_floor) != 0) {
+            continue;
+        }
+        WhyBound bound;
+        bound.from = edge.from;
+        bound.req = edge.req;
+        out.bounds.push_back(std::move(bound));
+    }
+    return true;
+}
+
+bool outdated_packages(const fs::path& project, OutdatedReport& out, std::string& error) {
+    Observation obs;
+    if (!load_observation(project, obs, error))
+        return false;
+    out = OutdatedReport{};
+    out.index_known = obs.index_known;
+    for (const Release& package : obs.lock.packages) {
+        OutdatedRow row;
+        row.name = package.name;
+        row.locked = package.version_text;
+        row.index_known = obs.index_known;
+        if (obs.index_known) {
+            std::vector<const ObservedEdge*> bounds;
+            for (const ObservedEdge& edge : obs.edges) {
+                if (edge.to == package.name && edge.has)
+                    bounds.push_back(&edge);
+            }
+            const IndexRelease* best_any = nullptr;
+            const IndexRelease* best_allowed = nullptr;
+            for (const IndexRelease& release : obs.index) {
+                if (release.name != package.name || release.yanked)
+                    continue;
+                if (!index_version_matches(release, package))
+                    continue;
+                const Ver ver = ver_of(release);
+                if (best_any == nullptr || cmp_ver(ver_of(*best_any), ver) < 0)
+                    best_any = &release;
+                bool fits = false;
+                if (!version_fits(ver, bounds, fits, error))
+                    return false;
+                if (!fits)
+                    continue;
+                if (best_allowed == nullptr || cmp_ver(ver_of(*best_allowed), ver) < 0)
+                    best_allowed = &release;
+            }
+            if (best_any != nullptr)
+                row.newest = best_any->version;
+            if (best_allowed != nullptr)
+                row.newest_allowed = best_allowed->version;
+        }
+        out.packages.push_back(std::move(row));
+    }
+    return true;
+}
+
 // aura run / aura test: resolution reads only the local directory or the
 // cached index, so nothing here goes to the network. A rewritten or
 // missing lock is reported with the next step instead of passing silently.
+// A locked version that was later yanked stays in the file; one note names it.
 LockCheck check_project_lock(const fs::path& project, LockMode mode) {
     std::string error;
     LockNote note = LockNote::None;
-    if (!run_lock(project, mode, error, &note)) {
+    if (!run_lock(project, mode, error, &note, true)) {
         std::println(std::cerr, "{}", error);
         if (mode != LockMode::Update)
             std::println(std::cerr, "hint: 'aura update' or 'aura add' rewrites aura.lock; "
@@ -1615,6 +2039,14 @@ LockCheck check_project_lock(const fs::path& project, LockMode mode) {
         case LockNote::None:
             break;
     }
+    std::vector<YankHit> hits;
+    bool index_known = false;
+    if (!yanked_locks(project, hits, index_known, error)) {
+        std::println(std::cerr, "{}", error);
+        return LockCheck::Fail;
+    }
+    if (index_known)
+        warn_yanked(hits);
     return LockCheck::Ok;
 }
 

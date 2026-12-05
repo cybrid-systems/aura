@@ -1289,10 +1289,31 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
     {"fetch", "fetch every locked package into the cache",
      "usage: aura fetch [--locked] [--frozen] [--offline] [--json]\n"},
     {"verify", "re-check locked packages against aura.lock",
-     "usage: aura verify [--locked] [--frozen] [--offline] [--json]\n"
+     "usage: aura verify [--locked] [--frozen] [--offline] [--json] [--deny-yanked]\n"
      "\n"
      "Re-hash the vendor copy, path source, or cache copy of every locked package\n"
-     "and the host native artifact; a missing package fails. Does not fetch.\n"},
+     "and the host native artifact; a missing package fails. Does not fetch.\n"
+     "A yanked locked version prints its name, version, and aura update <pkg>.\n"
+     "--deny-yanked exits non-zero. The default exit code is unchanged.\n"},
+    {"tree", "list locked packages by dependency edges",
+     "usage: aura tree [--depth N] [--json]\n"
+     "\n"
+     "List each locked package along the edges from aura.toml and the index.\n"
+     "A node already shown is marked duplicate and is not expanded again.\n"
+     "  --depth N  stop after N edges from the application\n"
+     "Does not write aura.lock and does not use the network.\n"},
+    {"why", "explain why a locked package is at its version",
+     "usage: aura why <pkg> [--json]\n"
+     "\n"
+     "Print every path from the application to <pkg> and the constraint that\n"
+     "set the version's lower bound: who wrote it and the text they wrote.\n"
+     "Does not write aura.lock and does not use the network.\n"},
+    {"outdated", "compare locked versions with newer published releases",
+     "usage: aura outdated [--json]\n"
+     "\n"
+     "For each locked package, print the locked version, the newest version\n"
+     "still inside every constraint, and the newest version of any major.\n"
+     "Does not write aura.lock and does not use the network.\n"},
     {"vendor", "copy locked packages into ./vendor",
      "usage: aura vendor [--frozen]\n"
      "\n"
@@ -1331,7 +1352,7 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
     {"pkg", "build, call, or audit a package",
      "usage: aura pkg build [--target TARGET] [--dest DIR]\n"
      "       aura pkg call <package> <symbol>\n"
-     "       aura pkg audit [--preset P] [--grant CAP]\n"
+     "       aura pkg audit [--preset P] [--grant CAP] [--deny-yanked]\n"
      "       aura pkg doctor [--json]\n"
      "\n"
      "build compiles native/ext.c into <name>-<version>-<target>.tar.zst and\n"
@@ -1813,6 +1834,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             std::string preset_flag;
             std::string grants;
             bool saw_preset = false;
+            bool deny_yanked = false;
             for (int i = 3; i < argc; ++i) {
                 const std::string_view flag(argv[i]);
                 std::string_view name = flag;
@@ -1849,6 +1871,10 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
                     if (!grants.empty())
                         grants.push_back(',');
                     grants += value;
+                } else if (name == "--deny-yanked") {
+                    if (inline_form)
+                        return usage();
+                    deny_yanked = true;
                 } else {
                     return usage();
                 }
@@ -1874,6 +1900,17 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             const auto text = aura::compiler::pkgcap::format_audit(rows, decided.bits);
             if (!text.empty())
                 std::print("{}", text);
+            std::vector<aura::cli::YankHit> hits;
+            bool index_known = false;
+            std::string yank_error;
+            if (!aura::cli::yanked_locks(*pkg_root, hits, index_known, yank_error)) {
+                std::println(std::cerr, "{}", yank_error);
+                return 1;
+            }
+            if (index_known)
+                aura::cli::warn_yanked(hits);
+            if (deny_yanked && !hits.empty())
+                return 1;
             return 0;
         }
         return usage();

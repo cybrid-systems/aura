@@ -1,10 +1,12 @@
 // package_commands.hh — aura add / remove / update / fetch / verify (#5703).
+// tree, why, and outdated read the lock (#5813) and do not write it.
 //
 // add, remove, and update edit [dependencies] in aura.toml as text (comments
 // and order stay), then re-resolve aura.lock with the same selection as
 // aura run. A failed resolution or fetch restores both files. fetch and
-// verify read aura.lock only. Every command takes --json (one object on
-// stdout) and --offline (AURA_PKG_OFFLINE=1: vendor and cache only).
+// verify read aura.lock only. Commands take --json (one object on stdout).
+// add, remove, update, and fetch also take --offline
+// (AURA_PKG_OFFLINE=1: vendor and cache only).
 #ifndef AURA_CLI_PACKAGE_COMMANDS_HH
 #define AURA_CLI_PACKAGE_COMMANDS_HH
 

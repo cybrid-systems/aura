@@ -25,10 +25,12 @@ library that ships with aura.
 
 ## Commands
 
-Each command takes `--json` (one JSON object on stdout, for agents) and,
-except `verify`, `--offline` (vendor and cache only, same as
-`AURA_PKG_OFFLINE=1`). A failed `add`, `remove`, or `update` leaves both
-`aura.toml` and `aura.lock` as they were.
+`add`, `remove`, `update`, `fetch`, `verify`, `tree`, `why`, and `outdated`
+take `--json` (one JSON object on stdout; errors stay on stderr). `add`,
+`remove`, `update`, and `fetch` also take `--offline` (vendor and cache
+only, same as `AURA_PKG_OFFLINE=1`). `tree`, `why`, and `outdated` only
+read the lock and a local index. A failed `add`, `remove`, or `update`
+leaves both `aura.toml` and `aura.lock` as they were.
 
 | Usage | Does |
 |---|---|
@@ -36,7 +38,10 @@ except `verify`, `--offline` (vendor and cache only, same as
 | `aura remove <name> [--locked] [--frozen] [--offline] [--json]` | drop the line and re-resolve |
 | `aura update [<name>] [--locked] [--frozen] [--offline] [--json]` | raise constraints to the newest release they allow, print `old -> new` |
 | `aura fetch [--locked] [--frozen] [--offline] [--json]` | put every locked package in the cache |
-| `aura verify [--locked] [--frozen] [--offline] [--json]` | re-hash vendor, path, and cache copies and native artifacts against the lock |
+| `aura verify [--locked] [--frozen] [--offline] [--json] [--deny-yanked]` | re-hash vendor, path, and cache copies and native artifacts against the lock |
+| `aura tree [--depth N] [--json]` | list locked packages by dependency edges |
+| `aura why <pkg> [--json]` | paths from the application, and the constraint that set the lower bound |
+| `aura outdated [--json]` | locked version, newest inside the constraints, and newest of any major |
 | `aura vendor [--frozen]` | copy every locked package into `./vendor` |
 | `aura cache ls [--json] [--dry-run]` | list the package cache: name, version, hash, size, last use |
 | `aura index update [--json] [--accept-keys] [--offline]` | fetch `config.json` into the index cache; package files are fetched on demand |
@@ -53,8 +58,90 @@ lock they print a `note:` and a `hint:`, and with `--locked` they fail instead.
 
 Constraints are `^`, `~`, `=`, and `>=`. Selection is minimal: the highest
 lower bound that every constraint allows, then the lowest published version
-still in range. Yanked versions are not selected. One package name keeps one
-major version in a project.
+still in range. Yanked versions are not selected. A version already in
+`aura.lock` that is later yanked stays there. `aura verify` and
+`aura pkg audit` print its name, its version, and `aura update <pkg>`.
+The exit code stays 0 unless `--deny-yanked` is set. `aura run` and
+`aura test` print one `note:` when that index is already on disk, and they
+do not fetch it. One package name keeps one major version in a project.
+
+## Seeing the graph
+
+`aura tree`, `aura why`, and `aura outdated` do not resolve, do not write
+`aura.lock`, and do not use the network. They read `aura.toml`, `aura.lock`,
+and a local or already-cached index. With no index on disk the command still
+exits 0. Human output contains the exact text `无索引，无法判断`, and the
+JSON `yanked`, `newest_allowed`, and `newest` fields are `null`.
+
+`aura tree` walks dependency edges. Direct dependencies are depth 1. A node
+that was already expanded is marked duplicate and is not expanded again.
+`--depth N` stops after N edges from the application. Each line shows the
+version, the origin (`index`, `git`, or `path`), the declared capabilities,
+whether the lock has a native artifact, and whether that version is yanked.
+
+`aura why <pkg>` prints every path from the application to that package, and
+every constraint whose lower bound is the highest one that applies. The
+bound names the package that wrote it and the requirement text it wrote.
+The application name is the `name` in `aura.toml`. A package that is not in
+`aura.lock` is an error.
+
+`aura outdated` prints, for each locked package, the locked version, the
+newest published version that still satisfies every constraint on that
+package, and the newest published version of any major. Yanked index lines
+are not candidates. A path dependency has no newest version.
+
+`--json` prints one object. `ok` is true. Errors go to stderr and are not
+JSON.
+
+`aura tree --json`:
+
+| Field | Meaning |
+|---|---|
+| `command` | `"tree"` |
+| `ok` | `true` |
+| `index_known` | `true` when a local or cached index is on disk |
+| `depth` | the `--depth` value, or `null` when it was omitted |
+| `root` | application name |
+| `nodes` | array of nodes in walk order |
+| `nodes[].name` | package name |
+| `nodes[].version` | locked version |
+| `nodes[].origin` | `"index"`, `"git"`, or `"path"` |
+| `nodes[].capabilities` | capability names from the lock |
+| `nodes[].native` | `true` when the lock has a native artifact |
+| `nodes[].yanked` | `true`, `false`, or `null` when the index is absent |
+| `nodes[].duplicate` | `true` when this package was already expanded |
+| `nodes[].depth` | edge count from the application |
+| `nodes[].from` | the package that required it, or the application name |
+
+`aura why <pkg> --json`:
+
+| Field | Meaning |
+|---|---|
+| `command` | `"why"` |
+| `ok` | `true` |
+| `package` | the package named on the command line |
+| `version` | locked version |
+| `origin` | `"index"`, `"git"`, or `"path"` |
+| `yanked` | `true`, `false`, or `null` when the index is absent |
+| `index_known` | `true` when a local or cached index is on disk |
+| `paths` | array of paths; each path is an array of names from the application |
+| `bounds` | array of constraints that share the highest lower bound |
+| `bounds[].from` | package that wrote the constraint, or the application name |
+| `bounds[].req` | the requirement text that package wrote |
+
+`aura outdated --json`:
+
+| Field | Meaning |
+|---|---|
+| `command` | `"outdated"` |
+| `ok` | `true` |
+| `index_known` | `true` when a local or cached index is on disk |
+| `packages` | one object per locked package, in lock order |
+| `packages[].name` | package name |
+| `packages[].locked` | locked version |
+| `packages[].newest_allowed` | newest version inside every constraint, or `null` |
+| `packages[].newest` | newest version of any major, or `null` |
+| `packages[].index_known` | same value as the top-level `index_known` |
 
 `aura update` keeps selection deterministic by writing the newer floor into
 `aura.toml` (`^0.1` becomes `^0.1.4`); the lock follows. A move to a new

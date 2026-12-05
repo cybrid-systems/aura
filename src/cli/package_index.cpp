@@ -592,9 +592,8 @@ namespace {
                     error = "error: index dep name is not valid";
                     return false;
                 }
-                std::string req;
-                if (!require_string(item, "req", req, error) ||
-                    !parse_constraint(req, dep.version)) {
+                if (!require_string(item, "req", dep.req, error) ||
+                    !parse_constraint(dep.req, dep.version)) {
                     error = "error: index dep req needs ^, ~, =, or >=";
                     return false;
                 }
@@ -807,7 +806,7 @@ namespace {
 
     [[nodiscard]] bool load_lines(const fs::path& root, const fs::path& file,
                                   std::vector<IndexRelease>& out, std::set<std::string>& seen,
-                                  std::string& error) {
+                                  bool include_yanked, std::string& error) {
         std::error_code ec;
         const fs::path rel = fs::relative(file, root, ec);
         if (ec) {
@@ -856,7 +855,7 @@ namespace {
                                     release.version);
                 return false;
             }
-            if (!release.yanked)
+            if (include_yanked || !release.yanked)
                 out.push_back(std::move(release));
         }
         return true;
@@ -1479,7 +1478,8 @@ namespace {
 
 } // namespace
 
-bool load_package_index(const fs::path& root, std::vector<IndexRelease>& out, std::string& error) {
+bool load_package_index(const fs::path& root, std::vector<IndexRelease>& out, std::string& error,
+                        bool include_yanked) {
     std::error_code ec;
     if (!fs::is_directory(root, ec)) {
         error = std::format("error: local index {} does not exist", root.string());
@@ -1493,7 +1493,7 @@ bool load_package_index(const fs::path& root, std::vector<IndexRelease>& out, st
     std::set<std::string> seen;
     out.clear();
     for (const fs::path& file : files) {
-        if (!load_lines(root, file, out, seen, error))
+        if (!load_lines(root, file, out, seen, include_yanked, error))
             return false;
     }
     return true;
