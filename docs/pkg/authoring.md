@@ -44,8 +44,9 @@ it, publish the next version. Breaking changes raise the major version
 ## Publishing
 
 1. Commit, tag `v0.1.0`, push the tag. The worktree must be clean.
-2. `aura publish` prints the index line: name, version, the `origin` URL,
-   commit, tree hash, deps, `aura`, and capabilities.
+2. `aura publish --dry-run` checks the same rules and prints the index line:
+   name, version, the `origin` URL, commit, tree hash, deps, `aura`, and
+   capabilities. Full usage: `aura publish [--dry-run] [--index DIR] [--sig HEX]`.
 3. Add the line to the index. `aura publish --index <index checkout>` appends
    it at the right path; publishing the same commit again changes nothing,
    and a different body for the same version is an error.

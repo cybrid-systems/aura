@@ -1,8 +1,15 @@
 # Using packages
 
 A dependency is one line in `[dependencies]` of the project's `aura.toml`.
-There is no `aura add` or `aura update` yet: edit the line, then run
-`aura run` or `aura test`, which select versions and write `aura.lock`.
+`aura add` writes that line, resolves `aura.lock`, and fetches the package;
+editing the line by hand and running `aura run` or `aura test` does the same.
+
+```
+aura add greeter                        # newest published, written as ^X.Y.Z
+aura add greeter@^0.1                   # an explicit constraint
+aura add aura-pg@^0.1 --git https://github.com/cybrid-systems/aura-pg
+aura add mylib --path ../mylib          # a local checkout
+```
 
 ```toml
 [dependencies]
@@ -16,6 +23,23 @@ Modules of a package are required by package name: `(require "greeter/greet")`
 loads `greet.aura` from the package root. `std/` is always the standard
 library that ships with aura.
 
+## Commands
+
+Each command takes `--json` (one JSON object on stdout, for agents) and,
+except `verify`, `--offline` (vendor and cache only, same as
+`AURA_PKG_OFFLINE=1`). A failed `add`, `remove`, or `update` leaves both
+`aura.toml` and `aura.lock` as they were.
+
+| Usage | Does |
+|---|---|
+| `aura add <name>[@<req>] [--git URL] [--path DIR] [--json] [--offline]` | add or replace the dependency line, resolve, fetch |
+| `aura remove <name> [--json] [--offline]` | drop the line and re-resolve |
+| `aura update [<name>] [--json] [--offline]` | raise constraints to the newest release they allow, print `old -> new` |
+| `aura fetch [--locked] [--json] [--offline]` | put every locked package in the cache |
+| `aura verify [--json]` | re-hash vendor, path, and cache copies and native artifacts against the lock |
+| `aura vendor [--frozen]` | copy every locked package into `./vendor` |
+| `aura pkg audit` | capabilities each package declares and this application allows |
+
 ## Versions
 
 Constraints are `^`, `~`, `=`, and `>=`. Selection is minimal: the highest
@@ -23,8 +47,10 @@ lower bound that every constraint allows, then the lowest published version
 still in range. Yanked versions are not selected. One package name keeps one
 major version in a project.
 
-To update, raise the constraint (for example `^0.1` to `^0.2`, or
-`=0.1.3` to `=0.1.4`) and run again. `aura run --locked` fails instead when
+`aura update` keeps selection deterministic by writing the newer floor into
+`aura.toml` (`^0.1` becomes `^0.1.4`); the lock follows. A move to a new
+major (`^0.1` to `^0.2`) is an explicit `aura add greeter@^0.2`. `=X.Y.Z`
+pins and path dependencies are not updated. `aura run --locked` fails when
 the lock no longer matches the manifest; use it in CI.
 
 ## The index and mirrors
@@ -62,6 +88,7 @@ adds its sha256. `aura.lock.local` is a per-checkout override written by
 aura vendor            # copy every locked package into ./vendor
 AURA_PKG_OFFLINE=1 aura run
 aura run --frozen      # no lock write, no network
+aura verify            # every copy still matches aura.lock
 ```
 
 `./vendor` is preferred when `vendor/MANIFEST` exists. Offline and frozen

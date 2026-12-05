@@ -696,6 +696,17 @@ HOMES: tuple[Home, ...] = (
         note="aura new package / native-package: test, publish, resolve, vendor, yank, and call the native probe.",
     ),
     _h(
+        "package commands",
+        "python",
+        "tests/python/process/test_pkg_commands.py",
+        ("package commands", "aura add"),
+        roots=(
+            "src/cli/package_commands.cpp",
+            "src/cli/package_commands.hh",
+        ),
+        note="aura add / remove / update / fetch / verify and publish --dry-run, end to end on a local index.",
+    ),
+    _h(
         "package capability",
         "python",
         "tests/python/process/test_package_caps.py",
