@@ -9,9 +9,10 @@ module;
 #include <cstring>
 
 #include "security_capabilities.h"
-#include "tenant_host_path.hh"    // #3802 tenant FS path-prefix
-#include "tenant_exec_fs_jail.hh" // #4413 landlock + stat emulation
-#include "security_defaults.hh"   // #2076/#2053 production defaults (header-inline)
+#include "compiler/package_caps.hh" // #5700: package ∩ grant names and mask
+#include "tenant_host_path.hh"      // #3802 tenant FS path-prefix
+#include "tenant_exec_fs_jail.hh"   // #4413 landlock + stat emulation
+#include "security_defaults.hh"     // #2076/#2053 production defaults (header-inline)
 #include "typed_mutation_audit.h"
 #include "core/capability_model.hh"
 #include "core/resource_quota.hh" // #2384: host provenance_mutation_id for require_effect
@@ -1031,6 +1032,11 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
 
 bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast::NodeId target_node,
                                std::uint64_t ref_tenant) noexcept {
+    // A package denial parks its sentence here. Clear first so a later
+    // non-package false return keeps format_deny_reason. The #3526 redirect
+    // re-enters this function; the inner clear is empty when the outer
+    // package check already passed.
+    package_deny_[0] = '\0';
     // Issue #5190: hash-set! / hash-remove! on a hash that has not been
     // stored in a workspace (and is not reachable from one) is a local
     // table build. The caller pushed the target before dispatch. The
@@ -1047,6 +1053,11 @@ bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast:
     if ((op == "vector-set!" || op == "vector-fill!") &&
         aura_vector_mutate_operand_is_unpublished() != 0)
         return true;
+    // Issue #5700: declaration ∩ application grant. The unpublished local
+    // builds above return before this, so they stay package-exempt. A deny
+    // returns before check_and_record_effect and does not record an allow.
+    if (deny_package_capability(req_bits))
+        return false;
     // Issue #3526: NodeId + ref_tenant 0 routes through for_node_id (#2658).
     if (req_bits != 0 && target_node != 0 && ref_tenant == 0) {
         static thread_local bool redirecting = false;
@@ -2253,6 +2264,10 @@ SoftSessionStatus Evaluator::enter_soft_session(std::uint16_t extra) noexcept {
         return emit_refuse();
     st.active = true;
     st.refused = false;
+    // Issue #5700: this mask is the application side of the package
+    // intersection. emit_refuse leaves the previous limit in place.
+    package_grant_limited_ = true;
+    package_grant_bits_ = bits;
     g_capability_registry().emit_soft_posture(st.tenant, prov.mutation_id, prov.epoch, bits, "mint",
                                               /*denied=*/false);
     return st;
@@ -2290,6 +2305,117 @@ void Evaluator::set_effect_sandbox_mode(std::uint8_t mode) noexcept {
 std::uint8_t Evaluator::effect_sandbox_mode() const noexcept {
     return static_cast<std::uint8_t>(
         aura::core::capability::g_capability_registry().sandbox_mode.load());
+}
+
+std::uint16_t Evaluator::package_process_grant() const noexcept {
+    const auto mask = aura::compiler::pkgcap::kPackageCapMask;
+    if (package_grant_limited_)
+        return static_cast<std::uint16_t>(package_grant_bits_ & mask);
+    // Off is the hatch: every package-vocabulary bit is granted. Restricted
+    // with no soft session (prod, or a bare file) is io-read only.
+    if (effect_sandbox_mode() == 0)
+        return mask;
+    return aura::compiler::security::kEffectRead;
+}
+
+bool Evaluator::deny_package_capability(std::uint16_t req_bits) noexcept {
+    const auto mask = aura::compiler::pkgcap::kPackageCapMask;
+    const auto relevant = static_cast<std::uint16_t>(req_bits & mask);
+    if (relevant == 0 || package_depth_ == 0)
+        return false;
+    std::uint16_t owner = 0;
+    bool found = false;
+    for (std::uint16_t depth = package_depth_; depth > 0; --depth) {
+        const auto frame_id = package_stack_[depth - 1];
+        if (frame_id == 1)
+            continue; // std executes as the nearest non-std caller
+        owner = frame_id;
+        found = true;
+        break;
+    }
+    if (!found || owner < 2 || owner >= package_slots_.size() || !package_slots_[owner].intersect)
+        return false;
+    const auto& slot = package_slots_[owner];
+    const auto missing_decl =
+        static_cast<std::uint16_t>(relevant & static_cast<std::uint16_t>(~slot.declared));
+    const auto grant = package_process_grant();
+    const auto missing_grant =
+        static_cast<std::uint16_t>(relevant & static_cast<std::uint16_t>(~grant));
+    if (missing_decl == 0 && missing_grant == 0)
+        return false;
+    const auto denied = missing_decl != 0 ? missing_decl : missing_grant;
+    const char* cap_name = aura::compiler::pkgcap::first_package_cap_name(denied);
+    char package_name[96];
+    const std::size_t raw_len = slot.name.size();
+    if (raw_len == 0) {
+        std::memcpy(package_name, "package", 7);
+        package_name[7] = '\0';
+    } else {
+        const std::size_t name_len =
+            raw_len < sizeof(package_name) - 1 ? raw_len : sizeof(package_name) - 1;
+        std::memcpy(package_name, slot.name.data(), name_len);
+        package_name[name_len] = '\0';
+    }
+    if (missing_decl != 0) {
+        std::snprintf(package_deny_, sizeof(package_deny_),
+                      "effect-denied: %s not declared by package %s; hint: add %s to [package] "
+                      "capabilities in %s's aura.toml",
+                      cap_name, package_name, cap_name, package_name);
+    } else {
+        std::snprintf(package_deny_, sizeof(package_deny_),
+                      "effect-denied: %s not granted to package %s; hint: grant %s in the "
+                      "application (--grant or the preset in aura.toml)",
+                      cap_name, package_name, cap_name);
+    }
+    bump_capability_denial();
+    return true;
+}
+
+std::uint16_t Evaluator::bind_loaded_module_package(std::uint8_t kind, std::string name,
+                                                    std::uint16_t declared) {
+    if (kind == 0)
+        return 0;
+    if (kind == 1)
+        return 1;
+    if (package_slots_.size() < 2)
+        package_slots_.resize(2);
+    const auto masked =
+        static_cast<std::uint16_t>(declared & aura::compiler::pkgcap::kPackageCapMask);
+    for (std::size_t index = 2; index < package_slots_.size(); ++index) {
+        if (package_slots_[index].name != name)
+            continue;
+        package_slots_[index].declared = masked;
+        package_slots_[index].intersect = true;
+        return static_cast<std::uint16_t>(index);
+    }
+    if (package_slots_.size() >= kPackageStackCap)
+        return 0;
+    PackageSlot slot;
+    slot.name = std::move(name);
+    slot.declared = masked;
+    slot.intersect = true;
+    package_slots_.push_back(std::move(slot));
+    return static_cast<std::uint16_t>(package_slots_.size() - 1);
+}
+
+std::uint16_t Evaluator::package_frame_of_closure(std::uint64_t closure_id) const noexcept {
+    const auto cid = static_cast<ClosureId>(closure_id);
+    const auto shard_index = closures_shard_index(cid);
+    std::shared_lock<std::shared_mutex> lock(closures_shards_[shard_index].mu);
+    const auto found = closures_shards_[shard_index].map.find(cid);
+    if (found == closures_shards_[shard_index].map.end() ||
+        !found->second.lifetime_valid_for_views())
+        return 0;
+    return found->second.package_frame;
+}
+
+std::string Evaluator::take_effect_deny_message(std::uint16_t req_bits, std::string_view op) {
+    if (package_deny_[0] != '\0') {
+        std::string message(package_deny_);
+        package_deny_[0] = '\0';
+        return message;
+    }
+    return aura::compiler::security::format_deny_reason(req_bits, capability_tenant_id_, op);
 }
 
 // Issue #2076: unified Agent-readable deny reason formatter.

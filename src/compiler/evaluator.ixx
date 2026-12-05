@@ -1881,6 +1881,11 @@ export struct Closure {
     std::uint64_t workspace_epoch = kNoWorkspaceEpoch;
     // Issue #5714: non-zero when allocated inside an active request arena.
     std::uint64_t arena_frame_id = 0;
+    // Issue #5700: package that defined this closure. 0 = root, 1 = std,
+    // 2+ = a named package. publish_closure_locked stamps it from the
+    // package stack. The move operations must copy it; a defaulted move
+    // would not, because this type defines its own.
+    std::uint16_t package_frame = 0;
 
     Closure() = default;
     ~Closure() = default;
@@ -1918,11 +1923,13 @@ export struct Closure {
         , lifetime_version(o.lifetime_version)
         , must_deopt_before_next_call(o.must_deopt_before_next_call)
         , linear_state(o.linear_state)
-        , workspace_epoch(o.workspace_epoch) {
+        , workspace_epoch(o.workspace_epoch)
+        , package_frame(o.package_frame) {
         o.tombstone_for_views();
         o.must_deopt_before_next_call = false;
         o.linear_state = 0;
         o.workspace_epoch = kNoWorkspaceEpoch;
+        o.package_frame = 0;
     }
     Closure& operator=(Closure&& o) noexcept {
         if (this != &o) {
@@ -1940,10 +1947,12 @@ export struct Closure {
             must_deopt_before_next_call = o.must_deopt_before_next_call;
             linear_state = o.linear_state;
             workspace_epoch = o.workspace_epoch;
+            package_frame = o.package_frame;
             o.tombstone_for_views();
             o.must_deopt_before_next_call = false;
             o.linear_state = 0;
             o.workspace_epoch = kNoWorkspaceEpoch;
+            o.package_frame = 0;
         }
         return *this;
     }
@@ -8222,6 +8231,9 @@ private:
     // bump. Replacing a live cid is the #3832 unique-write and still bumps.
     // Erase bumps on its own, before the cid can be reused.
     void publish_closure_locked(ClosureId cid, Closure closure) {
+        // Issue #5700: stamp before the move. The move ctor copies the field.
+        closure.package_frame = package_depth_ == 0 ? static_cast<std::uint16_t>(0)
+                                                    : package_stack_[package_depth_ - 1];
         auto& map = closures_shards_[closures_shard_index(cid)].map;
         const auto position = map.find(cid);
         if (position == map.end()) {
@@ -8270,6 +8282,24 @@ private:
     // defmacro registered in that window is stdlib-owned (see
     // MacroDef::stdlib_module).
     std::uint32_t stdlib_module_load_depth_ = 0;
+    // Issue #5700: package stack for the capability intersection. Index 0 is
+    // root and 1 is std; neither is intersected. Named packages start at 2.
+    // The hot path is a depth load plus a few integer compares.
+    static constexpr std::uint16_t kPackageStackCap = 64;
+    std::uint16_t package_stack_[kPackageStackCap]{};
+    std::uint16_t package_depth_ = 0;
+    struct PackageSlot {
+        std::string name;
+        std::uint16_t declared = 0;
+        bool intersect = false;
+    };
+    std::vector<PackageSlot> package_slots_;
+    bool package_grant_limited_ = false;
+    std::uint16_t package_grant_bits_ = 0;
+    // Fixed buffer: require_effect is noexcept and must not allocate.
+    char package_deny_[384]{};
+    [[nodiscard]] bool deny_package_capability(std::uint16_t req_bits) noexcept;
+    [[nodiscard]] std::uint16_t package_process_grant() const noexcept;
     // Issue #5766: see note_inlined_stdlib_macros; each entry is used once.
     std::vector<std::string> inlined_stdlib_macros_;
     // Issue #4901: every registration of a hygienic macro, in order, with
@@ -8420,6 +8450,42 @@ private:
     std::vector<std::uint8_t> pair_on_freelist_;
 
 public:
+    // Issue #5700: push the package that owns the module or closure about to
+    // run. Overflow refuses the push; the caller must not pop.
+    [[nodiscard]] bool push_package_frame(std::uint16_t frame_id) noexcept {
+        if (package_depth_ >= kPackageStackCap)
+            return false;
+        package_stack_[package_depth_] = frame_id;
+        ++package_depth_;
+        return true;
+    }
+    void pop_package_frame() noexcept {
+        if (package_depth_ > 0)
+            --package_depth_;
+    }
+    class PackageFrame {
+    public:
+        explicit PackageFrame(Evaluator& evaluator, std::uint16_t frame_id) noexcept
+            : evaluator_(&evaluator) {
+            if (!evaluator.push_package_frame(frame_id))
+                evaluator_ = nullptr;
+        }
+        PackageFrame(const PackageFrame&) = delete;
+        PackageFrame& operator=(const PackageFrame&) = delete;
+        ~PackageFrame() noexcept {
+            if (evaluator_ != nullptr)
+                evaluator_->pop_package_frame();
+        }
+
+    private:
+        Evaluator* evaluator_ = nullptr;
+    };
+    // kind: 0 root, 1 std, 2 named. Named ids start at 2.
+    [[nodiscard]] std::uint16_t bind_loaded_module_package(std::uint8_t kind, std::string name,
+                                                           std::uint16_t declared);
+    [[nodiscard]] std::uint16_t package_frame_of_closure(std::uint64_t closure_id) const noexcept;
+    // Package denial when one is parked; otherwise the process sentence.
+    [[nodiscard]] std::string take_effect_deny_message(std::uint16_t req_bits, std::string_view op);
     // Issue #1397: uniform mutex guarding `cells_` / `pairs_` /
     // `string_heap_` push_back + size reads + indexed mutations.
     // `fiber:spawn` shares the Evaluator between the spawning thread
@@ -12400,8 +12466,7 @@ public:
                                 m->dispatch_effect_auto_deny_total.fetch_add(
                                     1, std::memory_order_relaxed);
                             }
-                            return make_refusal_error(
-                                security::format_deny_reason(req, capability_tenant_id_, name));
+                            return make_refusal_error(take_effect_deny_message(req, name));
                         }
                     }
                 }
@@ -12480,8 +12545,7 @@ public:
                             m->dispatch_effect_auto_deny_total.fetch_add(1,
                                                                          std::memory_order_relaxed);
                         }
-                        return make_refusal_error(
-                            security::format_deny_reason(req, capability_tenant_id_, name));
+                        return make_refusal_error(take_effect_deny_message(req, name));
                     }
                 }
             }

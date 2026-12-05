@@ -1459,6 +1459,9 @@ struct TwCallMeta {
     std::uint8_t linear_state = 0;
     bool must_deopt_before_next_call = false;
     std::uint64_t workspace_epoch = Closure::kNoWorkspaceEpoch;
+    // Issue #5700: package that defined the closure. The inline call does
+    // not go through apply_closure, so the continued body reads this.
+    std::uint16_t package_frame = 0;
     // Issue #4758: the (eval ...) program that owns flat / pool. The
     // inline call walks that flat after the caller's closure pin drops,
     // and a sweep erases an unreferenced closure. Copying the owner here
@@ -1479,6 +1482,7 @@ struct TwCallMeta {
         c.linear_state = linear_state;
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
+        c.package_frame = package_frame;
         c.program = program;
         return c;
     }
@@ -1495,6 +1499,7 @@ struct TwCallMeta {
         linear_state = c.linear_state;
         must_deopt_before_next_call = c.must_deopt_before_next_call;
         workspace_epoch = c.workspace_epoch;
+        package_frame = c.package_frame;
         program = c.program;
         if (c.params.size() <= inline_params.size()) {
             for (std::size_t i = 0; i < c.params.size(); ++i)
@@ -1642,6 +1647,19 @@ namespace {
     // The cache owns its param span. A nested call on this thread assigns
     // into the same slot, so the caller must take a stack copy (span
     // re-seated) before evaluating arguments.
+    // Issue #5700: the inline closure body is a tail continuation of this
+    // eval_flat_body, so a stack guard there cannot cover it. The call
+    // arms the id; the body's loop pushes once and a later tail call
+    // replaces that same slot. A separate flag is required because 0 is
+    // a real root id.
+    thread_local bool tls_inline_package_arm = false;
+    thread_local std::uint16_t tls_inline_package_id = 0;
+
+    void arm_inline_package(std::uint16_t frame_id) noexcept {
+        tls_inline_package_arm = true;
+        tls_inline_package_id = frame_id;
+    }
+
     void copy_tw_meta_5066(TwCallMeta& dst, const TwCallMeta& src) {
         dst.name = src.name;
         dst.flat = src.flat;
@@ -1654,6 +1672,7 @@ namespace {
         dst.linear_state = src.linear_state;
         dst.must_deopt_before_next_call = src.must_deopt_before_next_call;
         dst.workspace_epoch = src.workspace_epoch;
+        dst.package_frame = src.package_frame;
         dst.program = src.program;
         if (src.params.size() <= dst.inline_params.size()) {
             for (std::size_t i = 0; i < src.params.size(); ++i)
@@ -3646,8 +3665,12 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
         bump_compiler_root_dangling_prevented();
         return std::nullopt;
     }
-    if (cl_found)
+    if (cl_found) {
+        // Issue #5700: the closure's package sits above the caller. Root (0)
+        // must be pushed so evolved code does not keep a package underneath.
+        PackageFrame package_frame(*this, cl_copy.package_frame);
         return apply_closure_tw(cid, args, cl_copy, snap_flat_4765, snap_pool_4765, metrics);
+    }
 
     // Try IR bridge (local-map miss). Issue #1511: still go through
     // dual-check helper (provenance=null → no local epoch to check;
@@ -12413,6 +12436,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             name_res_enter(f, p);
             current_env = &*tail_env;
             current_id = cl.body_id;
+            // Issue #5700: the body runs after this returns. The owning
+            // eval_flat_body pushes cl.package_frame before the next node.
+            arm_inline_package(cl.package_frame);
             return FlatStep::cont();
         }
         return FlatStep::ret(make_void());
@@ -16420,6 +16446,43 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
             TwFrameReg& operator=(TwFrameReg&&) = delete;
         } tw_frame_reg(&current_env, &tail_env, &tco_pinned);
 
+        // Issue #5700: one package slot for every closure body this frame
+        // tail-continues into. Nested calls get their own frame. A root
+        // body on an empty stack does not push — depth 0 is already root.
+        bool inline_package_pushed = false;
+        struct InlinePackagePop {
+            Evaluator* evaluator;
+            bool& pushed;
+            ~InlinePackagePop() noexcept {
+                if (pushed)
+                    evaluator->pop_package_frame();
+            }
+        } inline_package_pop{this, inline_package_pushed};
+        auto take_inline_package = [&]() -> std::optional<EvalResult> {
+            if (!tls_inline_package_arm)
+                return std::nullopt;
+            tls_inline_package_arm = false;
+            const std::uint16_t frame_id = tls_inline_package_id;
+            if (!inline_package_pushed) {
+                if (frame_id == 0 && package_depth_ == 0)
+                    return std::nullopt;
+                if (!push_package_frame(frame_id)) {
+                    return std::unexpected(
+                        aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,
+                                               "error: too many packages to track capabilities"});
+                }
+                inline_package_pushed = true;
+                return std::nullopt;
+            }
+            // A tail call into std keeps the caller's package. std runs
+            // on that package's behalf; replacing the slot would judge
+            // the primitive as root.
+            if (frame_id == 1 && package_depth_ > 0 && package_stack_[package_depth_ - 1] != 1)
+                return std::nullopt;
+            if (package_depth_ > 0 && package_stack_[package_depth_ - 1] != frame_id)
+                package_stack_[package_depth_ - 1] = frame_id;
+            return std::nullopt;
+        };
 
         while (true) {
             EVAL_FLAT_HOLD_BUDGET_POLL();
@@ -16453,8 +16516,13 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                 case aura::ast::NodeTag::Call: {
                     {
                         auto step = eval_flat_on_call(cursor, v, eval_env);
-                        if (step.kind == FlatStep::Kind::Cont)
+                        if (step.kind == FlatStep::Kind::Cont) {
+                            // Issue #5700: a closure tail-continuation armed
+                            // its package. Other call continuations did not.
+                            if (auto package_refused = take_inline_package())
+                                return std::move(*package_refused);
                             continue;
+                        }
                         if (step.kind == FlatStep::Kind::Ret)
                             return std::move(*step.value);
                         break;

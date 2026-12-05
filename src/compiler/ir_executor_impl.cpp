@@ -1261,6 +1261,24 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
                            .result_slot = 0,
                            .ex_depth_at_entry = ex_stack_.size()});
     depth_exceeded_ = false;
+    // Issue #5700: the tree walker pushes on apply. This arm covers an IR
+    // body that calls a protected primitive without re-entering apply.
+    struct IrPackageFrame {
+        Evaluator* evaluator_ = nullptr;
+        explicit IrPackageFrame(Evaluator* evaluator, std::uint64_t closure_id) noexcept {
+            if (evaluator == nullptr)
+                return;
+            const std::uint16_t frame_id = evaluator->package_frame_of_closure(closure_id);
+            if (evaluator->push_package_frame(frame_id))
+                evaluator_ = evaluator;
+        }
+        ~IrPackageFrame() noexcept {
+            if (evaluator_ != nullptr)
+                evaluator_->pop_package_frame();
+        }
+        IrPackageFrame(const IrPackageFrame&) = delete;
+        IrPackageFrame& operator=(const IrPackageFrame&) = delete;
+    } ir_package_frame(context_.evaluator, closure_id);
     auto result = drain_call_stack(base);
     if (!result && depth_exceeded_) {
         // Issue #4620: the service's bridge (dispatch_ir_define_closure)

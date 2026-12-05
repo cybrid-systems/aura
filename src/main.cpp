@@ -29,6 +29,7 @@
 #include "cli/package_index.hh"       // #5697: sparse index read and publish line
 #include "compiler/package_roots.hh"  // #5696: fetch, cache, vendor, require map
 #include "compiler/package_native.hh" // #5698: native artifact build and call
+#include "compiler/package_caps.hh"   // #5700: aura pkg audit and the grant formula
 #include <cerrno>                     // #5258: LSP transport read errors
 #include <poll.h>                     // #5258: LSP debounce without blocking reads
 #include <signal.h>
@@ -1257,13 +1258,16 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "commit and the worktree must be clean. --index appends that line under DIR.\n"
      "The same commit and tree is left unchanged. This command does not open a\n"
      "pull request.\n"},
-    {"pkg", "build or call a native artifact",
+    {"pkg", "build, call, or audit a package",
      "usage: aura pkg build [--target TARGET] [--dest DIR]\n"
      "       aura pkg call <package> <symbol>\n"
+     "       aura pkg audit [--preset P] [--grant CAP]\n"
      "\n"
      "build compiles native/ext.c into <name>-<version>-<target>.tar.zst and\n"
      "writes aura.lock.local. It does not change aura.lock and it does not upload.\n"
-     "call loads the locked host artifact and prints one integer.\n"},
+     "call loads the locked host artifact and prints one integer.\n"
+     "audit lists each dependency's declared capabilities and the ones this\n"
+     "application allows. It does not fetch and it does not write aura.lock.\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1687,6 +1691,73 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
                 return 1;
             }
             std::println("{}", value);
+            return 0;
+        }
+        if (action == "audit") {
+            std::string preset_flag;
+            std::string grants;
+            bool saw_preset = false;
+            for (int i = 3; i < argc; ++i) {
+                const std::string_view flag(argv[i]);
+                std::string_view name = flag;
+                std::string_view inline_value;
+                bool inline_form = false;
+                if (flag.starts_with("--")) {
+                    const auto eq = flag.find('=');
+                    if (eq != std::string_view::npos) {
+                        name = flag.substr(0, eq);
+                        inline_value = flag.substr(eq + 1);
+                        inline_form = true;
+                    }
+                }
+                auto take_value = [&](std::string& dest) -> bool {
+                    if (inline_form) {
+                        dest = std::string(inline_value);
+                        return true;
+                    }
+                    if (i + 1 >= argc)
+                        return false;
+                    dest = argv[++i];
+                    return true;
+                };
+                if (name == "--preset") {
+                    std::string value;
+                    if (!take_value(value))
+                        return usage();
+                    preset_flag = std::move(value);
+                    saw_preset = true;
+                } else if (name == "--grant") {
+                    std::string value;
+                    if (!take_value(value))
+                        return usage();
+                    if (!grants.empty())
+                        grants.push_back(',');
+                    grants += value;
+                } else {
+                    return usage();
+                }
+            }
+            std::string preset = preset_flag;
+            if (!saw_preset) {
+                if (const char* env = std::getenv("AURA_PRESET"); env != nullptr && env[0] != '\0')
+                    preset = env;
+                else
+                    preset = aura::compiler::pkgcap::project_preset(pkg_root->string());
+            }
+            bool sandbox_off = false;
+            if (const char* sandbox = std::getenv("AURA_SANDBOX");
+                sandbox != nullptr && std::string_view(sandbox) == "off")
+                sandbox_off = true;
+            const auto decided =
+                aura::compiler::pkgcap::grant_from_preset(preset, grants, sandbox_off);
+            if (!decided.ok) {
+                std::print(std::cerr, "{}", decided.error);
+                return 1;
+            }
+            const auto rows = aura::compiler::pkgcap::audit_packages(pkg_root->string());
+            const auto text = aura::compiler::pkgcap::format_audit(rows, decided.bits);
+            if (!text.empty())
+                std::print("{}", text);
             return 0;
         }
         return usage();

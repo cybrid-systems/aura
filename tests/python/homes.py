@@ -683,6 +683,18 @@ HOMES: tuple[Home, ...] = (
         note="Precompiled native artifacts: build a tar.zst, verify ed25519, and call the host export.",
     ),
     _h(
+        "package capability",
+        "python",
+        "tests/python/process/test_package_caps.py",
+        ("package capability", "pkg audit"),
+        roots=(
+            "src/compiler/package_caps.cpp",
+            "src/compiler/package_caps.hh",
+            "docs/pkg/capabilities.md",
+        ),
+        note="Per-package capability intersection and aura pkg audit. Native load still needs allow-native.",
+    ),
+    _h(
         "aura ext",
         "python",
         "tests/python/process/test_aura_ext.py",

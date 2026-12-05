@@ -15,6 +15,7 @@ module;
 #include "core/ownership.hh"            // #4936 unique_c_ptr
 #include "compiler/chunk_io.hh"         // #4936 std::array file chunks
 #include "compiler/module_search.hh"    // #5258: shared require search path
+#include "compiler/package_caps.hh"     // #5700: package stamp and allow-native
 #include "observability/aura_probes.hh" // Issue #5409: USDT require_eval probes
 
 #include "core/runtime_config.hh"
@@ -833,6 +834,26 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         std::println(std::cerr, "load_module_file: no arena");
         return types::make_void();
     }
+    // Issue #5700: classify before the module arena exists. A rejected
+    // native package must not allocate one. reset_module is a no-op until
+    // module_arena inserts the name.
+    const char* project_env = std::getenv("AURA_PKG_PROJECT");
+    const std::string_view project_dir = project_env == nullptr || project_env[0] == '\0'
+                                             ? std::string_view{}
+                                             : std::string_view{project_env};
+    const aura::compiler::pkgcap::ModulePackage loaded_package =
+        aura::compiler::pkgcap::classify_loaded_module(resolved, project_dir);
+    if (loaded_package.needs_allow_native &&
+        !aura::compiler::pkgcap::application_allows_native(project_dir, loaded_package.directory,
+                                                           loaded_package.name)) {
+        std::string why = "error: package \"";
+        why += loaded_package.name;
+        why += "\" uses ffi or native code; set [allow-native] ";
+        why += loaded_package.name;
+        why += " = true in aura.toml (allowing native code is full trust; it runs outside the "
+               "Aura sandbox)";
+        return fail_module_load(resolved, why);
+    }
     // Per-module arena: StringPool / FlatAST / mod_env all live here so the
     // entire module (incl. closures that reference its FlatAST/Pool) can be
     // freed in O(1) by reset_module(resolved). The default 8MB initial size
@@ -955,6 +976,14 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         if (why != nullptr && why[0] != '\0')
             result = std::unexpected(macro_limit_diag_4876(why, "hygiene-pass-limit"));
     } else {
+        const std::uint16_t package_id = bind_loaded_module_package(
+            loaded_package.kind, loaded_package.name, loaded_package.declared);
+        if (loaded_package.kind == aura::compiler::pkgcap::kKindNamed && package_id < 2)
+            return fail_module_load(resolved, "error: too many packages to track capabilities");
+        const auto package_depth_before = package_depth_;
+        PackageFrame package_frame(*this, package_id);
+        if (package_depth_ == package_depth_before)
+            return fail_module_load(resolved, "error: too many packages to track capabilities");
         result = eval_flat(*flat_ptr, *pool_ptr, expanded, *mod_env);
     }
     const auto mt_evaled = std::chrono::steady_clock::now();
