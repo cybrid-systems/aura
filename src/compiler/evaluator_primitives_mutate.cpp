@@ -4209,6 +4209,15 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         }
         auto& flat = *ev.workspace_flat_;
         auto name = ev.string_at(name_idx);
+        // Issue #5704: a package is a frozen surface. Evolve an application
+        // wrapper (or an application define of the same name) instead.
+        if (const std::string package = ev.frozen_package_of_binding(name); !package.empty()) {
+            ok = false;
+            return mev("frozen-package",
+                       std::format("'{}' is defined by package {}; packages are frozen. Define a "
+                                   "wrapper in the application and evolve that instead",
+                                   name, package));
+        }
         rebind_after_rejected.target_name = name;
         // Phase 2.5.0: route via ev.canonical_pool() (== workspace_pool, explicit).
         auto sym = ev.canonical_pool()->intern(name);

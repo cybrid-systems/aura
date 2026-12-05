@@ -2406,6 +2406,27 @@ std::uint16_t Evaluator::package_frame_of_closure(std::uint64_t closure_id) cons
     return found->second.package_frame;
 }
 
+std::string Evaluator::frozen_package_of_binding(std::string_view name) {
+    if (name.empty() || package_slots_.size() <= 2)
+        return {};
+    auto bound = top_env().lookup_binding(name);
+    if (!bound)
+        return {};
+    types::EvalValue value = *bound;
+    if (types::is_cell(value)) {
+        const auto cell = types::as_cell_id(value);
+        if (cell >= cells().size())
+            return {};
+        value = cells()[cell];
+    }
+    if (!types::is_closure(value))
+        return {};
+    const std::uint16_t owner = package_frame_of_closure(types::as_closure_id(value));
+    if (owner < 2 || owner >= package_slots_.size())
+        return {};
+    return package_slots_[owner].name;
+}
+
 std::string Evaluator::take_effect_deny_message(std::uint16_t req_bits, std::string_view op) {
     if (package_deny_[0] != '\0') {
         std::string message(package_deny_);

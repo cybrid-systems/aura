@@ -1443,6 +1443,16 @@ static int aura_evo_4910(int argc, char** argv) {
     if (argc < 3)
         return usage(argv[0]);
     const std::string_view sub(argv[2]);
+    // Issue #5704: a package upgrade is a gated evolution of this project.
+    if (sub == "pkg-trial" || sub == "pkg-rollback") {
+        std::error_code cwd_ec;
+        const auto root = find_project_root_4913(std::filesystem::current_path(cwd_ec));
+        if (!root) {
+            std::println(std::cerr, "error: aura evo {} runs inside a project (no aura.toml)", sub);
+            return 1;
+        }
+        return aura::cli::run_package_trial_command(*root, argc, argv);
+    }
     bool as_json = false, all = false, front = false;
     std::string run, html, log_arg, lineage_id;
     for (int i = 3; i < argc; ++i) {

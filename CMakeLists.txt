@@ -365,6 +365,7 @@ target_sources(aura PRIVATE
     src/cli/package_lock.cpp
     src/cli/package_index.cpp
     src/cli/package_commands.cpp
+    src/cli/package_trial.cpp
     src/main.cpp)
 
 set_source_files_properties(src/core/contract_handler.cpp PROPERTIES COMPILE_FLAGS "${AURA_CONTRACT_INCLUDE_FLAGS}")
