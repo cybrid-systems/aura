@@ -34,6 +34,7 @@
 #include "compiler/package_roots.hh"  // #5696: fetch, cache, vendor, require map
 #include "compiler/package_native.hh" // #5698: native artifact build and call
 #include "compiler/package_caps.hh"   // #5700: aura pkg audit and the grant formula
+#include "compiler/package_lint.hh"   // #5815: aura pkg lint and publish's check
 #include <cerrno>                     // #5258: LSP transport read errors
 #include <poll.h>                     // #5258: LSP debounce without blocking reads
 #include <signal.h>
@@ -1368,8 +1369,10 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "Print one index line for this package. The tag vX.Y.Z must be the current\n"
      "commit and the worktree must be clean. --index appends that line under DIR.\n"
      "The same commit and tree is left unchanged. --dry-run checks the same rules\n"
-     "and prints the line without writing. This command does not open a pull\n"
-     "request; the line is the index pull request's body.\n"},
+     "and prints the line without writing. --dry-run and a real publish both run\n"
+     "aura pkg lint first. An under-declaration is an error and prints no index\n"
+     "line. This command does not open a pull request; the line is the index\n"
+     "pull request's body.\n"},
     {"index", "fetch the package index into the local cache",
      "usage: aura index update [--json] [--accept-keys] [--offline]\n"
      "\n"
@@ -1383,6 +1386,7 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "       aura pkg call <package> <symbol>\n"
      "       aura pkg audit [--preset P] [--grant CAP] [--deny-yanked]\n"
      "       aura pkg doctor [--json]\n"
+     "       aura pkg lint [DIR] [--json]\n"
      "\n"
      "build compiles native/ext.c into <name>-<version>-<target>.tar.zst and\n"
      "writes aura.lock.local. It does not change aura.lock and it does not upload.\n"
@@ -1391,7 +1395,11 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "application allows. It does not fetch and it does not write aura.lock.\n"
      "doctor checks git, curl, tar, zstd, libzstd, the AURA_PKG_* settings and\n"
      "the cache, and lists what this project still needs. It installs nothing;\n"
-     "it exits 1 when a check fails.\n"},
+     "it exits 1 when a check fails.\n"
+     "lint infers effects along the require closure and compares them with\n"
+     "[package] capabilities. An effect that is used and not declared is an\n"
+     "error. A declaration with no call site is a warning. aura publish\n"
+     "refuses an under-declaration.\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1804,6 +1812,53 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         if (argc < 3)
             return usage();
         const std::string_view action(argv[2]);
+        if (action == "lint") {
+            bool as_json = false;
+            std::string lint_dir;
+            for (int index = 3; index < argc; ++index) {
+                const std::string_view flag(argv[index]);
+                if (flag == "--json") {
+                    as_json = true;
+                    continue;
+                }
+                if (flag.starts_with('-') || !lint_dir.empty())
+                    return usage();
+                lint_dir = std::string(flag);
+            }
+            std::filesystem::path lint_root;
+            if (!lint_dir.empty()) {
+                std::error_code lint_ec;
+                if (!std::filesystem::is_directory(lint_dir, lint_ec)) {
+                    std::println(std::cerr, "error: {} is not a directory", lint_dir);
+                    return 1;
+                }
+                lint_root = lint_dir;
+            } else {
+                std::error_code lint_ec;
+                const auto lint_cwd = std::filesystem::current_path(lint_ec);
+                const auto found = find_project_root_4913(lint_cwd);
+                if (!found) {
+                    std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
+                                 lint_cwd.string());
+                    return 1;
+                }
+                lint_root = *found;
+            }
+            const auto report = aura::compiler::pkglint::lint_package(lint_root);
+            if (as_json) {
+                std::println("{}", report.json);
+                return report.ok ? 0 : 1;
+            }
+            if (!report.errors.empty())
+                std::print(std::cerr, "{}", report.errors);
+            if (!report.warnings.empty())
+                std::print(std::cerr, "{}", report.warnings);
+            if (!report.unknown.empty())
+                std::print(std::cerr, "{}", report.unknown);
+            if (!report.summary.empty())
+                std::println("{}", report.summary);
+            return report.ok ? 0 : 1;
+        }
         std::error_code pkg_ec;
         const auto pkg_cwd = std::filesystem::current_path(pkg_ec);
         const auto pkg_root = find_project_root_4913(pkg_cwd);

@@ -57,28 +57,9 @@ namespace {
     }
 
     void note_capability(TomlCaps& caps, std::string_view token) {
-        using security::kEffectExec;
-        using security::kEffectFfi;
-        using security::kEffectMacroSelfEvo;
-        using security::kEffectMutate;
-        using security::kEffectNetwork;
-        using security::kEffectRead;
-        using security::kEffectWrite;
-        if (token == "network")
-            caps.declared = static_cast<std::uint16_t>(caps.declared | kEffectNetwork);
-        else if (token == "io-read")
-            caps.declared = static_cast<std::uint16_t>(caps.declared | kEffectRead);
-        else if (token == "io-write")
-            caps.declared = static_cast<std::uint16_t>(caps.declared | kEffectWrite);
-        else if (token == "exec")
-            caps.declared = static_cast<std::uint16_t>(caps.declared | kEffectExec);
-        else if (token == "ffi") {
-            caps.declared = static_cast<std::uint16_t>(caps.declared | kEffectFfi);
+        caps.declared = static_cast<std::uint16_t>(caps.declared | capability_bit(token));
+        if (token == "ffi")
             caps.needs_allow_native = true;
-        } else if (token == "mutate")
-            caps.declared = static_cast<std::uint16_t>(caps.declared | kEffectMutate);
-        else if (token == "self-evo")
-            caps.declared = static_cast<std::uint16_t>(caps.declared | kEffectMacroSelfEvo);
     }
 
     void collect_quotes(std::string_view line, TomlCaps& caps) {
@@ -312,32 +293,7 @@ namespace {
     }
 
     [[nodiscard]] std::string join_caps(std::uint16_t bits) {
-        if (bits == 0)
-            return "(none)";
-        struct Named {
-            std::uint16_t bit;
-            const char* name;
-        };
-        constexpr Named kOrder[] = {
-            {security::kEffectNetwork, "network"},
-            {security::kEffectRead, "io-read"},
-            {security::kEffectWrite, "io-write"},
-            {security::kEffectExec, "exec"},
-            {security::kEffectFfi, "ffi"},
-            {security::kEffectMutate, "mutate"},
-            {security::kEffectMacroSelfEvo, "self-evo"},
-        };
-        std::string out;
-        for (const Named& item : kOrder) {
-            if ((bits & item.bit) == 0)
-                continue;
-            if (!out.empty())
-                out += ", ";
-            out += item.name;
-        }
-        if (out.empty())
-            return "(none)";
-        return out;
+        return format_capability_bits(bits);
     }
 
     [[nodiscard]] std::uint16_t take_grant_token(std::string_view token, bool& bad) noexcept {

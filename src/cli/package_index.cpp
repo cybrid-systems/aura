@@ -8,6 +8,7 @@
 #include "cli/package_index.hh"
 
 #include "compiler/package_fetch_guard.hh"
+#include "compiler/package_lint.hh"
 #include "compiler/package_tree.hh"
 
 #include <algorithm>
@@ -1523,6 +1524,19 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     }
     const std::string name = parsed.manifest().package.name;
     const std::string version = parsed.manifest().package.version;
+    const aura::compiler::pkglint::Report lint = aura::compiler::pkglint::lint_package(project);
+    if (!lint.warnings.empty())
+        std::print(std::cerr, "{}", lint.warnings);
+    if (!lint.unknown.empty())
+        std::print(std::cerr, "{}", lint.unknown);
+    if (!lint.ok) {
+        error = lint.errors;
+        while (!error.empty() && (error.back() == '\n' || error.back() == '\r'))
+            error.pop_back();
+        if (error.empty())
+            error = "error: package capability lint failed";
+        return false;
+    }
     std::string toplevel;
     if (!run_git({"-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel, error)) {
         error = "error: package root is not a git checkout";

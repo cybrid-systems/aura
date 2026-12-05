@@ -21,7 +21,11 @@ tenant root and returns its result; the in-process backend is not used, and
 the call goes to libgit2 in this process. With `AURA_ENABLE_GIT=OFF` neither
 prim exists, so the require fails.
 
-The package declares `exec`, `io-read`, and `io-write`. Until it has its own
+The package declares `exec`, `io-write`, and `network`. `git-jail` is
+write|exec by name, and `(git-jail "commit" ...)` also takes `network`
+because a commit hook may push (#2072). `io-read` was dropped: `read-file`
+is the application's `has_capability` grant, and the effect table does not
+emit it, so declaring it did not change admission. Until it has its own
 repository it ships with aura under `lib/contrib/`, which is not on the std
 search path.
 

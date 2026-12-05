@@ -6,6 +6,7 @@ so this banner names no issue.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -61,6 +62,36 @@ CASES = (
         5700,
         "evolved application code does not keep the package grant",
         "PackageCaps.test_evolved_code_is_root",
+    ),
+    (
+        5815,
+        "pkg lint names the primitive an under-declared package calls",
+        "PackageCaps.test_lint_under_declared_names_the_primitive",
+    ),
+    (
+        5815,
+        "an unused capability declaration is a warning",
+        "PackageCaps.test_lint_over_declared_warns",
+    ),
+    (
+        5815,
+        "a call through std/net infers network",
+        "PackageCaps.test_lint_std_net_is_network",
+    ),
+    (
+        5815,
+        "a dynamic call is unknown and not a false error",
+        "PackageCaps.test_lint_dynamic_call_is_unknown",
+    ),
+    (
+        5815,
+        "publish --dry-run rejects an under-declared package",
+        "PackageCaps.test_publish_dry_run_rejects_under_declared",
+    ),
+    (
+        5815,
+        "the four contrib packages match their inferred effects",
+        "PackageCaps.test_contrib_packages_match_inferred",
     ),
 )
 
@@ -120,6 +151,16 @@ def write_project(root: Path, deps: str, main: str, packages: dict[str, tuple[st
 
 def blob(proc: subprocess.CompletedProcess[str]) -> str:
     return proc.stdout + proc.stderr
+
+
+def write_lint_pkg(root: Path, name: str, capabilities: str, source: str) -> Path:
+    dest = root / name
+    dest.mkdir(parents=True, exist_ok=True)
+    caps = f"capabilities = [{capabilities}]\n" if capabilities else ""
+    text = f'[package]\nname = "{name}"\nversion = "0.1.0"\n{caps}exports = ["{name}/mod"]\n'
+    (dest / "aura.toml").write_text(text, encoding="utf-8")
+    (dest / "mod.aura").write_text(source, encoding="utf-8")
+    return dest
 
 
 def assert_transport(test: unittest.TestCase, proc: subprocess.CompletedProcess[str]) -> None:
@@ -372,6 +413,92 @@ class PackageCaps(unittest.TestCase):
         self.assertNotIn("not granted to package", text, text)
         self.assertNotIn("unbound variable: poke", text, text)
         assert_transport(self, ran)
+
+    def test_lint_under_declared_names_the_primitive(self) -> None:
+        source = '(export go)\n(define (go)\n  (http-get "http://127.0.0.1:1" 1))\n'
+        project = write_lint_pkg(self.root, "under", '"io-read"', source)
+        usage = invoke(self.root, ["pkg"])
+        self.assertNotEqual(usage.returncode, 0)
+        self.assertIn("aura pkg lint [DIR] [--json]", usage.stderr)
+        ran = invoke(self.root, ["pkg", "lint", str(project)])
+        self.assertNotEqual(ran.returncode, 0, blob(ran))
+        self.assertIn("mod.aura:3:", ran.stderr)
+        self.assertIn("http-get", ran.stderr)
+        self.assertIn("needs network", ran.stderr)
+        self.assertIn("fail: under inferred: network declared: io-read", ran.stdout)
+        listed = invoke(self.root, ["pkg", "lint", "--json", str(project)])
+        self.assertNotEqual(listed.returncode, 0, blob(listed))
+        payload = json.loads(listed.stdout)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["package"], "under")
+        self.assertEqual(payload["declared"], ["io-read"])
+        self.assertEqual(payload["inferred"], ["network"])
+        self.assertEqual(payload["errors"][0]["primitive"], "http-get")
+        self.assertEqual(payload["errors"][0]["capability"], "network")
+        self.assertEqual(payload["errors"][0]["line"], 3)
+        self.assertEqual(payload["warnings"], [{"capability": "io-read"}])
+
+    def test_lint_over_declared_warns(self) -> None:
+        project = write_lint_pkg(self.root, "over", '"network"', "(export go)\n(define (go) 1)\n")
+        ran = invoke(project, ["pkg", "lint"])
+        self.assertEqual(ran.returncode, 0, blob(ran))
+        self.assertIn("warning: network is declared and no call site uses it", ran.stderr)
+        self.assertNotIn("error:", ran.stderr)
+        self.assertIn("ok: over inferred: (none) declared: network", ran.stdout)
+        unknown = invoke(project, ["pkg", "lint", "--nope"])
+        self.assertNotEqual(unknown.returncode, 0)
+        self.assertIn("aura pkg lint", unknown.stderr)
+
+    def test_lint_std_net_is_network(self) -> None:
+        source = '(export go)\n(require "std/net" all:)\n(define (go url)\n  (http-get-json url))\n'
+        project = write_lint_pkg(self.root, "via", '"io-read"', source)
+        ran = invoke(project, ["pkg", "lint"])
+        self.assertNotEqual(ran.returncode, 0, blob(ran))
+        self.assertIn("http-get", ran.stderr)
+        self.assertIn("needs network", ran.stderr)
+        self.assertIn("via http-get-json", ran.stderr)
+        self.assertIn("mod.aura:4:", ran.stderr)
+
+    def test_lint_dynamic_call_is_unknown(self) -> None:
+        source = (
+            "(export go)\n"
+            "(define (go code)\n"
+            "  (apply (pick) 1)\n"
+            "  (eval code)\n"
+            "  (set-code code)\n"
+            '  \'(http-get "http://127.0.0.1:1"))\n'
+        )
+        project = write_lint_pkg(self.root, "dyn", "", source)
+        ran = invoke(project, ["pkg", "lint", "--json"])
+        self.assertEqual(ran.returncode, 0, blob(ran))
+        payload = json.loads(ran.stdout)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["errors"], [])
+        self.assertEqual(payload["inferred"], [])
+        reasons = {item["reason"] for item in payload["unknown"]}
+        self.assertEqual(reasons, {"apply", "eval", "set-code"})
+        self.assertNotIn("http-get", ran.stdout)
+
+    def test_publish_dry_run_rejects_under_declared(self) -> None:
+        source = '(export go)\n(define (go)\n  (http-get "http://127.0.0.1:1" 1))\n'
+        project = write_lint_pkg(self.root, "pub", '"io-read"', source)
+        ran = invoke(project, ["publish", "--dry-run"])
+        self.assertNotEqual(ran.returncode, 0, blob(ran))
+        self.assertIn("http-get", ran.stderr)
+        self.assertIn("needs network", ran.stderr)
+        self.assertNotIn("not a git checkout", ran.stderr)
+        self.assertEqual(ran.stdout.strip(), "")
+
+    def test_contrib_packages_match_inferred(self) -> None:
+        for name in ("aura-evo-algos", "aura-kir", "aura-mcp", "aura-git"):
+            project = ROOT / "lib" / "contrib" / name
+            ran = invoke(self.root, ["pkg", "lint", str(project), "--json"])
+            self.assertEqual(ran.returncode, 0, name + "\n" + blob(ran))
+            payload = json.loads(ran.stdout)
+            self.assertTrue(payload["ok"], payload)
+            self.assertEqual(payload["errors"], [], payload)
+            self.assertEqual(payload["warnings"], [], payload)
+            self.assertEqual(payload["package"], name)
 
 
 def load_tests(loader, tests, pattern):

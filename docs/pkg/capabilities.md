@@ -32,6 +32,19 @@ package. It prints the declaration and the capabilities this application
 allows. It does not fetch and it does not write `aura.lock`. `--preset` and
 `--grant` use the same tokens as `aura run`.
 
+`aura pkg lint [DIR]` infers the effects a package's exported modules reach,
+including calls that go through `std`, and compares that set with
+`[package] capabilities`. The names come from the same effect table the
+runtime uses. An effect that is used and not declared is an error and names
+the call (`file:line:column`, the primitive, and the package function that
+left the package when the primitive is inside `std`). A declared name with
+no supporting call is a warning. `apply` of a non-symbol, `eval`,
+`eval-current`, and `set-code` are reported as `unknown`: they are not
+under-declaration errors. `--json` prints the same report as one object.
+`aura publish`, including `--dry-run`, runs this check and refuses an
+under-declaration. Lint does not change runtime admission: the loader still
+admits only the intersection of the application grant and the declaration.
+
 Code installed with `set-code` / `eval-current` belongs to the application.
 It does not keep the package's declaration, and it does not gain capabilities
 the application did not grant.

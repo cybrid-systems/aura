@@ -160,7 +160,7 @@ class AuraGit(unittest.TestCase):
             self.assertTrue(proc.stdout.strip().endswith("trunk"), proc.stdout)
             self.assertNotIn("is leaving", proc.stderr)
             lock = (repo / "aura.lock").read_text(encoding="utf-8")
-            self.assertIn('capabilities = ["exec", "io-read", "io-write", "network"]', lock)
+            self.assertIn('capabilities = ["exec", "io-write", "network"]', lock)
 
     def test_fiber_calls(self) -> None:
         with tempfile.TemporaryDirectory() as td:

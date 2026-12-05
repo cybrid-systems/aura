@@ -162,6 +162,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/package_fetch_guard.cpp # Issue #5816: fetch transport guard
     src/compiler/package_native.cpp
     src/compiler/package_caps.cpp
+    src/compiler/package_lint.cpp
     src/compiler/ed25519_verify.cpp
     # Issue #4715: per-fiber COW overlay primitives (fiber:overlay-*).
     src/compiler/evaluator_primitives_fiber_cow.cpp
