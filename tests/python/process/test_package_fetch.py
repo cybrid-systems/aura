@@ -135,13 +135,15 @@ def file_url(path: Path) -> str:
 def force_rmtree(path: Path) -> None:
     if not path.exists():
         return
+    # os.chmod follows symlinks: a fixture symlink (a PATH stand-in for sh, an
+    # unsafe tarball member) would chmod its target outside the tree. Skip them.
     for dirpath, dirnames, filenames in os.walk(path):
         os.chmod(dirpath, 0o755)
-        for name in dirnames:
-            os.chmod(Path(dirpath) / name, 0o755)
-        for name in filenames:
-            mode = 0o755 if os.path.isdir(Path(dirpath) / name) else 0o644
-            os.chmod(Path(dirpath) / name, mode)
+        for name in (*dirnames, *filenames):
+            entry = Path(dirpath) / name
+            if entry.is_symlink():
+                continue
+            os.chmod(entry, 0o755 if entry.is_dir() else 0o644)
     shutil.rmtree(path)
 
 

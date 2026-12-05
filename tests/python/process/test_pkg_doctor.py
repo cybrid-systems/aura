@@ -77,7 +77,9 @@ class PkgDoctor(unittest.TestCase):
         sha = commit_repo(repo)
         project = self.root / "app"
         deps = f'dep = {{ git = "{file_url(repo)}", version = "=1.0.0" }}\n'
-        write_project(project, deps, PROGRAM, lock_package("dep", "git+" + file_url(repo), sha, canonical_tree_hash(repo)))
+        write_project(
+            project, deps, PROGRAM, lock_package("dep", "git+" + file_url(repo), sha, canonical_tree_hash(repo))
+        )
         return project
 
     def full_path(self) -> Path:
@@ -123,7 +125,9 @@ class PkgDoctor(unittest.TestCase):
         )
         subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
         missing = str(self.root / "nowhere" / "libzstd.so.1")
-        ran = self.invoke(repo, ["pkg", "build", "--dest", str(self.root / "out")], AURA_PKG_LIBZSTD=missing, LD_LIBRARY_PATH="")
+        ran = self.invoke(
+            repo, ["pkg", "build", "--dest", str(self.root / "out")], AURA_PKG_LIBZSTD=missing, LD_LIBRARY_PATH=""
+        )
         self.assertNotEqual(ran.returncode, 0, ran.stdout)
         self.assertIn("libzstd.so.1", ran.stderr)
         self.assertIn("libzstd1", ran.stderr)
@@ -143,7 +147,17 @@ class PkgDoctor(unittest.TestCase):
         bad = [c for c in report["checks"] if c["status"] != "ok"]
         self.assertEqual(bad, [])
         names = {c["name"] for c in report["checks"]}
-        for name in ("tool:git", "tool:curl", "tool:tar", "tool:zstd", "lib:libzstd", "env:AURA_PKG_INDEX", "env:AURA_PKG_MIRROR", "env:AURA_PKG_OFFLINE", "cache"):
+        for name in (
+            "tool:git",
+            "tool:curl",
+            "tool:tar",
+            "tool:zstd",
+            "lib:libzstd",
+            "env:AURA_PKG_INDEX",
+            "env:AURA_PKG_MIRROR",
+            "env:AURA_PKG_OFFLINE",
+            "cache",
+        ):
             self.assertIn(name, names)
         for row in report["checks"]:
             self.assertEqual(set(row), {"name", "status", "detail", "hint"})
@@ -182,7 +196,10 @@ class PkgDoctor(unittest.TestCase):
         programs = dict(re.findall(r'case Tool::(\w+):\s*return "([^"]+)";', source.split("tool_purpose")[0]))
         self.assertEqual(sorted(programs), sorted(members))
         guide = GUIDE.read_text()
-        table = guide.split("## External tools", 1)[1].split("\n## ", 1)[0]
+        section = guide.split("## External tools", 1)[1].split("\n## ", 1)[0]
+        # The tool table is the first table of the section (header "| Tool |");
+        # the --json field table below it is not a list of tools.
+        table = section.split("| Tool |", 1)[1].split("\n\n", 1)[0]
         rows = re.findall(r"^\| `([^`]+)`", table, re.M)
         documented = {row.split()[0] for row in rows}
         for program in programs.values():
@@ -197,7 +214,9 @@ class PkgDoctor(unittest.TestCase):
             "src/compiler/package_native.cpp": "run_compiler",
             "src/cli/package_trial.cpp": "run_child",
         }
-        files = sorted((ROOT / "src" / "compiler").glob("package_*.cpp")) + sorted((ROOT / "src" / "cli").glob("package_*.cpp"))
+        files = sorted((ROOT / "src" / "compiler").glob("package_*.cpp")) + sorted(
+            (ROOT / "src" / "cli").glob("package_*.cpp")
+        )
         for path in files:
             rel = path.relative_to(ROOT).as_posix()
             text = path.read_text()

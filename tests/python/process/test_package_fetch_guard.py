@@ -230,7 +230,13 @@ class FetchGuard(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertIn("hello-dep", ran.stdout)
         self.assertEqual(victim.read_text(), "untouched\n")
-        self.assertEqual(sorted(p.name for p in tmp.iterdir()), ["aura-pkg-err", "aura-pkg-out", "err", "out"])
+        # The pre-placed links are still links to the victim, and no capture
+        # directory (aura-pkg-XXXXXX) is left behind. Other runtime files in
+        # TMPDIR (for example the audit log) are not the fetch's business.
+        for name in ("aura-pkg-out", "aura-pkg-err", "out", "err"):
+            self.assertTrue((tmp / name).is_symlink(), name)
+        leftovers = sorted(p.name for p in tmp.iterdir() if p.name.startswith("aura-pkg-") and not p.is_symlink())
+        self.assertEqual(leftovers, [])
 
 
 def load_tests(loader, tests, pattern):
