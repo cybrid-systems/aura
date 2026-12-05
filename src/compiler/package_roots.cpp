@@ -7,6 +7,7 @@
 
 #include "compiler/package_roots.hh"
 
+#include "compiler/package_fetch_guard.hh"
 #include "compiler/package_native.hh"
 #include "compiler/package_tree.hh"
 
@@ -21,7 +22,6 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -152,11 +152,11 @@ namespace {
                 }
                 continue;
             }
-            const std::size_t eq = trimmed.find('=');
-            if (eq == std::string::npos)
+            const std::size_t eq_pos = trimmed.find('=');
+            if (eq_pos == std::string::npos)
                 continue;
-            const std::string key = trim_view(std::string_view(trimmed).substr(0, eq));
-            const std::string raw = trim_view(std::string_view(trimmed).substr(eq + 1));
+            const std::string key = trim_view(std::string_view(trimmed).substr(0, eq_pos));
+            const std::string raw = trim_view(std::string_view(trimmed).substr(eq_pos + 1));
             if (current == nullptr || raw.empty() || raw.front() != '"')
                 continue;
             std::string value;
@@ -336,82 +336,22 @@ namespace {
         return false;
     }
 
-    bool run_command(const std::vector<std::string>& args, std::string* output,
-                     std::string& error) {
-        if (args.empty()) {
-            error = "error: empty command";
-            return false;
-        }
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        const fs::path out_path =
-            fs::temp_directory_path() /
-            std::format("aura-pkg-{}-{}.out", static_cast<long long>(::getpid()), stamp);
-        const fs::path err_path =
-            fs::temp_directory_path() /
-            std::format("aura-pkg-{}-{}.err", static_cast<long long>(::getpid()), stamp);
-        const pid_t pid = ::fork();
-        if (pid < 0) {
-            error = "error: cannot fork";
-            return false;
-        }
-        if (pid == 0) {
-            ::setenv("GIT_TERMINAL_PROMPT", "0", 1);
-            ::setenv("GIT_CONNECT_TIMEOUT", "5", 1);
-            const int out_fd = ::open(out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            const int err_fd = ::open(err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            if (out_fd >= 0) {
-                ::dup2(out_fd, STDOUT_FILENO);
-                ::close(out_fd);
-            }
-            if (err_fd >= 0) {
-                ::dup2(err_fd, STDERR_FILENO);
-                ::close(err_fd);
-            }
-            std::vector<std::string> owned = args;
-            std::vector<char*> argv;
-            argv.reserve(owned.size() + 1);
-            for (std::string& arg : owned)
-                argv.push_back(arg.data());
-            argv.push_back(nullptr);
-            ::execvp(argv[0], argv.data());
-            ::_exit(127);
-        }
-        int status = 0;
-        if (::waitpid(pid, &status, 0) < 0) {
-            error = "error: wait failed";
-            std::error_code ec;
-            fs::remove(out_path, ec);
-            fs::remove(err_path, ec);
-            return false;
-        }
-        std::string stdout_text;
-        std::string stderr_text;
-        std::string ignored;
-        read_binary(out_path, stdout_text, ignored);
-        read_binary(err_path, stderr_text, ignored);
-        std::error_code ec;
-        fs::remove(out_path, ec);
-        fs::remove(err_path, ec);
-        if (output != nullptr)
-            *output = stdout_text;
-        const bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
-        if (ok)
-            return true;
-        std::string detail = trim_view(stderr_text);
-        if (detail.size() > 240)
-            detail.resize(240);
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
-            error = std::format("error: {} is not installed", args[0]);
-        else if (detail.empty())
-            error = std::format("error: {} failed", args[0]);
-        else
-            error = std::format("error: {} failed: {}", args[0], detail);
-        return false;
+    // Issue #5816: every git/curl/tar child runs through the shared guard:
+    // private O_EXCL temp files, its own process group and a total timeout.
+    using guard::RunStatus;
+    using guard::Tool;
+
+    bool run_command(Tool tool, const std::vector<std::string>& args, std::string* output,
+                     std::string& error, RunStatus* status = nullptr) {
+        const RunStatus ran = guard::run_tool(tool, args, output, error);
+        if (status != nullptr)
+            *status = ran;
+        return ran == RunStatus::Ok;
     }
 
     bool git_head(const fs::path& repo, std::string& head, std::string& error) {
         std::string output;
-        if (!run_command({"git", "-C", repo.string(), "rev-parse", "HEAD"}, &output, error))
+        if (!run_command(Tool::Git, {"-C", repo.string(), "rev-parse", "HEAD"}, &output, error))
             return false;
         head = trim_view(output);
         lower_ascii(head);
@@ -434,29 +374,48 @@ namespace {
         fs::remove_all(root / ".git", ec);
     }
 
+    // *timed_out: a transport hang already used the whole AURA_PKG_TIMEOUT;
+    // the caller must not try further tags or the archive fallback.
     bool clone_tag(const std::string& remote, const Pin& pin, const fs::path& dest,
-                   std::string& error) {
+                   std::string& error, bool* timed_out = nullptr) {
         std::error_code ec;
+        if (!guard::remote_allowed(remote, error))
+            return false;
+        if (!pin.commit.empty() && !hex_digits(pin.commit, 40)) {
+            error =
+                std::format("error: lockfile commit for \"{}\" is not a 40-digit hex id", pin.name);
+            return false;
+        }
+        const guard::Limits lim = guard::limits();
+        auto finish = [&](std::string& err) {
+            if (guard::check_tree_size(dest.string(), lim, err))
+                return true;
+            fs::remove_all(dest, ec);
+            return false;
+        };
         const std::vector<std::string> tags{"v" + pin.version, pin.version};
         std::string last = error;
         for (const std::string& tag : tags) {
             fs::remove_all(dest, ec);
             std::string cmd_error;
-            const std::vector<std::string> args{"git",
-                                                "-c",
-                                                "core.autocrlf=false",
-                                                "-c",
-                                                "advice.detachedHead=false",
-                                                "clone",
-                                                "--depth",
-                                                "1",
-                                                "--branch",
-                                                tag,
-                                                remote,
-                                                dest.string()};
-            if (!run_command(args, nullptr, cmd_error)) {
+            const std::vector<std::string> args{"-c",    "core.autocrlf=false",
+                                                "-c",    "advice.detachedHead=false",
+                                                "clone", "--depth",
+                                                "1",     "--branch",
+                                                tag,     "--",
+                                                remote,  dest.string()};
+            RunStatus ran = RunStatus::Ok;
+            if (!run_command(Tool::Git, args, nullptr, cmd_error, &ran)) {
                 last = cmd_error;
                 fs::remove_all(dest, ec);
+                // A hang already used the whole timeout and a missing git
+                // will not appear for the next tag: stop here.
+                if (ran == RunStatus::TimedOut || ran == RunStatus::Missing) {
+                    if (timed_out != nullptr)
+                        *timed_out = ran == RunStatus::TimedOut;
+                    error = cmd_error;
+                    return false;
+                }
                 continue;
             }
             std::string head;
@@ -473,7 +432,7 @@ namespace {
                     pin.version, pin.name, pin.commit, head);
                 return false;
             }
-            return true;
+            return finish(error);
         }
         if (!pin.commit.empty()) {
             fs::remove_all(dest, ec);
@@ -482,23 +441,24 @@ namespace {
                 error = std::format("error: cannot create {}", dest.string());
                 return false;
             }
-            if (!run_command({"git", "-c", "core.autocrlf=false", "init", dest.string()}, nullptr,
-                             error))
-                return false;
-            if (!run_command({"git", "-C", dest.string(), "remote", "add", "origin", remote},
+            if (!run_command(Tool::Git, {"-c", "core.autocrlf=false", "init", dest.string()},
                              nullptr, error))
                 return false;
-            if (!run_command(
-                    {"git", "-C", dest.string(), "fetch", "--depth", "1", "origin", pin.commit},
-                    nullptr, error)) {
+            if (!run_command(Tool::Git,
+                             {"-C", dest.string(), "remote", "add", "--", "origin", remote},
+                             nullptr, error))
+                return false;
+            if (!run_command(Tool::Git,
+                             {"-C", dest.string(), "fetch", "--depth", "1", "origin", pin.commit},
+                             nullptr, error)) {
                 fs::remove_all(dest, ec);
                 if (!last.empty())
                     error = last;
                 return false;
             }
-            if (!run_command(
-                    {"git", "-C", dest.string(), "checkout", "--detach", "--quiet", "FETCH_HEAD"},
-                    nullptr, error)) {
+            if (!run_command(Tool::Git,
+                             {"-C", dest.string(), "checkout", "--detach", "--quiet", "FETCH_HEAD"},
+                             nullptr, error)) {
                 fs::remove_all(dest, ec);
                 return false;
             }
@@ -515,7 +475,7 @@ namespace {
                     pin.version, pin.name, pin.commit, head);
                 return false;
             }
-            return true;
+            return finish(error);
         }
         error = last.empty() ? std::format("error: cannot fetch \"{}\" {}", pin.name, pin.version)
                              : last;
@@ -535,6 +495,9 @@ namespace {
         return true;
     }
 
+    // Issue #5816: list before extracting. Only regular files and directories
+    // with relative, '..'-free names, within the file-count and byte limits,
+    // reach `tar -x`; ownership and modes from the archive are not applied.
     bool extract_archive(const fs::path& archive, const fs::path& dest, std::string& error) {
         std::error_code ec;
         fs::remove_all(dest, ec);
@@ -544,14 +507,25 @@ namespace {
             return false;
         }
         const std::string name = archive.filename().string();
-        std::vector<std::string> args{"tar"};
+        std::vector<std::string> codec;
         if (name.ends_with(".tar.zst") || name.ends_with(".tzst"))
-            args.insert(args.end(), {"--zstd", "-xf", archive.string(), "-C", dest.string()});
+            codec = {"--zstd"};
         else if (name.ends_with(".tar.gz") || name.ends_with(".tgz"))
-            args.insert(args.end(), {"-xzf", archive.string(), "-C", dest.string()});
-        else
-            args.insert(args.end(), {"-xf", archive.string(), "-C", dest.string()});
-        if (!run_command(args, nullptr, error)) {
+            codec = {"-z"};
+        std::vector<std::string> list = codec;
+        list.insert(list.end(), {"-tv", "-f", archive.string()});
+        std::string listing;
+        const guard::Limits lim = guard::limits();
+        if (!run_command(Tool::Tar, list, &listing, error) ||
+            !guard::check_tar_listing(listing, lim, error)) {
+            fs::remove_all(dest, ec);
+            return false;
+        }
+        std::vector<std::string> args = codec;
+        args.insert(args.end(), {"--no-same-owner", "--no-same-permissions", "-x", "-f",
+                                 archive.string(), "-C", dest.string()});
+        if (!run_command(Tool::Tar, args, nullptr, error) ||
+            !guard::check_tree_size(dest.string(), lim, error)) {
             fs::remove_all(dest, ec);
             return false;
         }
@@ -560,8 +534,21 @@ namespace {
 
     bool fetch_http(const std::string& url, const fs::path& dest, std::string& error) {
         fs::create_directories(dest.parent_path());
-        return run_command({"curl", "--fail", "--silent", "--show-error", "--location", "--proto",
-                            "=http,https", "--output", dest.string(), url},
+        // Issue #5816: https only (also across redirects) unless
+        // AURA_PKG_ALLOW_INSECURE=1, bounded connect/total time and size.
+        const guard::Limits lim = guard::limits();
+        const std::string proto = lim.allow_insecure ? "=http,https" : "=https";
+        if (!lim.allow_insecure && url.starts_with("http://")) {
+            error = std::format("error: refusing to download {} over plain http; use https:// or "
+                                "set AURA_PKG_ALLOW_INSECURE=1",
+                                url);
+            return false;
+        }
+        return run_command(Tool::Curl,
+                           {"--fail", "--silent", "--show-error", "--location", "--proto", proto,
+                            "--proto-redir", proto, "--connect-timeout", "10", "--max-time",
+                            std::to_string(lim.timeout_seconds), "--max-filesize",
+                            std::to_string(lim.max_bytes), "--output", dest.string(), url},
                            nullptr, error);
     }
 
@@ -804,9 +791,10 @@ namespace {
                 pin.version);
             return false;
         }
-        if (clone_tag(remote, pin, dest, error))
+        bool hung = false;
+        if (clone_tag(remote, pin, dest, error, &hung))
             return true;
-        if (!remote.starts_with("http://") && !remote.starts_with("https://"))
+        if (hung || (!remote.starts_with("http://") && !remote.starts_with("https://")))
             return false;
         const std::string archive = remote + "/archive/refs/tags/v" + pin.version + ".tar.gz";
         const fs::path tarball = dest.string() + ".tar.gz";
@@ -1245,6 +1233,62 @@ bool verify_project(const fs::path& project, std::vector<PinReport>& rows, std::
     return all_ok;
 }
 
+bool project_tool_needs(const fs::path& project, std::vector<ToolNeed>& needs, std::string& error) {
+    std::vector<Pin> pins;
+    if (!read_lock_pins(project, pins, error))
+        return false;
+    auto need = [&](std::string_view tool, const Pin& pin, std::string why, bool fallback) {
+        needs.push_back(ToolNeed{std::string(tool), pin.name, std::move(why), fallback});
+    };
+    auto archive_tools = [&](const Pin& pin, const std::string& name, bool fallback) {
+        need("tar", pin, "unpack source tarball " + name, fallback);
+        if (name.ends_with(".tar.zst") || name.ends_with(".tzst"))
+            need("zstd", pin, "tar --zstd for " + name, fallback);
+    };
+    for (const Pin& pin : pins) {
+        std::error_code ec;
+        if (pin.source.starts_with("path+"))
+            continue;
+        bool present = false;
+        bool local_build = false;
+        Native native;
+        if (!effective_native(project, pin, present, local_build, native, error))
+            return false;
+        if (present)
+            need("libzstd", pin, "unpack the native artifact (.tar.zst)", false);
+        if (fs::is_directory(project / "vendor" / pin.name, ec))
+            continue;
+        std::string ignored;
+        const fs::path cached = cache_path(pin, ignored);
+        if (!cached.empty() && fs::is_directory(cached, ec)) {
+            continue;
+        }
+        if (present && !local_build) {
+            fs::path local;
+            if (!as_local(rewrite_url(native.url), local))
+                need("curl", pin, "download native artifact " + native.url, false);
+        }
+        std::string remote = pin.source;
+        if (remote.starts_with("git+"))
+            remote.erase(0, 4);
+        remote = rewrite_url(remote);
+        fs::path local;
+        if (as_local(remote, local)) {
+            if (fs::is_directory(local, ec) && is_git_repo(local))
+                need("git", pin, "clone " + remote, false);
+            else if (fs::is_regular_file(local, ec))
+                archive_tools(pin, local.filename().string(), false);
+            continue;
+        }
+        need("git", pin, "clone " + remote, false);
+        if (remote.starts_with("https://") || remote.starts_with("http://")) {
+            need("curl", pin, "download the tag archive when git cannot fetch", true);
+            archive_tools(pin, "v" + pin.version + ".tar.gz", true);
+        }
+    }
+    return true;
+}
+
 bool vendor_project(const fs::path& project, bool offline, std::string& error) {
     if (offline)
         ::setenv("AURA_PKG_OFFLINE", "1", 1);
@@ -1326,8 +1370,9 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         const fs::path tmp =
             vendor / std::format("MANIFEST.tmp-{}-{}", static_cast<long long>(::getpid()),
                                  static_cast<long long>(stamp) + attempt);
-        const int fd = open_with_mode(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-        if (fd < 0) {
+        const int out_fd =
+            open_with_mode(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        if (out_fd < 0) {
             if (errno == EEXIST)
                 continue;
             error = "error: cannot write vendor/MANIFEST";
@@ -1336,19 +1381,19 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         std::string_view rest(body);
         bool wrote = true;
         while (!rest.empty()) {
-            const ssize_t n = ::write(fd, rest.data(), rest.size());
-            if (n < 0) {
+            const ssize_t written = ::write(out_fd, rest.data(), rest.size());
+            if (written < 0) {
                 if (errno == EINTR)
                     continue;
                 wrote = false;
                 break;
             }
-            rest.remove_prefix(static_cast<std::size_t>(n));
+            rest.remove_prefix(static_cast<std::size_t>(written));
         }
-        if (wrote && ::close(fd) != 0)
+        if (wrote && ::close(out_fd) != 0)
             wrote = false;
         else if (!wrote)
-            ::close(fd);
+            ::close(out_fd);
         if (!wrote) {
             fs::remove(tmp, ec);
             error = "error: cannot write vendor/MANIFEST";

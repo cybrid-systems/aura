@@ -28,6 +28,7 @@
 #include "cli/package_manifest.hh"    // #5694: aura.toml package manifest
 #include "cli/package_lock.hh"        // #5695: minimal version selection, aura.lock
 #include "cli/package_commands.hh"    // #5703: add / remove / update / fetch / verify
+#include "cli/package_doctor.hh"      // #5818: aura pkg doctor
 #include "cli/package_trial.hh"       // #5704: aura evo pkg-trial / pkg-rollback
 #include "cli/package_index.hh"       // #5697: sparse index read and publish line
 #include "compiler/package_roots.hh"  // #5696: fetch, cache, vendor, require map
@@ -1381,12 +1382,16 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "usage: aura pkg build [--target TARGET] [--dest DIR]\n"
      "       aura pkg call <package> <symbol>\n"
      "       aura pkg audit [--preset P] [--grant CAP] [--deny-yanked]\n"
+     "       aura pkg doctor [--json]\n"
      "\n"
      "build compiles native/ext.c into <name>-<version>-<target>.tar.zst and\n"
      "writes aura.lock.local. It does not change aura.lock and it does not upload.\n"
      "call loads the locked host artifact and prints one integer.\n"
      "audit lists each dependency's declared capabilities and the ones this\n"
-     "application allows. It does not fetch and it does not write aura.lock.\n"},
+     "application allows. It does not fetch and it does not write aura.lock.\n"
+     "doctor checks git, curl, tar, zstd, libzstd, the AURA_PKG_* settings and\n"
+     "the cache, and lists what this project still needs. It installs nothing;\n"
+     "it exits 1 when a check fails.\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1802,6 +1807,16 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         std::error_code pkg_ec;
         const auto pkg_cwd = std::filesystem::current_path(pkg_ec);
         const auto pkg_root = find_project_root_4913(pkg_cwd);
+        if (action == "doctor") {
+            // Issue #5818: works outside a project too.
+            bool doctor_json = false;
+            for (int i = 3; i < argc; ++i) {
+                if (std::string_view(argv[i]) != "--json")
+                    return usage();
+                doctor_json = true;
+            }
+            return aura::cli::run_pkg_doctor(pkg_root, doctor_json);
+        }
         if (!pkg_root) {
             std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
                          pkg_cwd.string());

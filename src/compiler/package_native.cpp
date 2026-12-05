@@ -7,6 +7,7 @@
 #include "compiler/package_native.hh"
 
 #include "cli/package_index.hh"
+#include "compiler/package_fetch_guard.hh"
 #include "compiler/ed25519_verify.hh"
 #include "compiler/package_tree.hh"
 
@@ -25,6 +26,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -175,11 +177,39 @@ namespace {
     bool zstd_api(ZstdApi& api, std::string& error) {
         if (api.compress != nullptr)
             return true;
-        api.handle = ::dlopen("libzstd.so.1", RTLD_LAZY | RTLD_LOCAL);
-        if (api.handle == nullptr)
-            api.handle = ::dlopen("libzstd.so", RTLD_LAZY | RTLD_LOCAL);
+        // Issue #5818: AURA_PKG_LIBZSTD names the library explicitly (a path
+        // on machines that keep it outside the loader path).
+        const char* override_name = std::getenv("AURA_PKG_LIBZSTD");
+        const bool overridden = override_name != nullptr && *override_name != '\0';
+        std::string reason;
+        if (overridden) {
+            // Only an absolute path is accepted: a bare name would be looked
+            // up through the loader path, which is what the override avoids.
+            const std::string_view chosen(override_name);
+            if (!chosen.starts_with('/')) {
+                reason = "AURA_PKG_LIBZSTD must be an absolute path";
+            } else {
+                // The user's own environment names the library to load.
+                // NOLINTNEXTLINE(clang-analyzer-optin.taint.GenericTaint)
+                api.handle = ::dlopen(override_name, RTLD_LAZY | RTLD_LOCAL);
+            }
+        } else {
+            api.handle = ::dlopen("libzstd.so.1", RTLD_LAZY | RTLD_LOCAL);
+            if (api.handle == nullptr) {
+                if (const char* why = ::dlerror(); why != nullptr)
+                    reason = why;
+                api.handle = ::dlopen("libzstd.so", RTLD_LAZY | RTLD_LOCAL);
+            }
+        }
         if (api.handle == nullptr) {
-            error = "error: zstd is not available";
+            if (const char* why = ::dlerror(); reason.empty() && why != nullptr)
+                reason = why;
+            error = std::format(
+                "error: native packages need libzstd.so.1, which could not be loaded ({}); "
+                "install the zstd runtime library (Debian/Ubuntu: libzstd1, "
+                "Fedora/openEuler: libzstd) or set AURA_PKG_LIBZSTD=/path/to/libzstd.so.1; "
+                "run `aura pkg doctor`",
+                reason.empty() ? std::string(overridden ? override_name : "libzstd.so.1") : reason);
             return false;
         }
         api.compress = load_symbol<decltype(api.compress)>(api.handle, "ZSTD_compress");
@@ -190,7 +220,10 @@ namespace {
         api.is_error = load_symbol<decltype(api.is_error)>(api.handle, "ZSTD_isError");
         if (api.compress == nullptr || api.bound == nullptr || api.decompress == nullptr ||
             api.frame_size == nullptr || api.is_error == nullptr) {
-            error = "error: zstd is not available";
+            error = "error: libzstd.so.1 was loaded but lacks the ZSTD_* symbols aura needs; "
+                    "run `aura pkg doctor`";
+            ::dlclose(api.handle);
+            api = ZstdApi{}; // a partial load must not read as available next time
             return false;
         }
         return true;
@@ -292,13 +325,10 @@ namespace {
         tar.append(pad, '\0');
     }
 
+    // Issue #5816: one member-name rule for artifacts and source archives;
+    // artifacts keep the ustar 100-byte name field as their bound.
     bool safe_member_name(const std::string& name) {
-        if (name.empty() || name.size() > 100 || name.front() == '/' ||
-            name.find('\\') != std::string::npos)
-            return false;
-        if (name.find("..") != std::string::npos)
-            return false;
-        return true;
+        return guard::safe_member_name(name, 100);
     }
 
     struct Member {
@@ -1209,6 +1239,17 @@ namespace {
     }
 
 } // namespace
+
+bool zstd_library_status(std::string& detail) {
+    std::string error;
+    if (!zstd_api(zstd(), error)) {
+        detail = error;
+        return false;
+    }
+    const char* override_name = std::getenv("AURA_PKG_LIBZSTD");
+    detail = override_name != nullptr && *override_name != '\0' ? override_name : "libzstd.so.1";
+    return true;
+}
 
 bool native_recorded_signature_ok(std::string_view sha256_hex, std::string_view sig,
                                   std::string_view key, std::string& error) {

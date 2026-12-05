@@ -7,14 +7,10 @@
 
 #include "cli/package_index.hh"
 
+#include "compiler/package_fetch_guard.hh"
 #include "compiler/package_tree.hh"
 
-#include <fcntl.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include <algorithm>
-#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -894,67 +890,12 @@ namespace {
         out.push_back('"');
     }
 
+    // Issue #5816: same guarded runner as package fetch (private temp files,
+    // process group, AURA_PKG_TIMEOUT).
     [[nodiscard]] bool run_git(const std::vector<std::string>& args, std::string* output,
                                std::string& error) {
-        if (args.empty()) {
-            error = "error: empty command";
-            return false;
-        }
-        std::vector<std::string> owned = args;
-        std::vector<char*> argv;
-        argv.reserve(owned.size() + 1);
-        for (std::string& arg : owned)
-            argv.push_back(arg.data());
-        argv.push_back(nullptr);
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        const fs::path out_path =
-            fs::temp_directory_path() /
-            std::format("aura-index-{}-{}.out", static_cast<long long>(::getpid()), stamp);
-        const fs::path err_path =
-            fs::temp_directory_path() /
-            std::format("aura-index-{}-{}.err", static_cast<long long>(::getpid()), stamp);
-        const pid_t pid = ::fork();
-        if (pid < 0) {
-            error = "error: cannot fork";
-            return false;
-        }
-        if (pid == 0) {
-            ::setenv("GIT_TERMINAL_PROMPT", "0", 1);
-            const int out_fd = ::open(out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            const int err_fd = ::open(err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            if (out_fd < 0 || err_fd < 0 || ::dup2(out_fd, STDOUT_FILENO) < 0 ||
-                ::dup2(err_fd, STDERR_FILENO) < 0)
-                ::_exit(127);
-            ::close(out_fd);
-            ::close(err_fd);
-            ::execvp(argv[0], argv.data());
-            ::_exit(127);
-        }
-        int status = 0;
-        if (::waitpid(pid, &status, 0) < 0) {
-            error = "error: wait failed";
-            std::error_code ec;
-            fs::remove(out_path, ec);
-            fs::remove(err_path, ec);
-            return false;
-        }
-        std::string stdout_text;
-        std::string stderr_text;
-        std::string ignored;
-        aura::pkg::read_binary(out_path, stdout_text, ignored);
-        aura::pkg::read_binary(err_path, stderr_text, ignored);
-        std::error_code ec;
-        fs::remove(out_path, ec);
-        fs::remove(err_path, ec);
-        if (output != nullptr)
-            *output = std::move(stdout_text);
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-            return true;
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
-            error = std::format("error: {} is not installed", args[0]);
-        else
-            error = std::format("error: {} failed", args[0]);
-        return false;
+        return aura::pkg::guard::run_tool(aura::pkg::guard::Tool::Git, args, output, error) ==
+               aura::pkg::guard::RunStatus::Ok;
     }
 
     [[nodiscard]] bool normalize_sig(std::string_view text, std::string& out, std::string& error) {
@@ -1237,70 +1178,31 @@ namespace {
             fs::remove(stop, ec);
     }
 
+    // Issue #5816/#5818: the index client goes through the same guarded runner
+    // as package fetch (private 0700 temp dir, process group, AURA_PKG_TIMEOUT,
+    // "required program ... run aura pkg doctor" when curl is missing).
     [[nodiscard]] bool run_curl(const std::vector<std::string>& args, std::string& output,
                                 std::string& error) {
-        if (args.empty()) {
+        if (args.empty() || args.front() != "curl") {
             error = "error: empty command";
             return false;
         }
-        std::vector<std::string> owned = args;
-        std::vector<char*> argv;
-        argv.reserve(owned.size() + 1);
-        for (std::string& arg : owned)
-            argv.push_back(arg.data());
-        argv.push_back(nullptr);
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        const fs::path out_path =
-            fs::temp_directory_path() /
-            std::format("aura-index-{}-{}.out", static_cast<long long>(::getpid()), stamp);
-        const fs::path err_path =
-            fs::temp_directory_path() /
-            std::format("aura-index-{}-{}.err", static_cast<long long>(::getpid()), stamp);
-        const pid_t pid = ::fork();
-        if (pid < 0) {
-            error = "error: cannot fork";
-            remove_file(out_path);
-            remove_file(err_path);
-            return false;
-        }
-        if (pid == 0) {
-            const int out_fd = ::open(out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            const int err_fd = ::open(err_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            if (out_fd < 0 || err_fd < 0 || ::dup2(out_fd, STDOUT_FILENO) < 0 ||
-                ::dup2(err_fd, STDERR_FILENO) < 0)
-                ::_exit(127);
-            ::close(out_fd);
-            ::close(err_fd);
-            ::execvp(argv[0], argv.data());
-            ::_exit(127);
-        }
-        int status = 0;
-        if (::waitpid(pid, &status, 0) < 0) {
-            error = "error: wait failed";
-            remove_file(out_path);
-            remove_file(err_path);
-            return false;
-        }
-        std::string stdout_text;
-        std::string stderr_text;
-        std::string ignored;
-        aura::pkg::read_binary(out_path, stdout_text, ignored);
-        aura::pkg::read_binary(err_path, stderr_text, ignored);
-        remove_file(out_path);
-        remove_file(err_path);
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
-            output = std::move(stdout_text);
+        const std::vector<std::string> rest(args.begin() + 1, args.end());
+        std::string detail;
+        const auto status =
+            aura::pkg::guard::run_tool(aura::pkg::guard::Tool::Curl, rest, &output, detail);
+        if (status == aura::pkg::guard::RunStatus::Ok)
             return true;
+        if (status == aura::pkg::guard::RunStatus::Missing) {
+            error = detail;
+        } else {
+            constexpr std::string_view kPrefix = "error: ";
+            std::string_view why(detail);
+            if (why.starts_with(kPrefix))
+                why.remove_prefix(kPrefix.size());
+            error = why.empty() ? std::string("error: index download failed")
+                                : std::format("error: index download failed ({})", why);
         }
-        std::string detail = aura::pkg::trim_copy(stderr_text);
-        if (detail.size() > 240)
-            detail.resize(240);
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 127)
-            error = "error: curl is not installed";
-        else if (detail.empty())
-            error = "error: index download failed";
-        else
-            error = std::format("error: index download failed: {}", detail);
         return false;
     }
 
@@ -1622,8 +1524,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     const std::string name = parsed.manifest().package.name;
     const std::string version = parsed.manifest().package.version;
     std::string toplevel;
-    if (!run_git({"git", "-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel,
-                 error)) {
+    if (!run_git({"-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel, error)) {
         error = "error: package root is not a git checkout";
         return false;
     }
@@ -1635,14 +1536,14 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         return false;
     }
     std::string porcelain;
-    if (!run_git({"git", "-C", project.string(), "status", "--porcelain"}, &porcelain, error))
+    if (!run_git({"-C", project.string(), "status", "--porcelain"}, &porcelain, error))
         return false;
     if (!aura::pkg::trim_copy(porcelain).empty()) {
         error = "error: worktree is not clean";
         return false;
     }
     std::string head;
-    if (!run_git({"git", "-C", project.string(), "rev-parse", "HEAD"}, &head, error))
+    if (!run_git({"-C", project.string(), "rev-parse", "HEAD"}, &head, error))
         return false;
     head = aura::pkg::trim_copy(head);
     aura::pkg::lower_ascii(head);
@@ -1653,8 +1554,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     const std::string spec = "v" + version + "^{commit}";
     std::string peeled;
     std::string tag_error;
-    if (!run_git({"git", "-C", project.string(), "rev-parse", "--verify", spec}, &peeled,
-                 tag_error)) {
+    if (!run_git({"-C", project.string(), "rev-parse", "--verify", spec}, &peeled, tag_error)) {
         error = std::format("error: tag v{} is missing", version);
         return false;
     }
@@ -1669,8 +1569,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         return false;
     std::string remote;
     std::string remote_error;
-    if (!run_git({"git", "-C", project.string(), "remote", "get-url", "origin"}, &remote,
-                 remote_error))
+    if (!run_git({"-C", project.string(), "remote", "get-url", "origin"}, &remote, remote_error))
         remote.clear();
     remote = aura::pkg::trim_copy(remote);
     if (remote.empty())

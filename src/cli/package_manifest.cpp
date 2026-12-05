@@ -8,6 +8,7 @@
 #include "cli/package_manifest.hh"
 
 #include "cli/package_index.hh"
+#include "compiler/package_fetch_guard.hh"
 
 #include <algorithm>
 #include <cstdlib>
@@ -163,6 +164,10 @@ namespace {
             error = "git url must be non-empty";
             return false;
         }
+        if (url.front() == '-') {
+            error = "git url must not start with '-'";
+            return false;
+        }
         if (url.find('#') != std::string_view::npos) {
             error = "git url must not contain '#'";
             return false;
@@ -173,6 +178,13 @@ namespace {
         }
         if (!url.starts_with("git@") && url.find("://") == std::string_view::npos) {
             error = "git url must contain :// or start with git@";
+            return false;
+        }
+        // Issue #5816: same protocol allow-list as fetch time.
+        std::string reason;
+        if (!aura::pkg::guard::remote_allowed(url, reason)) {
+            constexpr std::string_view kPrefix = "error: ";
+            error = reason.starts_with(kPrefix) ? reason.substr(kPrefix.size()) : reason;
             return false;
         }
         return true;

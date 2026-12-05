@@ -66,6 +66,19 @@ struct PinReport {
                                       std::string_view package, std::string_view symbol, int& value,
                                       std::string& error);
 
+// Issue #5818: which external programs this project still needs on this
+// machine. Path dependencies, vendored packages and packages already in the
+// cache need none. `tool` is git, curl, tar, zstd or libzstd; `fallback` marks
+// the https archive path used only when git cannot fetch.
+struct ToolNeed {
+    std::string tool;
+    std::string package;
+    std::string why;
+    bool fallback = false;
+};
+[[nodiscard]] bool project_tool_needs(const std::filesystem::path& project,
+                                      std::vector<ToolNeed>& needs, std::string& error);
+
 } // namespace aura::pkg
 
 #endif // AURA_COMPILER_PACKAGE_ROOTS_HH
