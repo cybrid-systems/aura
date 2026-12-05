@@ -570,6 +570,39 @@ void test_offload_quota_per_tenant() {
 
 } // namespace
 
+// Issue #5702: a lazy pool grows one worker per concurrent task, up to
+// `threads`, so four blocking tasks still overlap.
+void test_lazy_workers_grow_to_demand() {
+    RecordingSink sink;
+    OffloadPool::Config cfg;
+    cfg.threads = 4;
+    cfg.lazy_workers = true;
+    OffloadPool pool(cfg);
+    std::atomic<int> inside{0};
+    std::atomic<int> peak{0};
+    auto job = [&inside, &peak](const SnapshotInput&, std::stop_token) {
+        const int now = inside.fetch_add(1) + 1;
+        int seen = peak.load();
+        while (now > seen && !peak.compare_exchange_weak(seen, now)) {
+        }
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        while (peak.load() < 4 && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(1ms);
+        inside.fetch_sub(1);
+        return Result{};
+    };
+    std::vector<std::shared_ptr<Ticket>> tickets;
+    for (int i = 0; i < 4; ++i) {
+        tickets.push_back(std::make_shared<Ticket>());
+        CHECK(pool.try_submit(job, input_for("lazy"), tickets.back(), &sink) ==
+              SubmitStatus::Accepted);
+    }
+    CHECK(sink.wait_for(4));
+    CHECK(peak.load() == 4);
+    for (const auto& ticket : tickets)
+        CHECK(ticket->status.load(std::memory_order_acquire) == Status::Done);
+}
+
 int main() {
     test_exception_becomes_failed();
     test_queue_full_is_rejected_without_notification();
@@ -581,6 +614,7 @@ int main() {
     test_weighted_dispatch_order();
     test_no_class_starvation_under_batch_flood();
     test_offload_quota_per_tenant();
+    test_lazy_workers_grow_to_demand();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

@@ -83,6 +83,8 @@ OffloadPool::OffloadPool(Config cfg)
     if (cfg_.class_queue_cap == 0)
         cfg_.class_queue_cap = cfg_.queue_cap;
     workers_.reserve(cfg_.threads);
+    if (cfg_.lazy_workers)
+        return;
     for (std::size_t i = 0; i < cfg_.threads; ++i) {
         workers_.emplace_back([this](std::stop_token st) { worker_loop(std::move(st)); });
     }
@@ -147,6 +149,12 @@ SubmitStatus OffloadPool::try_submit(Job job, std::shared_ptr<const SnapshotInpu
     while (class_depth > class_peak && !class_queue_depth_peak_[ci].compare_exchange_weak(
                                            class_peak, class_depth, std::memory_order_relaxed)) {
     }
+    // Issue #5702: a lazy pool grows while queued + running work exceeds
+    // its started workers. shutdown() stops accepting under this lock first,
+    // so workers_ never grows after it starts joining.
+    if (cfg_.lazy_workers && workers_.size() < cfg_.threads &&
+        running_ + queued_total_ > workers_.size())
+        workers_.emplace_back([this](std::stop_token st) { worker_loop(std::move(st)); });
     cv_.notify_one();
     return SubmitStatus::Accepted;
 }

@@ -1654,8 +1654,12 @@ void run_serve_async_bench(const std::string& file_path, int num_workers) {
     // 2. Create scheduler with worker threads
     Scheduler sched(num_workers);
     // Issue #5702: the bench face runs scripts with fibers, so BLOCKING
-    // aura_ext primitives get the same offload pool as run_serve_async.
-    aura::offload::OffloadService::instance().start(&sched);
+    // aura_ext primitives get the same offload pool as run_serve_async. Its
+    // threads start on first use, so a bench that never offloads keeps its
+    // thread count.
+    aura::offload::OffloadPool::Config offload_cfg;
+    offload_cfg.lazy_workers = true;
+    aura::offload::OffloadService::instance().start(&sched, offload_cfg);
     aura::offload::install_ext_offload_park();
     // Issue #4854 safety: bench denseness keeps Done fibers owned too.
     sched.set_retire_done_fibers_disabled(true);

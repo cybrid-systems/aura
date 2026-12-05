@@ -459,6 +459,8 @@ namespace {
     // 1 timeout, 2 cancelled, anything else an error.
     extern "C" int aura_io_wait_fd(int fd, std::uint32_t want_events, int timeout_ms) noexcept
         __attribute__((weak));
+    // src/compiler/evaluator_primitives_messaging.cpp; weak like the above.
+    extern "C" int aura_fiber_cancel_take_current() noexcept __attribute__((weak));
 
     extern "C" int aura_ext_host_wait_fd(int fd, std::uint32_t events, std::int64_t timeout_ms) {
         constexpr std::uint32_t kKnown = AURA_EXT_FD_READ | AURA_EXT_FD_WRITE;
@@ -481,6 +483,10 @@ namespace {
             case 1:
                 return AURA_EXT_ETIMEDOUT;
             case 2:
+                // Like wait-fd (#5716): the call that sees the cancel takes it,
+                // so the fiber can still send its result.
+                if (aura_fiber_cancel_take_current != nullptr)
+                    (void)aura_fiber_cancel_take_current();
                 return AURA_EXT_ECANCELED;
             default:
                 return AURA_EXT_EIO;
