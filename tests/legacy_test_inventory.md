@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 965 | Preferred destination suites |
-| **Total scanned** | **965** | |
+| `tests/core/test_*.cpp` | 966 | Preferred destination suites |
+| **Total scanned** | **966** | |
 
 ### Related artifacts
 
@@ -43,7 +43,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 90 | 90 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 135 | 135 | P2 — often thin schema probes; collapse into obs matrix |
-| `uncategorized` | Uncategorized / mixed | 0 | 0 | 88 | 88 | P3 — review case-by-case |
+| `uncategorized` | Uncategorized / mixed | 0 | 0 | 89 | 89 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
 
@@ -413,6 +413,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_cross_cow_drift_contract.cpp`
 - `tests/compiler/test_cross_cow_soft_migrate.cpp`
 - `tests/core/test_cross_tenant_grant_toctou.cpp`
+- `tests/core/test_crypto_vectors.cpp`
 - `tests/compiler/test_current_source_roundtrip.cpp`
 - `tests/stdlib/test_datetime.cpp`
 - `tests/compiler/test_dce_branch_block_id_overprotect.cpp`
@@ -2136,13 +2137,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_verify_parse_shared_helper.cpp` (—) [domain_suite, theme_compiler] — Issue #1771 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_workspace_mtx_contention.cpp` (—) [domain_suite, theme_compiler] — AC1: Source cites #2523; residual strategy documented
 
-### `uncategorized` — Uncategorized / mixed (88)
+### `uncategorized` — Uncategorized / mixed (89)
 
 **Target:** manual triage before domain placement
 
 **Priority:** P3 — review case-by-case
 
-#### domain/ (88)
+#### domain/ (89)
 
 - `tests/core/test_address_bits_scratch.cpp` (—) [domain_suite, theme_core] — AC1: bit_cast round-trips a pointer and an integer address
 - `tests/compiler/test_and_or_error_value.cpp` (—) [domain_suite, theme_compiler] — (#4535 contract: only the UNCAUGHT face prints).
@@ -2180,6 +2181,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_core_builtins_review.cpp` (—) [domain_suite, theme_compiler] — test_core_builtins_review.cpp — Issue #564:
 - `tests/compiler/test_cross_cow_batch.cpp` (—) [small, batch_driver, domain_suite, theme_compiler] — test_cross_cow_batch.cpp — thematic multi-TU batch
 - `tests/core/test_cross_tenant_grant_toctou.cpp` (—) [domain_suite, theme_core] — tests/core/test_cross_tenant_grant_toctou.cpp — Issue #3597
+- `tests/core/test_crypto_vectors.cpp` (—) [domain_suite, theme_core] — test_crypto_vectors.cpp — Issue #5701: src/core/crypto against published
 - `tests/compiler/test_eval_current_no_auto_fix.cpp` (—) [large, domain_suite, theme_compiler] — AC1: last form lambda → closure returned unchanged
 - `tests/compiler/test_eval_quoted_datum.cpp` (—) [domain_suite, theme_compiler] — AC1: (eval '(+ 1 2)) is 3
 - `tests/core/test_general_object_pin_coverage_gate.cpp` (—) [large, domain_suite, theme_core] — AC1: Linter fails when a listed inventory site lacks wire call

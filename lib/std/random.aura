@@ -3,6 +3,8 @@
 ;
 ; Linear Congruential Generator (LCG).
 ; Uses integer arithmetic only — no external deps.
+; Deterministic and predictable: NOT for security (tokens, nonces, salts,
+; keys). Use (crypto:random-bytes n) from std/crypto (#5701) for those.
 ; Default seed: 123456789
 
 (export
