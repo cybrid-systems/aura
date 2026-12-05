@@ -514,6 +514,7 @@ std::optional<std::string> Evaluator::apply_module_export_filter(Env* mod_env) {
             kept.push_back(b);
     }
     mod_env->replace_string_bindings(kept);
+    export_listed_envs_.insert(mod_env); // Issue #5822
     // Issue #5197: leave the names in the innermost set. The load frame
     // discards that set on return and restores the parent. Clearing here
     // would wipe the parent if this ran outside the frame.

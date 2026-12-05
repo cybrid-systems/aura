@@ -94,14 +94,20 @@ namespace {
 } // namespace
 
 void Evaluator::forget_import_bind_origin(const Env* env) noexcept {
-    if (env != nullptr)
-        import_bind_origin_.erase(env);
+    if (env == nullptr)
+        return;
+    import_bind_origin_.erase(env);
+    export_listed_envs_.erase(env);
 }
 
 void Evaluator::warn_import_overwrite(Env* env, const std::string& name,
                                       const types::EvalValue& val, std::string_view module_path) {
-    if (env == nullptr || name.empty() || suppress_import_warnings_)
+    // Issue #5822: the origin record below is also how a bare require tells
+    // a module's own binding from one it imported, so it is kept even when
+    // the warnings are suppressed.
+    if (env == nullptr || name.empty())
         return;
+    const bool quiet = suppress_import_warnings_;
     const std::string label = primitives_detail::import_module_label(module_path);
     // Bindings are cells. A re-export may be a fresh cell holding the same
     // closure (module-get) or the original cell (import). Compare the value
@@ -126,7 +132,7 @@ void Evaluator::warn_import_overwrite(Env* env, const std::string& name,
     const bool tracked = found != by_name.end();
     const auto incoming = unwrap(val);
     const bool same_installed = tracked && local && unwrap(*local) == unwrap(found->second.value);
-    if (tracked && local && found->second.module != label && same_installed &&
+    if (!quiet && tracked && local && found->second.module != label && same_installed &&
         unwrap(*local) != incoming) {
         std::println(std::cerr,
                      "warning: {} was already defined by {}; {}'s definition will overwrite it.",
@@ -135,7 +141,7 @@ void Evaluator::warn_import_overwrite(Env* env, const std::string& name,
     // Issue #5238: a module export must not silently replace a core primitive
     // with a different contract. Re-exporting the primitive value itself
     // (`(define floor floor)`) is not an override and stays quiet.
-    if (env->lookup_primitive(name) && !types::is_primitive(incoming) &&
+    if (!quiet && env->lookup_primitive(name) && !types::is_primitive(incoming) &&
         !is_known_core_wrapper(label, name) && (!tracked || found->second.module != label) &&
         (!local || unwrap(*local) != incoming)) {
         std::println(std::cerr,
@@ -336,8 +342,29 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
                 ++inj_n;
             }
         } else {
-            // Prefix injection: bind both prefix:name and bare name for each export
+            // Prefix injection: bind both prefix:name and bare name for each export.
+            // Issue #5822: a module without (export ...) publishes its whole
+            // env, including what it imported itself (already prefixed by its
+            // own requires). Re-prefixing those multiplied the names at every
+            // level of a module DAG (d:c:a:x, c:a:x, ...): load time grew
+            // ~2x per level. Such a re-export is bound under its own name
+            // only — exactly what (require ... all:) binds. An export list
+            // is the module's chosen surface and is prefixed as written.
+            const bool whole_env = !ev.export_listed_envs_.contains(loaded_env);
+            const auto origin_it = ev.import_bind_origin_.find(loaded_env);
+            auto imported_here = [&](const std::string& name, const EvalValue& val) {
+                if (!whole_env || origin_it == ev.import_bind_origin_.end())
+                    return false;
+                const auto found = origin_it->second.find(name);
+                return found != origin_it->second.end() &&
+                       unwrap_bind(found->second.value) == unwrap_bind(val);
+            };
             for (auto& [name, val] : loaded_env->bindings()) {
+                if (imported_here(name, val)) {
+                    inject_one(name, val);
+                    ++inj_n;
+                    continue;
+                }
                 auto prefixed = prefix + name;
                 // Env::bind copies key strings — do not intern prefixed
                 // names into the workspace string heap (no psid capture).

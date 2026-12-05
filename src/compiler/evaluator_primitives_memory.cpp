@@ -311,6 +311,7 @@ void RegSplitParts::register_memory_coverage_gc_primitives(
             destroy_defuse_index();
             ev.modules_.clear();
             ev.module_cache_.clear();
+            ev.export_listed_envs_.clear(); // Issue #5822: those module envs are gone
             ev.current_flat_.store(nullptr, std::memory_order_relaxed);
             ev.current_pool_.store(nullptr, std::memory_order_relaxed);
             ev.workspace_flat_ = nullptr;
@@ -460,6 +461,7 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             destroy_defuse_index();
             ev.modules_.clear();
             ev.module_cache_.clear();
+            ev.export_listed_envs_.clear(); // Issue #5822: those module envs are gone
             ev.current_flat_.store(nullptr, std::memory_order_relaxed);
             ev.current_pool_.store(nullptr, std::memory_order_relaxed);
             ev.workspace_flat_ = nullptr;
