@@ -7,7 +7,6 @@
 // aura binary only, beside offload_eval_bridge.cpp.
 #include "offload/offload_service.h"
 
-#include "compiler/messaging_bridge.h"
 #include "core/perf_obs.hh"
 #include "serve/fiber.h"
 
@@ -50,8 +49,10 @@ namespace {
             return 0;
         }
         const auto& ticket = sub.ticket;
-        // Siblings on a shared evaluator keep running while this one waits.
-        ::aura::messaging::DensenessBodyLockWaitGuard unblock_body;
+        // Same park as OffloadService::await: a scheduler yield, so sibling
+        // fibers on this worker keep running. No body-lock wait guard: that
+        // guard is for an OS-thread wait (#4711), and releasing the eval
+        // mutex across a fiber yield inverts its order with the body lock.
         ::aura::perf_obs::FiberBlockScope block_scope(::aura::perf_obs::BlockCategory::Offload,
                                                       "ext:blocking");
         while (!terminal(ticket->status.load(std::memory_order_acquire))) {
