@@ -1032,10 +1032,7 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
 
 bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast::NodeId target_node,
                                std::uint64_t ref_tenant) noexcept {
-    // A package denial parks its sentence here. Clear first so a later
-    // non-package false return keeps format_deny_reason. The #3526 redirect
-    // re-enters this function; the inner clear is empty when the outer
-    // package check already passed.
+    // Clear a parked package sentence (#5700). The #3526 redirect re-enters.
     package_deny_[0] = '\0';
     // Issue #5190: hash-set! / hash-remove! on a hash that has not been
     // stored in a workspace (and is not reachable from one) is a local
@@ -1053,9 +1050,8 @@ bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast:
     if ((op == "vector-set!" || op == "vector-fill!") &&
         aura_vector_mutate_operand_is_unpublished() != 0)
         return true;
-    // Issue #5700: declaration ∩ application grant. The unpublished local
-    // builds above return before this, so they stay package-exempt. A deny
-    // returns before check_and_record_effect and does not record an allow.
+    // Issue #5700: declaration intersected with the application grant.
+    // Unpublished local builds returned above and stay package-exempt.
     if (deny_package_capability(req_bits))
         return false;
     // Issue #3526: NodeId + ref_tenant 0 routes through for_node_id (#2658).
