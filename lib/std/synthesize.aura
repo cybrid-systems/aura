@@ -10,9 +10,9 @@
 ; docs/stdlib/layering.md).
 ;
 ; Issue #5007: synthesize:fill / synthesize:optimize / synthesize:define /
-; synthesize:register-template stay in the engine. They own state Aura
-; cannot reach (the template map, the LLM call inside the mutation
-; boundary, the genetic strategy state). The searchable strategy part is
+; synthesize:register-template stay in the engine because the
+; kernel contract owns state Aura cannot reach: the template map, the LLM
+; call inside the mutation boundary, and the genetic strategy state. The searchable strategy part is
 ; std/search and the closed loop is std/agent.
 
 (export synthesize:test-driven synthesize:debug synthesize:project
