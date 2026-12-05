@@ -27,7 +27,7 @@ project you can edit:
 | command | what it does |
 |---|---|
 | `aura run [entry.aura]` | runs `entry` from `aura.toml` (default `main.aura`) with the project root as cwd and the project's `preset` |
-| `aura test` | runs every `tests/*.aura` and compares stdout with the `.golden` beside it; `--update` rewrites the goldens |
+| `aura test` | runs every `tests/*.aura` with the project's `preset` and compares stdout with the `.golden` beside it; `--update` rewrites the goldens |
 | `(require "lib/x")` | resolves from the project root; `"./x"` stays relative to the requiring file |
 
 `aura.toml` keys the runner uses for the program itself: `entry`, `preset`,
@@ -102,8 +102,10 @@ sandbox off:
 | dev minus something | `--preset dev --deny write` |
 
 The preset can also come from `AURA_PRESET=dev` or `preset = "dev"` in
-`aura.toml` (the flag wins, then the env var, then the file). Every run with a
-preset prints one line naming the effective capabilities, for example
+`aura.toml` (the flag wins, then the env var, then the file). `aura test`
+resolves it the same way and passes it to every test it runs, so a test sees
+the project preset without repeating the flag. Every run with a preset prints
+one line naming the effective capabilities, for example
 
     aura: preset=dev sandbox=restricted caps=mutate,read,write (tenant=0, ws=0)
 

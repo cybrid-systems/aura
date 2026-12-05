@@ -1166,13 +1166,37 @@ static int aura_test_4913(const std::filesystem::path& root, const std::vector<s
     const auto tmp =
         fs::temp_directory_path(ec) / std::format("aura-test-{}", static_cast<long>(::getpid()));
     fs::create_directories(tmp, ec);
+    // Issue #5828: each test child is a plain single-file run, so it does not
+    // read the project's aura.toml preset. Resolve it here with the same
+    // precedence as `aura run` — CLI --preset, then AURA_PRESET, then
+    // aura.toml — and hand it over explicitly. --grant/--deny still layer on
+    // top of that preset.
+    bool cli_preset = false;
+    for (const auto& o : opts) {
+        if (o == "--preset" || o.starts_with("--preset=")) {
+            cli_preset = true;
+            break;
+        }
+    }
+    std::vector<std::string> child_opts = opts;
+    if (!cli_preset) {
+        std::string preset;
+        if (const char* env = std::getenv("AURA_PRESET"); env != nullptr && env[0] != '\0')
+            preset = env;
+        else
+            preset = aura::compiler::pkgcap::project_preset(root.string());
+        if (!preset.empty()) {
+            child_opts.insert(child_opts.begin(), std::string("--preset"));
+            child_opts.insert(child_opts.begin() + 1, std::move(preset));
+        }
+    }
     int failed = 0;
     for (std::size_t i = 0; i < tests.size(); ++i) {
         const auto& t = tests[i];
         const auto out_p = tmp / std::format("{}.out", i);
         const auto err_p = tmp / std::format("{}.err", i);
         std::string cmd = sh_quote_4913(self) + " --quiet";
-        for (const auto& o : opts)
+        for (const auto& o : child_opts)
             cmd += " " + sh_quote_4913(o);
         cmd += " " + sh_quote_4913(t.string()) + " </dev/null >" + sh_quote_4913(out_p.string()) +
                " 2>" + sh_quote_4913(err_p.string());
@@ -1265,9 +1289,12 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "  --locked  fail when aura.lock disagrees with the manifest\n"
      "  --frozen  do not write aura.lock or use the network\n"},
     {"test", "run tests/*.aura against tests/*.golden",
-     "usage: aura test [--update] [tests/x.aura …]\n"
+     "usage: aura test [--update] [options] [tests/x.aura …]\n"
      "\n"
+     "Each test runs with the project's aura.toml preset (the flag wins, then\n"
+     "AURA_PRESET, then the file), the same precedence as aura run.\n"
      "  --update  rewrite the .golden files from the current output\n"
+     "  --preset dev|ci|prod, --grant CAPS, --deny CAPS, --quiet\n"
      "  --locked  fail when aura.lock disagrees with the manifest\n"
      "  --frozen  do not write aura.lock or use the network\n"},
     {"add", "add a dependency and update aura.lock",
