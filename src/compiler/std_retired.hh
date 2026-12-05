@@ -24,7 +24,9 @@ struct StdRetired {
 inline constexpr StdRetired kStdRetired[] = {
     {"synthesize-v2", "synthesize", "(require \"std/synthesize\" all:)"},
     {"pipeline", "synthesize", "(require \"std/synthesize\" all:)"},
-    {"compat", "", "the engine forms (query :children (query :parent n)), (query :find name), and (query :by-marker m)"},
+    {"compat", "",
+     "the engine forms (query :children (query :parent n)), (query :find name), and (query "
+     ":by-marker m)"},
     {"edsl-test-harness", "", "std/test (test-case / check)"},
     {"ast-viz", "", "tools/ast-viz.aura in the aura source tree"},
     {"bench", "", "tests/bench/bench.aura in the aura source tree"},

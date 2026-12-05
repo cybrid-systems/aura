@@ -363,9 +363,9 @@ types::EvalValue Evaluator::fail_unresolved_module(const std::string& path, bool
     // Issue #5710: a std module that left std says where it went.
     if (const auto* retired = aura::module_search::std_retired(path);
         retired != nullptr && retired->forward.empty()) {
-        last_module_load_failure_ += std::format(
-            ": std/{} was removed from the standard library (#5710); use {}", retired->stem,
-            retired->hint);
+        last_module_load_failure_ +=
+            std::format(": std/{} was removed from the standard library (#5710); use {}",
+                        retired->stem, retired->hint);
     }
     // Issue #4918: say where we looked.
     if (!host_policy) {
@@ -667,8 +667,8 @@ static void warn_std_forwarded(const std::string& spec) {
         if (!seen.emplace(retired->stem).second)
             return;
     }
-    std::println(std::cerr, "warning: std/{} was merged into std/{} (#5710); use {}",
-                 retired->stem, retired->forward, retired->hint);
+    std::println(std::cerr, "warning: std/{} was merged into std/{} (#5710); use {}", retired->stem,
+                 retired->forward, retired->hint);
 }
 
 static void warn_std_package_departure(const std::string& resolved) {

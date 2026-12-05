@@ -627,6 +627,14 @@ HOMES: tuple[Home, ...] = (
         note=("Production sandbox / Restricted process checks. Behavior assertions do not go in this file."),
     ),
     _h(
+        "std retired",
+        "python",
+        "tests/python/process/test_std_retired.py",
+        ("std/pipeline", "std/synthesize-v2", "std/compat", "retired std module"),
+        roots=("src/compiler/std_retired.hh", "lib/std/synthesize.aura"),
+        note="lib/std modules retired from std: forwarded names warn once, removed names say where they went.",
+    ),
+    _h(
         "package manifest",
         "python",
         "tests/python/process/test_package_manifest.py",
