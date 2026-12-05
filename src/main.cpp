@@ -1012,6 +1012,12 @@ static int write_template_4913(std::string_view tpl, const std::filesystem::path
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto channel = project_channel_4913();
+    std::string ident(name);
+    for (char& c : ident)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+            c = '_';
+    if (!ident.empty() && ident.front() >= '0' && ident.front() <= '9')
+        ident.insert(0, 1, '_');
     int n = 0;
     for (const auto& f : kTemplates4913) {
         if (f.tpl != tpl)
@@ -1021,6 +1027,9 @@ static int write_template_4913(std::string_view tpl, const std::filesystem::path
             body.replace(p, 8, name);
         for (std::size_t p = 0; (p = body.find("{{channel}}", p)) != std::string::npos;)
             body.replace(p, 11, channel);
+        // {{ident}}: the name as a C identifier (native-package probe symbol).
+        for (std::size_t p = 0; (p = body.find("{{ident}}", p)) != std::string::npos;)
+            body.replace(p, 9, ident);
         const fs::path dst = dir / fs::path(f.path);
         fs::create_directories(dst.parent_path(), ec);
         std::ofstream out(dst, std::ios::binary);
@@ -1060,7 +1069,8 @@ static std::optional<std::filesystem::path> make_demo_4913(std::string_view tpl)
     return dir;
 }
 
-// `aura new [app|evolve|agent] <dir>`
+// `aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>`;
+// `--template NAME` is the same as the positional template.
 static int aura_new_4913(int argc, char** argv) {
     auto known = [](std::string_view t) {
         for (const auto& f : kTemplates4913)
@@ -1070,25 +1080,32 @@ static int aura_new_4913(int argc, char** argv) {
     };
     std::string tpl = "app";
     std::string dir;
-    if (argc == 3 && !known(argv[2])) {
+    if (argc == 5 && std::string_view(argv[2]) == "--template") {
+        tpl = argv[3];
+        dir = argv[4];
+    } else if (argc == 5 && std::string_view(argv[3]) == "--template") {
+        tpl = argv[4];
+        dir = argv[2];
+    } else if (argc == 3 && !known(argv[2])) {
         dir = argv[2];
     } else if (argc == 4) {
         tpl = argv[2];
         dir = argv[3];
     } else {
-        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent] <dir>");
+        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
         return 1;
     }
     if (dir.starts_with("-") || tpl.starts_with("-")) {
         std::println(std::cerr, "error: unknown option '{}'", dir.starts_with("-") ? dir : tpl);
-        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent] <dir>");
+        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
         return 1;
     }
     if (!known(tpl)) {
         std::println(std::cerr, "error: unknown template '{}'", tpl);
         std::println(std::cerr, "hint: app (modules + tests), evolve (prints KEEP / ROLLBACK "
                                 "in the terminal), evolve-moo (multi-objective + QD, no LLM), "
-                                "agent (two orch roles in a dialogue)");
+                                "agent (two orch roles in a dialogue), package (a publishable "
+                                "package), native-package (a package with native/ext.c)");
         return 1;
     }
     namespace fs = std::filesystem;
@@ -1220,13 +1237,16 @@ struct SubHelp4935 {
 };
 inline constexpr SubHelp4935 kSubHelp4935[] = {
     {"new", "create a project (aura.toml, tests, CI, README)",
-     "usage: aura new [app|evolve|evolve-moo|agent] <dir>\n"
+     "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>\n"
      "\n"
      "Scaffold a project in <dir> (must not exist or be empty).\n"
-     "  app         modules + tests (default)\n"
-     "  evolve      live AST: each KEEP / ROLLBACK printed in the terminal\n"
-     "  evolve-moo  multi-objective + QD search (mock proposer, no LLM)\n"
-     "  agent       orchestrated workflow\n"},
+     "  app             modules + tests (default)\n"
+     "  evolve          live AST: each KEEP / ROLLBACK printed in the terminal\n"
+     "  evolve-moo      multi-objective + QD search (mock proposer, no LLM)\n"
+     "  agent           orchestrated workflow\n"
+     "  package         a publishable package ([package], tests, CI)\n"
+     "  native-package  a package with native/ext.c and MANIFEST.json\n"
+     "  --template NAME is the same as the positional template.\n"},
     {"demo", "watch a definition evolve in the terminal",
      "usage: aura demo [evolve|agent]\n"
      "\n"
@@ -4801,7 +4821,7 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "");
     std::println(out, "Projects (#4913):");
     std::println(out,
-                 "  {} new [app|evolve|evolve-moo|agent] <dir>  scaffold aura.toml, "
+                 "  {} new [app|evolve|evolve-moo|agent|package|native-package] <dir>  scaffold aura.toml, "
                  "tests/, CI, README",
                  prog);
     std::println(out,
