@@ -1,14 +1,16 @@
-// package_index.hh — sparse package index (#5697).
+// package_index.hh — sparse package index (#5697, #5811).
 //
-// A local directory is the index (a checkout or a mirror). This step does
-// not open a network connection. Layout and the signing payload are
-// docs/pkg/index.md. Git dependencies do not read the index.
+// A local directory is read in place. An http(s) URL, or no AURA_PKG_INDEX,
+// is the remote index (default kDefaultIndexUrl) cached under
+// ~/.aura/index/<sha256>/. aura run and aura test never fetch; aura add,
+// update, fetch, and `aura index update` do. Layout: docs/pkg/index.md.
 #ifndef AURA_CLI_PACKAGE_INDEX_HH
 #define AURA_CLI_PACKAGE_INDEX_HH
 
 #include "cli/package_manifest.hh"
 
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -57,6 +59,38 @@ struct IndexRelease {
                                       const std::filesystem::path& index_root, bool write,
                                       std::string_view signature, std::string& line,
                                       std::string& error);
+
+inline constexpr std::string_view kDefaultIndexUrl = "https://github.com/cybrid-systems/aura-index";
+
+struct IndexFileState {
+    std::string path;
+    std::string status; // fetched, not-modified, cached
+};
+
+struct IndexUpdate {
+    std::string source;
+    std::string cache;
+    std::vector<IndexFileState> files;
+};
+
+// Directory load_package_index should read. No network. present is false when
+// a remote source has no cached config.json yet.
+[[nodiscard]] bool package_index_root(std::filesystem::path& root, bool& present,
+                                      std::string& error);
+
+// Install config.json `packages` when that field is present. A missing file
+// leaves the compiled allowlist. A malformed file is an error.
+[[nodiscard]] bool apply_index_official_names(const std::filesystem::path& root,
+                                              std::string& error);
+
+// Cache config.json and each named package file. A local directory is not
+// copied. fetch_config forces config.json (aura index update, and any call
+// that must notice a key change). Offline reads the cache only.
+[[nodiscard]] bool sync_package_index(std::span<const std::string> packages, bool accept_keys,
+                                      bool fetch_config, IndexUpdate& report, std::string& error);
+
+// aura index update [--json] [--accept-keys] [--offline]. No project required.
+[[nodiscard]] int run_index_command(int argc, char** argv);
 
 } // namespace aura::cli
 

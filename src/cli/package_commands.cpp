@@ -1,6 +1,7 @@
 // package_commands.cpp — aura add / remove / update / fetch / verify (#5703).
 #include "cli/package_commands.hh"
 
+#include "cli/package_index.hh"
 #include "cli/package_lock.hh"
 #include "cli/package_manifest.hh"
 #include "compiler/package_roots.hh"
@@ -348,6 +349,25 @@ namespace {
         return 1;
     }
 
+    // Install official names from a local directory or an already-cached
+    // config.json. Does not fetch. The following sync downloads what add,
+    // update, and fetch are about to resolve.
+    bool prime_index(std::string& error) {
+        fs::path root;
+        bool present = false;
+        if (!package_index_root(root, present, error))
+            return false;
+        if (!present)
+            return true;
+        return apply_index_official_names(root, error);
+    }
+
+    bool sync_index_names(const std::vector<std::string>& names, bool fetch_config,
+                          std::string& error) {
+        IndexUpdate report;
+        return sync_package_index(names, false, fetch_config, report, error);
+    }
+
     int usage(std::string_view text) {
         std::println(std::cerr, "{}", text);
         return 2;
@@ -372,7 +392,12 @@ namespace {
         std::string text;
         Manifest manifest;
         std::string error;
+        if (!prime_index(error))
+            return fail(error);
         if (!load_manifest(project, text, manifest, error))
+            return fail(error);
+        if (flags.path.empty() && flags.git.empty() &&
+            !sync_index_names(std::vector<std::string>{name}, true, error))
             return fail(error);
         if (req.empty() && flags.path.empty()) {
             Dependency probe;
@@ -466,11 +491,22 @@ namespace {
         std::string text;
         Manifest manifest;
         std::string error;
+        if (!prime_index(error))
+            return fail(error);
         if (!load_manifest(project, text, manifest, error))
             return fail(error);
         const std::string only = flags.positional.empty() ? std::string{} : flags.positional[0];
         if (!only.empty() && find_dep(manifest, only) == nullptr)
             return fail(std::format("error: \"{}\" is not a dependency in aura.toml", only));
+        std::vector<std::string> index_names;
+        for (const Dependency& dep : manifest.deps) {
+            if ((!only.empty() && dep.name != only) || dep.kind != DepKind::Index ||
+                !dep.has_version || dep.version.op == VersionOp::Exact)
+                continue;
+            index_names.push_back(dep.name);
+        }
+        if (!index_names.empty() && !sync_index_names(index_names, true, error))
+            return fail(error);
         std::vector<std::string> lines = split_lines(text);
         for (const Dependency& dep : manifest.deps) {
             if ((!only.empty() && dep.name != only) || dep.kind == DepKind::Path ||
@@ -536,6 +572,19 @@ namespace {
         if (!parse_flags(argc, argv, false, flags) || !flags.positional.empty())
             return usage(kFetchUsage);
         std::string error;
+        if (!prime_index(error))
+            return fail(error);
+        std::string text;
+        Manifest manifest;
+        if (!load_manifest(project, text, manifest, error))
+            return fail(error);
+        std::vector<std::string> index_names;
+        for (const Dependency& dep : manifest.deps) {
+            if (dep.kind == DepKind::Index)
+                index_names.push_back(dep.name);
+        }
+        if (!index_names.empty() && !sync_index_names(index_names, true, error))
+            return fail(error);
         if (flags.locked && !run_project_lock(project, LockMode::Locked, error))
             return fail(error);
         std::vector<aura::pkg::PinReport> rows;

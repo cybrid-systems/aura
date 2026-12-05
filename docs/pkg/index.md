@@ -1,14 +1,37 @@
 # Package index
 
 The index is a git repository of static files. Clients download files. There
-is no search site and no registry API. The planned repository name is
-`cybrid-systems/aura-index`. This document is the format; it does not create
-that repository.
+is no search site and no registry API. The default repository is
+`https://github.com/cybrid-systems/aura-index`. This document is the format.
+
+`AURA_PKG_INDEX` selects the source. A directory is read in place. An
+`http(s)` URL is fetched. When the variable is unset, the client uses the
+default URL above. `aura index update` stores the remote files under
+`~/.aura/index/<sha256 of the configured source>/`. The hash is of that
+source string, not of a mirror-rewritten URL. `aura add`, `aura update`, and
+`aura fetch` download `config.json` and the sparse files for the packages
+they resolve. `aura run` and `aura test` read the directory or the cache
+and do not open a connection. `--offline` does the same; a missing cache
+fails with `hint: aura index update`.
+
+Each GET sends `If-None-Match` when the cache has an ETag. A `304` leaves
+the cached bytes in place. The client writes a temp file and renames it
+over the cache only after the body parses. A truncated or corrupt body is
+deleted and the previous file stays. `config.json` `keys` are the trust
+root. If a later `config.json` has a different key set, the client prints
+the old and new fingerprints and keeps the cached file until
+`aura index update --accept-keys`.
+
+A GitHub repository URL (`https://github.com/<owner>/<repo>`, optional
+`.git` or trailing slash, no extra path) is fetched as
+`https://github.com/<owner>/<repo>/raw/HEAD/<sparse-path>`. Any other
+`http(s)` base is `<base>/<sparse-path>`. `AURA_PKG_MIRROR` rewrites a
+`github.com` URL the same way it rewrites other GitHub URLs. Git
+dependencies do not read the index. A dependency written as
+`name = { version = "^0.1" }` does.
 
 A mirror is a directory with the same layout, or a static HTTP server of
-those files. `AURA_PKG_INDEX` points at a local directory. Git dependencies
-do not read the index. A dependency written as `name = { version = "^0.1" }`
-does.
+those files.
 
 ## Layout
 
@@ -20,12 +43,18 @@ au/ra/aura-pg
 `config.json` is one JSON object:
 
 ```json
-{"version":1,"dl-mirror":[],"keys":["ed25519:<64 lowercase hex>"]}
+{"version":1,"dl-mirror":[],"keys":["ed25519:<64 lowercase hex>"],"packages":["aura-pg"]}
 ```
 
 `version` is `1`. `dl-mirror` is a list of mirror roots. `keys` lists the
 official ed25519 public keys. A name that starts with `aura-` must verify
 under one of those keys. The name `aura` is not a package.
+
+`packages` is optional. When it is present it is the official-name allowlist
+and it replaces the list compiled into the client. An empty array means no
+`aura-` name is official. When the field is absent, the compiled list is
+used and no warning is printed. When the two sets differ, the client prints
+both sorted lists once and the index list wins.
 
 Package files have no extension. The path is the crates.io sparse rule,
 which is what "first two characters / third and fourth / full name" means

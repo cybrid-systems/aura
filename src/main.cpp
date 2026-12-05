@@ -1306,6 +1306,14 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "The same commit and tree is left unchanged. --dry-run checks the same rules\n"
      "and prints the line without writing. This command does not open a pull\n"
      "request; the line is the index pull request's body.\n"},
+    {"index", "fetch the package index into the local cache",
+     "usage: aura index update [--json] [--accept-keys] [--offline]\n"
+     "\n"
+     "Fetch config.json into ~/.aura/index/<source>/. aura add, update, and fetch\n"
+     "download the package files they use. A local AURA_PKG_INDEX directory is\n"
+     "read in place. --accept-keys replaces the cached trust root when keys change.\n"
+     "  --offline  read the cache only\n"
+     "  --json     print one JSON object\n"},
     {"pkg", "build, call, or audit a package",
      "usage: aura pkg build [--target TARGET] [--dest DIR]\n"
      "       aura pkg call <package> <symbol>\n"
@@ -1624,6 +1632,8 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         return aura_evo_4910(argc, argv);
     if (sub == "bus-repro")
         return aura_bus_repro_5397(argc, argv);
+    if (sub == "index")
+        return aura::cli::run_index_command(argc, argv);
     if (aura::cli::is_package_command(sub)) {
         std::error_code pkg_cmd_ec;
         const auto pkg_cmd_cwd = std::filesystem::current_path(pkg_cmd_ec);

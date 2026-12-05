@@ -6,6 +6,7 @@
 
 #include "compiler/package_native.hh"
 
+#include "cli/package_index.hh"
 #include "compiler/ed25519_verify.hh"
 #include "compiler/package_tree.hh"
 
@@ -754,14 +755,38 @@ namespace {
         return true;
     }
 
+    // Same cache key as aura::cli::package_index_root. Inlined here so this
+    // file does not link the CLI index client (it is also built into test
+    // binaries). A directory is read in place. A URL, or an unset variable,
+    // reads ~/.aura/index/<sha256 of the source>/config.json when that cache
+    // exists.
     bool official_keys(std::vector<std::string>& keys, bool& have_index, std::string& error) {
         keys.clear();
         have_index = false;
         const char* env = std::getenv("AURA_PKG_INDEX");
-        if (env == nullptr || env[0] == '\0')
-            return true;
-        have_index = true;
-        const fs::path path = fs::path(env) / "config.json";
+        const bool remote = env == nullptr || env[0] == '\0' ||
+                            std::string_view(env).starts_with("https://") ||
+                            std::string_view(env).starts_with("http://");
+        fs::path path;
+        if (remote) {
+            const char* home = std::getenv("HOME");
+            if (home == nullptr || home[0] == '\0')
+                return true;
+            const std::string source = (env == nullptr || env[0] == '\0')
+                                           ? std::string(aura::cli::kDefaultIndexUrl)
+                                           : std::string(env);
+            std::string hex;
+            if (!sha256_string(source, hex, error))
+                return false;
+            path = fs::path(home) / ".aura" / "index" / hex / "config.json";
+            std::error_code ec;
+            if (!fs::is_regular_file(path, ec))
+                return true;
+            have_index = true;
+        } else {
+            have_index = true;
+            path = fs::path(env) / "config.json";
+        }
         std::error_code ec;
         if (!fs::is_regular_file(path, ec))
             return true;

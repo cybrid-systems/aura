@@ -7,8 +7,9 @@
 //
 // Package names are lowercase letters, digits, and hyphens. The exact name
 // `aura` is the toolchain pin, not a package. Names starting with `aura-`
-// are reserved except the closed official allowlist in package_manifest.cpp
-// (extend that list only when an official package is added). An application's
+// are reserved. The allowlist is config.json `packages` when that field is
+// present, and the compiled list in package_manifest.cpp otherwise.
+// An application's
 // top-level `name` is a free string, so `aura new` may still write
 // `aura-project`.
 //
@@ -102,6 +103,10 @@ struct ManifestResult {
 };
 
 enum class ManifestCheck { Ok, Fail, Dump };
+
+// Replace the compiled aura- allowlist with the index list. Warns once on
+// stderr when the two sets differ.
+void note_index_official_packages(std::vector<std::string> names);
 
 [[nodiscard]] ManifestResult parse_manifest(std::string_view text);
 [[nodiscard]] std::string format_manifest(const Manifest& manifest);
