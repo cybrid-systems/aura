@@ -1,6 +1,6 @@
 # std/fss — Fish School Search (#2880)
 
-> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation now lives in `lib/contrib/aura-evo-algos/` (`aura-evo-algos/<name>`); `std/<name>` still loads it for one release with a warning.
 
 Feeding-driven continuous optimizer for [`std/swarm`](swarm.md)
 (`kind: "fss"`). Complements PSO (always the same velocity rules) with a

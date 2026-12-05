@@ -1396,7 +1396,29 @@ namespace {
         return true;
     }
 
-    bool run_lock(const fs::path& project, LockMode mode, std::string& error) {
+    // AURA_PKG_CATALOG, then AURA_PKG_INDEX merged into the same catalog.
+    // catalog_ptr stays null when neither is set.
+    bool load_env_catalog(Catalog& catalog, const Catalog*& catalog_ptr, std::string& error) {
+        const char* catalog_env = std::getenv("AURA_PKG_CATALOG");
+        if (catalog_env != nullptr && catalog_env[0] != '\0') {
+            if (!load_catalog(fs::path(catalog_env), catalog, error))
+                return false;
+            catalog_ptr = &catalog;
+        }
+        const char* index_env = std::getenv("AURA_PKG_INDEX");
+        if (index_env != nullptr && index_env[0] != '\0') {
+            if (!merge_index(fs::path(index_env), catalog, error))
+                return false;
+            catalog_ptr = &catalog;
+        }
+        return true;
+    }
+
+    // What run_lock did to aura.lock, for the run/test hints (#5703).
+    enum class LockNote : std::uint8_t { None, Wrote, Created, NoCatalog };
+
+    bool run_lock(const fs::path& project, LockMode mode, std::string& error,
+                  LockNote* note = nullptr) {
         const fs::path manifest_path = project / "aura.toml";
         std::string manifest_text;
         if (!read_binary(manifest_path, manifest_text, error))
@@ -1407,22 +1429,10 @@ namespace {
             error = std::format("{}:{}: {}", manifest_path.string(), err.line, err.message);
             return false;
         }
-        const char* catalog_env = std::getenv("AURA_PKG_CATALOG");
-        const bool catalog_set = catalog_env != nullptr && catalog_env[0] != '\0';
         Catalog catalog;
         const Catalog* catalog_ptr = nullptr;
-        if (catalog_set) {
-            if (!load_catalog(fs::path(catalog_env), catalog, error))
-                return false;
-            catalog_ptr = &catalog;
-        }
-        const char* index_env = std::getenv("AURA_PKG_INDEX");
-        const bool index_set = index_env != nullptr && index_env[0] != '\0';
-        if (index_set) {
-            if (!merge_index(fs::path(index_env), catalog, error))
-                return false;
-            catalog_ptr = &catalog;
-        }
+        if (!load_env_catalog(catalog, catalog_ptr, error))
+            return false;
         const fs::path lock_path = project / "aura.lock";
         std::error_code ec;
         const bool lock_exists = fs::exists(lock_path, ec);
@@ -1448,6 +1458,8 @@ namespace {
             if (!resolve(parsed.manifest, catalog_ptr, project, resolved, error))
                 return false;
         } else if (mode == LockMode::Update) {
+            if (note != nullptr && !lock_exists)
+                *note = LockNote::NoCatalog;
             return true;
         } else if (!lock_exists) {
             error = mode == LockMode::Frozen ? "error: aura.lock is required by --frozen"
@@ -1480,16 +1492,94 @@ namespace {
             error = "error: aura.lock does not match the manifest (--frozen does not update it)";
             return false;
         }
+        if (note != nullptr)
+            *note = lock_exists ? LockNote::Wrote : LockNote::Created;
         return write_lock(lock_path, rendered, error);
     }
 
 } // namespace
 
+bool run_project_lock(const fs::path& project, LockMode mode, std::string& error) {
+    return run_lock(project, mode, error);
+}
+
+bool read_locked_versions(const fs::path& project, std::vector<LockedVersion>& out,
+                          std::string& error) {
+    const fs::path lock_path = project / "aura.lock";
+    std::error_code ec;
+    if (!fs::exists(lock_path, ec))
+        return true;
+    std::string bytes;
+    LockFile lock;
+    if (!read_binary(lock_path, bytes, error) || !parse_lock_text(bytes, lock_path, lock, error))
+        return false;
+    for (const Release& package : lock.packages)
+        out.push_back({package.name, package.version_text, package.source});
+    return true;
+}
+
+bool newest_published(const Dependency& dep, std::string& version, std::string& error) {
+    version.clear();
+    Catalog catalog;
+    const Catalog* catalog_ptr = nullptr;
+    if (!load_env_catalog(catalog, catalog_ptr, error))
+        return false;
+    if (catalog_ptr == nullptr || !dep.has_version || dep.kind == DepKind::Path)
+        return true;
+    const auto found = catalog.by_name.find(dep.name);
+    if (found == catalog.by_name.end())
+        return true;
+    std::vector<Req> reqs;
+    (void)push_req(reqs, dep);
+    const Release* best = nullptr;
+    for (const Release& release : found->second) {
+        if (!source_matches(release, reqs.front().source))
+            continue;
+        if (!satisfies(release.ver, dep.version, error)) {
+            if (!error.empty())
+                return false;
+            continue;
+        }
+        if (best == nullptr || cmp_ver(best->ver, release.ver) < 0)
+            best = &release;
+    }
+    if (best != nullptr)
+        version = format_ver(best->ver);
+    return true;
+}
+
+// aura run / aura test: resolution reads only the local catalog
+// (AURA_PKG_INDEX), so nothing here goes to the network. A rewritten or
+// missing lock is reported with the next step instead of passing silently.
 LockCheck check_project_lock(const fs::path& project, LockMode mode) {
     std::string error;
-    if (!run_lock(project, mode, error)) {
+    LockNote note = LockNote::None;
+    if (!run_lock(project, mode, error, &note)) {
         std::println(std::cerr, "{}", error);
+        if (mode != LockMode::Update)
+            std::println(std::cerr, "hint: 'aura update' or 'aura add' rewrites aura.lock; "
+                                    "commit it, then rerun");
         return LockCheck::Fail;
+    }
+    switch (note) {
+        case LockNote::Created:
+            std::println(std::cerr, "note: aura.lock was missing; wrote it from the local index");
+            std::println(std::cerr, "hint: commit aura.lock; --locked fails instead of writing");
+            break;
+        case LockNote::Wrote:
+            std::println(std::cerr,
+                         "note: aura.lock did not match aura.toml; rewrote it from the local "
+                         "index");
+            std::println(std::cerr, "hint: commit aura.lock; --locked fails instead of writing");
+            break;
+        case LockNote::NoCatalog:
+            std::println(std::cerr, "note: no aura.lock and no local index; remote dependencies "
+                                    "are not resolved");
+            std::println(std::cerr, "hint: set AURA_PKG_INDEX and run 'aura update' to write "
+                                    "aura.lock");
+            break;
+        case LockNote::None:
+            break;
     }
     return LockCheck::Ok;
 }

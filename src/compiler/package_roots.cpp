@@ -1061,6 +1061,94 @@ LocateResult locate_package_file(const std::string& spec, const std::string& bas
     return result;
 }
 
+namespace {
+
+    bool read_lock_pins(const fs::path& project, std::vector<Pin>& pins, std::string& error) {
+        const fs::path lock_path = project / "aura.lock";
+        std::error_code ec;
+        if (!fs::is_regular_file(lock_path, ec)) {
+            error = "error: aura.lock is missing; run aura run, aura test, or aura add first";
+            return false;
+        }
+        std::string text;
+        return read_binary(lock_path, text, error) && parse_pins(text, pins, error);
+    }
+
+    PinReport report_of(const Pin& pin) {
+        PinReport row;
+        row.name = pin.name;
+        row.version = pin.version;
+        row.source = pin.source;
+        return row;
+    }
+
+} // namespace
+
+bool fetch_project(const fs::path& project, std::vector<PinReport>& rows, std::string& error) {
+    std::vector<Pin> pins;
+    if (!read_lock_pins(project, pins, error))
+        return false;
+    for (const Pin& pin : pins) {
+        PinReport row = report_of(pin);
+        fs::path root;
+        row.ok = ensure_pin(project, pin, &pin, root, row.error);
+        row.where = root.string();
+        rows.push_back(row);
+        if (!row.ok) {
+            error = row.error;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool verify_project(const fs::path& project, std::vector<PinReport>& rows, std::string& error) {
+    std::vector<Pin> pins;
+    if (!read_lock_pins(project, pins, error))
+        return false;
+    std::vector<Pin> vendor_pins;
+    if (!load_pins(project / "vendor" / "MANIFEST", vendor_pins, error))
+        return false;
+    bool all_ok = true;
+    for (const Pin& pin : pins) {
+        PinReport row = report_of(pin);
+        std::error_code ec;
+        const fs::path vendor_dir = project / "vendor" / pin.name;
+        if (pin.source.starts_with("path+")) {
+            const fs::path dir = project / pin.source.substr(5);
+            row.where = dir.string();
+            row.ok = tree_matches(dir, pin, row.error);
+        } else if (fs::is_directory(vendor_dir, ec)) {
+            const Pin* recorded = find_pin(vendor_pins, pin.name);
+            fs::path root;
+            row.where = vendor_dir.string();
+            row.ok = use_vendor_pin(project, recorded != nullptr ? *recorded : pin, &pin, root,
+                                    row.error);
+            if (!row.ok && row.error.empty())
+                row.error = std::format("error: vendor \"{}\" is not usable", pin.name);
+        } else {
+            const fs::path cached = cache_path(pin, row.error);
+            if (cached.empty()) {
+                row.ok = false;
+            } else if (!fs::is_directory(cached, ec)) {
+                row.where = cached.string();
+                row.error = std::format(
+                    "error: \"{}\" {} is not in the vendor directory or the cache; run aura fetch",
+                    pin.name, pin.version);
+            } else {
+                row.where = cached.string();
+                row.ok = tree_matches(cached, pin, row.error) &&
+                         verify_native_file(project, pin, native_dir_for(cached), true, row.error);
+            }
+        }
+        all_ok = all_ok && row.ok;
+        rows.push_back(std::move(row));
+    }
+    if (!all_ok)
+        error = "error: aura verify found a package that does not match aura.lock";
+    return all_ok;
+}
+
 bool vendor_project(const fs::path& project, bool offline, std::string& error) {
     if (offline)
         ::setenv("AURA_PKG_OFFLINE", "1", 1);

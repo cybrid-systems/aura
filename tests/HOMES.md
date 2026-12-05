@@ -116,15 +116,15 @@ A stem (no `.` in the last component) matches the end, `/`, `.`, or `_`.
 - std/extract: `lib/std/extract.aura`
 - std/contract: `lib/std/contract.aura`
 - std/gate: `lib/std/gate.aura`, `lib/std/evo-core.aura`, `lib/std/contract.aura`, `lib/std/agent.aura`, `lib/std/safe-refactor.aura`, `lib/std/hot-strategy.aura`, `lib/std/rule.aura`
-- std/validation: `lib/std/validation.aura`, `lib/std/gate.aura`, `lib/std/hyper-heuristic.aura`
-- std/negative: `lib/std/negative.aura`, `lib/std/qd.aura`, `lib/std/contract.aura`
+- std/validation: `lib/std/validation.aura`, `lib/std/gate.aura`, `lib/contrib/aura-evo-algos/hyper-heuristic.aura`
+- std/negative: `lib/contrib/aura-evo-algos/negative.aura`, `lib/contrib/aura-evo-algos/qd.aura`, `lib/std/contract.aura`
 - std/feedback: `lib/std/feedback.aura`, `lib/std/source-diff.aura`, `lib/std/workspace.aura`, `lib/std/ast.aura`, `tools/ast-viz.aura`
 - std/search: `lib/std/search.aura`
 - std/edit-search: `lib/std/edit-search.aura`
 - std/race: `lib/std/race.aura`
 - std/schedule: `lib/std/schedule.aura`
 - std/webhook: `lib/std/webhook.aura`
-- std/portfolio: `lib/std/portfolio.aura`
+- std/portfolio: `lib/contrib/aura-evo-algos/portfolio.aura`
 - lang/module: `src/compiler/evaluator_module_loader.cpp`, `src/compiler/evaluator_primitives_module.cpp`, `src/core/module_boundary.ixx`
 - lang/parser: `src/parser/`, `src/compiler/diag.ixx`, `src/compiler/evaluator_primitives_diagnostic.cpp`
 - runtime/fiber: `src/serve/fiber`, `src/serve/scheduler.cpp`, `src/serve/scheduler.h`, `src/core/fiber_context`, `src/compiler/fiber`, `src/compiler/evaluator_fiber`, `src/compiler/evaluator_primitives_fiber`, `src/compiler/evaluator_primitives_messaging.cpp`
@@ -156,6 +156,8 @@ These compare processes, faces, and grants. Behavior assertions do not go here.
 | package cache (`aura vendor`) | `tests/python/process/test_package_fetch.py` | `package cache`, `aura vendor` |
 | package index (`aura publish`) | `tests/python/process/test_package_index.py` | `package index`, `aura publish` |
 | package native (`aura pkg`) | `tests/python/process/test_package_native.py` | `package native`, `aura pkg` |
+| package templates (`aura new package`) | `tests/python/process/test_pkg_templates.py` | `package templates`, `aura new package` |
+| package commands (`aura add`) | `tests/python/process/test_pkg_commands.py` | `package commands`, `aura add` |
 | package capability (`aura pkg audit`) | `tests/python/process/test_package_caps.py` | `package capability`, `pkg audit` |
 | aura ext (`ext load`) | `tests/python/process/test_aura_ext.py` | `aura ext`, `ext load` |
 

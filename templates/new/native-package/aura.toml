@@ -1,0 +1,14 @@
+name = "{{name}}"
+entry = "main.aura"
+preset = "dev"
+
+# A package with a precompiled native part. aura pkg build compiles
+# native/ext.c into {{name}}-<version>-<target>.tar.zst together with
+# native/MANIFEST.json (docs/pkg/native.md). An application that depends on
+# it must allow it with [allow-native] {{name}} = true.
+[package]
+name = "{{name}}"
+version = "0.1.0"
+license = "Apache-2.0"
+capabilities = ["ffi"]
+exports = ["{{name}}/greet"]

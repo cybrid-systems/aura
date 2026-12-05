@@ -32,7 +32,11 @@
 #ifndef AURA_CLI_PACKAGE_LOCK_HH
 #define AURA_CLI_PACKAGE_LOCK_HH
 
+#include "cli/package_manifest.hh"
+
 #include <filesystem>
+#include <string>
+#include <vector>
 
 namespace aura::cli {
 
@@ -45,6 +49,26 @@ enum class LockMode {
 enum class LockCheck { Ok, Fail };
 
 [[nodiscard]] LockCheck check_project_lock(const std::filesystem::path& project, LockMode mode);
+
+// The same check, returning the message instead of printing it (#5703).
+[[nodiscard]] bool run_project_lock(const std::filesystem::path& project, LockMode mode,
+                                    std::string& error);
+
+struct LockedVersion {
+    std::string name;
+    std::string version;
+    std::string source;
+};
+
+// The packages aura.lock records, in lock order. A missing lock is empty.
+[[nodiscard]] bool read_locked_versions(const std::filesystem::path& project,
+                                        std::vector<LockedVersion>& out, std::string& error);
+
+// The newest published version of dep (local catalog and index) inside its
+// constraint, for `aura update`. Empty when nothing is published or dep has
+// no version constraint. Yanked index lines are never candidates.
+[[nodiscard]] bool newest_published(const Dependency& dep, std::string& version,
+                                    std::string& error);
 
 } // namespace aura::cli
 

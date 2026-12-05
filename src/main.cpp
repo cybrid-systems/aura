@@ -27,6 +27,7 @@
 #include "compiler/module_search.hh"  // #5258: one require search path (runtime + LSP)
 #include "cli/package_manifest.hh"    // #5694: aura.toml package manifest
 #include "cli/package_lock.hh"        // #5695: minimal version selection, aura.lock
+#include "cli/package_commands.hh"    // #5703: add / remove / update / fetch / verify
 #include "cli/package_index.hh"       // #5697: sparse index read and publish line
 #include "compiler/package_roots.hh"  // #5696: fetch, cache, vendor, require map
 #include "compiler/package_native.hh" // #5698: native artifact build and call
@@ -1012,6 +1013,12 @@ static int write_template_4913(std::string_view tpl, const std::filesystem::path
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto channel = project_channel_4913();
+    std::string ident(name);
+    for (char& c : ident)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+            c = '_';
+    if (!ident.empty() && ident.front() >= '0' && ident.front() <= '9')
+        ident.insert(0, 1, '_');
     int n = 0;
     for (const auto& f : kTemplates4913) {
         if (f.tpl != tpl)
@@ -1021,6 +1028,9 @@ static int write_template_4913(std::string_view tpl, const std::filesystem::path
             body.replace(p, 8, name);
         for (std::size_t p = 0; (p = body.find("{{channel}}", p)) != std::string::npos;)
             body.replace(p, 11, channel);
+        // {{ident}}: the name as a C identifier (native-package probe symbol).
+        for (std::size_t p = 0; (p = body.find("{{ident}}", p)) != std::string::npos;)
+            body.replace(p, 9, ident);
         const fs::path dst = dir / fs::path(f.path);
         fs::create_directories(dst.parent_path(), ec);
         std::ofstream out(dst, std::ios::binary);
@@ -1060,7 +1070,8 @@ static std::optional<std::filesystem::path> make_demo_4913(std::string_view tpl)
     return dir;
 }
 
-// `aura new [app|evolve|agent] <dir>`
+// `aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>`;
+// `--template NAME` is the same as the positional template.
 static int aura_new_4913(int argc, char** argv) {
     auto known = [](std::string_view t) {
         for (const auto& f : kTemplates4913)
@@ -1070,25 +1081,34 @@ static int aura_new_4913(int argc, char** argv) {
     };
     std::string tpl = "app";
     std::string dir;
-    if (argc == 3 && !known(argv[2])) {
+    if (argc == 5 && std::string_view(argv[2]) == "--template") {
+        tpl = argv[3];
+        dir = argv[4];
+    } else if (argc == 5 && std::string_view(argv[3]) == "--template") {
+        tpl = argv[4];
+        dir = argv[2];
+    } else if (argc == 3 && !known(argv[2])) {
         dir = argv[2];
     } else if (argc == 4) {
         tpl = argv[2];
         dir = argv[3];
     } else {
-        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent] <dir>");
+        std::println(std::cerr,
+                     "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
         return 1;
     }
     if (dir.starts_with("-") || tpl.starts_with("-")) {
         std::println(std::cerr, "error: unknown option '{}'", dir.starts_with("-") ? dir : tpl);
-        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent] <dir>");
+        std::println(std::cerr,
+                     "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
         return 1;
     }
     if (!known(tpl)) {
         std::println(std::cerr, "error: unknown template '{}'", tpl);
         std::println(std::cerr, "hint: app (modules + tests), evolve (prints KEEP / ROLLBACK "
                                 "in the terminal), evolve-moo (multi-objective + QD, no LLM), "
-                                "agent (two orch roles in a dialogue)");
+                                "agent (two orch roles in a dialogue), package (a publishable "
+                                "package), native-package (a package with native/ext.c)");
         return 1;
     }
     namespace fs = std::filesystem;
@@ -1220,13 +1240,16 @@ struct SubHelp4935 {
 };
 inline constexpr SubHelp4935 kSubHelp4935[] = {
     {"new", "create a project (aura.toml, tests, CI, README)",
-     "usage: aura new [app|evolve|evolve-moo|agent] <dir>\n"
+     "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>\n"
      "\n"
      "Scaffold a project in <dir> (must not exist or be empty).\n"
-     "  app         modules + tests (default)\n"
-     "  evolve      live AST: each KEEP / ROLLBACK printed in the terminal\n"
-     "  evolve-moo  multi-objective + QD search (mock proposer, no LLM)\n"
-     "  agent       orchestrated workflow\n"},
+     "  app             modules + tests (default)\n"
+     "  evolve          live AST: each KEEP / ROLLBACK printed in the terminal\n"
+     "  evolve-moo      multi-objective + QD search (mock proposer, no LLM)\n"
+     "  agent           orchestrated workflow\n"
+     "  package         a publishable package ([package], tests, CI)\n"
+     "  native-package  a package with native/ext.c and MANIFEST.json\n"
+     "  --template NAME is the same as the positional template.\n"},
     {"demo", "watch a definition evolve in the terminal",
      "usage: aura demo [evolve|agent]\n"
      "\n"
@@ -1246,6 +1269,28 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "  --update  rewrite the .golden files from the current output\n"
      "  --locked  fail when aura.lock disagrees with the manifest\n"
      "  --frozen  do not write aura.lock or use the network\n"},
+    {"add", "add a dependency and update aura.lock",
+     "usage: aura add <name>[@<req>] [--git URL] [--path DIR] [--locked] [--frozen] [--offline] "
+     "[--json]\n"
+     "\n"
+     "Write the dependency into aura.toml [dependencies], resolve aura.lock, and\n"
+     "fetch it. Without @<req>, the newest published version becomes ^X.Y.Z.\n"
+     "A failed resolution or fetch leaves aura.toml and aura.lock unchanged.\n"},
+    {"remove", "remove a dependency and update aura.lock",
+     "usage: aura remove <name> [--locked] [--frozen] [--offline] [--json]\n"},
+    {"update", "raise version constraints to the newest published release",
+     "usage: aura update [<name>] [--locked] [--frozen] [--offline] [--json]\n"
+     "\n"
+     "Raise each constraint's floor to the newest published version it allows\n"
+     "(^0.1 -> ^0.1.4) and re-resolve aura.lock; prints old -> new. =X.Y.Z pins\n"
+     "and path dependencies stay.\n"},
+    {"fetch", "fetch every locked package into the cache",
+     "usage: aura fetch [--locked] [--frozen] [--offline] [--json]\n"},
+    {"verify", "re-check locked packages against aura.lock",
+     "usage: aura verify [--locked] [--frozen] [--offline] [--json]\n"
+     "\n"
+     "Re-hash the vendor copy, path source, or cache copy of every locked package\n"
+     "and the host native artifact; a missing package fails. Does not fetch.\n"},
     {"vendor", "copy locked packages into ./vendor",
      "usage: aura vendor [--frozen]\n"
      "\n"
@@ -1253,12 +1298,13 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "The current target's native artifact is included. Later runs prefer\n"
      "vendor/ over the cache. --frozen and AURA_PKG_OFFLINE=1 do not fetch.\n"},
     {"publish", "append one package line to a local index",
-     "usage: aura publish [--index DIR] [--sig HEX]\n"
+     "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]\n"
      "\n"
      "Print one index line for this package. The tag vX.Y.Z must be the current\n"
      "commit and the worktree must be clean. --index appends that line under DIR.\n"
-     "The same commit and tree is left unchanged. This command does not open a\n"
-     "pull request.\n"},
+     "The same commit and tree is left unchanged. --dry-run checks the same rules\n"
+     "and prints the line without writing. This command does not open a pull\n"
+     "request; the line is the index pull request's body.\n"},
     {"pkg", "build, call, or audit a package",
      "usage: aura pkg build [--target TARGET] [--dest DIR]\n"
      "       aura pkg call <package> <symbol>\n"
@@ -1572,6 +1618,17 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         return aura_evo_4910(argc, argv);
     if (sub == "bus-repro")
         return aura_bus_repro_5397(argc, argv);
+    if (aura::cli::is_package_command(sub)) {
+        std::error_code pkg_cmd_ec;
+        const auto pkg_cmd_cwd = std::filesystem::current_path(pkg_cmd_ec);
+        const auto pkg_cmd_root = find_project_root_4913(pkg_cmd_cwd);
+        if (!pkg_cmd_root) {
+            std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
+                         pkg_cmd_cwd.string());
+            return 1;
+        }
+        return aura::cli::run_package_command(*pkg_cmd_root, argc, argv);
+    }
     if (sub == "vendor") {
         bool frozen = false;
         for (int i = 2; i < argc; ++i) {
@@ -1602,23 +1659,29 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         std::string index_dir;
         std::string signature;
         bool write_index = false;
+        bool dry_run = false;
         for (int i = 2; i < argc; ++i) {
             const std::string_view flag(argv[i]);
-            if (flag == "--index") {
+            if (flag == "--dry-run") {
+                dry_run = true;
+            } else if (flag == "--index") {
                 if (i + 1 >= argc) {
-                    std::println(std::cerr, "usage: aura publish [--index DIR] [--sig HEX]");
+                    std::println(std::cerr,
+                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
                     return 1;
                 }
                 index_dir = argv[++i];
                 write_index = true;
             } else if (flag == "--sig") {
                 if (i + 1 >= argc) {
-                    std::println(std::cerr, "usage: aura publish [--index DIR] [--sig HEX]");
+                    std::println(std::cerr,
+                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
                     return 1;
                 }
                 signature = argv[++i];
             } else {
-                std::println(std::cerr, "usage: aura publish [--index DIR] [--sig HEX]");
+                std::println(std::cerr,
+                             "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
                 return 1;
             }
         }
@@ -1632,8 +1695,8 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         }
         std::string line;
         std::string publish_error;
-        if (!aura::cli::publish_index_line(*publish_root, index_dir, write_index, signature, line,
-                                           publish_error)) {
+        if (!aura::cli::publish_index_line(*publish_root, index_dir, write_index && !dry_run,
+                                           signature, line, publish_error)) {
             std::println(std::cerr, "{}", publish_error);
             return 1;
         }
@@ -4800,10 +4863,11 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "       {} < file.aura", prog);
     std::println(out, "");
     std::println(out, "Projects (#4913):");
-    std::println(out,
-                 "  {} new [app|evolve|evolve-moo|agent] <dir>  scaffold aura.toml, "
-                 "tests/, CI, README",
-                 prog);
+    std::println(
+        out,
+        "  {} new [app|evolve|evolve-moo|agent|package|native-package] <dir>  scaffold aura.toml, "
+        "tests/, CI, README",
+        prog);
     std::println(out,
                  "  {} run [entry.aura] [options]    run the project entry with its "
                  "aura.toml preset",

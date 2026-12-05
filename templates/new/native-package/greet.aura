@@ -1,0 +1,6 @@
+; {{name}}/greet — the package's one module. Consumers write
+;   (require "{{name}}/greet" all:)
+(export greet)
+
+(define (greet who)
+  (string-append "hello, " who))

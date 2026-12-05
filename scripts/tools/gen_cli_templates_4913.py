@@ -15,7 +15,7 @@ import argparse
 import pathlib
 import sys
 
-TEMPLATES = ("app", "evolve", "evolve-moo", "agent")
+TEMPLATES = ("app", "evolve", "evolve-moo", "agent", "package", "native-package")
 
 
 def render(src: pathlib.Path) -> str:
