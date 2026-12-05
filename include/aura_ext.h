@@ -43,8 +43,43 @@ typedef int64_t aura_v;
 #define AURA_EXT_NO_ALLOC (1u << 3)
 
 #define AURA_EXT_OK 0
-/* wait_fd is not scheduled until #5702. offload may run inline and return 0. */
-#define AURA_EXT_ENOTSUP 1
+#define AURA_EXT_ENOTSUP 1   /* no fd wait in this process (AOT image) */
+#define AURA_EXT_ETIMEDOUT 2 /* wait_fd: the timeout passed first */
+#define AURA_EXT_ECANCELED 3 /* wait_fd: fiber:cancel woke the waiter */
+#define AURA_EXT_EINVAL 4    /* bad fd, events, or callback */
+#define AURA_EXT_EIO 5       /* poll or epoll failed */
+
+/* wait_fd events. */
+#define AURA_EXT_FD_READ (1u << 0)
+#define AURA_EXT_FD_WRITE (1u << 1)
+
+/* Threads (#5702).
+ *
+ * BLOCKING: the host runs the primitive on its offload pool when the caller
+ * is a scheduler fiber; the fiber parks and its worker keeps running other
+ * fibers. Outside a scheduler (a plain script, a CLI thread fiber, an AOT
+ * image) the call runs on the caller's thread. On the pool thread the host
+ * serves the arguments from a copy taken before the call, and every value
+ * the primitive makes (make_string, make_float, make_error, make_handle) is
+ * a pending value that becomes real when the call returns to the fiber. A
+ * pending value is valid only as the primitive's return value or as an
+ * argument to another host call during the same call; do not keep it.
+ * make_int, make_bytes, make_f64_vector, and make_f32_vector work as usual.
+ * fiber:cancel during a BLOCKING call returns the 'cancelled symbol to the
+ * caller at once; the C call is not interrupted, its result is dropped when
+ * it ends, and the finalizer of every handle it made is run.
+ *
+ * FIBER_AWARE: the primitive calls wait_fd itself. wait_fd parks a scheduler
+ * fiber on the scheduler's epoll (a CLI thread fiber polls in 20 ms slices,
+ * plain code blocks in poll) and returns AURA_EXT_OK when the fd is ready,
+ * AURA_EXT_ETIMEDOUT, or AURA_EXT_ECANCELED. timeout_ms < 0 waits forever.
+ * A cancel stays pending on the fiber after ECANCELED.
+ *
+ * offload(fn, arg) runs fn(arg) on the pool and parks the calling fiber until
+ * fn returns; it never returns earlier, so arg may live on the caller's stack.
+ * fn must not call host functions (they return void or -1 there). Outside a
+ * scheduler fiber it calls fn(arg) directly. Returns AURA_EXT_OK or
+ * AURA_EXT_EINVAL. */
 
 typedef struct aura_bytes_view {
     const uint8_t* data;
@@ -101,8 +136,7 @@ typedef struct aura_host_api {
     aura_v (*make_handle)(void* ptr, void (*finalizer)(void* ptr));
     int (*handle_ptr)(aura_v value, void** out);
 
-    /* #5702. Until then wait_fd returns AURA_EXT_ENOTSUP and offload runs
-     * fn on the calling thread. */
+    /* #5702: see "Threads" above. */
     int (*wait_fd)(int fd, uint32_t events, int64_t timeout_ms);
     int (*offload)(void (*fn)(void* arg), void* arg);
 } aura_host_api;

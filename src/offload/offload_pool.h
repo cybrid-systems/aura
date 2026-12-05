@@ -176,6 +176,10 @@ public:
         // Issue #4885: optional per-tenant ResourceQuota. nullptr => no quota.
         core::resource_quota::ResourceQuota* quota = nullptr;
         std::chrono::milliseconds shutdown_grace{2000};
+        // Issue #5702: start no thread up front; try_submit adds one (up to
+        // `threads`) when every started worker is busy. For hosts such as
+        // --serve-async-bench that rarely offload.
+        bool lazy_workers = false;
     };
 
     OffloadPool();

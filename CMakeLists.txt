@@ -353,6 +353,7 @@ target_sources(aura PRIVATE
     # Issue #4887/#4888: private-compiler job bodies + offload:* bridge.
     src/offload/offload_job.cpp
     src/offload/offload_eval_bridge.cpp # Issue #4887: eval:async adapter (aura only)
+    src/offload/ext_offload_bridge.cpp # Issue #5702: BLOCKING aura_ext park (aura only)
     src/offload/offload_primitives.cpp
     src/serve/scheduler.cpp
     src/serve/gc_coordinator.cpp

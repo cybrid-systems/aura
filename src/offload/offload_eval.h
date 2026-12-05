@@ -30,6 +30,12 @@ struct OffloadEval {
 [[nodiscard]] OffloadEval& offload_eval_instance();
 void set_offload_eval_source(std::string source);
 
+// Issue #5702: publish / withdraw the BLOCKING aura_ext park hook
+// (ext_offload_bridge.cpp, aura binary only). Install after
+// OffloadService::start and withdraw before OffloadService::stop.
+void install_ext_offload_park();
+void uninstall_ext_offload_park();
+
 } // namespace aura::offload
 
 #endif // AURA_OFFLOAD_OFFLOAD_EVAL_H

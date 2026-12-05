@@ -1,6 +1,10 @@
-/* Example aura_ext ABI 1 library: adler32, a fixnum identity, and a
- * BLOCKING sleep_ms. sleep_ms calls nanosleep on this thread. The BLOCKING
- * flag is recorded for #5702; this .so does not schedule fibers.
+/* Example aura_ext ABI 1 library: adler32, a fixnum identity, and the
+ * thread contract of #5702:
+ *   sleep_ms, slow_echo, slow_float, slow_handle  BLOCKING (run on the
+ *     host's offload pool when called from a scheduler fiber)
+ *   pipe_open, pipe_poke, wait_read                FIBER_AWARE wait_fd
+ *   offload_sum                                    host offload()
+ *   finalized                                      handles finalized so far
  *
  *   gcc -shared -fPIC -O2 -I include examples/aura-ext/demo.c -o demo.so
  */
@@ -8,7 +12,11 @@
 
 #include "aura_ext.h"
 
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 const uint32_t aura_ext_abi = AURA_EXT_ABI;
 const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
@@ -54,6 +62,139 @@ static aura_v demo_sleep_ms(const aura_v* args, size_t nargs) {
     return g_host->make_int(0);
 }
 
+static void sleep_for(int64_t ms) {
+    struct timespec delay;
+    delay.tv_sec = (time_t)(ms / 1000);
+    delay.tv_nsec = (long)((ms % 1000) * 1000000L);
+    nanosleep(&delay, 0);
+}
+
+static int64_t now_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+/* (slow_echo text ms): sleeps, then returns text with "!" appended. */
+static aura_v demo_slow_echo(const aura_v* args, size_t nargs) {
+    const char* data = 0;
+    size_t len = 0;
+    int64_t ms = 0;
+    char buf[256];
+    if (nargs != 2 || g_host->string_data(args[0], &data, &len) != 0 ||
+        g_host->as_int(args[1], &ms) != 0 || len + 1 >= sizeof buf)
+        return g_host->make_error("slow_echo: expected a short string and ms");
+    memcpy(buf, data, len);
+    sleep_for(ms);
+    buf[len] = '!';
+    return g_host->make_string(buf, len + 1);
+}
+
+/* (slow_float ms): sleeps, then returns 1.5. */
+static aura_v demo_slow_float(const aura_v* args, size_t nargs) {
+    int64_t ms = 0;
+    if (nargs != 1 || g_host->as_int(args[0], &ms) != 0)
+        return g_host->make_error("slow_float: expected ms");
+    sleep_for(ms);
+    return g_host->make_float(1.5);
+}
+
+static atomic_long g_finalized;
+
+static void count_finalize(void* ptr) {
+    free(ptr);
+    atomic_fetch_add(&g_finalized, 1);
+}
+
+/* (slow_handle ms): sleeps, then returns a handle whose finalizer counts. */
+static aura_v demo_slow_handle(const aura_v* args, size_t nargs) {
+    int64_t ms = 0;
+    void* box;
+    if (nargs != 1 || g_host->as_int(args[0], &ms) != 0)
+        return g_host->make_error("slow_handle: expected ms");
+    sleep_for(ms);
+    box = malloc(16);
+    if (box == 0)
+        return g_host->make_error("slow_handle: out of memory");
+    return g_host->make_handle(box, count_finalize);
+}
+
+static aura_v demo_finalized(const aura_v* args, size_t nargs) {
+    (void)args;
+    (void)nargs;
+    return g_host->make_int((int64_t)atomic_load(&g_finalized));
+}
+
+static int g_pipe[2] = {-1, -1};
+static _Atomic int64_t g_poked_us;
+
+/* (pipe_open): opens the demo pipe; returns its read fd. */
+static aura_v demo_pipe_open(const aura_v* args, size_t nargs) {
+    (void)args;
+    (void)nargs;
+    if (g_pipe[0] < 0 && pipe(g_pipe) != 0)
+        return g_host->make_error("pipe_open: pipe failed");
+    return g_host->make_int(g_pipe[0]);
+}
+
+/* (pipe_poke): writes one byte and records when. */
+static aura_v demo_pipe_poke(const aura_v* args, size_t nargs) {
+    char byte = 'x';
+    (void)args;
+    (void)nargs;
+    atomic_store(&g_poked_us, now_us());
+    if (g_pipe[1] < 0 || write(g_pipe[1], &byte, 1) != 1)
+        return g_host->make_error("pipe_poke: write failed");
+    return g_host->make_int(0);
+}
+
+/* (wait_read fd timeout-ms): microseconds from the poke to the wake-up,
+ * -2 on timeout, -3 on cancel, -1 on error. Reads the byte. */
+static aura_v demo_wait_read(const aura_v* args, size_t nargs) {
+    int64_t fd = 0;
+    int64_t timeout = 0;
+    int rc;
+    char byte;
+    if (nargs != 2 || g_host->as_int(args[0], &fd) != 0 || g_host->as_int(args[1], &timeout) != 0)
+        return g_host->make_error("wait_read: expected fd and timeout");
+    rc = g_host->wait_fd((int)fd, AURA_EXT_FD_READ, timeout);
+    if (rc == AURA_EXT_ETIMEDOUT)
+        return g_host->make_int(-2);
+    if (rc == AURA_EXT_ECANCELED)
+        return g_host->make_int(-3);
+    if (rc != AURA_EXT_OK)
+        return g_host->make_int(-1);
+    {
+        const int64_t woke = now_us() - atomic_load(&g_poked_us);
+        if (read((int)fd, &byte, 1) != 1)
+            return g_host->make_int(-1);
+        return g_host->make_int(woke);
+    }
+}
+
+typedef struct SumJob {
+    int64_t n;
+    int64_t sum;
+} SumJob;
+
+static void sum_job(void* arg) {
+    SumJob* job = (SumJob*)arg;
+    int64_t i;
+    job->sum = 0;
+    for (i = 1; i <= job->n; ++i)
+        job->sum += i;
+}
+
+/* (offload_sum n): 1 + ... + n computed through host offload(). */
+static aura_v demo_offload_sum(const aura_v* args, size_t nargs) {
+    SumJob job;
+    if (nargs != 1 || g_host->as_int(args[0], &job.n) != 0)
+        return g_host->make_error("offload_sum: expected n");
+    if (g_host->offload(sum_job, &job) != AURA_EXT_OK)
+        return g_host->make_error("offload_sum: offload failed");
+    return g_host->make_int(job.sum);
+}
+
 static void publish(void (*reg)(const aura_prim_desc*), const char* name, const char* sig,
                     uint32_t flags, aura_v (*fn)(const aura_v*, size_t)) {
     aura_prim_desc desc;
@@ -72,5 +213,13 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
     publish(reg, "adler32", "(String) -> Int", AURA_EXT_PURE, demo_adler32);
     publish(reg, "id", "(Int) -> Int", AURA_EXT_PURE | AURA_EXT_NO_ALLOC, demo_id);
     publish(reg, "sleep_ms", "(Int) -> Int", AURA_EXT_BLOCKING, demo_sleep_ms);
+    publish(reg, "slow_echo", "(String Int) -> String", AURA_EXT_BLOCKING, demo_slow_echo);
+    publish(reg, "slow_float", "(Int) -> Float", AURA_EXT_BLOCKING, demo_slow_float);
+    publish(reg, "slow_handle", "(Int) -> Handle", AURA_EXT_BLOCKING, demo_slow_handle);
+    publish(reg, "finalized", "() -> Int", 0, demo_finalized);
+    publish(reg, "pipe_open", "() -> Int", 0, demo_pipe_open);
+    publish(reg, "pipe_poke", "() -> Int", 0, demo_pipe_poke);
+    publish(reg, "wait_read", "(Int Int) -> Int", AURA_EXT_FIBER_AWARE, demo_wait_read);
+    publish(reg, "offload_sum", "(Int) -> Int", 0, demo_offload_sum);
     return 0;
 }

@@ -89,6 +89,97 @@ extern "C" int aura_fiber_cancel_take_current() noexcept;
 // certify the segment for the wait so a sibling's sweep is not frozen out.
 using aura::compiler::TwPlainPark;
 
+// Issue #5702: the wait-fd / socket wait shared with the aura_ext host
+// (ffi_primitives_impl.cpp calls it through a weak declaration). Returns an
+// aura::serve::FdWaitStatus value:
+//   1. Scheduler fiber: parks fiber on Scheduler::epoll_fd_ + timer min-heap
+//      (zero worker thread occupancy; woken immediately by IO, timer, or fiber:cancel).
+//   2. CLI std::thread fiber: cancellable 20 ms poll slices with TwPlainPark.
+//   3. Outside any fiber (script mode): blocking ::poll(timeout_ms), certified
+//      with TwPlainPark (#5776) so a fiber collector does not wait on it.
+extern "C" int aura_io_wait_fd(int fd, std::uint32_t want_events, int timeout_ms) noexcept {
+    return static_cast<int>([&]() noexcept -> aura::serve::FdWaitStatus {
+        using Status = aura::serve::FdWaitStatus;
+        if (timeout_ms != 0 && aura_fiber_cancel_peek_current() != 0)
+            return Status::Cancelled;
+        if (aura::serve::g_current_fiber != nullptr &&
+            aura::serve::g_current_fiber->owner_sched() != nullptr) {
+            auto cancel_cb =
+                +[](void*) noexcept -> bool { return aura_fiber_cancel_peek_current() != 0; };
+            return aura::serve::scheduler_wait_fd(fd, want_events, timeout_ms, cancel_cb, nullptr,
+                                                  nullptr);
+        }
+        short pevents = 0;
+#ifdef __linux__
+        if (want_events & EPOLLIN)
+            pevents |= POLLIN;
+        if (want_events & EPOLLOUT)
+            pevents |= POLLOUT;
+#else
+        if (want_events & 1u)
+            pevents |= POLLIN;
+        if (want_events & 2u)
+            pevents |= POLLOUT;
+#endif
+        const bool in_cli_fiber = aura_fiber_body_active() != 0;
+        if (!in_cli_fiber) {
+            for (;;) {
+                struct pollfd pfd = {fd, pevents, 0};
+                int pr = 0;
+                if (timeout_ms == 0) {
+                    pr = ::poll(&pfd, 1, 0);
+                } else {
+                    // Issue #5776: a plain thread blocked here (the main thread
+                    // in tcp-accept while fibers serve the clients) is a walking
+                    // plain segment that never reaches a safepoint. Without the
+                    // certified park every collect on a fiber waited out the full
+                    // STW budget (#5759) and then gave up.
+                    TwPlainPark park_5776;
+                    pr = ::poll(&pfd, 1, timeout_ms);
+                }
+                if (pr > 0)
+                    return Status::Ready;
+                if (pr == 0)
+                    return Status::Timeout;
+                if (errno == EINTR)
+                    continue;
+                return Status::Error;
+            }
+        }
+        // CLI std::thread fiber: slice polls so (fiber:cancel) wakes promptly.
+        const bool has_deadline = timeout_ms >= 0;
+        const auto deadline =
+            has_deadline
+                ? (std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms))
+                : std::chrono::steady_clock::time_point{};
+        for (;;) {
+            if (aura_fiber_cancel_peek_current() != 0)
+                return Status::Cancelled;
+            int slice_ms = 20;
+            if (has_deadline) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= deadline)
+                    return Status::Timeout;
+                const auto left =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                slice_ms = static_cast<int>(std::min<long long>(left, 20));
+            }
+            struct pollfd pfd = {fd, pevents, 0};
+            int pr = 0;
+            {
+                TwPlainPark park_5274;
+                pr = ::poll(&pfd, 1, slice_ms);
+            }
+            if (pr > 0)
+                return Status::Ready;
+            if (pr < 0 && errno != EINTR)
+                return Status::Error;
+            if (timeout_ms == 0)
+                return Status::Timeout;
+        }
+    }());
+}
+
 namespace aura::compiler::primitives_detail {
 
 using EvalValue = types::EvalValue;
@@ -1358,92 +1449,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     // can inspect it (like 'timeout) and still run cleanup such as (tcp-close).
     auto make_io_cancel_cond = [&ev]() -> EvalValue { return ev.intern_symbol("cancelled"); };
 
-    // Unified wait_fd helper:
-    //   1. Scheduler fiber: parks fiber on Scheduler::epoll_fd_ + timer min-heap
-    //      (zero worker thread occupancy; woken immediately by IO, timer, or fiber:cancel).
-    //   2. CLI std::thread fiber: cancellable 20 ms poll slices with TwPlainPark.
-    //   3. Outside any fiber (script mode): blocking ::poll(timeout_ms), certified
-    //      with TwPlainPark (#5776) so a fiber collector does not wait on it.
     auto io_wait_fd = [](int fd, std::uint32_t want_events,
                          int timeout_ms) noexcept -> aura::serve::FdWaitStatus {
-        using Status = aura::serve::FdWaitStatus;
-        if (timeout_ms != 0 && aura_fiber_cancel_peek_current() != 0)
-            return Status::Cancelled;
-        if (aura::serve::g_current_fiber != nullptr &&
-            aura::serve::g_current_fiber->owner_sched() != nullptr) {
-            auto cancel_cb =
-                +[](void*) noexcept -> bool { return aura_fiber_cancel_peek_current() != 0; };
-            return aura::serve::scheduler_wait_fd(fd, want_events, timeout_ms, cancel_cb, nullptr,
-                                                  nullptr);
-        }
-        short pevents = 0;
-#ifdef __linux__
-        if (want_events & EPOLLIN)
-            pevents |= POLLIN;
-        if (want_events & EPOLLOUT)
-            pevents |= POLLOUT;
-#else
-        if (want_events & 1u)
-            pevents |= POLLIN;
-        if (want_events & 2u)
-            pevents |= POLLOUT;
-#endif
-        const bool in_cli_fiber = aura_fiber_body_active() != 0;
-        if (!in_cli_fiber) {
-            for (;;) {
-                struct pollfd pfd = {fd, pevents, 0};
-                int pr = 0;
-                if (timeout_ms == 0) {
-                    pr = ::poll(&pfd, 1, 0);
-                } else {
-                    // Issue #5776: a plain thread blocked here (the main thread
-                    // in tcp-accept while fibers serve the clients) is a walking
-                    // plain segment that never reaches a safepoint. Without the
-                    // certified park every collect on a fiber waited out the full
-                    // STW budget (#5759) and then gave up.
-                    TwPlainPark park_5776;
-                    pr = ::poll(&pfd, 1, timeout_ms);
-                }
-                if (pr > 0)
-                    return Status::Ready;
-                if (pr == 0)
-                    return Status::Timeout;
-                if (errno == EINTR)
-                    continue;
-                return Status::Error;
-            }
-        }
-        // CLI std::thread fiber: slice polls so (fiber:cancel) wakes promptly.
-        const bool has_deadline = timeout_ms >= 0;
-        const auto deadline =
-            has_deadline
-                ? (std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms))
-                : std::chrono::steady_clock::time_point{};
-        for (;;) {
-            if (aura_fiber_cancel_peek_current() != 0)
-                return Status::Cancelled;
-            int slice_ms = 20;
-            if (has_deadline) {
-                const auto now = std::chrono::steady_clock::now();
-                if (now >= deadline)
-                    return Status::Timeout;
-                const auto left =
-                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-                slice_ms = static_cast<int>(std::min<long long>(left, 20));
-            }
-            struct pollfd pfd = {fd, pevents, 0};
-            int pr = 0;
-            {
-                TwPlainPark park_5274;
-                pr = ::poll(&pfd, 1, slice_ms);
-            }
-            if (pr > 0)
-                return Status::Ready;
-            if (pr < 0 && errno != EINTR)
-                return Status::Error;
-            if (timeout_ms == 0)
-                return Status::Timeout;
-        }
+        return static_cast<aura::serve::FdWaitStatus>(aura_io_wait_fd(fd, want_events, timeout_ms));
     };
 
 #ifdef __linux__

@@ -1279,7 +1279,7 @@ static void ffi_install_ext_host(void) {
     api.make_error = ext_make_error;
     api.make_handle = ext_make_handle;
     api.handle_ptr = ext_handle_ptr;
-    api.wait_fd = aura_ext_wait_fd_stub;
+    api.wait_fd = aura_ext_wait_fd_poll;
     api.offload = aura_ext_offload_inline;
     aura_ext_set_host(&api);
 }

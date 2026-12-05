@@ -2203,7 +2203,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_module_query_batch.cpp` (—) [small, batch_driver, domain_suite, theme_compiler] — test_module_query_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_module_workspace_source_clobber.cpp` (—) [domain_suite, theme_compiler] — AC1: workspace rest-param define + same-name module define; after
 - `tests/core/test_node_meta_bounds.cpp` (—) [domain_suite, theme_core] — AC1: meta(NodeTag{}) returns well-defined sentinel (no UB)
-- `tests/serve/test_offload_pool.cpp` (—) [domain_suite, theme_serve] — tests/serve/test_offload_pool.cpp — #4882 pool core acceptance
+- `tests/serve/test_offload_pool.cpp` (—) [large, domain_suite, theme_serve] — tests/serve/test_offload_pool.cpp — #4882 pool core acceptance
 - `tests/compiler/test_open_issues_phase1_batch.cpp` (—) [phase_slice, batch_driver, domain_suite, theme_compiler] — test_open_issues_phase1_batch.cpp — legacy alias for the domain suite.
 - `tests/compiler/test_pack_pipeline_strict.cpp` (—) [domain_suite, theme_compiler] — face lives in test_tree_walker_fallback_strict.cpp (sandbox=off →
 - `tests/core/test_pair_unchecked_safety.cpp` (—) [domain_suite, theme_core] — Issue #1710 (#1978 renamed): issue# moved from filename to header.
