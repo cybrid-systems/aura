@@ -162,6 +162,8 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_primitives_fiber_cow.cpp
     # Issue #5723: native Aho-Corasick & f32/f64 batch vector top-k C17 core.
     lib/rt/hot_prims_core.c
+    # Issue #5699: aura_ext loader (also compiled into --emit-binary images).
+    lib/rt/ext.c
     # Issue #2078: AgentNameTable is header-only with inline methods
     # (src/compiler/agent_name_table.h). Not compiled separately to
     # avoid C++20 modules "declarations in both fragments" conflict.
@@ -170,6 +172,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     # evaluator.ixx's global fragment).
 )
 set_source_files_properties(lib/rt/hot_prims_core.c PROPERTIES COMPILE_FLAGS "-std=c17 -O2")
+set_source_files_properties(lib/rt/ext.c PROPERTIES COMPILE_FLAGS "-std=c17 -O2")
 # Wave 5: service implementation partitions (same module: aura.compiler.service).
 set(AURA_SERVICE_SOURCE_FILES
     src/compiler/service_ctor.cpp

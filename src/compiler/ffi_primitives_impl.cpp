@@ -13,7 +13,8 @@ module;
 
 #include <dlfcn.h>
 #include "compiler/ffi_hot_path.hh"
-#include "compiler/value_tags.h" // Issue #4532: ffi closure id namespace
+#include "../../lib/rt/ext_loader.h" // Issue #5699: shared aura_ext loader
+#include "compiler/value_tags.h"     // Issue #4532: ffi closure id namespace
 #include "compiler/typed_mutation_audit.h"
 #include "core/densify_consistency_report.h"
 #include "core/gc_hooks.h" // Issue #2005: ffi_pin_defer_active + arm/release
@@ -133,10 +134,259 @@ void FFIRuntime::register_primitives(RegisterFn add,
     register_pin_primitives(add);
 }
 
+// Issue #5699: process-wide host bridge. One evaluator owns the FFI tables
+// the extension calls back into. enter/leave selects the string pool.
+namespace {
+    FFIRuntime* g_ext_runtime = nullptr;
+    ::aura::compiler::LockedStringHeap* g_ext_strings = nullptr;
+    std::vector<void*>* g_ext_opaques = nullptr;
+    thread_local int g_ext_string_mode = 0;
+    thread_local std::string g_ext_text;
+
+    extern "C" const char* aura_jit_pool_string(std::size_t index);
+    extern "C" std::int64_t aura_alloc_string(const char* text);
+    extern "C" std::int64_t aura_alloc_float(double number);
+    extern "C" double aura_float_ref(std::int64_t value);
+
+    aura_v ext_host_error(const char* message) {
+        const char* text = message != nullptr ? message : "extension error";
+        if (g_ext_runtime != nullptr)
+            return g_ext_runtime->raise_stale_opaque(text).val;
+        return AURA_V_VOID;
+    }
+
+    extern "C" aura_v aura_ext_host_make_int(std::int64_t number) {
+        if (number > AURA_FIXNUM_MAX || number < AURA_FIXNUM_MIN)
+            return aura_alloc_float(static_cast<double>(number));
+        return static_cast<aura_v>(static_cast<std::uint64_t>(number) << 1);
+    }
+
+    extern "C" int aura_ext_host_as_int(aura_v value, std::int64_t* out) {
+        if (out == nullptr || !AURA_IS_FIXNUM(value))
+            return -1;
+        *out = static_cast<std::int64_t>(static_cast<std::uint64_t>(value) >> 1);
+        return 0;
+    }
+
+    extern "C" aura_v aura_ext_host_make_float(double number) {
+        return aura_alloc_float(number);
+    }
+
+    extern "C" int aura_ext_host_as_float(aura_v value, double* out) {
+        if (out == nullptr || !AURA_IS_FLOAT(value))
+            return -1;
+        *out = aura_float_ref(value);
+        return 0;
+    }
+
+    extern "C" aura_v aura_ext_host_make_string(const char* bytes, std::size_t len) {
+        try {
+            if (g_ext_string_mode == 1)
+                return aura_alloc_string(bytes != nullptr ? bytes : "");
+            if (g_ext_strings == nullptr)
+                return AURA_V_VOID;
+            const std::string text(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
+            return types::make_string(g_ext_strings->mint(text)).val;
+        } catch (const std::bad_alloc&) {
+            return ext_host_error("make_string: out of memory");
+        } catch (const std::exception&) {
+            return ext_host_error("make_string: failed");
+        }
+    }
+
+    extern "C" int aura_ext_host_string_data(aura_v value, const char** data, std::size_t* len) {
+        try {
+            if (data == nullptr || !AURA_IS_STRING(value) || AURA_STRING_SPACE(value) != 0)
+                return -1;
+            const auto index = static_cast<std::size_t>(AURA_STRING_SLOT(value));
+            if (g_ext_string_mode == 1) {
+                const char* text = aura_jit_pool_string(index);
+                if (text == nullptr)
+                    return -1;
+                g_ext_text.assign(text);
+            } else {
+                if (g_ext_strings == nullptr || index >= g_ext_strings->size())
+                    return -1;
+                g_ext_text = (*g_ext_strings)[index];
+            }
+            *data = g_ext_text.c_str();
+            if (len != nullptr)
+                *len = g_ext_text.size();
+            return 0;
+        } catch (const std::exception&) {
+            return -1;
+        }
+    }
+
+    extern "C" aura_v aura_ext_host_make_error(const char* message) {
+        try {
+            return ext_host_error(message);
+        } catch (const std::exception&) {
+            return AURA_V_VOID;
+        }
+    }
+
+    extern "C" aura_v aura_ext_host_make_bytes(const std::uint8_t* bytes, std::size_t len) {
+        return aura_ext_blob_make(bytes, 1, len, AURA_EXT_BLOB_BYTES);
+    }
+
+    extern "C" aura_v aura_ext_host_make_f64(const double* data, std::size_t len) {
+        return aura_ext_blob_make(data, sizeof(double), len, AURA_EXT_BLOB_F64);
+    }
+
+    extern "C" aura_v aura_ext_host_make_f32(const float* data, std::size_t len) {
+        return aura_ext_blob_make(data, sizeof(float), len, AURA_EXT_BLOB_F32);
+    }
+
+    extern "C" int aura_ext_host_bytes_view(aura_v value, aura_bytes_view* out) {
+        void* raw = nullptr;
+        std::size_t count = 0;
+        if (out == nullptr)
+            return -1;
+        *out = aura_bytes_view{};
+        if (AURA_IS_STRING(value)) {
+            const char* text = nullptr;
+            std::size_t len = 0;
+            if (aura_ext_host_string_data(value, &text, &len) != 0)
+                return -1;
+            out->data = reinterpret_cast<const std::uint8_t*>(text);
+            out->len = len;
+            return 0;
+        }
+        if (aura_ext_blob_view(value, AURA_EXT_BLOB_BYTES, &raw, &count) != 0)
+            return -1;
+        out->data = static_cast<const std::uint8_t*>(raw);
+        out->len = count;
+        return 0;
+    }
+
+    extern "C" int aura_ext_host_f64_view(aura_v value, aura_f64_view* out) {
+        void* raw = nullptr;
+        std::size_t count = 0;
+        if (out == nullptr)
+            return -1;
+        *out = aura_f64_view{};
+        if (aura_ext_blob_view(value, AURA_EXT_BLOB_F64, &raw, &count) != 0)
+            return -1;
+        out->data = static_cast<const double*>(raw);
+        out->len = count;
+        return 0;
+    }
+
+    extern "C" int aura_ext_host_f32_view(aura_v value, aura_f32_view* out) {
+        void* raw = nullptr;
+        std::size_t count = 0;
+        if (out == nullptr)
+            return -1;
+        *out = aura_f32_view{};
+        if (aura_ext_blob_view(value, AURA_EXT_BLOB_F32, &raw, &count) != 0)
+            return -1;
+        out->data = static_cast<const float*>(raw);
+        out->len = count;
+        return 0;
+    }
+
+    extern "C" aura_v aura_ext_host_make_handle(void* ptr, void (*finalizer)(void*)) {
+        try {
+            if (ptr == nullptr || g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+                return ext_host_error("make_handle: null");
+            auto& heap = *g_ext_opaques;
+            auto packed = g_ext_runtime->mint_opaque_slot(heap, ptr);
+            if (packed == ~std::uint64_t{0}) {
+                const auto slot = static_cast<std::uint32_t>(heap.size());
+                heap.push_back(ptr);
+                g_ext_runtime->note_appended_opaque(heap);
+                packed = types::pack_opaque_index(slot, 0);
+            }
+            aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
+            g_ext_runtime->add_native_handle(types::opaque_slot_index(packed),
+                                             void_from_fn(finalizer), "ext");
+            return types::make_opaque(packed).val;
+        } catch (const std::exception&) {
+            return ext_host_error("make_handle: failed");
+        }
+    }
+
+    extern "C" int aura_ext_host_handle_ptr(aura_v value, void** out) {
+        if (out == nullptr || g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+            return -1;
+        const types::EvalValue boxed{value};
+        if (!types::is_opaque(boxed))
+            return -1;
+        std::uint32_t slot = 0;
+        if (!g_ext_runtime->locate_opaque(*g_ext_opaques, types::as_opaque_idx(boxed), slot))
+            return -1;
+        *out = (*g_ext_opaques)[slot];
+        return 0;
+    }
+
+    void install_ext_host(FFIRuntime* runtime, ::aura::compiler::LockedStringHeap* strings,
+                          std::vector<void*>* opaques) {
+        g_ext_runtime = runtime;
+        g_ext_strings = strings;
+        g_ext_opaques = opaques;
+        aura_host_api api{};
+        api.size = static_cast<std::uint32_t>(sizeof api);
+        api.abi = AURA_EXT_ABI;
+        api.value_abi = AURA_VALUE_ABI;
+        api.make_int = aura_ext_host_make_int;
+        api.as_int = aura_ext_host_as_int;
+        api.make_float = aura_ext_host_make_float;
+        api.as_float = aura_ext_host_as_float;
+        api.make_string = aura_ext_host_make_string;
+        api.string_data = aura_ext_host_string_data;
+        api.make_bytes = aura_ext_host_make_bytes;
+        api.bytes_view = aura_ext_host_bytes_view;
+        api.make_f64_vector = aura_ext_host_make_f64;
+        api.f64_view = aura_ext_host_f64_view;
+        api.make_f32_vector = aura_ext_host_make_f32;
+        api.f32_view = aura_ext_host_f32_view;
+        api.make_error = aura_ext_host_make_error;
+        api.make_handle = aura_ext_host_make_handle;
+        api.handle_ptr = aura_ext_host_handle_ptr;
+        api.wait_fd = aura_ext_wait_fd_stub;
+        api.offload = aura_ext_offload_inline;
+        aura_ext_set_host(&api);
+    }
+} // namespace
+
+// Global C symbol. The JIT file only has a weak declaration, so this
+// definition must not sit in the anonymous namespace.
+extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t nargs, int mode,
+                               std::int64_t* out, char* err, std::size_t err_cap) {
+    const int previous = g_ext_string_mode;
+    std::int64_t dummy = 0;
+    const std::int64_t* argv = args != nullptr ? args : &dummy;
+    if (out == nullptr || fn == nullptr) {
+        if (err != nullptr && err_cap > 0)
+            std::snprintf(err, err_cap, "error: extension call is missing");
+        return -1;
+    }
+    g_ext_string_mode = mode;
+    try {
+        using Tagged = std::int64_t (*)(const std::int64_t*, std::size_t);
+        *out = fn_from_void<Tagged>(fn)(argv, nargs);
+        g_ext_string_mode = previous;
+        return 0;
+    } catch (const std::exception&) {
+        g_ext_string_mode = previous;
+        if (err != nullptr && err_cap > 0)
+            std::snprintf(err, err_cap, "error: extension raised an exception");
+        return -1;
+    } catch (...) {
+        // [SILENCE-PRIM-#615] extern "C" must not throw; record the failure.
+        g_ext_string_mode = previous;
+        if (err != nullptr && err_cap > 0)
+            std::snprintf(err, err_cap, "error: extension raised an exception");
+        return -1;
+    }
+}
+
 // Issue #5033: c-load / c-func — library and symbol resolution.
 void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::LockedStringHeap* sh,
                                              std::vector<void*>* oh,
                                              std::array<std::uint64_t, 16>* coverage_counters) {
+    install_ext_host(this, sh, oh);
     add("c-load", [this, sh, coverage_counters](std::span<const EvalValue> a) -> EvalValue {
         FfiRenderHotpathGuard hp;
         if (coverage_counters)
@@ -186,8 +436,10 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
         int ret_type = 1;
         std::vector<int> arg_types;
         std::vector<std::string> handle_tags;
+        std::string sig_text = "() -> Void";
         if (types::is_string(a[2])) {
             auto sig = (*sh)[types::as_string_idx(a[2])];
+            sig_text = sig;
             std::string sig_err;
             if (!parse_ffi_sig(sig, ret_type, arg_types, &sig_err, &handle_tags)) {
                 std::println(std::cerr, "c-func: invalid signature '{}'", sig);
@@ -202,6 +454,7 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
             for (std::size_t i = 3; i < a.size(); ++i)
                 if (types::is_int(a[i]))
                     arg_types.push_back(static_cast<int>(types::as_int(a[i])));
+            sig_text = "(Int) -> Int";
         } else {
             std::println(std::cerr,
                          "c-func: third arg must be signature string like \"(String) -> Int\"");
@@ -267,12 +520,84 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
                 static_cast<const void*>(sh), static_cast<std::uint64_t>(fidx), saved.fn_ptr,
                 saved.ret_type, saved.arg_types.data(), saved.arg_types.size());
         }
+        // Issue #5699: the same table records the c-func. A second registration
+        // of the same C symbol stays legal and does not fail this call.
+        aura_ext_note_cfunc(name.c_str(), sig_text.c_str(), fn_ptr);
         // Issue #4532: FFI ids carry their own namespace bit. The old
         // (1ULL << 63) tag died in the closure payload's pool shift — the
         // raw index then collided with TW closure ids in apply_closure.
         auto closure_id = types::make_ffi_closure_id(static_cast<std::uint64_t>(fidx));
         return types::make_closure(closure_id);
     });
+
+    auto ext_fail = [this](std::string message) -> EvalValue {
+        if (opaque_raise_)
+            return opaque_raise_(std::move(message));
+        std::println(std::cerr, "{}", message);
+        return make_int(0);
+    };
+
+    // Issue #5699: (ext:load path package) → image handle | error.
+    add("ext:load", [this, sh, ext_fail](std::span<const EvalValue> a) -> EvalValue {
+        if (a.size() < 2 || !types::is_string(a[0]) || !types::is_string(a[1]))
+            return ext_fail("error: ext:load expected (ext:load path package)");
+        const auto& path = (*sh)[types::as_string_idx(a[0])];
+        const auto& owner = (*sh)[types::as_string_idx(a[1])];
+        char err[256];
+        err[0] = '\0';
+        const int image = aura_ext_load(path.c_str(), owner.c_str(), err, sizeof err);
+        if (image <= 0)
+            return ext_fail(err[0] != '\0' ? std::string(err)
+                                           : std::string("error: extension load failed"));
+        return make_int(image);
+    });
+
+    // (ext:func image "symbol") → tagged FFI closure | error.
+    add("ext:func", [this, sh, ext_fail](std::span<const EvalValue> a) -> EvalValue {
+        if (a.size() < 2 || !types::is_int(a[0]) || !types::is_string(a[1]))
+            return ext_fail("error: ext:func expected (ext:func image name)");
+        aura_ext_sym sym{};
+        const auto image = static_cast<int>(types::as_int(a[0]));
+        const auto& symbol = (*sh)[types::as_string_idx(a[1])];
+        if (aura_ext_lookup(image, symbol.c_str(), &sym) == 0 || sym.fn == nullptr) {
+            return ext_fail("error: primitive \"" + symbol + "\" is not registered");
+        }
+        if (sym.nargs > 32u)
+            return ext_fail("error: extension arity is too large");
+        FFIFunc rec;
+        rec.fn_ptr = sym.fn;
+        rec.name = sym.name;
+        rec.ret_type = 8;
+        rec.convention = 1;
+        rec.effects = sym.effects;
+        rec.flags = sym.flags;
+        rec.ext_nargs = sym.nargs;
+        const auto index = push_recorded_func(std::move(rec), sh);
+        return types::make_closure(types::make_ffi_closure_id(index));
+    });
+
+    add("ext:registered?", [sh](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !types::is_string(a[0]))
+            return make_bool(false);
+        const auto& symbol = (*sh)[types::as_string_idx(a[0])];
+        return make_bool(aura_ext_is_registered(symbol.c_str()) != 0);
+    });
+}
+
+std::uint64_t FFIRuntime::push_recorded_func(FFIFunc rec,
+                                             ::aura::compiler::LockedStringHeap* string_heap) {
+    const auto index = funcs_.size();
+    funcs_.push_back(std::move(rec));
+    if (aura_jit_register_ffi_fast_desc != nullptr) {
+        const auto& saved = funcs_[index];
+        const int* arg_types = saved.arg_types.empty() ? nullptr : saved.arg_types.data();
+        const std::size_t nargs = saved.convention == 1 ? static_cast<std::size_t>(saved.ext_nargs)
+                                                        : saved.arg_types.size();
+        aura_jit_register_ffi_fast_desc(static_cast<const void*>(string_heap),
+                                        static_cast<std::uint64_t>(index), saved.fn_ptr,
+                                        saved.ret_type, arg_types, nargs);
+    }
+    return static_cast<std::uint64_t>(index);
 }
 
 // Issue #5033: c-opaque* / c-alloc / c-free plus the opaque-stats probe.

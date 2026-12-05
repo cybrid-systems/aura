@@ -239,7 +239,8 @@ Evaluator::Evaluator() {
         auto boot_add = prim_registrar();
         ffi_runtime_.register_primitives(
             [this, boot_add](std::string name, PrimFn fn) {
-                if (name.starts_with("c-")) {
+                // Issue #5699: ext:* installs with c-* on (require "std/ffi").
+                if (name.starts_with("c-") || name.starts_with("ext:")) {
                     defer_std_host_prim(std::move(name), std::move(fn));
                     return;
                 }

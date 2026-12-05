@@ -58,7 +58,9 @@ infer_required_effects_from_name(std::string_view name) noexcept {
         return kEffectMutate;
     // Issue #3725: c-* (c-load / c-func / …) are not ffi:-prefixed.
     // std/ffi's one-shot require_effect used to leave them ungated.
-    if (name.starts_with("ffi:") || name.starts_with("ffi-") || name.starts_with("c-"))
+    // Issue #5699: ext:load / ext:func share the std/ffi grant with c-*.
+    if (name.starts_with("ffi:") || name.starts_with("ffi-") || name.starts_with("c-") ||
+        name.starts_with("ext:"))
         return kEffectFfi;
     // Issue #2625/#2626: render3d/tui/terminal present surface removed.
     // Residual render: / render- names (if any) still map to Render effect.

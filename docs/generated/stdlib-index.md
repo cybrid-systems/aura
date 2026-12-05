@@ -46,7 +46,7 @@
 | `std/exception` | `with-exception-handler` `raise-continuable` `error-object?` `error-object-message` `error-object-irritants` `guard` `raise` | lib/std/exception.aura — R7RS (scheme base) exception surface (Issue #5005) |
 | `std/extract` | `extract-code` `trim-str` `find-in-str` | lib/std/extract.aura — Code extraction from LLM responses |
 | `std/feedback` | `feedback:fields` `feedback:snapshot` `feedback:record` `feedback:transform` `feedback:rebind` `feedback:test-result` `feedback:test-selection` `feedback:metrics-keys` … (+1) | lib/std/feedback.aura — one transformation's feedback record (Issue #5254) |
-| `std/ffi` | `c-load` `c-func` `c-alloc` `c-free` `c-opaque` `c-opaque?` `c-opaque->int` `c-struct-size` … (+14) | ffi.aura — C FFI host prims (Issue #3176) |
+| `std/ffi` | `c-load` `c-func` `c-alloc` `c-free` `c-opaque` `c-opaque?` `c-opaque->int` `c-struct-size` … (+17) | ffi.aura — C FFI host prims (Issue #3176) |
 | `std/fs` | `path-join` `path-dirname` `path-basename` `path-extname` `file-read` `file-write` `file-exists?` `file-size` … (+3) | lib/std/fs.aura — File system utilities |
 | `std/fss` | `fss:init` `fss:init-hash` `fss:step!` `fss:best` `fss:population` `fss:report` `fss:export` `fss:help` … (+8) | lib/std/fss.aura — leaving for aura-evo-algos (#5707). Issue #2880 Fish School Search surface |
 | `std/gate` | `gate:schema` `gate:help` `gate:new` `gate:gate?` `gate:name` `gate:potential` `gate:compare` `gate:invariants` … (+25) | — |
@@ -134,7 +134,7 @@ Low-level capabilities are **not** stdlib modules; they are C++ `PrimRegistrar` 
 
 - `(require "std/primitives" all:)` → `primitives:help` / `primitives:list` / `primitives:discover`
 - `(require "std/INDEX" all:)` → `(stdlib:help "primitives")`
-- Full name catalog: [primitives.md](primitives.md) (444 scanned registrations)
+- Full name catalog: [primitives.md](primitives.md) (447 scanned registrations)
 - Registry map: [primitives-registry.md](primitives-registry.md)
 - Authoring scaffold (#2915): [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md)
 

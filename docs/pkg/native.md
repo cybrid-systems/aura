@@ -53,3 +53,9 @@ GitHub Release. Uploading an asset whose name already exists fails, so a
 published file stays immutable. This repository does not upload a release and
 does not open a pull request. A local `--dest` directory plus the overwrite
 error is the same rule for a file that is already present.
+
+`aura pkg call` loads the probe symbol from the archive. It does not call
+`aura_ext_init`. A shared library that exports the stable extension ABI is
+loaded with `ext:load`. See [the extension ABI](../abi/aura-ext.md). The
+package manifest's `abi` / `value_abi` fields are the artifact contract, not
+`AURA_EXT_ABI`.

@@ -43,13 +43,20 @@
 ;   one slot, so polling does not grow the opaque heap. Closing or freeing
 ;   a slot recycles it; a stale opaque raises instead of aliasing the new
 ;   tenant (#4597).
+;
+; Issue #5699: aura_ext shares this module's ffi grant.
+;   (ext:load path package)     → image handle | error
+;   (ext:func image name)       → procedure | error
+;   (ext:registered? "pkg:name") → bool
+; Registered names are package:symbol. A c-func is also noted as c:symbol.
 
 (export c-load c-func c-alloc c-free
         c-opaque c-opaque? c-opaque->int
         c-struct-size c-struct-set! c-struct-ref
         c-view c-view? c-view-length c-view-ref c-view-set!
         c-view-copy! c-view->f64vector c-view-read-consistent!
-        c-handle c-close! c-handle-live? c-handle-tag)
+        c-handle c-close! c-handle-live? c-handle-tag
+        ext:load ext:func ext:registered?)
 
 (define c-load c-load)
 (define c-func c-func)
@@ -73,3 +80,6 @@
 (define c-close! c-close!)
 (define c-handle-live? c-handle-live?)
 (define c-handle-tag c-handle-tag)
+(define ext:load ext:load)
+(define ext:func ext:func)
+(define ext:registered? ext:registered?)

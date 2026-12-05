@@ -243,3 +243,18 @@ extern "C" __attribute__((weak)) int aura_check_shape_guard(const std::int64_t* 
                                                             std::uint32_t /*map_size*/) {
     return 1;
 }
+
+// Issue #5791: aura_jit_bridge.cpp brackets a compiler waitpid with
+// aura::compiler::TwPlainPark (declared in compiler/tw_plain_park.h). The
+// strong definition lives in evaluator_eval_flat.cpp (a module-adjacent
+// typed-audit TU the light-link targets do not compile), so test_concurrent
+// failed to link:
+//   mold: error: undefined symbol: aura_tw_plain_park_begin/_end
+// The park certifies the plain tree-walker segment across a blocking wait;
+// these binaries run no evaluator walker, so begin() has nothing to certify
+// and returns 0. Strong definitions still win wherever the evaluator is
+// linked (test_ir / the aura binary).
+extern "C" __attribute__((weak)) int aura_tw_plain_park_begin() noexcept {
+    return 0; // stub: no plain tree-walker segment in this binary
+}
+extern "C" __attribute__((weak)) void aura_tw_plain_park_end(int /*parked*/) noexcept {}

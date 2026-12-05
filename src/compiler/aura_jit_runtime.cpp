@@ -50,6 +50,13 @@ extern "C" std::int64_t aura_alloc_float(double value);
 extern "C" const char* aura_jit_pool_string(std::size_t idx);
 extern "C" std::int64_t aura_alloc_string(const char* text);
 
+// Issue #5699: tagged aura_ext call. Strong definition lives with the FFI
+// host. A binary that does not link it leaves the symbol null and falls
+// through to aura_jit_call_ffi_closure, which stays native.
+extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t nargs, int mode,
+                               std::int64_t* out, char* err, std::size_t err_cap)
+    __attribute__((weak));
+
 namespace {
 constexpr std::size_t kJitFfiFastCap = 256;
 constexpr int kJitFfiMaxInt = 16;
@@ -200,6 +207,17 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
     if (slot.seq.load(std::memory_order_relaxed) != s1)
         return false;
 
+    // Issue #5699: pass aura_v words through. No unbox, no second table.
+    if (ret_type == 8) {
+        if (aura_ext_invoke == nullptr)
+            return false;
+        char ignored[64];
+        std::int64_t dummy = 0;
+        const std::int64_t* argv = args != nullptr ? args : &dummy;
+        const auto count = argc > 0 ? static_cast<std::size_t>(argc) : 0;
+        return aura_ext_invoke(fn_ptr, argv, count, 1, out, ignored, sizeof ignored) == 0;
+    }
+
     std::array<std::int64_t, kJitFfiMaxInt> ic{};
     std::array<double, kJitFfiMaxSse> dc{};
     int ni = 0;
@@ -271,10 +289,13 @@ extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint6
                                                 std::size_t nargs) {
     if (fidx >= kJitFfiFastCap || nargs > static_cast<std::size_t>(kJitFfiMaxArgs))
         return;
-    bool fast_ok = (fn_ptr != nullptr) && (ret_type >= 0 && ret_type <= 3);
+    // Issue #5699: ret 8 is a tagged aura_ext call (no per-arg unbox).
+    bool fast_ok = ret_type == 8 && fn_ptr != nullptr;
     int ni = 0;
     int nd = 0;
-    for (std::size_t i = 0; i < nargs && fast_ok; ++i) {
+    if (ret_type != 8)
+        fast_ok = (fn_ptr != nullptr) && (ret_type >= 0 && ret_type <= 3);
+    for (std::size_t i = 0; i < nargs && fast_ok && ret_type != 8; ++i) {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
         const int at = arg_types[i];
         if (at == 2)
@@ -297,7 +318,7 @@ extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint6
     slot.nargs = static_cast<int>(nargs);
     for (std::size_t i = 0; i < nargs; ++i) {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-        slot.arg_types[i] = arg_types[i];
+        slot.arg_types[i] = arg_types != nullptr ? arg_types[i] : 0;
     }
     slot.fast_ok = fast_ok;
     slot.seq.store(s + 2u, std::memory_order_release);

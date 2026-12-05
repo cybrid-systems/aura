@@ -1,0 +1,308 @@
+"""Process checks for the aura_ext C ABI.
+
+The case table is the runner contract. Issue numbers stay in the rows,
+so this banner names no issue.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "python"))
+
+from _aura_harness import AURA_BIN  # noqa: E402
+
+PROCESS_THEME = "aura ext"
+PROCESS_TIER = "fast"
+PROCESS_TIMEOUT = 240
+CASES = (
+    (
+        5699,
+        "adler32 agrees in the interpreter, jit, and AOT-C",
+        "AuraExt.test_three_modes_agree",
+    ),
+    (
+        5699,
+        "jit call does not replay the program",
+        "AuraExt.test_jit_does_not_replay",
+    ),
+    (
+        5699,
+        "abi, init, and duplicate failures are queryable",
+        "AuraExt.test_load_errors_are_queryable",
+    ),
+    (
+        5699,
+        "c-func is visible on the shared table",
+        "AuraExt.test_cfunc_is_on_the_shared_table",
+    ),
+    (
+        5699,
+        "interpreter id call is not slower than c-func",
+        "AuraExt.test_call_overhead_versus_cfunc",
+    ),
+    (
+        5699,
+        "blocking sleep_ms waits on the caller",
+        "AuraExt.test_sleep_ms_blocks_caller",
+    ),
+    (
+        5699,
+        "ungranted ffi refuses ext:load",
+        "AuraExt.test_ungranted_refuses",
+    ),
+)
+
+HELLO_ADLER = zlib.adler32(b"hello") & 0xFFFFFFFF
+
+
+def _run(args: list[str], cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    merged = os.environ.copy()
+    merged.pop("AURA_PKG_INDEX", None)
+    if env:
+        merged.update(env)
+    return subprocess.run(
+        [str(AURA_BIN), *args],
+        cwd=cwd,
+        env=merged,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def _cc(src: Path, dest: Path) -> None:
+    cmd = [
+        "gcc",
+        "-shared",
+        "-fPIC",
+        "-O2",
+        "-I",
+        str(ROOT / "include"),
+        str(src),
+        "-o",
+        str(dest),
+    ]
+    built = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if built.returncode != 0:
+        raise AssertionError(built.stderr)
+
+
+def _write(path: Path, text: str) -> None:
+    path.write_text(textwrap.dedent(text).lstrip("\n"))
+
+
+class AuraExt(unittest.TestCase):
+    def test_three_modes_agree(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            so = work / "demo.so"
+            _cc(ROOT / "examples" / "aura-ext" / "demo.c", so)
+            src = (
+                '(require "std/ffi" all:)\n'
+                f'(define img (ext:load "{so}" "demo"))\n'
+                '(define adler (ext:func img "adler32"))\n'
+                '(define ident (ext:func img "id"))\n'
+                '(display (adler "hello")) (newline)\n'
+                "(display (ident 7)) (newline)\n"
+                '(display (if (ext:registered? "demo:adler32") 1 0)) (newline)\n'
+            )
+            (work / "demo.aura").write_text(src)
+            base = ["--quiet", "--preset", "dev", "--grant", "ffi"]
+            interp = _run([*base, "demo.aura"], work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-800:])
+            jit = _run([*base, "--jit", "demo.aura"], work)
+            self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
+            self.assertEqual(jit.stdout, interp.stdout)
+            emitted = _run([*base, "--emit-binary", "demo.aura", "demob"], work)
+            self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
+            aot = subprocess.run([str(work / "demob")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
+            self.assertEqual(aot.stdout, interp.stdout)
+            self.assertEqual(interp.stdout, f"{HELLO_ADLER}\n7\n1\n")
+
+    def test_jit_does_not_replay(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            so = work / "demo.so"
+            _cc(ROOT / "examples" / "aura-ext" / "demo.c", so)
+            src = (
+                '(require "std/ffi" all:)\n'
+                f'(define img (ext:load "{so}" "demo"))\n'
+                '(define ident (ext:func img "id"))\n'
+                '(display "once") (newline)\n'
+                "(define result (let loop ((i 0))\n"
+                "  (if (>= i 1000) i (loop (ident (+ i 1))))))\n"
+                "(display result) (newline)\n"
+            )
+            (work / "loop.aura").write_text(src)
+            proc = _run(
+                ["--quiet", "--preset", "dev", "--grant", "ffi", "--jit", "loop.aura"],
+                work,
+                env={"AURA_JIT_COMPILE_TRACE": "1"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            self.assertEqual(proc.stdout, "once\n1000\n")
+            self.assertNotIn("refused primitive value", proc.stderr)
+
+    def test_load_errors_are_queryable(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            _write(
+                work / "bad_abi.c",
+                """
+                #include "aura_ext.h"
+                const uint32_t aura_ext_abi = 99;
+                const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
+                int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*)) {
+                    (void)host; (void)reg; return 0;
+                }
+                """,
+            )
+            _write(
+                work / "no_init.c",
+                """
+                #include "aura_ext.h"
+                const uint32_t aura_ext_abi = AURA_EXT_ABI;
+                const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
+                int aura_ext_ready(void) { return 1; }
+                """,
+            )
+            _write(
+                work / "dup.c",
+                """
+                #include "aura_ext.h"
+                const uint32_t aura_ext_abi = AURA_EXT_ABI;
+                const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
+                static aura_v same(const aura_v* args, size_t nargs) {
+                    (void)args; (void)nargs; return 0;
+                }
+                int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*)) {
+                    aura_prim_desc desc;
+                    (void)host;
+                    desc.name = "same";
+                    desc.sig = "() -> Int";
+                    desc.effects = 0;
+                    desc.flags = 0;
+                    desc.fn = same;
+                    reg(&desc);
+                    reg(&desc);
+                    return 0;
+                }
+                """,
+            )
+            _cc(work / "bad_abi.c", work / "bad_abi.so")
+            _cc(work / "no_init.c", work / "no_init.so")
+            _cc(work / "dup.c", work / "dup.so")
+            src = (
+                '(require "std/ffi" all:)\n'
+                f'(display (if (error? (ext:load "{work / "bad_abi.so"}" "demo")) 1 0)) (newline)\n'
+                f'(display (if (error? (ext:load "{work / "no_init.so"}" "demo")) 1 0)) (newline)\n'
+                f'(display (if (error? (ext:load "{work / "dup.so"}" "demo")) 1 0)) (newline)\n'
+            )
+            (work / "err.aura").write_text(src)
+            proc = _run(["--quiet", "--preset", "dev", "--grant", "ffi", "err.aura"], work)
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            self.assertEqual(proc.stdout, "1\n1\n1\n")
+            self.assertIn("error: abi 99 does not match 1", proc.stderr)
+            self.assertIn("error: missing aura_ext_init", proc.stderr)
+            self.assertIn('error: duplicate primitive "demo:same"', proc.stderr)
+            self.assertNotIn("Segmentation", proc.stderr)
+
+    def test_cfunc_is_on_the_shared_table(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            src = (
+                '(require "std/ffi" all:)\n'
+                '(define libc (c-load "libc.so.6"))\n'
+                '(define once (c-func libc "labs" "(Int) -> Int"))\n'
+                '(define twice (c-func libc "labs" "(Int) -> Int"))\n'
+                '(display (if (ext:registered? "c:labs") 1 0)) (newline)\n'
+                "(display (twice -4)) (newline)\n"
+            )
+            (work / "cfn.aura").write_text(src)
+            proc = _run(["--quiet", "--preset", "dev", "--grant", "ffi", "cfn.aura"], work)
+            self.assertEqual(proc.returncode, 0, proc.stderr[-600:])
+            self.assertEqual(proc.stdout, "1\n4\n")
+
+    def test_call_overhead_versus_cfunc(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            so = work / "demo.so"
+            _cc(ROOT / "examples" / "aura-ext" / "demo.c", so)
+            _write(
+                work / "plain.c",
+                """
+                long plain_id(long value) { return value; }
+                """,
+            )
+            _cc(work / "plain.c", work / "plain.so")
+            count = 100000
+            src = (
+                '(require "std/ffi" all:)\n'
+                f'(define img (ext:load "{so}" "demo"))\n'
+                '(define eid (ext:func img "id"))\n'
+                f'(define clib (c-load "{work / "plain.so"}"))\n'
+                '(define cid (c-func clib "plain_id" "(Int) -> Int"))\n'
+                "(define (bench fn n)\n"
+                "  (let ((t0 (current-time-ms)))\n"
+                "    (let loop ((i 0) (acc 0))\n"
+                "      (if (>= i n) acc (loop (+ i 1) (fn acc))))\n"
+                "    (- (current-time-ms) t0)))\n"
+                f"(display (bench eid {count})) (newline)\n"
+                f"(display (bench cid {count})) (newline)\n"
+                "(display (eid 3)) (newline)\n"
+            )
+            (work / "bench.aura").write_text(src)
+            proc = _run(["--quiet", "--preset", "dev", "--grant", "ffi", "bench.aura"], work)
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            lines = [line for line in proc.stdout.splitlines() if line]
+            self.assertEqual(len(lines), 3, proc.stdout)
+            ext_ms = int(lines[0])
+            c_ms = int(lines[1])
+            self.assertEqual(lines[2], "3")
+            ext_us = (ext_ms * 1000.0) / count
+            c_us = (c_ms * 1000.0) / count
+            print(f"ext_us={ext_us:.4f} cfunc_us={c_us:.4f} ext_ms={ext_ms} c_ms={c_ms}")
+            # Same interpreter loop. Allow a little timer noise.
+            self.assertLessEqual(ext_ms, max(c_ms * 1.35, c_ms + 30), proc.stdout)
+
+    def test_sleep_ms_blocks_caller(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            so = work / "demo.so"
+            _cc(ROOT / "examples" / "aura-ext" / "demo.c", so)
+            src = (
+                '(require "std/ffi" all:)\n'
+                f'(define img (ext:load "{so}" "demo"))\n'
+                '(define sleeper (ext:func img "sleep_ms"))\n'
+                "(display (sleeper 40)) (newline)\n"
+            )
+            (work / "sleep.aura").write_text(src)
+            started = time.perf_counter()
+            proc = _run(["--quiet", "--preset", "dev", "--grant", "ffi", "sleep.aura"], work)
+            elapsed = time.perf_counter() - started
+            self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
+            self.assertEqual(proc.stdout.strip(), "0")
+            self.assertGreaterEqual(elapsed, 0.03)
+
+    def test_ungranted_refuses(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "no.aura").write_text('(require "std/ffi" all:)\n(display (ext:load "x" "demo"))\n')
+            proc = _run(["--quiet", "--preset", "dev", "no.aura"], work)
+            self.assertEqual(proc.returncode, 4, proc.stderr[-400:])
+            self.assertIn("ffi not granted", proc.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

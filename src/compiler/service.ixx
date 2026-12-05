@@ -953,6 +953,10 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "c-close!",
         "c-handle-live?",
         "c-handle-tag",
+        // Issue #5699: extension load/lookup stay native as primitive values.
+        "ext:load",
+        "ext:func",
+        "ext:registered?",
         // Issue #5723: native Aho-Corasick & f32/f64 batch vector top-k.
         "ac:build",
         "ac:find-all",

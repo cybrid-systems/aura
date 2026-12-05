@@ -13,6 +13,7 @@
 #include "compiler/mutation_concurrency_health.hh"
 #include "compiler/typed_mutation_audit.h"
 #include "core/capability_model.hh"
+#include "core/runtime_config.hh"
 #include "core/densify_consistency_report.h"
 #include "core/gc_hooks.h"
 #include "serve/fiber.h"
@@ -380,6 +381,15 @@ static void ac5786_serve_tick_vector_set_under_densify_fail() {
     dens::bump_densify_consistency_fail_total();
     dens::note_last_densify_envframe_ok(false);
     dens::note_last_densify_closure_remount_ok(false);
+    // Issue #5786: the issues runner exports AURA_SANDBOX=off. That is the
+    // dev-off face, where apply_production_audit_defaults deliberately skips
+    // the force_wal pair (#3302 zero-cost) — with the WAL off and the mode
+    // then flipped to Restricted the schedule gate refuses the admit as
+    // posture-degraded, which is not the tick failure under test. Put the env
+    // on the Restricted face for the bracket and restore it at the end.
+    const char* prev_sandbox = std::getenv("AURA_SANDBOX");
+    const std::string prev_sandbox_s = prev_sandbox ? prev_sandbox : "";
+    ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
     // Restricted before the production audit so the WAL turns on. Flipping
     // Restricted afterwards leaves WAL off and the schedule gate refuses
     // every mutate as posture-degraded, which is not the tick failure.
@@ -436,6 +446,10 @@ static void ac5786_serve_tick_vector_set_under_densify_fail() {
     aura::compiler::typed_audit::apply_dev_audit_defaults();
     aura::core::capability::reset_capability_effects_for_test();
     aura::compiler::reset_mutation_concurrency_health_admit_for_test();
+    if (!prev_sandbox_s.empty())
+        ::aura::config::test_setenv("AURA_SANDBOX", prev_sandbox_s.c_str(), 1);
+    else
+        ::aura::config::test_unsetenv("AURA_SANDBOX");
 }
 
 static void ac2985_6_source_and_linter() {

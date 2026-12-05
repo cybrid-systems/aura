@@ -13,6 +13,7 @@
 #define _GNU_SOURCE
 
 #include "aura_rt.h"
+#include "ext_loader.h"
 
 #include <ctype.h>
 #include <dlfcn.h>
@@ -41,11 +42,14 @@ enum {
 
 static AuraRtPrimHost g_host;
 
+static void ffi_install_ext_host(void);
+
 void aura_rt_ffi_set_host(const AuraRtPrimHost* host) {
     if (host != 0)
         g_host = *host;
     else
         memset(&g_host, 0, sizeof g_host);
+    ffi_install_ext_host();
 }
 
 static int64_t f_ref(unsigned ty, uint64_t idx) {
@@ -97,6 +101,7 @@ typedef struct FfiFunc {
     uint32_t nargs;
     int arg_types[FFI_MAX_ARGS];
     char* handle_tags[FFI_MAX_ARGS];
+    int convention; /* 0 = unboxed c-func, 1 = aura_ext tagged words */
 } FfiFunc;
 
 typedef struct FfiOpaque {
@@ -517,6 +522,13 @@ int64_t aura_rt_ffi_call(int64_t callee, int64_t* args, uint32_t argc) {
                  fn->name ? fn->name : "?", fn->nargs, fn->nargs == 1 ? "" : "s", argc);
         return f_err(msg);
     }
+    if (fn->convention == 1) {
+        aura_v (*tagged)(const aura_v*, size_t);
+        int64_t dummy = 0;
+        const int64_t* argv = args != 0 ? args : &dummy;
+        memcpy(&tagged, &fn->sym, sizeof tagged);
+        return tagged(argv, (size_t)argc);
+    }
     memset(ic, 0, sizeof ic);
     memset(dc, 0, sizeof dc);
     for (i = 0; i < argc; ++i) {
@@ -745,12 +757,21 @@ static int64_t prim_c_func(int64_t* args, uint32_t argc) {
         g_func_cap = ncap;
     }
     fidx = g_func_n++;
+    memset(&g_funcs[fidx], 0, sizeof g_funcs[fidx]);
     g_funcs[fidx].sym = sym;
     g_funcs[fidx].name = name_z;
     g_funcs[fidx].ret_type = ret_type;
     g_funcs[fidx].nargs = nargs;
+    g_funcs[fidx].convention = 0;
     memcpy(g_funcs[fidx].arg_types, arg_types, sizeof arg_types);
     memcpy(g_funcs[fidx].handle_tags, handle_tags, sizeof handle_tags);
+    {
+        char* sig_z = f_strdup_n(sig_s, sig_len);
+        if (sig_z != 0) {
+            aura_ext_note_cfunc(name_z, sig_z, sym);
+            free(sig_z);
+        }
+    }
     return f_ref(AURA_RT_TY_FFI_FN, (uint64_t)fidx);
 }
 
@@ -1013,11 +1034,274 @@ static int64_t prim_c_handle(int64_t* args, uint32_t argc) {
     return opaque_alloc_slot(ptr, size, 0, 1, fin_sym, tag, tag_len);
 }
 
+static const char* ext_arg_text(int64_t value, size_t* len) {
+    if (AURA_IS_STRING(value))
+        return f_str(value, len);
+    return 0;
+}
+
+static int64_t prim_ext_load(int64_t* args, uint32_t argc) {
+    size_t path_len = 0;
+    size_t owner_len = 0;
+    const char* path;
+    const char* owner;
+    char* path_z;
+    char* owner_z;
+    char err[256];
+    int image;
+    if (argc < 2)
+        return f_err("error: ext:load expected (ext:load path package)");
+    path = ext_arg_text(args[0], &path_len);
+    owner = ext_arg_text(args[1], &owner_len);
+    if (path == 0 || owner == 0)
+        return f_err("error: ext:load expected (ext:load path package)");
+    path_z = f_strdup_n(path, path_len);
+    owner_z = f_strdup_n(owner, owner_len);
+    if (path_z == 0 || owner_z == 0) {
+        free(path_z);
+        free(owner_z);
+        return f_err("error: out of memory");
+    }
+    err[0] = '\0';
+    image = aura_ext_load(path_z, owner_z, err, sizeof err);
+    free(path_z);
+    free(owner_z);
+    if (image <= 0)
+        return f_err(err[0] != '\0' ? err : "error: extension load failed");
+    return f_box_i64(image);
+}
+
+static int grow_funcs(void) {
+    uint32_t ncap = g_func_cap == 0 ? 32u : g_func_cap * 2u;
+    FfiFunc* grown = (FfiFunc*)realloc(g_funcs, (size_t)ncap * sizeof *grown);
+    if (grown == 0)
+        return -1;
+    g_funcs = grown;
+    g_func_cap = ncap;
+    return 0;
+}
+
+static int64_t prim_ext_func(int64_t* args, uint32_t argc) {
+    size_t name_len = 0;
+    const char* name;
+    char* name_z;
+    aura_ext_sym sym;
+    uint32_t fidx;
+    int image;
+    if (argc < 2 || !AURA_IS_FIXNUM(args[0]))
+        return f_err("error: ext:func expected (ext:func image name)");
+    image = (int)aura_rt_unbox_fixnum(args[0]);
+    name = ext_arg_text(args[1], &name_len);
+    if (name == 0)
+        return f_err("error: ext:func expected (ext:func image name)");
+    name_z = f_strdup_n(name, name_len);
+    if (name_z == 0)
+        return f_err("error: out of memory");
+    memset(&sym, 0, sizeof sym);
+    if (aura_ext_lookup(image, name_z, &sym) == 0 || sym.fn == 0) {
+        char message[256];
+        snprintf(message, sizeof message, "error: primitive \"%s\" is not registered", name_z);
+        free(name_z);
+        return f_err(message);
+    }
+    free(name_z);
+    if (g_func_n == g_func_cap && grow_funcs() != 0)
+        return f_err("error: out of memory");
+    fidx = g_func_n++;
+    memset(&g_funcs[fidx], 0, sizeof g_funcs[fidx]);
+    g_funcs[fidx].sym = sym.fn;
+    g_funcs[fidx].name = f_strdup_n(sym.name, strlen(sym.name));
+    g_funcs[fidx].ret_type = 8;
+    g_funcs[fidx].nargs = sym.nargs;
+    g_funcs[fidx].convention = 1;
+    if (g_funcs[fidx].name == 0)
+        return f_err("error: out of memory");
+    return f_ref(AURA_RT_TY_FFI_FN, (uint64_t)fidx);
+}
+
+static int64_t prim_ext_registered(int64_t* args, uint32_t argc) {
+    size_t name_len = 0;
+    const char* name;
+    char* name_z;
+    int found;
+    if (argc < 1)
+        return AURA_V_FALSE;
+    name = ext_arg_text(args[0], &name_len);
+    if (name == 0)
+        return AURA_V_FALSE;
+    name_z = f_strdup_n(name, name_len);
+    if (name_z == 0)
+        return AURA_V_FALSE;
+    found = aura_ext_is_registered(name_z);
+    free(name_z);
+    return found ? AURA_V_TRUE : AURA_V_FALSE;
+}
+
+static aura_v ext_make_int(int64_t number) {
+    return f_box_i64(number);
+}
+
+static int ext_as_int(aura_v value, int64_t* out) {
+    if (out == 0 || !AURA_IS_FIXNUM(value))
+        return -1;
+    *out = aura_rt_unbox_fixnum(value);
+    return 0;
+}
+
+static aura_v ext_make_float(double number) {
+    return aura_rt_box_f64(number);
+}
+
+static int ext_as_float(aura_v value, double* out) {
+    if (out == 0 || !AURA_IS_FLOAT(value))
+        return -1;
+    *out = aura_rt_float_of(value);
+    return 0;
+}
+
+static aura_v ext_make_string(const char* bytes, size_t len) {
+    if (g_host.string == 0)
+        return AURA_V_VOID;
+    return g_host.string(bytes != 0 ? bytes : "", len);
+}
+
+static int ext_string_data(aura_v value, const char** data, size_t* len) {
+    size_t n = 0;
+    const char* text = f_str(value, &n);
+    if (text == 0 || data == 0)
+        return -1;
+    *data = text;
+    if (len != 0)
+        *len = n;
+    return 0;
+}
+
+static aura_v ext_make_error(const char* message) {
+    if (g_host.type_error == 0)
+        return AURA_V_VOID;
+    return g_host.type_error(message != 0 ? message : "extension error");
+}
+
+static int ext_bytes_view(aura_v value, aura_bytes_view* out) {
+    void* raw = 0;
+    size_t count = 0;
+    size_t n = 0;
+    const char* text;
+    if (out == 0)
+        return -1;
+    memset(out, 0, sizeof *out);
+    text = f_str(value, &n);
+    if (text != 0) {
+        out->data = (const uint8_t*)text;
+        out->len = n;
+        return 0;
+    }
+    if (aura_ext_blob_view(value, AURA_EXT_BLOB_BYTES, &raw, &count) != 0)
+        return -1;
+    out->data = (const uint8_t*)raw;
+    out->len = count;
+    return 0;
+}
+
+static int ext_f64_view(aura_v value, aura_f64_view* out) {
+    void* raw = 0;
+    size_t count = 0;
+    if (out == 0)
+        return -1;
+    memset(out, 0, sizeof *out);
+    if (aura_ext_blob_view(value, AURA_EXT_BLOB_F64, &raw, &count) != 0)
+        return -1;
+    out->data = (const double*)raw;
+    out->len = count;
+    return 0;
+}
+
+static int ext_f32_view(aura_v value, aura_f32_view* out) {
+    void* raw = 0;
+    size_t count = 0;
+    if (out == 0)
+        return -1;
+    memset(out, 0, sizeof *out);
+    if (aura_ext_blob_view(value, AURA_EXT_BLOB_F32, &raw, &count) != 0)
+        return -1;
+    out->data = (const float*)raw;
+    out->len = count;
+    return 0;
+}
+
+static aura_v ext_make_handle(void* ptr, void (*finalizer)(void*)) {
+    void* slot = 0;
+    if (ptr == 0)
+        return ext_make_error("make_handle: null");
+    if (finalizer != 0)
+        memcpy(&slot, &finalizer, sizeof slot);
+    return opaque_alloc_slot(ptr, 0, 0, 1, slot, "ext", 3);
+}
+
+static int ext_handle_ptr(aura_v value, void** out) {
+    int stale = 0;
+    FfiOpaque* op;
+    if (out == 0)
+        return -1;
+    op = opaque_resolve(value, &stale);
+    if (op == 0 || op->ptr == 0)
+        return -1;
+    *out = op->ptr;
+    return 0;
+}
+
+static aura_v aura_ext_host_make_bytes_rt(const uint8_t* bytes, size_t len);
+static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len);
+static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len);
+
+static void ffi_install_ext_host(void) {
+    aura_host_api api;
+    if (g_host.string == 0 && g_host.type_error == 0 && g_host.bytes == 0) {
+        aura_ext_set_host(0);
+        return;
+    }
+    memset(&api, 0, sizeof api);
+    api.size = (uint32_t)sizeof api;
+    api.abi = AURA_EXT_ABI;
+    api.value_abi = AURA_VALUE_ABI;
+    api.make_int = ext_make_int;
+    api.as_int = ext_as_int;
+    api.make_float = ext_make_float;
+    api.as_float = ext_as_float;
+    api.make_string = ext_make_string;
+    api.string_data = ext_string_data;
+    api.make_bytes = aura_ext_host_make_bytes_rt;
+    api.bytes_view = ext_bytes_view;
+    api.make_f64_vector = aura_ext_host_make_f64_rt;
+    api.f64_view = ext_f64_view;
+    api.make_f32_vector = aura_ext_host_make_f32_rt;
+    api.f32_view = ext_f32_view;
+    api.make_error = ext_make_error;
+    api.make_handle = ext_make_handle;
+    api.handle_ptr = ext_handle_ptr;
+    api.wait_fd = aura_ext_wait_fd_stub;
+    api.offload = aura_ext_offload_inline;
+    aura_ext_set_host(&api);
+}
+
+static aura_v aura_ext_host_make_bytes_rt(const uint8_t* bytes, size_t len) {
+    return aura_ext_blob_make(bytes, 1, len, AURA_EXT_BLOB_BYTES);
+}
+
+static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len) {
+    return aura_ext_blob_make(data, sizeof(double), len, AURA_EXT_BLOB_F64);
+}
+
+static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len) {
+    return aura_ext_blob_make(data, sizeof(float), len, AURA_EXT_BLOB_F32);
+}
+
 static const char* const k_ffi_prims[] = {
     "c-load",    "c-func",        "c-alloc",        "c-free",        "c-opaque",
     "c-opaque?", "c-opaque->int", "c-struct-size",  "c-struct-set!", "c-struct-ref",
     "c-view",    "c-view?",       "c-view-length",  "c-view-ref",    "c-view-set!",
     "c-handle",  "c-close!",      "c-handle-live?", "c-handle-tag",
+    "ext:load",  "ext:func",      "ext:registered?",
 };
 
 int aura_rt_ffi_is_known_prim(const char* name) {
@@ -1034,6 +1318,12 @@ int aura_rt_ffi_is_known_prim(const char* name) {
 int64_t aura_rt_ffi_apply_prim(const char* name, int64_t* args, uint32_t argc) {
     if (!name)
         return AURA_V_VOID;
+    if (strcmp(name, "ext:load") == 0)
+        return prim_ext_load(args, argc);
+    if (strcmp(name, "ext:func") == 0)
+        return prim_ext_func(args, argc);
+    if (strcmp(name, "ext:registered?") == 0)
+        return prim_ext_registered(args, argc);
     if (strcmp(name, "c-load") == 0)
         return prim_c_load(args, argc);
     if (strcmp(name, "c-func") == 0)
