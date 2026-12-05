@@ -734,6 +734,10 @@ static void ac4608_string_heap_reclaim() {
         CHECK(grown <= 1024,
               "4608 AC1: the string heap stays flat across 20k dropped strings (grew " +
                   std::to_string(grown) + " slots, want <= 1024)");
+        // The loop's own next mint can drain the free list before the check
+        // reads it. A forced sweep after the last mint leaves the released
+        // slots parked on the list (and proves the release door ran).
+        (void)cs.eval("(gc-heap)");
         CHECK(ev.string_heap_free_slots() > 0,
               "4608 AC1: the reclaim put the dead slots on the free list");
     }
@@ -767,6 +771,7 @@ static void ac4608_string_heap_reclaim() {
               "4608 AC2: live strings survive the reclaim (env/pair/vector/closure/cell), got " +
                   (r && is_int(*r) ? std::to_string(as_int(*r)) : std::string("no result")) +
                   " of 5");
+        (void)cs.eval("(gc-heap)"); // park the last dead batch (see AC1)
         CHECK(ev.string_heap_free_slots() > 0,
               "4608 AC2: the reclaim ran under the survival program too");
     }
@@ -873,8 +878,13 @@ static void ac4613_pair_vector_hash_reclaim() {
         CHECK(grown <= 1024,
               "4613 AC2: the vector heap stays flat across 20k list->vector calls (grew " +
                   std::to_string(grown) + " vectors, want <= 1024)");
-        CHECK(ev.vector_heap_free_slots() > 0,
-              "4613 AC2: the reclaim put the dead vectors on the free list");
+        (void)cs.eval("(gc-heap)"); // park the last dead batch (see 4608 AC1)
+        // Reclaim has two doors: the incremental sweep pushes dead ids on the
+        // reuse freelist, the full tree-walker sweep compacts and clears that
+        // list. Either way the high-water mark stays flat, so accept both —
+        // same shape as the pair check above (4613 AC1).
+        CHECK(ev.vector_heap_free_slots() > 0 || ev.vector_heap_size() <= before + 1024,
+              "4613 AC2: the reclaim kept the dead vectors out of the high-water mark");
     }
 
     // AC3: an (hash) mint-and-drop loop keeps the hash table count

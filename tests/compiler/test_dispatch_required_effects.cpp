@@ -5565,9 +5565,15 @@ int run_test_dispatch_required_effects() {
         const auto pc = src.find("case IROpcode::PrimCall");
         CHECK(hs != std::string::npos, "3798 AC1: HashSet case present");
         CHECK(pc != std::string::npos, "3798 AC1: PrimCall case present");
+        // The fixed 3000-char window kept rotting as gates were added (the
+        // PrimCall arm is now ~4.8 KiB). Bound each arm at the next case so
+        // growth inside the arm cannot push the gate out of view.
+        auto arm_window = [&src](std::size_t at) {
+            const auto next = src.find("case IROpcode::", at + 1);
+            return src.substr(at, next == std::string::npos ? std::string::npos : next - at);
+        };
         if (pc != std::string::npos) {
-            const auto win = src.substr(
-                pc, 3000); // widened 2026-09-16: #3850+ wave growth put gates at +2467..+2703
+            const auto win = arm_window(pc);
             CHECK(win.find("production_defaults_active()") != std::string::npos,
                   "3798 AC1: PrimCall cites production_defaults_active");
             CHECK(win.find("make_void()") != std::string::npos,
@@ -5580,9 +5586,7 @@ int run_test_dispatch_required_effects() {
                   "3798 AC3: Soft/Off ownerless raw (*pfn) retained");
         }
         if (hs != std::string::npos && pc != std::string::npos) {
-            const auto hs_win = src.substr(
-                hs,
-                3000); // widened 2026-09-16: HashSet gate arm widened with the PrimCall window
+            const auto hs_win = arm_window(hs);
             CHECK(hs_win.find("production_defaults_active()") != std::string::npos,
                   "3798 AC1: HashSet still has production gate");
         }
@@ -5740,8 +5744,11 @@ int run_test_dispatch_required_effects() {
                   "3834 AC3: Soft/Off ownerless raw (*pfn)(call_args) retained");
         }
         if (pc != std::string::npos) {
-            const auto pc_win = src.substr(
-                pc, 3000); // widened 2026-09-16: #3850+ wave growth put gates at +2467..+2703
+            // Arm-bounded window (the PrimCall arm is ~4.8 KiB now); a fixed
+            // 3000-char slice no longer reaches the gate.
+            const auto pc_next = src.find("case IROpcode::", pc + 1);
+            const auto pc_win =
+                src.substr(pc, pc_next == std::string::npos ? std::string::npos : pc_next - pc);
             CHECK(pc_win.find("production_defaults_active()") != std::string::npos,
                   "3834 AC1: PrimCall still has production gate (#3798)");
         }
