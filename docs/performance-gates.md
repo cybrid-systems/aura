@@ -42,6 +42,17 @@ python3 tests/bench/perf_gate.py --calibrate qualification/*.json
 
 最后一条命令向标准输出写入当前平台的 `pr` 或 `nightly` 子项，合入对应平台即可。nightly 始终复用 `pr` 中共有指标的边界，自己的子项只保存完整 S1、扩展比、心跳和浸泡的边界。
 
+## 包能力追踪（#5820）
+
+#5700 的包能力追踪曾让多 fiber 负载的停顿和吞吐退化约 10 倍（#5803）。下面两项只守这条路径，框架与阈值方法仍归 #5721；因为绝对值依赖宿主速度（#5487 的教训），两项都只做同机交替比较：`tests/bench/pkgcaps_ab.py --base <对照构建> --head <被测构建>` 轮换顺序各跑 n≥6 轮。
+
+| 运行时机 | 被测路径 | 指标和边界 |
+|---|---|---|
+| 改动包栈、fiber 上下文或闭包调用路径的 PR（手动）、nightly 报告 | multi4：4 个 fiber 各做 5 万次 `string-append`（`tests/bench/pkgcaps/multi4.aura`），`AURA_FIBER_PRIVATE_HEAP=0/1`（k0/k1） | 每轮取 `gc_stw` total 最大值；被测 p90 ≤ 对照 p90 × 2，且 ≤ 对照 p90 + 10 ms |
+| 同上 | aura-redis 服务器，5 个连接各 1500 个 PING（`tests/bench/fiber_redis_rss.py`） | 被测 ops/s 最小值 ≥ 对照 ops/s 最小值 × 0.7 |
+
+阈值理由：#5803 表中健康基线（2c6b09396）k0/k1 p90 约 6 ms、PING 约 2700 ops/s，退化时 p90 到 110–170 ms（约 17–27 倍）、PING 约 240 ops/s（约 0.09 倍）。健康构建之间 p90 本身在 6–19 ms 波动（1055b8f15 的 k1 p90 为 18.8 ms），所以停顿取「2 倍且不超过 +10 ms」：正常抖动不误报，数量级的回退一定越线。PING 在健康构建之间波动约 5%，0.7 倍留出足够余量，0.09 倍的回退会明确失败。
+
 ## 后续依赖
 
 - `aura_ext` 注册原语的同进程调用开销依赖 #5699 的公开 ABI。报告将该项列为 pending。ABI 落地后，以注册的等价一元函数替换 FFI 调用，复用原语对照、结果校验与上限判定。
