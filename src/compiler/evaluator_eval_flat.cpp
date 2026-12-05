@@ -10,6 +10,7 @@ module;
 #include <sys/wait.h>               // Issue #5791: WNOHANG reap between park slices
 #include <unistd.h>                 // Issue #5791: read() between poll slices
 #include "compiler/tw_plain_park.h" // Issue #5791: certify the plain segment across the wait
+#include "../../include/aura_ext.h" // Issue #5702: AURA_EXT_BLOCKING
 
 #include "runtime_shared.h"
 #include "core/atomic_fence_port.h"
@@ -67,6 +68,10 @@ import aura.compiler.soa_view;
 // Issue #5699: tagged aura_ext call. Defined in ffi_primitives_impl.cpp.
 extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t nargs, int mode,
                                std::int64_t* out, char* err, std::size_t err_cap);
+// Issue #5702: BLOCKING aura_ext call on the offload pool (ffi_primitives_impl.cpp).
+extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std::size_t nargs,
+                                        std::int64_t* out, char* err, std::size_t err_cap);
+extern "C" int aura_fiber_cancel_take_current() noexcept;
 
 // Issue #4747: bodies inside an IR drain on other threads (see the definition
 // in runtime_ssot.cpp). Their IR frame set is published only through the
@@ -3432,6 +3437,20 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
                 std::int64_t raw = 0;
                 char err_buf[256];
                 err_buf[0] = '\0';
+                // Issue #5702: a BLOCKING primitive runs on the offload pool
+                // and parks this fiber; fiber:cancel returns 'cancelled now.
+                if ((ff.flags & AURA_EXT_BLOCKING) != 0) {
+                    const int rc = aura_ext_invoke_blocking(fn_ptr, words, args.size(), &raw,
+                                                            err_buf, sizeof err_buf);
+                    if (rc == 1) {
+                        (void)aura_fiber_cancel_take_current();
+                        return intern_symbol("cancelled");
+                    }
+                    if (rc != 0)
+                        return make_arith_type_error(
+                            err_buf[0] != '\0' ? err_buf : "error: extension call failed");
+                    return types::EvalValue{raw};
+                }
                 if (aura_ext_invoke(fn_ptr, words, args.size(), 0, &raw, err_buf, sizeof err_buf) !=
                     0) {
                     return make_arith_type_error(

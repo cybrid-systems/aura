@@ -1479,6 +1479,8 @@ void run_serve_async(int num_workers) {
     Scheduler sched(num_workers);
     // Issue #4883: start the completion channel before any fiber can submit.
     aura::offload::OffloadService::instance().start(&sched);
+    // Issue #5702: BLOCKING aura_ext primitives park on the same pool.
+    aura::offload::install_ext_offload_park();
     // Issue #4854 safety: do not early-retire Done fibers on the long-lived
     // serve scheduler (see Scheduler::set_retire_done_fibers_disabled).
     sched.set_retire_done_fibers_disabled(true);
@@ -1624,6 +1626,7 @@ void run_serve_async(int num_workers) {
 
     // 7. Run the scheduler
     sched.run();
+    aura::offload::uninstall_ext_offload_park();
     aura::offload::OffloadService::instance().stop();
 
     std::fflush(stdout);
@@ -1650,6 +1653,10 @@ void run_serve_async_bench(const std::string& file_path, int num_workers) {
 
     // 2. Create scheduler with worker threads
     Scheduler sched(num_workers);
+    // Issue #5702: the bench face runs scripts with fibers, so BLOCKING
+    // aura_ext primitives get the same offload pool as run_serve_async.
+    aura::offload::OffloadService::instance().start(&sched);
+    aura::offload::install_ext_offload_park();
     // Issue #4854 safety: bench denseness keeps Done fibers owned too.
     sched.set_retire_done_fibers_disabled(true);
 
@@ -1865,6 +1872,7 @@ void run_serve_async_bench(const std::string& file_path, int num_workers) {
 
     // 6. Run the scheduler
     sched.run();
+    aura::offload::uninstall_ext_offload_park();
     aura::offload::OffloadService::instance().stop();
     g_serve_async_bench_failed.store(bench_failed.load(std::memory_order_acquire),
                                      std::memory_order_release);

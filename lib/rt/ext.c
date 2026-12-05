@@ -12,6 +12,9 @@
 #include "ext_loader.h"
 
 #include <dlfcn.h>
+#include <errno.h>
+#include <poll.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,9 +59,13 @@ static ExtImage* g_images;
 static uint32_t g_image_n;
 static uint32_t g_image_cap;
 
+/* #5702: a BLOCKING primitive makes and reads blobs on an offload thread
+ * while the fiber side does the same, so the table is locked. Row data is
+ * malloc'd once and never moves; only the row array is reallocated. */
 static ExtBlob* g_blobs;
 static uint32_t g_blob_n;
 static uint32_t g_blob_cap;
+static pthread_mutex_t g_blob_mu = PTHREAD_MUTEX_INITIALIZER;
 
 static aura_host_api g_host_copy;
 static int g_host_ready;
@@ -444,11 +451,23 @@ const aura_host_api* aura_ext_host(void) {
     return g_host_ready ? &g_host_copy : 0;
 }
 
-int aura_ext_wait_fd_stub(int fd, uint32_t events, int64_t timeout_ms) {
-    (void)fd;
-    (void)events;
-    (void)timeout_ms;
-    return AURA_EXT_ENOTSUP;
+int aura_ext_wait_fd_poll(int fd, uint32_t events, int64_t timeout_ms) {
+    struct pollfd pfd;
+    int wait_ms;
+    int rc;
+    if (fd < 0 || events == 0u || (events & ~(AURA_EXT_FD_READ | AURA_EXT_FD_WRITE)) != 0u)
+        return AURA_EXT_EINVAL;
+    wait_ms = timeout_ms < 0 ? -1 : (timeout_ms > 3600000 ? 3600000 : (int)timeout_ms);
+    memset(&pfd, 0, sizeof pfd);
+    pfd.fd = fd;
+    pfd.events = (short)(((events & AURA_EXT_FD_READ) != 0u ? POLLIN : 0) |
+                         ((events & AURA_EXT_FD_WRITE) != 0u ? POLLOUT : 0));
+    do {
+        rc = poll(&pfd, 1, wait_ms);
+    } while (rc < 0 && errno == EINTR);
+    if (rc > 0)
+        return AURA_EXT_OK;
+    return rc == 0 ? AURA_EXT_ETIMEDOUT : AURA_EXT_EIO;
 }
 
 int aura_ext_offload_inline(void (*fn)(void* arg), void* arg) {
@@ -469,37 +488,50 @@ static int grow_blobs(void) {
 
 aura_v aura_ext_blob_make(const void* data, size_t elem_size, size_t count, int kind) {
     size_t bytes;
+    void* copy;
     ExtBlob* row;
+    uint32_t index;
     if (elem_size != 0 && count > (SIZE_MAX / elem_size))
         return AURA_V_VOID;
     bytes = elem_size * count;
-    if (g_blob_n == g_blob_cap && grow_blobs() != 0)
-        return AURA_V_VOID;
-    row = &g_blobs[g_blob_n];
-    memset(row, 0, sizeof *row);
-    row->data = malloc(bytes == 0 ? 1 : bytes);
-    if (row->data == 0)
+    copy = malloc(bytes == 0 ? 1 : bytes);
+    if (copy == 0)
         return AURA_V_VOID;
     if (data != 0 && bytes != 0)
-        memcpy(row->data, data, bytes);
+        memcpy(copy, data, bytes);
     else
-        memset(row->data, 0, bytes == 0 ? 1 : bytes);
+        memset(copy, 0, bytes == 0 ? 1 : bytes);
+    pthread_mutex_lock(&g_blob_mu);
+    if (g_blob_n == g_blob_cap && grow_blobs() != 0) {
+        pthread_mutex_unlock(&g_blob_mu);
+        free(copy);
+        return AURA_V_VOID;
+    }
+    index = g_blob_n;
+    row = &g_blobs[index];
+    memset(row, 0, sizeof *row);
+    row->data = copy;
     row->count = count;
     row->kind = kind;
     row->live = 1;
     g_blob_n += 1;
-    return (aura_v)((uint64_t)(g_blob_n - 1) << 1);
+    pthread_mutex_unlock(&g_blob_mu);
+    return (aura_v)((uint64_t)index << 1);
 }
 
 int aura_ext_blob_view(aura_v value, int kind, void** data, size_t* count) {
     uint64_t index;
+    int rc = -1;
     if (!AURA_IS_FIXNUM(value) || data == 0)
         return -1;
     index = (uint64_t)value >> 1;
-    if (index >= g_blob_n || !g_blobs[index].live || g_blobs[index].kind != kind)
-        return -1;
-    *data = g_blobs[index].data;
-    if (count != 0)
-        *count = g_blobs[index].count;
-    return 0;
+    pthread_mutex_lock(&g_blob_mu);
+    if (index < g_blob_n && g_blobs[index].live && g_blobs[index].kind == kind) {
+        *data = g_blobs[index].data;
+        if (count != 0)
+            *count = g_blobs[index].count;
+        rc = 0;
+    }
+    pthread_mutex_unlock(&g_blob_mu);
+    return rc;
 }

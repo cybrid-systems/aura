@@ -12,6 +12,7 @@ module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 #include <dlfcn.h>
+#include <sys/epoll.h> // Issue #5702: wait_fd event bits
 #include "compiler/ffi_hot_path.hh"
 #include "../../lib/rt/ext_loader.h" // Issue #5699: shared aura_ext loader
 #include "compiler/value_tags.h"     // Issue #4532: ffi closure id namespace
@@ -143,6 +144,57 @@ namespace {
     thread_local int g_ext_string_mode = 0;
     thread_local std::string g_ext_text;
 
+    // ── Issue #5702: BLOCKING calls on an offload thread ─────────────
+    // A pool thread must not touch evaluator heaps: a float, error, or
+    // handle minted there has no tenant and no root, and a collection can
+    // take it before the fiber resumes. While a call runs off the fiber the
+    // host serves the arguments from a copy taken on the calling thread and
+    // records each value the primitive mints as a pending word
+    // (AURA_EXT_PENDING_KIND). The calling thread mints the real value when
+    // the call returns; pending handles that are not returned are finalized.
+    struct ExtPending {
+        enum class Kind : std::uint8_t { String, Float, Error, Handle };
+        Kind kind = Kind::String;
+        std::string text;
+        double number = 0.0;
+        void* ptr = nullptr;
+        void (*finalizer)(void*) = nullptr;
+        bool resolved = false;
+    };
+
+    struct ExtOffloadCall {
+        std::unordered_map<std::int64_t, std::string> strings;
+        std::unordered_map<std::int64_t, double> floats;
+        std::unordered_map<std::int64_t, void*> handles;
+        std::vector<ExtPending> pending;
+    };
+
+    // Set on the thread that runs a BLOCKING primitive for its duration.
+    thread_local ExtOffloadCall* g_ext_call = nullptr;
+    // Set on a pool thread running a host offload(fn, arg): no host calls.
+    thread_local bool g_ext_no_host = false;
+
+    constexpr long long kExtPendingLow8 = AURA_IMM_LOW8(AURA_EXT_PENDING_KIND);
+
+    ExtPending* ext_pending_at(aura_v value) {
+        if (g_ext_call == nullptr || (value & 0xFF) != kExtPendingLow8)
+            return nullptr;
+        const auto index = static_cast<std::size_t>(AURA_IMM_PAYLOAD(value));
+        if (index >= g_ext_call->pending.size())
+            return nullptr;
+        return &g_ext_call->pending[index];
+    }
+
+    aura_v ext_defer(ExtPending item) {
+        try {
+            g_ext_call->pending.push_back(std::move(item));
+            return static_cast<aura_v>(
+                AURA_IMM(AURA_EXT_PENDING_KIND, g_ext_call->pending.size() - 1));
+        } catch (const std::exception&) {
+            return AURA_V_VOID;
+        }
+    }
+
     extern "C" const char* aura_jit_pool_string(std::size_t index);
     extern "C" std::int64_t aura_alloc_string(const char* text);
     extern "C" std::int64_t aura_alloc_float(double number);
@@ -155,9 +207,11 @@ namespace {
         return AURA_V_VOID;
     }
 
+    extern "C" aura_v aura_ext_host_make_float(double number);
+
     extern "C" aura_v aura_ext_host_make_int(std::int64_t number) {
         if (number > AURA_FIXNUM_MAX || number < AURA_FIXNUM_MIN)
-            return aura_alloc_float(static_cast<double>(number));
+            return aura_ext_host_make_float(static_cast<double>(number));
         return static_cast<aura_v>(static_cast<std::uint64_t>(number) << 1);
     }
 
@@ -169,11 +223,33 @@ namespace {
     }
 
     extern "C" aura_v aura_ext_host_make_float(double number) {
+        if (g_ext_no_host)
+            return AURA_V_VOID;
+        if (g_ext_call != nullptr) {
+            ExtPending item;
+            item.kind = ExtPending::Kind::Float;
+            item.number = number;
+            return ext_defer(std::move(item));
+        }
         return aura_alloc_float(number);
     }
 
     extern "C" int aura_ext_host_as_float(aura_v value, double* out) {
-        if (out == nullptr || !AURA_IS_FLOAT(value))
+        if (out == nullptr || g_ext_no_host)
+            return -1;
+        if (g_ext_call != nullptr) {
+            if (const auto* item = ext_pending_at(value);
+                item != nullptr && item->kind == ExtPending::Kind::Float) {
+                *out = item->number;
+                return 0;
+            }
+            const auto found = g_ext_call->floats.find(value);
+            if (found == g_ext_call->floats.end())
+                return -1;
+            *out = found->second;
+            return 0;
+        }
+        if (!AURA_IS_FLOAT(value))
             return -1;
         *out = aura_float_ref(value);
         return 0;
@@ -181,6 +257,13 @@ namespace {
 
     extern "C" aura_v aura_ext_host_make_string(const char* bytes, std::size_t len) {
         try {
+            if (g_ext_no_host)
+                return AURA_V_VOID;
+            if (g_ext_call != nullptr) {
+                ExtPending item;
+                item.text.assign(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
+                return ext_defer(std::move(item));
+            }
             if (g_ext_string_mode == 1)
                 return aura_alloc_string(bytes != nullptr ? bytes : "");
             if (g_ext_strings == nullptr)
@@ -196,7 +279,25 @@ namespace {
 
     extern "C" int aura_ext_host_string_data(aura_v value, const char** data, std::size_t* len) {
         try {
-            if (data == nullptr || !AURA_IS_STRING(value) || AURA_STRING_SPACE(value) != 0)
+            if (data == nullptr || g_ext_no_host)
+                return -1;
+            if (g_ext_call != nullptr) {
+                const std::string* text = nullptr;
+                if (const auto* item = ext_pending_at(value);
+                    item != nullptr && item->kind == ExtPending::Kind::String) {
+                    text = &item->text;
+                } else if (const auto found = g_ext_call->strings.find(value);
+                           found != g_ext_call->strings.end()) {
+                    text = &found->second;
+                }
+                if (text == nullptr)
+                    return -1;
+                *data = text->c_str();
+                if (len != nullptr)
+                    *len = text->size();
+                return 0;
+            }
+            if (!AURA_IS_STRING(value) || AURA_STRING_SPACE(value) != 0)
                 return -1;
             const auto index = static_cast<std::size_t>(AURA_STRING_SLOT(value));
             if (g_ext_string_mode == 1) {
@@ -220,6 +321,14 @@ namespace {
 
     extern "C" aura_v aura_ext_host_make_error(const char* message) {
         try {
+            if (g_ext_no_host)
+                return AURA_V_VOID;
+            if (g_ext_call != nullptr) {
+                ExtPending item;
+                item.kind = ExtPending::Kind::Error;
+                item.text = message != nullptr ? message : "extension error";
+                return ext_defer(std::move(item));
+            }
             return ext_host_error(message);
         } catch (const std::exception&) {
             return AURA_V_VOID;
@@ -288,6 +397,15 @@ namespace {
 
     extern "C" aura_v aura_ext_host_make_handle(void* ptr, void (*finalizer)(void*)) {
         try {
+            if (g_ext_no_host)
+                return AURA_V_VOID;
+            if (g_ext_call != nullptr && ptr != nullptr) {
+                ExtPending item;
+                item.kind = ExtPending::Kind::Handle;
+                item.ptr = ptr;
+                item.finalizer = finalizer;
+                return ext_defer(std::move(item));
+            }
             if (ptr == nullptr || g_ext_runtime == nullptr || g_ext_opaques == nullptr)
                 return ext_host_error("make_handle: null");
             auto& heap = *g_ext_opaques;
@@ -308,7 +426,21 @@ namespace {
     }
 
     extern "C" int aura_ext_host_handle_ptr(aura_v value, void** out) {
-        if (out == nullptr || g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+        if (out == nullptr || g_ext_no_host)
+            return -1;
+        if (g_ext_call != nullptr) {
+            if (const auto* item = ext_pending_at(value);
+                item != nullptr && item->kind == ExtPending::Kind::Handle) {
+                *out = item->ptr;
+                return 0;
+            }
+            const auto found = g_ext_call->handles.find(value);
+            if (found == g_ext_call->handles.end())
+                return -1;
+            *out = found->second;
+            return 0;
+        }
+        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
             return -1;
         const types::EvalValue boxed{value};
         if (!types::is_opaque(boxed))
@@ -318,6 +450,76 @@ namespace {
             return -1;
         *out = (*g_ext_opaques)[slot];
         return 0;
+    }
+
+    using ExtOffloadPark = int (*)(void (*run)(void*), void* ctx, int cancellable);
+    std::atomic<ExtOffloadPark> g_ext_offload_park{nullptr};
+
+    // Issue #5702: FdWaitStatus as int (serve/scheduler.h): 0 ready,
+    // 1 timeout, 2 cancelled, anything else an error.
+    extern "C" int aura_io_wait_fd(int fd, std::uint32_t want_events, int timeout_ms) noexcept
+        __attribute__((weak));
+
+    extern "C" int aura_ext_host_wait_fd(int fd, std::uint32_t events, std::int64_t timeout_ms) {
+        constexpr std::uint32_t kKnown = AURA_EXT_FD_READ | AURA_EXT_FD_WRITE;
+        if (fd < 0 || events == 0 || (events & ~kKnown) != 0)
+            return AURA_EXT_EINVAL;
+        // Off the fiber (a BLOCKING body or an offload fn) a plain poll only
+        // holds a pool thread.
+        if (g_ext_call != nullptr || g_ext_no_host || aura_io_wait_fd == nullptr)
+            return aura_ext_wait_fd_poll(fd, events, timeout_ms);
+        std::uint32_t mask = 0;
+        if ((events & AURA_EXT_FD_READ) != 0)
+            mask |= EPOLLIN;
+        if ((events & AURA_EXT_FD_WRITE) != 0)
+            mask |= EPOLLOUT;
+        const int wait_ms =
+            timeout_ms < 0 ? -1 : static_cast<int>(std::min<std::int64_t>(timeout_ms, 3'600'000));
+        switch (aura_io_wait_fd(fd, mask, wait_ms)) {
+            case 0:
+                return AURA_EXT_OK;
+            case 1:
+                return AURA_EXT_ETIMEDOUT;
+            case 2:
+                return AURA_EXT_ECANCELED;
+            default:
+                return AURA_EXT_EIO;
+        }
+    }
+
+    struct ExtOffloadRequest {
+        void (*fn)(void*) = nullptr;
+        void* arg = nullptr;
+    };
+
+    void ext_offload_request_run(void* ctx) {
+        const std::unique_ptr<ExtOffloadRequest> request(static_cast<ExtOffloadRequest*>(ctx));
+        const bool previous = g_ext_no_host;
+        g_ext_no_host = true;
+        request->fn(request->arg);
+        g_ext_no_host = previous;
+    }
+
+    // Not cancellable: fn and arg belong to the extension, so the fiber
+    // waits for fn to return even when fiber:cancel arrives.
+    extern "C" int aura_ext_host_offload(void (*fn)(void* arg), void* arg) {
+        if (fn == nullptr)
+            return AURA_EXT_EINVAL;
+        const ExtOffloadPark park = g_ext_offload_park.load(std::memory_order_acquire);
+        if (park == nullptr || g_ext_call != nullptr || g_ext_no_host) {
+            fn(arg);
+            return AURA_EXT_OK;
+        }
+        auto* request = new (std::nothrow) ExtOffloadRequest{fn, arg};
+        if (request == nullptr) {
+            fn(arg);
+            return AURA_EXT_OK;
+        }
+        if (park(&ext_offload_request_run, request, 0) < 0) {
+            delete request;
+            fn(arg);
+        }
+        return AURA_EXT_OK;
     }
 
     void install_ext_host(FFIRuntime* runtime, ::aura::compiler::LockedStringHeap* strings,
@@ -344,8 +546,8 @@ namespace {
         api.make_error = aura_ext_host_make_error;
         api.make_handle = aura_ext_host_make_handle;
         api.handle_ptr = aura_ext_host_handle_ptr;
-        api.wait_fd = aura_ext_wait_fd_stub;
-        api.offload = aura_ext_offload_inline;
+        api.wait_fd = aura_ext_host_wait_fd;
+        api.offload = aura_ext_host_offload;
         aura_ext_set_host(&api);
     }
 } // namespace
@@ -380,6 +582,142 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
             std::snprintf(err, err_cap, "error: extension raised an exception");
         return -1;
     }
+}
+
+namespace {
+    // Issue #5702: one BLOCKING call. phase: 0 running, 1 finished,
+    // 2 abandoned by a cancelled waiter (the pool thread then drops it).
+    struct ExtBlockingCall {
+        void* fn = nullptr;
+        std::vector<std::int64_t> args;
+        ExtOffloadCall call;
+        std::int64_t raw = 0;
+        int rc = 0;
+        std::array<char, 256> err{};
+        std::atomic<int> phase{0};
+    };
+
+    // Calling thread, before the call: copy what the host would read from
+    // evaluator heaps for each argument word.
+    void ext_snapshot_args(ExtOffloadCall& call, const std::int64_t* args, std::size_t nargs) {
+        for (std::size_t index = 0; index < nargs; ++index) {
+            const std::int64_t word = args[index];
+            if (AURA_IS_STRING(word)) {
+                const char* text = nullptr;
+                std::size_t len = 0;
+                if (aura_ext_host_string_data(word, &text, &len) == 0)
+                    call.strings.emplace(word, std::string(text, len));
+            } else if (AURA_IS_FLOAT(word)) {
+                double number = 0.0;
+                if (aura_ext_host_as_float(word, &number) == 0)
+                    call.floats.emplace(word, number);
+            } else if (!AURA_IS_FIXNUM(word)) {
+                void* ptr = nullptr;
+                if (aura_ext_host_handle_ptr(word, &ptr) == 0)
+                    call.handles.emplace(word, ptr);
+            }
+        }
+    }
+
+    // Run every finalizer of a handle the caller will never see.
+    void ext_finalize_unresolved(ExtOffloadCall& call) noexcept {
+        for (auto& item : call.pending) {
+            if (item.kind == ExtPending::Kind::Handle && !item.resolved &&
+                item.finalizer != nullptr) {
+                item.resolved = true;
+                item.finalizer(item.ptr);
+            }
+        }
+    }
+
+    // Calling thread, after the call: mint the real value of a pending word.
+    std::int64_t ext_resolve(ExtOffloadCall& call, std::int64_t word) {
+        if ((word & 0xFF) != kExtPendingLow8)
+            return word;
+        const auto index = static_cast<std::size_t>(AURA_IMM_PAYLOAD(word));
+        if (index >= call.pending.size())
+            return AURA_V_VOID;
+        auto& item = call.pending[index];
+        item.resolved = true;
+        switch (item.kind) {
+            case ExtPending::Kind::String:
+                return aura_ext_host_make_string(item.text.data(), item.text.size());
+            case ExtPending::Kind::Float:
+                return aura_ext_host_make_float(item.number);
+            case ExtPending::Kind::Error:
+                return aura_ext_host_make_error(item.text.c_str());
+            case ExtPending::Kind::Handle:
+                return aura_ext_host_make_handle(item.ptr, item.finalizer);
+        }
+        return AURA_V_VOID;
+    }
+
+    void ext_blocking_run(void* ctx) {
+        std::shared_ptr<ExtBlockingCall> state;
+        {
+            const std::unique_ptr<std::shared_ptr<ExtBlockingCall>> holder(
+                static_cast<std::shared_ptr<ExtBlockingCall>*>(ctx));
+            state = std::move(*holder);
+        }
+        ExtOffloadCall* const previous = g_ext_call;
+        g_ext_call = &state->call;
+        state->rc = aura_ext_invoke(state->fn, state->args.data(), state->args.size(), 0,
+                                    &state->raw, state->err.data(), state->err.size());
+        g_ext_call = previous;
+        int expected = 0;
+        if (!state->phase.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+            ext_finalize_unresolved(state->call); // abandoned: nobody resolves
+    }
+
+    int ext_invoke_inline(void* fn, const std::int64_t* args, std::size_t nargs, std::int64_t* out,
+                          char* err, std::size_t err_cap) {
+        return aura_ext_invoke(fn, args, nargs, 0, out, err, err_cap) == 0 ? 0 : -1;
+    }
+} // namespace
+
+extern "C" void aura_ext_set_offload_park(int (*park)(void (*run)(void*), void* ctx,
+                                                      int cancellable)) {
+    g_ext_offload_park.store(park, std::memory_order_release);
+}
+
+extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std::size_t nargs,
+                                        std::int64_t* out, char* err, std::size_t err_cap) {
+    const ExtOffloadPark park = g_ext_offload_park.load(std::memory_order_acquire);
+    if (park == nullptr || g_ext_call != nullptr || g_ext_no_host || out == nullptr)
+        return ext_invoke_inline(fn, args, nargs, out, err, err_cap);
+    std::shared_ptr<ExtBlockingCall> state;
+    std::shared_ptr<ExtBlockingCall>* holder = nullptr;
+    try {
+        state = std::make_shared<ExtBlockingCall>();
+        state->fn = fn;
+        if (args != nullptr)
+            state->args.assign(args, args + nargs);
+        ext_snapshot_args(state->call, state->args.data(), state->args.size());
+        holder = new std::shared_ptr<ExtBlockingCall>(state);
+    } catch (const std::exception&) {
+        return ext_invoke_inline(fn, args, nargs, out, err, err_cap);
+    }
+    const int parked = park(&ext_blocking_run, holder, 1);
+    if (parked < 0) {
+        delete holder;
+        return ext_invoke_inline(fn, args, nargs, out, err, err_cap);
+    }
+    if (parked == 1) {
+        int expected = 0;
+        if (state->phase.compare_exchange_strong(expected, 2, std::memory_order_acq_rel))
+            return 1;
+        // The call finished while the cancel was observed: keep its result.
+    }
+    (void)state->phase.load(std::memory_order_acquire);
+    if (state->rc != 0) {
+        if (err != nullptr && err_cap > 0)
+            std::snprintf(err, err_cap, "%s", state->err.data());
+        ext_finalize_unresolved(state->call);
+        return -1;
+    }
+    *out = ext_resolve(state->call, state->raw);
+    ext_finalize_unresolved(state->call);
+    return 0;
 }
 
 // Issue #5033: c-load / c-func — library and symbol resolution.
@@ -588,7 +926,11 @@ std::uint64_t FFIRuntime::push_recorded_func(FFIFunc rec,
                                              ::aura::compiler::LockedStringHeap* string_heap) {
     const auto index = funcs_.size();
     funcs_.push_back(std::move(rec));
-    if (aura_jit_register_ffi_fast_desc != nullptr) {
+    // Issue #5702: a BLOCKING aura_ext row stays off the JIT fast slot, so
+    // the JIT reaches it through apply_closure and the offload path.
+    const bool blocking =
+        funcs_[index].convention == 1 && (funcs_[index].flags & AURA_EXT_BLOCKING) != 0;
+    if (aura_jit_register_ffi_fast_desc != nullptr && !blocking) {
         const auto& saved = funcs_[index];
         const int* arg_types = saved.arg_types.empty() ? nullptr : saved.arg_types.data();
         const std::size_t nargs = saved.convention == 1 ? static_cast<std::size_t>(saved.ext_nargs)
