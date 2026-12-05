@@ -919,9 +919,9 @@ void RegSplitParts::register_set_code_primitive(PrimRegistrar add, Evaluator& ev
             // Issue #5700: code installed from here belongs to the application.
             // The mutate check above still saw the calling package.
             Evaluator::PackageFrame evolved_root(ev, 0);
-        if (evolved_root.exceeded()) // Issue #5819: fail closed
-            return ev.make_typed_error(ev.package_depth_exceeded_message(0),
-                                       aura::diag::ErrorKind::InternalError);
+            if (evolved_root.exceeded()) // Issue #5819: fail closed
+                return ev.make_typed_error(ev.package_depth_exceeded_message(0),
+                                           aura::diag::ErrorKind::InternalError);
             // Issue #4546: pre_cache (cache_define tree-walks a define whose
             // body stays off IR, e.g. a recursive letrec) re-keys top_ to the
             // new workspace pool via the Define arm's set_pool. Restore the

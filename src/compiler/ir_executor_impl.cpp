@@ -1334,9 +1334,9 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
     } ir_package_frame(context_.evaluator, closure_id);
     if (ir_package_frame.exceeded) {
         call_stack_.resize(base);
-        Diagnostic diag{ErrorKind::InternalError,
-                        context_.evaluator->package_depth_exceeded_message(
-                            ir_package_frame.frame_id)};
+        Diagnostic diag{
+            ErrorKind::InternalError,
+            context_.evaluator->package_depth_exceeded_message(ir_package_frame.frame_id)};
         context_.evaluator->park_raised_diagnostic(diag);
         return std::unexpected(std::move(diag));
     }
