@@ -52,9 +52,11 @@ Flags are stored on the row:
 
 - `AURA_EXT_PURE` — a later compiler may constant-fold the call. This issue
   does not fold.
-- `AURA_EXT_BLOCKING` — a later scheduler (#5702) should offload the call.
-  Today the call runs on the calling thread.
-- `AURA_EXT_FIBER_AWARE` — the extension will call `wait_fd` itself.
+- `AURA_EXT_BLOCKING` — called from a scheduler fiber, the call runs on the
+  offload pool and the fiber parks (see Threads). Elsewhere it runs on the
+  calling thread.
+- `AURA_EXT_FIBER_AWARE` — the extension calls `wait_fd` itself and stays on
+  the calling thread.
 - `AURA_EXT_NO_ALLOC` — the extension promises not to allocate. The runtime
   does not skip a safepoint for that flag yet.
 
@@ -76,13 +78,41 @@ added at the end. The host provides:
   `c-handle`
 - `wait_fd` and `offload`
 
-`wait_fd` returns `AURA_EXT_ENOTSUP` until #5702. `offload` runs the
-function on the calling thread and returns 0. `examples/aura-ext/demo.c`
-exports `adler32`, a fixnum `id`, and a `BLOCKING` `sleep_ms` that calls
-`nanosleep` in the caller. It does not overlap fibers.
-
 String and byte view pointers are valid until the next host call on this
 thread.
+
+## Threads
+
+`examples/aura-ext/demo.c` shows each case below (`sleep_ms`, `slow_echo`,
+`slow_float`, `slow_handle`, `wait_read`, `offload_sum`).
+
+**BLOCKING.** On a scheduler fiber (`aura serve`, `--serve-async-bench`) the
+host copies the arguments, submits the call to the offload pool
+(`AURA_OFFLOAD_THREADS`, default `min(cores, 8)`), and parks the fiber; the
+worker keeps running other fibers. Eight fibers calling `sleep_ms(200)` on
+one worker finish in about 200 ms. Outside a fiber, or when the pool is
+full, the call runs inline. On the pool thread the host API works on the
+copied arguments: views read them, and `make_*` return placeholders that
+become real values on the calling thread when the call returns. Do not
+keep an argument word or view pointer past the call.
+
+**Cancel.** `fiber:cancel` wakes the parked fiber at once and the call
+returns `'cancelled`. The pool thread finishes the C function; the host then
+drops its result and runs the finalizer of any handle it made. The copied
+arguments belong to the host until then, so the extension sees valid
+arguments even after a cancel.
+
+**wait_fd.** `wait_fd(fd, AURA_EXT_FD_READ | AURA_EXT_FD_WRITE, timeout_ms)`
+parks the fiber on the scheduler poller and returns `AURA_EXT_OK`,
+`AURA_EXT_ETIMEDOUT`, `AURA_EXT_ECANCELED`, or `AURA_EXT_EIO`
+(`timeout_ms < 0` waits forever). Off a fiber, and in `--emit-binary`
+images, it uses `poll`; inside a `BLOCKING` call or an `offload` job it
+polls on the pool thread. Unknown event bits or a negative fd return
+`AURA_EXT_EINVAL`.
+
+**offload.** `offload(fn, arg)` runs `fn(arg)` on the pool and waits; the
+fiber parks if there is one. It cannot be cancelled, so `arg` may live on
+the caller's stack. `fn` must not call the host API (calls return 0 or -1).
 
 ## Errors
 

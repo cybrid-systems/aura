@@ -81,8 +81,8 @@ line from `aura publish`. An application that depends on the package needs
 `[allow-native] fastsum = true`; `aura pkg call fastsum fastsum_probe` then
 prints the probe's integer.
 
-Values, flags, zero-copy views, and blocking calls (`wait_fd`) of the
-stable extension ABI are in [the extension ABI](../abi/aura-ext.md). The
-loader checks `aura_ext_abi` and `aura_ext_value_abi` before `aura_ext_init`;
+Values, flags, zero-copy views, `BLOCKING` calls on the offload pool, and
+`wait_fd` of the stable extension ABI are in
+[the extension ABI](../abi/aura-ext.md). The loader checks `aura_ext_abi` and `aura_ext_value_abi` before `aura_ext_init`;
 a major mismatch fails the load with a queryable error, so rebuild the
 artifact when either version changes.
