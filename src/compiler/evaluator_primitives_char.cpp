@@ -1881,6 +1881,7 @@ void register_char_primitives(PrimRegistrar add, Evaluator& ev) {
     RegSplitParts::register_view_consistent_primitive(add, ev);
     RegSplitParts::register_f64vector_bulk_primitives(add, ev);
     RegSplitParts::register_handle_primitives(add, ev);
+    RegSplitParts::register_bytes_primitives(ev);
 }
 
 } // namespace aura::compiler::primitives_detail

@@ -101,6 +101,7 @@ struct RegSplitParts {
     static void register_view_consistent_primitive(PrimRegistrar add, Evaluator& ev);
     static void register_f64vector_bulk_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_handle_primitives(PrimRegistrar add, Evaluator& ev);
+    static void register_bytes_primitives(Evaluator& ev); // Issue #5711 (std/bytes)
     static void register_string_basics(PrimRegistrar add, Evaluator& ev,
                                        std::pmr::vector<Pair>& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,

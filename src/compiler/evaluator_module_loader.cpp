@@ -141,6 +141,17 @@ void Evaluator::defer_std_host_prim(std::string name, PrimFn fn) {
     deferred_std_prims_.emplace_back(std::move(name), std::move(fn));
 }
 
+namespace {
+// Issue #5711: the std/bytes surface (evaluator_primitives_bytes.cpp).
+[[nodiscard]] bool is_bytes_prim_name(std::string_view name) noexcept {
+    static constexpr std::array<std::string_view, 13> kNames{
+        "make-bytes",    "bytes?",        "bytes-length",  "bytes-ref",   "bytes-set!",
+        "bytes-slice",   "bytes-append",  "bytes-copy!",   "bytes-compare", "bytes->list",
+        "string->bytes", "bytes->string", "bytes=?"};
+    return std::ranges::find(kNames, name) != kNames.end();
+}
+} // namespace
+
 types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) {
     using aura::compiler::security::kEffectExec;
     using aura::compiler::security::kEffectFfi;
@@ -185,6 +196,11 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
         want = 1u << 0;
         bits = static_cast<std::uint16_t>(kEffectRead | kEffectWrite);
         op = "std/io";
+    } else if (is_mod("bytes")) {
+        // Issue #5711: the bytes type. No effect: a bytes value is plain
+        // memory the runtime owns (never a foreign pointer).
+        want = 1u << 5;
+        op = "std/bytes";
     } else if (is_mod("ffi")) {
         want = 1u << 4;
         bits = kEffectFfi;
@@ -226,6 +242,8 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
                     name.starts_with("get-environment-");
         else if (want == (1u << 0))
             match = name.starts_with("file-") || name == "directory-list";
+        else if (want == (1u << 5))
+            match = is_bytes_prim_name(name);
         else if (want == (1u << 4))
             // Issue #5699: ext:load / ext:func / ext:registered? share this fence.
             match = name.starts_with("c-") || name.starts_with("ext:");

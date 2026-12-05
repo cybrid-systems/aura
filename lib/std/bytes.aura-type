@@ -1,0 +1,13 @@
+make-bytes: Any -> Any
+bytes?: Any -> Bool
+bytes-length: Any -> Int
+bytes-ref: Any Any -> Any
+bytes-set!: Any Any Any -> Void
+bytes-slice: Any Any -> Any
+bytes-append: Any -> Any
+bytes-copy!: Any Any Any -> Void
+bytes-compare: Any Any -> Int
+bytes=?: Any Any -> Bool
+bytes->list: Any -> Any
+string->bytes: Any -> Any
+bytes->string: Any -> String

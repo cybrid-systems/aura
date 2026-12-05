@@ -1530,4 +1530,25 @@ FFIRuntime::take_unreachable_handles(std::vector<void*>& oh,
     return out;
 }
 
+std::size_t FFIRuntime::recycle_unreachable_views(std::vector<void*>& oh,
+                                                  const std::vector<std::uint8_t>& seen) {
+    std::vector<std::size_t> doomed;
+    for (const auto& [slot, v] : native_views_) {
+        (void)v;
+        if (slot < seen.size() && seen[slot] == 0)
+            doomed.push_back(slot);
+    }
+    std::size_t n = 0;
+    for (const auto slot : doomed) {
+        if (slot >= oh.size()) {
+            native_views_.erase(slot);
+            continue;
+        }
+        retire_native_view(
+            oh, types::pack_opaque_index(static_cast<std::uint32_t>(slot), opaque_generation_at(slot)));
+        ++n;
+    }
+    return n;
+}
+
 } // namespace aura::compiler
