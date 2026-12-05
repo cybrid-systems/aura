@@ -975,6 +975,20 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "vec:dot",
         "vec:norm",
         "vec:axpy",
+        // Issue #5711: std/bytes values are opaque words, so the scalar
+        // operations stay native. make-bytes (list form) and bytes->list
+        // read / build evaluator pairs and are not listed.
+        "bytes?",
+        "bytes-length",
+        "bytes-ref",
+        "bytes-set!",
+        "bytes-slice",
+        "bytes-append",
+        "bytes-copy!",
+        "bytes-compare",
+        "bytes=?",
+        "string->bytes",
+        "bytes->string",
     };
     return kSafe.contains(name);
 }

@@ -26,8 +26,8 @@
 ;     none).  See docs/stdlib/fiber-cancel.md.
 ;   * characters are code points stored as integers; case ops are
 ;     ASCII-only.
-;   * bytevectors and ports are tagged vectors (no new heap tag), so
-;     vector? is #t for a bytevector; bytevector? is the discriminator.
+;   * ports are tagged vectors (no new heap tag). Bytevectors are
+;     std/bytes values (#5711): vector? is #f, equal? compares contents.
 
 ; assoc with equal?
 ; string->symbol for symbol-keyed binding rows

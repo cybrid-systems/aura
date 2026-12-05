@@ -33,6 +33,7 @@ AURA_BIN = ROOT / "build" / "aura"
 
 _FUNC_SUITE_SRC = r"""
 (require "std/socket")
+(require "std/bytes" all:)
 
 (define (assert-eq label got expected)
   (if (equal? got expected)
@@ -59,7 +60,7 @@ _FUNC_SUITE_SRC = r"""
 (assert-eq "accept-timeout-ms-void" (null? acc-to) #t)
 (assert-eq "accept-timeout-ms-ran-hb" (>= hb-ticks 2) #t)
 
-;; 2. tcp-recv-timeout returns 'timeout; binary bytevector round-trip preserves NUL & 0xFF
+;; 2. tcp-recv-timeout returns 'timeout; binary bytes round-trip preserves NUL & 0xFF
 (define ch-srv (channel:create 4))
 (define srv-f (fiber:spawn (lambda ()
   (define cfd (tcp-accept-timeout-ms lfd 2000))
@@ -76,7 +77,7 @@ _FUNC_SUITE_SRC = r"""
 (assert-eq "connect-ok" (> cli-fd 0) #t)
 (assert-eq "recv-timeout-sym" (channel:recv ch-srv) 'timeout)
 
-(define bin-msg (vector 'bytevector 0 1 65 0 255 128 42))
+(define bin-msg (make-bytes (list 0 1 65 0 255 128 42)))  ; #5711 bytes value
 (assert-eq "send-bytes-len" (tcp-send-bytes cli-fd bin-msg) 7)
 (assert-eq "srv-recv-bytes" (channel:recv ch-srv) bin-msg)
 (assert-eq "cli-recv-bytes" (tcp-recv-bytes-timeout cli-fd 64 2000) bin-msg)

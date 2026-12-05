@@ -213,8 +213,11 @@
     (list "case-lambda"
       (list "R7RS case-lambda: arity-dispatched procedures"
             "((case-lambda (() 0) ((a) a)) 7)"))
+    (list "bytes"
+      (list "Binary-safe bytes (#5711): native block, zero-copy slices, typed le/be access, UTF-8 conversion"
+            "(bytes-ref (string->bytes \"AB\") 0 'u16be)"))
     (list "bytevector"
-      (list "Binary base sinks to a bytes type (#5711); this R7RS wrapper stays. R7RS bytevectors + UTF-8 (tagged vector; bytevector? discriminates)"
+      (list "R7RS bytevectors + UTF-8 over std/bytes (#5711; vector? is #f, equal? compares contents)"
             "(utf8->string (string->utf8 \"héllo\"))"))
     (list "r7rs"
       (list "R7RS-small coverage table (every export: kernel / std / this-version / no)"

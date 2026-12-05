@@ -126,6 +126,104 @@ namespace {
     }
 } // namespace
 
+namespace {
+    // Live bytes view -> first byte and length. Caller holds the alloc lock.
+    [[nodiscard]] bool resolve_bytes(FFIRuntime& rt, const std::vector<void*>& oh,
+                                     const EvalValue& v, unsigned char*& base, std::size_t& len,
+                                     NativeView* meta) {
+        if (!is_opaque(v))
+            return false;
+        char* b = nullptr;
+        NativeView m;
+        if (!rt.resolve_native_view(oh, types::as_opaque_idx(v), b, m) || m.kind != ViewKind::U8)
+            return false;
+        const auto owner_packed =
+            types::pack_opaque_index(static_cast<std::uint32_t>(m.owner), m.owner_gen);
+        void* ptr = nullptr;
+        if (!rt.live_tagged_handle(oh, owner_packed, kBytesTag, ptr))
+            return false;
+        base = reinterpret_cast<unsigned char*>(b);
+        len = m.count;
+        if (meta != nullptr)
+            *meta = m;
+        return true;
+    }
+
+    // Mint a view slot onto owner. Caller holds the alloc lock.
+    [[nodiscard]] EvalValue mint_bytes_view(FFIRuntime& rt, std::vector<void*>& oh,
+                                            std::size_t owner, std::uint32_t owner_gen,
+                                            std::size_t off, std::size_t count) {
+        void* view_ptr = static_cast<char*>(oh[owner]) + off;
+        auto vpacked = rt.mint_opaque_slot(oh, view_ptr);
+        if (vpacked == ~std::uint64_t{0}) {
+            const auto slot = static_cast<std::uint32_t>(oh.size());
+            oh.push_back(view_ptr);
+            rt.note_appended_opaque(oh);
+            vpacked = types::pack_opaque_index(slot, 0);
+        }
+        // Issue #3022 / #3291: GENERAL_OBJECT_PIN_EXEMPT: external-native-addr
+        // (the view addresses a malloc block, never an arena object).
+        aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
+        rt.add_native_view(types::opaque_slot_index(vpacked),
+                           NativeView{owner, off, count, ViewKind::U8, owner_gen});
+        return types::make_opaque(vpacked);
+    }
+
+    // A new zeroed owner block of n bytes and its full view. Caller holds
+    // the alloc lock. data_out stays null when out of memory.
+    [[nodiscard]] EvalValue mint_bytes_block(FFIRuntime& rt, std::vector<void*>& oh,
+                                             std::size_t n, unsigned char*& data_out) {
+        data_out = nullptr;
+        auto* block = static_cast<unsigned char*>(std::calloc(n == 0 ? 1 : n, 1));
+        if (block == nullptr)
+            return make_void();
+        auto hpacked = rt.mint_opaque_slot(oh, block);
+        if (hpacked == ~std::uint64_t{0}) {
+            const auto slot = static_cast<std::uint32_t>(oh.size());
+            oh.push_back(block);
+            rt.note_appended_opaque(oh);
+            hpacked = types::pack_opaque_index(slot, 0);
+        }
+        aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
+        const auto hslot = types::opaque_slot_index(hpacked);
+        rt.add_native_handle(hslot, aura::compiler::void_from_fn(&aura_bytes_block_free),
+                             std::string(kBytesTag));
+        data_out = block;
+        return mint_bytes_view(rt, oh, hslot, types::opaque_generation_of(hpacked), 0, n);
+    }
+} // namespace
+
+EvalValue RegSplitParts::bytes_mint_copy(Evaluator& ev, const unsigned char* p, std::size_t n) {
+    std::scoped_lock lock(ev.alloc_storage_lock_);
+    unsigned char* data = nullptr;
+    auto out = mint_bytes_block(ev.ffi_runtime_, ev.opaque_heap_, n, data);
+    if (data == nullptr)
+        return make_void();
+    if (n != 0)
+        std::memcpy(data, p, n);
+    return out;
+}
+
+bool RegSplitParts::bytes_copy_out(Evaluator& ev, const EvalValue& v, std::string& out) {
+    std::scoped_lock lock(ev.alloc_storage_lock_);
+    unsigned char* b = nullptr;
+    std::size_t n = 0;
+    if (!resolve_bytes(ev.ffi_runtime_, ev.opaque_heap_, v, b, n, nullptr))
+        return false;
+    out.assign(reinterpret_cast<const char*>(b), n);
+    return true;
+}
+
+int RegSplitParts::bytes_equal(Evaluator& ev, const EvalValue& x, const EvalValue& y) {
+    std::scoped_lock lock(ev.alloc_storage_lock_);
+    unsigned char *xb = nullptr, *yb = nullptr;
+    std::size_t xn = 0, yn = 0;
+    if (!resolve_bytes(ev.ffi_runtime_, ev.opaque_heap_, x, xb, xn, nullptr) ||
+        !resolve_bytes(ev.ffi_runtime_, ev.opaque_heap_, y, yb, yn, nullptr))
+        return -1;
+    return (xn == yn && (xn == 0 || std::memcmp(xb, yb, xn) == 0)) ? 1 : 0;
+}
+
 void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
     auto err = [&ev](std::string msg) -> EvalValue {
         return make_primitive_error(ev.string_heap_, ev.error_values_, std::move(msg),
@@ -147,72 +245,17 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         return false;
     };
 
-    // Resolve a bytes value to its first byte and length. Caller holds the
-    // alloc lock. False for anything that is not a live bytes view.
+    // Caller holds the alloc lock for all three.
     auto resolve = [&ev](const EvalValue& v, unsigned char*& base, std::size_t& len,
                          NativeView* meta = nullptr) -> bool {
-        if (!is_opaque(v))
-            return false;
-        auto& rt = ev.ffi_runtime_;
-        auto& oh = ev.opaque_heap_;
-        char* b = nullptr;
-        NativeView m;
-        if (!rt.resolve_native_view(oh, types::as_opaque_idx(v), b, m) || m.kind != ViewKind::U8)
-            return false;
-        const auto owner_packed =
-            types::pack_opaque_index(static_cast<std::uint32_t>(m.owner), m.owner_gen);
-        void* ptr = nullptr;
-        if (!rt.live_tagged_handle(oh, owner_packed, kBytesTag, ptr))
-            return false;
-        base = reinterpret_cast<unsigned char*>(b);
-        len = m.count;
-        if (meta != nullptr)
-            *meta = m;
-        return true;
+        return resolve_bytes(ev.ffi_runtime_, ev.opaque_heap_, v, base, len, meta);
     };
-
-    // Mint a view slot onto owner. Caller holds the alloc lock.
     auto mint_view = [&ev](std::size_t owner, std::uint32_t owner_gen, std::size_t off,
                            std::size_t count) -> EvalValue {
-        auto& rt = ev.ffi_runtime_;
-        auto& oh = ev.opaque_heap_;
-        void* view_ptr = static_cast<char*>(oh[owner]) + off;
-        auto vpacked = rt.mint_opaque_slot(oh, view_ptr);
-        if (vpacked == ~std::uint64_t{0}) {
-            const auto slot = static_cast<std::uint32_t>(oh.size());
-            oh.push_back(view_ptr);
-            rt.note_appended_opaque(oh);
-            vpacked = types::pack_opaque_index(slot, 0);
-        }
-        // Issue #3022 / #3291: GENERAL_OBJECT_PIN_EXEMPT: external-native-addr
-        // (the view addresses a malloc block, never an arena object).
-        aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
-        rt.add_native_view(types::opaque_slot_index(vpacked),
-                           NativeView{owner, off, count, ViewKind::U8, owner_gen});
-        return types::make_opaque(vpacked);
+        return mint_bytes_view(ev.ffi_runtime_, ev.opaque_heap_, owner, owner_gen, off, count);
     };
-
-    // A new zeroed owner block of n bytes and its full view. Caller holds
-    // the alloc lock. data_out is the block (n may be 0).
-    auto mint_bytes = [&ev, mint_view](std::size_t n, unsigned char*& data_out) -> EvalValue {
-        auto* block = static_cast<unsigned char*>(std::calloc(n == 0 ? 1 : n, 1));
-        if (block == nullptr)
-            return make_void();
-        auto& rt = ev.ffi_runtime_;
-        auto& oh = ev.opaque_heap_;
-        auto hpacked = rt.mint_opaque_slot(oh, block);
-        if (hpacked == ~std::uint64_t{0}) {
-            const auto slot = static_cast<std::uint32_t>(oh.size());
-            oh.push_back(block);
-            rt.note_appended_opaque(oh);
-            hpacked = types::pack_opaque_index(slot, 0);
-        }
-        aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
-        const auto hslot = types::opaque_slot_index(hpacked);
-        rt.add_native_handle(hslot, aura::compiler::void_from_fn(&aura_bytes_block_free),
-                             std::string(kBytesTag));
-        data_out = block;
-        return mint_view(hslot, types::opaque_generation_of(hpacked), 0, n);
+    auto mint_bytes = [&ev](std::size_t n, unsigned char*& data_out) -> EvalValue {
+        return mint_bytes_block(ev.ffi_runtime_, ev.opaque_heap_, n, data_out);
     };
 
     auto byte_of = [](const EvalValue& v, unsigned char& out) -> bool {

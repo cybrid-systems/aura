@@ -149,6 +149,8 @@ int64_t aura_rt_ffi_call(int64_t callee, int64_t* args, uint32_t argc);
 int aura_rt_ffi_is_fn(int64_t val);
 int aura_rt_ffi_is_opaque(int64_t val);
 int aura_rt_ffi_is_view(int64_t val);
+/* #5711: -1 unless both are bytes values, else 0 / 1 by content. */
+int aura_rt_bytes_equal(int64_t a, int64_t b);
 
 /* Native hot-path primitives (#5723): Aho-Corasick & f32/f64 batch vector top-k. */
 void aura_rt_hot_set_host(const AuraRtPrimHost* host);

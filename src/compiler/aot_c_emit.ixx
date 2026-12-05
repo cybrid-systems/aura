@@ -3449,7 +3449,13 @@ static void aura_c_use_runtime(void) {
                name == "ac:release!" || name == "vec:f32-pack" || name == "vec:f64-pack" ||
                name == "vec:f32-matrix" || name == "vec:f64-matrix" || name == "vec:top-k" ||
                name == "vec:cosine" || name == "vec:l2" || name == "vec:release!" ||
-               name == "vec:dot" || name == "vec:norm" || name == "vec:axpy";
+               name == "vec:dot" || name == "vec:norm" || name == "vec:axpy" ||
+               // Issue #5711: std/bytes, native in lib/rt/ffi.c.
+               name == "make-bytes" || name == "bytes?" || name == "bytes-length" ||
+               name == "bytes-ref" || name == "bytes-set!" || name == "bytes-slice" ||
+               name == "bytes-append" || name == "bytes-copy!" || name == "bytes-compare" ||
+               name == "bytes=?" || name == "bytes->list" || name == "string->bytes" ||
+               name == "bytes->string";
     }
 
     void consider_name(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,

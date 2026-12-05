@@ -166,6 +166,11 @@ static int p_equal(int64_t a, int64_t b, int depth) {
         return 0;
     if (p_is_int(a) || AURA_IS_FLOAT(a) || p_is_int(b) || AURA_IS_FLOAT(b))
         return 0;
+    if (p_is_ty(a, AURA_RT_TY_VIEW) && p_is_ty(b, AURA_RT_TY_VIEW)) {
+        const int be = aura_rt_bytes_equal(a, b); /* #5711: bytes by content */
+        if (be >= 0)
+            return be;
+    }
     if (p_is_pair(a) && p_is_pair(b)) {
         if (!p_equal(p_car(a), p_car(b), depth + 1))
             return 0;

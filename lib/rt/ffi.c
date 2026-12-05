@@ -4,7 +4,8 @@
  *   c-load, c-func, c-alloc, c-free, c-opaque, c-opaque?, c-opaque->int,
  *   c-struct-size, c-struct-set!, c-struct-ref,
  *   c-view, c-view?, c-view-length, c-view-ref, c-view-set!,
- *   c-handle, c-close!, c-handle-live?, c-handle-tag.
+ *   c-handle, c-close!, c-handle-live?, c-handle-tag,
+ *   and the std/bytes surface (#5711): make-bytes, bytes-*, string->bytes.
  *
  * Uses POSIX dlopen/dlsym and matches the host evaluator's signature grammar
  * and SysV/AAPCS64 by-class register marshaling (up to 16 integer-class and
@@ -1296,12 +1297,528 @@ static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len) {
     return aura_ext_blob_make(data, sizeof(float), len, AURA_EXT_BLOB_F32);
 }
 
+/* ── bytes (#5711): std/bytes in AOT images ─────────────────────────
+ * Same model as the evaluator: an owned malloc block (opaque tagged
+ * "aura:bytes") and U8 views over it; a slice is one more view. */
+
+#define BYTES_TAG "aura:bytes"
+#define BYTES_MAX ((int64_t)1 << 40)
+
+static int bytes_resolve(int64_t v, unsigned char** base, size_t* len, const FfiView** vw_out) {
+    uint64_t vid;
+    const FfiView* vw;
+    const FfiOpaque* op;
+    if (!f_is_ty(v, AURA_RT_TY_VIEW))
+        return 0;
+    vid = f_ref_idx(v);
+    if (vid >= g_view_n)
+        return 0;
+    vw = &g_views[vid];
+    if (vw->kind != VIEW_U8 || vw->owner_slot >= g_opaque_n)
+        return 0;
+    op = &g_opaques[vw->owner_slot];
+    if (!op->live || op->gen != vw->owner_gen || !op->ptr || !op->tag ||
+        strcmp(op->tag, BYTES_TAG) != 0)
+        return 0;
+    *base = (unsigned char*)op->ptr + vw->offset;
+    *len = vw->count;
+    if (vw_out)
+        *vw_out = vw;
+    return 1;
+}
+
+static int64_t bytes_view_push(uint32_t owner_slot, uint32_t owner_gen, size_t off, size_t count) {
+    uint32_t vid;
+    if (g_view_n == g_view_cap) {
+        uint32_t ncap = g_view_cap == 0 ? 32u : g_view_cap * 2u;
+        FfiView* grown = (FfiView*)realloc(g_views, (size_t)ncap * sizeof *grown);
+        if (!grown)
+            return f_err("bytes: out of memory");
+        g_views = grown;
+        g_view_cap = ncap;
+    }
+    vid = g_view_n++;
+    g_views[vid].owner_slot = owner_slot;
+    g_views[vid].owner_gen = owner_gen;
+    g_views[vid].offset = off;
+    g_views[vid].count = count;
+    g_views[vid].kind = VIEW_U8;
+    return f_ref(AURA_RT_TY_VIEW, (uint64_t)vid);
+}
+
+/* Fresh zeroed bytes of length n; *data is null on failure. */
+static int64_t bytes_new(size_t n, unsigned char** data) {
+    unsigned char* block = (unsigned char*)calloc(n == 0 ? 1 : n, 1);
+    int64_t owner;
+    *data = 0;
+    if (!block)
+        return f_err("bytes: out of memory");
+    owner = opaque_alloc_slot(block, n == 0 ? 1 : n, 1, 0, 0, BYTES_TAG, strlen(BYTES_TAG));
+    if (!f_is_ty(owner, AURA_RT_TY_OPAQUE)) {
+        free(block);
+        return owner;
+    }
+    *data = block;
+    return bytes_view_push(opaque_slot_of(owner), opaque_gen_of(owner), 0, n);
+}
+
+int aura_rt_bytes_equal(int64_t a, int64_t b) {
+    unsigned char *x = 0, *y = 0;
+    size_t xn = 0, yn = 0;
+    if (!bytes_resolve(a, &x, &xn, 0) || !bytes_resolve(b, &y, &yn, 0))
+        return -1;
+    return (xn == yn && (xn == 0 || memcmp(x, y, xn) == 0)) ? 1 : 0;
+}
+
+enum { BK_U8, BK_I8, BK_U16, BK_I16, BK_U32, BK_I32, BK_U64, BK_I64, BK_F32, BK_F64 };
+
+/* kind symbol/string -> scalar + big-endian flag; -1 when unknown. */
+static int bytes_kind(int64_t v, int* big) {
+    static const char* const base[] = {"u8",  "i8",  "u16", "i16", "u32",
+                                       "i32", "u64", "i64", "f32", "f64"};
+    size_t len = 0;
+    const char* s = 0;
+    int k;
+    *big = 0;
+    if (AURA_IS_STRING(v))
+        s = f_str(v, &len);
+    else if (AURA_IS_SYMBOL(v)) {
+        s = aura_rt_lit_at((uint64_t)AURA_SYMBOL_IDX(v));
+        len = s ? strlen(s) : 0;
+    }
+    if (!s)
+        return -1;
+    for (k = 0; k < 10; ++k) {
+        size_t bl = strlen(base[k]);
+        if (len < bl || strncmp(s, base[k], bl) != 0)
+            continue;
+        if (k <= BK_I8)
+            return len == bl ? k : -1;
+        if (len == bl + 2 && (strncmp(s + bl, "le", 2) == 0 || strncmp(s + bl, "be", 2) == 0)) {
+            *big = s[bl] == 'b';
+            return k;
+        }
+        return -1;
+    }
+    return -1;
+}
+
+static size_t bytes_kind_width(int k) {
+    switch (k) {
+        case BK_U8:
+        case BK_I8:
+            return 1;
+        case BK_U16:
+        case BK_I16:
+            return 2;
+        case BK_U32:
+        case BK_I32:
+        case BK_F32:
+            return 4;
+        default:
+            return 8;
+    }
+}
+
+static int bytes_host_big(void) {
+    const uint16_t one = 1;
+    unsigned char c;
+    memcpy(&c, &one, 1);
+    return c == 0;
+}
+
+static void bytes_order(unsigned char* p, size_t w, int big) {
+    size_t i;
+    if (big == bytes_host_big())
+        return;
+    for (i = 0; i < w / 2; ++i) {
+        unsigned char t = p[i];
+        p[i] = p[w - 1 - i];
+        p[w - 1 - i] = t;
+    }
+}
+
+static int bytes_u8_of(int64_t v, unsigned char* out) {
+    int64_t x;
+    if (!AURA_IS_FIXNUM(v))
+        return 0;
+    x = aura_rt_unbox_fixnum(v);
+    if (x < 0 || x > 255)
+        return 0;
+    *out = (unsigned char)x;
+    return 1;
+}
+
+static int64_t prim_make_bytes(int64_t* args, uint32_t argc) {
+    unsigned char* data = 0;
+    int64_t out;
+    if (argc < 1)
+        return f_err("make-bytes: expected (make-bytes n [fill]) or (make-bytes list|vector)");
+    if (AURA_IS_FIXNUM(args[0])) {
+        int64_t n = aura_rt_unbox_fixnum(args[0]);
+        unsigned char fill = 0;
+        if (n < 0 || n > BYTES_MAX)
+            return f_err("make-bytes: length must be in [0, 2^40]");
+        if (argc >= 2 && !bytes_u8_of(args[1], &fill))
+            return f_err("make-bytes: fill must be an integer in [0, 255]");
+        out = bytes_new((size_t)n, &data);
+        if (data && fill != 0)
+            memset(data, fill, (size_t)n);
+        return out;
+    }
+    if (f_is_ty(args[0], 3u)) {
+        uint32_t n = 0, i;
+        if (aura_rt_vec_len(args[0], &n) != 0)
+            return f_err("make-bytes: invalid vector");
+        out = bytes_new(n, &data);
+        for (i = 0; data && i < n; ++i) {
+            int64_t e = 0;
+            if (aura_rt_vec_ref(args[0], aura_rt_box_fixnum((int64_t)i), &e) != 0 ||
+                !bytes_u8_of(e, &data[i]))
+                return f_err("make-bytes: every element must be an integer in [0, 255]");
+        }
+        return out;
+    }
+    if (f_is_ty(args[0], 0u) || args[0] == AURA_V_VOID) {
+        size_t n = 0, i = 0;
+        int64_t cur = args[0];
+        while (f_is_ty(cur, 0u)) {
+            int64_t next = AURA_V_VOID;
+            if (aura_rt_cdr(cur, &next) != 0)
+                break;
+            ++n;
+            cur = next;
+        }
+        out = bytes_new(n, &data);
+        cur = args[0];
+        while (data && f_is_ty(cur, 0u)) {
+            int64_t e = 0, next = AURA_V_VOID;
+            if (aura_rt_car(cur, &e) != 0 || !bytes_u8_of(e, &data[i]))
+                return f_err("make-bytes: every element must be an integer in [0, 255]");
+            (void)aura_rt_cdr(cur, &next);
+            cur = next;
+            ++i;
+        }
+        return out;
+    }
+    return f_err("make-bytes: expected a length, a list or a vector");
+}
+
+static int64_t prim_bytes_ref(int64_t* args, uint32_t argc) {
+    unsigned char *b = 0, buf[8] = {0};
+    size_t n = 0, w;
+    int k = BK_U8, big = 0;
+    int64_t off;
+    if (argc >= 3 && (k = bytes_kind(args[2], &big)) < 0)
+        return f_err("bytes-ref: unknown kind");
+    if (argc < 2 || !AURA_IS_FIXNUM(args[1]))
+        return f_err("bytes-ref: expected (bytes-ref bytes offset [kind])");
+    if (!bytes_resolve(args[0], &b, &n, 0))
+        return f_err("bytes-ref: expected bytes");
+    off = aura_rt_unbox_fixnum(args[1]);
+    w = bytes_kind_width(k);
+    if (off < 0 || (uint64_t)off + w > n)
+        return f_err("bytes-ref: offset out of range");
+    memcpy(buf, b + off, w);
+    bytes_order(buf, w, big);
+    switch (k) {
+        case BK_U8:
+            return aura_rt_box_fixnum(buf[0]);
+        case BK_I8:
+            return aura_rt_box_fixnum((int8_t)buf[0]);
+        case BK_U16: {
+            uint16_t x;
+            memcpy(&x, buf, 2);
+            return aura_rt_box_fixnum(x);
+        }
+        case BK_I16: {
+            int16_t x;
+            memcpy(&x, buf, 2);
+            return aura_rt_box_fixnum(x);
+        }
+        case BK_U32: {
+            uint32_t x;
+            memcpy(&x, buf, 4);
+            return aura_rt_box_fixnum((int64_t)x);
+        }
+        case BK_I32: {
+            int32_t x;
+            memcpy(&x, buf, 4);
+            return aura_rt_box_fixnum(x);
+        }
+        case BK_U64: {
+            uint64_t x;
+            memcpy(&x, buf, 8);
+            if (x > (uint64_t)AURA_FIXNUM_MAX)
+                return f_err("bytes-ref: u64 value does not fit a fixnum");
+            return aura_rt_box_fixnum((int64_t)x);
+        }
+        case BK_I64: {
+            int64_t x;
+            memcpy(&x, buf, 8);
+            if (x > AURA_FIXNUM_MAX || x < AURA_FIXNUM_MIN)
+                return f_err("bytes-ref: i64 value does not fit a fixnum");
+            return aura_rt_box_fixnum(x);
+        }
+        case BK_F32: {
+            float x;
+            memcpy(&x, buf, 4);
+            return aura_rt_box_f64((double)x);
+        }
+        default: {
+            double x;
+            memcpy(&x, buf, 8);
+            return aura_rt_box_f64(x);
+        }
+    }
+}
+
+static int64_t prim_bytes_set(int64_t* args, uint32_t argc) {
+    unsigned char *b = 0, buf[8] = {0};
+    size_t n = 0, w;
+    int k = BK_U8, big = 0;
+    int64_t off;
+    if (argc >= 4 && (k = bytes_kind(args[3], &big)) < 0)
+        return f_err("bytes-set!: unknown kind");
+    if (argc < 3 || !AURA_IS_FIXNUM(args[1]) ||
+        !(AURA_IS_FIXNUM(args[2]) || AURA_IS_FLOAT(args[2])))
+        return f_err("bytes-set!: expected (bytes-set! bytes offset value [kind])");
+    w = bytes_kind_width(k);
+    if (k == BK_F32 || k == BK_F64) {
+        double d = AURA_IS_FLOAT(args[2]) ? aura_rt_float_of(args[2])
+                                          : (double)aura_rt_unbox_fixnum(args[2]);
+        if (k == BK_F32) {
+            float f = (float)d;
+            memcpy(buf, &f, 4);
+        } else {
+            memcpy(buf, &d, 8);
+        }
+    } else {
+        int64_t x;
+        int sgn = k == BK_I8 || k == BK_I16 || k == BK_I32 || k == BK_I64;
+        int bits = (int)(w * 8);
+        uint64_t u;
+        if (!AURA_IS_FIXNUM(args[2]))
+            return f_err("bytes-set!: integer kind needs an integer");
+        x = aura_rt_unbox_fixnum(args[2]);
+        if (bits < 64) {
+            int64_t lo = sgn ? -((int64_t)1 << (bits - 1)) : 0;
+            int64_t hi = sgn ? ((int64_t)1 << (bits - 1)) - 1 : ((int64_t)1 << bits) - 1;
+            if (x < lo || x > hi)
+                return f_err("bytes-set!: value out of range for kind");
+        } else if (!sgn && x < 0) {
+            return f_err("bytes-set!: value out of range for kind");
+        }
+        u = (uint64_t)x;
+        memcpy(buf, &u, 8);
+        if (bytes_host_big())
+            memmove(buf, buf + (8 - w), w);
+    }
+    bytes_order(buf, w, big);
+    if (!bytes_resolve(args[0], &b, &n, 0))
+        return f_err("bytes-set!: expected bytes");
+    off = aura_rt_unbox_fixnum(args[1]);
+    if (off < 0 || (uint64_t)off + w > n)
+        return f_err("bytes-set!: offset out of range");
+    memcpy(b + off, buf, w);
+    return AURA_V_VOID;
+}
+
+static int64_t prim_bytes_slice(int64_t* args, uint32_t argc) {
+    unsigned char* b = 0;
+    size_t n = 0;
+    const FfiView* vw = 0;
+    int64_t s, e;
+    if (argc < 2 || !AURA_IS_FIXNUM(args[1]) || (argc >= 3 && !AURA_IS_FIXNUM(args[2])))
+        return f_err("bytes-slice: expected (bytes-slice bytes start [end])");
+    if (!bytes_resolve(args[0], &b, &n, &vw))
+        return f_err("bytes-slice: expected bytes");
+    s = aura_rt_unbox_fixnum(args[1]);
+    e = argc >= 3 ? aura_rt_unbox_fixnum(args[2]) : (int64_t)n;
+    if (s < 0 || e < s || (uint64_t)e > n)
+        return f_err("bytes-slice: range out of bounds");
+    {
+        const uint32_t os = vw->owner_slot, og = vw->owner_gen;
+        const size_t base = vw->offset;
+        return bytes_view_push(os, og, base + (size_t)s, (size_t)(e - s));
+    }
+}
+
+static int64_t prim_bytes_append(int64_t* args, uint32_t argc) {
+    size_t total = 0;
+    uint32_t i;
+    unsigned char* data = 0;
+    int64_t out;
+    for (i = 0; i < argc; ++i) {
+        unsigned char* b = 0;
+        size_t n = 0;
+        if (!bytes_resolve(args[i], &b, &n, 0))
+            return f_err("bytes-append: every argument must be bytes");
+        total += n;
+        if (total > (size_t)BYTES_MAX)
+            return f_err("bytes-append: result longer than 2^40");
+    }
+    out = bytes_new(total, &data);
+    for (i = 0; data && i < argc; ++i) {
+        unsigned char* b = 0;
+        size_t n = 0;
+        (void)bytes_resolve(args[i], &b, &n, 0);
+        if (n)
+            memcpy(data, b, n);
+        data += n;
+    }
+    return out;
+}
+
+static int64_t prim_bytes_copy(int64_t* args, uint32_t argc) {
+    unsigned char *d = 0, *s = 0;
+    size_t dn = 0, sn = 0;
+    int64_t at;
+    if (argc < 3 || !AURA_IS_FIXNUM(args[1]))
+        return f_err("bytes-copy!: expected (bytes-copy! dst at src)");
+    if (!bytes_resolve(args[0], &d, &dn, 0) || !bytes_resolve(args[2], &s, &sn, 0))
+        return f_err("bytes-copy!: dst and src must be bytes");
+    at = aura_rt_unbox_fixnum(args[1]);
+    if (at < 0 || (uint64_t)at + sn > dn)
+        return f_err("bytes-copy!: source does not fit");
+    if (sn)
+        memmove(d + at, s, sn);
+    return AURA_V_VOID;
+}
+
+static int64_t prim_bytes_compare(int64_t* args, uint32_t argc) {
+    unsigned char *x = 0, *y = 0;
+    size_t xn = 0, yn = 0, m;
+    int c;
+    if (argc < 2 || !bytes_resolve(args[0], &x, &xn, 0) || !bytes_resolve(args[1], &y, &yn, 0))
+        return f_err("bytes-compare: expected two bytes");
+    m = xn < yn ? xn : yn;
+    c = m == 0 ? 0 : memcmp(x, y, m);
+    if (c != 0)
+        return aura_rt_box_fixnum(c < 0 ? -1 : 1);
+    return aura_rt_box_fixnum(xn == yn ? 0 : (xn < yn ? -1 : 1));
+}
+
+static int64_t prim_bytes_to_list(int64_t* args, uint32_t argc) {
+    unsigned char* b = 0;
+    size_t n = 0;
+    int64_t out = AURA_V_VOID;
+    if (argc < 1 || !bytes_resolve(args[0], &b, &n, 0))
+        return f_err("bytes->list: expected bytes");
+    while (n > 0) {
+        --n;
+        if (aura_rt_cons(aura_rt_box_fixnum(b[n]), out, &out) != 0)
+            return f_err("bytes->list: out of memory");
+    }
+    return out;
+}
+
+static int64_t prim_string_to_bytes(int64_t* args, uint32_t argc) {
+    size_t n = 0;
+    const char* s = argc >= 1 ? f_str(args[0], &n) : 0;
+    unsigned char* data = 0;
+    int64_t out;
+    if (!s)
+        return f_err("string->bytes: expected a string");
+    out = bytes_new(n, &data);
+    if (data && n)
+        memcpy(data, s, n);
+    return out;
+}
+
+/* RFC 3629 well-formedness, as in the evaluator. */
+static int64_t prim_bytes_to_string(int64_t* args, uint32_t argc) {
+    unsigned char* p = 0;
+    size_t n = 0, i = 0;
+    if (argc < 1 || !bytes_resolve(args[0], &p, &n, 0))
+        return f_err("bytes->string: expected bytes");
+    while (i < n) {
+        unsigned c = p[i], lo = 0x80, hi = 0xBF;
+        size_t len, j;
+        if (c < 0x80) {
+            ++i;
+            continue;
+        } else if (c >= 0xC2 && c <= 0xDF) {
+            len = 2;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            len = 3;
+            if (c == 0xE0)
+                lo = 0xA0;
+            else if (c == 0xED)
+                hi = 0x9F;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            len = 4;
+            if (c == 0xF0)
+                lo = 0x90;
+            else if (c == 0xF4)
+                hi = 0x8F;
+        } else {
+            return f_err("bytes->string: invalid UTF-8");
+        }
+        if (i + len > n)
+            return f_err("bytes->string: truncated UTF-8");
+        for (j = 1; j < len; ++j) {
+            unsigned cc = p[i + j];
+            unsigned l = j == 1 ? lo : 0x80u, h = j == 1 ? hi : 0xBFu;
+            if (cc < l || cc > h)
+                return f_err("bytes->string: invalid UTF-8");
+        }
+        i += len;
+    }
+    if (g_host.string == 0)
+        return f_err("bytes->string: no string host");
+    return g_host.string((const char*)p, n);
+}
+
+static int64_t prim_bytes(const char* name, int64_t* args, uint32_t argc) {
+    unsigned char* b = 0;
+    size_t n = 0;
+    if (strcmp(name, "make-bytes") == 0)
+        return prim_make_bytes(args, argc);
+    if (strcmp(name, "bytes?") == 0)
+        return (argc >= 1 && bytes_resolve(args[0], &b, &n, 0)) ? AURA_V_TRUE : AURA_V_FALSE;
+    if (strcmp(name, "bytes-length") == 0) {
+        if (argc < 1 || !bytes_resolve(args[0], &b, &n, 0))
+            return f_err("bytes-length: expected bytes");
+        return aura_rt_box_fixnum((int64_t)n);
+    }
+    if (strcmp(name, "bytes-ref") == 0)
+        return prim_bytes_ref(args, argc);
+    if (strcmp(name, "bytes-set!") == 0)
+        return prim_bytes_set(args, argc);
+    if (strcmp(name, "bytes-slice") == 0)
+        return prim_bytes_slice(args, argc);
+    if (strcmp(name, "bytes-append") == 0)
+        return prim_bytes_append(args, argc);
+    if (strcmp(name, "bytes-copy!") == 0)
+        return prim_bytes_copy(args, argc);
+    if (strcmp(name, "bytes-compare") == 0)
+        return prim_bytes_compare(args, argc);
+    if (strcmp(name, "bytes=?") == 0) {
+        int r = argc >= 2 ? aura_rt_bytes_equal(args[0], args[1]) : -1;
+        if (r < 0)
+            return f_err("bytes=?: expected two bytes");
+        return r ? AURA_V_TRUE : AURA_V_FALSE;
+    }
+    if (strcmp(name, "bytes->list") == 0)
+        return prim_bytes_to_list(args, argc);
+    if (strcmp(name, "string->bytes") == 0)
+        return prim_string_to_bytes(args, argc);
+    if (strcmp(name, "bytes->string") == 0)
+        return prim_bytes_to_string(args, argc);
+    return AURA_V_VOID;
+}
+
 static const char* const k_ffi_prims[] = {
     "c-load",    "c-func",        "c-alloc",        "c-free",        "c-opaque",
     "c-opaque?", "c-opaque->int", "c-struct-size",  "c-struct-set!", "c-struct-ref",
     "c-view",    "c-view?",       "c-view-length",  "c-view-ref",    "c-view-set!",
     "c-handle",  "c-close!",      "c-handle-live?", "c-handle-tag",
     "ext:load",  "ext:func",      "ext:registered?",
+    /* #5711 std/bytes */
+    "make-bytes", "bytes?", "bytes-length", "bytes-ref", "bytes-set!", "bytes-slice",
+    "bytes-append", "bytes-copy!", "bytes-compare", "bytes=?", "bytes->list",
+    "string->bytes", "bytes->string",
 };
 
 int aura_rt_ffi_is_known_prim(const char* name) {
@@ -1318,6 +1835,9 @@ int aura_rt_ffi_is_known_prim(const char* name) {
 int64_t aura_rt_ffi_apply_prim(const char* name, int64_t* args, uint32_t argc) {
     if (!name)
         return AURA_V_VOID;
+    if (strcmp(name, "make-bytes") == 0 || strcmp(name, "string->bytes") == 0 ||
+        strncmp(name, "bytes", 5) == 0)
+        return prim_bytes(name, args, argc);
     if (strcmp(name, "ext:load") == 0)
         return prim_ext_load(args, argc);
     if (strcmp(name, "ext:func") == 0)
