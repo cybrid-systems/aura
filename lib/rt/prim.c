@@ -172,9 +172,17 @@ static int p_equal(int64_t a, int64_t b, int depth) {
             return be;
     }
     if (p_is_pair(a) && p_is_pair(b)) {
-        if (!p_equal(p_car(a), p_car(b), depth + 1))
-            return 0;
-        return p_equal(p_cdr(a), p_cdr(b), depth + 1);
+        /* #5711: walk the cdr spine iteratively; depth counts nesting
+         * only, so lists longer than the depth cap still compare. */
+        while (p_is_pair(a) && p_is_pair(b)) {
+            if (!p_equal(p_car(a), p_car(b), depth + 1))
+                return 0;
+            a = p_cdr(a);
+            b = p_cdr(b);
+            if (a == b)
+                return 1;
+        }
+        return p_equal(a, b, depth + 1);
     }
     if (p_is_ty(a, 3u) && p_is_ty(b, 3u)) {
         if (aura_rt_vec_len(a, &na) != 0 || aura_rt_vec_len(b, &nb) != 0 || na != nb)
