@@ -30,13 +30,10 @@ from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 ADD_RE = re.compile(r'add\(\s*"([^"]+)"')
 DEFERRED = (
-    "git-status",
-    "git-diff",
-    "git-log",
-    "git-commit",
-    "git-branch-current",
-    "git-stage",
-    "git-rev-parse",
+    # Issue #5709: git-* is the aura-git package; aura defers its policy
+    # prim and backend loader.
+    "git-jail",
+    "git-native",
     "http-get",
     "http-post",
     "tcp-connect",
@@ -79,7 +76,7 @@ def main() -> int:
     file_cpp = _read("src/compiler/evaluator_primitives_file.cpp")
     loader = _read("src/compiler/evaluator_module_loader.cpp")
     ixx = _read("src/compiler/evaluator.ixx")
-    git = _read("lib/std/git.aura")
+    git = _read("lib/contrib/aura-git/git.aura")
     idx = _read("lib/std/INDEX.aura")
     sys_open = _read("tests/compiler/test_sys_open_path_harden.cpp")
     sweep = _read("tests/compiler/test_production_sweep.cpp")
@@ -103,7 +100,8 @@ def main() -> int:
     must("ensure_std_host_prims", "AC3 loader", loader)
     must("kEffectNetwork", "AC3 net effect", loader)
     must("kEffectExec", "AC3 process effect", loader)
-    must("(define git-status git-status)", "AC2 git alias", git)
+    must("(define (git-status)", "AC2 aura-git face", git)
+    must('(git-jail "status")', "AC2 aura-git policy", git)
     must("std/git", "AC2 INDEX", idx)
     must("std/process", "AC2 INDEX", idx)
 

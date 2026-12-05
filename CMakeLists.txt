@@ -361,7 +361,6 @@ target_sources(aura PRIVATE
     src/serve/http_health.cpp
     src/exec/execution_adapter.cpp
     src/exec/combinators.cpp
-    src/compiler/git_ctx.cpp
     src/cli/package_manifest.cpp
     src/cli/package_lock.cpp
     src/cli/package_index.cpp
@@ -604,14 +603,27 @@ if(NOT APPLE)
     target_link_options(aura PRIVATE -rdynamic)
 endif()
 
-# libgit2 for in-process Git operations (faster + safer than popen)
+# Issue #5709: libgit2 is not linked into aura. It backs the aura-git
+# package's native library (lib/contrib/aura-git/native/git_ext.c, an
+# aura_ext ABI 1 module) built here as ext/libaura_git.so beside the binary
+# and installed as lib/aura/ext/libaura_git.so. git-native loads it from
+# there. AURA_ENABLE_GIT=OFF (#1970) builds neither the module nor the
+# git-jail / git-native prims.
 find_package(libgit2 QUIET)
-if(libgit2_FOUND)
-    message(STATUS "libgit2: ${libgit2_VERSION} (in-process Git)")
-    target_link_libraries(aura PRIVATE libgit2::libgit2package)
-    target_compile_definitions(aura PRIVATE AURA_HAVE_LIBGIT2=1)
-else()
-    message(STATUS "libgit2: disabled (not found, using popen fallback)")
+if(AURA_ENABLE_GIT AND libgit2_FOUND)
+    message(STATUS "libgit2: ${libgit2_VERSION} (aura-git native backend)")
+    add_library(aura_git_ext MODULE lib/contrib/aura-git/native/git_ext.c)
+    set_target_properties(aura_git_ext PROPERTIES
+        OUTPUT_NAME aura_git
+        PREFIX "lib"
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/ext
+        C_STANDARD 11)
+    target_include_directories(aura_git_ext PRIVATE include)
+    target_link_libraries(aura_git_ext PRIVATE libgit2::libgit2package)
+    add_dependencies(aura aura_git_ext)
+    install(TARGETS aura_git_ext LIBRARY DESTINATION lib/aura/ext)
+elseif(AURA_ENABLE_GIT)
+    message(STATUS "libgit2: not found; aura-git has no native backend (git-native errors)")
 endif()
 
 target_link_libraries(aura PRIVATE stdc++ stdc++exp)

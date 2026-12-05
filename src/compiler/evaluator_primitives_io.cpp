@@ -2,14 +2,15 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 //
 // Issue #1970: git-* is a deferred integration vertical (DOMAIN_STATUS deferred).
-// Registration of the 7 git-* names is gated by AURA_ENABLE_GIT (CMake option,
-// default ON). Independent of AURA_HAVE_LIBGIT2 (in-process backend vs popen).
+// Issue #5709: the 7 git-* names live in the aura-git package; this file keeps
+// its policy prim git-jail and the backend loader git-native, both gated by
+// AURA_ENABLE_GIT (CMake option, default ON).
 // Issue #1975: tcp-* client names gated by AURA_ENABLE_TCP in
 // register_network_primitives. Issue #2771: +tcp-listen / tcp-accept /
 // tcp-accept-timeout / tcp-local-port (server path for multi-host denseness).
 // getenv stays always on (registered unconditionally; reads are io-read
 // capability-fenced, #4504). http/tcp/sys/git are deferred (#3174) until
-// (require "std/net"|"std/socket"|"std/git"|"std/process"). See docs/git-integration.md +
+// (require "std/net"|"std/socket"|"aura-git/git"|"std/process"). See docs/git-integration.md +
 // docs/tcp.md.
 
 module;
@@ -45,7 +46,6 @@ module;
 #include "core/arena_auto_policy_stats.h"
 #include "core/gap_buffer.hh"
 #include "core/lifetime_pin.hh" // g_lifetime_pin_stats() for owner-transition counts
-#include "git_ctx.h"
 #include "hash_meta.h"
 #include "runtime_paths.h" // #2772 resolve_self_executable
 
@@ -464,396 +464,189 @@ namespace {
 } // namespace
 
 #if AURA_ENABLE_GIT
-void RegSplitParts::register_git_inspect_primitives(Evaluator& ev) {
-    // (git-status) → short status string (like "git status --short")
-    ev.defer_std_host_prim("git-status", [&ev](const auto&) -> EvalValue {
-        // Issue #4381: Restricted+MT / Strict tenant FS jail — the shared
-        // process cwd is the HOST repo; under an armed jail every git-*
-        // face runs through check_tenant_exec_jail (the #4233 shell fence,
-        // no second model) and the child chdir's under the caller's tenant
-        // root. Fixed argv (no caller text) so the fence sees a clean
-        // command; the libgit2 in-process backend is skipped on the jailed
-        // path. Soft/Off keeps the legacy passthrough (zero-cost).
-        std::string jail_root;
-        if (!ev.check_tenant_exec_jail("status --short", jail_root, "git-status"))
-            return make_void();
-        if (!jail_root.empty()) {
-            std::string out;
-            (void)run_git_jailed(ev, {"status", "--short"}, jail_root, /*capture=*/true, &out);
-            if (!out.empty() && out.back() == '\n')
-                out.pop_back();
-            auto sid = ev.string_heap_.mint(std::move(out));
-            return make_string(sid);
+namespace {
+    // Issue #5709: the in-process git backend is the aura-git package's
+    // native library (lib/contrib/aura-git/native/git_ext.c), built beside
+    // this binary as ext/libaura_git.so (installed: lib/aura/ext/). Only
+    // the path of the running executable is used, never an environment
+    // variable, because git-native loads it without the std/ffi fence.
+    std::string bundled_git_ext_path() {
+        std::array<char, 4096> buf{};
+        const ssize_t length = ::readlink("/proc/self/exe", buf.data(), buf.size() - 1);
+        if (length <= 0)
+            return {};
+        const std::filesystem::path dir =
+            std::filesystem::path(std::string(buf.data(), static_cast<std::size_t>(length)))
+                .parent_path();
+        for (const auto& candidate : {dir / "ext" / "libaura_git.so",
+                                      dir / ".." / "lib" / "aura" / "ext" / "libaura_git.so"}) {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(candidate, ec))
+                return candidate.string();
         }
-        std::string result;
-#ifdef AURA_HAVE_LIBGIT2
-        thread_local GitContext ctx;
-        if (ctx.is_open()) {
-            result = ctx.status_short();
-        }
-#endif
-        if (result.empty()) {
-            // Fallback: popen
-            std::array<char, 4096> buf;
-            const ::aura::core::unique_pipe pipe{::popen("git status --short 2>/dev/null", "r")};
-            if (!pipe)
-                return make_void();
-            while (::fgets(buf.data(), buf.size(), pipe.get()) != nullptr)
-                result += buf.data();
-            if (!result.empty() && result.back() == '\n')
-                result.pop_back();
-        }
-        auto sid = ev.string_heap_.mint(std::move(result));
-        return make_string(sid);
-    });
+        return {};
+    }
 
-    // (git-diff ["staged"]) → unified diff
-    ev.defer_std_host_prim("git-diff", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        bool staged = false;
-        if (a.size() >= 1 && is_string(a[0])) {
-            auto mi = as_string_idx(a[0]);
-            if (mi < ev.string_heap_.size()) {
-                // Issue #4642: the operand is read to compare against the
-                // constant "staged" - a one-bit oracle on another
-                // principal's stamped string. In-range before the compare.
-                if (!ev.inrange_string_tenant_allows(
-                        mi,
-                        static_cast<std::uint16_t>(aura::compiler::security::kEffectWrite |
-                                                   aura::compiler::security::kEffectExec),
-                        "git-diff"))
-                    return make_void();
-                if (ev.string_at(mi) == "staged") {
-                    staged = true;
-                }
-            }
-        }
-        // Issue #4381: tenant FS jail — same fence family as git-status
-        // above; jailed child runs `git diff` under the caller's root.
-        std::string jail_root;
-        if (!ev.check_tenant_exec_jail(staged ? "diff --staged" : "diff", jail_root, "git-diff"))
-            return make_void();
-        if (!jail_root.empty()) {
-            std::string out;
-            if (staged)
-                (void)run_git_jailed(ev, {"diff", "--staged"}, jail_root, /*capture=*/true, &out);
-            else
-                (void)run_git_jailed(ev, {"diff"}, jail_root, /*capture=*/true, &out);
-            auto sid = ev.string_heap_.mint(std::move(out));
-            return make_string(sid);
-        }
-        std::string result;
-#ifdef AURA_HAVE_LIBGIT2
-        thread_local GitContext ctx;
-        if (ctx.is_open()) {
-            result = ctx.diff(staged);
-        }
-#endif
-        if (result.empty()) {
-            // Fallback: popen
-            const char* cmd = staged ? "git diff --staged 2>/dev/null" : "git diff 2>/dev/null";
-            std::array<char, 4096> buf;
-            const ::aura::core::unique_pipe pipe{::popen(cmd, "r")};
-            if (!pipe)
-                return make_void();
-            while (::fgets(buf.data(), buf.size(), pipe.get()) != nullptr)
-                result += buf.data();
-        }
-        auto sid = ev.string_heap_.mint(std::move(result));
-        return make_string(sid);
-    });
+    void chop_newline(std::string& text) {
+        if (!text.empty() && text.back() == '\n')
+            text.pop_back();
+    }
+} // namespace
 
-    // (git-log n) → last n commits, one-line format (n=1..1000, default 10)
-    ev.defer_std_host_prim("git-log", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        int n = 10;
-        if (a.size() >= 1 && is_int(a[0]))
-            n = static_cast<int>(as_int(a[0]));
-        if (n < 1)
-            n = 1;
-        if (n > 1000)
-            n = 1000;
-        std::string result;
-        // Issue #4381: tenant FS jail — same fence family; jailed child
-        // runs `git log --oneline -n <n>` under the caller's root.
-        std::string jail_root;
-        if (!ev.check_tenant_exec_jail("log --oneline", jail_root, "git-log"))
-            return make_void();
-        if (!jail_root.empty()) {
-            std::string out;
-            (void)run_git_jailed(ev, {"log", "--oneline", "-n", std::to_string(n)}, jail_root,
-                                 /*capture=*/true, &out);
-            if (!out.empty() && out.back() == '\n')
-                out.pop_back();
-            auto sid = ev.string_heap_.mint(std::move(out));
-            return make_string(sid);
-        }
-#ifdef AURA_HAVE_LIBGIT2
-        thread_local GitContext ctx;
-        if (ctx.is_open()) {
-            result = ctx.log_oneline(n);
-        }
-#endif
-        if (result.empty()) {
-            // Fallback: popen
-            std::string cmd = "git log --oneline -n " + std::to_string(n) + " 2>/dev/null";
-            std::array<char, 4096> buf;
-            const ::aura::core::unique_pipe pipe{::popen(cmd.c_str(), "r")};
-            if (!pipe)
-                return make_void();
-            while (::fgets(buf.data(), buf.size(), pipe.get()) != nullptr)
-                result += buf.data();
-            if (!result.empty() && result.back() == '\n')
-                result.pop_back();
-        }
-        auto sid = ev.string_heap_.mint(std::move(result));
-        return make_string(sid);
-    });
-}
-
-void RegSplitParts::register_git_index_primitives(Evaluator& ev) {
-    // (git-commit "message") → exit code (0 = ok, no shell escape needed)
-    ev.defer_std_host_prim("git-commit", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        // Issue #2072: force git-commit through capability effect check
-        // (exec + network — git-commit forks a child process AND may push
-        // to remote). require_effect() bumps capability_effect_denied_total
-        // on deny + records the op in the mutation audit ring.
-        using aura::compiler::security::kEffectExec;
-        using aura::compiler::security::kEffectNetwork;
-        if (!ev.require_effect(static_cast<std::uint16_t>(kEffectExec | kEffectNetwork),
-                               "git-commit"))
-            return make_int(-1);
-        // Issue #4381: tenant FS jail (same fence as shell/command-output,
-        // #4233 family) AFTER the #2072 effect choke — jailed commit
-        // children chdir under the caller's tenant root; libgit2 stays
-        // Soft/Off-only (process-global repo state). The message travels
-        // as execvp argv (no shell), not a path — the fence owns paths.
-        std::string jail_root;
-        if (!ev.check_tenant_exec_jail("commit", jail_root, "git-commit"))
-            return make_int(-1);
+// Issue #5709: git-* moved to the aura-git package. aura keeps the policy
+// half here, so every #4381 / #2072 / #4642 rule still runs in the
+// evaluator that owns the tenant state:
+//
+//   (git-jail op arg...) → 'passthrough | jailed result | failure value
+//
+// op is "status" "diff" "log" "commit" "branch-current" "stage" or
+// "rev-parse". The checks run in the legacy order: #2072 effect choke
+// (commit), the #4233 tenant exec fence with a fixed argv, the #4642
+// in-range string check of each operand, and the #3802 host-path check of
+// each git-stage path. Under an armed jail (Restricted+MT / Strict) the
+// git child runs here through run_git_jailed and its result is returned.
+// Otherwise the answer is 'passthrough and aura-git/git calls the libgit2
+// backend through git-native. A denied check returns the legacy failure
+// value: void for the text faces, -1 for commit and stage.
+void RegSplitParts::register_git_policy_primitive(Evaluator& ev) {
+    ev.defer_std_host_prim("git-jail", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_string(a[0]))
-            return make_int(-1);
-        auto mi = as_string_idx(a[0]);
-        if (mi >= ev.string_heap_.size())
-            return make_int(-1);
-        // Issue #4642: the commit message leaves the heap into argv (or the
-        // libgit2 commit body). Write|Exec is what the dispatch already
-        // required - in-range before the copy, no second require_effect.
-        if (!ev.inrange_string_tenant_allows(
-                mi,
-                static_cast<std::uint16_t>(aura::compiler::security::kEffectWrite |
-                                           aura::compiler::security::kEffectExec),
-                "git-commit"))
-            return make_int(-1);
-        const std::string& msg = ev.string_at(mi);
-        int rc = -1;
-        if (!jail_root.empty())
-            return make_int(
-                run_git_jailed(ev, {"commit", "-m", msg}, jail_root, /*capture=*/false, nullptr));
-#ifdef AURA_HAVE_LIBGIT2
-        thread_local GitContext ctx;
-        if (ctx.is_open()) {
-            rc = ctx.commit(msg);
-        } else
-#endif
-        {
-            // Issue #473 §6: replace `::system()` with explicit fork+execlp.
-            // `::system(cmd)` invokes /bin/sh -c and runs the entire `cmd`
-            // string through shell interpretation. With single-quote
-            // escaping there are still edge cases (NUL bytes, certain
-            // locales) where injection can leak through. fork+execlp with
-            // explicit argv avoids shell parsing entirely. stderr is
-            // redirected to /dev/null to preserve the legacy silent-fail
-            // behavior the previous `2>/dev/null` provided.
-            std::string msg_copy = msg; // NUL-terminated owned buffer
-            pid_t pid = ::fork();
-            if (pid == 0) {
-                // Child: redirect stderr to /dev/null then exec git.
-                int devnull = ::open("/dev/null", O_WRONLY);
-                if (devnull >= 0) {
-                    ::dup2(devnull, STDERR_FILENO);
-                    ::close(devnull);
-                }
-                ::execlp("git", "git", "commit", "-m", msg_copy.c_str(),
-                         static_cast<char*>(nullptr));
-                ::_exit(127); // exec failed
-            }
-            if (pid > 0) {
-                int status = 0;
-                // Issue #5791: same parked reap as shell.
-                if (ev.waitpid_reclaiming(static_cast<int>(pid), status) != -1) {
-                    if (WIFEXITED(status))
-                        rc = WEXITSTATUS(status);
-                } else {
-                    rc = -1;
-                }
-            } else {
-                rc = -1; // fork failed
-            }
-        }
-        return make_int(rc);
-    });
-
-    // (git-branch-current) → current branch name (empty if detached)
-    ev.defer_std_host_prim("git-branch-current", [&ev](const auto&) -> EvalValue {
-        // Issue #4381: tenant FS jail — same fence family; jailed child
-        // runs `git rev-parse --abbrev-ref HEAD` under the caller's root.
-        std::string jail_root;
-        if (!ev.check_tenant_exec_jail("rev-parse --abbrev-ref HEAD", jail_root,
-                                       "git-branch-current"))
             return make_void();
-        if (!jail_root.empty()) {
-            std::string out;
-            (void)run_git_jailed(ev, {"rev-parse", "--abbrev-ref", "HEAD"}, jail_root,
-                                 /*capture=*/true, &out);
-            if (!out.empty() && out.back() == '\n')
-                out.pop_back();
-            auto sid = ev.string_heap_.mint(std::move(out));
-            return make_string(sid);
-        }
-        std::string result;
-#ifdef AURA_HAVE_LIBGIT2
-        thread_local GitContext ctx;
-        if (ctx.is_open()) {
-            result = ctx.branch_current();
-        }
-#endif
-        if (result.empty()) {
-            std::array<char, 256> buf;
-            const ::aura::core::unique_pipe pipe{
-                ::popen("git rev-parse --abbrev-ref HEAD 2>/dev/null", "r")};
-            if (!pipe)
+        const auto op_idx = as_string_idx(a[0]);
+        if (op_idx >= ev.string_heap_.size())
+            return make_void();
+        const std::string op(ev.string_at(op_idx));
+        const auto args = a.subspan(1);
+        const auto passthrough = [&ev] { return ev.intern_symbol("passthrough"); };
+        constexpr auto kWriteExec = static_cast<std::uint16_t>(
+            aura::compiler::security::kEffectWrite | aura::compiler::security::kEffectExec);
+        // A captured text face: fence, then jailed child or passthrough.
+        const auto text_face = [&ev, &passthrough](const char* fence, const char* prim,
+                                                   const std::vector<std::string>& argv,
+                                                   bool chop) -> EvalValue {
+            std::string jail_root;
+            if (!ev.check_tenant_exec_jail(fence, jail_root, prim))
                 return make_void();
-            while (::fgets(buf.data(), buf.size(), pipe.get()) != nullptr)
-                result += buf.data();
-            if (!result.empty() && result.back() == '\n')
-                result.pop_back();
+            if (jail_root.empty())
+                return passthrough();
+            std::string out;
+            (void)run_git_jailed(ev, argv, jail_root, /*capture=*/true, &out);
+            if (chop)
+                chop_newline(out);
+            return make_string(ev.string_heap_.mint(std::move(out)));
+        };
+        if (op == "status")
+            return text_face("status --short", "git-status", {"status", "--short"}, true);
+        if (op == "branch-current")
+            return text_face("rev-parse --abbrev-ref HEAD", "git-branch-current",
+                             {"rev-parse", "--abbrev-ref", "HEAD"}, true);
+        if (op == "rev-parse")
+            return text_face("rev-parse --short HEAD", "git-rev-parse",
+                             {"rev-parse", "--short", "HEAD"}, true);
+        if (op == "log") {
+            int n = 10;
+            if (!args.empty() && is_int(args[0]))
+                n = static_cast<int>(std::clamp<std::int64_t>(as_int(args[0]), 1, 1000));
+            return text_face("log --oneline", "git-log",
+                             {"log", "--oneline", "-n", std::to_string(n)}, true);
         }
-        auto sid = ev.string_heap_.mint(std::move(result));
-        return make_string(sid);
-    });
-
-    // (git-stage "file1" "file2" ...) → exit code
-    ev.defer_std_host_prim("git-stage", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        if (a.empty())
-            return make_int(-1);
-        // Issue #4381: tenant FS jail — the fence first (#4233 family),
-        // then EVERY path argument resolves through check_tenant_host_path
-        // (#3802 face): absolute / cross-tenant / prefix-escape paths deny
-        // with IsolationDeny tenant-path-escape and zero exec; surviving
-        // paths go to the jailed `git add` child as tenant-rooted
-        // absolutes (child cwd = tenant root).
-        std::string jail_root;
-        if (!ev.check_tenant_exec_jail("add", jail_root, "git-stage"))
-            return make_int(-1);
-        std::vector<std::string> path_bufs;
-        path_bufs.reserve(a.size());
-        for (const auto& v : a) {
-            if (!is_string(v))
+        if (op == "diff") {
+            bool staged = false;
+            if (!args.empty() && is_string(args[0])) {
+                const auto mi = as_string_idx(args[0]);
+                if (mi < ev.string_heap_.size()) {
+                    // Issue #4642: the operand is compared against "staged"
+                    // - a one-bit oracle on another principal's string.
+                    if (!ev.inrange_string_tenant_allows(mi, kWriteExec, "git-diff"))
+                        return make_void();
+                    staged = ev.string_at(mi) == "staged";
+                }
+            }
+            if (staged)
+                return text_face("diff --staged", "git-diff", {"diff", "--staged"}, false);
+            return text_face("diff", "git-diff", {"diff"}, false);
+        }
+        if (op == "commit") {
+            // Issue #2072: exec + network choke first (a commit forks a child
+            // and may push through hooks).
+            using aura::compiler::security::kEffectExec;
+            using aura::compiler::security::kEffectNetwork;
+            if (!ev.require_effect(static_cast<std::uint16_t>(kEffectExec | kEffectNetwork),
+                                   "git-commit"))
                 return make_int(-1);
-            auto si = as_string_idx(v);
-            if (si >= ev.string_heap_.size())
+            std::string jail_root;
+            if (!ev.check_tenant_exec_jail("commit", jail_root, "git-commit"))
                 return make_int(-1);
-            // Issue #4642: the path bytes leave the heap into the git add
-            // argv. Write|Exec is the dispatch effect - in-range before the
-            // copy (the tenant host-path jail below is a separate fence).
-            if (!ev.inrange_string_tenant_allows(
-                    si,
-                    static_cast<std::uint16_t>(aura::compiler::security::kEffectWrite |
-                                               aura::compiler::security::kEffectExec),
-                    "git-stage"))
+            if (args.empty() || !is_string(args[0]))
                 return make_int(-1);
-            std::string p(ev.string_at(si));
-            if (!jail_root.empty()) {
-                std::string resolved;
-                if (!ev.check_tenant_host_path(p, resolved, "git-stage"))
+            const auto mi = as_string_idx(args[0]);
+            if (mi >= ev.string_heap_.size())
+                return make_int(-1);
+            // Issue #4642: the message leaves the heap into argv or libgit2.
+            if (!ev.inrange_string_tenant_allows(mi, kWriteExec, "git-commit"))
+                return make_int(-1);
+            if (jail_root.empty())
+                return passthrough();
+            return make_int(run_git_jailed(ev, {"commit", "-m", std::string(ev.string_at(mi))},
+                                           jail_root, /*capture=*/false, nullptr));
+        }
+        if (op == "stage") {
+            if (args.empty())
+                return make_int(-1);
+            std::string jail_root;
+            if (!ev.check_tenant_exec_jail("add", jail_root, "git-stage"))
+                return make_int(-1);
+            std::vector<std::string> argv{"add"};
+            for (const auto& v : args) {
+                if (!is_string(v))
                     return make_int(-1);
-                path_bufs.push_back(std::move(resolved));
-            } else {
-                path_bufs.push_back(std::move(p));
+                const auto si = as_string_idx(v);
+                if (si >= ev.string_heap_.size())
+                    return make_int(-1);
+                // Issue #4642: the path bytes leave the heap into git add.
+                if (!ev.inrange_string_tenant_allows(si, kWriteExec, "git-stage"))
+                    return make_int(-1);
+                if (jail_root.empty())
+                    continue;
+                // Issue #4381 AC3: every path resolves under the tenant root.
+                std::string resolved;
+                if (!ev.check_tenant_host_path(std::string(ev.string_at(si)), resolved,
+                                               "git-stage"))
+                    return make_int(-1);
+                argv.push_back(std::move(resolved));
             }
+            if (jail_root.empty())
+                return passthrough();
+            return make_int(run_git_jailed(ev, argv, jail_root, /*capture=*/false, nullptr));
         }
-        if (!jail_root.empty()) {
-            std::vector<std::string> args;
-            args.reserve(path_bufs.size() + 1);
-            args.push_back("add");
-            for (auto& s : path_bufs)
-                args.push_back(std::move(s));
-            return make_int(run_git_jailed(ev, args, jail_root, /*capture=*/false, nullptr));
-        }
-        int rc = -1;
-#ifdef AURA_HAVE_LIBGIT2
-        thread_local GitContext ctx;
-        if (ctx.is_open()) {
-            rc = ctx.stage(path_bufs);
-        } else
-#endif
-        {
-            // Issue #1161: fork+execvp — no shell (matches git-commit #473).
-            pid_t pid = ::fork();
-            if (pid == 0) {
-                int devnull = ::open("/dev/null", O_WRONLY);
-                if (devnull >= 0) {
-                    ::dup2(devnull, STDERR_FILENO);
-                    ::close(devnull);
-                }
-                std::vector<char*> argv;
-                argv.push_back(const_cast<char*>("git"));
-                argv.push_back(const_cast<char*>("add"));
-                for (auto& s : path_bufs)
-                    argv.push_back(s.data());
-                argv.push_back(nullptr);
-                ::execvp("git", argv.data());
-                ::_exit(127);
-            }
-            if (pid > 0) {
-                int status = 0;
-                // Issue #5791: same parked reap as shell.
-                if (ev.waitpid_reclaiming(static_cast<int>(pid), status) != -1 && WIFEXITED(status))
-                    rc = WEXITSTATUS(status);
-            } else {
-                rc = -1;
-            }
-        }
-        return make_int(rc);
+        return make_void();
     });
-}
 
-void RegSplitParts::register_git_rev_parse_primitive(Evaluator& ev) {
-    // (git-rev-parse) → current HEAD sha (short, 7 chars)
-    ev.defer_std_host_prim("git-rev-parse", [&ev](const auto&) -> EvalValue {
-        // Issue #4381: tenant FS jail — same fence family; jailed child
-        // runs `git rev-parse --short HEAD` under the caller's root.
+    // (git-native name) → closure for git:<name> in the bundled backend.
+    ev.defer_std_host_prim("git-native", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !is_string(a[0]))
+            return ev.make_refusal_error("error: git-native expected (git-native name)");
+        const auto ni = as_string_idx(a[0]);
+        if (ni >= ev.string_heap_.size())
+            return make_void();
+        // Issue #4381 AC2: libgit2 binds the shared process cwd, so the
+        // in-process backend stays Soft/Off-only. Under an armed jail only
+        // git-jail's jailed child may touch a repository.
         std::string jail_root;
-        if (!ev.check_tenant_exec_jail("rev-parse --short HEAD", jail_root, "git-rev-parse"))
+        if (!ev.check_tenant_exec_jail("status", jail_root, "git-native"))
             return make_void();
         if (!jail_root.empty()) {
-            std::string out;
-            (void)run_git_jailed(ev, {"rev-parse", "--short", "HEAD"}, jail_root,
-                                 /*capture=*/true, &out);
-            if (!out.empty() && out.back() == '\n')
-                out.pop_back();
-            auto sid = ev.string_heap_.mint(std::move(out));
-            return make_string(sid);
+            ev.bump_capability_denial();
+            return ev.make_refusal_error(
+                "error: git-native is off under a tenant exec jail; use aura-git/git");
         }
-        std::string result;
-#ifdef AURA_HAVE_LIBGIT2
-        thread_local GitContext ctx;
-        if (ctx.is_open()) {
-            result = ctx.rev_parse_short();
-        }
-#endif
-        if (result.empty()) {
-            std::array<char, 64> buf;
-            const ::aura::core::unique_pipe pipe{
-                ::popen("git rev-parse --short HEAD 2>/dev/null", "r")};
-            if (!pipe)
-                return make_void();
-            while (::fgets(buf.data(), buf.size(), pipe.get()) != nullptr)
-                result += buf.data();
-            if (!result.empty() && result.back() == '\n')
-                result.pop_back();
-        }
-        auto sid = ev.string_heap_.mint(std::move(result));
-        return make_string(sid);
+        const std::string path = bundled_git_ext_path();
+        if (path.empty())
+            return ev.make_refusal_error(
+                "error: aura-git native backend not found (ext/libaura_git.so beside aura; "
+                "build with libgit2)");
+        return ev.ffi_runtime_.bundled_ext_func(path, "git", std::string(ev.string_at(ni)),
+                                                &ev.string_heap_);
     });
 }
 #endif
@@ -866,14 +659,11 @@ void register_git_primitives(PrimRegistrar add, Evaluator& ev) {
     return;
 #else
     // ── Git integration (Issue #96) ─────────────────────────────
-    // Backed by libgit2 (in-process) when available, with popen fallback
-    // for systems without libgit2. Much faster than fork+exec per call,
-    // and avoids shell escape issues for commit messages and paths.
-    // Issue #1970: commercial/integration vertical (AURA_ENABLE_GIT).
-
-    RegSplitParts::register_git_inspect_primitives(ev);
-    RegSplitParts::register_git_index_primitives(ev);
-    RegSplitParts::register_git_rev_parse_primitive(ev);
+    // Issue #5709: the git-* surface is the aura-git package. aura keeps
+    // the policy prim (git-jail) and the loader of the bundled libgit2
+    // backend (git-native). Issue #1970: AURA_ENABLE_GIT=OFF drops both.
+    (void)add;
+    RegSplitParts::register_git_policy_primitive(ev);
 #endif // AURA_ENABLE_GIT
 }
 

@@ -164,8 +164,8 @@ two columns. A formatting request that carries its own options uses those.
   still says to run `doom env`; that command exits 1. Run `doom sync --env`,
   or set `aura-lang-executable`, then restart Emacs.
 - An `UnboundVariable` for `http-post` (or `git-status`, `c-view`, …) is
-  real: those are host primitives that only arrive with `(require "std/net")`
-  / `"std/git"` / `"std/ffi"`. The runtime fails the same way without the
+  real: those only arrive with `(require "std/net")` / `"aura-git/git"` /
+  `"std/ffi"`. The runtime fails the same way without the
   require, so add the require or accept the diagnostic.
 - No diagnostics: `(aura +lsp)` and `:tools lsp` are both on, then
   `doom sync --env`. Once a buffer is open, lsp-mode's lighter is

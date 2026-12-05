@@ -34,6 +34,8 @@ typedef struct aura_ext_sym {
 int aura_ext_load(const char* path, const char* owner, char* err, size_t err_cap);
 int aura_ext_lookup(int image, const char* name, aura_ext_sym* out);
 int aura_ext_is_registered(const char* qualified);
+/* Issue #5709: live image loaded under owner, or 0. */
+int aura_ext_image_of(const char* owner);
 /* Second c-func of the same symbol is ignored. Does not fail the caller. */
 void aura_ext_note_cfunc(const char* name, const char* sig, void* fn);
 void aura_ext_set_host(const aura_host_api* host);

@@ -928,6 +928,39 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
     });
 }
 
+EvalValue FFIRuntime::bundled_ext_func(const std::string& lib_path, const std::string& owner,
+                                       const std::string& name,
+                                       ::aura::compiler::LockedStringHeap* string_heap) {
+    const auto fail = [this](std::string message) -> EvalValue {
+        if (opaque_raise_)
+            return opaque_raise_(std::move(message));
+        std::println(std::cerr, "{}", message);
+        return make_void();
+    };
+    int image = aura_ext_image_of(owner.c_str());
+    if (image <= 0) {
+        char err[256];
+        err[0] = '\0';
+        image = aura_ext_load(lib_path.c_str(), owner.c_str(), err, sizeof err);
+        if (image <= 0)
+            return fail(err[0] != '\0' ? std::string(err)
+                                       : std::string("error: extension load failed"));
+    }
+    aura_ext_sym sym{};
+    if (aura_ext_lookup(image, name.c_str(), &sym) == 0 || sym.fn == nullptr)
+        return fail("error: primitive \"" + name + "\" is not registered");
+    FFIFunc rec;
+    rec.fn_ptr = sym.fn;
+    rec.name = sym.name;
+    rec.ret_type = 8;
+    rec.convention = 1;
+    rec.effects = sym.effects;
+    rec.flags = sym.flags;
+    rec.ext_nargs = sym.nargs;
+    const auto index = push_recorded_func(std::move(rec), string_heap);
+    return types::make_closure(types::make_ffi_closure_id(index));
+}
+
 std::uint64_t FFIRuntime::push_recorded_func(FFIFunc rec,
                                              ::aura::compiler::LockedStringHeap* string_heap) {
     const auto index = funcs_.size();

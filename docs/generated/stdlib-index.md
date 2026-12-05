@@ -2,7 +2,7 @@
 
 # Standard library index (generated)
 
-**95** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**94** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
@@ -40,7 +40,6 @@
 | `std/ffi` | `c-load` `c-func` `c-alloc` `c-free` `c-opaque` `c-opaque?` `c-opaque->int` `c-struct-size` … (+17) | ffi.aura — C FFI host prims (Issue #3176) |
 | `std/fs` | `path-join` `path-dirname` `path-basename` `path-extname` `file-read` `file-write` `file-exists?` `file-size` … (+3) | lib/std/fs.aura — File system utilities |
 | `std/gate` | `gate:schema` `gate:help` `gate:new` `gate:gate?` `gate:name` `gate:potential` `gate:compare` `gate:invariants` … (+25) | — |
-| `std/git` | `git-status` `git-diff` `git-log` `git-commit` `git-branch-current` `git-stage` `git-rev-parse` | git.aura — leaving for aura-git (#5709). Git integration host prims (Issue #3174) |
 | `std/hash` | `hash-set` `hash-ref` `hash-get` `hash-remove` `hash-copy` `hash-keys` `hash-values` `hash-length` … (+39) | hash.aura -- Hash table operations. hash-set / hash-remove are COPY-ON-WRITE (#4614): they return a NEW hash and leave the argument unchanged. |
 | `std/heal` | `heal` | — |
 | `std/hot-strategy` | `hot-strategy:version` `hot-strategy:last-good-body` `hot-strategy:last-good-snap` `hot-strategy:active-name` `hot-strategy:snapshot!` `hot-strategy:register!` `hot-strategy:swap!` `hot-strategy:heal!` … (+3) | lib/std/hot-strategy.aura — Issue #2582 (Aether denseness H7) |

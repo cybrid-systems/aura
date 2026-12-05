@@ -29,6 +29,7 @@
 ;   迁出 aura-evo-algos #5707: moved to lib/contrib/aura-evo-algos (std/<name> forwards)
 ;   迁出 aura-kir #5708: moved to lib/contrib/aura-kir (std/<name> forwards)
 ;   迁出 aura-mcp #5709: moved to lib/contrib/aura-mcp (std/mcp forwards)
+;   迁出 aura-git #5709: moved to lib/contrib/aura-git (std/git forwards)
 (export stdlib:list stdlib:help stdlib:examples
         stdlib:by-prefix stdlib:by-tag)
 
@@ -271,9 +272,6 @@
     (list "socket"
       (list "TCP client+server host prims — sandbox requires network effect (#3174)"
             "(require \"std/socket\" all:)"))
-    (list "git"
-      (list "Leaving for aura-git (#5709). Git host prims — sandbox requires exec+write (#3174)"
-            "(require \"std/git\" all:)"))
     (list "process"
       (list "shell/command/sys-* host prims — sandbox requires exec (#3174)"
             "(require \"std/process\" all:)"))

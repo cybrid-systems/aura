@@ -7510,15 +7510,29 @@ int main() {
         CompilerService cs;
         auto& ev = cs.evaluator();
         // Install window: the deferred git prims materialize while the
-        // sandbox is Off — the load-time `(require std/git)` face. The
-        // per-call jail arms right after: the prim bodies consult
-        // check_tenant_exec_jail on every invocation.
-        (void)ev.ensure_std_host_prims("std/git");
+        // sandbox is Off — the load-time `(require "aura-git/git")` face
+        // (#5709: git-jail is the policy half aura keeps). The per-call
+        // jail arms right after: git-jail consults check_tenant_exec_jail
+        // on every invocation.
+        (void)ev.ensure_std_host_prims("aura-git/git");
         aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Restricted);
         ev.set_effect_sandbox_mode(1);
         ev.set_capability_tenant_id(7);
         const auto& ring = g_security_event_ring();
         auto& heap_w = ev.string_heap_mut();
+        auto gj = ev.primitives().lookup("git-jail");
+        CHECK(gj.has_value(), "4381 AC1: git-jail registered");
+        // (git-jail op arg...) with op minted into the heap.
+        const auto jail_call = [&](const char* op,
+                                   std::vector<aura::compiler::types::EvalValue> rest)
+            -> aura::compiler::types::EvalValue {
+            using aura::compiler::types::make_string;
+            (void)heap_w.mint(op);
+            std::vector<aura::compiler::types::EvalValue> argv{
+                make_string(static_cast<std::uint64_t>(heap_w.size() - 1))};
+            argv.insert(argv.end(), rest.begin(), rest.end());
+            return gj ? (*gj)(argv) : aura::compiler::types::EvalValue{};
+        };
 
         // Untracked file → jailed git-status sees the TENANT repo, not the
         // host aura repo (whose status would never be a single zz.txt line).
@@ -7526,11 +7540,9 @@ int main() {
             std::ofstream f(root_a + "/zz.txt");
             f << "pending";
         }
-        auto gs = ev.primitives().lookup("git-status");
-        CHECK(gs.has_value(), "4381 AC1: git-status registered");
         std::string status_out;
-        if (gs) {
-            const auto r = (*gs)({});
+        if (gj) {
+            const auto r = jail_call("status", {});
             CHECK(is_string(r), "4381 AC1: jailed git-status returns string");
             if (is_string(r))
                 status_out = ev.string_heap()[as_string_idx(r)];
@@ -7538,11 +7550,9 @@ int main() {
         CHECK(status_out.find("zz.txt") != std::string::npos,
               "4381 AC1: jailed git-status sees the tenant repo (untracked zz.txt)");
 
-        auto gr = ev.primitives().lookup("git-rev-parse");
-        CHECK(gr.has_value(), "4381 AC1: git-rev-parse registered");
         std::string sha_out;
-        if (gr) {
-            const auto r = (*gr)({});
+        if (gj) {
+            const auto r = jail_call("rev-parse", {});
             CHECK(is_string(r), "4381 AC1: jailed git-rev-parse returns string");
             if (is_string(r))
                 sha_out = ev.string_heap()[as_string_idx(r)];
@@ -7551,13 +7561,12 @@ int main() {
 
         // Relative stage succeeds under the jail; escape paths deny with
         // the shared IsolationDeny row (op git-stage).
-        auto gst = ev.primitives().lookup("git-stage");
-        CHECK(gst.has_value(), "4381 AC1: git-stage registered");
         (void)heap_w.mint("zz.txt");
         int stage_rc = -99;
-        if (gst) {
+        if (gj) {
             using aura::compiler::types::make_string;
-            const auto r = (*gst)({make_string(static_cast<std::uint64_t>(heap_w.size() - 1))});
+            const auto r =
+                jail_call("stage", {make_string(static_cast<std::uint64_t>(heap_w.size() - 1))});
             CHECK(is_int(r), "4381 AC1: git-stage returns exit code");
             if (is_int(r))
                 stage_rc = static_cast<int>(as_int(r));
@@ -7567,9 +7576,10 @@ int main() {
             (void)heap_w.mint(escape);
             const auto se_base = ring.seq.load(std::memory_order_acquire);
             int rc = 0;
-            if (gst) {
+            if (gj) {
                 using aura::compiler::types::make_string;
-                const auto r = (*gst)({make_string(static_cast<std::uint64_t>(heap_w.size() - 1))});
+                const auto r = jail_call(
+                    "stage", {make_string(static_cast<std::uint64_t>(heap_w.size() - 1))});
                 if (is_int(r))
                     rc = static_cast<int>(as_int(r));
             }
@@ -7605,12 +7615,10 @@ int main() {
         // Jailed log read face: `git log --oneline -n 1` against the
         // tenant repo returns its init commit (proves the jailed read
         // path end-to-end without the dispatch-stamped commit face).
-        auto gl = ev.primitives().lookup("git-log");
-        CHECK(gl.has_value(), "4381 AC1: git-log registered");
         std::string log_out;
-        if (gl) {
+        if (gj) {
             using aura::compiler::types::make_int;
-            const auto r = (*gl)({make_int(1)});
+            const auto r = jail_call("log", {make_int(1)});
             CHECK(is_string(r), "4381 AC1: jailed git-log returns string");
             if (is_string(r))
                 log_out = ev.string_heap()[as_string_idx(r)];
@@ -7630,16 +7638,34 @@ int main() {
         CompilerService cs;
         auto& ev = cs.evaluator();
         ev.set_effect_sandbox_mode(0);
-        (void)ev.ensure_std_host_prims("std/git");
+        (void)ev.ensure_std_host_prims("aura-git/git");
         const auto se_base = g_security_event_ring().seq.load(std::memory_order_acquire);
-        auto gr = ev.primitives().lookup("git-rev-parse");
-        CHECK(gr.has_value(), "4381 AC2: git-rev-parse registered");
+        auto& heap_w = ev.string_heap_mut();
+        // #5709: Soft/Off git-jail answers 'passthrough; the package then
+        // calls the libgit2 backend that git-native loads.
+        auto gj = ev.primitives().lookup("git-jail");
+        auto gn = ev.primitives().lookup("git-native");
+        CHECK(gj.has_value() && gn.has_value(), "4381 AC2: git-jail and git-native registered");
         std::string prim_sha;
-        if (gr) {
-            const auto r = (*gr)({});
-            CHECK(is_string(r), "4381 AC2: passthrough git-rev-parse returns string");
-            if (is_string(r))
-                prim_sha = ev.string_heap()[as_string_idx(r)];
+        if (gj && gn) {
+            using aura::compiler::types::make_string;
+            (void)heap_w.mint("rev-parse");
+            const auto verdict =
+                (*gj)({make_string(static_cast<std::uint64_t>(heap_w.size() - 1))});
+            CHECK(!is_string(verdict) && !is_int(verdict),
+                  "4381 AC2: Soft/Off git-jail answers passthrough, not a jailed result");
+            (void)heap_w.mint("rev_parse");
+            const auto fn = (*gn)({make_string(static_cast<std::uint64_t>(heap_w.size() - 1))});
+            CHECK(aura::compiler::types::is_closure(fn), "4381 AC2: git-native returns a closure");
+            if (aura::compiler::types::is_closure(fn)) {
+                const auto r =
+                    ev.apply_closure(aura::compiler::types::as_closure_id(fn),
+                                     std::span<const aura::compiler::types::EvalValue>{});
+                CHECK(r.has_value() && is_string(*r),
+                      "4381 AC2: passthrough git-rev-parse returns string");
+                if (r && is_string(*r))
+                    prim_sha = ev.string_heap()[as_string_idx(*r)];
+            }
         }
         // Test-side reference: same process cwd, plain git.
         std::string ref_sha;
@@ -7647,13 +7673,15 @@ int main() {
             const char* tmp = std::getenv("TMPDIR");
             const std::string sha_file =
                 std::string(tmp && tmp[0] ? tmp : "/tmp") + "/aura-4381-ac2-sha.txt";
-            std::system(("git rev-parse --short HEAD > '" + sha_file + "' 2>/dev/null").c_str());
+            // Full sha: the backend's unique abbreviation is a prefix of it
+            // (its length can differ from the CLI's --short heuristic).
+            std::system(("git rev-parse HEAD > '" + sha_file + "' 2>/dev/null").c_str());
             std::ifstream f(sha_file);
             std::getline(f, ref_sha);
             if (!ref_sha.empty() && ref_sha.back() == '\n')
                 ref_sha.pop_back();
         }
-        CHECK(prim_sha == ref_sha,
+        CHECK(prim_sha.size() >= 7 && ref_sha.starts_with(prim_sha),
               "4381 AC2: Soft/Off git-rev-parse passthrough matches the process repo");
         CHECK(g_security_event_ring().seq.load(std::memory_order_acquire) == se_base,
               "4381 AC2: passthrough emits no IsolationDeny SE");
@@ -7665,17 +7693,15 @@ int main() {
         const auto build = read_file("build.py");
         const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
         CHECK(io_src.find("Issue #4381") != std::string::npos, "4381 AC3: git prims cite #4381");
-        CHECK(
-            io_src.find("check_tenant_exec_jail(\"status --short\", jail_root, \"git-status\")") !=
-                std::string::npos,
-            "4381 AC3: git-status wires the jail fence");
+        CHECK(io_src.find("text_face(\"status --short\", \"git-status\"") != std::string::npos,
+              "4381 AC3: git-status wires the jail fence");
         CHECK(io_src.find("check_tenant_exec_jail(\"add\", jail_root, \"git-stage\")") !=
                   std::string::npos,
               "4381 AC3: git-stage wires the jail fence");
         CHECK(io_src.find("check_tenant_exec_jail(\"commit\", jail_root, \"git-commit\")") !=
                   std::string::npos,
               "4381 AC3: git-commit wires the jail fence");
-        CHECK(io_src.find("check_tenant_host_path(p, resolved, \"git-stage\")") !=
+        CHECK(io_src.find("check_tenant_host_path(std::string(ev.string_at(si)), resolved") !=
                   std::string::npos,
               "4381 AC3: git-stage paths resolve through the host-path gate");
         CHECK(io_src.find("::chdir(jail_root.c_str())") != std::string::npos,
