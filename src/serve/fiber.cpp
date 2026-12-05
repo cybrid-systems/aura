@@ -25,6 +25,7 @@
 #include "observability/aura_probes.hh" // Issue #5409: USDT fiber probes
 
 #include <sys/mman.h>
+#include <thread>  // Issue #5827: plain-thread fallback for the require-gate wait
 #include <cassert> // Issue #354 / #2200: assert for yield-during-boundary check
 #include <unistd.h>
 #include <cstdlib>
@@ -803,6 +804,22 @@ void (*g_fiber_yield_checkpoint_deleter_)(void*) = nullptr;
 // at static-init time.
 extern "C" std::uint64_t aura_fiber_current_id() {
     return g_current_fiber ? g_current_fiber->id() : 0;
+}
+
+// Issue #5827: wait shape for a require-gate waiter. On a fiber this hands
+// the worker back with the same always-resumes EXPLICIT yield the mailbox
+// recv path uses (the soft-orch-window gate is opened for the duration);
+// a plain thread sleeps instead of spinning.
+extern "C" void aura_fiber_yield_explicit_for_wait() noexcept {
+    if (g_current_fiber == nullptr) {
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+        return;
+    }
+    auto* f = g_current_fiber;
+    const bool prev = f->soft_window_yield_allowed();
+    f->set_soft_window_yield_allowed(true);
+    Fiber::yield(YieldReason::Explicit);
+    f->set_soft_window_yield_allowed(prev);
 }
 
 // Issue #451: C-linkage shim for the static aggregate
