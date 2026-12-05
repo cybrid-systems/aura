@@ -7523,10 +7523,13 @@ int main() {
         auto gj = ev.primitives().lookup("git-jail");
         CHECK(gj.has_value(), "4381 AC1: git-jail registered");
         // (git-jail op arg...) with op minted into the heap.
-        const auto jail_call = [&](const char* op, std::vector<aura::compiler::types::EvalValue> rest) -> aura::compiler::types::EvalValue {
+        const auto jail_call = [&](const char* op,
+                                   std::vector<aura::compiler::types::EvalValue> rest)
+            -> aura::compiler::types::EvalValue {
             using aura::compiler::types::make_string;
             (void)heap_w.mint(op);
-            std::vector<aura::compiler::types::EvalValue> argv{make_string(static_cast<std::uint64_t>(heap_w.size() - 1))};
+            std::vector<aura::compiler::types::EvalValue> argv{
+                make_string(static_cast<std::uint64_t>(heap_w.size() - 1))};
             argv.insert(argv.end(), rest.begin(), rest.end());
             return gj ? (*gj)(argv) : aura::compiler::types::EvalValue{};
         };
@@ -7656,7 +7659,8 @@ int main() {
             CHECK(aura::compiler::types::is_closure(fn), "4381 AC2: git-native returns a closure");
             if (aura::compiler::types::is_closure(fn)) {
                 const auto r =
-                    ev.apply_closure(aura::compiler::types::as_closure_id(fn), std::span<const aura::compiler::types::EvalValue>{});
+                    ev.apply_closure(aura::compiler::types::as_closure_id(fn),
+                                     std::span<const aura::compiler::types::EvalValue>{});
                 CHECK(r.has_value() && is_string(*r),
                       "4381 AC2: passthrough git-rev-parse returns string");
                 if (r && is_string(*r))
@@ -7687,9 +7691,8 @@ int main() {
         const auto build = read_file("build.py");
         const auto allow = read_file("scripts/coverage/root_check_allowlist.txt");
         CHECK(io_src.find("Issue #4381") != std::string::npos, "4381 AC3: git prims cite #4381");
-        CHECK(
-            io_src.find("text_face(\"status --short\", \"git-status\"") != std::string::npos,
-            "4381 AC3: git-status wires the jail fence");
+        CHECK(io_src.find("text_face(\"status --short\", \"git-status\"") != std::string::npos,
+              "4381 AC3: git-status wires the jail fence");
         CHECK(io_src.find("check_tenant_exec_jail(\"add\", jail_root, \"git-stage\")") !=
                   std::string::npos,
               "4381 AC3: git-stage wires the jail fence");

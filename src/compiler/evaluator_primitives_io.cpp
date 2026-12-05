@@ -478,8 +478,8 @@ namespace {
         const std::filesystem::path dir =
             std::filesystem::path(std::string(buf.data(), static_cast<std::size_t>(length)))
                 .parent_path();
-        for (const auto& candidate :
-             {dir / "ext" / "libaura_git.so", dir / ".." / "lib" / "aura" / "ext" / "libaura_git.so"}) {
+        for (const auto& candidate : {dir / "ext" / "libaura_git.so",
+                                      dir / ".." / "lib" / "aura" / "ext" / "libaura_git.so"}) {
             std::error_code ec;
             if (std::filesystem::is_regular_file(candidate, ec))
                 return candidate.string();
