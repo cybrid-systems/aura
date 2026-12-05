@@ -219,6 +219,9 @@
     (list "bytevector"
       (list "R7RS bytevectors + UTF-8 over std/bytes (#5711; vector? is #f, equal? compares contents)"
             "(utf8->string (string->utf8 \"héllo\"))"))
+    (list "crypto"
+      (list "Minimal crypto (#5701): SHA-1/256/512, HMAC, PBKDF2/HKDF-SHA256, Ed25519 verify, CSPRNG bytes, constant-time compare"
+            "(bytes->hex (sha256 \"abc\"))"))
     (list "r7rs"
       (list "R7RS-small coverage table (every export: kernel / std / this-version / no)"
             "(r7rs:status \"eq?\")"))

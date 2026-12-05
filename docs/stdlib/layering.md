@@ -61,7 +61,7 @@ Classified here by the criteria above:
 
 ## Not a current module
 
-- Crypto and CSPRNG sink to core, with a future `std/crypto` wrapper (#5701). No `lib/std` crypto module exists yet. `std/random` stays the deterministic PRNG and is not a CSPRNG. Adding `crypto.aura` has to add a row below. The check fails closed on an unregistered `*.aura`.
+- Crypto and CSPRNG sink to core; `std/crypto` is the thin wrapper (#5701). `std/random` stays the deterministic PRNG and is not a CSPRNG. The check fails closed on an unregistered `*.aura`.
 - `bench-tasks.json` is data, not a module. It moved with the bench runner to `tests/bench/` (#5710).
 
 ## Warning
@@ -149,7 +149,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `queue` | 54 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `r7rs` | 233 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `race` | 434 | 留 | Evolution runtime: candidates, gates, proposals, or the search protocol. Not an algorithm family. | std | — |
-| `random` | 82 | 留 | Deterministic PRNG. CSPRNG is the future std/crypto wrapper (#5701); that module is not on disk. | std | — |
+| `random` | 84 | 留 | Deterministic PRNG, not for security use. CSPRNG bytes are `random-bytes` in std/crypto (#5701). | std | — |
 | `record` | 73 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `refactor` | 273 | 留 | Change and hot-update runtime. It sits on the mutation boundary, so it stays with Aura. | std | — |
 | `regex` | 33 | 留 | Data or IO surface. No specific product protocol and no external program. | std | — |
@@ -157,7 +157,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `safe-refactor` | 332 | 留 | Change and hot-update runtime. It sits on the mutation boundary, so it stays with Aura. | std | — |
 | `schedule` | 470 | 留 | Data or IO surface. No specific product protocol and no external program. | std | — |
 | `search` | 1084 | 留 | The one search protocol (init/step/best). The legacy swarm family leaves; this protocol stays. | std | — |
-| `secret` | 360 | 留 | Credential store (#5417). Not a hash or signature primitive. Crypto minimal set is #5701 and has no lib/std module yet. | std | — |
+| `secret` | 360 | 留 | Credential store (#5417). Not a hash or signature primitive. Hashes, MACs and signature checks are std/crypto (#5701). | std | — |
 | `set` | 189 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `socket` | 53 | 留 | Data or IO surface. No specific product protocol and no external program. | std | — |
 | `sort` | 64 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
@@ -178,6 +178,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `verify` | 20 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
 | `webhook` | 819 | 留 | Inbound HTTP stays until a std/http server exists (v0.3.10 nonblocking IO), then reimplement or drop. | std | — |
 | `workspace` | 201 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
+| `crypto` | 40 | 下沉 | Thin wrapper over core crypto:* primitives (pure C++26 SHA/HMAC/KDF/Ed25519 verify, getrandom). TLS and ciphers stay out (aura-tls). | core (std keeps the wrapper) | #5701 |
 | `bytevector` | 163 | 下沉 | R7RS surface stays as a wrapper. The binary base becomes a pinnable, zero-copy bytes type. | core (std keeps the wrapper) | #5711 |
 | `vector-math` | 261 | 下沉 | f64 batch ops (dot, norm, axpy, cosine) are a hot path. The module stays as a wrapper, with a pure reference for differential tests. | core (std keeps the wrapper) | #5711 |
 
