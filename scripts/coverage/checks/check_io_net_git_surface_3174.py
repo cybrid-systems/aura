@@ -101,7 +101,7 @@ def main() -> int:
     must("kEffectNetwork", "AC3 net effect", loader)
     must("kEffectExec", "AC3 process effect", loader)
     must("(define (git-status)", "AC2 aura-git face", git)
-    must("(git-jail \"status\")", "AC2 aura-git policy", git)
+    must('(git-jail "status")', "AC2 aura-git policy", git)
     must("std/git", "AC2 INDEX", idx)
     must("std/process", "AC2 INDEX", idx)
 

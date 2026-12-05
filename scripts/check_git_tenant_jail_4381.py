@@ -147,7 +147,7 @@ def main() -> int:
 
     # ── AC4: Soft/Off passthrough goes to the package backend ──
     pkg = read(PACKAGE)
-    for name, op in OPS.items():
+    for name in OPS:
         at = pkg.find(f"(define ({name}")
         must(at != -1, f"AC4: {PACKAGE} defines {name}")
         body = pkg[at : pkg.find("(define", at + 1)]
