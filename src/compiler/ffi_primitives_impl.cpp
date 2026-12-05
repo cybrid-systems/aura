@@ -374,6 +374,7 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
             std::snprintf(err, err_cap, "error: extension raised an exception");
         return -1;
     } catch (...) {
+        // [SILENCE-PRIM-#615] extern "C" must not throw; record the failure.
         g_ext_string_mode = previous;
         if (err != nullptr && err_cap > 0)
             std::snprintf(err, err_cap, "error: extension raised an exception");
