@@ -16,6 +16,10 @@ vec:prod: Any -> Any
 vec:mean: Any -> Int
 vec:dot: Any Any -> Any
 vec:norm: Any -> Any
+vec:axpy: Any Any Any -> Any
+vec:dot-ref: Any Any -> Any
+vec:norm-ref: Any -> Any
+vec:axpy-ref: Any Any Any -> Any
 vec:normalize: Any -> Any
 vec:argmin: Any -> Any
 vec:argmax: Any -> Any

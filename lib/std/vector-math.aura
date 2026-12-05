@@ -7,6 +7,7 @@
 ;
 
 (export vec:map vec:zip vec:fold vec:sum vec:prod vec:mean vec:dot vec:norm vec:normalize
+        vec:axpy vec:dot-ref vec:norm-ref vec:axpy-ref
         vec:scale vec:add vec:sub vec:mul vec:div
         vec:slice vec:concat vec:range
         vec:argmin vec:argmax vec:abs vec:sq
@@ -87,11 +88,22 @@
   (if (= (vector-length v) 0) 0
     (/ (vec:sum v) (vector-length v))))
 
-(define (vec:dot a b)
+; Issue #5711: vec:dot / vec:norm / vec:axpy are native core primitives (same
+; exact int tower and left-to-right order as the references below). The
+; *-ref definitions stay pure Aura for differential tests.
+(define vec:dot vec:dot)
+(define vec:norm vec:norm)
+(define vec:axpy vec:axpy)
+
+(define (vec:dot-ref a b)
   (vec:sum (vec:zip * a b)))
 
-(define (vec:norm v)
-  (sqrt (vec:dot v v)))
+(define (vec:norm-ref v)
+  (sqrt (vec:dot-ref v v)))
+
+; alpha * x + y as a new vector.
+(define (vec:axpy-ref alpha x y)
+  (vec:zip + (vec:scale x alpha) y))
 
 (define (vec:normalize v)
   (let ((n (vec:norm v)))
@@ -224,9 +236,9 @@
             (loop (+ i 1) (+ acc (* d d))))))))
 
 (define (vec:cosine-ref a b)
-  (let* ((d (vec:dot a b))
-         (na (sqrt (vec:dot a a)))
-         (nb (sqrt (vec:dot b b))))
+  (let* ((d (vec:dot-ref a b))
+         (na (sqrt (vec:dot-ref a a)))
+         (nb (sqrt (vec:dot-ref b b))))
     (if (or (= na 0) (= nb 0))
         0.0
         (/ d (* na nb)))))
@@ -243,7 +255,7 @@
                  acc
                  (let* ((row (vector-ref rows i))
                         (sc (cond
-                              ((or (eq? metric 'dot) (equal? metric "dot")) (vec:dot query row))
+                              ((or (eq? metric 'dot) (equal? metric "dot")) (vec:dot-ref query row))
                               ((or (eq? metric 'l2) (equal? metric "l2")) (sqrt (vec:l2-sq-ref query row)))
                               ((or (eq? metric 'l2-sq) (equal? metric "l2-sq")) (vec:l2-sq-ref query row))
                               (else (vec:cosine-ref query row)))))

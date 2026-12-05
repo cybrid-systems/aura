@@ -8,6 +8,7 @@
 #include "aura_rt.h"
 #include "hot_prims_core.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -510,11 +511,214 @@ static int64_t rt_vec_pair_op(int64_t* args, uint32_t argc, int metric) {
     return aura_rt_box_f64(val);
 }
 
+/* Issue #5711: vec:dot / vec:norm / vec:axpy over the numeric tower the
+ * std/vector-math reference walks. Ints stay exact until a float joins; a
+ * fixnum product or sum outside the fixnum range spills to a float, the same
+ * as this runtime's own + and * (p_box in prim.c). */
+typedef struct {
+    int exact;
+    int64_t i;
+    double d;
+} RtNum;
+
+static int rt_num_of(int64_t v, RtNum* out) {
+    if (AURA_IS_FIXNUM(v)) {
+        out->exact = 1;
+        out->i = aura_rt_unbox_fixnum(v);
+        out->d = 0.0;
+        return 1;
+    }
+    if (AURA_IS_FLOAT(v)) {
+        out->exact = 0;
+        out->i = 0;
+        out->d = aura_rt_float_of(v);
+        return 1;
+    }
+    return 0;
+}
+
+static double rt_num_double(const RtNum* n) {
+    return n->exact ? (double)n->i : n->d;
+}
+
+static int rt_fits_fixnum(int64_t v) {
+    return v <= AURA_FIXNUM_MAX && v >= AURA_FIXNUM_MIN;
+}
+
+static RtNum rt_num_mul(const RtNum* a, const RtNum* b) {
+    RtNum r = {0, 0, 0.0};
+    if (a->exact && b->exact) {
+        int64_t p = 0;
+        if (!__builtin_mul_overflow(a->i, b->i, &p) && rt_fits_fixnum(p)) {
+            r.exact = 1;
+            r.i = p;
+            return r;
+        }
+    }
+    r.d = rt_num_double(a) * rt_num_double(b);
+    return r;
+}
+
+static RtNum rt_num_add(const RtNum* a, const RtNum* b) {
+    RtNum r = {0, 0, 0.0};
+    if (a->exact && b->exact) {
+        int64_t s = 0;
+        if (!__builtin_add_overflow(a->i, b->i, &s) && rt_fits_fixnum(s)) {
+            r.exact = 1;
+            r.i = s;
+            return r;
+        }
+    }
+    r.d = rt_num_double(a) + rt_num_double(b);
+    return r;
+}
+
+static int64_t rt_num_box(const RtNum* n) {
+    return n->exact ? aura_rt_box_fixnum(n->i) : aura_rt_box_f64(n->d);
+}
+
+/* Element i of a vector or a proper list (lists are walked; vectors indexed). */
+static int rt_seq_len(int64_t v, uint32_t* out) {
+    if (aura_rt_vec_len(v, out) == 0)
+        return 1;
+    uint32_t n = 0u;
+    int64_t cur = v;
+    while (AURA_IS_PAIR(cur)) {
+        int64_t tl = AURA_V_VOID;
+        if (aura_rt_cdr(cur, &tl) != 0)
+            return 0;
+        cur = tl;
+        ++n;
+    }
+    if (n == 0u)
+        return 0;
+    *out = n;
+    return 1;
+}
+
+typedef struct {
+    int64_t seq;
+    int64_t cur; /* list cursor */
+    int is_vec;
+    uint32_t i;
+} RtSeqIter;
+
+static void rt_seq_begin(RtSeqIter* it, int64_t v) {
+    uint32_t dummy = 0u;
+    it->seq = v;
+    it->cur = v;
+    it->is_vec = aura_rt_vec_len(v, &dummy) == 0;
+    it->i = 0u;
+}
+
+static int rt_seq_next(RtSeqIter* it, int64_t* out) {
+    if (it->is_vec) {
+        if (aura_rt_vec_ref(it->seq, aura_rt_box_fixnum((int64_t)it->i), out) != 0)
+            return 0;
+        ++it->i;
+        return 1;
+    }
+    int64_t tl = AURA_V_VOID;
+    if (!AURA_IS_PAIR(it->cur) || aura_rt_car(it->cur, out) != 0 ||
+        aura_rt_cdr(it->cur, &tl) != 0)
+        return 0;
+    it->cur = tl;
+    return 1;
+}
+
+static int rt_exact_dot(int64_t a, int64_t b, RtNum* acc) {
+    uint32_t na = 0u, nb = 0u;
+    if (!rt_seq_len(a, &na) || !rt_seq_len(b, &nb) || na != nb)
+        return 0;
+    RtSeqIter ia, ib;
+    rt_seq_begin(&ia, a);
+    rt_seq_begin(&ib, b);
+    acc->exact = 1;
+    acc->i = 0;
+    acc->d = 0.0;
+    for (uint32_t k = 0u; k < na; ++k) {
+        int64_t ea = AURA_V_VOID, eb = AURA_V_VOID;
+        RtNum x, y;
+        if (!rt_seq_next(&ia, &ea) || !rt_seq_next(&ib, &eb) || !rt_num_of(ea, &x) ||
+            !rt_num_of(eb, &y))
+            return 0;
+        RtNum p = rt_num_mul(&x, &y);
+        *acc = rt_num_add(acc, &p);
+    }
+    return 1;
+}
+
+static int64_t rt_vec_dot(int64_t* args, uint32_t argc) {
+    if (argc < 2u)
+        return AURA_V_VOID;
+    if (AURA_IS_FIXNUM(args[0]) && AURA_IS_FIXNUM(args[1])) {
+        double val = 0.0;
+        if (aura_vec_pair_metric_handles(aura_rt_unbox_fixnum(args[0]),
+                                         aura_rt_unbox_fixnum(args[1]), AURA_METRIC_DOT,
+                                         &val) != 0)
+            return AURA_V_VOID;
+        return aura_rt_box_f64(val);
+    }
+    RtNum acc;
+    if (!rt_exact_dot(args[0], args[1], &acc))
+        return AURA_V_VOID;
+    return rt_num_box(&acc);
+}
+
+static int64_t rt_vec_norm(int64_t* args, uint32_t argc) {
+    if (argc < 1u)
+        return AURA_V_VOID;
+    if (AURA_IS_FIXNUM(args[0])) {
+        double val = 0.0;
+        int64_t h = aura_rt_unbox_fixnum(args[0]);
+        if (aura_vec_pair_metric_handles(h, h, AURA_METRIC_DOT, &val) != 0)
+            return AURA_V_VOID;
+        return aura_rt_box_f64(sqrt(val));
+    }
+    RtNum acc;
+    if (!rt_exact_dot(args[0], args[0], &acc))
+        return AURA_V_VOID;
+    return aura_rt_box_f64(sqrt(rt_num_double(&acc)));
+}
+
+static int64_t rt_vec_axpy(int64_t* args, uint32_t argc) {
+    RtNum alpha;
+    if (argc < 3u || !rt_num_of(args[0], &alpha))
+        return AURA_V_VOID;
+    uint32_t nx = 0u, ny = 0u;
+    if (!rt_seq_len(args[1], &nx) || !rt_seq_len(args[2], &ny) || nx != ny)
+        return AURA_V_VOID;
+    int64_t* items = (int64_t*)malloc((nx > 0u ? nx : 1u) * sizeof(int64_t));
+    if (!items)
+        return AURA_V_VOID;
+    RtSeqIter ix, iy;
+    rt_seq_begin(&ix, args[1]);
+    rt_seq_begin(&iy, args[2]);
+    for (uint32_t k = 0u; k < nx; ++k) {
+        int64_t ex = AURA_V_VOID, ey = AURA_V_VOID;
+        RtNum x, y;
+        if (!rt_seq_next(&ix, &ex) || !rt_seq_next(&iy, &ey) || !rt_num_of(ex, &x) ||
+            !rt_num_of(ey, &y)) {
+            free(items);
+            return AURA_V_VOID;
+        }
+        RtNum p = rt_num_mul(&alpha, &x);
+        RtNum r = rt_num_add(&p, &y);
+        items[k] = rt_num_box(&r);
+    }
+    int64_t out = AURA_V_VOID;
+    if (aura_rt_vec_new(items, nx, &out) != 0)
+        out = AURA_V_VOID;
+    free(items);
+    return out;
+}
+
 int aura_rt_hot_is_known_prim(const char* name) {
     static const char* const kNames[] = {
         "ac:build",     "ac:find-all",  "ac:pattern-count", "ac:release!",
         "vec:f32-pack", "vec:f64-pack", "vec:f32-matrix",   "vec:f64-matrix",
         "vec:top-k",    "vec:cosine",   "vec:l2",           "vec:release!",
+        "vec:dot",      "vec:norm",     "vec:axpy",
     };
     if (!name)
         return 0;
@@ -557,6 +761,12 @@ int64_t aura_rt_hot_apply_prim(const char* name, int64_t* args, uint32_t argc) {
         return rt_vec_pair_op(args, argc, AURA_METRIC_COSINE);
     if (strcmp(name, "vec:l2") == 0)
         return rt_vec_pair_op(args, argc, AURA_METRIC_L2);
+    if (strcmp(name, "vec:dot") == 0)
+        return rt_vec_dot(args, argc);
+    if (strcmp(name, "vec:norm") == 0)
+        return rt_vec_norm(args, argc);
+    if (strcmp(name, "vec:axpy") == 0)
+        return rt_vec_axpy(args, argc);
     if (strcmp(name, "vec:release!") == 0) {
         if (argc < 1u || !AURA_IS_FIXNUM(args[0]))
             return AURA_V_FALSE;

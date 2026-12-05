@@ -1919,6 +1919,107 @@ namespace {
         return true;
     }
 
+    // Issue #5711: the numeric tower std/vector-math's reference code walks.
+    // An int stays exact until a float joins (+ and * promote), and a fixnum
+    // product or sum outside [-2^62, 2^62-1] is the same "integer overflow"
+    // error + and * raise, so the native dot/axpy equal the reference result
+    // bit for bit (same left-to-right order, no reassociation).
+    struct HotNum {
+        bool exact = true;
+        std::int64_t i = 0;
+        double d = 0.0;
+    };
+    enum class HotNumRc : std::uint8_t { Ok, NotNumber, Overflow };
+
+    [[nodiscard]] HotNumRc hot_num_of(const EvalValue& v, HotNum& out) noexcept {
+        if (is_int(v)) {
+            out = HotNum{true, as_int(v), 0.0};
+            return HotNumRc::Ok;
+        }
+        if (is_float(v)) {
+            out = HotNum{false, 0, as_float(v)};
+            return HotNumRc::Ok;
+        }
+        return HotNumRc::NotNumber;
+    }
+
+    [[nodiscard]] double hot_num_double(const HotNum& n) noexcept {
+        return n.exact ? static_cast<double>(n.i) : n.d;
+    }
+
+    [[nodiscard]] HotNumRc hot_num_mul(const HotNum& a, const HotNum& b, HotNum& out) noexcept {
+        if (a.exact && b.exact) {
+            std::int64_t p = 0;
+            if (__builtin_mul_overflow(a.i, b.i, &p) || !types::fits_fixnum(p))
+                return HotNumRc::Overflow;
+            out = HotNum{true, p, 0.0};
+            return HotNumRc::Ok;
+        }
+        out = HotNum{false, 0, hot_num_double(a) * hot_num_double(b)};
+        return HotNumRc::Ok;
+    }
+
+    [[nodiscard]] HotNumRc hot_num_add(const HotNum& a, const HotNum& b, HotNum& out) noexcept {
+        if (a.exact && b.exact) {
+            std::int64_t s = 0;
+            if (__builtin_add_overflow(a.i, b.i, &s) || !types::fits_fixnum(s))
+                return HotNumRc::Overflow;
+            out = HotNum{true, s, 0.0};
+            return HotNumRc::Ok;
+        }
+        out = HotNum{false, 0, hot_num_double(a) + hot_num_double(b)};
+        return HotNumRc::Ok;
+    }
+
+    [[nodiscard]] EvalValue hot_num_value(const HotNum& n) noexcept {
+        return n.exact ? make_int(n.i) : make_float(n.d);
+    }
+
+    // Elements of a vector (borrowed) or a proper list (copied into scratch).
+    [[nodiscard]] bool hot_elems(const EvalValue& v, const std::pmr::vector<Pair>& pairs,
+                                 const std::vector<std::vector<EvalValue>>& vh,
+                                 std::vector<EvalValue>& scratch,
+                                 std::span<const EvalValue>& out) {
+        if (is_vector(v)) {
+            const auto vid = as_vector_idx(v);
+            if (vid >= vh.size())
+                return false;
+            out = std::span<const EvalValue>(vh[vid]);
+            return true;
+        }
+        if (!is_pair(v))
+            return false;
+        scratch.clear();
+        EvalValue cur = v;
+        while (is_pair(cur)) {
+            const auto pid = as_pair_idx(cur);
+            if (pid >= pairs.size())
+                return false;
+            scratch.push_back(pairs[pid].car);
+            cur = pairs[pid].cdr;
+        }
+        out = std::span<const EvalValue>(scratch);
+        return true;
+    }
+
+    // (dot a b) over the tower; Overflow and NotNumber are reported through rc.
+    [[nodiscard]] HotNumRc hot_exact_dot(std::span<const EvalValue> xa,
+                                         std::span<const EvalValue> xb, HotNum& acc) noexcept {
+        acc = HotNum{};
+        for (std::size_t i = 0; i < xa.size(); ++i) {
+            HotNum x, y, p;
+            if (hot_num_of(xa[i], x) != HotNumRc::Ok || hot_num_of(xb[i], y) != HotNumRc::Ok)
+                return HotNumRc::NotNumber;
+            if (!x.exact && !y.exact && !acc.exact) {
+                acc.d += x.d * y.d; // the all-float steady state
+                continue;
+            }
+            if (hot_num_mul(x, y, p) != HotNumRc::Ok || hot_num_add(acc, p, acc) != HotNumRc::Ok)
+                return HotNumRc::Overflow;
+        }
+        return HotNumRc::Ok;
+    }
+
     void register_hot_native_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         std::vector<std::vector<EvalValue>>& vector_heap,
@@ -2165,6 +2266,102 @@ namespace {
         register_prim(
             add, ev, "vec:l2", pair_metric_fn(AURA_METRIC_L2),
             pure_general(2, "(a b) -> float", "Euclidean L2 distance between two vectors."));
+
+        // Issue #5711: native dot / norm / axpy. std/vector-math binds its
+        // public names to these and keeps vec:dot-ref / vec:norm-ref /
+        // vec:axpy-ref as the pure-Aura reference for differential tests.
+        register_prim(
+            add, ev, "vec:dot",
+            [&ev, &pairs, &vector_heap](std::span<const EvalValue> a) -> EvalValue {
+                if (a.size() < 2)
+                    return make_void();
+                if (is_int(a[0]) && is_int(a[1])) {
+                    double val = 0.0;
+                    if (aura_vec_pair_metric_handles(as_int(a[0]), as_int(a[1]), AURA_METRIC_DOT,
+                                                     &val) != 0)
+                        return make_void();
+                    return make_float(val);
+                }
+                std::vector<EvalValue> sa, sb;
+                std::span<const EvalValue> xa, xb;
+                if (!hot_elems(a[0], pairs, vector_heap, sa, xa) ||
+                    !hot_elems(a[1], pairs, vector_heap, sb, xb) || xa.size() != xb.size())
+                    return make_void();
+                HotNum acc;
+                switch (hot_exact_dot(xa, xb, acc)) {
+                case HotNumRc::Ok:
+                    return hot_num_value(acc);
+                case HotNumRc::Overflow:
+                    return ev.make_fixnum_overflow_error();
+                case HotNumRc::NotNumber:
+                    break;
+                }
+                return make_void();
+            },
+            pure_general(2, "(a b) -> number",
+                         "Dot product of two numeric vectors (exact for ints) or two packed "
+                         "handles."));
+        register_prim(
+            add, ev, "vec:norm",
+            [&ev, &pairs, &vector_heap](std::span<const EvalValue> a) -> EvalValue {
+                if (a.empty())
+                    return make_void();
+                if (is_int(a[0])) {
+                    double val = 0.0;
+                    if (aura_vec_pair_metric_handles(as_int(a[0]), as_int(a[0]), AURA_METRIC_DOT,
+                                                     &val) != 0)
+                        return make_void();
+                    return make_float(std::sqrt(val));
+                }
+                std::vector<EvalValue> sv;
+                std::span<const EvalValue> xv;
+                if (!hot_elems(a[0], pairs, vector_heap, sv, xv))
+                    return make_void();
+                HotNum acc;
+                switch (hot_exact_dot(xv, xv, acc)) {
+                case HotNumRc::Ok:
+                    return make_float(std::sqrt(hot_num_double(acc)));
+                case HotNumRc::Overflow:
+                    return ev.make_fixnum_overflow_error();
+                case HotNumRc::NotNumber:
+                    break;
+                }
+                return make_void();
+            },
+            pure_general(1, "(v) -> float",
+                         "Euclidean norm of a numeric vector or a packed handle."));
+        register_prim(
+            add, ev, "vec:axpy",
+            [&ev, &pairs, &vector_heap](std::span<const EvalValue> a) -> EvalValue {
+                HotNum alpha;
+                if (a.size() < 3 || hot_num_of(a[0], alpha) != HotNumRc::Ok)
+                    return make_void();
+                std::vector<EvalValue> sx, sy;
+                std::span<const EvalValue> xx, xy;
+                if (!hot_elems(a[1], pairs, vector_heap, sx, xx) ||
+                    !hot_elems(a[2], pairs, vector_heap, sy, xy) || xx.size() != xy.size())
+                    return make_void();
+                std::vector<EvalValue> out;
+                out.reserve(xx.size());
+                for (std::size_t i = 0; i < xx.size(); ++i) {
+                    HotNum x, y, p;
+                    if (hot_num_of(xx[i], x) != HotNumRc::Ok ||
+                        hot_num_of(xy[i], y) != HotNumRc::Ok)
+                        return make_void();
+                    if (hot_num_mul(alpha, x, p) != HotNumRc::Ok ||
+                        hot_num_add(p, y, p) != HotNumRc::Ok)
+                        return ev.make_fixnum_overflow_error();
+                    out.push_back(hot_num_value(p));
+                }
+                // The spans above borrow vector_heap; minting may grow it, so
+                // nothing reads them past this point.
+                const auto idx = ev.mint_vector(std::move(out), /*check_quota=*/true);
+                if (idx == Evaluator::kFileHeapMintDenied)
+                    return make_void();
+                return make_vector(idx);
+            },
+            pure_general(3, "(alpha x y) -> vector",
+                         "New vector alpha*x + y over two numeric vectors (exact for ints)."));
 
         register_prim(
             add, ev, "vec:release!",
