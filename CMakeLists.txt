@@ -1513,7 +1513,14 @@ add_test(NAME tc_let
 # ── Shape profiler tests (Phase 1, #53) ─────────────────────
 add_executable(test_shape tests/compiler/test_shape.cpp src/compiler/shape_profiler.cpp)
 target_include_directories(test_shape PRIVATE src)
-target_link_libraries(test_shape PRIVATE stdc++)
+# Issue #5518 follow-up: runtime_ssot.cpp (compiled into this standalone
+# target below) now references g_tl_arena / tl_arena_alloc for pair-id
+# recycling. The TLS/SSOT globals live in libaura_tl_arena.so, but
+# tl_arena_alloc itself is in aura_jit_runtime.cpp, so the hand-picked
+# closure cannot link them on its own. Same rot test_spec_jit hit (#3868):
+# link the full shared test-objects lib — in-target strong defs preempt
+# it and it fills every remaining undefined symbol.
+target_link_libraries(test_shape PRIVATE stdc++ aura_test_objects)
 # Issue #278 follow-up: pre-existing build fix. shape_profiler.cpp
 # uses C++26 contracts whose violation handler is in
 # contract_handler.cpp. Without this, the link fails with
