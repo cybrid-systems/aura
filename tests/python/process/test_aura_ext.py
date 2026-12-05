@@ -247,6 +247,12 @@ class AuraExt(unittest.TestCase):
             )
             _cc(work / "plain.c", work / "plain.so")
             count = 100000
+            rounds = 3
+            # Time both calls in the same round, alternating, and keep the
+            # fastest round for each: the process runner runs files in
+            # parallel, so a single wall-clock sample can catch a scheduler
+            # spike or the loop's first-round tier-up and blame the ext call
+            # for it.
             src = (
                 '(require "std/ffi" all:)\n'
                 f'(define img (ext:load "{so}" "demo"))\n'
@@ -258,8 +264,16 @@ class AuraExt(unittest.TestCase):
                 "    (let loop ((i 0) (acc 0))\n"
                 "      (if (>= i n) acc (loop (+ i 1) (fn acc))))\n"
                 "    (- (current-time-ms) t0)))\n"
-                f"(display (bench eid {count})) (newline)\n"
-                f"(display (bench cid {count})) (newline)\n"
+                f"(define (rounds eid cid n k)\n"
+                "  (let loop ((i 0) (best-e 1000000000) (best-c 1000000000))\n"
+                "    (if (>= i k) (list best-e best-c)\n"
+                "        (let ((a (bench eid n)) (b (bench cid n)))\n"
+                "          (loop (+ i 1)\n"
+                "                (if (< a best-e) a best-e)\n"
+                "                (if (< b best-c) b best-c))))))\n"
+                f"(define r (rounds eid cid {count} {rounds}))\n"
+                "(display (car r)) (newline)\n"
+                "(display (car (cdr r))) (newline)\n"
                 "(display (eid 3)) (newline)\n"
             )
             (work / "bench.aura").write_text(src)
