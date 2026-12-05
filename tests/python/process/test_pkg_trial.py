@@ -27,21 +27,15 @@ PROCESS_TIMEOUT = 300
 CASES = (
     (
         5704,
-        "mutate:rebind of a package define is refused and names the package",
+        "a package define refuses mutate:rebind and names the package; the app wrapper rebinds",
         "PkgTrial.test_package_define_is_frozen",
     ),
-    (5704, "rebinding the application's wrapper still works", "PkgTrial.test_package_define_is_frozen"),
     (
         5704,
-        "a regressing upgrade is rejected and aura.lock is unchanged",
+        "a regressing upgrade is rejected (lock unchanged), a good one kept with both hashes "
+        "in the evo log, and pkg-rollback restores the old lock",
         "PkgTrial.test_trial_rejects_then_keeps",
     ),
-    (
-        5704,
-        "a good upgrade is kept and the evo log holds both lock hashes",
-        "PkgTrial.test_trial_rejects_then_keeps",
-    ),
-    (5704, "pkg-rollback switches back to the old lock", "PkgTrial.test_trial_rejects_then_keeps"),
 )
 
 _DROP = (
