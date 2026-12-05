@@ -56,3 +56,5 @@
   (check= "00ff10" (bytes->hex (hex->bytes "00FF10")))
   (check (fails? (lambda () (hex->bytes "abc"))))
   (check (fails? (lambda () (hex->bytes "zz")))))
+
+(test-finish)
