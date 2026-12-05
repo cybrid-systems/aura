@@ -54,8 +54,10 @@ git -C "$root" update-ref "$ref" "$split"
 rm -rf "$target"
 mkdir -p "$target"
 git -C "$target" init -q -b main
-git -C "$target" fetch --no-tags "$root" "$ref:refs/heads/main"
-git -C "$target" checkout -q main
+# Fetching straight into refs/heads/main is refused: init already checked
+# that branch out. Land the split commit on FETCH_HEAD, then move main.
+git -C "$target" fetch --no-tags "$root" "$ref"
+git -C "$target" reset -q --hard FETCH_HEAD
 
 version=$(python3 - "$src/aura.toml" << 'PY'
 import re
