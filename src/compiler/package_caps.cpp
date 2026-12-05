@@ -5,11 +5,17 @@
 
 #include "compiler/package_caps.hh"
 
+#include "security_capabilities.h"
+
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -35,11 +41,11 @@ namespace {
     }
 
     [[nodiscard]] bool read_text(const fs::path& path, std::string& out) {
-        std::ifstream in(path);
-        if (!in)
+        std::ifstream input(path);
+        if (!input)
             return false;
-        out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        return static_cast<bool>(in) || in.eof();
+        out.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+        return static_cast<bool>(input) || input.eof();
     }
 
     [[nodiscard]] std::string canonical_dir(const fs::path& path) {
@@ -122,11 +128,11 @@ namespace {
                     in_capabilities = false;
                 continue;
             }
-            const auto eq = line.find('=');
-            if (eq == std::string_view::npos)
+            const auto equals = line.find('=');
+            if (equals == std::string_view::npos)
                 continue;
-            const std::string_view key = trim(line.substr(0, eq));
-            const std::string_view value = trim(line.substr(eq + 1));
+            const std::string_view key = trim(line.substr(0, equals));
+            const std::string_view value = trim(line.substr(equals + 1));
             if (key == "name") {
                 const auto open = value.find('"');
                 const auto close =
@@ -162,11 +168,11 @@ namespace {
             }
             if (!in_table)
                 continue;
-            const auto eq = line.find('=');
-            if (eq == std::string_view::npos)
+            const auto equals = line.find('=');
+            if (equals == std::string_view::npos)
                 continue;
-            const std::string_view key = trim(line.substr(0, eq));
-            const std::string_view value = trim(line.substr(eq + 1));
+            const std::string_view key = trim(line.substr(0, equals));
+            const std::string_view value = trim(line.substr(equals + 1));
             if (key == package && value == "true")
                 granted = true;
             else if (key == package && value == "false")
@@ -196,10 +202,10 @@ namespace {
 
     [[nodiscard]] QuotedPath path_dependency(std::string_view line) {
         QuotedPath out;
-        const auto eq = line.find('=');
-        if (eq == std::string_view::npos)
+        const auto equals = line.find('=');
+        if (equals == std::string_view::npos)
             return out;
-        const auto path_at = line.find("path", eq + 1);
+        const auto path_at = line.find("path", equals + 1);
         if (path_at == std::string_view::npos || !key_boundary(line, path_at, 4))
             return out;
         const auto value_eq = line.find('=', path_at + 4);
@@ -257,12 +263,12 @@ namespace {
         const fs::path vendor = project / "vendor";
         if (!fs::is_directory(vendor, error))
             return;
-        fs::directory_iterator it(vendor, error);
+        fs::directory_iterator entry(vendor, error);
         const fs::directory_iterator end;
-        while (!error && it != end) {
-            if (it->is_directory(error))
-                add_directory(dirs, it->path());
-            it.increment(error);
+        while (!error && entry != end) {
+            if (entry->is_directory(error))
+                add_directory(dirs, entry->path());
+            entry.increment(error);
         }
     }
 
@@ -279,11 +285,11 @@ namespace {
             cursor = eol == std::string::npos ? text.size() : eol + 1;
             if (line.empty() || line.front() == '#')
                 continue;
-            const auto eq = line.find('=');
-            if (eq == std::string_view::npos)
+            const auto equals = line.find('=');
+            if (equals == std::string_view::npos)
                 continue;
-            const std::string_view key = trim(line.substr(0, eq));
-            const std::string_view value = trim(line.substr(eq + 1));
+            const std::string_view key = trim(line.substr(0, equals));
+            const std::string_view value = trim(line.substr(equals + 1));
             if (key == "name") {
                 const auto open = value.find('"');
                 const auto close =
@@ -358,6 +364,7 @@ namespace {
 
 } // namespace
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) — path, then project root
 ModulePackage classify_loaded_module(std::string_view resolved_path, std::string_view project_dir) {
     ModulePackage out;
     out.kind = kKindRoot;
@@ -398,6 +405,7 @@ ModulePackage classify_loaded_module(std::string_view resolved_path, std::string
     return out;
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) — project, package dir, package name
 bool application_allows_native(std::string_view project_dir, std::string_view package_dir,
                                std::string_view package_name) {
     fs::path app_toml;
@@ -501,8 +509,9 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
     }
     const bool soft = preset == "dev" || preset == "ci";
     if (soft) {
-        out.bits = static_cast<std::uint16_t>(security::kEffectMutate | security::kEffectRead |
-                                              security::kEffectWrite);
+        out.bits = static_cast<std::uint16_t>(static_cast<unsigned>(security::kEffectMutate) |
+                                              static_cast<unsigned>(security::kEffectRead) |
+                                              static_cast<unsigned>(security::kEffectWrite));
     } else {
         out.bits = security::kEffectRead;
     }

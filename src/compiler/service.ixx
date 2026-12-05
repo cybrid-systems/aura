@@ -1450,9 +1450,8 @@ export inline std::size_t run_dirty_escape_on_soa(IRModuleV2& soa_mod,
 // JIT and IR interpreter read the results to select arena vs heap allocation.
 //
 // Issue #143: this was already in the tree but had no test coverage and
-// was not part of pass_manager. This PR keeps the existing implementation
-// (which uses aura::jit::run_escape_analysis on FlatInstruction) and
-// adds tests/test_issue_143.cpp to verify it end-to-end.
+// was not part of pass_manager (tests/test_issue_143.cpp). Issue #5735
+// replaced that FlatInstruction body with aura::escape::analyze_function_escape.
 export struct EscapeAnalysisWrap {
     // Per-function escape maps (indexed by IR function id).
     // Each entry: 0=NoEscape, 1=Escape, 2=FiberLocal (#5735).
@@ -1622,8 +1621,9 @@ static_assert(ProductionPureWrapPass<EscapeAnalysisWrap>,
 // FlatInstruction AoS vector materialize on the production dirty path.
 
 // Issue #4262: columnar escape on dirty SoA blocks — zero AoS instr
-// materialize. Soft EscapeAnalysisWrap::run(IRFunction&) grandfather
-// still uses aura::jit::run_escape_analysis on FlatInstruction vectors.
+// materialize. Issue #5735 replaced the Soft FlatInstruction grandfather:
+// EscapeAnalysisWrap::run(IRFunction&) calls aura::escape::analyze_function_escape
+// and does not build FlatInstruction vectors.
 export inline constexpr int kEscapeSoaNoFlatMaterializeIssue = 4262;
 
 namespace detail_escape_soa {

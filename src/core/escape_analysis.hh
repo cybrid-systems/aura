@@ -108,10 +108,11 @@ enum class EscapeTier : std::uint8_t {
 [[nodiscard]] inline bool escape_enabled() noexcept {
     static const bool enabled = []() -> bool {
         const char* env = std::getenv("AURA_ESCAPE");
-        if (!env || env[0] == '\0')
+        if (env == nullptr || *env == '\0')
             return true;
-        std::string_view sv(env);
-        if (sv == "0" || sv == "off" || sv == "OFF" || sv == "false" || sv == "FALSE")
+        const std::string_view setting(env);
+        if (setting == "0" || setting == "off" || setting == "OFF" || setting == "false" ||
+            setting == "FALSE")
             return false;
         return true;
     }();
@@ -121,16 +122,16 @@ enum class EscapeTier : std::uint8_t {
 // FNV-1a 64-bit hash for stable allocation-site keys.
 [[nodiscard]] inline std::uint64_t hash_site_key(std::string_view func_name,
                                                  std::uint32_t site_index) noexcept {
-    std::uint64_t h = 14695981039346656037ull;
-    for (unsigned char ch : func_name) {
-        h ^= ch;
-        h *= 1099511628211ull;
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const unsigned char byte : func_name) {
+        hash ^= static_cast<std::uint64_t>(byte);
+        hash *= 1099511628211ull;
     }
-    h ^= static_cast<std::uint64_t>(site_index) * 0x9e3779b97f4a7c15ull;
-    h ^= (h >> 30);
-    h *= 0xbf58476d1ce4e5b9ull;
-    h ^= (h >> 27);
-    return h == 0 ? 1ull : h;
+    hash ^= static_cast<std::uint64_t>(site_index) * 0x9e3779b97f4a7c15ull;
+    hash ^= hash >> 30U;
+    hash *= 0xbf58476d1ce4e5b9ull;
+    hash ^= hash >> 27U;
+    return hash == 0 ? 1ull : hash;
 }
 
 // Whitelist of primitives that never store arguments into globals, channels,
@@ -220,7 +221,7 @@ enum class EscapeTier : std::uint8_t {
         "write",
         "newline",
     };
-    for (std::string_view entry : kSafePrims) {
+    for (const std::string_view entry : kSafePrims) {
         if (name == entry)
             return true;
     }
@@ -321,9 +322,9 @@ public:
         if (key == 0)
             key = 1;
         const std::size_t mask = kSiteTableCap - 1;
-        std::size_t slot = static_cast<std::size_t>(key) & mask;
+        const std::size_t slot = static_cast<std::size_t>(key) & mask;
         for (std::size_t probe = 0; probe < 32; ++probe) {
-            auto& entry = sites_[(slot + probe) & mask];
+            auto& entry = site_slot((slot + probe) & mask);
             std::uint64_t cur = entry.site_key.load(std::memory_order_acquire);
             if (cur == key)
                 return &entry;
@@ -332,11 +333,14 @@ public:
                 if (entry.site_key.compare_exchange_strong(expected, key, std::memory_order_acq_rel,
                                                            std::memory_order_acquire)) {
                     entry.static_tier.store(tier_to_byte(static_tier), std::memory_order_relaxed);
-                    const std::size_t n =
+                    const std::size_t copied =
                         std::min<std::size_t>(label.size(), sizeof(entry.label) - 1);
-                    if (n > 0)
-                        std::memcpy(entry.label, label.data(), n);
-                    entry.label[n] = '\0';
+                    if (copied > 0) {
+                        // The table slot is zero-filled, so the byte after the
+                        // copy is already the C-string terminator.
+                        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
+                        std::memcpy(entry.label, label.data(), copied);
+                    }
                     feedback_sites_tracked_.fetch_add(1, std::memory_order_relaxed);
                     return &entry;
                 }
@@ -351,9 +355,9 @@ public:
         if (!escape_enabled() || key == 0)
             return false;
         const std::size_t mask = kSiteTableCap - 1;
-        std::size_t slot = static_cast<std::size_t>(key) & mask;
+        const std::size_t slot = static_cast<std::size_t>(key) & mask;
         for (std::size_t probe = 0; probe < 32; ++probe) {
-            const auto& entry = sites_[(slot + probe) & mask];
+            const auto& entry = site_slot((slot + probe) & mask);
             const std::uint64_t cur = entry.site_key.load(std::memory_order_acquire);
             if (cur == key)
                 return entry.bypass_arena.load(std::memory_order_acquire) != 0;
@@ -419,6 +423,15 @@ public:
     }
 
 private:
+    // Index is masked to kSiteTableCap by the caller. at() throws, and these
+    // lookups are noexcept.
+    [[nodiscard]] AllocSiteFeedback& site_slot(std::size_t index) noexcept {
+        return sites_[index]; // NOLINT(cppcoreguidelines-pro-bounds-constant-array-index)
+    }
+    [[nodiscard]] const AllocSiteFeedback& site_slot(std::size_t index) const noexcept {
+        return sites_[index]; // NOLINT(cppcoreguidelines-pro-bounds-constant-array-index)
+    }
+
     std::atomic<std::uint64_t> summary_epoch_{1};
     std::atomic<std::uint64_t> static_no_escape_{0};
     std::atomic<std::uint64_t> static_fiber_local_{0};
@@ -446,22 +459,31 @@ inline thread_local std::uint64_t tls_current_site_key = 0;
 inline thread_local const char* tls_current_site_label = "";
 
 struct ScopedAllocSite {
-    std::uint64_t prev_key;
-    const char* prev_label;
     ScopedAllocSite(std::uint64_t key, const char* label) noexcept
-        : prev_key(tls_current_site_key)
-        , prev_label(tls_current_site_label) {
+        : prev_key_(tls_current_site_key)
+        , prev_label_(tls_current_site_label) {
         tls_current_site_key = key;
-        tls_current_site_label = label ? label : "";
+        tls_current_site_label = label != nullptr ? label : "";
     }
+    ScopedAllocSite(const ScopedAllocSite&) = delete;
+    ScopedAllocSite& operator=(const ScopedAllocSite&) = delete;
+    ScopedAllocSite(ScopedAllocSite&&) = delete;
+    ScopedAllocSite& operator=(ScopedAllocSite&&) = delete;
     ~ScopedAllocSite() noexcept {
-        tls_current_site_key = prev_key;
-        tls_current_site_label = prev_label;
+        tls_current_site_key = prev_key_;
+        tls_current_site_label = prev_label_;
     }
+
+private:
+    std::uint64_t prev_key_;
+    const char* prev_label_;
 };
 
 // Canonical IROpcode numeric ordinals matching src/compiler/ir.ixx (fixes the
 // -2 opcode drift bug in aura_jit.cpp where OpHashSet was 40 instead of 42).
+// uint32_t matches IR opcode ordinals. A narrower base would truncate an
+// unknown opcode into a named enumerator.
+// NOLINTNEXTLINE(performance-enum-size)
 enum class IrOp : std::uint32_t {
     Nop = 0,
     ConstI64 = 1,
@@ -521,6 +543,9 @@ enum class IrOp : std::uint32_t {
 };
 
 // Canonical PrimId numeric ordinals matching src/compiler/ir.ixx kPrimNames.
+// uint32_t matches PrimId ordinals. A narrower base would truncate an
+// unknown prim id into a named enumerator.
+// NOLINTNEXTLINE(performance-enum-size)
 enum class IrPrim : std::uint32_t {
     Hash = 0,
     HashLength = 1,
@@ -588,6 +613,7 @@ enum class IrPrim : std::uint32_t {
     }
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) — opcode, then PrimCall prim id
 [[nodiscard]] constexpr bool is_alloc_opcode(std::uint32_t opcode,
                                              std::uint32_t op0_prim_id = 0) noexcept {
     switch (static_cast<IrOp>(opcode)) {
@@ -678,13 +704,18 @@ struct InstrView {
 // refinement of direct local closures (`MakeClosure` -> `Call` / `Apply`).
 // `prim_names`: optional callback/table mapping Primitive slot index -> name
 // for recognizing known fiber-local-safe primitives (like `json-parse`).
+// Parameter order matches IRFunction (id, local_count, arg_count).
+// arg_count and has_free_vars stay in the signature for callers; this pass
+// does not read them.
 template <typename ForEachInstrFn, typename LookupPrimNameFn>
-inline void
-analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::uint32_t arg_count,
-                        bool has_free_vars, ForEachInstrFn&& for_each_instr,
-                        const std::vector<FuncEscapeSummary>* callee_summaries,
-                        LookupPrimNameFn&& lookup_prim_name, std::vector<std::uint8_t>& escape_map,
-                        FuncEscapeSummary* out_summary = nullptr) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count,
+                                    std::uint32_t /*arg_count*/, bool /*has_free_vars*/,
+                                    ForEachInstrFn&& for_each_instr,
+                                    const std::vector<FuncEscapeSummary>* callee_summaries,
+                                    LookupPrimNameFn&& lookup_prim_name,
+                                    std::vector<std::uint8_t>& escape_map,
+                                    FuncEscapeSummary* out_summary = nullptr) {
     escape_map.assign(local_count, tier_to_byte(EscapeTier::NoEscape));
 
     // When AURA_ESCAPE=0, conservatively mark every slot as Escape so all
@@ -737,9 +768,9 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
     // value, so `return r_v` inside `err_bb` never escapes a normal allocation.
     std::vector<std::pair<std::uint32_t, std::uint32_t>> error_guard_blocks;
     auto find_error_guard_slot = [&](std::uint32_t bid) -> std::uint32_t {
-        for (const auto& kv : error_guard_blocks) {
-            if (kv.first == bid)
-                return kv.second;
+        for (const auto& guard : error_guard_blocks) {
+            if (guard.first == bid)
+                return guard.second;
         }
         return kUnknownId;
     };
@@ -750,20 +781,20 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
     std::uint64_t return_arg_mask = 0;
 
     // Pass 0a: collect direct definitions, error-guard branches, and cell writes.
-    for_each_instr([&](const InstrView& iv) {
-        const auto op = static_cast<IrOp>(iv.opcode);
-        const std::uint32_t dst = (op == IrOp::PrimCall) ? iv.ops[3]
-                                  : (op == IrOp::Call)   ? iv.ops[3]
-                                  : (op == IrOp::Apply)  ? iv.ops[2]
-                                                         : iv.ops[0];
-        if (dst < local_count && op != IrOp::Nop && op != IrOp::Branch && op != IrOp::Jump &&
-            op != IrOp::Return && op != IrOp::Capture && op != IrOp::CaptureRef &&
-            op != IrOp::CellSet && op != IrOp::DropOp && op != IrOp::ArenaPop &&
-            op != IrOp::TopCellStore) {
+    for_each_instr([&](const InstrView& instr) {
+        const auto ir_op = static_cast<IrOp>(instr.opcode);
+        const std::uint32_t dst = (ir_op == IrOp::PrimCall) ? instr.ops[3]
+                                  : (ir_op == IrOp::Call)   ? instr.ops[3]
+                                  : (ir_op == IrOp::Apply)  ? instr.ops[2]
+                                                            : instr.ops[0];
+        if (dst < local_count && ir_op != IrOp::Nop && ir_op != IrOp::Branch &&
+            ir_op != IrOp::Jump && ir_op != IrOp::Return && ir_op != IrOp::Capture &&
+            ir_op != IrOp::CaptureRef && ir_op != IrOp::CellSet && ir_op != IrOp::DropOp &&
+            ir_op != IrOp::ArenaPop && ir_op != IrOp::TopCellStore) {
             if (slot_def_count[dst] < 255)
                 ++slot_def_count[dst];
         }
-        switch (op) {
+        switch (ir_op) {
             case IrOp::ConstI64:
             case IrOp::ConstF64:
             case IrOp::ConstBool:
@@ -780,61 +811,61 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
             case IrOp::And:
             case IrOp::Or:
             case IrOp::Not:
-                if (iv.ops[0] < local_count)
-                    slot_is_scalar[iv.ops[0]] = 1;
+                if (instr.ops[0] < local_count)
+                    slot_is_scalar[instr.ops[0]] = 1;
                 break;
             case IrOp::IsError:
-                if (iv.ops[0] < local_count) {
-                    slot_is_scalar[iv.ops[0]] = 1;
-                    is_error_src[iv.ops[0]] = iv.ops[1];
+                if (instr.ops[0] < local_count) {
+                    slot_is_scalar[instr.ops[0]] = 1;
+                    is_error_src[instr.ops[0]] = instr.ops[1];
                 }
                 break;
             case IrOp::CastOp:
-                if (iv.ops[0] < local_count)
-                    cast_src[iv.ops[0]] = iv.ops[1];
+                if (instr.ops[0] < local_count)
+                    cast_src[instr.ops[0]] = instr.ops[1];
                 break;
             case IrOp::Branch:
                 // Branch(cond, true_bb, false_bb): if cond = IsError(checked),
                 // then true_bb is an error-only guard block for checked_slot.
-                if (iv.ops[0] < local_count && is_error_src[iv.ops[0]] != kUnknownId) {
-                    error_guard_blocks.emplace_back(iv.ops[1], is_error_src[iv.ops[0]]);
+                if (instr.ops[0] < local_count && is_error_src[instr.ops[0]] != kUnknownId) {
+                    error_guard_blocks.emplace_back(instr.ops[1], is_error_src[instr.ops[0]]);
                 }
                 break;
             case IrOp::Arg:
-                if (iv.ops[0] < local_count && iv.ops[1] < 64)
-                    slot_arg_mask[iv.ops[0]] |= (1ull << iv.ops[1]);
+                if (instr.ops[0] < local_count && instr.ops[1] < 64)
+                    slot_arg_mask[instr.ops[0]] |= (1ull << instr.ops[1]);
                 break;
             case IrOp::MakeClosure:
                 has_allocs = true;
-                if (iv.ops[0] < local_count) {
-                    if (slot_def_count[iv.ops[0]] == 1)
-                        slot_closure_fn[iv.ops[0]] = iv.ops[1];
+                if (instr.ops[0] < local_count) {
+                    if (slot_def_count[instr.ops[0]] == 1)
+                        slot_closure_fn[instr.ops[0]] = instr.ops[1];
                     else
-                        slot_closure_fn[iv.ops[0]] = kConflictId;
+                        slot_closure_fn[instr.ops[0]] = kConflictId;
                 }
                 break;
             case IrOp::Primitive:
-                if (iv.ops[0] < local_count)
-                    slot_prim_id[iv.ops[0]] = iv.ops[1];
+                if (instr.ops[0] < local_count)
+                    slot_prim_id[instr.ops[0]] = instr.ops[1];
                 break;
             case IrOp::MakePair:
                 has_allocs = true;
-                if (iv.ops[0] < local_count)
-                    slot_is_scalar[iv.ops[0]] = 0;
+                if (instr.ops[0] < local_count)
+                    slot_is_scalar[instr.ops[0]] = 0;
                 break;
             case IrOp::NewCell:
                 has_allocs = true;
-                if (iv.ops[0] < local_count) {
-                    slot_is_scalar[iv.ops[0]] = 0;
-                    slot_is_local_cell[iv.ops[0]] = 1;
-                    cell_is_scalar[iv.ops[0]] = 1;
+                if (instr.ops[0] < local_count) {
+                    slot_is_scalar[instr.ops[0]] = 0;
+                    slot_is_local_cell[instr.ops[0]] = 1;
+                    cell_is_scalar[instr.ops[0]] = 1;
                 }
                 break;
             case IrOp::PrimCall:
-                if (is_alloc_prim(iv.ops[0]))
+                if (is_alloc_prim(instr.ops[0]))
                     has_allocs = true;
-                if (iv.ops[3] < local_count) {
-                    const auto pid = static_cast<IrPrim>(iv.ops[0]);
+                if (instr.ops[3] < local_count) {
+                    const auto pid = static_cast<IrPrim>(instr.ops[0]);
                     if (pid == IrPrim::HashLength || pid == IrPrim::HashHasKey ||
                         pid == IrPrim::StringLength || pid == IrPrim::StringEq ||
                         pid == IrPrim::StringLt || pid == IrPrim::StringGt ||
@@ -844,24 +875,24 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                         pid == IrPrim::CharToInteger || pid == IrPrim::Quotient ||
                         pid == IrPrim::Remainder || pid == IrPrim::ListLength ||
                         pid == IrPrim::ErrorP || pid == IrPrim::PairP || pid == IrPrim::NullP) {
-                        slot_is_scalar[iv.ops[3]] = 1;
+                        slot_is_scalar[instr.ops[3]] = 1;
                     } else {
-                        slot_is_scalar[iv.ops[3]] = 0;
+                        slot_is_scalar[instr.ops[3]] = 0;
                     }
                 }
                 break;
             case IrOp::Local:
-                if (iv.ops[0] < local_count && iv.ops[1] < local_count) {
-                    if (slot_def_count[iv.ops[0]] == 1) {
-                        slot_closure_fn[iv.ops[0]] = slot_closure_fn[iv.ops[1]];
-                        slot_prim_id[iv.ops[0]] = slot_prim_id[iv.ops[1]];
-                        slot_is_scalar[iv.ops[0]] = slot_is_scalar[iv.ops[1]];
-                    } else if (iv.ops[0] != iv.ops[1]) {
-                        slot_closure_fn[iv.ops[0]] = kConflictId;
-                        slot_prim_id[iv.ops[0]] = kUnknownId;
-                        slot_is_scalar[iv.ops[0]] &= slot_is_scalar[iv.ops[1]];
+                if (instr.ops[0] < local_count && instr.ops[1] < local_count) {
+                    if (slot_def_count[instr.ops[0]] == 1) {
+                        slot_closure_fn[instr.ops[0]] = slot_closure_fn[instr.ops[1]];
+                        slot_prim_id[instr.ops[0]] = slot_prim_id[instr.ops[1]];
+                        slot_is_scalar[instr.ops[0]] = slot_is_scalar[instr.ops[1]];
+                    } else if (instr.ops[0] != instr.ops[1]) {
+                        slot_closure_fn[instr.ops[0]] = kConflictId;
+                        slot_prim_id[instr.ops[0]] = kUnknownId;
+                        slot_is_scalar[instr.ops[0]] &= slot_is_scalar[instr.ops[1]];
                     }
-                    slot_arg_mask[iv.ops[0]] |= slot_arg_mask[iv.ops[1]];
+                    slot_arg_mask[instr.ops[0]] |= slot_arg_mask[instr.ops[1]];
                 }
                 break;
             case IrOp::TopCellStore:
@@ -871,16 +902,16 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
             case IrOp::CellSet:
                 // Only writing to a non-local (captured outer-env) cell mutates
                 // outer state; writing to a local NewCell stays function-local.
-                if (iv.ops[0] >= local_count || !slot_is_local_cell[iv.ops[0]])
+                if (instr.ops[0] >= local_count || !slot_is_local_cell[instr.ops[0]])
                     has_global_or_concurrency_effect = true;
-                if (iv.ops[0] < local_count && iv.ops[1] < local_count) {
-                    const std::uint32_t cfn = slot_closure_fn[iv.ops[1]];
-                    if (cell_closure_fn[iv.ops[0]] == kUnknownId)
-                        cell_closure_fn[iv.ops[0]] = cfn;
-                    else if (cell_closure_fn[iv.ops[0]] != cfn)
-                        cell_closure_fn[iv.ops[0]] = kConflictId;
-                    if (!slot_is_scalar[iv.ops[1]])
-                        cell_has_non_scalar[iv.ops[0]] = 1;
+                if (instr.ops[0] < local_count && instr.ops[1] < local_count) {
+                    const std::uint32_t cfn = slot_closure_fn[instr.ops[1]];
+                    if (cell_closure_fn[instr.ops[0]] == kUnknownId)
+                        cell_closure_fn[instr.ops[0]] = cfn;
+                    else if (cell_closure_fn[instr.ops[0]] != cfn)
+                        cell_closure_fn[instr.ops[0]] = kConflictId;
+                    if (!slot_is_scalar[instr.ops[1]])
+                        cell_has_non_scalar[instr.ops[0]] = 1;
                 }
                 break;
             default:
@@ -890,22 +921,23 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
 
     // Pass 0b: propagate local cell facts to CellGet / Local consumers
     // (resolves `let`-bound closures and scalar loop accumulators across CFGs).
-    for_each_instr([&](const InstrView& iv) {
-        const auto op = static_cast<IrOp>(iv.opcode);
-        if (op == IrOp::CellGet && iv.ops[0] < local_count && iv.ops[1] < local_count) {
-            const std::uint32_t cfn = cell_closure_fn[iv.ops[1]];
-            if (cfn != kUnknownId && cfn != kConflictId && slot_def_count[iv.ops[0]] == 1)
-                slot_closure_fn[iv.ops[0]] = cfn;
-            if (cell_is_scalar[iv.ops[1]] && !cell_has_non_scalar[iv.ops[1]])
-                slot_is_scalar[iv.ops[0]] = 1;
-        } else if (op == IrOp::Local && iv.ops[0] < local_count && iv.ops[1] < local_count) {
-            if (slot_closure_fn[iv.ops[0]] == kUnknownId &&
-                slot_closure_fn[iv.ops[1]] != kUnknownId &&
-                slot_closure_fn[iv.ops[1]] != kConflictId) {
-                slot_closure_fn[iv.ops[0]] = slot_closure_fn[iv.ops[1]];
+    for_each_instr([&](const InstrView& instr) {
+        const auto ir_op = static_cast<IrOp>(instr.opcode);
+        if (ir_op == IrOp::CellGet && instr.ops[0] < local_count && instr.ops[1] < local_count) {
+            const std::uint32_t cfn = cell_closure_fn[instr.ops[1]];
+            if (cfn != kUnknownId && cfn != kConflictId && slot_def_count[instr.ops[0]] == 1)
+                slot_closure_fn[instr.ops[0]] = cfn;
+            if (cell_is_scalar[instr.ops[1]] && !cell_has_non_scalar[instr.ops[1]])
+                slot_is_scalar[instr.ops[0]] = 1;
+        } else if (ir_op == IrOp::Local && instr.ops[0] < local_count &&
+                   instr.ops[1] < local_count) {
+            if (slot_closure_fn[instr.ops[0]] == kUnknownId &&
+                slot_closure_fn[instr.ops[1]] != kUnknownId &&
+                slot_closure_fn[instr.ops[1]] != kConflictId) {
+                slot_closure_fn[instr.ops[0]] = slot_closure_fn[instr.ops[1]];
             }
-            if (slot_is_scalar[iv.ops[1]] && slot_def_count[iv.ops[0]] == 1)
-                slot_is_scalar[iv.ops[0]] = 1;
+            if (slot_is_scalar[instr.ops[1]] && slot_def_count[instr.ops[0]] == 1)
+                slot_is_scalar[instr.ops[0]] = 1;
         }
     });
 
@@ -926,14 +958,14 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
     };
 
     // Pass 1: mark direct escape points.
-    for_each_instr([&](const InstrView& iv) {
-        const auto op = static_cast<IrOp>(iv.opcode);
-        switch (op) {
+    for_each_instr([&](const InstrView& instr) {
+        const auto ir_op = static_cast<IrOp>(instr.opcode);
+        switch (ir_op) {
             case IrOp::Return: {
                 // Return(value) — returned value escapes to caller UNLESS this
                 // block is an `is-error` early-return guard for that exact slot.
-                const std::uint32_t ret_slot = iv.ops[0];
-                const std::uint32_t err_slot = find_error_guard_slot(iv.block_id);
+                const std::uint32_t ret_slot = instr.ops[0];
+                const std::uint32_t err_slot = find_error_guard_slot(instr.block_id);
                 const bool is_err_guard_ret =
                     (err_slot != kUnknownId) &&
                     (ret_slot == err_slot ||
@@ -952,22 +984,18 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
             }
 
             case IrOp::TopCellStore:
-                // TopCellStore(cell_index, value_slot) — writes global binding!
-                set_tier(iv.ops[1], EscapeTier::Escape);
-                has_global_or_concurrency_effect = true;
-                break;
-
+                // TopCellStore(cell_index, value_slot) writes a global binding.
             case IrOp::Raise:
-                // Raise(result, cause) — exception value escapes!
-                set_tier(iv.ops[1], EscapeTier::Escape);
+                // Raise(result, cause): the exception value escapes the same way.
+                set_tier(instr.ops[1], EscapeTier::Escape);
                 has_global_or_concurrency_effect = true;
                 break;
 
             case IrOp::CellSet:
                 // CellSet(cell, val) — if cell is NOT a local NewCell (i.e. it is a
                 // captured outer-env cell), val escapes to outer state!
-                if (iv.ops[0] >= local_count || !slot_is_local_cell[iv.ops[0]]) {
-                    set_tier(iv.ops[1], EscapeTier::Escape);
+                if (instr.ops[0] >= local_count || !slot_is_local_cell[instr.ops[0]]) {
+                    set_tier(instr.ops[1], EscapeTier::Escape);
                 }
                 break;
 
@@ -975,8 +1003,8 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                 // CellGet(dst, cell) — values loaded from a captured outer-env cell
                 // live in outer/shared state (e.g. a global hash/vector); storing
                 // newly allocated objects into them escapes!
-                if (iv.ops[1] >= local_count || !slot_is_local_cell[iv.ops[1]]) {
-                    set_tier(iv.ops[0], EscapeTier::Escape);
+                if (instr.ops[1] >= local_count || !slot_is_local_cell[instr.ops[1]]) {
+                    set_tier(instr.ops[0], EscapeTier::Escape);
                 }
                 break;
 
@@ -984,17 +1012,17 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
             case IrOp::CaptureRef:
                 // Capture(closure, env_idx, var) — Issue #740: linear captures
                 // always escape to heap; otherwise escape propagates from closure -> var.
-                if (iv.linear_state != 0) {
-                    set_tier(iv.ops[0], EscapeTier::Escape);
-                    set_tier(iv.ops[2], EscapeTier::Escape);
+                if (instr.linear_state != 0) {
+                    set_tier(instr.ops[0], EscapeTier::Escape);
+                    set_tier(instr.ops[2], EscapeTier::Escape);
                 }
                 break;
 
             case IrOp::Call: {
                 // Call(callee, arg_base, arg_count, result)
-                const std::uint32_t callee = iv.ops[0];
-                const std::uint32_t arg_base = iv.ops[1];
-                const std::uint32_t arg_count_c = iv.ops[2];
+                const std::uint32_t callee = instr.ops[0];
+                const std::uint32_t arg_base = instr.ops[1];
+                const std::uint32_t arg_count_c = instr.ops[2];
                 const std::string_view pname = callee_prim_name(callee);
                 if (!pname.empty()) {
                     if (pname == "json-parse" || pname == "json-stringify" || pname == "format") {
@@ -1043,8 +1071,8 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
 
             case IrOp::Apply: {
                 // Apply(closure, arg_count, result) — args at closure+1 .. closure+arg_count
-                const std::uint32_t closure_slot = iv.ops[0];
-                const std::uint32_t arg_count_a = iv.ops[1];
+                const std::uint32_t closure_slot = instr.ops[0];
+                const std::uint32_t arg_count_a = instr.ops[1];
                 if (const auto* sum = lookup_callee_summary(closure_slot)) {
                     // Internal-only local closure call: closure_slot does NOT escape!
                     if (sum->has_global_or_io_effect)
@@ -1070,9 +1098,9 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
 
             case IrOp::PrimCall: {
                 // PrimCall(prim_id, arg_base, arg_count, result)
-                const std::uint32_t prim_id = iv.ops[0];
-                const std::uint32_t arg_base = iv.ops[1];
-                const std::uint32_t arg_count_p = iv.ops[2];
+                const std::uint32_t prim_id = instr.ops[0];
+                const std::uint32_t arg_base = instr.ops[1];
+                const std::uint32_t arg_count_p = instr.ops[2];
                 if (is_non_escaping_prim(prim_id) || is_propagating_prim(prim_id) ||
                     static_cast<IrPrim>(prim_id) == IrPrim::VectorSet) {
                     // Handled precisely in backward propagation (no spurious escape).
@@ -1090,23 +1118,17 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                 // If hash came from a global/arg/escaped slot, backward propagation
                 // will propagate hash's tier to keyval_pair. If hash is local (NoEscape),
                 // keyval_pair stays NoEscape too!
-                if (iv.ops[1] >= local_count)
-                    set_tier(iv.ops[2], EscapeTier::Escape);
+                if (instr.ops[1] >= local_count)
+                    set_tier(instr.ops[2], EscapeTier::Escape);
                 break;
 
             case IrOp::TopCellLoad:
-                // Values loaded from globals live in the shared heap: anything
-                // stored into them (via HashSet / VectorSet / CellSet) escapes!
-                set_tier(iv.ops[0], EscapeTier::Escape);
-                break;
-
+                // Values loaded from globals live in the shared heap.
             case IrOp::Arg:
-                // Parameters passed from caller may be shared-heap containers
-                // (e.g. a global hash passed in). Conservatively treat container
-                // mutations on params as escaping to caller unless proven local.
-                // Note: marking Arg as Escape does NOT affect local allocations
-                // unless a local allocation is stored into the Arg container!
-                set_tier(iv.ops[0], EscapeTier::Escape);
+                // Parameters may be shared-heap containers. Marking the slot
+                // Escape does not mark a local allocation unless it is stored
+                // into that container.
+                set_tier(instr.ops[0], EscapeTier::Escape);
                 break;
 
             default:
@@ -1137,9 +1159,9 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
     while (changed && iter_guard < 64) {
         changed = false;
         ++iter_guard;
-        for_each_instr([&](const InstrView& iv) {
-            const auto op = static_cast<IrOp>(iv.opcode);
-            auto prop = [&](std::uint32_t from_slot, std::uint32_t to_slot) {
+        for_each_instr([&](const InstrView& instr) {
+            const auto ir_op = static_cast<IrOp>(instr.opcode);
+            const auto prop = [&](std::uint32_t from_slot, std::uint32_t to_slot) {
                 if (from_slot >= local_count || to_slot >= local_count)
                     return;
                 const EscapeTier src_t = tier_from_byte(escape_map[from_slot]);
@@ -1148,7 +1170,7 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                         changed = true;
                 }
             };
-            auto prop_content = [&](std::uint32_t from_slot, std::uint32_t to_container) {
+            const auto prop_content = [&](std::uint32_t from_slot, std::uint32_t to_container) {
                 if (from_slot >= local_count || to_container >= local_count)
                     return;
                 const EscapeTier src_t = tier_from_byte(escape_map[from_slot]);
@@ -1162,13 +1184,13 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                         changed = true;
                 }
             };
-            auto container_out_tier = [&](std::uint32_t container_slot) -> EscapeTier {
+            const auto container_out_tier = [&](std::uint32_t container_slot) -> EscapeTier {
                 if (container_slot >= local_count)
                     return EscapeTier::Escape;
                 return join_tier(tier_from_byte(escape_map[container_slot]),
                                  tier_from_byte(content_escape[container_slot]));
             };
-            switch (op) {
+            switch (ir_op) {
                 case IrOp::Local:
                 case IrOp::CastOp:
                 case IrOp::MoveOp:
@@ -1177,58 +1199,51 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                 case IrOp::LinearWrap:
                 case IrOp::RefCountOp:
                 case IrOp::GuardShape:
-                    prop(iv.ops[0], iv.ops[1]);
-                    if (iv.ops[0] < local_count && iv.ops[1] < local_count) {
-                        const EscapeTier ct = tier_from_byte(content_escape[iv.ops[0]]);
-                        if (ct != EscapeTier::NoEscape && set_content_tier(iv.ops[1], ct))
+                    prop(instr.ops[0], instr.ops[1]);
+                    if (instr.ops[0] < local_count && instr.ops[1] < local_count) {
+                        const EscapeTier content_tier =
+                            tier_from_byte(content_escape[instr.ops[0]]);
+                        if (content_tier != EscapeTier::NoEscape &&
+                            set_content_tier(instr.ops[1], content_tier))
                             changed = true;
                     }
                     break;
                 case IrOp::MakePair: {
                     // If pair OR its extracted fields escape at tier T, car & cdr escape at T.
-                    const EscapeTier ct = container_out_tier(iv.ops[0]);
-                    if (ct != EscapeTier::NoEscape) {
-                        if (set_tier(iv.ops[1], ct))
+                    const EscapeTier content_tier = container_out_tier(instr.ops[0]);
+                    if (content_tier != EscapeTier::NoEscape) {
+                        if (set_tier(instr.ops[1], content_tier))
                             changed = true;
-                        if (set_tier(iv.ops[2], ct))
+                        if (set_tier(instr.ops[2], content_tier))
                             changed = true;
                     }
                     break;
                 }
                 case IrOp::Car:
                 case IrOp::Cdr:
-                    // Reading a field out of a pair does NOT make the pair itself escape,
-                    // but if the extracted value escapes, the pair's contents escape!
-                    // Forward: if the pair itself is already Escape (e.g. global/arg),
-                    // a container extracted from it is also in shared state.
-                    prop_content(iv.ops[0], iv.ops[1]);
-                    if (iv.ops[1] < local_count &&
-                        tier_from_byte(escape_map[iv.ops[1]]) == EscapeTier::Escape &&
-                        iv.ops[0] < local_count && !slot_is_scalar[iv.ops[0]]) {
-                        if (set_tier(iv.ops[0], EscapeTier::Escape))
-                            changed = true;
-                    }
-                    break;
                 case IrOp::HashRef:
-                    // Extracting a value from hash: if result escapes, hash's values escape.
-                    prop_content(iv.ops[0], iv.ops[1]);
-                    if (iv.ops[1] < local_count &&
-                        tier_from_byte(escape_map[iv.ops[1]]) == EscapeTier::Escape &&
-                        iv.ops[0] < local_count && !slot_is_scalar[iv.ops[0]]) {
-                        if (set_tier(iv.ops[0], EscapeTier::Escape))
+                    // Reading a field does not make the container escape. If the
+                    // extracted value escapes, the container's contents escape.
+                    // A container that is already Escape (global or arg) yields
+                    // a shared-state value.
+                    prop_content(instr.ops[0], instr.ops[1]);
+                    if (instr.ops[1] < local_count &&
+                        tier_from_byte(escape_map[instr.ops[1]]) == EscapeTier::Escape &&
+                        instr.ops[0] < local_count && !slot_is_scalar[instr.ops[0]]) {
+                        if (set_tier(instr.ops[0], EscapeTier::Escape))
                             changed = true;
                     }
                     break;
                 case IrOp::HashSet: {
                     // Storing keyval_pair (ops[2]) into hash (ops[1]):
                     // if hash or result or its contents escape at tier T, keyval_pair escapes at T.
-                    prop(iv.ops[0], iv.ops[1]);
-                    const EscapeTier ht =
-                        join_tier(container_out_tier(iv.ops[1]), container_out_tier(iv.ops[0]));
-                    if (ht != EscapeTier::NoEscape) {
-                        if (set_tier(iv.ops[2], ht))
+                    prop(instr.ops[0], instr.ops[1]);
+                    const EscapeTier hash_tier = join_tier(container_out_tier(instr.ops[1]),
+                                                           container_out_tier(instr.ops[0]));
+                    if (hash_tier != EscapeTier::NoEscape) {
+                        if (set_tier(instr.ops[2], hash_tier))
                             changed = true;
-                        if (ht == EscapeTier::Escape)
+                        if (hash_tier == EscapeTier::Escape)
                             has_global_or_concurrency_effect = true;
                     }
                     break;
@@ -1237,47 +1252,40 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                 case IrOp::CaptureRef:
                     // Storing var (ops[2]) into closure (ops[0]):
                     // if closure escapes at tier T, var escapes at tier T.
-                    prop(iv.ops[0], iv.ops[2]);
+                    prop(instr.ops[0], instr.ops[2]);
                     break;
                 case IrOp::CellGet:
                     // Extracting value from cell: if result escapes, cell's stored values escape.
-                    prop_content(iv.ops[0], iv.ops[1]);
-                    if (iv.ops[1] < local_count && !slot_is_local_cell[iv.ops[1]] &&
-                        iv.ops[0] < local_count) {
-                        if (set_tier(iv.ops[0], EscapeTier::Escape))
+                    prop_content(instr.ops[0], instr.ops[1]);
+                    if (instr.ops[1] < local_count && !slot_is_local_cell[instr.ops[1]] &&
+                        instr.ops[0] < local_count) {
+                        if (set_tier(instr.ops[0], EscapeTier::Escape))
                             changed = true;
                     }
                     break;
                 case IrOp::CellSet: {
                     // Storing val (ops[1]) into cell (ops[0]):
-                    const EscapeTier ct = container_out_tier(iv.ops[0]);
-                    if (ct != EscapeTier::NoEscape && set_tier(iv.ops[1], ct))
+                    const EscapeTier content_tier = container_out_tier(instr.ops[0]);
+                    if (content_tier != EscapeTier::NoEscape &&
+                        set_tier(instr.ops[1], content_tier))
                         changed = true;
                     break;
                 }
                 case IrOp::PrimCall: {
-                    const std::uint32_t prim_id = iv.ops[0];
-                    const std::uint32_t arg_base = iv.ops[1];
-                    const std::uint32_t arg_count_p = iv.ops[2];
-                    const std::uint32_t res = iv.ops[3];
+                    const std::uint32_t prim_id = instr.ops[0];
+                    const std::uint32_t arg_base = instr.ops[1];
+                    const std::uint32_t arg_count_p = instr.ops[2];
+                    const std::uint32_t res = instr.ops[3];
                     if (static_cast<IrPrim>(prim_id) == IrPrim::VectorSet && arg_count_p >= 3) {
-                        const EscapeTier vt = container_out_tier(arg_base);
-                        if (vt != EscapeTier::NoEscape) {
-                            if (set_tier(arg_base + 2, vt))
+                        const EscapeTier vector_tier = container_out_tier(arg_base);
+                        if (vector_tier != EscapeTier::NoEscape) {
+                            if (set_tier(arg_base + 2, vector_tier))
                                 changed = true;
-                            if (vt == EscapeTier::Escape)
+                            if (vector_tier == EscapeTier::Escape)
                                 has_global_or_concurrency_effect = true;
                         }
-                    } else if (static_cast<IrPrim>(prim_id) == IrPrim::VectorRef &&
-                               arg_count_p >= 1) {
-                        prop_content(res, arg_base);
-                        if (arg_base < local_count &&
-                            tier_from_byte(escape_map[arg_base]) == EscapeTier::Escape &&
-                            res < local_count && !slot_is_scalar[res]) {
-                            if (set_tier(res, EscapeTier::Escape))
-                                changed = true;
-                        }
-                    } else if (static_cast<IrPrim>(prim_id) == IrPrim::ListRef &&
+                    } else if ((static_cast<IrPrim>(prim_id) == IrPrim::VectorRef ||
+                                static_cast<IrPrim>(prim_id) == IrPrim::ListRef) &&
                                arg_count_p >= 1) {
                         prop_content(res, arg_base);
                         if (arg_base < local_count &&
@@ -1287,10 +1295,10 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                                 changed = true;
                         }
                     } else if (is_propagating_prim(prim_id)) {
-                        const EscapeTier rt = container_out_tier(res);
-                        if (rt != EscapeTier::NoEscape) {
+                        const EscapeTier result_tier = container_out_tier(res);
+                        if (result_tier != EscapeTier::NoEscape) {
                             for (std::uint32_t idx = 0; idx < arg_count_p; ++idx) {
-                                if (set_tier(arg_base + idx, rt))
+                                if (set_tier(arg_base + idx, result_tier))
                                     changed = true;
                             }
                         }
@@ -1300,30 +1308,30 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                 case IrOp::Call: {
                     // Propagate escape tiers for both safe primitives called via Call
                     // and known local closures.
-                    const std::uint32_t callee = iv.ops[0];
-                    const std::uint32_t arg_base = iv.ops[1];
-                    const std::uint32_t arg_count_c = iv.ops[2];
-                    const std::uint32_t res = iv.ops[3];
+                    const std::uint32_t callee = instr.ops[0];
+                    const std::uint32_t arg_base = instr.ops[1];
+                    const std::uint32_t arg_count_c = instr.ops[2];
+                    const std::uint32_t res = instr.ops[3];
                     const std::string_view pname = callee_prim_name(callee);
                     if (!pname.empty()) {
                         if (pname == "hash-set!" && arg_count_c >= 3) {
                             prop(res, arg_base);
-                            const EscapeTier ht =
+                            const EscapeTier hash_tier =
                                 join_tier(container_out_tier(arg_base), container_out_tier(res));
-                            if (ht != EscapeTier::NoEscape) {
-                                if (set_tier(arg_base + 1, ht))
+                            if (hash_tier != EscapeTier::NoEscape) {
+                                if (set_tier(arg_base + 1, hash_tier))
                                     changed = true;
-                                if (set_tier(arg_base + 2, ht))
+                                if (set_tier(arg_base + 2, hash_tier))
                                     changed = true;
-                                if (ht == EscapeTier::Escape)
+                                if (hash_tier == EscapeTier::Escape)
                                     has_global_or_concurrency_effect = true;
                             }
                         } else if (pname == "vector-set!" && arg_count_c >= 3) {
-                            const EscapeTier vt = container_out_tier(arg_base);
-                            if (vt != EscapeTier::NoEscape) {
-                                if (set_tier(arg_base + 2, vt))
+                            const EscapeTier vector_tier = container_out_tier(arg_base);
+                            if (vector_tier != EscapeTier::NoEscape) {
+                                if (set_tier(arg_base + 2, vector_tier))
                                     changed = true;
-                                if (vt == EscapeTier::Escape)
+                                if (vector_tier == EscapeTier::Escape)
                                     has_global_or_concurrency_effect = true;
                             }
                         } else if (arg_count_c >= 1 &&
@@ -1342,10 +1350,10 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                         } else if (pname == "cons" || pname == "list" || pname == "append" ||
                                    pname == "reverse" || pname == "hash" || pname == "vector" ||
                                    pname == "make-vector") {
-                            const EscapeTier rt = container_out_tier(res);
-                            if (rt != EscapeTier::NoEscape) {
+                            const EscapeTier result_tier = container_out_tier(res);
+                            if (result_tier != EscapeTier::NoEscape) {
                                 for (std::uint32_t idx = 0; idx < arg_count_c; ++idx) {
-                                    if (set_tier(arg_base + idx, rt))
+                                    if (set_tier(arg_base + idx, result_tier))
                                         changed = true;
                                 }
                             }
@@ -1361,9 +1369,9 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                     break;
                 }
                 case IrOp::Apply: {
-                    const std::uint32_t closure_slot = iv.ops[0];
-                    const std::uint32_t arg_count_a = iv.ops[1];
-                    const std::uint32_t res = iv.ops[2];
+                    const std::uint32_t closure_slot = instr.ops[0];
+                    const std::uint32_t arg_count_a = instr.ops[1];
+                    const std::uint32_t res = instr.ops[2];
                     if (const auto* sum = lookup_callee_summary(closure_slot)) {
                         for (std::uint32_t idx = 0; idx < arg_count_a && idx < 64; ++idx) {
                             if ((sum->param_return_mask & (1ull << idx)) != 0)
@@ -1384,11 +1392,11 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
     // replaceable stack pairs).
     const bool fn_fiber_local_safe = !has_global_or_concurrency_effect && return_is_always_scalar;
     if (fn_fiber_local_safe) {
-        for_each_instr([&](const InstrView& iv) {
-            const auto op = static_cast<IrOp>(iv.opcode);
-            if (op == IrOp::PrimCall) {
-                const std::uint32_t pid = iv.ops[0];
-                const std::uint32_t res = iv.ops[3];
+        for_each_instr([&](const InstrView& instr) {
+            const auto ir_op = static_cast<IrOp>(instr.opcode);
+            if (ir_op == IrOp::PrimCall) {
+                const std::uint32_t pid = instr.ops[0];
+                const std::uint32_t res = instr.ops[3];
                 if ((static_cast<IrPrim>(pid) == IrPrim::StringAppend ||
                      static_cast<IrPrim>(pid) == IrPrim::Substring ||
                      static_cast<IrPrim>(pid) == IrPrim::NumberToString ||
@@ -1400,9 +1408,9 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
                     // route to the fiber-private arena (FiberLocal).
                     escape_map[res] = tier_to_byte(EscapeTier::FiberLocal);
                 }
-            } else if (op == IrOp::Call) {
-                const std::string_view pname = callee_prim_name(iv.ops[0]);
-                const std::uint32_t res = iv.ops[3];
+            } else if (ir_op == IrOp::Call) {
+                const std::string_view pname = callee_prim_name(instr.ops[0]);
+                const std::uint32_t res = instr.ops[3];
                 if ((pname == "json-parse" || pname == "json-stringify" || pname == "format") &&
                     res < local_count && is_no_escape(escape_map[res])) {
                     escape_map[res] = tier_to_byte(EscapeTier::FiberLocal);
@@ -1415,15 +1423,15 @@ analyze_function_escape(std::uint32_t func_id, std::uint32_t local_count, std::u
         out_summary->func_id = func_id;
         out_summary->param_escape_mask = 0;
         out_summary->param_return_mask = return_arg_mask;
-        for_each_instr([&](const InstrView& iv) {
-            if (static_cast<IrOp>(iv.opcode) == IrOp::Arg && iv.ops[1] < 64 &&
-                iv.ops[0] < local_count) {
+        for_each_instr([&](const InstrView& instr) {
+            if (static_cast<IrOp>(instr.opcode) == IrOp::Arg && instr.ops[1] < 64 &&
+                instr.ops[0] < local_count) {
                 // Only mark param as escaping if it is written to a global/external
                 // sink (not merely because we initialized Arg slots conservatively).
                 // For simple inter-procedural summary: a param escapes if the function
                 // has global/concurrency effects or returns it.
                 if (has_global_or_concurrency_effect)
-                    out_summary->param_escape_mask |= (1ull << iv.ops[1]);
+                    out_summary->param_escape_mask |= (1ull << instr.ops[1]);
             }
         });
         out_summary->return_alloc_escapes = !return_is_always_scalar;

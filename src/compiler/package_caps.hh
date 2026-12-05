@@ -25,9 +25,10 @@ inline constexpr std::uint8_t kKindNamed = 2;
 // Bits a package may declare. Render, tenant-admin, and syscall stay
 // process grants and are not intersected.
 inline constexpr std::uint16_t kPackageCapMask = static_cast<std::uint16_t>(
-    security::kEffectRead | security::kEffectWrite | security::kEffectExec |
-    security::kEffectMutate | security::kEffectNetwork | security::kEffectFfi |
-    security::kEffectMacroSelfEvo);
+    static_cast<unsigned>(security::kEffectRead) | static_cast<unsigned>(security::kEffectWrite) |
+    static_cast<unsigned>(security::kEffectExec) | static_cast<unsigned>(security::kEffectMutate) |
+    static_cast<unsigned>(security::kEffectNetwork) | static_cast<unsigned>(security::kEffectFfi) |
+    static_cast<unsigned>(security::kEffectMacroSelfEvo));
 
 // First declared-capability name in the deny order, or "unknown".
 [[nodiscard]] inline const char* first_package_cap_name(std::uint16_t bits) noexcept {

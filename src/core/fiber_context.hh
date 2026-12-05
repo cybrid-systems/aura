@@ -44,7 +44,10 @@ struct TregLockFrame {
 };
 
 // One execution context per fiber (or per plain thread via the fallback).
-// The field comments name the thread_local each one replaced.
+// The field comments name the thread_local each one replaced. Order stays
+// grouped by the issue that added each cluster; packing the padding would
+// scramble that, and there is one Context per fiber.
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 struct Context {
     // IRInterpreter::t_active_ — the interpreter that owns the running frame
     // set (#4600 / #4617 deopt resume).
