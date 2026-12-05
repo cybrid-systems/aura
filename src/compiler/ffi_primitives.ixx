@@ -54,6 +54,12 @@ struct FFIFunc {
     // Issue #4597: parallel to arg_types. Empty unless the arg is kind 5
     // (Handle:<tag>). A 4-field brace init leaves this empty.
     std::vector<std::string> arg_handle_tags;
+    // Issue #5699: 0 = unboxed c-func marshal, 1 = aura_ext tagged words.
+    // New fields stay at the end so older brace inits keep their meaning.
+    int convention = 0;
+    std::uint32_t effects = 0;
+    std::uint32_t flags = 0;
+    std::uint32_t ext_nargs = 0;
 };
 
 // Issue #131: state is now per-FFIRuntime instance (not
@@ -214,6 +220,8 @@ public:
     std::size_t lib_count() const { return libs_.size(); }
     std::size_t func_count() const { return funcs_.size(); }
     const FFIFunc& func_at(std::size_t i) const { return funcs_[i]; }
+    // Appends one FFI row and publishes the JIT fast descriptor.
+    std::uint64_t push_recorded_func(FFIFunc rec, ::aura::compiler::LockedStringHeap* string_heap);
     void* lib_at(std::size_t i) const { return libs_[i]; }
 
     // Issue #1230 Phase 1: opaque resource stats for leak detection.

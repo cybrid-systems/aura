@@ -38,12 +38,13 @@ module;
 #include "compiler/env_frame_arena.hh"        // Issue #5057: catchable arena exhaustion
 #include "compiler/cct_probe.hh"              // Issue #5122: live calling-context samples
 #include "compiler/ir_inflight_roots.hh"      // Issue #4617: IR in-flight roots for the TW sweep
-#include "core/gc_pause_trace.hh"             // Issue #5713: runtime STW pause trace
-#include "codec_inflight_roots.hh"            // Issue #5294: defer marks during a codec decode
-#include "core/ownership.hh"                  // #4936 immortal<T>
-#include "compiler/aot_host_abi.h"            // Issue #5561: host-slot dispatch
-#include "compiler/aura_jit_bridge.h"         // Issue #5561: probe / stable id
-#include "compiler/hash_meta.h"               // #5307: same FNV probe as hash-ref
+
+#include "core/gc_pause_trace.hh"     // Issue #5713: runtime STW pause trace
+#include "codec_inflight_roots.hh"    // Issue #5294: defer marks during a codec decode
+#include "core/ownership.hh"          // #4936 immortal<T>
+#include "compiler/aot_host_abi.h"    // Issue #5561: host-slot dispatch
+#include "compiler/aura_jit_bridge.h" // Issue #5561: probe / stable id
+#include "compiler/hash_meta.h"       // #5307: same FNV probe as hash-ref
 
 
 #include "core/runtime_config.hh"
@@ -62,6 +63,10 @@ import aura.compiler.macro_expansion;
 import aura.diag;
 import aura.parser.parser;
 import aura.compiler.soa_view;
+
+// Issue #5699: tagged aura_ext call. Defined in ffi_primitives_impl.cpp.
+extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t nargs, int mode,
+                               std::int64_t* out, char* err, std::size_t err_cap);
 
 // Issue #4747: bodies inside an IR drain on other threads (see the definition
 // in runtime_ssot.cpp). Their IR frame set is published only through the
@@ -3394,6 +3399,27 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
             void* fn_ptr = ff.fn_ptr;
             int ret_type = ff.ret_type;
             auto& arg_types = ff.arg_types;
+
+            // Issue #5699: aura_ext primitives pass tagged words. Branch
+            // before marshal so a c-func row stays on the unboxed path.
+            if (ff.convention == 1) {
+                if (args.size() != static_cast<std::size_t>(ff.ext_nargs))
+                    return make_arith_type_error("ext call: arity mismatch");
+                if (args.size() > 32)
+                    return make_arith_type_error("ext call: arity is too large");
+                std::int64_t words[32] = {};
+                for (std::size_t index = 0; index < args.size(); ++index)
+                    words[index] = args[index].val;
+                std::int64_t raw = 0;
+                char err_buf[256];
+                err_buf[0] = '\0';
+                if (aura_ext_invoke(fn_ptr, words, args.size(), 0, &raw, err_buf, sizeof err_buf) !=
+                    0) {
+                    return make_arith_type_error(
+                        err_buf[0] != '\0' ? err_buf : "error: extension call failed");
+                }
+                return types::EvalValue{raw};
+            }
 
             // Issue #146 Phase 5: FFI marshalling is now a pure
             // function (aura::compiler::pure::ffi_marshal_args_pure)

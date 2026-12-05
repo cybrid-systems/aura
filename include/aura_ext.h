@@ -1,0 +1,124 @@
+/* include/aura_ext.h — stable C ABI for native Aura extensions (AURA_EXT_ABI 1).
+ *
+ * C99, includable from C++. Value words are aura_v, the ABI 4 encoding in
+ * lib/aura_value_abi.h. Do not invent a second representation.
+ *
+ * An extension exports:
+ *   const uint32_t aura_ext_abi;        AURA_EXT_ABI
+ *   const uint32_t aura_ext_value_abi;  AURA_VALUE_ABI (4)
+ *   int aura_ext_init(const aura_host_api* host,
+ *                     void (*reg)(const aura_prim_desc*));
+ *
+ * reg is valid only during aura_ext_init. The host pointer stays valid for
+ * later calls. Extensions return error values; they do not throw C++
+ * exceptions across this boundary and they do not abort.
+ *
+ * Compile a .so with -I <repo>/include (the header includes the value ABI
+ * by a path relative to itself).
+ */
+#ifndef AURA_EXT_H
+#define AURA_EXT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "../lib/aura_value_abi.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define AURA_EXT_ABI 1
+
+typedef int64_t aura_v;
+
+#define AURA_EXT_EFFECT_NETWORK (1u << 0)
+#define AURA_EXT_EFFECT_IO_READ (1u << 1)
+#define AURA_EXT_EFFECT_IO_WRITE (1u << 2)
+#define AURA_EXT_EFFECT_EXEC (1u << 3)
+
+#define AURA_EXT_PURE (1u << 0)
+#define AURA_EXT_BLOCKING (1u << 1)
+#define AURA_EXT_FIBER_AWARE (1u << 2)
+#define AURA_EXT_NO_ALLOC (1u << 3)
+
+#define AURA_EXT_OK 0
+/* wait_fd is not scheduled until #5702. offload may run inline and return 0. */
+#define AURA_EXT_ENOTSUP 1
+
+typedef struct aura_bytes_view {
+    const uint8_t* data;
+    size_t len;
+    void (*release)(void* cookie);
+    void* cookie;
+} aura_bytes_view;
+
+typedef struct aura_f64_view {
+    const double* data;
+    size_t len;
+    void (*release)(void* cookie);
+    void* cookie;
+} aura_f64_view;
+
+typedef struct aura_f32_view {
+    const float* data;
+    size_t len;
+    void (*release)(void* cookie);
+    void* cookie;
+} aura_f32_view;
+
+/* size is sizeof(aura_host_api) as compiled by the host. Later fields are
+ * additive. Callers must not read past size. */
+typedef struct aura_host_api {
+    uint32_t size;
+    uint32_t abi;
+    uint32_t value_abi;
+
+    aura_v (*make_int)(int64_t number);
+    int (*as_int)(aura_v value, int64_t* out);
+
+    aura_v (*make_float)(double number);
+    int (*as_float)(aura_v value, double* out);
+
+    aura_v (*make_string)(const char* bytes, size_t len);
+    /* Pointer is valid until the next host call on this thread. */
+    int (*string_data)(aura_v value, const char** data, size_t* len);
+
+    aura_v (*make_bytes)(const uint8_t* bytes, size_t len);
+    int (*bytes_view)(aura_v value, aura_bytes_view* out);
+
+    aura_v (*make_f64_vector)(const double* data, size_t len);
+    int (*f64_view)(aura_v value, aura_f64_view* out);
+
+    aura_v (*make_f32_vector)(const float* data, size_t len);
+    int (*f32_view)(aura_v value, aura_f32_view* out);
+
+    aura_v (*make_error)(const char* message);
+
+    /* Finalizer is a C function called once from c-close!, or NULL.
+     * Same slot shape as a c-handle. f32 views are host-owned buffers,
+     * not a c-view kind. */
+    aura_v (*make_handle)(void* ptr, void (*finalizer)(void* ptr));
+    int (*handle_ptr)(aura_v value, void** out);
+
+    /* #5702. Until then wait_fd returns AURA_EXT_ENOTSUP and offload runs
+     * fn on the calling thread. */
+    int (*wait_fd)(int fd, uint32_t events, int64_t timeout_ms);
+    int (*offload)(void (*fn)(void* arg), void* arg);
+} aura_host_api;
+
+typedef struct aura_prim_desc {
+    const char* name;
+    const char* sig; /* same signature syntax as c-func */
+    uint32_t effects;
+    uint32_t flags;
+    aura_v (*fn)(const aura_v* args, size_t nargs);
+} aura_prim_desc;
+
+int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*));
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* AURA_EXT_H */

@@ -3026,6 +3026,7 @@ static void aura_c_use_runtime(void) {
                name == "c-view" || name == "c-view?" || name == "c-view-length" ||
                name == "c-view-ref" || name == "c-view-set!" || name == "c-handle" ||
                name == "c-close!" || name == "c-handle-live?" || name == "c-handle-tag" ||
+               name == "ext:load" || name == "ext:func" || name == "ext:registered?" ||
                name == "ac:build" || name == "ac:find-all" || name == "ac:pattern-count" ||
                name == "ac:release!" || name == "vec:f32-pack" || name == "vec:f64-pack" ||
                name == "vec:f32-matrix" || name == "vec:f64-matrix" || name == "vec:top-k" ||

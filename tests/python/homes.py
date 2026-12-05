@@ -683,6 +683,18 @@ HOMES: tuple[Home, ...] = (
         note="Precompiled native artifacts: build a tar.zst, verify ed25519, and call the host export.",
     ),
     _h(
+        "aura ext",
+        "python",
+        "tests/python/process/test_aura_ext.py",
+        ("aura ext", "ext load"),
+        roots=(
+            "include/aura_ext.h",
+            "lib/rt/ext.c",
+            "docs/abi/aura-ext.md",
+        ),
+        note="Stable C ABI: one primitive table for a loaded .so, c-func, and AOT-C.",
+    ),
+    _h(
         "arena",
         "cpp",
         "tests/core/test_arena_batch.cpp",
