@@ -167,7 +167,7 @@ Transitive git URLs come from downloaded manifests and are untrusted.
 |---|---|---|
 | git URLs: `https://`, `ssh://`, `git@host:path`, `file://`, absolute path; never a leading `-` | `git://`, `http://` refused | `AURA_PKG_ALLOW_INSECURE=1` |
 | curl downloads: https only, also across redirects | on | `AURA_PKG_ALLOW_INSECURE=1` |
-| Total time per git/curl/tar process (then SIGTERM, SIGKILL to its group) | 120 s | `AURA_PKG_TIMEOUT=<seconds>` |
+| Total time per git/curl/tar process (then its process group is killed) | 120 s | `AURA_PKG_TIMEOUT=<seconds>` |
 | Bytes per download and per fetched package | 256 MiB | `AURA_PKG_MAX_BYTES=<bytes>` |
 | Files per fetched package | 20000 | `AURA_PKG_MAX_FILES=<n>` |
 
@@ -192,7 +192,7 @@ It installs nothing.
 | `curl` | download https archives and native artifacts | an https package whose git fetch failed; a remote native artifact |
 | `tar` | list and unpack source tarballs | a tarball source, the https archive fallback |
 | `zstd` | `tar --zstd` for `.tar.zst` source tarballs | `.tar.zst` sources only |
-| `libzstd.so.1` (dlopen) | unpack native artifacts (`AURA_PKG_LIBZSTD` names another path) | packages with a native artifact for this target |
+| `libzstd.so.1` (dlopen) | unpack native artifacts (`AURA_PKG_LIBZSTD=<absolute path>` names another file) | packages with a native artifact for this target |
 | `cc` | compile `native/ext.c` | `aura pkg build` only |
 
 Nothing is needed for path dependencies, `./vendor`, packages already in

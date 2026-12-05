@@ -49,7 +49,9 @@ namespace {
     };
 
     std::string trim_view(std::string_view text) {
-        auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+        auto space = [](char chr) {
+            return chr == ' ' || chr == '\t' || chr == '\r' || chr == '\n';
+        };
         std::size_t begin = 0;
         while (begin < text.size() && space(text[begin]))
             ++begin;
@@ -60,9 +62,9 @@ namespace {
     }
 
     void lower_ascii(std::string& text) {
-        for (char& c : text) {
-            if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c - 'A' + 'a');
+        for (char& chr : text) {
+            if (chr >= 'A' && chr <= 'Z')
+                chr = static_cast<char>(chr - 'A' + 'a');
         }
     }
 
@@ -73,8 +75,8 @@ namespace {
             return false;
         out.clear();
         for (std::size_t index = 1; index + 1 < text.size(); ++index) {
-            const char c = text[index];
-            if (c == '\\' && index + 2 < text.size()) {
+            const char chr = text[index];
+            if (chr == '\\' && index + 2 < text.size()) {
                 const char next = text[index + 1];
                 ++index;
                 if (next == 'n')
@@ -84,7 +86,7 @@ namespace {
                 else
                     out.push_back(next);
             } else {
-                out.push_back(c);
+                out.push_back(chr);
             }
         }
         return true;
@@ -93,16 +95,16 @@ namespace {
     std::string quote(std::string_view text) {
         std::string out;
         out.push_back('"');
-        for (const unsigned char c : text) {
-            if (c == '\\' || c == '"') {
+        for (const unsigned char chr : text) {
+            if (chr == '\\' || chr == '"') {
                 out.push_back('\\');
-                out.push_back(static_cast<char>(c));
-            } else if (c == '\n') {
+                out.push_back(static_cast<char>(chr));
+            } else if (chr == '\n') {
                 out += "\\n";
-            } else if (c == '\t') {
+            } else if (chr == '\t') {
                 out += "\\t";
             } else {
-                out.push_back(static_cast<char>(c));
+                out.push_back(static_cast<char>(chr));
             }
         }
         out.push_back('"');
@@ -142,11 +144,11 @@ namespace {
                 }
                 continue;
             }
-            const std::size_t eq = trimmed.find('=');
-            if (eq == std::string::npos)
+            const std::size_t eq_pos = trimmed.find('=');
+            if (eq_pos == std::string::npos)
                 continue;
-            const std::string key = trim_view(std::string_view(trimmed).substr(0, eq));
-            const std::string raw = trim_view(std::string_view(trimmed).substr(eq + 1));
+            const std::string key = trim_view(std::string_view(trimmed).substr(0, eq_pos));
+            const std::string raw = trim_view(std::string_view(trimmed).substr(eq_pos + 1));
             if (current == nullptr || raw.empty() || raw.front() != '"')
                 continue;
             std::string value;
@@ -372,8 +374,8 @@ namespace {
         if (!guard::remote_allowed(remote, error))
             return false;
         if (!pin.commit.empty() && !hex_digits(pin.commit, 40)) {
-            error = std::format("error: lockfile commit for \"{}\" is not a 40-digit hex id",
-                                pin.name);
+            error =
+                std::format("error: lockfile commit for \"{}\" is not a 40-digit hex id", pin.name);
             return false;
         }
         const guard::Limits lim = guard::limits();
@@ -388,18 +390,12 @@ namespace {
         for (const std::string& tag : tags) {
             fs::remove_all(dest, ec);
             std::string cmd_error;
-            const std::vector<std::string> args{"-c",
-                                                "core.autocrlf=false",
-                                                "-c",
-                                                "advice.detachedHead=false",
-                                                "clone",
-                                                "--depth",
-                                                "1",
-                                                "--branch",
-                                                tag,
-                                                "--",
-                                                remote,
-                                                dest.string()};
+            const std::vector<std::string> args{"-c",    "core.autocrlf=false",
+                                                "-c",    "advice.detachedHead=false",
+                                                "clone", "--depth",
+                                                "1",     "--branch",
+                                                tag,     "--",
+                                                remote,  dest.string()};
             RunStatus ran = RunStatus::Ok;
             if (!run_command(Tool::Git, args, nullptr, cmd_error, &ran)) {
                 last = cmd_error;
@@ -437,23 +433,24 @@ namespace {
                 error = std::format("error: cannot create {}", dest.string());
                 return false;
             }
-            if (!run_command(Tool::Git, {"-c", "core.autocrlf=false", "init", dest.string()}, nullptr,
-                             error))
-                return false;
-            if (!run_command(Tool::Git, {"-C", dest.string(), "remote", "add", "--", "origin", remote},
+            if (!run_command(Tool::Git, {"-c", "core.autocrlf=false", "init", dest.string()},
                              nullptr, error))
                 return false;
-            if (!run_command(
-                    Tool::Git, {"-C", dest.string(), "fetch", "--depth", "1", "origin", pin.commit},
-                    nullptr, error)) {
+            if (!run_command(Tool::Git,
+                             {"-C", dest.string(), "remote", "add", "--", "origin", remote},
+                             nullptr, error))
+                return false;
+            if (!run_command(Tool::Git,
+                             {"-C", dest.string(), "fetch", "--depth", "1", "origin", pin.commit},
+                             nullptr, error)) {
                 fs::remove_all(dest, ec);
                 if (!last.empty())
                     error = last;
                 return false;
             }
-            if (!run_command(
-                    Tool::Git, {"-C", dest.string(), "checkout", "--detach", "--quiet", "FETCH_HEAD"},
-                    nullptr, error)) {
+            if (!run_command(Tool::Git,
+                             {"-C", dest.string(), "checkout", "--detach", "--quiet", "FETCH_HEAD"},
+                             nullptr, error)) {
                 fs::remove_all(dest, ec);
                 return false;
             }
@@ -539,9 +536,10 @@ namespace {
                                 url);
             return false;
         }
-        return run_command(Tool::Curl, {"--fail", "--silent", "--show-error", "--location", "--proto",
-                            proto, "--proto-redir", proto, "--connect-timeout", "10",
-                            "--max-time", std::to_string(lim.timeout_seconds), "--max-filesize",
+        return run_command(Tool::Curl,
+                           {"--fail", "--silent", "--show-error", "--location", "--proto", proto,
+                            "--proto-redir", proto, "--connect-timeout", "10", "--max-time",
+                            std::to_string(lim.timeout_seconds), "--max-filesize",
                             std::to_string(lim.max_bytes), "--output", dest.string(), url},
                            nullptr, error);
     }
@@ -851,26 +849,27 @@ namespace {
                 const fs::path tmp = hash_path.string() +
                                      std::format(".tmp-{}-{}", static_cast<long long>(::getpid()),
                                                  static_cast<long long>(stamp));
-                const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-                if (fd >= 0) {
+                const int out_fd =
+                    ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+                if (out_fd >= 0) {
                     std::string body(tree_hash);
                     body.push_back('\n');
                     std::string_view rest(body);
                     bool wrote = true;
                     while (!rest.empty()) {
-                        const ssize_t n = ::write(fd, rest.data(), rest.size());
-                        if (n < 0) {
+                        const ssize_t written = ::write(out_fd, rest.data(), rest.size());
+                        if (written < 0) {
                             if (errno == EINTR)
                                 continue;
                             wrote = false;
                             break;
                         }
-                        rest.remove_prefix(static_cast<std::size_t>(n));
+                        rest.remove_prefix(static_cast<std::size_t>(written));
                     }
-                    if (wrote && ::close(fd) != 0)
+                    if (wrote && ::close(out_fd) != 0)
                         wrote = false;
                     else if (!wrote)
-                        ::close(fd);
+                        ::close(out_fd);
                     if (wrote)
                         fs::rename(tmp, hash_path, ec);
                     if (!wrote || ec)
@@ -1226,8 +1225,7 @@ bool verify_project(const fs::path& project, std::vector<PinReport>& rows, std::
     return all_ok;
 }
 
-bool project_tool_needs(const fs::path& project, std::vector<ToolNeed>& needs,
-                        std::string& error) {
+bool project_tool_needs(const fs::path& project, std::vector<ToolNeed>& needs, std::string& error) {
     std::vector<Pin> pins;
     if (!read_lock_pins(project, pins, error))
         return false;
@@ -1364,8 +1362,8 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         const fs::path tmp =
             vendor / std::format("MANIFEST.tmp-{}-{}", static_cast<long long>(::getpid()),
                                  static_cast<long long>(stamp) + attempt);
-        const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-        if (fd < 0) {
+        const int out_fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        if (out_fd < 0) {
             if (errno == EEXIST)
                 continue;
             error = "error: cannot write vendor/MANIFEST";
@@ -1374,19 +1372,19 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         std::string_view rest(body);
         bool wrote = true;
         while (!rest.empty()) {
-            const ssize_t n = ::write(fd, rest.data(), rest.size());
-            if (n < 0) {
+            const ssize_t written = ::write(out_fd, rest.data(), rest.size());
+            if (written < 0) {
                 if (errno == EINTR)
                     continue;
                 wrote = false;
                 break;
             }
-            rest.remove_prefix(static_cast<std::size_t>(n));
+            rest.remove_prefix(static_cast<std::size_t>(written));
         }
-        if (wrote && ::close(fd) != 0)
+        if (wrote && ::close(out_fd) != 0)
             wrote = false;
         else if (!wrote)
-            ::close(fd);
+            ::close(out_fd);
         if (!wrote) {
             fs::remove(tmp, ec);
             error = "error: cannot write vendor/MANIFEST";

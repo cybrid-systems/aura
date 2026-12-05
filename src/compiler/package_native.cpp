@@ -26,6 +26,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -182,7 +183,16 @@ namespace {
         const bool overridden = override_name != nullptr && *override_name != '\0';
         std::string reason;
         if (overridden) {
-            api.handle = ::dlopen(override_name, RTLD_LAZY | RTLD_LOCAL);
+            // Only an absolute path is accepted: a bare name would be looked
+            // up through the loader path, which is what the override avoids.
+            const std::string_view chosen(override_name);
+            if (!chosen.starts_with('/')) {
+                reason = "AURA_PKG_LIBZSTD must be an absolute path";
+            } else {
+                // The user's own environment names the library to load.
+                // NOLINTNEXTLINE(clang-analyzer-optin.taint.GenericTaint)
+                api.handle = ::dlopen(override_name, RTLD_LAZY | RTLD_LOCAL);
+            }
         } else {
             api.handle = ::dlopen("libzstd.so.1", RTLD_LAZY | RTLD_LOCAL);
             if (api.handle == nullptr) {
@@ -199,8 +209,7 @@ namespace {
                 "install the zstd runtime library (Debian/Ubuntu: libzstd1, "
                 "Fedora/openEuler: libzstd) or set AURA_PKG_LIBZSTD=/path/to/libzstd.so.1; "
                 "run `aura pkg doctor`",
-                reason.empty() ? std::string(overridden ? override_name : "libzstd.so.1")
-                               : reason);
+                reason.empty() ? std::string(overridden ? override_name : "libzstd.so.1") : reason);
             return false;
         }
         api.compress = load_symbol<decltype(api.compress)>(api.handle, "ZSTD_compress");

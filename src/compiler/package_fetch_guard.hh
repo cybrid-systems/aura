@@ -66,8 +66,8 @@ enum class RunStatus : std::uint8_t { Ok, Failed, TimedOut, Missing };
 
 // Run `tool` with `args` (without the program name) and capture
 // stdout/stderr in a private 0700 temp dir (O_EXCL | O_NOFOLLOW). The
-// child gets its own process group; past the timeout the group gets
-// SIGTERM, then SIGKILL. A program that cannot be executed is reported by
+// child gets its own process group; past the timeout the whole group is
+// killed (SIGKILL). A program that cannot be executed is reported by
 // name with a pointer to `aura pkg doctor`, never as a generic failure.
 [[nodiscard]] RunStatus run_tool(Tool tool, const std::vector<std::string>& args,
                                  std::string* output, std::string& error);

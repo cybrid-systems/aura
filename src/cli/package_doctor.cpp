@@ -21,148 +21,149 @@
 namespace aura::cli {
 namespace {
 
-namespace fs = std::filesystem;
-namespace guard = aura::pkg::guard;
+    namespace fs = std::filesystem;
+    namespace guard = aura::pkg::guard;
 
-enum class Status : std::uint8_t { Ok, Warn, Fail };
+    enum class Status : std::uint8_t { Ok, Warn, Fail };
 
-std::string_view status_name(Status status) {
-    switch (status) {
-    case Status::Ok:
-        return "ok";
-    case Status::Warn:
-        return "warn";
-    case Status::Fail:
+    std::string_view status_name(Status status) {
+        switch (status) {
+            case Status::Ok:
+                return "ok";
+            case Status::Warn:
+                return "warn";
+            case Status::Fail:
+                return "fail";
+        }
         return "fail";
     }
-    return "fail";
-}
 
-struct Check {
-    std::string name;
-    Status status = Status::Ok;
-    std::string detail;
-    std::string hint;
-};
+    struct Check {
+        std::string name;
+        Status status = Status::Ok;
+        std::string detail;
+        std::string hint;
+    };
 
-std::string first_line(std::string_view text) {
-    const auto eol = text.find('\n');
-    std::string line(text.substr(0, eol));
-    while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
-        line.pop_back();
-    return line;
-}
-
-// Needed by the project, and not only on the archive fallback path?
-bool required(const std::vector<aura::pkg::ToolNeed>& needs, std::string_view tool,
-              bool& any_use) {
-    any_use = false;
-    bool hard = false;
-    for (const auto& need : needs) {
-        if (need.tool != tool)
-            continue;
-        any_use = true;
-        hard = hard || !need.fallback;
+    std::string first_line(std::string_view text) {
+        const auto eol = text.find('\n');
+        std::string line(text.substr(0, eol));
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+            line.pop_back();
+        return line;
     }
-    return hard;
-}
 
-std::string install_hint(std::string_view program) {
-    return std::format("install {} (Debian/Ubuntu: apt install {}; Fedora/openEuler: dnf "
-                       "install {}) or put it on PATH",
-                       program, program, program);
-}
+    // Needed by the project, and not only on the archive fallback path?
+    bool required(const std::vector<aura::pkg::ToolNeed>& needs, std::string_view tool,
+                  bool& any_use) {
+        any_use = false;
+        bool hard = false;
+        for (const auto& need : needs) {
+            if (need.tool != tool)
+                continue;
+            any_use = true;
+            hard = hard || !need.fallback;
+        }
+        return hard;
+    }
 
-Check program_check(guard::Tool tool, const std::vector<aura::pkg::ToolNeed>& needs,
-                    bool have_project) {
-    const std::string program(guard::tool_program(tool));
-    Check check{"tool:" + program, Status::Ok, "", ""};
-    const std::string path = guard::find_on_path(program);
-    bool used = false;
-    const bool hard = required(needs, program, used);
-    if (path.empty()) {
-        check.status = hard ? Status::Fail : Status::Warn;
-        check.detail = std::format("{} not found on PATH ({})", program, guard::tool_purpose(tool));
-        if (have_project && !used)
-            check.detail += "; this project does not need it";
-        else if (used && !hard)
-            check.detail += "; this project needs it only if git cannot fetch";
-        check.hint = install_hint(program == "zstd" ? "zstd" : program);
+    std::string install_hint(std::string_view program) {
+        return std::format("install {} (Debian/Ubuntu: apt install {}; Fedora/openEuler: dnf "
+                           "install {}) or put it on PATH",
+                           program, program, program);
+    }
+
+    Check program_check(guard::Tool tool, const std::vector<aura::pkg::ToolNeed>& needs,
+                        bool have_project) {
+        const std::string program(guard::tool_program(tool));
+        Check check{"tool:" + program, Status::Ok, "", ""};
+        const std::string path = guard::find_on_path(program);
+        bool used = false;
+        const bool hard = required(needs, program, used);
+        if (path.empty()) {
+            check.status = hard ? Status::Fail : Status::Warn;
+            check.detail =
+                std::format("{} not found on PATH ({})", program, guard::tool_purpose(tool));
+            if (have_project && !used)
+                check.detail += "; this project does not need it";
+            else if (used && !hard)
+                check.detail += "; this project needs it only if git cannot fetch";
+            check.hint = install_hint(program == "zstd" ? "zstd" : program);
+            return check;
+        }
+        std::string version;
+        std::string error;
+        const std::vector<std::string> args{tool == guard::Tool::Zstd ? "-V" : "--version"};
+        if (guard::run_tool(tool, args, &version, error) == guard::RunStatus::Ok)
+            check.detail = std::format("{} ({})", path, first_line(version));
+        else
+            check.detail = path;
         return check;
     }
-    std::string version;
-    std::string error;
-    const std::vector<std::string> args{tool == guard::Tool::Zstd ? "-V" : "--version"};
-    if (guard::run_tool(tool, args, &version, error) == guard::RunStatus::Ok)
-        check.detail = std::format("{} ({})", path, first_line(version));
-    else
-        check.detail = path;
-    return check;
-}
 
-Check env_check(const char* name, bool path_like) {
-    Check check{std::string("env:") + name, Status::Ok, "", ""};
-    const char* raw = std::getenv(name);
-    if (raw == nullptr || *raw == '\0') {
-        check.detail = "unset";
-        return check;
-    }
-    const std::string value(raw);
-    check.detail = value;
-    if (!path_like)
-        return check;
-    std::string local = value;
-    if (local.starts_with("file://"))
-        local.erase(0, 7);
-    else if (local.find("://") != std::string::npos) {
-        if (local.starts_with("http://") && !guard::limits().allow_insecure) {
+    Check env_check(const char* name, bool path_like) {
+        Check check{std::string("env:") + name, Status::Ok, "", ""};
+        const char* raw = std::getenv(name);
+        if (raw == nullptr || *raw == '\0') {
+            check.detail = "unset";
+            return check;
+        }
+        const std::string value(raw);
+        check.detail = value;
+        if (!path_like)
+            return check;
+        std::string local = value;
+        if (local.starts_with("file://"))
+            local.erase(0, 7);
+        else if (local.find("://") != std::string::npos) {
+            if (local.starts_with("http://") && !guard::limits().allow_insecure) {
+                check.status = Status::Fail;
+                check.hint = "use https:// or set AURA_PKG_ALLOW_INSECURE=1";
+            }
+            return check;
+        }
+        std::error_code ec;
+        if (!fs::is_directory(local, ec) || ::access(local.c_str(), R_OK | X_OK) != 0) {
             check.status = Status::Fail;
-            check.hint = "use https:// or set AURA_PKG_ALLOW_INSECURE=1";
+            check.detail += " (not a readable directory)";
+            check.hint = std::format("fix or unset {}", name);
         }
         return check;
     }
-    std::error_code ec;
-    if (!fs::is_directory(local, ec) || ::access(local.c_str(), R_OK | X_OK) != 0) {
-        check.status = Status::Fail;
-        check.detail += " (not a readable directory)";
-        check.hint = std::format("fix or unset {}", name);
-    }
-    return check;
-}
 
-Check cache_check() {
-    Check check{"cache", Status::Ok, "", ""};
-    const char* home = std::getenv("HOME");
-    if (home == nullptr || *home == '\0') {
-        check.status = Status::Fail;
-        check.detail = "HOME is not set";
-        check.hint = "set HOME; the cache lives in $HOME/.aura/pkg";
+    Check cache_check() {
+        Check check{"cache", Status::Ok, "", ""};
+        const char* home = std::getenv("HOME");
+        if (home == nullptr || *home == '\0') {
+            check.status = Status::Fail;
+            check.detail = "HOME is not set";
+            check.hint = "set HOME; the cache lives in $HOME/.aura/pkg";
+            return check;
+        }
+        const fs::path cache = fs::path(home) / ".aura" / "pkg";
+        fs::path probe = cache;
+        std::error_code ec;
+        while (!probe.empty() && !fs::exists(probe, ec))
+            probe = probe.parent_path();
+        if (probe.empty() || ::access(probe.c_str(), W_OK | X_OK) != 0) {
+            check.status = Status::Fail;
+            check.detail = std::format("{} is not writable", cache.string());
+            check.hint = "make the directory writable, or use aura vendor and --frozen";
+            return check;
+        }
+        const auto space = fs::space(probe, ec);
+        if (ec) {
+            check.detail = cache.string();
+            return check;
+        }
+        constexpr std::uintmax_t kMiB = 1024U * 1024U;
+        check.detail = std::format("{} ({} MiB free)", cache.string(), space.available / kMiB);
+        if (space.available < 256U * kMiB) {
+            check.status = Status::Warn;
+            check.hint = "less than 256 MiB free for the package cache";
+        }
         return check;
     }
-    const fs::path cache = fs::path(home) / ".aura" / "pkg";
-    fs::path probe = cache;
-    std::error_code ec;
-    while (!probe.empty() && !fs::exists(probe, ec))
-        probe = probe.parent_path();
-    if (probe.empty() || ::access(probe.c_str(), W_OK | X_OK) != 0) {
-        check.status = Status::Fail;
-        check.detail = std::format("{} is not writable", cache.string());
-        check.hint = "make the directory writable, or use aura vendor and --frozen";
-        return check;
-    }
-    const auto space = fs::space(probe, ec);
-    if (ec) {
-        check.detail = cache.string();
-        return check;
-    }
-    constexpr std::uintmax_t kMiB = 1024U * 1024U;
-    check.detail = std::format("{} ({} MiB free)", cache.string(), space.available / kMiB);
-    if (space.available < 256U * kMiB) {
-        check.status = Status::Warn;
-        check.hint = "less than 256 MiB free for the package cache";
-    }
-    return check;
-}
 
 } // namespace
 
@@ -179,7 +180,8 @@ int run_pkg_doctor(const std::optional<fs::path>& project, bool json) {
             checks.push_back(Check{"project", Status::Fail, error, "fix aura.lock"});
     }
     const bool have_lock = project && lock_note.empty();
-    for (const auto tool : {guard::Tool::Git, guard::Tool::Curl, guard::Tool::Tar, guard::Tool::Zstd})
+    for (const auto tool :
+         {guard::Tool::Git, guard::Tool::Curl, guard::Tool::Tar, guard::Tool::Zstd})
         checks.push_back(program_check(tool, needs, have_lock));
     {
         Check lib{"lib:libzstd", Status::Ok, "", ""};

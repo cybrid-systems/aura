@@ -3,73 +3,82 @@
 #include "compiler/package_fetch_guard.hh"
 
 #include <fcntl.h>
-#include <signal.h>
+#include <signal.h> // NOLINT(modernize-deprecated-headers): POSIX kill(), not <csignal>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <array>
 #include <cerrno>
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
 #include <iterator>
+#include <memory>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
+#include <vector>
 
 namespace aura::pkg::guard {
 namespace {
 
-namespace fs = std::filesystem;
+    namespace fs = std::filesystem;
 
-std::uint64_t env_u64(const char* name, std::uint64_t fallback) noexcept {
-    const char* raw = std::getenv(name);
-    if (raw == nullptr || *raw == '\0')
-        return fallback;
-    std::uint64_t value = 0;
-    const std::string_view text(raw);
-    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (ec != std::errc{} || ptr != text.data() + text.size() || value == 0)
-        return fallback;
-    return value;
-}
-
-std::string trim(std::string_view text) {
-    while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
-        text.remove_suffix(1);
-    while (!text.empty() && (text.front() == '\n' || text.front() == ' '))
-        text.remove_prefix(1);
-    return std::string(text);
-}
-
-void slurp(const fs::path& path, std::string& out) {
-    std::ifstream in(path, std::ios::binary);
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-// Split one listing line into whitespace-separated fields; the name is
-// everything after `fields_before_name` fields (names may hold spaces).
-bool split_listing(std::string_view line, std::size_t fields_before_name,
-                   std::vector<std::string_view>& fields, std::string_view& name) {
-    fields.clear();
-    std::size_t pos = 0;
-    while (fields.size() < fields_before_name) {
-        while (pos < line.size() && line[pos] == ' ')
-            ++pos;
-        const std::size_t start = pos;
-        while (pos < line.size() && line[pos] != ' ')
-            ++pos;
-        if (start == pos)
-            return false;
-        fields.push_back(line.substr(start, pos - start));
+    std::uint64_t env_u64(const char* name, std::uint64_t fallback) noexcept {
+        const char* raw = std::getenv(name);
+        if (raw == nullptr || *raw == '\0')
+            return fallback;
+        std::uint64_t value = 0;
+        const std::string_view text(raw);
+        const char* const last = std::to_address(text.end());
+        const auto [ptr, ec] = std::from_chars(std::to_address(text.begin()), last, value);
+        if (ec != std::errc{} || ptr != last || value == 0)
+            return fallback;
+        return value;
     }
-    if (pos >= line.size() || line[pos] != ' ')
-        return false;
-    name = line.substr(pos + 1);
-    return !name.empty();
-}
+
+    std::string trim(std::string_view text) {
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+            text.remove_suffix(1);
+        while (!text.empty() && (text.front() == '\n' || text.front() == ' '))
+            text.remove_prefix(1);
+        return std::string(text);
+    }
+
+    void slurp(const fs::path& path, std::string& out) {
+        std::ifstream file(path, std::ios::binary);
+        out.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+
+    // Split one listing line into whitespace-separated fields; the name is
+    // everything after `fields_before_name` fields (names may hold spaces).
+    bool split_listing(std::string_view line, std::size_t fields_before_name,
+                       std::vector<std::string_view>& fields, std::string_view& name) {
+        fields.clear();
+        std::size_t pos = 0;
+        while (fields.size() < fields_before_name) {
+            while (pos < line.size() && line[pos] == ' ')
+                ++pos;
+            const std::size_t start = pos;
+            while (pos < line.size() && line[pos] != ' ')
+                ++pos;
+            if (start == pos)
+                return false;
+            fields.push_back(line.substr(start, pos - start));
+        }
+        if (pos >= line.size() || line[pos] != ' ')
+            return false;
+        name = line.substr(pos + 1);
+        return !name.empty();
+    }
 
 } // namespace
 
@@ -184,9 +193,9 @@ bool check_tar_listing(std::string_view listing, const Limits& lim, std::string&
         }
         std::uint64_t size = 0;
         const auto size_text = fields[2];
-        const auto [ptr, ec] =
-            std::from_chars(size_text.data(), size_text.data() + size_text.size(), size);
-        if (ec != std::errc{} || ptr != size_text.data() + size_text.size()) {
+        const char* const last = std::to_address(size_text.end());
+        const auto [ptr, ec] = std::from_chars(std::to_address(size_text.begin()), last, size);
+        if (ec != std::errc{} || ptr != last) {
             error = std::format("error: source archive: bad size in listing line \"{}\"",
                                 line.substr(0, 120));
             return false;
@@ -210,19 +219,19 @@ bool check_tar_listing(std::string_view listing, const Limits& lim, std::string&
 }
 
 bool check_tree_size(const std::string& root, const Limits& lim, std::string& error) {
-    std::error_code ec;
+    std::error_code err_code;
     std::uint64_t files = 0;
     std::uint64_t total = 0;
-    for (fs::recursive_directory_iterator it(root, fs::directory_options::none, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        const auto status = it->symlink_status(ec);
-        if (ec)
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::none, err_code), end;
+         !err_code && it != end; it.increment(err_code)) {
+        const auto status = it->symlink_status(err_code);
+        if (err_code)
             break;
         if (!fs::is_regular_file(status))
             continue;
         ++files;
-        total += it->file_size(ec);
-        if (ec)
+        total += it->file_size(err_code);
+        if (err_code)
             break;
         if (files > lim.max_files) {
             error = std::format("error: package has more than {} files; set AURA_PKG_MAX_FILES "
@@ -237,8 +246,8 @@ bool check_tree_size(const std::string& root, const Limits& lim, std::string& er
             return false;
         }
     }
-    if (ec) {
-        error = std::format("error: cannot measure {}: {}", root, ec.message());
+    if (err_code) {
+        error = std::format("error: cannot measure {}: {}", root, err_code.message());
         return false;
     }
     return true;
@@ -246,28 +255,28 @@ bool check_tree_size(const std::string& root, const Limits& lim, std::string& er
 
 std::string_view tool_program(Tool tool) noexcept {
     switch (tool) {
-    case Tool::Git:
-        return "git";
-    case Tool::Curl:
-        return "curl";
-    case Tool::Tar:
-        return "tar";
-    case Tool::Zstd:
-        return "zstd";
+        case Tool::Git:
+            return "git";
+        case Tool::Curl:
+            return "curl";
+        case Tool::Tar:
+            return "tar";
+        case Tool::Zstd:
+            return "zstd";
     }
     return "?";
 }
 
 std::string_view tool_purpose(Tool tool) noexcept {
     switch (tool) {
-    case Tool::Git:
-        return "clone git sources; aura publish reads the project checkout";
-    case Tool::Curl:
-        return "download https archives and native artifacts";
-    case Tool::Tar:
-        return "list and unpack source tarballs";
-    case Tool::Zstd:
-        return "tar --zstd for .tar.zst source tarballs";
+        case Tool::Git:
+            return "clone git sources; aura publish reads the project checkout";
+        case Tool::Curl:
+            return "download https archives and native artifacts";
+        case Tool::Tar:
+            return "list and unpack source tarballs";
+        case Tool::Zstd:
+            return "tar --zstd for .tar.zst source tarballs";
     }
     return "";
 }
@@ -286,7 +295,7 @@ std::string find_on_path(std::string_view program) {
         if (dir.empty())
             dir = ".";
         const std::string candidate = dir + "/" + std::string(program);
-        struct stat info {};
+        struct stat info{};
         if (::stat(candidate.c_str(), &info) == 0 && S_ISREG(info.st_mode) &&
             ::access(candidate.c_str(), X_OK) == 0)
             return candidate;
@@ -297,14 +306,14 @@ std::string find_on_path(std::string_view program) {
 
 namespace {
 
-std::string missing_message(std::string_view program, int err) {
-    if (err == ENOENT)
-        return std::format("error: required program `{}` not found on PATH; run `aura pkg "
-                           "doctor` to see which tools this project needs",
-                           program);
-    return std::format("error: required program `{}` cannot be run ({}); run `aura pkg doctor`",
-                       program, std::generic_category().message(err));
-}
+    std::string missing_message(std::string_view program, int err) {
+        if (err == ENOENT)
+            return std::format("error: required program `{}` not found on PATH; run `aura pkg "
+                               "doctor` to see which tools this project needs",
+                               program);
+        return std::format("error: required program `{}` cannot be run ({}); run `aura pkg doctor`",
+                           program, std::generic_category().message(err));
+    }
 
 } // namespace
 
@@ -315,26 +324,32 @@ RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string*
     // Private capture directory: mkdtemp is 0700 and unpredictable, the files
     // are created O_EXCL | O_NOFOLLOW inside it, so nothing pre-placed in a
     // shared /tmp can redirect the writes.
-    std::error_code ec;
-    std::string templ = (fs::temp_directory_path(ec) / "aura-pkg-XXXXXX").string();
-    if (ec || ::mkdtemp(templ.data()) == nullptr) {
+    std::error_code err_code;
+    std::string templ = (fs::temp_directory_path(err_code) / "aura-pkg-XXXXXX").string();
+    // mkdtemp is POSIX, declared by <cstdlib>.
+    // NOLINTNEXTLINE(misc-include-cleaner)
+    if (err_code || ::mkdtemp(templ.data()) == nullptr) {
         error = "error: cannot create a private temp directory";
         return RunStatus::Failed;
     }
     const fs::path dir(templ);
     const fs::path out_path = dir / "out";
     const fs::path err_path = dir / "err";
-    auto cleanup = [&] { fs::remove_all(dir, ec); };
+    const auto cleanup = [&] { fs::remove_all(dir, err_code); };
     const int flags = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC;
+    // open(2) takes the mode through its C variadic tail.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
     const int out_fd = ::open(out_path.c_str(), flags, 0600);
-    const int err_fd = out_fd < 0 ? -1 : ::open(err_path.c_str(), flags, 0600);
+    int err_fd = -1;
+    if (out_fd >= 0)
+        err_fd = ::open(err_path.c_str(), flags, 0600); // NOLINT(cppcoreguidelines-pro-type-vararg)
     // exec-status pipe: closed by a successful exec (CLOEXEC); a failed exec
     // writes its errno, so "not installed" is never guessed from exit 127.
-    int exec_pipe[2] = {-1, -1};
-    if (out_fd < 0 || err_fd < 0 || ::pipe2(exec_pipe, O_CLOEXEC) != 0) {
-        for (const int fd : {out_fd, err_fd})
-            if (fd >= 0)
-                ::close(fd);
+    std::array<int, 2> exec_pipe{-1, -1};
+    if (out_fd < 0 || err_fd < 0 || ::pipe2(exec_pipe.data(), O_CLOEXEC) != 0) {
+        for (const int fdesc : {out_fd, err_fd})
+            if (fdesc >= 0)
+                ::close(fdesc);
         cleanup();
         error = "error: cannot create capture files";
         return RunStatus::Failed;
@@ -351,28 +366,32 @@ RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string*
     const std::string allow = git_allow_protocol();
     const pid_t pid = ::fork();
     if (pid < 0) {
-        for (const int fd : {out_fd, err_fd, exec_pipe[0], exec_pipe[1]})
-            ::close(fd);
+        for (const int fdesc : {out_fd, err_fd, exec_pipe[0], exec_pipe[1]})
+            ::close(fdesc);
         cleanup();
         error = "error: cannot fork";
         return RunStatus::Failed;
     }
     if (pid == 0) {
         ::setpgid(0, 0);
+        // POSIX setenv, declared by <cstdlib>.
+        // NOLINTBEGIN(misc-include-cleaner)
         ::setenv("GIT_TERMINAL_PROMPT", "0", 1);
         ::setenv("GIT_CONNECT_TIMEOUT", "5", 1);
         ::setenv("GIT_ALLOW_PROTOCOL", allow.c_str(), 1);
         ::setenv("LC_ALL", "C", 1);
+        // NOLINTEND(misc-include-cleaner)
         ::dup2(out_fd, STDOUT_FILENO);
         ::dup2(err_fd, STDERR_FILENO);
         ::execvp(argv[0], argv.data());
         const int err = errno;
-        (void)!::write(exec_pipe[1], &err, sizeof err);
+        // Nothing is left to report to if this write fails.
+        [[maybe_unused]] const ssize_t sent = ::write(exec_pipe[1], &err, sizeof err);
         ::_exit(127);
     }
     ::setpgid(pid, pid);
-    for (const int fd : {out_fd, err_fd, exec_pipe[1]})
-        ::close(fd);
+    for (const int fdesc : {out_fd, err_fd, exec_pipe[1]})
+        ::close(fdesc);
     int exec_errno = 0;
     ssize_t got = 0;
     do {
@@ -385,6 +404,8 @@ RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string*
     int status = 0;
     bool timed_out = false;
     while (true) {
+        // WNOHANG / WIFEXITED / WEXITSTATUS come from <sys/wait.h>.
+        // NOLINTNEXTLINE(misc-include-cleaner)
         const pid_t done = ::waitpid(pid, &status, WNOHANG);
         if (done == pid)
             break;
@@ -395,11 +416,8 @@ RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string*
         }
         if (std::chrono::steady_clock::now() >= deadline) {
             timed_out = true;
-            ::kill(-pid, SIGTERM);
-            const auto grace = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-            while (::waitpid(pid, &status, WNOHANG) == 0 &&
-                   std::chrono::steady_clock::now() < grace)
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            // The fetch writes only into a throwaway directory the caller
+            // removes, so the whole group is killed at once (no grace).
             ::kill(-pid, SIGKILL);
             (void)::waitpid(pid, &status, 0);
             break;
@@ -423,6 +441,7 @@ RunStatus run_tool(Tool tool, const std::vector<std::string>& args, std::string*
     }
     if (output != nullptr)
         *output = stdout_text;
+    // NOLINTNEXTLINE(misc-include-cleaner)
     if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
         return RunStatus::Ok;
     // GNU tar runs the zstd program for --zstd; name it, not tar.

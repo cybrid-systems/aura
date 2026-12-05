@@ -136,6 +136,11 @@ class PkgDoctor(unittest.TestCase):
         row = next(c for c in report["checks"] if c["name"] == "lib:libzstd")
         self.assertNotEqual(row["status"], "ok")
         self.assertIn("libzstd", row["hint"])
+        # A bare name would go through the loader path the override exists to avoid.
+        _ran, report = self.doctor(repo, AURA_PKG_LIBZSTD="libzstd.so.1")
+        row = next(c for c in report["checks"] if c["name"] == "lib:libzstd")
+        self.assertNotEqual(row["status"], "ok")
+        self.assertIn("must be an absolute path", row["detail"])
 
     def test_doctor_all_ok(self) -> None:
         plain = self.root / "plain"

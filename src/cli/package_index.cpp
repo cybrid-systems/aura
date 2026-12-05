@@ -1524,8 +1524,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     const std::string name = parsed.manifest().package.name;
     const std::string version = parsed.manifest().package.version;
     std::string toplevel;
-    if (!run_git({"-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel,
-                 error)) {
+    if (!run_git({"-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel, error)) {
         error = "error: package root is not a git checkout";
         return false;
     }
@@ -1555,8 +1554,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     const std::string spec = "v" + version + "^{commit}";
     std::string peeled;
     std::string tag_error;
-    if (!run_git({"-C", project.string(), "rev-parse", "--verify", spec}, &peeled,
-                 tag_error)) {
+    if (!run_git({"-C", project.string(), "rev-parse", "--verify", spec}, &peeled, tag_error)) {
         error = std::format("error: tag v{} is missing", version);
         return false;
     }
@@ -1571,8 +1569,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         return false;
     std::string remote;
     std::string remote_error;
-    if (!run_git({"-C", project.string(), "remote", "get-url", "origin"}, &remote,
-                 remote_error))
+    if (!run_git({"-C", project.string(), "remote", "get-url", "origin"}, &remote, remote_error))
         remote.clear();
     remote = aura::pkg::trim_copy(remote);
     if (remote.empty())
