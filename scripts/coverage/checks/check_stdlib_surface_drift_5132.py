@@ -23,6 +23,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 STD = ROOT / "lib" / "std"
+CONTRIB = ROOT / "lib" / "contrib"
+RETIRED = ROOT / "src" / "compiler" / "std_retired.hh"
+
+
+def moved_modules() -> dict[str, Path]:
+    """kStdLeaving rows with moved=true: std/<stem> forwards to lib/contrib/<package>."""
+    src = RETIRED.read_text(errors="replace")
+    rows = re.findall(r'\{"([a-z0-9-]+)",\s*"([a-z0-9-]+)",\s*"#\d+",\s*true\}', src)
+    return {stem: CONTRIB / pkg / (stem + ".aura") for stem, pkg in rows}
 
 
 def strip_line_comments(src: str) -> str:
@@ -97,7 +106,12 @@ def main() -> int:
     files = sorted(p.stem for p in STD.glob("*.aura"))
     print("INDEX entries: " + str(len(indexed)) + " | module files: " + str(len(files)))
 
-    missing_files = [m for m in indexed if not (STD / (m + ".aura")).exists()]
+    # A module that moved to a package (#5707) keeps its INDEX row while
+    # std/<stem> forwards; its file is the package copy.
+    moved = moved_modules()
+    missing_files = [
+        m for m in indexed if not (STD / (m + ".aura")).exists() and not (m in moved and moved[m].exists())
+    ]
     if missing_files:
         print("AC1 FAIL: indexed without a module file: " + ", ".join(missing_files))
         fails += 1
