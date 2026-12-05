@@ -38,7 +38,6 @@ class TestBindingClassify(unittest.TestCase):
     def test_test_paths(self):
         self.assertTrue(self.m.is_test("tests/core/test_arena_compact_hook_concurrent.cpp"))
         self.assertTrue(self.m.is_test("tests/edsl_self_test.aura"))
-        self.assertTrue(self.m.is_test("lib/std/edsl-test-harness.aura"))
         # scripts/run_pets_regression.py removed per Anqi 2026-07-19 directive wave 11 (broken — referenced deleted demos).
         self.assertFalse(self.m.is_test("docs/design/foo.md"))
 

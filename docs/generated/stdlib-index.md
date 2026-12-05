@@ -2,7 +2,7 @@
 
 # Standard library index (generated)
 
-**121** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**115** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
@@ -13,10 +13,8 @@
 | `std/algo-select` | `select:make` `select:features-fn!` `select:offline` `select:choose` `select:feedback!` `select:report` `select:drift?` `select:drift-score` … (+2) | lib/std/algo-select.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): choose the algorithm |
 | `std/algorithm` | `sort-stable` `sort-by` `binary-search` `merge-sorted` `merge` `sorted?` `unique` `min-by` … (+3) | Aura standard algorithm library |
 | `std/ant` | `pheromone:init` `pheromone:update` `pheromone:rank` `pheromone:score` `pheromone:export` `pheromone:evaporate!` `pheromone:types` `colony:search` | lib/std/ant.aura -- leaving for aura-evo-algos (#5707). mutation-type pheromone ranking + colony:search |
-| `std/ast-viz` | `ast:to-dot` `ast:to-dot-node` `mutation:trace` `mutation:trace-node` | — |
 | `std/ast` | `ast:summary-formatted` `ast:diff-formatted` `ast:validate-summary` `ast:version-summary` `ast:ref-stats` `ast:memory-pressure` `;` `thin` … (+14) | lib/std/ast.aura — High-level AST helpers (Issue #563 / #2734) |
 | `std/atomic-swap` | `make-binding` `binding-id` `binding-target-version` `binding-artifact-id` `binding-pending-target-version` `binding-pending-artifact-id` `binding-dirty?` `binding-target` … (+15) | lib/std/atomic-swap.aura — Issue #1380 |
-| `std/bench` | `all-tasks` `task-count` `run-rounds` `aggregate` `print-report` `run-one` `run-parallel` `bench:list-sort` … (+1) | — |
 | `std/bitwise` | `bitwise-not` `bitwise-and` `bitwise-ior` `bitwise-xor` `arithmetic-shift` `bit-count` `integer-length` `bitwise-if` … (+7) | lib/std/bitwise.aura — SRFI-151 bitwise operations (Issue #5003) |
 | `std/boids` | `boids:vec-add` `boids:vec-sub` `boids:vec-scale` `boids:vec-len` `boids:distance` `boids:separation` `boids:alignment` `boids:cohesion` … (+4) | lib/std/boids.aura — leaving for aura-evo-algos (#5707). Issue #2879 Boids-style coordination (not physics sim) |
 | `std/bus` | `bus:attach` `bus:detach` `bus:subscribe` `bus:publish` `bus:query` `bus:host` `bus:unhost` `bus:host?` … (+63) | std/bus — local tool bus surface (v0.3.0, Issue #5127) |
@@ -28,7 +26,6 @@
 | `std/cgen` | `cgen-expr` `cgen-stmt` `cgen-fn` `cgen-unit` `cgen-digest` `cgen-build-cached!` `cgen-cache-stats` `cgen-cache-clear!` | cgen.aura — leaving for aura-kir (#5708). C 代码生成 EDSL（最小原型，Issue #4802 第一步） |
 | `std/char` | `char=?` `char<?` `char>?` `char<=?` `char>=?` `char-ci=?` `char-ci<?` `char-ci>?` … (+13) | lib/std/char.aura — R7RS (scheme char) surface (Issue #5005) |
 | `std/combinators` | `compose` `curry` `rcurry` `partial2` `const` `identity` `flip` `complement` … (+1) | combinators.aura — Functional programming utilities |
-| `std/compat` | `query:siblings` `query:find-by-name` `query:nodes-with-marker` `query:subtree` | lib/std/compat.aura — temporary compatibility shims for demoted query:* |
 | `std/contract` | `contract:schema` `contract:help` `contract:set` `contract:set?` `contract:version` `contract:hash` `contract:audit` `contract:invariants` … (+27) | lib/std/contract.aura — Issue #5253 (v0.2.6, W2 wave 1): executable |
 | `std/core` | `core:any` `core:all` `core:zip-with` `core:group-by` `core:chunk` `core:running-sum` `core:safe-div` `core:format-currency` … (+2) | lib/std/core.aura — Core builtin high-level helpers (Issue #564) |
 | `std/csub` | — | lib/std/csub.aura — interpreter semantics of the no-runtime C subset |
@@ -37,7 +34,6 @@
 | `std/datetime` | `;` `Core` `timestamp` `timestamp-ms` `steady-ms` `timestamp->year` `timestamp->month` `timestamp->day` … (+20) | datetime.aura — Date and time utilities |
 | `std/diagnose` | `diagnose` | lib/std/diagnose.aura — error-string → fix plan (#5006) |
 | `std/edit-search` | `edit-search:run` `edit-search:legal` `edit-search:help` | lib/std/edit-search.aura — stage-aware tree search over AST edit sequences |
-| `std/edsl-test-harness` | `section` `it` `describe` `report` `summary` `total-pass` `total-fail` `reset-totals` … (+2) | Compatibility shim for std/test (#5224). New cases use test-case. |
 | `std/encoding` | `hex-encode` `hex-decode` `base64-encode` `base64-decode` | lib/std/encoding.aura — Encoding utilities |
 | `std/engine-metrics` | `engine-metrics:get` `engine-metrics:list` `engine-metrics:group` `engine-metrics:prefix` `engine-metrics:all` `engine-metrics:count` | lib/std/engine-metrics.aura — Issue #1433 thin wrappers around (engine:metrics) |
 | `std/evo-core` | `evo:help` `evo:schema` `evo:candidate` `evo:candidate?` `evo:child` `evo:candidate-id` `evo:candidate-genome` `evo:candidate-parents` … (+38) | lib/std/evo-core.aura — Issue #4939 (v0.2 P0): the shared base every |
@@ -81,7 +77,6 @@
 | `std/parameter` | `make-parameter` `parameterize` `parameter?` `parameter-set!` | lib/std/parameter.aura — R7RS parameters (Issue #5005) |
 | `std/pareto` | `pareto:archive` `pareto:archive?` `pareto:insert!` `pareto:entries` `pareto:front` `pareto:size` `pareto:dominates?` `pareto:cd-dominates?` … (+17) | lib/std/pareto.aura — leaving for aura-evo-algos (#5707). Issue #4940 (v0.2 P1): algorithm-independent Pareto |
 | `std/persist` | `persist:save` `persist:load` `persist:info` `persist:version` `persist:format-version` `persist:round-trip?` | lib/std/persist.aura — Issue #1381 / #5144 |
-| `std/pipeline` | `synthesize:pipeline` | Aura std/pipeline — 代码生成管线 |
 | `std/portfolio` | `portfolio:make` `portfolio:add!` `portfolio:members` `portfolio:member` `portfolio:external` `portfolio:run` `portfolio:matrix` `portfolio:vbs` … (+2) | lib/std/portfolio.aura — leaving for aura-evo-algos (#5707). Issue #4945 (v0.2 P8): algorithm portfolios, |
 | `std/primitives` | `primitives:help` `primitives:list` `primitives:categories` `primitives:entry-points` `primitives:registry-file` `primitives:discover` `primitives:reference` | lib/std/primitives.aura — Engine primitives discoverability (#1552) |
 | `std/process` | `sh` `sh-ok?` `which` `command-line` `get-environment-variable` `get-environment-variables` | lib/std/process.aura — Process management |
@@ -114,8 +109,7 @@
 | `std/surface` | `;` `──` `string` `(stdlib` `composition)` `string-split` `string-split-words` `string-join` … (+89) | lib/std/surface.aura — recommended public convenience surface (P3) |
 | `std/surrogate` | `surr:gp` `surr:knn` `surr:auto` `surr:model?` `surr:fit!` `surr:predict` `surr:ei` `surr:lcb` … (+7) | lib/std/surrogate.aura — leaving for aura-evo-algos (#5707). Issue #4943 (v0.2 P4): cheap prescreening for |
 | `std/swarm` | `swarm:init` `swarm:step!` `swarm:best` `swarm:population` `swarm:report` `swarm:export` `swarm:kind` `swarm:gen` … (+6) | lib/std/swarm.aura — leaving for aura-evo-algos (#5707). Issue #2874 / #2875 pluggable swarm control family |
-| `std/synthesize-v2` | `synthesize:test-driven` `synthesize:debug` `synthesize:project` `synthesize:compose` `synthesize:run-tests` `synthesize:eval-test` | lib/std/synthesize-v2.aura -- Synthesize Pipeline v2 |
-| `std/synthesize` | `synthesize:list-templates` `synthesize:list-help` | lib/std/synthesize.aura — synthesize: namespace stdlib wrappers |
+| `std/synthesize` | `synthesize:test-driven` `synthesize:debug` `synthesize:project` `synthesize:compose` `synthesize:run-tests` `synthesize:eval-test` `synthesize:list-templates` `synthesize:list-help` … (+1) | lib/std/synthesize.aura — synthesize: namespace in std |
 | `std/test` | `check-success` `test-suite` `test-file` `test-case` `test-case-run` `test-finish` `test-record` `check` … (+3) | Aura Testing Framework |
 | `std/text` | `ac:build` `ac:find-all` `ac:pattern-count` `ac:release!` `ac:find-all-ref` | lib/std/text.aura — Issue #5723: Aho-Corasick multi-pattern text matching |
 | `std/time` | `current-second` `current-jiffy` `jiffies-per-second` | lib/std/time.aura — R7RS (scheme time) (Issue #5005) |

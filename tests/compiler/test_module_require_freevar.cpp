@@ -544,7 +544,6 @@ static void ac2769_4_form_order_policy() {
         "lib/std/io.aura",
         "lib/std/agent.aura",
         "lib/std/orch.aura",
-        "lib/std/ast-viz.aura",
         "lib/std/hash.aura",
         "lib/std/heal.aura",
         "lib/std/hot-update-monitor.aura",

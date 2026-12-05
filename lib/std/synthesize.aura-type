@@ -1,2 +1,9 @@
+synthesize:eval-test: Any Any Any -> Any
+synthesize:run-tests: Any Any -> Any
+synthesize:test-driven: Any Any -> Any
+synthesize:debug: Any -> Any
+synthesize:project: Any Any -> Any
+synthesize:compose: Any Any -> Any
 synthesize:list-templates: Any -> Any
 synthesize:list-help: Any -> Any
+synthesize:pipeline: Any Any -> Any

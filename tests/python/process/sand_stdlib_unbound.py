@@ -261,7 +261,7 @@ class TestIssue5169StdlibUnbound(unittest.TestCase):
         self.assertNotIn("(strategy:best-arm", evo)
         self.assertIn("(strategy:best st)", evo)
 
-        bench = _src("lib/std/bench.aura")
+        bench = _src("tests/bench/bench.aura")
         self.assertNotIn("test:check-success", bench)
         self.assertIn("(check-success actual-str expects)", bench)
 

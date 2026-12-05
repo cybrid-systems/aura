@@ -15168,7 +15168,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
         auto& mutable_env = const_cast<Env&>(eval_env);
         // Issue #1482 restore: pool so multi-define cells land on
         // bindings_symid_ and survive lambda capture (nested
-        // recursive helpers like seen? in std/ast-viz).
+        // recursive helpers like seen? in tools/ast-viz.aura).
         if (p)
             mutable_env.set_pool(p);
 

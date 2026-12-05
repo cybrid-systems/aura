@@ -31,7 +31,7 @@
 ; `check` / `check=` here are the case assertions (equal? values, else
 ; error). The kernel primitives of the same names remain what quoted
 ; `(test-suite ...)` bodies hit if something still calls `(run-tests)`.
-; New cases should not use test-suite. std/edsl-test-harness is a shim.
+; New cases should not use test-suite.
 
 ; Issue #5006: `check-success` is a std function, not a kernel primitive.
 ; The engine registration stays for one release cycle as a deprecated alias;
