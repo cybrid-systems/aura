@@ -6,14 +6,14 @@ The comparison for #5761 used aura-redis c66ba65 and 1,500 PINGs per connection.
 """
 
 import argparse
-from contextlib import ExitStack
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,12 +30,17 @@ def run(repo, aura, rounds):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     address = ("127.0.0.1", port)
-    env = dict(os.environ, AURA_REDIS_PORT=str(port), AURA_PATH=str(ROOT / "lib"),
-               AURA_RUNTIME_DIR=str(ROOT), AURA_SANDBOX="off", AURA_PIPELINE_STRICT="0")
+    env = dict(
+        os.environ,
+        AURA_REDIS_PORT=str(port),
+        AURA_PATH=str(ROOT / "lib"),
+        AURA_RUNTIME_DIR=str(ROOT),
+        AURA_SANDBOX="off",
+        AURA_PIPELINE_STRICT="0",
+    )
     env.pop("AURA_REDIS_SYNC", None)
     with tempfile.TemporaryFile(mode="w+") as log, ExitStack() as stack:
-        server = subprocess.Popen([aura, "src/redis/server.aura"], cwd=repo, env=env,
-                                  stdout=log, stderr=log)
+        server = subprocess.Popen([aura, "src/redis/server.aura"], cwd=repo, env=env, stdout=log, stderr=log)
         stack.callback(server.wait)
         stack.callback(server.kill)
         deadline = time.monotonic() + 10
@@ -46,7 +51,7 @@ def run(repo, aura, rounds):
             except ConnectionRefusedError:
                 if server.poll() is not None or time.monotonic() >= deadline:
                     log.seek(0)
-                    raise RuntimeError(f"Server failed to start\n{log.read()}")
+                    raise RuntimeError(f"Server failed to start\n{log.read()}") from None
                 time.sleep(0.05)
         clients = [first]
         for _ in range(4):
@@ -65,8 +70,7 @@ def run(repo, aura, rounds):
             if i % 500 == 0 or i == rounds:
                 n = i * len(clients)
                 rss = rss_kib(server.pid)
-                print(f"{n},{rss},{(rss - base) / n:.2f},{n / (time.monotonic() - start):.0f}",
-                      flush=True)
+                print(f"{n},{rss},{(rss - base) / n:.2f},{n / (time.monotonic() - start):.0f}", flush=True)
 
 
 if __name__ == "__main__":

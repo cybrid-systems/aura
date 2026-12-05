@@ -966,9 +966,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
             loaded_package.kind, loaded_package.name, loaded_package.declared);
         if (loaded_package.kind == aura::compiler::pkgcap::kKindNamed && package_id < 2)
             return fail_module_load(resolved, "error: too many packages to track capabilities");
-        const auto package_depth_before = package_depth_;
+        const auto package_depth_before = eval_ctx().package_depth;
         PackageFrame package_frame(*this, package_id);
-        if (package_depth_ == package_depth_before)
+        if (eval_ctx().package_depth == package_depth_before)
             return fail_module_load(resolved, "error: too many packages to track capabilities");
         result = eval_flat(*flat_ptr, *pool_ptr, expanded, *mod_env);
     }

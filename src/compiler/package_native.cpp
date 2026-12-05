@@ -1160,10 +1160,19 @@ namespace {
     }
 
     std::string compiler_for(const std::string& target) {
+        // The host triple is the native driver (`gcc`). Debian only
+        // installs the other arch as `<triple>-gcc` (the cross package).
+        // Asking an x86 runner for x86_64-linux-gnu-gcc exits 127.
+        const std::string host = host_target_name();
+        const auto arm = [](const std::string& name) {
+            return name == "linux-aarch64-gnu" || name == "linux-arm64-gnu";
+        };
+        const bool same = (target == "linux-x86_64-gnu" && host == "linux-x86_64-gnu") ||
+                          (arm(target) && arm(host));
+        if (same)
+            return "gcc";
         if (target == "linux-x86_64-gnu")
             return "x86_64-linux-gnu-gcc";
-        if (host_target_name() == "linux-aarch64-gnu" || host_target_name() == "linux-arm64-gnu")
-            return "gcc";
         return "aarch64-linux-gnu-gcc";
     }
 

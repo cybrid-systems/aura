@@ -248,7 +248,9 @@ class StdRetired(unittest.TestCase):
         r = subprocess.run([str(AURA_BIN), "run"], cwd=str(proj), env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.strip().endswith("mcp-client"), r.stdout)
-        self.assertIn('capabilities = ["exec", "io-read", "io-write"]', (proj / "aura.lock").read_text(encoding="utf-8"))
+        self.assertIn(
+            'capabilities = ["exec", "io-read", "io-write"]', (proj / "aura.lock").read_text(encoding="utf-8")
+        )
 
 
 if __name__ == "__main__":

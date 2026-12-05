@@ -604,14 +604,16 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
     CHECK(!bin.empty(), "AC13: aura binary resolved beside the test binary");
     if (bin.empty())
         return;
-    // fib 28 / fib 29: pure CPU work with no yield primitive, so a running
-    // body holds the body mutex start->finish across the whole window.
+    // fib 36 / fib 37: pure CPU work with no yield primitive. A tier-compiled
+    // fib 29 finished inside the first ~60 samples on the x86 runner, which
+    // closed the window before 200 samples. The sampler kills the child, so
+    // the larger arguments only have to outlive that window.
     const auto prog = write_4131_program(
         "aura_4720_pin",
         "(begin\n"
         "  (define (fib n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))\n"
-        "  (define a (fiber:spawn (lambda () (fib 28))))\n"
-        "  (define b (fiber:spawn (lambda () (fib 29))))\n"
+        "  (define a (fiber:spawn (lambda () (fib 36))))\n"
+        "  (define b (fiber:spawn (lambda () (fib 37))))\n"
         "  (display (fiber:join a)) (display \" \") (display (fiber:join b)) (newline))\n");
     CHECK(!prog.empty(), "AC13: pin program written");
     if (prog.empty())

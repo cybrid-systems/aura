@@ -1315,7 +1315,8 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
             if (evaluator == nullptr)
                 return;
             const std::uint16_t frame_id = evaluator->package_frame_of_closure(closure_id);
-            if (evaluator->push_package_frame(frame_id))
+            // Same package already running does not take another slot.
+            if (evaluator->push_package_frame_unless_same(frame_id))
                 evaluator_ = evaluator;
         }
         ~IrPackageFrame() noexcept {

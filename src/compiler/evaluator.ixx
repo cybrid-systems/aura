@@ -6184,9 +6184,29 @@ public:
             std::unordered_set<std::uint64_t> seen_ir;
             std::vector<std::unique_lock<std::shared_mutex>> locks;
         } closure_sweep;
+        // Issue #5761: the env-frame half of the sweep, same shape. The
+        // mark's verdict (which frames died this epoch) and the freelist are
+        // settled inside the epoch; clearing the dead frames' bindings and
+        // stamping them INVALID_VERSION runs after the release, shard by
+        // shard, under the env shard locks taken while the epoch held. A
+        // reuse of a dead id takes that id's shard exclusive, so it waits for
+        // the clear; a whole-arena walker takes every shard and waits for all.
+        struct FrameSweep {
+            bool armed = false;
+            std::vector<EnvId> dead;
+            std::vector<std::unique_lock<std::shared_mutex>> locks;
+        } frame_sweep;
+        // Issue #5761: capture snapshots of the frames this epoch freelisted.
+        // The cache is a pure cache (a miss rebuilds from the live frame, and
+        // a reuse drops the old entry itself), so the unlink runs after the
+        // release in short chunks under cap_snap_mtx_.
+        std::vector<EnvId> snap_ids;
     };
     void tw_closure_sweep_lock(TwSweepDeferred& d);
     void tw_closure_sweep_run(TwSweepDeferred& d);
+    void tw_frame_sweep_lock(TwSweepDeferred& d);
+    void tw_frame_sweep_run(TwSweepDeferred& d);
+    void tw_cap_snap_sweep_run(TwSweepDeferred& d);
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                               std::span<const types::EvalValue> held,
                                               TwSweepDeferred* deferred = nullptr);
@@ -8237,8 +8257,9 @@ private:
     // Erase bumps on its own, before the cid can be reused.
     void publish_closure_locked(ClosureId cid, Closure closure) {
         // Issue #5700: stamp before the move. The move ctor copies the field.
-        closure.package_frame = package_depth_ == 0 ? static_cast<std::uint16_t>(0)
-                                                    : package_stack_[package_depth_ - 1];
+        const auto package_depth = eval_ctx().package_depth;
+        closure.package_frame = package_depth == 0 ? static_cast<std::uint16_t>(0)
+                                                   : eval_ctx().package_stack[package_depth - 1];
         auto& map = closures_shards_[closures_shard_index(cid)].map;
         const auto position = map.find(cid);
         if (position == map.end()) {
@@ -8287,12 +8308,10 @@ private:
     // defmacro registered in that window is stdlib-owned (see
     // MacroDef::stdlib_module).
     std::uint32_t stdlib_module_load_depth_ = 0;
-    // Issue #5700: package stack for the capability intersection. Index 0 is
-    // root and 1 is std; neither is intersected. Named packages start at 2.
-    // The hot path is a depth load plus a few integer compares.
+    // Issue #5700: named-package table cap. Index 0 is root and 1 is std;
+    // neither is intersected. Named packages start at 2. The call stack
+    // itself lives on the running body's fiber context (same width).
     static constexpr std::uint16_t kPackageStackCap = 64;
-    std::uint16_t package_stack_[kPackageStackCap]{};
-    std::uint16_t package_depth_ = 0;
     struct PackageSlot {
         std::string name;
         std::uint16_t declared = 0;
@@ -8459,23 +8478,45 @@ private:
 
 public:
     // Issue #5700: push the package that owns the module or closure about to
-    // run. Overflow refuses the push; the caller must not pop.
+    // run. Overflow refuses the push; the caller must not pop. The slots
+    // are the running body's, so a second fiber cannot move this depth.
     [[nodiscard]] bool push_package_frame(std::uint16_t frame_id) noexcept {
-        if (package_depth_ >= kPackageStackCap)
+        static_assert(kPackageStackCap == aura::core::fiber_ctx::Context::kPackageCallStackCap);
+        auto& ctx = eval_ctx();
+        if (ctx.package_depth >= kPackageStackCap)
             return false;
-        package_stack_[package_depth_] = frame_id;
-        ++package_depth_;
+        ctx.package_stack[ctx.package_depth] = frame_id;
+        ++ctx.package_depth;
         return true;
     }
+    // Same package already on top does not change the capability owner.
+    // A recursive body must not spend one of the 64 slots per frame.
+    // Root on an empty stack is already root. Returns true only when the
+    // caller must pop.
+    [[nodiscard]] bool push_package_frame_unless_same(std::uint16_t frame_id) noexcept {
+        auto& ctx = eval_ctx();
+        if (frame_id == 0 && ctx.package_depth == 0)
+            return false;
+        if (ctx.package_depth > 0 && ctx.package_stack[ctx.package_depth - 1] == frame_id)
+            return false;
+        return push_package_frame(frame_id);
+    }
     void pop_package_frame() noexcept {
-        if (package_depth_ > 0)
-            --package_depth_;
+        auto& ctx = eval_ctx();
+        if (ctx.package_depth > 0)
+            --ctx.package_depth;
     }
     class PackageFrame {
     public:
-        explicit PackageFrame(Evaluator& evaluator, std::uint16_t frame_id) noexcept
+        // unless_same: a closure apply of the package already running does
+        // not push. Module load passes the default and still requires the
+        // depth to grow.
+        explicit PackageFrame(Evaluator& evaluator, std::uint16_t frame_id,
+                              bool unless_same = false) noexcept
             : evaluator_(&evaluator) {
-            if (!evaluator.push_package_frame(frame_id))
+            const bool pushed = unless_same ? evaluator.push_package_frame_unless_same(frame_id)
+                                            : evaluator.push_package_frame(frame_id);
+            if (!pushed)
                 evaluator_ = nullptr;
         }
         PackageFrame(const PackageFrame&) = delete;

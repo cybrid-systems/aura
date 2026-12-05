@@ -3096,7 +3096,8 @@ bool Evaluator::reclaim_tw_unreachable_now() {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
             // Issue #5761: a trim now would run before the deferred frees
             // below and miss their pages; owe it to the next epoch instead.
-            if (deferred_frees.snaps.empty() && !deferred_frees.closure_sweep.armed)
+            if (deferred_frees.snaps.empty() && deferred_frees.snap_ids.empty() &&
+                !deferred_frees.closure_sweep.armed && !deferred_frees.frame_sweep.armed)
                 ::malloc_trim(0);
             else
                 tw_trim_pending_.store(true, std::memory_order_relaxed);
@@ -3106,12 +3107,22 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // parked fibers released, then the registry is swept shard by shard
     // while they run. The collect mutex is held until that sweep is done.
     tw_closure_sweep_lock(deferred_frees);
+    // Issue #5761: the env-frame clear follows the same pattern (shards
+    // locked inside the epoch, swept after the release).
+    tw_frame_sweep_lock(deferred_frees);
     // Issue #4713: release every parked fiber only after the sweep.
     tw_stw_release(stw);
     const std::uint64_t cl_sweep_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t cl_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
     const bool cl_sweep = deferred_frees.closure_sweep.armed;
     tw_closure_sweep_run(deferred_frees);
+    const std::uint64_t ef_sweep_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t ef_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
+    const bool ef_sweep = deferred_frees.frame_sweep.armed || !deferred_frees.snap_ids.empty();
+    const std::size_t ef_dead = deferred_frees.frame_sweep.dead.size();
+    tw_frame_sweep_run(deferred_frees);
+    tw_cap_snap_sweep_run(deferred_frees);
+    const std::uint64_t ef_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
     if (cl_sweep) {
         // Issue #5761: not a stop — only threads that touch a locked shard
@@ -3120,6 +3131,14 @@ bool Evaluator::reclaim_tw_unreachable_now() {
                                          aura::gc_trace::now_steady_us(), cl_sweep_wall_start_ms,
                                          aura::gc_trace::now_wall_ms(), 0,
                                          deferred_frees.closures.size());
+    }
+    if (ef_sweep) {
+        // Issue #5761: not a stop either; live = frames cleared, freed =
+        // capture snapshots unlinked.
+        aura::gc_trace::record_stw_phase("envframes_after_stw", "tw_reclaim", ef_sweep_start_us,
+                                         ef_sweep_end_us, ef_sweep_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms(), ef_dead,
+                                         deferred_frees.snaps.size());
     }
     if (swept) {
         // Issue #5732: feed the pause budget and report the live/freed
@@ -3687,7 +3706,8 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
     if (cl_found) {
         // Issue #5700: the closure's package sits above the caller. Root (0)
         // must be pushed so evolved code does not keep a package underneath.
-        PackageFrame package_frame(*this, cl_copy.package_frame);
+        // The same id already on top is not a second package.
+        PackageFrame package_frame(*this, cl_copy.package_frame, true);
         return apply_closure_tw(cid, args, cl_copy, snap_flat_4765, snap_pool_4765, metrics);
     }
 
@@ -16482,10 +16502,18 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                 return std::nullopt;
             tls_inline_package_arm = false;
             const std::uint16_t frame_id = tls_inline_package_id;
+            auto& package_ctx = eval_ctx();
             if (!inline_package_pushed) {
-                if (frame_id == 0 && package_depth_ == 0)
-                    return std::nullopt;
-                if (!push_package_frame(frame_id)) {
+                // Same package (or root on an empty stack): the capability
+                // owner does not change. Pushing a copy spent the 64-slot
+                // body stack on one recursive function.
+                if (!push_package_frame_unless_same(frame_id)) {
+                    const bool same =
+                        (frame_id == 0 && package_ctx.package_depth == 0) ||
+                        (package_ctx.package_depth > 0 &&
+                         package_ctx.package_stack[package_ctx.package_depth - 1] == frame_id);
+                    if (same)
+                        return std::nullopt;
                     return std::unexpected(
                         aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,
                                                "error: too many packages to track capabilities"});
@@ -16496,10 +16524,12 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
             // A tail call into std keeps the caller's package. std runs
             // on that package's behalf; replacing the slot would judge
             // the primitive as root.
-            if (frame_id == 1 && package_depth_ > 0 && package_stack_[package_depth_ - 1] != 1)
+            if (frame_id == 1 && package_ctx.package_depth > 0 &&
+                package_ctx.package_stack[package_ctx.package_depth - 1] != 1)
                 return std::nullopt;
-            if (package_depth_ > 0 && package_stack_[package_depth_ - 1] != frame_id)
-                package_stack_[package_depth_ - 1] = frame_id;
+            if (package_ctx.package_depth > 0 &&
+                package_ctx.package_stack[package_ctx.package_depth - 1] != frame_id)
+                package_ctx.package_stack[package_ctx.package_depth - 1] = frame_id;
             return std::nullopt;
         };
 

@@ -2317,12 +2317,13 @@ std::uint16_t Evaluator::package_process_grant() const noexcept {
 bool Evaluator::deny_package_capability(std::uint16_t req_bits) noexcept {
     const auto mask = aura::compiler::pkgcap::kPackageCapMask;
     const auto relevant = static_cast<std::uint16_t>(req_bits & mask);
-    if (relevant == 0 || package_depth_ == 0)
+    const auto package_depth = eval_ctx().package_depth;
+    if (relevant == 0 || package_depth == 0)
         return false;
     std::uint16_t owner = 0;
     bool found = false;
-    for (std::uint16_t depth = package_depth_; depth > 0; --depth) {
-        const auto frame_id = package_stack_[depth - 1];
+    for (std::uint16_t depth = package_depth; depth > 0; --depth) {
+        const auto frame_id = eval_ctx().package_stack[depth - 1];
         if (frame_id == 1)
             continue; // std executes as the nearest non-std caller
         owner = frame_id;
