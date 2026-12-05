@@ -45,7 +45,7 @@
       (list "Query + observability stats unified layer (stats:list for the live key set)"
             "(stats:get \"query:envframe-dualpath-stats\")"))
     (list "synthesize"
-      (list "Synthesize namespace: test-driven LLM loop, template listing, and synthesize:pipeline (#5710)"
+      (list "Synthesize namespace: test-driven LLM loop, template listing, and synthesize:pipeline (#5710; not a parallel surface)"
             "(synthesize:run-tests code tests)"))
     (list "query"
       (list "High-level query: namespace Agent API"
