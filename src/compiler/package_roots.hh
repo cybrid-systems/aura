@@ -51,8 +51,8 @@ struct PinReport {
 // Materialize every locked package (vendor, path source, or the cache; a cache
 // miss is fetched unless offline) and verify each tree hash and host artifact.
 // Stops at the first failure; rows hold the packages checked so far.
-[[nodiscard]] bool fetch_project(const std::filesystem::path& project,
-                                 std::vector<PinReport>& rows, std::string& error);
+[[nodiscard]] bool fetch_project(const std::filesystem::path& project, std::vector<PinReport>& rows,
+                                 std::string& error);
 
 // Re-check every locked package without fetching: the vendor copy when there
 // is one, the path source, and the cache copy, each against the lock's tree

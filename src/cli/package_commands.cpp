@@ -32,23 +32,23 @@ namespace {
         std::string out = "\"";
         for (const char c : text) {
             switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20)
-                    out += std::format("\\u{:04x}", static_cast<unsigned>(c));
-                else
-                    out.push_back(c);
+                case '"':
+                    out += "\\\"";
+                    break;
+                case '\\':
+                    out += "\\\\";
+                    break;
+                case '\n':
+                    out += "\\n";
+                    break;
+                case '\t':
+                    out += "\\t";
+                    break;
+                default:
+                    if (static_cast<unsigned char>(c) < 0x20)
+                        out += std::format("\\u{:04x}", static_cast<unsigned>(c));
+                    else
+                        out.push_back(c);
             }
         }
         out.push_back('"');
@@ -484,10 +484,10 @@ namespace {
                 const auto& r = rows[i];
                 if (i != 0)
                     out.push_back(',');
-                out += std::format(
-                    "{{\"name\":{},\"version\":{},\"source\":{},\"where\":{},\"ok\":{}",
-                    json_str(r.name), json_str(r.version), json_str(r.source), json_str(r.where),
-                    r.ok ? "true" : "false");
+                out +=
+                    std::format("{{\"name\":{},\"version\":{},\"source\":{},\"where\":{},\"ok\":{}",
+                                json_str(r.name), json_str(r.version), json_str(r.source),
+                                json_str(r.where), r.ok ? "true" : "false");
                 if (!r.ok)
                     out += ",\"error\":" + json_str(r.error);
                 out.push_back('}');
@@ -535,8 +535,7 @@ namespace {
 } // namespace
 
 bool is_package_command(std::string_view sub) {
-    return sub == "add" || sub == "remove" || sub == "update" || sub == "fetch" ||
-           sub == "verify";
+    return sub == "add" || sub == "remove" || sub == "update" || sub == "fetch" || sub == "verify";
 }
 
 int run_package_command(const fs::path& project, int argc, char** argv) {

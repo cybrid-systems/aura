@@ -1093,12 +1093,14 @@ static int aura_new_4913(int argc, char** argv) {
         tpl = argv[2];
         dir = argv[3];
     } else {
-        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
+        std::println(std::cerr,
+                     "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
         return 1;
     }
     if (dir.starts_with("-") || tpl.starts_with("-")) {
         std::println(std::cerr, "error: unknown option '{}'", dir.starts_with("-") ? dir : tpl);
-        std::println(std::cerr, "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
+        std::println(std::cerr,
+                     "usage: aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>");
         return 1;
     }
     if (!known(tpl)) {
@@ -1663,19 +1665,22 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
                 dry_run = true;
             } else if (flag == "--index") {
                 if (i + 1 >= argc) {
-                    std::println(std::cerr, "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
+                    std::println(std::cerr,
+                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
                     return 1;
                 }
                 index_dir = argv[++i];
                 write_index = true;
             } else if (flag == "--sig") {
                 if (i + 1 >= argc) {
-                    std::println(std::cerr, "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
+                    std::println(std::cerr,
+                                 "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
                     return 1;
                 }
                 signature = argv[++i];
             } else {
-                std::println(std::cerr, "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
+                std::println(std::cerr,
+                             "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]");
                 return 1;
             }
         }
@@ -1690,8 +1695,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         std::string line;
         std::string publish_error;
         if (!aura::cli::publish_index_line(*publish_root, index_dir, write_index && !dry_run,
-                                           signature, line,
-                                           publish_error)) {
+                                           signature, line, publish_error)) {
             std::println(std::cerr, "{}", publish_error);
             return 1;
         }
@@ -4858,10 +4862,11 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "       {} < file.aura", prog);
     std::println(out, "");
     std::println(out, "Projects (#4913):");
-    std::println(out,
-                 "  {} new [app|evolve|evolve-moo|agent|package|native-package] <dir>  scaffold aura.toml, "
-                 "tests/, CI, README",
-                 prog);
+    std::println(
+        out,
+        "  {} new [app|evolve|evolve-moo|agent|package|native-package] <dir>  scaffold aura.toml, "
+        "tests/, CI, README",
+        prog);
     std::println(out,
                  "  {} run [entry.aura] [options]    run the project entry with its "
                  "aura.toml preset",

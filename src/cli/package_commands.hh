@@ -17,8 +17,7 @@ namespace aura::cli {
 [[nodiscard]] bool is_package_command(std::string_view sub);
 
 // argv[1] is the command; project is the directory that holds aura.toml.
-[[nodiscard]] int run_package_command(const std::filesystem::path& project, int argc,
-                                      char** argv);
+[[nodiscard]] int run_package_command(const std::filesystem::path& project, int argc, char** argv);
 
 } // namespace aura::cli
 
