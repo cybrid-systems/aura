@@ -1,0 +1,34 @@
+{
+  "issue": 5828,
+  "title": "Issue #5828: aura test resolves the capability preset like aura run (CLI --preset, then AURA_PRESET, then aura.toml) and hands it to every test child.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/main.cpp",
+      "contains": [
+        "Issue #5828",
+        "cli_preset",
+        "std::getenv(\"AURA_PRESET\")",
+        "aura::compiler::pkgcap::project_preset(root.string())",
+        "child_opts"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "tests/python/process/test_pkg_commands.py",
+      "contains": [
+        "5828",
+        "test_test_uses_project_preset",
+        "1 passed, 0 failed"
+      ]
+    },
+    {
+      "ac": "AC3",
+      "path": "docs/getting-started.md",
+      "contains": [
+        "aura test",
+        "preset"
+      ]
+    }
+  ]
+}

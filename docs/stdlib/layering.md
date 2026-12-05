@@ -77,6 +77,8 @@ A second `require` in the same process does not print it again. The list is
 check fails when that array and the 迁出 rows disagree. The line is not an
 internal error. It is not written with `(display ...)`, which would land on
 stdout. Delete, move-to-tools, and core-sink modules do not warn.
+`AURA_STD_LEAVING=deny` or `--deny-std-leaving` makes this warning, and the
+merged-into-std warning, an error.
 
 ## Table
 
@@ -193,7 +195,30 @@ These names are no longer `lib/std` modules. The lists are `kStdRetired`
 `src/compiler/std_retired.hh`; the layering check fails when they and this
 table disagree, or when a retired name is back on disk or in the table above.
 
-A forwarded name still loads, for one release, and prints one stderr line:
+Each row records `since` (the version that moved the name) and `removed_in`
+(the version that deletes the forward). The product version is
+`kStdProductVersion` in `src/compiler/std_retired.hh` (0.3.9 for this tree).
+`AURA_BUILD_VERSION` may be `dev` or `nightly`, so it is not the clock.
+`AURA_STD_AS_OF=X.Y.Z` judges the table as of that version for one process.
+A forward whose `removed_in` is still ahead of the current version loads and
+prints one stderr line. When the current version is greater than or equal to
+`removed_in`, `require "std/<name>"` fails. The error names the package and
+`aura --migrate-std`. The layering check fails while a due row remains in
+`kStdRetired`, `kStdLeaving`, or this table, and the failure names that row.
+
+`aura --migrate-std PATH...` reports every `std/<moved module>` require as
+`file:line:col`. `aura --migrate-std --write PATH...` rewrites the path to
+`<package>/<module>` and adds a missing dependency to the nearest
+`aura.toml`. An index version is used when the package is published;
+otherwise the dependency is a path to this release's `lib/contrib/<package>`.
+An existing dependency is left unchanged. Comments, strings, `|symbol|`s,
+and quoted data stay byte for byte.
+
+`AURA_STD_LEAVING=deny` or `--deny-std-leaving` turns the leaving-std warning
+and the merged-into-std warning into errors, so a project CI run fails while
+an old require remains.
+
+A forwarded name that has not reached `removed_in` still loads and prints:
 
 ```
 warning: std/<name> was merged into std/<target> (#5710); use <hint>
@@ -202,39 +227,39 @@ warning: std/<name> was merged into std/<target> (#5710); use <hint>
 A removed name fails the `require`, and the failure names where it went.
 
 A package name (#5707) has moved to `lib/contrib/<package>/<name>.aura`, laid
-out as that package (`aura.toml` with `[package]`). For one release
-`(require "std/<name>")` still loads it from there and prints the
-leaving-std warning above. `lib/contrib` is not on the std search path for
+out as that package (`aura.toml` with `[package]`). From `since` until
+`removed_in`, `(require "std/<name>")` still loads it from there and prints
+the leaving-std warning above. `lib/contrib` is not on the std search path for
 any other spec; a project uses the package through a path dependency, then
 `(require "<package>/<name>")`. The module is judged as that package by the
 capability check (#5700), not as std.
 
-| name | kind | now |
-|------|------|-----|
-| `synthesize-v2` | forward | `std/synthesize` |
-| `pipeline` | forward | `std/synthesize` |
-| `compat` | removed | engine forms: `(query :children (query :parent n))`, `(query :find name)`, `(query :by-marker m)` |
-| `edsl-test-harness` | removed | `std/test` (`test-case` / `check`) |
-| `ast-viz` | removed | `tools/ast-viz.aura` |
-| `bench` | removed | `tests/bench/bench.aura` (with `tests/bench/bench-tasks.json`) |
-| `abc` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/abc.aura`, #5707) |
-| `algo-select` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/algo-select.aura`, #5707) |
-| `ant` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/ant.aura`, #5707) |
-| `boids` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/boids.aura`, #5707) |
-| `fss` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/fss.aura`, #5707) |
-| `hyper-heuristic` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/hyper-heuristic.aura`, #5707) |
-| `moead` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/moead.aura`, #5707) |
-| `negative` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/negative.aura`, #5707) |
-| `pareto` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pareto.aura`, #5707) |
-| `portfolio` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/portfolio.aura`, #5707) |
-| `pso` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pso.aura`, #5707) |
-| `qd` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/qd.aura`, #5707) |
-| `surrogate` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/surrogate.aura`, #5707) |
-| `swarm` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/swarm.aura`, #5707) |
-| `cgen` | package | `aura-kir` (`lib/contrib/aura-kir/cgen.aura`, #5708) |
-| `kir` | package | `aura-kir` (`lib/contrib/aura-kir/kir.aura`, #5708) |
-| `kir-build` | package | `aura-kir` (`lib/contrib/aura-kir/kir-build.aura`, #5708) |
-| `kir-gpu` | package | `aura-kir` (`lib/contrib/aura-kir/kir-gpu.aura`, #5708) |
-| `kir-sched` | package | `aura-kir` (`lib/contrib/aura-kir/kir-sched.aura`, #5708) |
-| `git` | package | `aura-git` (`lib/contrib/aura-git/git.aura`, #5709) |
-| `mcp` | package | `aura-mcp` (`lib/contrib/aura-mcp/mcp.aura`, #5709) |
+| name | kind | since | removed_in | now |
+|------|------|-------|------------|-----|
+| `synthesize-v2` | forward | 0.3.9 | 0.3.10 | `std/synthesize` |
+| `pipeline` | forward | 0.3.9 | 0.3.10 | `std/synthesize` |
+| `compat` | removed | 0.3.9 | 0.3.10 | engine forms: `(query :children (query :parent n))`, `(query :find name)`, `(query :by-marker m)` |
+| `edsl-test-harness` | removed | 0.3.9 | 0.3.10 | `std/test` (`test-case` / `check`) |
+| `ast-viz` | removed | 0.3.9 | 0.3.10 | `tools/ast-viz.aura` |
+| `bench` | removed | 0.3.9 | 0.3.10 | `tests/bench/bench.aura` (with `tests/bench/bench-tasks.json`) |
+| `abc` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/abc.aura`, #5707) |
+| `algo-select` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/algo-select.aura`, #5707) |
+| `ant` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/ant.aura`, #5707) |
+| `boids` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/boids.aura`, #5707) |
+| `fss` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/fss.aura`, #5707) |
+| `hyper-heuristic` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/hyper-heuristic.aura`, #5707) |
+| `moead` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/moead.aura`, #5707) |
+| `negative` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/negative.aura`, #5707) |
+| `pareto` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pareto.aura`, #5707) |
+| `portfolio` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/portfolio.aura`, #5707) |
+| `pso` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/pso.aura`, #5707) |
+| `qd` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/qd.aura`, #5707) |
+| `surrogate` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/surrogate.aura`, #5707) |
+| `swarm` | package | 0.3.9 | 0.3.10 | `aura-evo-algos` (`lib/contrib/aura-evo-algos/swarm.aura`, #5707) |
+| `cgen` | package | 0.3.9 | 0.3.10 | `aura-kir` (`lib/contrib/aura-kir/cgen.aura`, #5708) |
+| `kir` | package | 0.3.9 | 0.3.10 | `aura-kir` (`lib/contrib/aura-kir/kir.aura`, #5708) |
+| `kir-build` | package | 0.3.9 | 0.3.10 | `aura-kir` (`lib/contrib/aura-kir/kir-build.aura`, #5708) |
+| `kir-gpu` | package | 0.3.9 | 0.3.10 | `aura-kir` (`lib/contrib/aura-kir/kir-gpu.aura`, #5708) |
+| `kir-sched` | package | 0.3.9 | 0.3.10 | `aura-kir` (`lib/contrib/aura-kir/kir-sched.aura`, #5708) |
+| `git` | package | 0.3.9 | 0.3.10 | `aura-git` (`lib/contrib/aura-git/git.aura`, #5709) |
+| `mcp` | package | 0.3.9 | 0.3.10 | `aura-mcp` (`lib/contrib/aura-mcp/mcp.aura`, #5709) |

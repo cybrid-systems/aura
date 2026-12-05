@@ -31,6 +31,11 @@ CASES = (
     (5703, "--locked/--frozen refuse lock edits; fetch/verify honour them", "PkgCommands.test_locked_and_frozen"),
     (5703, "run reports a written or missing lock with a hint", "PkgCommands.test_run_lock_hints"),
     (5813, "tree, why, and outdated explain a diamond and a yanked lock", "PkgCommands.test_dependency_observability"),
+    (
+        5828,
+        "aura test uses the project preset; CLI --preset / AURA_PRESET override it",
+        "PkgCommands.test_test_uses_project_preset",
+    ),
 )
 
 _DROP = (
@@ -377,6 +382,46 @@ class PkgCommands(unittest.TestCase):
         self.assertIsNone(stale["packages"][0]["newest_allowed"])
         self.assertIsNone(stale["packages"][0]["newest"])
         self.assertEqual((project / "aura.lock").read_bytes(), lock)
+
+    def test_test_uses_project_preset(self) -> None:
+        # Issue #5828: each aura test child is a plain single-file run, so the
+        # harness must hand over the project preset with the aura run
+        # precedence (CLI --preset > AURA_PRESET > aura.toml).
+        project = self.root / "tg"
+        project.mkdir()
+        (project / "aura.toml").write_text('name = "tg"\npreset = "dev"\n')
+        (project / "tests").mkdir()
+        target = self.root / "tg-write.txt"
+        (project / "tests" / "w.aura").write_text(f'(write-file "{target}" "y")\n(display "wrote")\n(newline)\n')
+        got = self.ok(project, "test", index=False)
+        self.assertIn("1 passed, 0 failed", got)
+        self.assertEqual(target.read_text(), "y")
+        # --preset dev on the command line is the same soft preset.
+        target.unlink()
+        got = self.ok(project, "test", "--preset", "dev", index=False)
+        self.assertIn("1 passed, 0 failed", got)
+        self.assertEqual(target.read_text(), "y")
+        # AURA_PRESET wins over aura.toml when no CLI flag is given.
+        target.unlink()
+        got = self.ok(project, "test", index=False, AURA_PRESET="dev")
+        self.assertIn("1 passed, 0 failed", got)
+        self.assertEqual(target.read_text(), "y")
+        # --grant layers on top of the project preset (dev write + exec).
+        target.unlink()
+        got = self.ok(project, "test", "--grant", "exec", index=False)
+        self.assertIn("1 passed, 0 failed", got)
+        self.assertEqual(target.read_text(), "y")
+        # prod is the Restricted default: the write is refused, so the test fails.
+        target.unlink()
+        denied = self.aura(project, "test", "--preset", "prod", index=False)
+        self.assertEqual(denied.returncode, 1)
+        self.assertIn("1 failed", denied.stdout)
+        self.assertIn("effect-denied", denied.stdout)
+        self.assertFalse(target.exists())
+        denied = self.aura(project, "test", index=False, AURA_PRESET="prod")
+        self.assertEqual(denied.returncode, 1)
+        self.assertIn("1 failed", denied.stdout)
+        self.assertFalse(target.exists())
 
     def test_help_matches_docs(self) -> None:
         guide = (ROOT / "docs" / "pkg" / "guide.md").read_text() + (ROOT / "docs" / "pkg" / "authoring.md").read_text()
