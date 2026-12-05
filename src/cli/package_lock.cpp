@@ -989,7 +989,7 @@ namespace {
                 const ManifestResult parsed = parse_manifest(toml);
                 const std::string label = std::format("catalog \"{}\" {}", name, format_ver(ver));
                 if (!parsed.ok()) {
-                    const ManifestError& err = parsed.errors.front();
+                    const ManifestError& err = parsed.errors().front();
                     error = std::format("error: {} aura.toml:{}: {}", label, err.line, err.message);
                     return false;
                 }
@@ -997,7 +997,7 @@ namespace {
                 release.name = name;
                 release.ver = ver;
                 release.version_text = format_ver(ver);
-                if (!fill_release_manifest(release, parsed.manifest, label, error))
+                if (!fill_release_manifest(release, parsed.manifest(), label, error))
                     return false;
                 bool present = false;
                 if (!read_optional_line(version_dir / "COMMIT", present, release.commit, error))
@@ -1042,7 +1042,7 @@ namespace {
         }
         const ManifestResult parsed = parse_manifest(toml);
         if (!parsed.ok()) {
-            const ManifestError& err = parsed.errors.front();
+            const ManifestError& err = parsed.errors().front();
             error = std::format("error: {}:{}: {}", manifest_path.string(), err.line, err.message);
             return false;
         }
@@ -1050,24 +1050,24 @@ namespace {
         release.source = source;
         release.ver = Ver{};
         release.version_text = "0.0.0";
-        if (parsed.manifest.has_package) {
-            if (parsed.manifest.package.name != name) {
+        if (parsed.manifest().has_package) {
+            if (parsed.manifest().package.name != name) {
                 error = std::format("error: path dependency \"{}\" is package \"{}\"", name,
-                                    parsed.manifest.package.name);
+                                    parsed.manifest().package.name);
                 return false;
             }
             Ver ver;
-            if (!parse_exact_version(parsed.manifest.package.version, ver)) {
+            if (!parse_exact_version(parsed.manifest().package.version, ver)) {
                 error =
                     std::format("error: path dependency \"{}\" version needs exact X.Y.Z", name);
                 return false;
             }
             release.ver = ver;
             release.version_text = format_ver(ver);
-            if (parsed.manifest.package.has_capabilities)
-                release.capabilities = parsed.manifest.package.capabilities;
+            if (parsed.manifest().package.has_capabilities)
+                release.capabilities = parsed.manifest().package.capabilities;
         }
-        release.manifest = parsed.manifest;
+        release.manifest = parsed.manifest();
         if (!canonical_tree_hash(dir, false, release.tree_hash, error))
             return false;
         return true;
@@ -1460,7 +1460,7 @@ namespace {
             return false;
         const ManifestResult parsed = parse_manifest(manifest_text);
         if (!parsed.ok()) {
-            const ManifestError& err = parsed.errors.front();
+            const ManifestError& err = parsed.errors().front();
             error = std::format("{}:{}: {}", manifest_path.string(), err.line, err.message);
             return false;
         }
@@ -1487,10 +1487,10 @@ namespace {
                     return false;
             }
         }
-        const bool remote = root_has_remote(parsed.manifest);
+        const bool remote = root_has_remote(parsed.manifest());
         std::vector<Release> resolved;
         if (catalog_ptr != nullptr || !remote) {
-            if (!resolve(parsed.manifest, catalog_ptr, project, resolved, error))
+            if (!resolve(parsed.manifest(), catalog_ptr, project, resolved, error))
                 return false;
         } else if (mode == LockMode::Update) {
             if (note != nullptr && !lock_exists)

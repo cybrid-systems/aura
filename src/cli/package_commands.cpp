@@ -289,10 +289,10 @@ namespace {
         const ManifestResult parsed = parse_manifest(text);
         if (!parsed.ok()) {
             error = std::format("{}:{}: {}", (project / "aura.toml").string(),
-                                parsed.errors.front().line, parsed.errors.front().message);
+                                parsed.errors().front().line, parsed.errors().front().message);
             return false;
         }
-        manifest = parsed.manifest;
+        manifest = parsed.manifest();
         return true;
     }
 
@@ -303,7 +303,7 @@ namespace {
         const ManifestResult parsed = parse_manifest(edited);
         if (!parsed.ok()) {
             error = std::format("error: the edited aura.toml is invalid at line {}: {}",
-                                parsed.errors.front().line, parsed.errors.front().message);
+                                parsed.errors().front().line, parsed.errors().front().message);
             return false;
         }
         const fs::path manifest_path = project / "aura.toml";
