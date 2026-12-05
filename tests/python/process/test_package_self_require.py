@@ -82,7 +82,10 @@ class SelfRequire(unittest.TestCase):
         for key in _DROP:
             env.pop(key, None)
         env["HOME"] = str(self.home)
-        env["AURA_PKG_INDEX"] = str(self.root / "no-index")
+        # An empty local index: nothing here may reach the network.
+        index = self.root / "no-index"
+        index.mkdir(exist_ok=True)
+        env["AURA_PKG_INDEX"] = str(index)
         return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=60)
 
     def test_own_tree_file(self) -> None:
