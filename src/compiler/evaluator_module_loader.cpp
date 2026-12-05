@@ -4,7 +4,10 @@
 module;
 
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
+#include <functional>
+#include <thread>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -32,6 +35,11 @@ import aura.parser.parser;
 // Issue #4078: production expand deny must not eval the module body.
 extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 extern "C" const char* aura_macro_hygiene_last_limit_reason_string(void) noexcept;
+// Issue #5827: fiber identity (0 on a plain thread) and the fiber-aware
+// wait a require-gate waiter uses to hand its worker back. The yield shim is
+// weak so evaluator-only test binaries keep the sleep fallback.
+extern "C" std::uint64_t aura_fiber_current_id() __attribute__((weak));
+extern "C" void aura_fiber_yield_explicit_for_wait() noexcept __attribute__((weak));
 
 namespace aura::compiler {
 
@@ -382,6 +390,51 @@ namespace {
 void Evaluator::erase_loading_module(const std::string& resolved) {
     WorkspaceAdoptIfNeeded wlock_adopt_4264(workspace_mtx_);
     loading_stack_.erase(resolved);
+}
+
+// Issue #5827: (require ...) evaluates the import form through the shared
+// temp_arena_ and injects exports into shared tables. Two sibling fibers
+// requiring the same module concurrently raced those paths: the arena's COW
+// column saw a torn size (ASan: multi-terabyte resize) and the module could
+// be half-published (unbound names, garbled <sym:N>). Serialize the whole
+// require body. The owner is the fiber (plain threads get a high-bit id);
+// a nested require from the same body re-enters by depth.
+std::uint64_t Evaluator::require_owner() const noexcept {
+    const std::uint64_t fid =
+        (aura_fiber_current_id != nullptr) ? aura_fiber_current_id() : std::uint64_t{0};
+    if (fid != 0)
+        return fid;
+    return static_cast<std::uint64_t>(std::hash<std::thread::id>{}(std::this_thread::get_id())) |
+           (1ull << 63);
+}
+
+void Evaluator::enter_require_gate() {
+    const std::uint64_t me = require_owner();
+    for (;;) {
+        {
+            std::scoped_lock<std::mutex> lk(require_gate_mtx_);
+            if (require_gate_owner_ == 0 || require_gate_owner_ == me) {
+                require_gate_owner_ = me;
+                ++require_gate_depth_;
+                return;
+            }
+        }
+        wait_for_require_gate();
+    }
+}
+
+void Evaluator::leave_require_gate() noexcept {
+    std::scoped_lock<std::mutex> lk(require_gate_mtx_);
+    if (require_gate_depth_ != 0 && --require_gate_depth_ == 0)
+        require_gate_owner_ = 0;
+}
+
+void Evaluator::wait_for_require_gate() {
+    if (aura_fiber_yield_explicit_for_wait != nullptr) {
+        aura_fiber_yield_explicit_for_wait();
+        return;
+    }
+    std::this_thread::sleep_for(std::chrono::microseconds(200));
 }
 
 types::EvalValue Evaluator::fail_unresolved_module(const std::string& path, bool host_policy,

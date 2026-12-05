@@ -1,0 +1,62 @@
+{
+  "issue": 5827,
+  "title": "Issue #5827: concurrent first (require ...) from sibling fibers is serialized by a fiber-aware gate; no arena corruption (SEGV) and no half-published module (unbound names).",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/compiler/evaluator_eval_flat.cpp",
+      "contains": [
+        "Issue #5827",
+        "RequireGateGuard",
+        "enter_require_gate()"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "src/compiler/evaluator_module_loader.cpp",
+      "contains": [
+        "Issue #5827",
+        "Evaluator::require_owner",
+        "Evaluator::enter_require_gate",
+        "wait_for_require_gate",
+        "aura_fiber_yield_explicit_for_wait"
+      ]
+    },
+    {
+      "ac": "AC3",
+      "path": "src/compiler/evaluator.ixx",
+      "contains": [
+        "Issue #5827",
+        "require_gate_owner_",
+        "require_gate_depth_",
+        "void enter_require_gate();"
+      ]
+    },
+    {
+      "ac": "AC4",
+      "path": "src/serve/fiber.cpp",
+      "contains": [
+        "Issue #5827",
+        "aura_fiber_yield_explicit_for_wait",
+        "YieldReason::Explicit"
+      ]
+    },
+    {
+      "ac": "AC5",
+      "path": "tests/python/process/fiber_require_concurrent.py",
+      "contains": [
+        "Issue #5827",
+        "test_concurrent_first_require_in_fibers",
+        "105600"
+      ]
+    },
+    {
+      "ac": "AC5",
+      "path": "tests/python/process/test_fiber_process.py",
+      "contains": [
+        "5827",
+        "fiber_require_concurrent.FiberRequire5827.test_concurrent_first_require_in_fibers"
+      ]
+    }
+  ]
+}

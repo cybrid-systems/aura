@@ -13480,6 +13480,22 @@ Evaluator::FlatStep Evaluator::eval_flat_on_require(EvalFlatCursor& cur,
     if (callee.tag == aura::ast::NodeTag::Variable) {
         auto cname = std::string(p->resolve(callee.sym_id));
         if (cname == "require" && v.children.size() > 1) {
+            // Issue #5827: serialize the whole require body. The import
+            // parse transients live in the shared temp_arena_ and the module
+            // env is injected into shared tables; sibling fibers requiring
+            // concurrently corrupted the arena (SEGV / unbound names) and
+            // could observe a half-published module. Nested requires from
+            // this body re-enter by depth.
+            struct RequireGateGuard {
+                Evaluator& ev;
+                explicit RequireGateGuard(Evaluator& e)
+                    : ev(e) {
+                    ev.enter_require_gate();
+                }
+                ~RequireGateGuard() noexcept { ev.leave_require_gate(); }
+                RequireGateGuard(const RequireGateGuard&) = delete;
+                RequireGateGuard& operator=(const RequireGateGuard&) = delete;
+            } require_gate_5827(*this);
             // Issue #4575: file mode already denied this require.
             // Replay the diagnostic; do not run the gate again.
             if (auto pending = take_pending_require_diag())

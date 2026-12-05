@@ -26,6 +26,7 @@ PARTS = (
     "fiber_nested_define",
     "fiber_stats",
     "fiber_nonblock_io",
+    "fiber_require_concurrent",
 )
 CASES = (
     (
@@ -82,6 +83,11 @@ CASES = (
         4873,
         "test_ask_to_second_blocking_worker_succeeds",
         "fiber_recv_yield.TestBlockingRecvYields4873.test_ask_to_second_blocking_worker_succeeds",
+    ),
+    (
+        5827,
+        "test_concurrent_first_require_in_fibers",
+        "fiber_require_concurrent.FiberRequire5827.test_concurrent_first_require_in_fibers",
     ),
     (
         4854,

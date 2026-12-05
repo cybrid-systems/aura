@@ -7986,6 +7986,16 @@ private:
     [[nodiscard]] std::optional<std::string> apply_module_export_filter(Env* mod_env);
     void ingest_loaded_module_type_sigs(const std::string& resolved, Env* mod_env);
     Env* create_loaded_module_env(ast::ASTArena& mod_arena, ast::StringPool* pool_ptr);
+    // Issue #5827: one body at a time evaluates a (require ...). The import
+    // parse transients live in the shared temp_arena_ and the module env is
+    // injected into shared tables, so concurrent first requires from sibling
+    // fibers corrupted the arena (SEGV / unbound names with garbled SymIds).
+    // Nested requires from the same body re-enter. A waiter hands the worker
+    // back (explicit yield) and retries rather than blocking the OS thread.
+    [[nodiscard]] std::uint64_t require_owner() const noexcept;
+    void enter_require_gate();
+    void leave_require_gate() noexcept;
+    void wait_for_require_gate();
 
     // solve_delta_occurrence phase of composite_txn_commit. Writes cr.solve_ok /
     // cr.blame_ok and sdo_entered. No lock. The caller still owns the
@@ -8376,6 +8386,11 @@ private:
                        std::equal_to<>>
         module_cache_;                              // path → index
     std::unordered_set<std::string> loading_stack_; // circular dep detection
+    // Issue #5827: the require body gate (owner + nesting depth). Separate
+    // from loading_stack_: that one detects a module re-entering itself.
+    std::mutex require_gate_mtx_;
+    std::uint64_t require_gate_owner_ = 0;
+    std::uint32_t require_gate_depth_ = 0;
     // Issue #2566: while load_module_file evaluates a module body, nested
     // (require)/(import) must inject exports into THIS module env (not only
     // top_). Closures defined in the module capture free vars from the
