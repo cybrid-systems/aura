@@ -73,7 +73,7 @@ pbkdf2_sha256(Bytes password, Bytes salt, std::uint32_t iterations, std::size_t 
 
 // RFC 8032 Ed25519 verification: pk is 32 bytes, sig 64 bytes. Rejects a
 // non-canonical S (S >= L).
-[[nodiscard]] bool ed25519_verify(Bytes sig, Bytes msg, Bytes pk);
+[[nodiscard]] bool ed25519_verify(Bytes sig, Bytes msg, Bytes public_key);
 
 // Constant-time equality (length is not secret).
 [[nodiscard]] bool ct_equal(Bytes lhs, Bytes rhs) noexcept;
