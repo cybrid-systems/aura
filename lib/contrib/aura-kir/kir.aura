@@ -1,4 +1,4 @@
-; kir.aura — leaving for aura-kir (#5708). 类型化 kernel IR（Issue #4802 第二阶段）
+; aura-kir/kir.aura — moved out of lib/std (#5708). 类型化 kernel IR（Issue #4802 第二阶段）
 ;
 ; A kernel is a plain datum (homoiconic: set-code / mutate / ast:snapshot apply),
 ; type-checked by kir-check and lowered by printers (C here; CUDA / PTX / Triton
@@ -29,7 +29,7 @@
   kir-check kir-check! kir-type-of kir-mentions? kir-subst kir-map-stmts kir-outer-writes kir-join
   kir->c kir->c-proto kir->c-unit kir-ctype kir-callees kir-dependents
   kir-env-of kir-c-block kir-c-expr kir-c-param)
-(require "std/cgen" all:)
+(require "./cgen" all:)
 
 (define (kir-name x) (format "~a" x))
 (define (kir-head e) (if (pair? e) (kir-name (car e)) ""))

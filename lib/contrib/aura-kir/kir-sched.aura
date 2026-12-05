@@ -1,4 +1,4 @@
-; kir-sched.aura — leaving for aura-kir (#5708). 调度变换 = kernel IR 上的 AST 重写（Issue #4802）
+; aura-kir/kir-sched.aura — moved out of lib/std (#5708). 调度变换 = kernel IR 上的 AST 重写（Issue #4802）
 ;
 ; Every transform is a pure kernel -> kernel function addressed by loop
 ; variable name; legality is checked before rewriting and violations raise
@@ -15,7 +15,7 @@
 ;        -> (ok . kernel) | (error . "message") ; applies steps then kir-check
 (export kir-with-body kir-find-loop kir-split kir-reorder kir-tile kir-unroll kir-vectorize
         kir-sched-apply kir-loop-vars)
-(require "std/kir" all:)
+(require "./kir" all:)
 
 (define (ks-fail msg) (error (string-append "kir-sched: " msg)))
 (define (ks-member? s lst)

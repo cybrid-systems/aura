@@ -1,4 +1,4 @@
-; kir-gpu.aura — leaving for aura-kir (#5708). GPU 后端：CUDA C / PTX / Triton（Issue #4802 第三阶段）
+; aura-kir/kir-gpu.aura — moved out of lib/std (#5708). GPU 后端：CUDA C / PTX / Triton（Issue #4802 第三阶段）
 ;
 ; The same checked kernel IR (std/kir) lowered to three GPU targets. The one
 ; top-level (pfor (i lo hi) ...) of a kernel is the data-parallel axis:
@@ -24,8 +24,8 @@
 ;        (also defines launch_<kernel>(..., block=256) when the pfor bounds
 ;         only use scalar params)
 (export kir-gpu-check kir->cuda kir->cuda-unit kir->ptx kir->triton kir-float-text)
-(require "std/kir" all:)
-(require "std/cgen" all:)
+(require "./kir" all:)
+(require "./cgen" all:)
 
 (define (kg-member? s lst)
   (cond ((null? lst) #f) ((equal? s (car lst)) #t) (else (kg-member? s (cdr lst)))))

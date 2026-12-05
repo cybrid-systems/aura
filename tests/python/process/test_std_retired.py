@@ -29,6 +29,7 @@ CASES = (
     (5707, "std name loads the moved module and warns", "StdRetired.test_std_name_loads_the_moved_module_and_warns"),
     (5707, "contrib package loads as a path dependency", "StdRetired.test_contrib_package_loads_as_a_path_dependency"),
     (5707, "evo algos left lib std", "StdRetired.test_evo_algos_left_lib_std"),
+    (5708, "kir loads from contrib", "StdRetired.test_kir_loads_from_contrib"),
 )
 
 EVO_ALGOS = (
@@ -48,6 +49,8 @@ EVO_ALGOS = (
     "swarm",
 )
 CONTRIB_EVO = ROOT / "lib" / "contrib" / "aura-evo-algos"
+KIR = ("cgen", "kir", "kir-build", "kir-gpu", "kir-sched")
+CONTRIB_KIR = ROOT / "lib" / "contrib" / "aura-kir"
 
 
 def leaving(stem: str, package: str, issue: str) -> str:
@@ -195,6 +198,31 @@ class StdRetired(unittest.TestCase):
             with self.subTest(stem=stem):
                 self.assertFalse((ROOT / "lib" / "std" / f"{stem}.aura").exists())
                 self.assertTrue((CONTRIB_EVO / f"{stem}.aura").is_file())
+
+    def test_kir_loads_from_contrib(self) -> None:
+        for stem in KIR:
+            with self.subTest(stem=stem):
+                self.assertFalse((ROOT / "lib" / "std" / f"{stem}.aura").exists())
+                self.assertTrue((CONTRIB_KIR / f"{stem}.aura").is_file())
+        self.assertTrue((ROOT / "lib" / "std" / "cbuild.aura").is_file())
+        r = self.run_file("k.aura", '(require "std/kir-gpu" all:)\n(display "ok")\n')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "ok")
+        lines = [ln for ln in r.stderr.splitlines() if "is leaving" in ln]
+        self.assertEqual(lines, [leaving("kir-gpu", "aura-kir", "#5708")])
+        proj = self.root / "kapp"
+        proj.mkdir()
+        (proj / "aura.toml").write_text(
+            f'name = "kapp"\nentry = "main.aura"\n\n[dependencies]\naura-kir = {{ path = "{CONTRIB_KIR}" }}\n',
+            encoding="utf-8",
+        )
+        (proj / "main.aura").write_text('(require "aura-kir/kir-sched" all:)\n(display "kir-ok")\n', encoding="utf-8")
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        r = subprocess.run([str(AURA_BIN), "run"], cwd=str(proj), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.strip().endswith("kir-ok"), r.stdout)
+        self.assertNotIn("is leaving", r.stderr)
 
 
 if __name__ == "__main__":

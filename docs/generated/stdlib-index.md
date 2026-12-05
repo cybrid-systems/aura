@@ -2,7 +2,7 @@
 
 # Standard library index (generated)
 
-**101** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**96** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
@@ -19,7 +19,6 @@
 | `std/capability` | — | std/capability.aura — Capability discovery surface (Issue #4276) |
 | `std/case-lambda` | `case-lambda` | lib/std/case-lambda.aura — R7RS (scheme case-lambda) (Issue #5005) |
 | `std/cbuild` | `cbuild-root` `cbuild-set-root!` `cbuild-digest` `cbuild-toolchain-id` `cbuild-key` `cbuild-entry-dir` `cbuild-artifact!` `cbuild-object!` … (+9) | cbuild.aura — 磁盘内容寻址增量构建缓存（Issue #4803） |
-| `std/cgen` | `cgen-expr` `cgen-stmt` `cgen-fn` `cgen-unit` `cgen-digest` `cgen-build-cached!` `cgen-cache-stats` `cgen-cache-clear!` | cgen.aura — leaving for aura-kir (#5708). C 代码生成 EDSL（最小原型，Issue #4802 第一步） |
 | `std/char` | `char=?` `char<?` `char>?` `char<=?` `char>=?` `char-ci=?` `char-ci<?` `char-ci>?` … (+13) | lib/std/char.aura — R7RS (scheme char) surface (Issue #5005) |
 | `std/combinators` | `compose` `curry` `rcurry` `partial2` `const` `identity` `flip` `complement` … (+1) | combinators.aura — Functional programming utilities |
 | `std/contract` | `contract:schema` `contract:help` `contract:set` `contract:set?` `contract:version` `contract:hash` `contract:audit` `contract:invariants` … (+27) | lib/std/contract.aura — Issue #5253 (v0.2.6, W2 wave 1): executable |
@@ -52,10 +51,6 @@
 | `std/io` | `file-exists?` `file-size` `file-copy` `file-rename` `file-delete` `file-read` `file-write` `file->string` … (+21) | lib/std/io.aura — file verbs + R7RS ports (Issues #5003, #5005) |
 | `std/iter` | `;;` `List` `operations` `any?` `every?` `find` `find-index` `count` … (+25) | iter.aura — Iterator and collection utilities |
 | `std/json` | `json-stringify` `json-escape` `json-value` `c2s` `json-arr-items` `json-obj-items` | Aura JSON library -- product names over C++ hot-path prims (#1440). |
-| `std/kir-build` | `kir-build!` `kir-item-unit` `kir-rebuild-set` `kir-build-memo-stats` `kir-build-memo-clear!` | kir-build.aura — leaving for aura-kir (#5708). per-function incremental native builds for std/kir modules (Issue #4803) |
-| `std/kir-gpu` | `kir-gpu-check` `kir->cuda` `kir->cuda-unit` `kir->ptx` `kir->triton` `kir-float-text` | kir-gpu.aura — leaving for aura-kir (#5708). GPU 后端：CUDA C / PTX / Triton（Issue #4802 第三阶段） |
-| `std/kir-sched` | `kir-with-body` `kir-find-loop` `kir-split` `kir-reorder` `kir-tile` `kir-unroll` `kir-vectorize` `kir-sched-apply` … (+1) | kir-sched.aura — leaving for aura-kir (#5708). 调度变换 = kernel IR 上的 AST 重写（Issue #4802） |
-| `std/kir` | `kir-name` `kir-head` `kir-items` `kir-find` `kir-ty` `kir-params` `kir-body` `kir-ret` … (+19) | kir.aura — leaving for aura-kir (#5708). 类型化 kernel IR（Issue #4802 第二阶段） |
 | `std/lazy` | `delay` `force` `promise?` `make-promise` | lib/std/lazy.aura — R7RS (scheme lazy) (Issue #5005) |
 | `std/list` | `foldr` `foldl` `map` `for-each` `member?` `zip` `zip3` `take` … (+32) | Aura standard list library |
 | `std/llm` | `aura-llm-call` `aura-verify` `llm:rate-limit-set!` `llm:rate-limit-remaining` `llm:call-sandboxed` `llm:register-template` `llm:list-templates` `llm:apply-template` … (+12) | Aura std/llm — LLM 交互模块 (Issue #929 + #1551 production safety) |

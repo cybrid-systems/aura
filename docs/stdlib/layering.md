@@ -5,10 +5,11 @@ follows Aura) and a third-party package (its own repository, its own semver).
 Epic #5691 stays open. This page classifies `lib/std`. It does not move
 modules, and it does not add a package manager.
 
-The table is the live `lib/std/*.aura` set: **101** modules
-(留 92, 迁出 7, 下沉 2). #5710 removed the six 删除 and 移出 modules, and
-#5707 moved the 14 `aura-evo-algos` modules to `lib/contrib/aura-evo-algos/`;
-they are listed under [Retired](#retired-5710).
+The table is the live `lib/std/*.aura` set: **96** modules
+(留 92, 迁出 2, 下沉 2). #5710 removed the six 删除 and 移出 modules, #5707
+moved the 14 `aura-evo-algos` modules to `lib/contrib/aura-evo-algos/`, and
+#5708 moved the 5 `aura-kir` modules to `lib/contrib/aura-kir/`; they are
+listed under [Retired](#retired-5710).
 The epic's "123 modules" was main `88886c2a`. A sibling `.aura-type` file is
 a companion, not a module. `lib/std/tests/` is not a std module.
 
@@ -38,7 +39,7 @@ becomes a core primitive. std keeps a thin wrapper.
 - `evo`, `evo-core`, `evo-meta`, `gate`, `search`, `proposer`, and `feedback` do not require any of the 14 `aura-evo-algos` modules.
 - No std module outside those 14 requires one of them. The bench runner that required `std/ant` moved to `tests/bench/bench.aura` (#5710).
 - `orch` does not require `boids`. `swarm` does. `boids` still leaves: criterion 4, and #5707 names it.
-- `kir-build` requires `cbuild`. `cbuild` does not require `kir`. `cbuild` stays (#5180, #5708).
+- `kir-build` requires `cbuild`. `cbuild` does not require `kir`. `cbuild` stays (#5180, #5708); `aura-kir` declares `exec`, `read`, and `write` because std code is judged by its nearest non-std caller.
 - `llm` requires `secret`. `secret` is the credential store (#5417), not a hash or signature primitive, so it stays.
 - `std/synthesize` holds the test-driven loop (formerly `synthesize-v2`), the template listing, and `synthesize:pipeline` (formerly `pipeline`, which served only synthesize) (#5710).
 
@@ -175,12 +176,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `verify` | 20 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
 | `webhook` | 819 | 留 | Inbound HTTP stays until a std/http server exists (v0.3.10 nonblocking IO), then reimplement or drop. | std | — |
 | `workspace` | 201 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
-| `cgen` | 135 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
 | `git` | 24 | 迁出 | Wraps the git CLI and needs exec. A specific external tool (criteria 1 and 2). | aura-git | #5709 |
-| `kir` | 511 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
-| `kir-build` | 69 | 迁出 | Per-function native builds for kir. It requires std/cbuild; cbuild does not require it. | aura-kir | #5708 |
-| `kir-gpu` | 734 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
-| `kir-sched` | 191 | 迁出 | Kernel EDSL or a GPU code-generation backend. It tracks GPU targets, not the language release. | aura-kir | #5708 |
 | `mcp` | 240 | 迁出 | MCP stdio client. Protocol version follows the MCP spec, not Aura (criteria 1 and 3). | aura-mcp | #5709 |
 | `bytevector` | 163 | 下沉 | R7RS surface stays as a wrapper. The binary base becomes a pinnable, zero-copy bytes type. | core (std keeps the wrapper) | #5711 |
 | `vector-math` | 261 | 下沉 | f64 batch ops (dot, norm, axpy, cosine) are a hot path. The module stays as a wrapper, with a pure reference for differential tests. | core (std keeps the wrapper) | #5711 |
@@ -233,3 +229,8 @@ capability check (#5700), not as std.
 | `qd` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/qd.aura`, #5707) |
 | `surrogate` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/surrogate.aura`, #5707) |
 | `swarm` | package | `aura-evo-algos` (`lib/contrib/aura-evo-algos/swarm.aura`, #5707) |
+| `cgen` | package | `aura-kir` (`lib/contrib/aura-kir/cgen.aura`, #5708) |
+| `kir` | package | `aura-kir` (`lib/contrib/aura-kir/kir.aura`, #5708) |
+| `kir-build` | package | `aura-kir` (`lib/contrib/aura-kir/kir-build.aura`, #5708) |
+| `kir-gpu` | package | `aura-kir` (`lib/contrib/aura-kir/kir-gpu.aura`, #5708) |
+| `kir-sched` | package | `aura-kir` (`lib/contrib/aura-kir/kir-sched.aura`, #5708) |

@@ -27,7 +27,7 @@
 ;   ast-viz (now tools/), and bench (now tests/bench/). See the Retired
 ;   table in docs/stdlib/layering.md.
 ;   迁出 aura-evo-algos #5707: moved to lib/contrib/aura-evo-algos (std/<name> forwards)
-;   迁出 aura-kir #5708: cgen kir kir-build kir-gpu kir-sched
+;   迁出 aura-kir #5708: moved to lib/contrib/aura-kir (std/<name> forwards)
 ;   迁出 aura-mcp #5709: mcp
 (export stdlib:list stdlib:help stdlib:examples
         stdlib:by-prefix stdlib:by-tag)
