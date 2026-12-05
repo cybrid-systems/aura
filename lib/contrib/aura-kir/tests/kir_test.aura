@@ -1,0 +1,7 @@
+(require "kir" all:)
+
+(define k (quote (kernel saxpy (params (a f32 :in) (b f32 :out)) (return a))))
+(display (kir-kind k))
+(newline)
+(display (kir-name (cadr k)))
+(newline)

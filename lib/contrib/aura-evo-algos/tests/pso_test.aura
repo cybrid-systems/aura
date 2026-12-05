@@ -1,0 +1,9 @@
+(require "pso" all:)
+
+(define d (pso:defaults))
+(display (hash-ref d "kind"))
+(newline)
+(display (hash-ref d "pop"))
+(newline)
+(display (hash-ref d "w"))
+(newline)

@@ -1,0 +1,7 @@
+(require "surrogate" all:)
+
+(define m (surr:knn (hash "k" 3)))
+(display (surr:model? m))
+(newline)
+(display (hash-ref m "k"))
+(newline)

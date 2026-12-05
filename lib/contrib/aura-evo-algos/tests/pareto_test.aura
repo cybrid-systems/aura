@@ -1,0 +1,6 @@
+(require "pareto" all:)
+
+(display (pareto:schema))
+(newline)
+(display (pareto:dominates? (list 1 2) (list 0 1) (list "max" "max")))
+(newline)

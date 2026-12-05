@@ -1,0 +1,6 @@
+(require "swarm" all:)
+
+(display (swarm:kind))
+(newline)
+(display (swarm:gen))
+(newline)

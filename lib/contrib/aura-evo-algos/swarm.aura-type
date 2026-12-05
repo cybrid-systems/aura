@@ -1,0 +1,14 @@
+swarm:scalarize: Any Any ... -> Any
+swarm:front: -> Any
+swarm:last-errors: -> Any
+swarm:archive-size: -> Any
+swarm:kind: -> Any
+swarm:gen: -> Any
+swarm:parallel!: Any -> Any
+swarm:init: Any -> Any
+swarm:step!: Any -> Any
+swarm:best: -> Any
+swarm:population: -> Any
+swarm:report: -> Any
+swarm:export: -> Any
+swarm:help: -> Any

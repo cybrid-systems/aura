@@ -1,0 +1,8 @@
+cgen-expr: Any -> Any
+cgen-stmt: Any -> Any
+cgen-fn: Any Any Any Any -> Any
+cgen-unit: Any Any -> Any
+cgen-digest: Any -> Any
+cgen-build-cached!: Any Any -> Any
+cgen-cache-stats: -> Any
+cgen-cache-clear!: -> Any

@@ -1,0 +1,32 @@
+negative:help: -> Any
+negative:schema: -> Any
+negative:anomaly?: Any -> Any
+negative:behavior-of: Any -> Any
+negative:normalize: Any Any -> Any
+negative:train: Any Any Any ... -> Any
+negative:train-from-trace: Any Any ... -> Any
+negative:detector-set?: Any -> Any
+negative:name: Any -> Any
+negative:version: Any -> Any
+negative:detectors: Any -> Any
+negative:self: Any -> Any
+negative:self-radius: Any -> Any
+negative:coverage: Any -> Any
+negative:reliable?: Any -> Any
+negative:params: Any -> Any
+negative:ranges: Any -> Any
+negative:ids: Any -> Any
+negative:retrain!: Any Any Any ... -> Any
+negative:export: Any -> Any
+negative:import: Any -> Any
+negative:detect: Any Any -> Any
+negative:detect!: Any Any -> Any
+negative:assess: Any Any -> Any
+negative:evidence: Any Any -> Any
+negative:anomalies: -> Any
+negative:last-anomaly: -> Any
+negative:reset-anomalies!: -> Any
+negative:anomaly-of: Any -> Any
+negative:register: Any Any Any ... -> Any
+negative:retrain: Any Any Any -> Any
+negative:check: Any Any Any -> Any

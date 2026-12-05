@@ -1,0 +1,13 @@
+(require "abc" all:)
+
+(define d (abc:defaults))
+(display (hash-ref d "kind"))
+(newline)
+(display (hash-ref d "pop"))
+(newline)
+(display (hash-ref d "dim"))
+(newline)
+(display (hash-ref d "seed"))
+(newline)
+(display (hash-ref d "neighbor"))
+(newline)

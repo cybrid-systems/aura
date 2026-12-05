@@ -1,5 +1,5 @@
 llm-ask: Any -> Any
-extract-code: Any -> Any
+llm:extract-code: Any -> Any
 safe-eval: Any -> Any
 auto-grow: Any -> Any
 edsl-fix: Any Any -> Any

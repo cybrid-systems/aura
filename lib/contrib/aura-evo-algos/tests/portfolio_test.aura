@@ -1,0 +1,9 @@
+(require "portfolio" all:)
+
+(define p (portfolio:make (hash)))
+(display (hash-ref p "sense"))
+(newline)
+(display (hash-ref p "seed"))
+(newline)
+(display (null? (portfolio:members p)))
+(newline)

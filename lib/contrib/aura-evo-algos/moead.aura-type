@@ -1,0 +1,10 @@
+moead:help: -> Any
+moead:schema: -> Any
+moead:scalar: Any Any Any -> Any
+moead:make: Any -> Any
+moead:weights: Any -> Any
+moead:ask: Any Any -> Any
+moead:tell!: Any Any Any -> Any
+moead:run!: Any Any Any -> Any
+moead:front: Any -> Any
+moead:report: Any -> Any

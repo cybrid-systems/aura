@@ -1,0 +1,6 @@
+(require "kir-gpu" all:)
+
+(display (kir-float-text 2))
+(newline)
+(display (kir-float-text 2.5))
+(newline)

@@ -1136,6 +1136,38 @@ static bool caps_flag_with_value_4913(std::string_view a) {
     return a == "--preset" || a == "--grant" || a == "--deny" || a == "--allow";
 }
 
+// Capabilities the package manifest declares, as `aura test` --grant tokens.
+// The test child is the application, so the package's own code is allowed
+// exactly what that package declares. preset prod rejects --grant, and a
+// caller-supplied --grant is left alone. self-evo has no grant token.
+static std::string package_test_grant_4913(const std::filesystem::path& root) {
+    std::ifstream input(root / "aura.toml");
+    if (!input)
+        return {};
+    const std::string text((std::istreambuf_iterator<char>(input)),
+                           std::istreambuf_iterator<char>());
+    const aura::cli::ManifestResult parsed = aura::cli::parse_manifest(text);
+    if (!parsed.ok() || !parsed.manifest().package.has_capabilities)
+        return {};
+    std::string joined;
+    for (const std::string& capability : parsed.manifest().package.capabilities) {
+        std::string_view token;
+        if (capability == "io-read")
+            token = "read";
+        else if (capability == "io-write")
+            token = "write";
+        else if (capability == "exec" || capability == "network" || capability == "ffi" ||
+                 capability == "mutate")
+            token = capability;
+        else
+            continue;
+        if (!joined.empty())
+            joined.push_back(',');
+        joined.append(token);
+    }
+    return joined;
+}
+
 // `aura test [--update] [options] [tests/x.aura …]`: run each test with
 // cwd = project root and compare its stdout with the .golden beside it.
 static int aura_test_4913(const std::filesystem::path& root, const std::vector<std::string>& opts,
@@ -1191,6 +1223,24 @@ static int aura_test_4913(const std::filesystem::path& root, const std::vector<s
         if (!preset.empty()) {
             child_opts.insert(child_opts.begin(), std::string("--preset"));
             child_opts.insert(child_opts.begin() + 1, std::move(preset));
+        }
+    }
+    bool caller_grant = false;
+    bool preset_prod = false;
+    for (std::size_t index = 0; index < child_opts.size(); ++index) {
+        const std::string& opt = child_opts[index];
+        if (opt == "--grant" || opt.starts_with("--grant="))
+            caller_grant = true;
+        if (opt == "--preset" && index + 1 < child_opts.size() && child_opts[index + 1] == "prod")
+            preset_prod = true;
+        else if (opt == "--preset=prod")
+            preset_prod = true;
+    }
+    if (!caller_grant && !preset_prod) {
+        std::string grant = package_test_grant_4913(root);
+        if (!grant.empty()) {
+            child_opts.push_back("--grant");
+            child_opts.push_back(std::move(grant));
         }
     }
     int failed = 0;

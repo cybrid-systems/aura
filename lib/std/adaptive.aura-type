@@ -1,4 +1,3 @@
-string-index: Any Any Any -> Any
 string-contains?: Any Any -> Bool
 string-trim: Any -> Any
 measure-distance: Any Any Any -> Any

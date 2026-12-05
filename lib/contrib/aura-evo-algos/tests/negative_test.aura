@@ -1,0 +1,6 @@
+(require "negative" all:)
+
+(display (negative:schema))
+(newline)
+(display (negative:version (hash)))
+(newline)

@@ -1,0 +1,51 @@
+(require "std/process" all:)
+(require "std/io" all:)
+(require "std/string" all:)
+
+(define aura (string-trim (command-output "readlink -f /proc/$PPID/exe")))
+(define pkg (string-trim (command-output "pwd")))
+(define dir (string-trim (command-output "mktemp -d")))
+(write-file (string-append dir "/case.aura")
+"(require \"std/string\" all:)
+(require \"git\" all:)
+(display (git-branch-current))
+(newline)
+(define st (git-status))
+(display (if (and (string? st) (string-contains? st \"two.txt\")) \"status-ok\" \"status-bad\"))
+(newline)
+(define rev (git-rev-parse))
+(display (if (and (string? rev) (= (string-length rev) 7)) \"rev-ok\" \"rev-bad\"))
+(newline)
+(display (git-stage \"two.txt\"))
+(newline)
+(display (git-commit \"second\"))
+(newline)
+(define lg (git-log 1))
+(display (if (and (string? lg) (string-suffix? lg \"second\")) \"log-ok\" \"log-bad\"))
+(newline)
+(define df (git-diff))
+(display (if (string? df) \"diff-ok\" \"diff-bad\"))
+(newline)
+(define st2 (git-status))
+(display (if (and (string? st2) (not (string-contains? st2 \"two.txt\"))) \"clean-ok\" \"clean-bad\"))
+(newline)
+")
+(write-file (string-append dir "/run.sh")
+"set -eu
+d=$1
+aura=$2
+pkg=$3
+trap 'rm -rf \"$d\"' EXIT
+cd \"$d\"
+git init -q -b trunk
+git config user.email t@example.invalid
+git config user.name t
+printf 'one\\n' > one.txt
+git add one.txt
+git commit -q -m init
+printf 'two\\n' > two.txt
+AURA_PATH=\"$pkg\" \"$aura\" --grant exec,write,network --quiet case.aura
+")
+(define out (command-output (string-append "sh " dir "/run.sh " dir " " aura " " pkg)))
+(display out)
+(newline)

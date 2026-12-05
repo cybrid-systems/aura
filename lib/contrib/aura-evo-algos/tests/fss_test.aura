@@ -1,0 +1,9 @@
+(require "fss" all:)
+
+(define d (fss:defaults))
+(display (hash-ref d "kind"))
+(newline)
+(display (hash-ref d "pop"))
+(newline)
+(display (hash-ref d "step"))
+(newline)

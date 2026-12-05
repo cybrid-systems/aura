@@ -1,0 +1,9 @@
+kir-with-body: Any Any -> Any
+kir-find-loop: Any Any -> Any
+kir-loop-vars: Any -> Any
+kir-split: Any Any Any -> Any
+kir-reorder: Any Any Any -> Any
+kir-tile: Any Any Any Any Any -> Any
+kir-unroll: Any Any Any -> Any
+kir-vectorize: Any Any -> Any
+kir-sched-apply: Any Any Any ... -> Any

@@ -1,0 +1,7 @@
+(require "std/string" all:)
+(require "moead" all:)
+
+(display (moead:schema))
+(newline)
+(display (string-prefix? (moead:help) "std/moead"))
+(newline)

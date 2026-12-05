@@ -1,0 +1,5 @@
+(require "ant" all:)
+
+(pheromone:init)
+(display (pheromone:score "edsl-op-swap"))
+(newline)

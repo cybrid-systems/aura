@@ -1,0 +1,5 @@
+kir-build-memo-stats: -> Any
+kir-build-memo-clear!: -> Any
+kir-item-unit: Any Any -> Any
+kir-rebuild-set: Any Any -> Any
+kir-build!: Any Any ... -> Any

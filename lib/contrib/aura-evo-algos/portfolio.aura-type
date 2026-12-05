@@ -1,0 +1,10 @@
+portfolio:make: Any -> Any
+portfolio:members: Any -> Any
+portfolio:member: Any Any -> Any
+portfolio:add!: Any Any Any Any ... -> Any
+portfolio:external: Any Any Any ... -> Any
+portfolio:run: Any Any Any ... -> Any
+portfolio:matrix: Any Any Any ... -> Any
+portfolio:sbs: Any Any -> Any
+portfolio:vbs: Any Any -> Any
+portfolio:help: -> Any

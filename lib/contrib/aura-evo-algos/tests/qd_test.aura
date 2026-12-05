@@ -1,0 +1,6 @@
+(require "qd" all:)
+
+(display (qd:schema))
+(newline)
+(display (qd:distance (list 0 0) (list 3 4)))
+(newline)

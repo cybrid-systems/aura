@@ -1,0 +1,10 @@
+fss:defaults: -> Any
+fss:init: Any Any Any Any ... -> Any
+fss:init-hash: Any -> Any
+fss:step!: Any -> Any
+fss:best: -> Any
+fss:population: -> Any
+fss:report: -> Any
+fss:export: -> Any
+fss:volitive: -> Any
+fss:help: -> Any

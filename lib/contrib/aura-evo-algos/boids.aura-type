@@ -1,0 +1,12 @@
+boids:vec-add: Any Any -> Any
+boids:vec-sub: Any Any -> Any
+boids:vec-scale: Any Any -> Any
+boids:vec-len: Any -> Any
+boids:distance: Any Any -> Any
+boids:separation: Any Any Any -> Any
+boids:alignment: Any Any Any Any -> Any
+boids:cohesion: Any Any Any -> Any
+boids:diversity: Any -> Any
+boids:defaults: -> Any
+boids:step: Any Any Any -> Any
+boids:help: -> Any
