@@ -6,7 +6,8 @@ cd greeter && aura test
 ```
 
 The template is a git-ready package: `aura.toml` with `[package]`, one
-module (`greet.aura`, required by users as `greeter/greet`), a golden test,
+module (`greet.aura`, required as `greeter/greet` by users and by the
+package's own modules and tests), a golden test,
 and `.github/workflows/ci.yml`. For a package with C code use
 `aura new native-package <dir>` (see [native.md](native.md)).
 

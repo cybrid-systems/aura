@@ -361,6 +361,16 @@ ModulePackage classify_loaded_module(std::string_view resolved_path, std::string
     return out;
 }
 
+std::string declared_package_name(std::string_view project_dir) {
+    if (project_dir.empty())
+        return {};
+    std::string text;
+    if (!read_text(fs::path(std::string(project_dir)) / "aura.toml", text))
+        return {};
+    const TomlCaps caps = scan_caps(text);
+    return caps.has_package ? caps.name : std::string{};
+}
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) — project, package dir, package name
 bool application_allows_native(std::string_view project_dir, std::string_view package_dir,
                                std::string_view package_name) {

@@ -117,6 +117,10 @@ struct PresetGrant {
 [[nodiscard]] ModulePackage classify_loaded_module(std::string_view resolved_path,
                                                    std::string_view project_dir);
 
+// Issue #5823: the [package] name in <project_dir>/aura.toml, or "" when
+// the file is missing or has no [package] table (or no name).
+[[nodiscard]] std::string declared_package_name(std::string_view project_dir);
+
 // Application aura.toml [allow-native] <name> = true. Missing file is false.
 [[nodiscard]] bool application_allows_native(std::string_view project_dir,
                                              std::string_view package_dir,

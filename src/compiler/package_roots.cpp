@@ -7,6 +7,7 @@
 
 #include "compiler/package_roots.hh"
 
+#include "compiler/package_caps.hh"
 #include "compiler/package_fetch_guard.hh"
 #include "compiler/package_native.hh"
 #include "compiler/package_tree.hh"
@@ -1132,8 +1133,16 @@ LocateResult locate_package_file(const std::string& spec, const std::string& bas
     }
     const Pin* lock_pin = find_pin(lock_pins, name);
     const Pin* vendor_pin = find_pin(vendor_pins, name);
-    if (lock_pin == nullptr && vendor_pin == nullptr)
+    if (lock_pin == nullptr && vendor_pin == nullptr) {
+        // Issue #5823: inside a package's own tree, "<its name>/mod" is
+        // mod.aura at the package root -- the same rule a consumer gets
+        // through aura.lock, so a module resolves one way wherever it runs.
+        if (aura::compiler::pkgcap::declared_package_name(project.string()) == name) {
+            result.kind = LocateKind::Found;
+            result.path = (project / (rest.empty() ? name : rest)).string();
+        }
         return result;
+    }
     const Pin& chosen = vendor_pin != nullptr ? *vendor_pin : *lock_pin;
     fs::path root;
     if (!ensure_pin(project, chosen, lock_pin, root, result.error)) {
