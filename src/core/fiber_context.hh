@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -103,6 +104,11 @@ struct Context {
     std::shared_ptr<void> let_bind_kind_cache;
     // dirty_propagation.ixx: pipeline cascade roots for this drain.
     std::vector<std::uint32_t> cascade_roots;
+    // Issue #5819: package frames past the inline package_stack. Empty
+    // until a body goes deeper than kPackageInlineFrames; grows one
+    // kPackageSpillChunk segment at a time, so only a segment boundary
+    // allocates. See package_frame_at / Evaluator::push_package_frame.
+    std::vector<std::uint16_t> package_spill;
     // Issue #4717 step 2: the one-line Soft rebind bracket
     // (Evaluator::arm/disarm_rebind_light_path) describes the running body.
     // As Evaluator members, two bodies clobbered each other's arm/disarm
@@ -144,13 +150,50 @@ struct Context {
     int try_body_depth = 0;
 
     // --- 2-byte aligned ---
-    // Issue #5700: package-capability frames of the running body. This was
-    // one Evaluator array, so fiber:spawn threads pushed the same 64 slots
-    // and a same-package recursion overflowed it. Width matches
-    // Evaluator::kPackageStackCap.
-    static constexpr std::uint16_t kPackageCallStackCap = 64;
+    // Issue #5700: package-capability frames of the running body (per
+    // fiber, so spawned bodies never share one stack).
+    // Issue #5819: the first kPackageInlineFrames frames live inline (the
+    // hot path never allocates); deeper frames go to package_spill. The
+    // depth limit is the Evaluator's (default 4096, configurable).
+    static constexpr std::uint16_t kPackageInlineFrames = 64;
+    static constexpr std::size_t kPackageSpillChunk = 256;
     std::uint16_t package_depth = 0;
-    std::uint16_t package_stack[kPackageCallStackCap]{};
+    std::uint16_t package_stack[kPackageInlineFrames]{};
+
+    [[nodiscard]] std::uint16_t package_frame_at(std::uint16_t index) const noexcept {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        return index < kPackageInlineFrames ? package_stack[index]
+                                            : package_spill[index - kPackageInlineFrames];
+    }
+    void set_package_frame_at(std::uint16_t index, std::uint16_t frame_id) noexcept {
+        if (index < kPackageInlineFrames)
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+            package_stack[index] = frame_id;
+        else
+            package_spill[index - kPackageInlineFrames] = frame_id;
+    }
+    [[nodiscard]] std::uint16_t package_top() const noexcept {
+        return package_depth == 0 ? 0 : package_frame_at(package_depth - 1);
+    }
+    // Store frame_id at package_depth. False only when a new spill segment
+    // could not be allocated (the caller fails closed).
+    [[nodiscard]] bool package_store_next(std::uint16_t frame_id) noexcept {
+        if (package_depth < kPackageInlineFrames) {
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+            package_stack[package_depth] = frame_id;
+            return true;
+        }
+        const std::size_t spill_index = package_depth - kPackageInlineFrames;
+        if (spill_index >= package_spill.size()) {
+            try {
+                package_spill.resize(package_spill.size() + kPackageSpillChunk);
+            } catch (const std::bad_alloc&) {
+                return false;
+            }
+        }
+        package_spill[spill_index] = frame_id;
+        return true;
+    }
 
     // --- 1-byte: bools (packed together, no trailing hole) ---
     bool macro_allow_rest_hygiene = true;

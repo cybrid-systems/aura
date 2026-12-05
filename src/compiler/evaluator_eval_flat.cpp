@@ -16548,31 +16548,24 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
             auto& package_ctx = eval_ctx();
             if (!inline_package_pushed) {
                 // Same package (or root on an empty stack): the capability
-                // owner does not change. Pushing a copy spent the 64-slot
-                // body stack on one recursive function.
-                if (!push_package_frame_unless_same(frame_id)) {
-                    const bool same =
-                        (frame_id == 0 && package_ctx.package_depth == 0) ||
-                        (package_ctx.package_depth > 0 &&
-                         package_ctx.package_stack[package_ctx.package_depth - 1] == frame_id);
-                    if (same)
-                        return std::nullopt;
+                // owner does not change, so nothing is pushed.
+                const auto pushed = push_package_frame_unless_same(frame_id);
+                if (pushed == PackagePush::DepthExceeded)
                     return std::unexpected(
                         aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,
-                                               "error: too many packages to track capabilities"});
-                }
-                inline_package_pushed = true;
+                                               package_depth_exceeded_message(frame_id)});
+                inline_package_pushed = pushed == PackagePush::Pushed;
                 return std::nullopt;
             }
             // A tail call into std keeps the caller's package. std runs
             // on that package's behalf; replacing the slot would judge
             // the primitive as root.
-            if (frame_id == 1 && package_ctx.package_depth > 0 &&
-                package_ctx.package_stack[package_ctx.package_depth - 1] != 1)
+            const auto top = package_ctx.package_top();
+            if (frame_id == 1 && package_ctx.package_depth > 0 && top != 1)
                 return std::nullopt;
-            if (package_ctx.package_depth > 0 &&
-                package_ctx.package_stack[package_ctx.package_depth - 1] != frame_id)
-                package_ctx.package_stack[package_ctx.package_depth - 1] = frame_id;
+            if (package_ctx.package_depth > 0 && top != frame_id)
+                package_ctx.set_package_frame_at(
+                    static_cast<std::uint16_t>(package_ctx.package_depth - 1), frame_id);
             return std::nullopt;
         };
 

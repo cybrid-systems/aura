@@ -985,12 +985,13 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     } else {
         const std::uint16_t package_id = bind_loaded_module_package(
             loaded_package.kind, loaded_package.name, loaded_package.declared);
+        // Issue #5819: both refusals happen before the body runs, so the
+        // module is never partially loaded.
         if (loaded_package.kind == aura::compiler::pkgcap::kKindNamed && package_id < 2)
-            return fail_module_load(resolved, "error: too many packages to track capabilities");
-        const auto package_depth_before = eval_ctx().package_depth;
+            return fail_module_load(resolved, package_table_full_message(loaded_package.name));
         PackageFrame package_frame(*this, package_id);
-        if (eval_ctx().package_depth == package_depth_before)
-            return fail_module_load(resolved, "error: too many packages to track capabilities");
+        if (package_frame.exceeded())
+            return fail_module_load(resolved, package_depth_exceeded_message(package_id));
         result = eval_flat(*flat_ptr, *pool_ptr, expanded, *mod_env);
     }
     const auto mt_evaled = std::chrono::steady_clock::now();
