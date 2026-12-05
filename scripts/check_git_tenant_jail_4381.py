@@ -24,10 +24,9 @@
 #       prefix-escape paths deny IsolationDeny tenant-path-escape with
 #       zero exec; surviving paths go to the jailed `git add` child as
 #       tenant-rooted absolutes.
-# AC4 — Soft/Off keeps the legacy passthrough: libgit2 / popen /
-#       fork+execvp bodies unchanged on the jail_root-empty branch, and
-#       the #1161 git-stage-no-shell fact (fork+execvp, no shell) is
-#       preserved.
+# AC4 — Soft/Off keeps the passthrough: git-jail answers 'passthrough
+#       and aura-git/git (#5709) calls its libgit2 backend; the #1161
+#       git-stage-no-shell fact is preserved.
 # AC5 — runtime ACs extend the #3802 family host test file
 #       (tests/core/test_tenant_isolation_enforcement.cpp): jailed
 #       lifecycle (status/rev-parse/stage/commit/log against a real
@@ -47,16 +46,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))  # noqa: E402
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
-
-GIT_PRIMS = [
-    "git-status",
-    "git-diff",
-    "git-log",
-    "git-commit",
-    "git-branch-current",
-    "git-stage",
-    "git-rev-parse",
-]
 
 failures: list[str] = []
 passes = 0
@@ -91,46 +80,48 @@ def read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+# Issue #5709: git-* moved to the aura-git package. The policy half stays
+# in evaluator_primitives_io.cpp as one prim, git-jail, with one branch per
+# git face; the libgit2 backend is reached through git-native only after
+# git-jail answers 'passthrough.
+OPS = {
+    "git-status": "status",
+    "git-diff": "diff",
+    "git-log": "log",
+    "git-commit": "commit",
+    "git-branch-current": "branch-current",
+    "git-stage": "stage",
+    "git-rev-parse": "rev-parse",
+}
+PACKAGE = "lib/contrib/aura-git/git.aura"
+
+
 def main() -> int:
     src = read("src/compiler/evaluator_primitives_io.cpp")
     stripped = _strip_cpp_comments(src)
 
-    # ── slice the seven git prim bodies (in registration order) ──
-    spans: dict[str, tuple[int, int]] = {}
-    starts = []
-    ok = True
-    for name in GIT_PRIMS:
-        marker = f'defer_std_host_prim("{name}"'
-        idx = stripped.find(marker)
-        if idx == -1:
-            ok = False
-            break
-        starts.append((name, idx))
-    must(ok, "AC1: all seven git prim bodies located")
-    if not ok:
+    jail_at = stripped.find('defer_std_host_prim("git-jail"')
+    native_at = stripped.find('defer_std_host_prim("git-native"')
+    must(jail_at != -1 and native_at > jail_at, "AC1: git-jail and git-native bodies located")
+    if jail_at == -1 or native_at <= jail_at:
         print("FAILURES:")
         for f in failures:
             print(f"  - {f}")
         return 1
-    for i, (name, idx) in enumerate(starts):
-        end = starts[i + 1][1] if i + 1 < len(starts) else len(stripped)
-        spans[name] = (idx, end)
+    jail_body = stripped[jail_at:native_at]
+    native_body = stripped[native_at : native_at + 3000]
 
-    # ── AC1: fence consulted before any repo access in every body ──
-    for name in GIT_PRIMS:
-        lo, hi = spans[name]
-        body = stripped[lo:hi]
-        jail = body.find("check_tenant_exec_jail(")
-        must(jail != -1, f"AC1: {name} consults check_tenant_exec_jail")
-        must(f'"{name}")' in body, f"AC1: {name} fence stamps its op name")
-        if name == "git-commit":
-            eff = body.find("require_effect(")
-            must(eff != -1 and eff < jail, "AC1: git-commit keeps the #2072 effect choke before the fence")
-        else:
-            ctx = body.find("GitContext")
-            popen = body.find("::popen(")
-            first_io = min(x for x in (ctx, popen) if x != -1) if (ctx != -1 or popen != -1) else hi
-            must(jail < first_io, f"AC1: {name} fences before any repo access")
+    # ── AC1: every face consults the fence with its own op name ──
+    for name, op in OPS.items():
+        branch = jail_body.find(f'op == "{op}"')
+        must(branch != -1, f"AC1: git-jail has a {op} branch")
+        must(f'"{name}"' in jail_body, f"AC1: {name} fence stamps its op name")
+    must("check_tenant_exec_jail(fence, jail_root, prim)" in jail_body, "AC1: text faces share one fence call")
+    lo = jail_body.find('op == "commit"')
+    commit_body = jail_body[lo : jail_body.find('op == "stage"')]
+    eff = commit_body.find("require_effect(")
+    fence = commit_body.find("check_tenant_exec_jail(")
+    must(eff != -1 and fence != -1 and eff < fence, "AC1: git-commit keeps the #2072 effect choke before the fence")
 
     # ── AC2: jailed child chdir's under the tenant root; parent untouched ──
     helper = stripped.find("int run_git_jailed(")
@@ -140,29 +131,28 @@ def main() -> int:
         must("::chdir(jail_root.c_str())" in body, "AC2: child chdir under the tenant root")
         must("::fork()" in body and "::execvp(" in body, "AC2: fork+execvp (no shell)")
         must("::pipe2(" in body, "AC2: stdout capture pipe")
-    # The helper's first parameter is the Evaluator. Every armed-jail prim
-    # still enters through this call (the jailed branch reaps in the jail).
-    jailed_uses = (
-        stripped.count("run_git_jailed(ev, {")
-        + stripped.count("run_git_jailed(ev, args,")
-        + stripped.count("run_git_jailed(ev, path_bufs")
-        + stripped.count("run_git_jailed(ev, std::vector")
+    must(jail_body.count("run_git_jailed(ev, ") >= 3, "AC2: text faces, commit and stage run the jailed child")
+    must("GitContext" not in stripped and "git_repository" not in stripped, "AC2: no libgit2 state in aura")
+    must(
+        "check_tenant_exec_jail(" in native_body and "!jail_root.empty()" in native_body,
+        "AC2: git-native refuses the in-process backend under an armed jail",
     )
-    must(jailed_uses >= 7, f"AC2: all seven prims run the jailed child (found {jailed_uses})")
 
     # ── AC3: git-stage resolves every path through the host-path gate ──
-    lo, hi = spans["git-stage"]
-    stage_body = stripped[lo:hi]
-    must(
-        'check_tenant_host_path(p, resolved, "git-stage")' in stage_body,
-        "AC3: git-stage paths resolve through check_tenant_host_path",
-    )
+    stage_body = jail_body[jail_body.find('op == "stage"') :]
+    must("check_tenant_host_path(" in stage_body, "AC3: git-stage paths resolve through check_tenant_host_path")
     jail_idx = stage_body.find("check_tenant_exec_jail(")
     path_idx = stage_body.find("check_tenant_host_path(")
     must(jail_idx != -1 and path_idx != -1 and jail_idx < path_idx, "AC3: git-stage fence precedes path resolution")
 
-    # ── AC4: Soft/Off legacy passthrough preserved ──
-    must("::popen(" in stripped, "AC4: legacy popen fallback kept for Soft/Off")
+    # ── AC4: Soft/Off passthrough goes to the package backend ──
+    pkg = read(PACKAGE)
+    for name, op in OPS.items():
+        at = pkg.find(f"(define ({name}")
+        must(at != -1, f"AC4: {PACKAGE} defines {name}")
+        body = pkg[at : pkg.find("(define", at + 1)]
+        must("git-jail" in body and "git-native" in body, f"AC4: {name} asks git-jail before git-native")
+        must(body.find("git-jail") < body.find("git-native"), f"AC4: {name} policy precedes the backend")
     must(
         "git_stage_no_shell" in read("src/compiler/observability_metrics.h"),
         "AC4: #1161 git-stage-no-shell metric fact retained",
