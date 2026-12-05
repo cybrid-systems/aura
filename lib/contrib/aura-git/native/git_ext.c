@@ -283,9 +283,12 @@ static aura_v git_ext_rev_parse(const aura_v* args, size_t nargs) {
     if (repo == 0)
         return buf_finish(&buf);
     if (git_revparse_single(&object, repo, "HEAD") == 0) {
-        char sha[GIT_OID_MAX_HEXSIZE + 1];
-        git_oid_tostr(sha, 8, git_object_id(object));
-        buf_puts(&buf, sha);
+        /* Unique abbreviation (core.abbrev, at least 7), like --short. */
+        git_buf sha;
+        memset(&sha, 0, sizeof sha);
+        if (git_object_short_id(&sha, object) == 0 && sha.ptr != 0)
+            buf_append(&buf, sha.ptr, sha.size);
+        git_buf_dispose(&sha);
         git_object_free(object);
     }
     git_repository_free(repo);

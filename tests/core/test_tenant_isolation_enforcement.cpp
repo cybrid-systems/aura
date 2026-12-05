@@ -7673,13 +7673,15 @@ int main() {
             const char* tmp = std::getenv("TMPDIR");
             const std::string sha_file =
                 std::string(tmp && tmp[0] ? tmp : "/tmp") + "/aura-4381-ac2-sha.txt";
-            std::system(("git rev-parse --short HEAD > '" + sha_file + "' 2>/dev/null").c_str());
+            // Full sha: the backend's unique abbreviation is a prefix of it
+            // (its length can differ from the CLI's --short heuristic).
+            std::system(("git rev-parse HEAD > '" + sha_file + "' 2>/dev/null").c_str());
             std::ifstream f(sha_file);
             std::getline(f, ref_sha);
             if (!ref_sha.empty() && ref_sha.back() == '\n')
                 ref_sha.pop_back();
         }
-        CHECK(prim_sha == ref_sha,
+        CHECK(prim_sha.size() >= 7 && ref_sha.starts_with(prim_sha),
               "4381 AC2: Soft/Off git-rev-parse passthrough matches the process repo");
         CHECK(g_security_event_ring().seq.load(std::memory_order_acquire) == se_base,
               "4381 AC2: passthrough emits no IsolationDeny SE");

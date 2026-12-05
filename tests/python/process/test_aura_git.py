@@ -23,7 +23,11 @@ PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 240
 CASES = (
     (5709, "the libgit2 backend is built beside aura", "AuraGit.test_backend_is_built"),
-    (5709, "status, stage, commit, log, rev-parse, branch and diff agree with git", "AuraGit.test_faces_agree_with_git"),
+    (
+        5709,
+        "status, stage, commit, log, rev-parse, branch and diff agree with git",
+        "AuraGit.test_faces_agree_with_git",
+    ),
     (5709, "std/git forwards to aura-git and warns once", "AuraGit.test_std_git_forwards"),
     (5709, "aura-git loads as a path dependency", "AuraGit.test_path_dependency"),
     (5709, "BLOCKING git calls on a scheduler fiber", "AuraGit.test_fiber_calls"),
@@ -56,6 +60,7 @@ def _run(cwd: Path, src: str, args: list[str] | None = None) -> subprocess.Compl
     path.write_text(src, encoding="utf-8")
     env = dict(os.environ)
     env["AURA_SANDBOX"] = "off"
+    env["AURA_PATH"] = str(ROOT / "lib" / "contrib")
     env.pop("AURA_PKG_INDEX", None)
     cmd = [str(AURA_BIN), *(args or []), str(path)]
     try:
@@ -68,8 +73,8 @@ def _vals(stdout: str) -> dict[str, str]:
     out: dict[str, str] = {}
     key = None
     for line in stdout.splitlines():
-        if line.startswith("@@"):
-            key = line[2:]
+        if line.startswith("=@="):
+            key = line[3:]
             out[key] = ""
         elif key is not None:
             out[key] += line + "\n"
@@ -77,15 +82,15 @@ def _vals(stdout: str) -> dict[str, str]:
 
 
 FACES = """
-(display "@@branch\\n") (display (git-branch-current)) (newline)
-(display "@@rev\\n") (display (git-rev-parse)) (newline)
-(display "@@status0\\n") (display (git-status)) (newline)
-(display "@@diff\\n") (display (git-diff)) (newline)
-(display "@@stage\\n") (display (git-stage "two.txt")) (newline)
-(display "@@staged\\n") (display (git-diff "staged")) (newline)
-(display "@@commit\\n") (display (git-commit "second")) (newline)
-(display "@@log\\n") (display (git-log 2)) (newline)
-(display "@@status1\\n") (display (git-status)) (newline)
+(display "=@=branch\\n") (display (git-branch-current)) (newline)
+(display "=@=rev\\n") (display (git-rev-parse)) (newline)
+(display "=@=status0\\n") (display (git-status)) (newline)
+(display "=@=diff\\n") (display (git-diff)) (newline)
+(display "=@=stage\\n") (display (git-stage "two.txt")) (newline)
+(display "=@=staged\\n") (display (git-diff "staged")) (newline)
+(display "=@=commit\\n") (display (git-commit "second")) (newline)
+(display "=@=log\\n") (display (git-log 2)) (newline)
+(display "=@=status1\\n") (display (git-status)) (newline)
 """
 
 
@@ -146,6 +151,7 @@ class AuraGit(unittest.TestCase):
             )
             env = dict(os.environ)
             env["AURA_SANDBOX"] = "off"
+            env["AURA_PATH"] = str(ROOT / "lib" / "contrib")
             env.pop("AURA_PKG_INDEX", None)
             proc = subprocess.run(
                 [str(AURA_BIN), "run"], cwd=repo, env=env, capture_output=True, text=True, timeout=120
@@ -154,7 +160,7 @@ class AuraGit(unittest.TestCase):
             self.assertTrue(proc.stdout.strip().endswith("trunk"), proc.stdout)
             self.assertNotIn("is leaving", proc.stderr)
             lock = (repo / "aura.lock").read_text(encoding="utf-8")
-            self.assertIn('capabilities = ["exec", "io-read", "io-write"]', lock)
+            self.assertIn('capabilities = ["exec", "io-read", "io-write", "network"]', lock)
 
     def test_fiber_calls(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -162,15 +168,16 @@ class AuraGit(unittest.TestCase):
             (repo / "three.txt").write_text("three\n")
             src = (
                 '(require "aura-git/git" all:)\n'
-                '(define fs (map (lambda (i) (fiber:spawn (lambda () (git-status)))) (list 1 2 3 4)))\n'
+                "(define fs (map (lambda (i) (fiber:spawn (lambda () (git-status)))) (list 1 2 3 4)))\n"
                 "(for-each (lambda (f) (display (fiber:join f)) (newline)) fs)\n"
-                '(display (fiber:join (fiber:spawn (lambda () (git-log 1))))) (newline)\n'
+                "(display (fiber:join (fiber:spawn (lambda () (git-log 1))))) (newline)\n"
             )
             env_args = ["--serve-async-bench"]
             path = repo / "f.aura"
             path.write_text(src, encoding="utf-8")
             env = dict(os.environ)
             env["AURA_SANDBOX"] = "off"
+            env["AURA_PATH"] = str(ROOT / "lib" / "contrib")
             env["AURA_PIPELINE_STRICT"] = "0"
             proc = subprocess.run(
                 [str(AURA_BIN), *env_args, str(path), "--worker-threads=1"],

@@ -3,5 +3,6 @@ name = "aura-git"
 version = "0.1.0"
 aura = ">=0.3.9"
 license = "Apache-2.0"
-capabilities = ["exec", "io-read", "io-write"]
+# git-commit keeps the #2072 exec+network choke (a commit hook may push).
+capabilities = ["exec", "io-read", "io-write", "network"]
 exports = ["aura-git/git"]
