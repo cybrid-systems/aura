@@ -6,7 +6,9 @@ import unittest
 
 PROCESS_THEME = "alloc-stats"
 PROCESS_TIER = "fast"
-PROCESS_TIMEOUT = 180
+# CI runs this file beside three other process files; the unloaded run is
+# ~150 s, so the old 180 s budget timed out under load (rc=124, cross-mode).
+PROCESS_TIMEOUT = 300
 PARTS = ("alloc_stats",)
 CASES = (
     (5636, "default cli reads arena and alloc stats", "alloc_stats.AllocStats.test_default_cli_reads_stats"),

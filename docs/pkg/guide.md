@@ -38,14 +38,15 @@ except `verify`, `--offline` (vendor and cache only, same as
 | `aura fetch [--locked] [--frozen] [--offline] [--json]` | put every locked package in the cache |
 | `aura verify [--locked] [--frozen] [--offline] [--json]` | re-hash vendor, path, and cache copies and native artifacts against the lock |
 | `aura vendor [--frozen]` | copy every locked package into `./vendor` |
+| `aura index update [--json] [--accept-keys] [--offline]` | fetch `config.json` into the index cache; package files are fetched on demand |
 | `aura pkg audit` | capabilities each package declares and this application allows |
 
 `--locked` means aura.lock must already match aura.toml; `--frozen` adds
 `--offline`. `add`, `remove`, and `update` rewrite the lock, so they refuse
 both flags and change nothing. `fetch --frozen` and `verify --locked` check
-the lock first. `aura run` and `aura test` resolve from the local index only;
-when they write a missing or stale lock they print a `note:` and a `hint:`,
-and with `--locked` they fail instead.
+the lock first. `aura run` and `aura test` read the local directory or the
+cached index only; they do not fetch it. When they write a missing or stale
+lock they print a `note:` and a `hint:`, and with `--locked` they fail instead.
 
 ## Versions
 
@@ -62,10 +63,28 @@ the lock no longer matches the manifest; use it in CI.
 
 ## The index and mirrors
 
-`AURA_PKG_INDEX` names the index: a local directory or checkout with the
-layout in [index.md](index.md). `{ version = ... }` dependencies are read from
-it; `git` and `path` dependencies are not. `AURA_PKG_MIRROR` rewrites GitHub
-source and release URLs onto a directory or an HTTP mirror.
+`AURA_PKG_INDEX` names the index. A directory is read in place. An `http(s)`
+URL, or an unset variable, is the remote index. The default URL is
+`https://github.com/cybrid-systems/aura-index`. The layout is
+[index.md](index.md).
+
+```
+aura index update
+aura index update --json
+aura index update --accept-keys
+aura add greeter --offline
+```
+
+`aura index update` fetches `config.json` into
+`~/.aura/index/<sha256 of the source>/`. `aura add`, `aura update`, and
+`aura fetch` also fetch the sparse package files they resolve. A `304`
+response leaves the cached file untouched. A truncated body is discarded.
+`config.json` `keys` are the trust root: when the cached keys change, the
+client refuses and prints both fingerprints until
+`aura index update --accept-keys`. `--offline` reads that cache only; a
+missing cache fails and the error names `aura index update`. `git` and
+`path` dependencies do not read the index. `AURA_PKG_MIRROR` rewrites
+GitHub source, release, and index URLs onto a directory or an HTTP mirror.
 
 ## aura.lock
 
@@ -99,7 +118,8 @@ aura verify            # every copy still matches aura.lock
 ```
 
 `./vendor` is preferred when `vendor/MANIFEST` exists. Offline and frozen
-runs read only `./vendor` and the cache (`~/.aura/pkg/`).
+runs read only `./vendor`, the package cache (`~/.aura/pkg/`), and the
+index cache (`~/.aura/index/`). They do not fetch the index.
 
 ## How sources are fetched
 

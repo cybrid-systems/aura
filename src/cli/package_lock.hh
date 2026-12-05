@@ -1,8 +1,8 @@
 // package_lock.hh — minimal version selection and aura.lock (#5695).
 //
 // The selection is a pure function of the manifest and the published tags in
-// a local catalog (`AURA_PKG_CATALOG`). When `AURA_PKG_INDEX` points at a
-// local directory of index files, those releases join the same catalog.
+// a local catalog (`AURA_PKG_CATALOG`). A local index directory, or a remote
+// index already cached by `aura index update`, joins the same catalog.
 // Git dependencies do not read the index. This step does not open a network
 // connection; fetching a tag is a later change. `aura run` and `aura test`
 // load aura.lock. A moved tag, or a source-tree or artifact hash that does

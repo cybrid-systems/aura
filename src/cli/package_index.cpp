@@ -1,7 +1,9 @@
-// package_index.cpp — read a local sparse index and append one publish line.
+// package_index.cpp — sparse index, one publish line, and the remote client.
 //
-// The directory is a checkout or a mirror. This step does not open a network
-// connection and does not open a pull request. docs/pkg/index.md is the format.
+// A local directory is read in place. An http(s) URL, or no AURA_PKG_INDEX,
+// is cached under ~/.aura/index/<sha256>/ and revalidated with ETag.
+// aura run and aura test never fetch. docs/pkg/index.md is the format.
+// This file does not open a pull request.
 
 #include "cli/package_index.hh"
 
@@ -14,7 +16,9 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iostream>
 #include <limits>
+#include <print>
 #include <set>
 #include <string>
 #include <string_view>
@@ -655,27 +659,26 @@ namespace {
         return true;
     }
 
-    [[nodiscard]] bool check_config(const fs::path& path, std::string& error) {
-        std::error_code ec;
-        if (!fs::exists(path, ec))
-            return true;
-        const fs::file_status st = fs::symlink_status(path, ec);
-        if (ec || fs::is_symlink(st) || !fs::is_regular_file(st)) {
-            error = "error: config.json is not a file";
+    struct IndexConfig {
+        std::vector<std::string> keys;
+        std::vector<std::string> packages;
+        bool has_packages = false;
+    };
+
+    [[nodiscard]] bool config_from_text(const std::string& text, IndexConfig& out,
+                                        std::string& error) {
+        out = {};
+        JVal root;
+        if (!parse_document(text, root, error)) {
+            error = "error: index response is truncated or not JSON";
             return false;
         }
-        std::string text;
-        if (!aura::pkg::read_binary(path, text, error))
-            return false;
-        JVal root;
-        if (!parse_document(text, root, error))
-            return false;
         if (root.kind != JKind::Object) {
             error = "error: config.json must be an object";
             return false;
         }
         for (const std::string& key : root.keys) {
-            if (key != "version" && key != "dl-mirror" && key != "keys") {
+            if (key != "version" && key != "dl-mirror" && key != "keys" && key != "packages") {
                 error = std::format("error: unknown field \"{}\"", key);
                 return false;
             }
@@ -710,9 +713,42 @@ namespace {
                     error = "error: config.json key must be ed25519 and 64 hex digits";
                     return false;
                 }
+                out.keys.push_back(item.text);
+            }
+        }
+        const JVal* packages = find_field(root, "packages");
+        if (packages != nullptr) {
+            if (packages->kind != JKind::Array) {
+                error = "error: config.json packages must be an array";
+                return false;
+            }
+            out.has_packages = true;
+            for (const JVal& item : packages->elements) {
+                if (item.kind != JKind::String || !package_charset(item.text) ||
+                    item.text == "aura") {
+                    error = "error: config.json packages entries must be package names";
+                    return false;
+                }
+                out.packages.push_back(item.text);
             }
         }
         return true;
+    }
+
+    [[nodiscard]] bool check_config(const fs::path& path, std::string& error) {
+        std::error_code ec;
+        if (!fs::exists(path, ec))
+            return true;
+        const fs::file_status st = fs::symlink_status(path, ec);
+        if (ec || fs::is_symlink(st) || !fs::is_regular_file(st)) {
+            error = "error: config.json is not a file";
+            return false;
+        }
+        std::string text;
+        if (!aura::pkg::read_binary(path, text, error))
+            return false;
+        IndexConfig ignored;
+        return config_from_text(text, ignored, error);
     }
 
     [[nodiscard]] bool walk_index(const fs::path& root, const fs::path& dir, int depth,
@@ -944,6 +980,503 @@ namespace {
         return true;
     }
 
+    constexpr std::string_view kIndexHint = "hint: aura index update";
+    constexpr std::string_view kAcceptHint = "hint: aura index update --accept-keys";
+
+    struct Source {
+        std::string configured;
+        bool remote = false;
+        fs::path local;
+    };
+
+    [[nodiscard]] bool offline_now() {
+        if (const char* offline = std::getenv("AURA_PKG_OFFLINE");
+            offline != nullptr && std::string_view(offline) == "1")
+            return true;
+        if (const char* frozen = std::getenv("AURA_PKG_FROZEN");
+            frozen != nullptr && std::string_view(frozen) == "1")
+            return true;
+        return false;
+    }
+
+    [[nodiscard]] std::string mirror_rewrite(std::string url) {
+        const char* mirror = std::getenv("AURA_PKG_MIRROR");
+        if (mirror == nullptr || mirror[0] == '\0')
+            return url;
+        constexpr std::string_view kHttps = "https://github.com/";
+        constexpr std::string_view kHttp = "http://github.com/";
+        std::string rest;
+        if (url.starts_with(kHttps))
+            rest = url.substr(kHttps.size());
+        else if (url.starts_with(kHttp))
+            rest = url.substr(kHttp.size());
+        else
+            return url;
+        std::string root(mirror);
+        while (!root.empty() && root.back() == '/')
+            root.pop_back();
+        return root + "/" + rest;
+    }
+
+    // https://github.com/<owner>/<repo> with an optional .git and trailing slash.
+    // Any extra path stays a plain URL prefix instead of the raw/HEAD mapping.
+    [[nodiscard]] bool github_repo(std::string url, std::string& owner_repo) {
+        while (!url.empty() && url.back() == '/')
+            url.pop_back();
+        if (url.ends_with(".git"))
+            url.resize(url.size() - 4);
+        constexpr std::string_view kHttps = "https://github.com/";
+        constexpr std::string_view kHttp = "http://github.com/";
+        std::string_view rest;
+        if (url.starts_with(kHttps))
+            rest = std::string_view(url).substr(kHttps.size());
+        else if (url.starts_with(kHttp))
+            rest = std::string_view(url).substr(kHttp.size());
+        else
+            return false;
+        const auto slash = rest.find('/');
+        if (slash == std::string_view::npos || slash == 0 || slash + 1 >= rest.size())
+            return false;
+        if (rest.find('/', slash + 1) != std::string_view::npos)
+            return false;
+        owner_repo.assign(rest);
+        return true;
+    }
+
+    [[nodiscard]] std::string file_url(const std::string& configured, const std::string& rel) {
+        std::string owner_repo;
+        std::string url;
+        if (github_repo(configured, owner_repo)) {
+            url = "https://github.com/" + owner_repo + "/raw/HEAD/" + rel;
+        } else {
+            std::string base = configured;
+            while (!base.empty() && base.back() == '/')
+                base.pop_back();
+            url = base + "/" + rel;
+        }
+        return mirror_rewrite(url);
+    }
+
+    [[nodiscard]] bool resolve_source(Source& out, std::string& error) {
+        out = {};
+        const char* env = std::getenv("AURA_PKG_INDEX");
+        if (env == nullptr || env[0] == '\0') {
+            out.configured.assign(kDefaultIndexUrl);
+            out.remote = true;
+            return true;
+        }
+        const std::string_view text(env);
+        if (text.starts_with("https://") || text.starts_with("http://")) {
+            out.configured.assign(text);
+            out.remote = true;
+            return true;
+        }
+        std::error_code ec;
+        if (!fs::is_directory(env, ec)) {
+            error = std::format(
+                "error: AURA_PKG_INDEX {} does not exist or is not a directory or an http(s) URL",
+                text);
+            return false;
+        }
+        out.configured.assign(text);
+        out.local = fs::path(env);
+        return true;
+    }
+
+    [[nodiscard]] bool cache_dir_for(const Source& source, fs::path& out, std::string& error) {
+        const char* home = std::getenv("HOME");
+        if (home == nullptr || home[0] == '\0') {
+            error = "error: HOME is not set";
+            return false;
+        }
+        std::string hex;
+        if (!aura::pkg::sha256_string(source.configured, hex, error))
+            return false;
+        out = fs::path(home) / ".aura" / "index" / hex;
+        return true;
+    }
+
+    [[nodiscard]] bool read_config_file(const fs::path& path, IndexConfig& out, bool& present,
+                                        std::string& error) {
+        present = false;
+        out = {};
+        std::error_code ec;
+        if (!fs::exists(path, ec))
+            return true;
+        const fs::file_status st = fs::symlink_status(path, ec);
+        if (ec || fs::is_symlink(st) || !fs::is_regular_file(st)) {
+            error = "error: config.json is not a file";
+            return false;
+        }
+        std::string text;
+        if (!aura::pkg::read_binary(path, text, error))
+            return false;
+        present = true;
+        return config_from_text(text, out, error);
+    }
+
+    [[nodiscard]] bool apply_official_from(const fs::path& root, std::string& error) {
+        IndexConfig config;
+        bool present = false;
+        if (!read_config_file(root / "config.json", config, present, error))
+            return false;
+        if (present && config.has_packages)
+            note_index_official_packages(std::move(config.packages));
+        return true;
+    }
+
+    [[nodiscard]] bool ndjson_ok(const std::string& text, std::string& error) {
+        std::size_t cursor = 0;
+        while (cursor < text.size()) {
+            std::size_t eol = text.find('\n', cursor);
+            if (eol == std::string::npos)
+                eol = text.size();
+            std::string_view line(text.data() + cursor, eol - cursor);
+            cursor = eol < text.size() ? eol + 1 : text.size();
+            if (!line.empty() && line.back() == '\r')
+                line.remove_suffix(1);
+            bool blank = true;
+            for (const char c : line) {
+                if (c != ' ' && c != '\t') {
+                    blank = false;
+                    break;
+                }
+            }
+            if (blank)
+                continue;
+            JVal object;
+            if (!parse_document(line, object, error) || object.kind != JKind::Object) {
+                error = "error: index response is truncated or not JSON";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void remove_file(const fs::path& path) {
+        std::error_code ec;
+        fs::remove(path, ec);
+    }
+
+    // Drop the download scratch files. .partial is skipped by the index walk;
+    // an empty one is removed so a failed GET leaves no temp file behind.
+    void discard_download(const fs::path& cache, const fs::path& partial, const fs::path& header) {
+        remove_file(partial);
+        remove_file(header);
+        std::error_code ec;
+        fs::path dir = partial.parent_path();
+        const fs::path stop = cache / ".partial";
+        while (dir != stop) {
+            if (!fs::is_empty(dir, ec))
+                return;
+            const fs::path parent = dir.parent_path();
+            fs::remove(dir, ec);
+            if (parent.empty() || parent == dir)
+                return;
+            dir = parent;
+        }
+        if (fs::is_empty(stop, ec))
+            fs::remove(stop, ec);
+    }
+
+    // Issue #5816/#5818: the index client goes through the same guarded runner
+    // as package fetch (private 0700 temp dir, process group, AURA_PKG_TIMEOUT,
+    // "required program ... run aura pkg doctor" when curl is missing).
+    [[nodiscard]] bool run_curl(const std::vector<std::string>& args, std::string& output,
+                                std::string& error) {
+        if (args.empty() || args.front() != "curl") {
+            error = "error: empty command";
+            return false;
+        }
+        const std::vector<std::string> rest(args.begin() + 1, args.end());
+        std::string detail;
+        const auto status =
+            aura::pkg::guard::run_tool(aura::pkg::guard::Tool::Curl, rest, &output, detail);
+        if (status == aura::pkg::guard::RunStatus::Ok)
+            return true;
+        if (status == aura::pkg::guard::RunStatus::Missing) {
+            error = detail;
+        } else {
+            constexpr std::string_view kPrefix = "error: ";
+            std::string_view why(detail);
+            if (why.starts_with(kPrefix))
+                why.remove_prefix(kPrefix.size());
+            error = why.empty() ? std::string("error: index download failed")
+                                : std::format("error: index download failed ({})", why);
+        }
+        return false;
+    }
+
+    [[nodiscard]] std::string last_header(const std::string& headers, std::string_view name) {
+        std::string found;
+        std::size_t cursor = 0;
+        while (cursor < headers.size()) {
+            std::size_t eol = headers.find('\n', cursor);
+            if (eol == std::string::npos)
+                eol = headers.size();
+            std::string_view line(headers.data() + cursor, eol - cursor);
+            cursor = eol < headers.size() ? eol + 1 : headers.size();
+            if (!line.empty() && line.back() == '\r')
+                line.remove_suffix(1);
+            const auto colon = line.find(':');
+            if (colon == std::string_view::npos)
+                continue;
+            const std::string_view key = line.substr(0, colon);
+            if (key.size() != name.size())
+                continue;
+            bool match = true;
+            for (std::size_t index = 0; index < key.size(); ++index) {
+                char left = key[index];
+                char right = name[index];
+                if (left >= 'A' && left <= 'Z')
+                    left = static_cast<char>(left - 'A' + 'a');
+                if (right >= 'A' && right <= 'Z')
+                    right = static_cast<char>(right - 'A' + 'a');
+                if (left != right) {
+                    match = false;
+                    break;
+                }
+            }
+            if (!match)
+                continue;
+            std::string_view value = line.substr(colon + 1);
+            while (!value.empty() && (value.front() == ' ' || value.front() == '\t'))
+                value.remove_prefix(1);
+            found.assign(value);
+        }
+        return found;
+    }
+
+    [[nodiscard]] bool keys_equal(std::vector<std::string> left, std::vector<std::string> right) {
+        std::sort(left.begin(), left.end());
+        std::sort(right.begin(), right.end());
+        return left == right;
+    }
+
+    [[nodiscard]] std::string fingerprint_block(std::string_view label,
+                                                std::vector<std::string> keys) {
+        std::sort(keys.begin(), keys.end());
+        if (keys.empty())
+            return std::format("{} fingerprint: (none)\n", label);
+        std::string out;
+        for (const std::string& key : keys)
+            out += std::format("{} fingerprint: {}\n", label, key);
+        return out;
+    }
+
+    [[nodiscard]] bool commit_replace(const fs::path& partial, const fs::path& dest,
+                                      std::string& error) {
+        std::error_code ec;
+        fs::create_directories(dest.parent_path(), ec);
+        if (ec) {
+            error = "error: cannot create the index cache";
+            remove_file(partial);
+            return false;
+        }
+        fs::rename(partial, dest, ec);
+        if (ec) {
+            error = std::format("error: cannot replace the index file ({})", ec.message());
+            remove_file(partial);
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool write_etag(const fs::path& path, const std::string& etag,
+                                  std::string& error) {
+        if (etag.empty()) {
+            remove_file(path);
+            return true;
+        }
+        std::error_code ec;
+        fs::create_directories(path.parent_path(), ec);
+        if (ec) {
+            error = "error: cannot create the index cache";
+            return false;
+        }
+        const fs::path tmp = path.string() + ".tmp";
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            if (!out) {
+                error = "error: cannot write the index cache";
+                return false;
+            }
+            out << etag;
+            out.close();
+            if (!out) {
+                remove_file(tmp);
+                error = "error: cannot write the index cache";
+                return false;
+            }
+        }
+        fs::rename(tmp, path, ec);
+        if (ec) {
+            remove_file(tmp);
+            error = std::format("error: cannot replace the index file ({})", ec.message());
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool download_cached(const Source& source, const fs::path& cache,
+                                       const std::string& rel, bool is_config, bool accept_keys,
+                                       IndexFileState& state, std::string& error) {
+        state.path = rel;
+        const fs::path dest = cache / rel;
+        const fs::path etag_path = cache / ".etags" / rel;
+        const fs::path partial = cache / ".partial" / rel;
+        const fs::path header_path(partial.string() + ".hdr");
+        std::error_code ec;
+        if (offline_now()) {
+            if (fs::is_regular_file(dest, ec) && !fs::is_symlink(dest, ec)) {
+                state.status = "cached";
+                return true;
+            }
+            if (is_config)
+                error = std::format("error: package index is not cached\n{}", kIndexHint);
+            else
+                error = std::format("error: index file \"{}\" is not cached\n{}", rel, kIndexHint);
+            return false;
+        }
+        fs::create_directories(partial.parent_path(), ec);
+        if (ec) {
+            error = "error: cannot create the index cache";
+            return false;
+        }
+        std::string previous_etag;
+        if (fs::is_regular_file(etag_path, ec)) {
+            std::string ignored;
+            if (aura::pkg::read_binary(etag_path, previous_etag, ignored)) {
+                while (!previous_etag.empty() &&
+                       (previous_etag.back() == '\n' || previous_etag.back() == '\r'))
+                    previous_etag.pop_back();
+            } else {
+                previous_etag.clear();
+            }
+        }
+        std::vector<std::string> args{
+            "curl",          "--silent",           "--show-error", "--location",     "--proto",
+            "=http,https",   "--connect-timeout",  "10",           "--max-time",     "60",
+            "--dump-header", header_path.string(), "--output",     partial.string(), "-w",
+            "%{http_code}"};
+        if (!previous_etag.empty())
+            args.insert(args.end(), {"-H", "If-None-Match: " + previous_etag});
+        args.push_back(file_url(source.configured, rel));
+        std::string code;
+        if (!run_curl(args, code, error)) {
+            discard_download(cache, partial, header_path);
+            return false;
+        }
+        code = aura::pkg::trim_copy(code);
+        if (code == "304") {
+            discard_download(cache, partial, header_path);
+            if (!fs::is_regular_file(dest, ec)) {
+                remove_file(etag_path);
+                error = "error: index download failed (HTTP 304)";
+                return false;
+            }
+            state.status = "not-modified";
+            return true;
+        }
+        if (code != "200") {
+            discard_download(cache, partial, header_path);
+            if (code.empty())
+                code = "0";
+            error = std::format("error: index download failed (HTTP {})", code);
+            return false;
+        }
+        std::string body;
+        if (!aura::pkg::read_binary(partial, body, error)) {
+            discard_download(cache, partial, header_path);
+            return false;
+        }
+        if (is_config) {
+            IndexConfig fresh;
+            if (!config_from_text(body, fresh, error)) {
+                discard_download(cache, partial, header_path);
+                return false;
+            }
+            if (fs::is_regular_file(dest, ec)) {
+                IndexConfig old;
+                bool old_present = false;
+                std::string old_error;
+                if (!read_config_file(dest, old, old_present, old_error) || !old_present) {
+                    discard_download(cache, partial, header_path);
+                    error = old_error.empty() ? std::string("error: config.json is not a file")
+                                              : old_error;
+                    return false;
+                }
+                if (!keys_equal(old.keys, fresh.keys) && !accept_keys) {
+                    discard_download(cache, partial, header_path);
+                    error = "error: index keys changed\n";
+                    error += fingerprint_block("old", old.keys);
+                    error += fingerprint_block("new", fresh.keys);
+                    error += kAcceptHint;
+                    return false;
+                }
+            }
+        } else if (!ndjson_ok(body, error)) {
+            discard_download(cache, partial, header_path);
+            return false;
+        }
+        if (!commit_replace(partial, dest, error)) {
+            discard_download(cache, partial, header_path);
+            return false;
+        }
+        std::string headers;
+        std::string ignored;
+        if (!aura::pkg::read_binary(header_path, headers, ignored))
+            headers.clear();
+        remove_file(header_path);
+        discard_download(cache, partial, header_path);
+        const std::string etag = last_header(headers, "etag");
+        if (!write_etag(etag_path, etag, error))
+            return false;
+        state.status = "fetched";
+        return true;
+    }
+
+    [[nodiscard]] bool sync_index(std::span<const std::string> packages, bool accept_keys,
+                                  bool fetch_config, IndexUpdate& report, std::string& error) {
+        report = {};
+        Source source;
+        if (!resolve_source(source, error))
+            return false;
+        report.source = source.configured;
+        if (!source.remote) {
+            report.cache = source.local.string();
+            return apply_official_from(source.local, error);
+        }
+        fs::path cache;
+        if (!cache_dir_for(source, cache, error))
+            return false;
+        report.cache = cache.string();
+        if (!fetch_config && packages.empty())
+            return apply_official_from(cache, error);
+        IndexFileState config_state;
+        if (!download_cached(source, cache, "config.json", true, accept_keys, config_state, error))
+            return false;
+        report.files.push_back(std::move(config_state));
+        if (!apply_official_from(cache, error))
+            return false;
+        std::vector<std::string> seen;
+        for (const std::string& name : packages) {
+            if (std::find(seen.begin(), seen.end(), name) != seen.end())
+                continue;
+            seen.push_back(name);
+            std::string rel;
+            if (!index_relpath(name, rel)) {
+                error = std::format("error: package name \"{}\" is not valid", name);
+                return false;
+            }
+            IndexFileState file_state;
+            if (!download_cached(source, cache, rel, false, false, file_state, error))
+                return false;
+            report.files.push_back(std::move(file_state));
+        }
+        return true;
+    }
+
 } // namespace
 
 bool load_package_index(const fs::path& root, std::vector<IndexRelease>& out, std::string& error) {
@@ -968,6 +1501,11 @@ bool load_package_index(const fs::path& root, std::vector<IndexRelease>& out, st
 
 bool publish_index_line(const fs::path& project, const fs::path& index_root, bool write,
                         std::string_view signature, std::string& line, std::string& error) {
+    if (!index_root.empty()) {
+        std::error_code dir_ec;
+        if (fs::is_directory(index_root, dir_ec) && !apply_index_official_names(index_root, error))
+            return false;
+    }
     const fs::path manifest_path = project / "aura.toml";
     std::string manifest_text;
     if (!aura::pkg::read_binary(manifest_path, manifest_text, error))
@@ -1135,6 +1673,91 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     previous += line;
     previous.push_back('\n');
     return write_atomic(dest, previous, error);
+}
+
+bool package_index_root(fs::path& root, bool& present, std::string& error) {
+    present = false;
+    root.clear();
+    Source source;
+    if (!resolve_source(source, error))
+        return false;
+    if (!source.remote) {
+        root = source.local;
+        present = true;
+        return true;
+    }
+    if (!cache_dir_for(source, root, error))
+        return false;
+    std::error_code ec;
+    const fs::file_status st = fs::symlink_status(root / "config.json", ec);
+    present = !ec && !fs::is_symlink(st) && fs::is_regular_file(st);
+    return true;
+}
+
+bool apply_index_official_names(const fs::path& root, std::string& error) {
+    return apply_official_from(root, error);
+}
+
+bool sync_package_index(std::span<const std::string> packages, bool accept_keys, bool fetch_config,
+                        IndexUpdate& report, std::string& error) {
+    return sync_index(packages, accept_keys, fetch_config, report, error);
+}
+
+int run_index_command(int argc, char** argv) {
+    bool json = false;
+    bool accept_keys = false;
+    bool saw_update = false;
+    for (int index = 2; index < argc; ++index) {
+        const std::string_view arg(argv[index]);
+        if (arg == "update" && !saw_update) {
+            saw_update = true;
+        } else if (arg == "--json") {
+            json = true;
+        } else if (arg == "--accept-keys") {
+            accept_keys = true;
+        } else if (arg == "--offline") {
+            ::setenv("AURA_PKG_OFFLINE", "1", 1);
+        } else {
+            std::println(std::cerr,
+                         "usage: aura index update [--json] [--accept-keys] [--offline]");
+            return 2;
+        }
+    }
+    if (!saw_update) {
+        std::println(std::cerr, "usage: aura index update [--json] [--accept-keys] [--offline]");
+        return 2;
+    }
+    IndexUpdate report;
+    std::string error;
+    if (!sync_package_index({}, accept_keys, true, report, error)) {
+        std::println(std::cerr, "{}", error);
+        return 1;
+    }
+    if (json) {
+        std::string out = "{\"command\":";
+        append_json_string(out, "index update");
+        out += ",\"ok\":true,\"source\":";
+        append_json_string(out, report.source);
+        out += ",\"cache\":";
+        append_json_string(out, report.cache);
+        out += ",\"files\":[";
+        for (std::size_t index = 0; index < report.files.size(); ++index) {
+            if (index != 0)
+                out.push_back(',');
+            out += "{\"path\":";
+            append_json_string(out, report.files[index].path);
+            out += ",\"status\":";
+            append_json_string(out, report.files[index].status);
+            out.push_back('}');
+        }
+        out += "]}";
+        std::println("{}", out);
+        return 0;
+    }
+    std::println("index {}", report.source);
+    for (const IndexFileState& file : report.files)
+        std::println("{} {}", file.status, file.path);
+    return 0;
 }
 
 } // namespace aura::cli

@@ -3415,7 +3415,15 @@ static void ac4642_5_git_diff_oracle_denies_foreign_stamp() {
     ev.set_effect_sandbox_mode(1);             // Restricted
     const auto sidx = mint_stamped_4642(ev, 7, "staged");
     const auto diff_prim = ev.primitives().lookup("git-diff");
-    CHECK(diff_prim.has_value(), "AC5: git-diff is registered");
+    if (!diff_prim) {
+        // Issue #5709: the git-* surface is the aura-git package; core keeps
+        // only git-jail / git-native. The foreign-operand fence now lives on
+        // the git-native op door, so this builtin-registration AC no longer
+        // applies (require "std/git" forwards to aura-git/git).
+        std::println("  SKIP: 4642 AC5 git-diff moved to aura-git/git (#5709)");
+        aura::core::provenance::set_multi_tenant_env_active(false);
+        return;
+    }
     const auto seq0 = current_seq();
     if (diff_prim) {
         Evaluator::TenantScope t9(ev, 9);
@@ -3455,8 +3463,14 @@ static void ac4642_6_git_commit_and_stage_deny_foreign_stamp() {
     const auto path_idx = mint_stamped_4642(ev, 7, "tenant-7-file.txt");
     const auto commit_prim = ev.primitives().lookup("git-commit");
     const auto stage_prim = ev.primitives().lookup("git-stage");
-    CHECK(commit_prim.has_value(), "AC6: git-commit is registered");
-    CHECK(stage_prim.has_value(), "AC6: git-stage is registered");
+    if (!commit_prim || !stage_prim) {
+        // Issue #5709: same move as AC5 — core no longer registers git-commit
+        // / git-stage; the package path reaches git through git-jail +
+        // git-native, where the tenant fence is enforced.
+        std::println("  SKIP: 4642 AC6 git-commit/git-stage moved to aura-git/git (#5709)");
+        aura::core::provenance::set_multi_tenant_env_active(false);
+        return;
+    }
     const auto seq0 = current_seq();
     if (commit_prim) {
         Evaluator::TenantScope t9(ev, 9);
@@ -3539,14 +3553,15 @@ static void ac4642_8_source_cite_and_no_invent() {
     // is the read itself - the copy of the bytes out of string_heap_.
     CHECK(fence_precedes_copy_4642(ev_src, "add(\"eval\"", "ev.string_at(sidx)"),
           "AC8: eval calls the in-range fence before the copy");
-    CHECK(fence_precedes_copy_4642(io, "defer_std_host_prim(\"git-diff\"",
-                                   "if (ev.string_at(mi) == \"staged\")"),
+    // Issue #5709: git-diff/commit/stage are ops of the git-jail primitive
+    // now (the git-* surface moved to the aura-git package). Anchor each
+    // site on its op arm; the fence/copy ordering contract is unchanged.
+    CHECK(fence_precedes_copy_4642(io, "if (op == \"diff\")",
+                                   "staged = ev.string_at(mi) == \"staged\";"),
           "AC8: git-diff calls the in-range fence before the staged compare");
-    CHECK(fence_precedes_copy_4642(io, "defer_std_host_prim(\"git-commit\"",
-                                   "const std::string& msg = ev.string_at(mi);"),
+    CHECK(fence_precedes_copy_4642(io, "if (op == \"commit\")", "std::string(ev.string_at(mi))"),
           "AC8: git-commit calls the in-range fence before the copy");
-    CHECK(fence_precedes_copy_4642(io, "defer_std_host_prim(\"git-stage\"",
-                                   "std::string p(ev.string_at(si));"),
+    CHECK(fence_precedes_copy_4642(io, "if (op == \"stage\")", "std::string(ev.string_at(si))"),
           "AC8: git-stage calls the in-range fence before the copy");
     CHECK(fence_precedes_copy_4642(io, "add(\"getenv\"", "auto name = ev.string_at(nidx);"),
           "AC8: getenv calls the in-range fence before the copy");
@@ -3560,11 +3575,11 @@ static void ac4642_8_source_cite_and_no_invent() {
             std::string::npos,
         "AC8: eval keeps the kEffectNone dispatch face (the stamp is the gate)");
     // No second require_effect: git-commit keeps exactly one, git-stage none.
-    CHECK(count_between_4642(io, "ev.require_effect(", "defer_std_host_prim(\"git-commit\"",
-                             "defer_std_host_prim(\"git-stage\"") == 1,
+    CHECK(count_between_4642(io, "ev.require_effect(", "if (op == \"commit\")",
+                             "if (op == \"stage\")") == 1,
           "AC8: git-commit keeps exactly one require_effect (no second one)");
-    CHECK(count_between_4642(io, "ev.require_effect(", "defer_std_host_prim(\"git-stage\"",
-                             "defer_std_host_prim(\"git-") == 0,
+    CHECK(count_between_4642(io, "ev.require_effect(", "if (op == \"stage\")",
+                             "(git-native name)") == 0,
           "AC8: git-stage adds no require_effect");
     // The helper is the existing #4428 one - no new gate was invented.
     CHECK(read_file("src/compiler/evaluator.ixx").find("inrange_string_tenant_allows") !=
