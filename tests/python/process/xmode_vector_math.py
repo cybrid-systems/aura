@@ -158,20 +158,9 @@ class VecHot(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             prog = work / "vec.aura"
-            # libaura_rt vectors hold at most 64 items (#5809), so the four-face run
-            # stays at <= 61 dimensions; 512-dimension vectors are compared
-            # on the three in-process faces below.
-            prog.write_text(PARITY.replace("TRIALS", "21").replace("STEP", "3"))
-            big = work / "vec_big.aura"
-            big.write_text(PARITY.replace("TRIALS", "8").replace("STEP", "73"))
-            for face, args in (
-                ("interp", ["--load", str(big)]),
-                ("ir", ["--ir", str(big)]),
-                ("jit", ["--jit", str(big)]),
-            ):
-                p = run_aura(args, work)
-                self.assertEqual(p.returncode, 0, (face, p.stdout, p.stderr[-1200:]))
-                self.assertIn("(FLOAT #t #t)", p.stdout, face)
+            # Issue #5809: libaura_rt vectors are sized from their length, so
+            # all four faces cover up to 585 dimensions (8 * 73 + 1).
+            prog.write_text(PARITY.replace("TRIALS", "8").replace("STEP", "73"))
             outs: dict[str, str] = {}
             for face, args in (
                 ("interp", ["--load", str(prog)]),
@@ -198,6 +187,33 @@ class VecHot(unittest.TestCase):
             self.assertIn("(BAD () ())", got)
             for face, txt in outs.items():
                 self.assertEqual(txt, got, f"{face} diverged from interp")
+
+    def test_aot_long_vector_constructors(self) -> None:
+        # Issue #5809 repro: AOT make-vector 65 was a type error and an
+        # over-64 list->vector silently truncated to 64.
+        if not (shutil.which("cc") or shutil.which("gcc")):
+            self.skipTest("no C compiler for --emit-binary")
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            made = work / "v65.aura"
+            made.write_text(
+                "(display (vector-length (make-vector 64 0))) (newline)\n"
+                "(display (vector-length (make-vector 65 0))) (newline)\n"
+            )
+            listed = work / "v70.aura"
+            listed.write_text(
+                "(define l (let loop ((i 0) (acc '())) "
+                "(if (< i 70) (loop (+ i 1) (cons i acc)) acc)))\n"
+                "(display (vector-length (list->vector l))) (newline)\n"
+            )
+            for name, src, want in (("v65", made, "64\n65\n"), ("v70", listed, "70\n")):
+                with self.subTest(name=name):
+                    out_bin = work / name
+                    em = run_aura(["--emit-binary", str(src), str(out_bin)], work)
+                    self.assertEqual(em.returncode, 0, (em.stdout, em.stderr[-1200:]))
+                    ran = subprocess.run([str(out_bin)], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(ran.returncode, 0, ran.stderr[-800:])
+                    self.assertEqual(ran.stdout, want, name)
 
     def test_int_overflow_is_the_arithmetic_error(self) -> None:
         with tempfile.TemporaryDirectory() as td:

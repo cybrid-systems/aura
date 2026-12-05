@@ -1,0 +1,52 @@
+{
+  "issue": 5809,
+  "title": "Issue #5809: AOT vectors are length-sized (no 64-element cap); make-vector/list->vector/vector-copy/vector->list construct and copy at any length, and all four faces agree at >=512 dimensions.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "lib/rt/obj.c",
+      "contains": [
+        "Issue #5809",
+        "int64_t* item;",
+        "malloc((size_t)n * sizeof *cells)",
+        "for (j = 0; j < g_vecs[i].len; ++j)"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "lib/rt/prim.c",
+      "contains": [
+        "Issue #5809",
+        "list->vector: not a proper list",
+        "make-vector: out of memory",
+        "vector->list: out of memory"
+      ]
+    },
+    {
+      "ac": "AC3",
+      "path": "tests/rt/test_aura_rt.c",
+      "contains": [
+        "Issue #5809",
+        "big vec new",
+        "big vec len"
+      ]
+    },
+    {
+      "ac": "AC4",
+      "path": "tests/python/process/xmode_vector_math.py",
+      "contains": [
+        "Issue #5809",
+        "test_aot_long_vector_constructors",
+        "585 dimensions"
+      ]
+    },
+    {
+      "ac": "AC4",
+      "path": "tests/python/process/test_cross_mode.py",
+      "contains": [
+        "5809",
+        "xmode_vector_math.VecHot.test_aot_long_vector_constructors"
+      ]
+    }
+  ]
+}

@@ -6202,11 +6202,11 @@ public:
         // release in short chunks under cap_snap_mtx_.
         std::vector<EnvId> snap_ids;
     };
-    void tw_closure_sweep_lock(TwSweepDeferred& d);
-    void tw_closure_sweep_run(TwSweepDeferred& d);
-    void tw_frame_sweep_lock(TwSweepDeferred& d);
-    void tw_frame_sweep_run(TwSweepDeferred& d);
-    void tw_cap_snap_sweep_run(TwSweepDeferred& d);
+    void tw_closure_sweep_lock(TwSweepDeferred& deferred);
+    void tw_closure_sweep_run(TwSweepDeferred& deferred);
+    void tw_frame_sweep_lock(TwSweepDeferred& deferred);
+    void tw_frame_sweep_run(TwSweepDeferred& deferred);
+    void tw_cap_snap_sweep_run(TwSweepDeferred& deferred);
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                               std::span<const types::EvalValue> held,
                                               TwSweepDeferred* deferred = nullptr);
@@ -8259,8 +8259,12 @@ private:
     void publish_closure_locked(ClosureId cid, Closure closure) {
         // Issue #5700: stamp before the move. The move ctor copies the field.
         const auto package_depth = eval_ctx().package_depth;
-        closure.package_frame = package_depth == 0 ? static_cast<std::uint16_t>(0)
-                                                   : eval_ctx().package_stack[package_depth - 1];
+        std::uint16_t top_frame = 0;
+        if (package_depth != 0) {
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+            top_frame = eval_ctx().package_stack[package_depth - 1];
+        }
+        closure.package_frame = top_frame;
         auto& map = closures_shards_[closures_shard_index(cid)].map;
         const auto position = map.find(cid);
         if (position == map.end()) {
@@ -8486,6 +8490,7 @@ public:
         auto& ctx = eval_ctx();
         if (ctx.package_depth >= kPackageStackCap)
             return false;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
         ctx.package_stack[ctx.package_depth] = frame_id;
         ++ctx.package_depth;
         return true;
@@ -8498,6 +8503,7 @@ public:
         auto& ctx = eval_ctx();
         if (frame_id == 0 && ctx.package_depth == 0)
             return false;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
         if (ctx.package_depth > 0 && ctx.package_stack[ctx.package_depth - 1] == frame_id)
             return false;
         return push_package_frame(frame_id);

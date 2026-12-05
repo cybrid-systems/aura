@@ -14,7 +14,6 @@ enum {
     AURA_RT_TY_CELL = 2u,
     AURA_RT_TY_VECTOR = 3u,
     AURA_RT_ENV_CAP = 32u,
-    AURA_RT_VEC_LEN = 64u,
     /* Initial float-pool capacity; the pool grows past it (#5571). */
     AURA_RT_FLOAT_CAP = 4096u,
     /* Issue #5737: precise object layout tag for O(1) NoPointers root skip. */
@@ -36,8 +35,13 @@ typedef struct AuraRtClos {
     int64_t env[AURA_RT_ENV_CAP];
 } AuraRtClos;
 
+/* Issue #5809: the items are allocated for the vector's actual length.
+ * A fixed 64-slot array capped every AOT vector at 64 elements: make-vector
+ * rejected longer input and list->vector/vector-copy truncated it. The
+ * vector TABLE still reallocs (refs are indices), so the per-vector item
+ * storage is kept out of line and its address stays stable. */
 typedef struct AuraRtVec {
-    int64_t item[AURA_RT_VEC_LEN];
+    int64_t* item; /* len entries; owned by this table, freed on reset */
     uint32_t len;
     uint8_t layout;
 } AuraRtVec;
@@ -331,20 +335,24 @@ int aura_rt_cell_get(int64_t cell, int64_t* out) {
 
 int aura_rt_vec_new(const int64_t* items, uint32_t n, int64_t* out) {
     uint32_t idx;
+    int64_t* cells = 0;
+    uint8_t layout = AURA_RT_LAYOUT_NO_PTR;
     if (out == 0 || aura_rt_vec_reserve(g_vec_n + 1u) != 0)
         return -1;
-    if (n > AURA_RT_VEC_LEN)
-        n = AURA_RT_VEC_LEN;
-    g_vecs[g_vec_n].len = n;
-    g_vecs[g_vec_n].layout = AURA_RT_LAYOUT_NO_PTR;
-    for (idx = 0; idx < n; ++idx) {
-        int64_t el = items == 0 ? AURA_V_VOID : items[idx];
-        g_vecs[g_vec_n].item[idx] = el;
-        if (!aura_rt_val_is_no_ptr(el))
-            g_vecs[g_vec_n].layout = AURA_RT_LAYOUT_MIXED;
+    if (n != 0u) {
+        cells = (int64_t*)malloc((size_t)n * sizeof *cells);
+        if (cells == 0)
+            return -1;
+        for (idx = 0; idx < n; ++idx) {
+            int64_t el = items == 0 ? AURA_V_VOID : items[idx];
+            cells[idx] = el;
+            if (!aura_rt_val_is_no_ptr(el))
+                layout = AURA_RT_LAYOUT_MIXED;
+        }
     }
-    for (; idx < AURA_RT_VEC_LEN; ++idx)
-        g_vecs[g_vec_n].item[idx] = AURA_V_VOID;
+    g_vecs[g_vec_n].item = cells;
+    g_vecs[g_vec_n].len = n;
+    g_vecs[g_vec_n].layout = layout;
     *out = aura_rt_obj_ref(AURA_RT_TY_VECTOR, g_vec_n);
     g_vec_n++;
     return 0;
@@ -402,12 +410,15 @@ void aura_rt_visit_owned(aura_rt_slot_fn visit, void* ctx) {
     for (i = 0; i < g_vec_n; ++i) {
         if (g_vecs[i].layout == AURA_RT_LAYOUT_NO_PTR)
             continue;
-        for (j = 0; j < g_vecs[i].len && j < AURA_RT_VEC_LEN; ++j)
+        for (j = 0; j < g_vecs[i].len; ++j)
             visit(&g_vecs[i].item[j], ctx);
     }
 }
 
 void aura_rt_objects_reset(void) {
+    uint32_t i;
+    for (i = 0; i < g_vec_n; ++i)
+        free(g_vecs[i].item);
     g_clos_n = 0;
     g_cell_n = 0;
     g_vec_n = 0;

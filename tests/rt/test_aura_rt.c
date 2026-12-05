@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int g_failed;
@@ -224,6 +225,25 @@ int main(void) {
         expect(aura_rt_vec_set(vec, aura_rt_box_fixnum(1), aura_rt_box_fixnum(9)) == 0, "vec set");
         expect(aura_rt_vec_ref(vec, aura_rt_box_fixnum(1), &got) == 0 && got == aura_rt_box_fixnum(9),
                "vec ref set");
+        /* Issue #5809: vectors are sized from their length, not a 64-slot
+         * fixed array. 600 also crosses the old table entry size. */
+        {
+            enum { BIG = 600 };
+            int64_t* big = (int64_t*)malloc(BIG * sizeof *big);
+            int64_t bigv = 0;
+            uint32_t biglen = 0;
+            int64_t tail = 0;
+            int k;
+            expect(big != 0, "big vec buffer");
+            for (k = 0; k < BIG; ++k)
+                big[k] = aura_rt_box_fixnum(k);
+            expect(aura_rt_vec_new(big, BIG, &bigv) == 0, "big vec new");
+            expect(aura_rt_vec_len(bigv, &biglen) == 0 && biglen == BIG, "big vec len");
+            expect(aura_rt_vec_ref(bigv, aura_rt_box_fixnum(BIG - 1), &tail) == 0 &&
+                       tail == aura_rt_box_fixnum(BIG - 1),
+                   "big vec tail");
+            free(big);
+        }
         expect(aura_rt_cell_new(&cell) == 0, "cell");
         aura_rt_cell_set(cell, aura_rt_box_fixnum(4));
         expect(aura_rt_cell_get(cell, &got) == 0 && got == aura_rt_box_fixnum(4), "cell get");

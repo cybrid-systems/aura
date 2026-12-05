@@ -351,6 +351,11 @@ CASES = (
         "xmode_vector_math.VecHot.test_cosine_512_is_fast",
     ),
     (
+        5809,
+        "test_aot_long_vector_constructors",
+        "xmode_vector_math.VecHot.test_aot_long_vector_constructors",
+    ),
+    (
         5711,
         "test_bytes_same_on_all_faces",
         "xmode_bytes.BytesFaces.test_bytes_same_on_all_faces",

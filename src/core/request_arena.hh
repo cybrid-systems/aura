@@ -519,7 +519,7 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
     if (f->promoted_objs > 0)
         esc.note_arena_promotion(f->promoted_objs);
     if (f->site_key != 0 && f->alloc_objs > 0) {
-        const char* lbl = (f->site_label && f->site_label[0] != '\0')
+        const char* lbl = (f->site_label != nullptr && *f->site_label != '\0')
                               ? f->site_label
                               : escape_site_name(f->dominant_site);
         if (auto* entry =

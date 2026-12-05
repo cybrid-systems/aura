@@ -1918,17 +1918,40 @@ static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
     if (strcmp(name, "list->string") == 0)
         return p_list_string(a, n);
     if (strcmp(name, "list->vector") == 0) {
-        int64_t got[PRIM_CAP];
+        /* Issue #5809: size from the list. The old PRIM_CAP buffer truncated
+         * every list longer than 64 elements, and an improper tail was
+         * silently dropped instead of reported. */
+        int64_t* got = 0;
         int64_t v = n ? a[0] : AURA_V_VOID;
+        int64_t probe = v;
         uint32_t c = 0;
+        uint32_t i;
         int64_t out = 0;
-        while (p_is_pair(v) && c < PRIM_CAP) {
-            got[c++] = p_car(v);
+        AuraRtFrame fr;
+        if (n < 1)
+            return p_err("list->vector");
+        for (; !p_is_nil(probe); probe = p_cdr(probe)) {
+            if (!p_is_pair(probe))
+                return p_err("list->vector: not a proper list");
+            ++c;
+        }
+        if (c != 0u) {
+            got = (int64_t*)malloc((size_t)c * sizeof *got);
+            if (got == 0)
+                return p_err("list->vector: out of memory");
+            aura_rt_frame_push(&fr, got, c);
+        }
+        for (i = 0; i < c; ++i) {
+            got[i] = p_car(v);
             v = p_cdr(v);
         }
         if (aura_rt_vec_new(got, c, &out) != 0)
-            return p_bare();
-        return out;
+            out = 0;
+        if (c != 0u) {
+            aura_rt_frame_pop(&fr);
+            free(got);
+        }
+        return out == 0 ? p_bare() : out;
     }
     if (strcmp(name, "list-ref") == 0) {
         int64_t v;
@@ -2067,42 +2090,69 @@ static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
     if (strcmp(name, "substring") == 0)
         return p_substring(a, n);
     if (strcmp(name, "make-vector") == 0) {
-        int64_t got[64];
+        /* Issue #5809: the length cap came from the runtime's fixed 64-slot
+         * vector storage, which is now allocated per vector. Keep the temp
+         * fill buffer on the GC root frame because vec_new may collect. */
+        int64_t* got;
         int64_t len;
         int64_t i;
         int64_t fill = AURA_V_VOID;
         int64_t out = 0;
-        if (n < 1 || !p_is_int(a[0]) || p_unbox(a[0]) < 0 || p_unbox(a[0]) > 64)
+        uint32_t cap;
+        AuraRtFrame fr;
+        if (n < 1 || !p_is_int(a[0]) || p_unbox(a[0]) < 0 || p_unbox(a[0]) > 0xffffffffLL)
             return p_err("make-vector");
         len = p_unbox(a[0]);
+        cap = (uint32_t)len;
         if (n > 1)
             fill = a[1];
+        got = (int64_t*)malloc((size_t)(cap > 0u ? cap : 1u) * sizeof *got);
+        if (got == 0)
+            return p_err("make-vector: out of memory");
         for (i = 0; i < len; ++i)
             got[i] = fill;
-        if (aura_rt_vec_new(got, (uint32_t)len, &out) != 0)
-            return p_bare();
-        return out;
+        aura_rt_frame_push(&fr, got, cap);
+        if (aura_rt_vec_new(got, cap, &out) != 0)
+            out = 0;
+        aura_rt_frame_pop(&fr);
+        free(got);
+        return out == 0 ? p_bare() : out;
     }
     if (strcmp(name, "vector->list") == 0) {
-        int64_t got[64];
+        /* Issue #5809: walk the whole vector, not a 64-slot slice. */
+        int64_t* got;
         uint32_t len = 0;
         uint32_t i;
+        int64_t out;
+        AuraRtFrame fr;
         if (n < 1 || aura_rt_vec_len(a[0], &len) != 0)
             return p_err("vector->list");
-        for (i = 0; i < len && i < 64u; ++i) {
+        if (len == 0u)
+            return p_reverse_n(0, 0);
+        got = (int64_t*)malloc((size_t)len * sizeof *got);
+        if (got == 0)
+            return p_err("vector->list: out of memory");
+        aura_rt_frame_push(&fr, got, len);
+        for (i = 0; i < len; ++i) {
             got[i] = AURA_V_VOID;
             aura_rt_vec_ref(a[0], p_box((int64_t)i), &got[i]);
         }
-        return p_reverse_n(got, len);
+        out = p_reverse_n(got, len);
+        aura_rt_frame_pop(&fr);
+        free(got);
+        return out;
     }
     if (strcmp(name, "vector-copy") == 0) {
-        int64_t got[64];
+        /* Issue #5809: copy the requested range at any length. */
+        int64_t* got;
         uint32_t len = 0;
         int64_t start = 0;
         int64_t end;
         int64_t i;
         int64_t out = 0;
         uint32_t c = 0;
+        uint32_t want;
+        AuraRtFrame fr;
         if (n < 1 || aura_rt_vec_len(a[0], &len) != 0)
             return p_err("vector-copy");
         if (n > 1 && p_is_int(a[1]))
@@ -2112,11 +2162,21 @@ static int64_t p_dispatch(const char* name, int64_t* a, uint32_t n) {
             end = p_unbox(a[2]);
         if (start < 0 || end < start || end > (int64_t)len)
             return p_err("vector-copy");
-        for (i = start; i < end && c < 64u; ++i)
-            aura_rt_vec_ref(a[0], p_box(i), &got[c++]);
+        want = (uint32_t)(end - start);
+        got = (int64_t*)malloc((size_t)(want > 0u ? want : 1u) * sizeof *got);
+        if (got == 0)
+            return p_err("vector-copy: out of memory");
+        aura_rt_frame_push(&fr, got, want);
+        for (i = start; i < end; ++i) {
+            got[c] = AURA_V_VOID;
+            aura_rt_vec_ref(a[0], p_box(i), &got[c]);
+            ++c;
+        }
         if (aura_rt_vec_new(got, c, &out) != 0)
-            return p_bare();
-        return out;
+            out = 0;
+        aura_rt_frame_pop(&fr);
+        free(got);
+        return out == 0 ? p_bare() : out;
     }
     if (strcmp(name, "vector-fill!") == 0) {
         uint32_t len = 0;
