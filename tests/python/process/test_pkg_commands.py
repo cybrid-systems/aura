@@ -210,7 +210,7 @@ class PkgCommands(unittest.TestCase):
         self.assertEqual((project / "aura.lock").read_bytes(), lock)
         self.assertTrue(json.loads(self.ok(project, "fetch", "--frozen", "--json"))["ok"])
         self.assertTrue(json.loads(self.ok(project, "verify", "--locked", "--json", "--offline"))["ok"])
-        (project / "aura.toml").write_text(manifest.decode().replace('version = "^0.1.0"', 'version = "^0.1"'))
+        (project / "aura.toml").write_text(manifest.decode().replace('alpha = { version = "^0.1.0" }\n', ""))
         ran = self.aura(project, "verify", "--frozen")
         self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
         self.assertIn("does not match the manifest", ran.stderr)

@@ -184,17 +184,17 @@ class PkgTemplates(unittest.TestCase):
         self.assertEqual(self.ok(user, "pkg", "call", "fastsum", "fastsum_probe", AURA_PKG_INDEX=str(index)), "42\n")
 
     def test_template_flag(self) -> None:
-        self.ok(self.root, "new", "package", "a")
-        self.ok(self.root, "new", "--template", "package", "b")
-        self.ok(self.root, "new", "c", "--template", "package")
+        self.ok(self.root, "new", "package", "pkgfirst")
+        self.ok(self.root, "new", "--template", "package", "pkgsecond")
+        self.ok(self.root, "new", "pkgthird", "--template", "package")
 
         def files(d: Path) -> dict[str, str]:
             return {
                 p.relative_to(d).as_posix(): p.read_text().replace(d.name, "N") for p in d.rglob("*") if p.is_file()
             }
 
-        self.assertEqual(files(self.root / "a"), files(self.root / "b"))
-        self.assertEqual(files(self.root / "a"), files(self.root / "c"))
+        self.assertEqual(files(self.root / "pkgfirst"), files(self.root / "pkgsecond"))
+        self.assertEqual(files(self.root / "pkgfirst"), files(self.root / "pkgthird"))
         bad = self.aura(self.root, "new", "--template", "nope", "d")
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("unknown template 'nope'", bad.stderr)
