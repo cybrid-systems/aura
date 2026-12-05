@@ -20,8 +20,10 @@ mylib = { path = "../mylib" }                     # a local checkout
 ```
 
 Modules of a package are required by package name: `(require "greeter/greet")`
-loads `greet.aura` from the package root. `std/` is always the standard
-library that ships with aura.
+loads `greet.aura` from the package root. Inside the package's own tree
+(its tests, examples, and other modules) the same name works: the
+`[package] name` of the nearest `aura.toml` maps to that root. `std/` is
+always the standard library that ships with aura.
 
 ## Commands
 
