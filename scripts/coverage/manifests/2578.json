@@ -27,7 +27,7 @@
     },
     {
       "ac": "AC2",
-      "path": "lib/std/orchestrator.aura-type",
+      "path": "lib/std/hash.aura-type",
       "contains": [
         "Any Any Any ..."
       ]

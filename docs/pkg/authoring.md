@@ -46,7 +46,8 @@ it, publish the next version. Breaking changes raise the major version
 1. Commit, tag `v0.1.0`, push the tag. The worktree must be clean.
 2. `aura publish --dry-run` checks the same rules and prints the index line:
    name, version, the `origin` URL, commit, tree hash, deps, `aura`, and
-   capabilities. Full usage:
+   capabilities. It also runs `aura pkg lint` and refuses a capability the
+   package uses but does not declare. Full usage:
    `aura publish [--dry-run] [--index DIR] [--sig HEX] [--no-pr] [--json]`.
 3. `aura publish` opens the index pull request with your own credentials:
    `GITHUB_TOKEN`, otherwise a logged-in `gh` (`gh auth token`). It forks

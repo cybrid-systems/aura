@@ -1,0 +1,7 @@
+(require "kir-build" all:)
+
+(define stats (kir-build-memo-stats))
+(display (cdr (car stats)))
+(newline)
+(display (cdr (cadr stats)))
+(newline)

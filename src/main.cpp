@@ -34,6 +34,7 @@
 #include "compiler/package_roots.hh"  // #5696: fetch, cache, vendor, require map
 #include "compiler/package_native.hh" // #5698: native artifact build and call
 #include "compiler/package_caps.hh"   // #5700: aura pkg audit and the grant formula
+#include "compiler/package_lint.hh"   // #5815: aura pkg lint and publish's check
 #include <cerrno>                     // #5258: LSP transport read errors
 #include <poll.h>                     // #5258: LSP debounce without blocking reads
 #include <signal.h>
@@ -1135,6 +1136,38 @@ static bool caps_flag_with_value_4913(std::string_view a) {
     return a == "--preset" || a == "--grant" || a == "--deny" || a == "--allow";
 }
 
+// Capabilities the package manifest declares, as `aura test` --grant tokens.
+// The test child is the application, so the package's own code is allowed
+// exactly what that package declares. preset prod rejects --grant, and a
+// caller-supplied --grant is left alone. self-evo has no grant token.
+static std::string package_test_grant_4913(const std::filesystem::path& root) {
+    std::ifstream input(root / "aura.toml");
+    if (!input)
+        return {};
+    const std::string text((std::istreambuf_iterator<char>(input)),
+                           std::istreambuf_iterator<char>());
+    const aura::cli::ManifestResult parsed = aura::cli::parse_manifest(text);
+    if (!parsed.ok() || !parsed.manifest().package.has_capabilities)
+        return {};
+    std::string joined;
+    for (const std::string& capability : parsed.manifest().package.capabilities) {
+        std::string_view token;
+        if (capability == "io-read")
+            token = "read";
+        else if (capability == "io-write")
+            token = "write";
+        else if (capability == "exec" || capability == "network" || capability == "ffi" ||
+                 capability == "mutate")
+            token = capability;
+        else
+            continue;
+        if (!joined.empty())
+            joined.push_back(',');
+        joined.append(token);
+    }
+    return joined;
+}
+
 // `aura test [--update] [options] [tests/x.aura …]`: run each test with
 // cwd = project root and compare its stdout with the .golden beside it.
 static int aura_test_4913(const std::filesystem::path& root, const std::vector<std::string>& opts,
@@ -1190,6 +1223,24 @@ static int aura_test_4913(const std::filesystem::path& root, const std::vector<s
         if (!preset.empty()) {
             child_opts.insert(child_opts.begin(), std::string("--preset"));
             child_opts.insert(child_opts.begin() + 1, std::move(preset));
+        }
+    }
+    bool caller_grant = false;
+    bool preset_prod = false;
+    for (std::size_t index = 0; index < child_opts.size(); ++index) {
+        const std::string& opt = child_opts[index];
+        if (opt == "--grant" || opt.starts_with("--grant="))
+            caller_grant = true;
+        if (opt == "--preset" && index + 1 < child_opts.size() && child_opts[index + 1] == "prod")
+            preset_prod = true;
+        else if (opt == "--preset=prod")
+            preset_prod = true;
+    }
+    if (!caller_grant && !preset_prod) {
+        std::string grant = package_test_grant_4913(root);
+        if (!grant.empty()) {
+            child_opts.push_back("--grant");
+            child_opts.push_back(std::move(grant));
         }
     }
     int failed = 0;
@@ -1372,7 +1423,9 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "Without credentials, or with --no-pr, it prints the line and the manual\n"
      "steps and exits 0. --index appends the line under DIR instead; the same\n"
      "commit and tree is left unchanged. --dry-run checks the same rules and\n"
-     "prints the line without writing. --json prints one object.\n"},
+     "prints the line without writing. --dry-run and a real publish both run\n"
+     "aura pkg lint first; an under-declaration is an error and prints no index\n"
+     "line. --json prints one object.\n"},
     {"index", "fetch the package index into the local cache",
      "usage: aura index update [--json] [--accept-keys] [--offline]\n"
      "\n"
@@ -1386,6 +1439,7 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "       aura pkg call <package> <symbol>\n"
      "       aura pkg audit [--preset P] [--grant CAP] [--deny-yanked]\n"
      "       aura pkg doctor [--json]\n"
+     "       aura pkg lint [DIR] [--json]\n"
      "\n"
      "build compiles native/ext.c into <name>-<version>-<target>.tar.zst and\n"
      "writes aura.lock.local. It does not change aura.lock and it does not upload.\n"
@@ -1394,7 +1448,11 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "application allows. It does not fetch and it does not write aura.lock.\n"
      "doctor checks git, curl, tar, zstd, libzstd, the AURA_PKG_* settings and\n"
      "the cache, and lists what this project still needs. It installs nothing;\n"
-     "it exits 1 when a check fails.\n"},
+     "it exits 1 when a check fails.\n"
+     "lint infers effects along the require closure and compares them with\n"
+     "[package] capabilities. An effect that is used and not declared is an\n"
+     "error. A declaration with no call site is a warning. aura publish\n"
+     "refuses an under-declaration.\n"},
     {"repl", "interactive REPL with hot reload",
      "usage: aura repl [--preset P] [file.aura]\n"
      "\n"
@@ -1869,6 +1927,53 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         if (argc < 3)
             return usage();
         const std::string_view action(argv[2]);
+        if (action == "lint") {
+            bool as_json = false;
+            std::string lint_dir;
+            for (int index = 3; index < argc; ++index) {
+                const std::string_view flag(argv[index]);
+                if (flag == "--json") {
+                    as_json = true;
+                    continue;
+                }
+                if (flag.starts_with('-') || !lint_dir.empty())
+                    return usage();
+                lint_dir = std::string(flag);
+            }
+            std::filesystem::path lint_root;
+            if (!lint_dir.empty()) {
+                std::error_code lint_ec;
+                if (!std::filesystem::is_directory(lint_dir, lint_ec)) {
+                    std::println(std::cerr, "error: {} is not a directory", lint_dir);
+                    return 1;
+                }
+                lint_root = lint_dir;
+            } else {
+                std::error_code lint_ec;
+                const auto lint_cwd = std::filesystem::current_path(lint_ec);
+                const auto found = find_project_root_4913(lint_cwd);
+                if (!found) {
+                    std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
+                                 lint_cwd.string());
+                    return 1;
+                }
+                lint_root = *found;
+            }
+            const auto report = aura::compiler::pkglint::lint_package(lint_root);
+            if (as_json) {
+                std::println("{}", report.json);
+                return report.ok ? 0 : 1;
+            }
+            if (!report.errors.empty())
+                std::print(std::cerr, "{}", report.errors);
+            if (!report.warnings.empty())
+                std::print(std::cerr, "{}", report.warnings);
+            if (!report.unknown.empty())
+                std::print(std::cerr, "{}", report.unknown);
+            if (!report.summary.empty())
+                std::println("{}", report.summary);
+            return report.ok ? 0 : 1;
+        }
         std::error_code pkg_ec;
         const auto pkg_cwd = std::filesystem::current_path(pkg_ec);
         const auto pkg_root = find_project_root_4913(pkg_cwd);

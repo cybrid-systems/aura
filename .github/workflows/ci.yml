@@ -692,6 +692,47 @@ jobs:
         if-no-files-found: error
         retention-days: 1
 
+  # Official packages under lib/contrib (#5817). aura test prints the case
+  # count. publish --dry-run runs in a temporary git toplevel because the
+  # package directory is not this repository's toplevel.
+  contrib-packages:
+    name: contrib-packages
+    needs: [changes]
+    if: >-
+      github.event_name == 'push' ||
+      needs.changes.outputs.code == 'true'
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      contents: read
+      packages: read
+    runs-on: ${{ vars.AURA_HEAVY_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+    - name: Wait for aura-bin
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        python3 -u scripts/ci/wait_for_aura_compiler.py
+
+    - name: Download aura
+      uses: actions/download-artifact@v8
+      with:
+        name: aura-compiler
+        path: .aura-compiler
+
+    - name: Install aura binary
+      run: bash scripts/ci/install_aura_compiler.sh
+
+    - name: Test, exports, and publish --dry-run
+      run: bash scripts/pkg/contrib_ci.sh
+
   # Cross-mode gate + DX contracts (#4908, #5650). Own job so build-test
   # does not serialize the process tier after the suites. needs: changes
   # only — do not needs: aura-bin, or this job would wait for the compile

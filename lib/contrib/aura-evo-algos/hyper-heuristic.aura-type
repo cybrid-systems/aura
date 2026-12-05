@@ -1,0 +1,11 @@
+hh:make: Any -> Any
+hh:help: -> Any
+hh:next: Any -> Any
+hh:credit!: Any Any Any -> Any
+hh:usage: Any -> Any
+hh:report: Any -> Any
+tune:t-crit: Any Any -> Any
+tune:gate: Any Any Any ... -> Any
+tune:race: Any Any ... -> Any
+tune:adapt!: Any Any Any ... -> Any
+tune:help: -> Any

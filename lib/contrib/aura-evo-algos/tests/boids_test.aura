@@ -1,0 +1,8 @@
+(require "boids" all:)
+
+(display (boids:vec-add (list 1.0 2.0) (list 3.0 4.0)))
+(newline)
+(display (boids:vec-len (list 3.0 4.0)))
+(newline)
+(display (hash-ref (boids:defaults) "sep"))
+(newline)

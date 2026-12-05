@@ -30,6 +30,48 @@ inline constexpr std::uint16_t kPackageCapMask = static_cast<std::uint16_t>(
     static_cast<unsigned>(security::kEffectNetwork) | static_cast<unsigned>(security::kEffectFfi) |
     static_cast<unsigned>(security::kEffectMacroSelfEvo));
 
+// Declaration order used by `aura pkg audit` and `aura pkg lint`.
+struct CapabilityName {
+    std::uint16_t bit;
+    const char* name;
+};
+
+inline constexpr CapabilityName kCapabilityOrder[] = {
+    {security::kEffectNetwork, "network"},
+    {security::kEffectRead, "io-read"},
+    {security::kEffectWrite, "io-write"},
+    {security::kEffectExec, "exec"},
+    {security::kEffectFfi, "ffi"},
+    {security::kEffectMutate, "mutate"},
+    {security::kEffectMacroSelfEvo, "self-evo"},
+};
+
+// One declaration token. An unknown string grants nothing.
+[[nodiscard]] inline std::uint16_t capability_bit(std::string_view token) noexcept {
+    for (const CapabilityName& item : kCapabilityOrder) {
+        if (token == item.name)
+            return item.bit;
+    }
+    return 0;
+}
+
+// Comma-separated names, or "(none)" when no package bit is set.
+[[nodiscard]] inline std::string format_capability_bits(std::uint16_t bits) {
+    if (bits == 0)
+        return "(none)";
+    std::string out;
+    for (const CapabilityName& item : kCapabilityOrder) {
+        if ((bits & item.bit) == 0)
+            continue;
+        if (!out.empty())
+            out += ", ";
+        out += item.name;
+    }
+    if (out.empty())
+        return "(none)";
+    return out;
+}
+
 // First declared-capability name in the deny order, or "unknown".
 [[nodiscard]] inline const char* first_package_cap_name(std::uint16_t bits) noexcept {
     if ((bits & security::kEffectMutate) != 0)

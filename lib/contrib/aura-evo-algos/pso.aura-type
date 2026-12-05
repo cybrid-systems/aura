@@ -1,0 +1,14 @@
+pso:defaults: -> Any
+pso:default-instance: -> Any
+pso:init: Any Any Any Any ... -> Any
+pso:init-hash: Any -> Any
+pso:make: Any ... -> Any
+pso:ask: Any ... -> Any
+pso:tell!: Any Any -> Any
+pso:step!: Any -> Any
+pso:best: Any ... -> Any
+pso:population: Any ... -> Any
+pso:report: Any ... -> Any
+pso:export: Any ... -> Any
+pso:import: Any -> Any
+pso:help: -> Any

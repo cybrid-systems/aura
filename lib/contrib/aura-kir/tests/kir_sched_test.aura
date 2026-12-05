@@ -1,0 +1,6 @@
+(require "kir-sched" all:)
+
+(define k (quote (kernel k (params (n i32 :in)) (for (i 0 n) (set x i)))))
+(define vars (kir-loop-vars k))
+(display (and (pair? vars) (null? (cdr vars)) (equal? (car vars) "i")))
+(newline)

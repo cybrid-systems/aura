@@ -1,0 +1,6 @@
+kir-float-text: Any -> Any
+kir-gpu-check: Any Any Any ... -> Any
+kir->cuda: Any Any ... -> Any
+kir->cuda-unit: Any -> Any
+kir->ptx: Any Any ... -> Any
+kir->triton: Any -> Any

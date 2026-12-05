@@ -8,9 +8,12 @@ targets, not the language release.
 
 `kir-build` builds through `std/cbuild`, which stays in std (native-trial,
 #5180, depends on it). Because the capability check judges std code by its
-nearest non-std caller, this package declares `exec`, `io-read`, and `io-write`;
-`mutate` covers the module-level memo tables that `cgen` and `kir-build` update
-with `hash-set!`.
+nearest non-std caller, this package declares `exec`, `io-write`, and
+`mutate`. `exec` and `io-write` are the `command-output` and `write-file`
+calls reached from `kir-build!` through `std/cbuild`. `mutate` is the
+`hash-set!` memo tables in `cgen` and `kir-build`. `io-read` was dropped:
+`read-file` is the application's `has_capability` grant, and the effect table
+does not emit it, so declaring it did not change admission.
 
 This directory is laid out as the package: `aura.toml` declares it, and a
 module is `aura-kir/<name>`. Until the package has its own repository, it

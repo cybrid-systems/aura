@@ -1,0 +1,9 @@
+(require "algo-select" all:)
+
+(define s (select:make (hash "model" "tree" "k" 4)))
+(display (hash-ref s "model"))
+(newline)
+(display (hash-ref s "k"))
+(newline)
+(display (hash-ref s "sense"))
+(newline)

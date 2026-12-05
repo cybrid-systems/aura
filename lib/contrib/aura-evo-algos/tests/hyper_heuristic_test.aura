@@ -1,0 +1,7 @@
+(require "hyper-heuristic" all:)
+
+(define h (hh:make (hash "low-level" (list "a" "b") "credit" "pm")))
+(display (hash-ref h "credit"))
+(newline)
+(display (hash-ref h "decay"))
+(newline)

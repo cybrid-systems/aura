@@ -1,0 +1,27 @@
+kir-name: Any -> Any
+kir-head: Any -> Any
+kir-kind: Any -> Any
+kir-items: Any -> Any
+kir-find: Any Any -> Any
+kir-params: Any -> Any
+kir-body: Any -> Any
+kir-ret: Any -> Any
+kir-ty: Any -> Any
+kir-ctype: Any -> Any
+kir-env-of: Any -> Any
+kir-type-of: Any Any Any -> Any
+kir-mentions?: Any Any -> Any
+kir-subst: Any Any Any -> Any
+kir-map-stmts: Any Any -> Any
+kir-check: Any Any ... -> Any
+kir-check!: Any Any ... -> Any
+kir-join: Any Any -> Any
+kir-outer-writes: Any -> Any
+kir-callees: Any -> Any
+kir-dependents: Any Any -> Any
+kir-c-expr: Any Any Any -> Any
+kir-c-param: Any Any -> Any
+kir-c-block: Any Any Any -> Any
+kir->c: Any Any ... -> Any
+kir->c-proto: Any -> Any
+kir->c-unit: Any -> Any

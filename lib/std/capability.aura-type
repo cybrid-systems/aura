@@ -1,1 +1,2 @@
-capability?: Any -> Bool
+; capability?, check-capability, and capability-stack are C++ primitives.
+; This module exports nothing, so it declares no signatures.

@@ -1,0 +1,7 @@
+(require "std/string" all:)
+(require "cgen" all:)
+
+(display (cgen-expr (list "+" 1 2)))
+(newline)
+(display (string-prefix? (cgen-digest "ab") "2-"))
+(newline)

@@ -20,11 +20,13 @@ NEW = "ghcr.io/cybrid-systems/aura-ci:latest"
 RUNTIME = "ghcr.io/cybrid-systems/aura:"
 
 # Jobs that run inside the toolchain container. deployment-health,
-# cross-mode, and emacs-ert install a downloaded aura and do not compile.
+# cross-mode, emacs-ert, and contrib-packages install a downloaded aura
+# and do not compile.
 PINNED = {
-    # 14: the compile jobs, plus deployment-health, cross-mode (#5650),
-    # emacs-ert, aura-bin-arm64, aot-arch (#5564), and perf-gate (#5721).
-    ".github/workflows/ci.yml": 14,
+    # 15: the compile jobs, plus deployment-health, cross-mode (#5650),
+    # emacs-ert, aura-bin-arm64, aot-arch (#5564), perf-gate (#5721), and
+    # contrib-packages (#5817).
+    ".github/workflows/ci.yml": 15,
     ".github/workflows/dist.yml": 1,
     # 10 with the spec-JIT/hotpath arm64 job (#5429/#5430), alloc-bench (#5637)
     # and the performance matrix (#5721).
@@ -32,8 +34,9 @@ PINNED = {
     ".github/workflows/release.yml": 1,
 }
 # Compile jobs also install libkrb5-dev. Binary-only jobs do not:
-# deployment-health, cross-mode (#5650), emacs-ert, aot-arch (#5564), and
-# perf-gate (#5721); the nightly performance matrix compiles, so it does.
+# deployment-health, cross-mode (#5650), emacs-ert, aot-arch (#5564),
+# perf-gate (#5721), and contrib-packages (#5817); the nightly performance
+# matrix compiles, so it does.
 # aura-bin-arm64 compiles, so it does install the link names.
 KRB5_ACTION = "uses: ./.github/actions/ci-krb5"
 KRB5_USES = {

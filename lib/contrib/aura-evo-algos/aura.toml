@@ -3,5 +3,5 @@ name = "aura-evo-algos"
 version = "0.1.0"
 aura = ">=0.3.9"
 license = "Apache-2.0"
-capabilities = ["mutate"]
+capabilities = ["exec", "mutate"]
 exports = ["aura-evo-algos/abc", "aura-evo-algos/algo-select", "aura-evo-algos/ant", "aura-evo-algos/boids", "aura-evo-algos/fss", "aura-evo-algos/hyper-heuristic", "aura-evo-algos/moead", "aura-evo-algos/negative", "aura-evo-algos/pareto", "aura-evo-algos/portfolio", "aura-evo-algos/pso", "aura-evo-algos/qd", "aura-evo-algos/surrogate", "aura-evo-algos/swarm"]
