@@ -619,8 +619,7 @@ static int rt_seq_next(RtSeqIter* it, int64_t* out) {
         return 1;
     }
     int64_t tl = AURA_V_VOID;
-    if (!AURA_IS_PAIR(it->cur) || aura_rt_car(it->cur, out) != 0 ||
-        aura_rt_cdr(it->cur, &tl) != 0)
+    if (!AURA_IS_PAIR(it->cur) || aura_rt_car(it->cur, out) != 0 || aura_rt_cdr(it->cur, &tl) != 0)
         return 0;
     it->cur = tl;
     return 1;
@@ -654,8 +653,7 @@ static int64_t rt_vec_dot(int64_t* args, uint32_t argc) {
     if (AURA_IS_FIXNUM(args[0]) && AURA_IS_FIXNUM(args[1])) {
         double val = 0.0;
         if (aura_vec_pair_metric_handles(aura_rt_unbox_fixnum(args[0]),
-                                         aura_rt_unbox_fixnum(args[1]), AURA_METRIC_DOT,
-                                         &val) != 0)
+                                         aura_rt_unbox_fixnum(args[1]), AURA_METRIC_DOT, &val) != 0)
             return AURA_V_VOID;
         return aura_rt_box_f64(val);
     }
@@ -707,7 +705,10 @@ static int64_t rt_vec_axpy(int64_t* args, uint32_t argc) {
         items[k] = rt_num_box(&r);
     }
     int64_t out = AURA_V_VOID;
-    if (aura_rt_vec_new(items, nx, &out) != 0)
+    uint32_t got = 0u;
+    /* aura_rt_vec_new clips to its fixed item count; a clipped result is not
+     * alpha*x + y, so it is refused instead of returned short. */
+    if (aura_rt_vec_new(items, nx, &out) != 0 || aura_rt_vec_len(out, &got) != 0 || got != nx)
         out = AURA_V_VOID;
     free(items);
     return out;
@@ -715,10 +716,9 @@ static int64_t rt_vec_axpy(int64_t* args, uint32_t argc) {
 
 int aura_rt_hot_is_known_prim(const char* name) {
     static const char* const kNames[] = {
-        "ac:build",     "ac:find-all",  "ac:pattern-count", "ac:release!",
-        "vec:f32-pack", "vec:f64-pack", "vec:f32-matrix",   "vec:f64-matrix",
-        "vec:top-k",    "vec:cosine",   "vec:l2",           "vec:release!",
-        "vec:dot",      "vec:norm",     "vec:axpy",
+        "ac:build",     "ac:find-all",    "ac:pattern-count", "ac:release!", "vec:f32-pack",
+        "vec:f64-pack", "vec:f32-matrix", "vec:f64-matrix",   "vec:top-k",   "vec:cosine",
+        "vec:l2",       "vec:release!",   "vec:dot",          "vec:norm",    "vec:axpy",
     };
     if (!name)
         return 0;

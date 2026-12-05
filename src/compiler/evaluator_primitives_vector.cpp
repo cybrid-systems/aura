@@ -1978,8 +1978,7 @@ namespace {
     // Elements of a vector (borrowed) or a proper list (copied into scratch).
     [[nodiscard]] bool hot_elems(const EvalValue& v, const std::pmr::vector<Pair>& pairs,
                                  const std::vector<std::vector<EvalValue>>& vh,
-                                 std::vector<EvalValue>& scratch,
-                                 std::span<const EvalValue>& out) {
+                                 std::vector<EvalValue>& scratch, std::span<const EvalValue>& out) {
         if (is_vector(v)) {
             const auto vid = as_vector_idx(v);
             if (vid >= vh.size())
@@ -2289,12 +2288,12 @@ namespace {
                     return make_void();
                 HotNum acc;
                 switch (hot_exact_dot(xa, xb, acc)) {
-                case HotNumRc::Ok:
-                    return hot_num_value(acc);
-                case HotNumRc::Overflow:
-                    return ev.make_fixnum_overflow_error();
-                case HotNumRc::NotNumber:
-                    break;
+                    case HotNumRc::Ok:
+                        return hot_num_value(acc);
+                    case HotNumRc::Overflow:
+                        return ev.make_fixnum_overflow_error();
+                    case HotNumRc::NotNumber:
+                        break;
                 }
                 return make_void();
             },
@@ -2319,12 +2318,12 @@ namespace {
                     return make_void();
                 HotNum acc;
                 switch (hot_exact_dot(xv, xv, acc)) {
-                case HotNumRc::Ok:
-                    return make_float(std::sqrt(hot_num_double(acc)));
-                case HotNumRc::Overflow:
-                    return ev.make_fixnum_overflow_error();
-                case HotNumRc::NotNumber:
-                    break;
+                    case HotNumRc::Ok:
+                        return make_float(std::sqrt(hot_num_double(acc)));
+                    case HotNumRc::Overflow:
+                        return ev.make_fixnum_overflow_error();
+                    case HotNumRc::NotNumber:
+                        break;
                 }
                 return make_void();
             },

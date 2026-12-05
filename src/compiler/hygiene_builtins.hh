@@ -11,7 +11,7 @@
 
 namespace aura::compiler::macro_exp::detail {
 
-inline constexpr std::array<std::string_view, 121> kHygieneBuiltinNames = {
+inline constexpr std::array<std::string_view, 124> kHygieneBuiltinNames = {
     "if",
     "cond",
     "let",
