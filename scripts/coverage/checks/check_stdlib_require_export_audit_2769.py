@@ -65,11 +65,6 @@ DENSENESS_SMOKES: list[tuple[str, str, str]] = [
     ("std/mutate", "mutate:boundary-safe?", '(require "std/mutate" all:)(display (mutate:boundary-safe?)) (newline)'),
     ("std/query", "query:list-categories", '(require "std/query" all:)(display (query:list-categories)) (newline)'),
     ("std/net", "url-encode", '(require "std/net" all:)(display (url-encode "a b")) (newline)'),
-    (
-        "std/ast-viz",
-        "ast:to-dot free-ref cells",
-        '(require "std/ast-viz" all:)(display (procedure? ast:to-dot)) (newline)',
-    ),
 ]
 
 
@@ -311,7 +306,6 @@ def main(argv: list[str] | None = None) -> int:
         "lib/std/io.aura",
         "lib/std/agent.aura",
         "lib/std/orch.aura",
-        "lib/std/ast-viz.aura",
     ):
         info = by_rel.get(key)
         if not info:

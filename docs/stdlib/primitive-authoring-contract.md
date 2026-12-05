@@ -244,7 +244,7 @@ are not query or mutate ops.
 (`overlay-begin` … `overlay-commit`) are `(mutate :overlay-…)`; the backend
 read is `(query :fiber-backend)`.
 
-**Wrappers.** `std/query`, `std/ast`, `std/workspace` and `std/compat` are thin
+**Wrappers.** `std/query`, `std/ast` and `std/workspace` are thin
 wrappers over the two algebras: they compose, format and default, and every
 engine call they make is a verb. Do not add a second synonym for an op that
 already exists.

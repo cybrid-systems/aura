@@ -9,7 +9,7 @@
 (require "std/feedback" all:)
 (require "std/workspace" all:)
 (require "std/ast" all:)
-(require "std/ast-viz" all:)
+(require "../../tools/ast-viz" all:)
 (require "std/contract" all:)
 
 (test-file "feedback_record.aura")

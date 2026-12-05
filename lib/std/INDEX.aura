@@ -23,9 +23,9 @@
 ; names the package. The implementation stays until that issue.
 ; Modules with no recommended-registry entry are marked here.
 ;   下沉 core (std keeps the wrapper) #5711: vector-math
-;   删除 delete #5710: compat edsl-test-harness
-;   移出 tests/bench (with bench-tasks.json) #5710: bench
-;   移出 tools/ #5710: ast-viz
+;   #5710 removed compat, edsl-test-harness, pipeline, synthesize-v2,
+;   ast-viz (now tools/), and bench (now tests/bench/). See the Retired
+;   table in docs/stdlib/layering.md.
 ;   迁出 aura-evo-algos #5707: ant
 ;   迁出 aura-kir #5708: cgen kir kir-build kir-gpu kir-sched
 ;   迁出 aura-mcp #5709: mcp
@@ -45,8 +45,8 @@
       (list "Query + observability stats unified layer (stats:list for the live key set)"
             "(stats:get \"query:envframe-dualpath-stats\")"))
     (list "synthesize"
-      (list "Scheduled removal (#5710). Synthesize namespace stdlib wrappers (LLM template registration)"
-            "(synthesize:list-templates)"))
+      (list "Synthesize namespace: test-driven LLM loop, template listing, and synthesize:pipeline (#5710)"
+            "(synthesize:run-tests code tests)"))
     (list "query"
       (list "High-level query: namespace Agent API"
             "(query:list-categories)"))
@@ -181,10 +181,6 @@
     ; Issue #5003: there is no std/edsl module. Macros are language
     ; forms, not a stdlib entry; see std/struct and std/record for
     ; macro-generating libraries. (list "edsl" ...) removed.
-    ; ── Pipeline + agent ──
-    (list "pipeline"
-      (list "Scheduled removal (#5710). Synthesize pipeline names (v2 implementation detail of std/synthesize; not a parallel surface)"
-            "(require \"std/synthesize\" all:)(synthesize:run-tests code tests)"))
     ; ── Collection + data ──
     (list "list"
       (list "SRFI-1 list utilities (foldl/foldr take the accumulator first, i.e. R7RS fold-left/right; any/every, cons*, append-map, filter-map) [perf-tier:hot #923/#928]"

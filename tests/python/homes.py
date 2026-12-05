@@ -367,14 +367,14 @@ HOMES: tuple[Home, ...] = (
             "transform feedback record",
         ),
         tag="feedback",
-        requires=("std/feedback", "std/workspace", "std/ast", "std/ast-viz"),
+        requires=("std/feedback", "std/workspace", "std/ast", "tools/ast-viz"),
         body='(check (hash? (feedback:rebind "f" "(lambda (x) (* x 2))")))',
         roots=(
             "lib/std/feedback.aura",
             "lib/std/source-diff.aura",
             "lib/std/workspace.aura",
             "lib/std/ast.aura",
-            "lib/std/ast-viz.aura",
+            "tools/ast-viz.aura",
         ),
         note=(
             "One transformation's feedback record (#5254): identity, define-level "
