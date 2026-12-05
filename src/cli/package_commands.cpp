@@ -5,8 +5,17 @@
 #include "cli/package_lock.hh"
 #include "cli/package_manifest.hh"
 #include "compiler/package_roots.hh"
+#include "compiler/package_tree.hh"
 
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <csignal>
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <fcntl.h>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -14,6 +23,10 @@
 #include <print>
 #include <sstream>
 #include <string>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -86,17 +99,48 @@ namespace {
         return static_cast<bool>(in) || in.eof();
     }
 
+    // Unique name plus O_EXCL. aura.toml and the rollback copy never share a temp.
     bool write_file(const fs::path& path, std::string_view text) {
-        const fs::path tmp = path.string() + ".tmp";
-        {
-            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-            out << text;
-            if (!out)
-                return false;
-        }
         std::error_code ec;
-        fs::rename(tmp, path, ec);
-        return !ec;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+            const fs::path tmp =
+                path.string() + std::format(".tmp-{}-{}", static_cast<long long>(::getpid()),
+                                            static_cast<long long>(stamp) + attempt);
+            const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+            if (fd < 0) {
+                if (errno == EEXIST)
+                    continue;
+                return false;
+            }
+            std::string_view rest(text);
+            bool wrote = true;
+            while (!rest.empty()) {
+                const ssize_t n = ::write(fd, rest.data(), rest.size());
+                if (n < 0) {
+                    if (errno == EINTR)
+                        continue;
+                    wrote = false;
+                    break;
+                }
+                rest.remove_prefix(static_cast<std::size_t>(n));
+            }
+            if (wrote && ::close(fd) != 0)
+                wrote = false;
+            else if (!wrote)
+                ::close(fd);
+            if (!wrote) {
+                fs::remove(tmp, ec);
+                return false;
+            }
+            fs::rename(tmp, path, ec);
+            if (ec) {
+                fs::remove(tmp, ec);
+                return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     void restore(const fs::path& path, const std::optional<std::string>& bytes) {
@@ -392,6 +436,9 @@ namespace {
         std::string text;
         Manifest manifest;
         std::string error;
+        ProjectEditLock held;
+        if (!held.acquire(project, error))
+            return fail(error);
         if (!prime_index(error))
             return fail(error);
         if (!load_manifest(project, text, manifest, error))
@@ -451,6 +498,9 @@ namespace {
         std::string text;
         Manifest manifest;
         std::string error;
+        ProjectEditLock held;
+        if (!held.acquire(project, error))
+            return fail(error);
         if (!load_manifest(project, text, manifest, error))
             return fail(error);
         const Dependency* dep = find_dep(manifest, name);
@@ -491,6 +541,9 @@ namespace {
         std::string text;
         Manifest manifest;
         std::string error;
+        ProjectEditLock held;
+        if (!held.acquire(project, error))
+            return fail(error);
         if (!prime_index(error))
             return fail(error);
         if (!load_manifest(project, text, manifest, error))
@@ -611,6 +664,433 @@ namespace {
         return 0;
     }
 
+    constexpr std::string_view kCacheUsage =
+        "usage: aura cache ls [--json] [--dry-run]\n"
+        "       aura cache prune --tmp [--json] [--dry-run]\n"
+        "       aura cache prune --older-than DAYS [--json] [--dry-run]\n"
+        "       aura cache clean [--json] [--dry-run]\n"
+        "       aura cache verify [--json] [--dry-run]";
+
+    struct CacheEntry {
+        std::string name;
+        std::string version;
+        std::string hash;
+        std::string prefix;
+        fs::path dir;
+        std::int64_t used = 0;
+        std::uintmax_t bytes = 0;
+        bool ok = true;
+        std::string error;
+    };
+
+    void grant_write(const fs::path& root) {
+        std::error_code ec;
+        if (!fs::exists(root, ec) || ec)
+            return;
+        fs::permissions(root, fs::perms::owner_all, fs::perm_options::add, ec);
+        if (!fs::is_directory(root, ec))
+            return;
+        for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+            fs::permissions(it->path(), fs::perms::owner_all, fs::perm_options::add, ec);
+    }
+
+    [[nodiscard]] bool cache_root(fs::path& root, std::string& error) {
+        const char* home = std::getenv("HOME");
+        if (home == nullptr || home[0] == '\0') {
+            error = "error: HOME is not set";
+            return false;
+        }
+        root = fs::path(home) / ".aura" / "pkg";
+        return true;
+    }
+
+    [[nodiscard]] bool split_cache_name(std::string_view name, std::string& version,
+                                        std::string& prefix) {
+        const auto dash = name.rfind('-');
+        if (dash == std::string_view::npos || dash == 0 || name.size() - dash != 9)
+            return false;
+        const std::string_view tail = name.substr(dash + 1);
+        for (const char c : tail) {
+            const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            if (!hex)
+                return false;
+        }
+        version.assign(name.substr(0, dash));
+        prefix.assign(tail);
+        return !version.empty();
+    }
+
+    [[nodiscard]] std::int64_t mtime_of(const fs::path& path) {
+        struct stat st{};
+        if (::stat(path.c_str(), &st) != 0)
+            return 0;
+        return static_cast<std::int64_t>(st.st_mtime);
+    }
+
+    [[nodiscard]] std::string format_time(std::int64_t sec) {
+        if (sec <= 0)
+            return "unknown";
+        const std::time_t when = static_cast<std::time_t>(sec);
+        std::tm tm{};
+        if (::gmtime_r(&when, &tm) == nullptr)
+            return "unknown";
+        return std::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", tm.tm_year + 1900, tm.tm_mon + 1,
+                           tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+    }
+
+    [[nodiscard]] std::uintmax_t tree_bytes(const fs::path& root) {
+        std::uintmax_t total = 0;
+        std::error_code ec;
+        for (fs::recursive_directory_iterator
+                 it(root, fs::directory_options::skip_permission_denied, ec),
+             end;
+             !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file(ec))
+                continue;
+            const auto size = it->file_size(ec);
+            if (!ec)
+                total += size;
+        }
+        return total;
+    }
+
+    [[nodiscard]] std::string read_stored_hash(const fs::path& dir) {
+        std::ifstream in(fs::path(dir.string() + ".hash"), std::ios::binary);
+        if (!in)
+            return {};
+        std::string line;
+        std::getline(in, line);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r' || line.back() == ' '))
+            line.pop_back();
+        return line;
+    }
+
+    [[nodiscard]] bool list_cache(const fs::path& root, std::vector<CacheEntry>& entries,
+                                  std::string& error) {
+        entries.clear();
+        std::error_code ec;
+        if (!fs::is_directory(root, ec))
+            return true;
+        for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!it->is_directory(ec))
+                continue;
+            const fs::path name_dir = it->path();
+            for (fs::directory_iterator child(name_dir, ec), child_end; !ec && child != child_end;
+                 child.increment(ec)) {
+                if (ec || !child->is_directory(ec)) {
+                    ec.clear();
+                    continue;
+                }
+                const std::string filename = child->path().filename().string();
+                if (filename.empty() || filename[0] == '.')
+                    continue;
+                std::string version;
+                std::string prefix;
+                if (!split_cache_name(filename, version, prefix))
+                    continue;
+                CacheEntry entry;
+                entry.name = name_dir.filename().string();
+                entry.version = std::move(version);
+                entry.prefix = std::move(prefix);
+                entry.dir = child->path();
+                entry.hash = read_stored_hash(entry.dir);
+                const fs::path used(entry.dir.string() + ".used");
+                entry.used = fs::is_regular_file(used, ec) ? mtime_of(used) : mtime_of(entry.dir);
+                entry.bytes = tree_bytes(entry.dir);
+                entries.push_back(std::move(entry));
+            }
+        }
+        if (ec) {
+            error = "error: cannot read the package cache";
+            return false;
+        }
+        std::sort(entries.begin(), entries.end(),
+                  [](const CacheEntry& left, const CacheEntry& right) {
+                      if (left.name != right.name)
+                          return left.name < right.name;
+                      return left.version < right.version;
+                  });
+        return true;
+    }
+
+    void remove_entry(const CacheEntry& entry) {
+        std::error_code ec;
+        grant_write(entry.dir);
+        fs::remove_all(entry.dir, ec);
+        const fs::path native(entry.dir.string() + ".native");
+        grant_write(native);
+        fs::remove_all(native, ec);
+        fs::remove(fs::path(entry.dir.string() + ".used"), ec);
+        fs::remove(fs::path(entry.dir.string() + ".hash"), ec);
+    }
+
+    [[nodiscard]] bool tmp_pid(std::string_view name, long long& pid) {
+        constexpr std::string_view kPrefix = ".tmp-";
+        if (!name.starts_with(kPrefix))
+            return false;
+        name.remove_prefix(kPrefix.size());
+        const auto dash = name.find('-');
+        if (dash == std::string_view::npos || dash == 0)
+            return false;
+        pid = 0;
+        for (std::size_t i = 0; i < dash; ++i) {
+            const char c = name[i];
+            if (c < '0' || c > '9')
+                return false;
+            pid = pid * 10 + (c - '0');
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool pid_alive(long long pid) {
+        if (pid <= 0)
+            return false;
+        if (::kill(static_cast<pid_t>(pid), 0) == 0)
+            return true;
+        return errno == EPERM;
+    }
+
+    void collect_temps(const fs::path& root, std::vector<fs::path>& out) {
+        std::error_code ec;
+        if (!fs::is_directory(root, ec))
+            return;
+        for (fs::recursive_directory_iterator
+                 it(root, fs::directory_options::skip_permission_denied, ec),
+             end;
+             !ec && it != end; it.increment(ec)) {
+            if (!it->is_directory(ec))
+                continue;
+            long long pid = 0;
+            if (tmp_pid(it->path().filename().string(), pid))
+                out.push_back(it->path());
+        }
+    }
+
+    [[nodiscard]] bool verify_entry(CacheEntry& entry) {
+        std::string actual;
+        std::string hash_error;
+        if (!aura::pkg::canonical_tree_hash(entry.dir, false, actual, hash_error)) {
+            entry.ok = false;
+            entry.error = hash_error.empty() ? "error: cannot hash the cache entry" : hash_error;
+            return false;
+        }
+        entry.hash = actual;
+        const std::string stored = read_stored_hash(entry.dir);
+        bool match = false;
+        if (!stored.empty())
+            match = stored == actual;
+        else if (actual.starts_with("sha256:") && actual.size() >= 7 + entry.prefix.size())
+            match = actual.substr(7, entry.prefix.size()) == entry.prefix;
+        if (!match) {
+            entry.ok = false;
+            entry.error = "error: cache entry was tampered";
+            return false;
+        }
+        entry.ok = true;
+        return true;
+    }
+
+    void print_cache_json(std::string_view command, bool dry_run,
+                          const std::vector<CacheEntry>& entries,
+                          const std::vector<std::string>& removed, bool as_entries) {
+        std::string out = std::format("{{\"command\":{},\"ok\":{},\"dry_run\":{}",
+                                      json_str(command), "true", dry_run ? "true" : "false");
+        if (as_entries) {
+            bool ok = true;
+            for (const CacheEntry& entry : entries)
+                ok = ok && entry.ok;
+            // command object already started with ok true; rebuild when verify can fail.
+            (void)ok;
+        }
+        if (!as_entries) {
+            out += ",\"removed\":[";
+            for (std::size_t i = 0; i < removed.size(); ++i) {
+                if (i != 0)
+                    out.push_back(',');
+                out += json_str(removed[i]);
+            }
+            out += "]}";
+            std::println("{}", out);
+            return;
+        }
+        out += ",\"entries\":[";
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            const CacheEntry& entry = entries[i];
+            if (i != 0)
+                out.push_back(',');
+            out += std::format("{{\"name\":{},\"version\":{},\"hash\":{},\"bytes\":{},\"used\":{},"
+                               "\"path\":{},\"ok\":{}",
+                               json_str(entry.name), json_str(entry.version), json_str(entry.hash),
+                               entry.bytes, json_str(format_time(entry.used)),
+                               json_str(entry.dir.string()), entry.ok ? "true" : "false");
+            if (!entry.ok)
+                out += ",\"error\":" + json_str(entry.error);
+            out.push_back('}');
+        }
+        out += "]}";
+        std::println("{}", out);
+    }
+
+    int cmd_cache(int argc, char** argv) {
+        bool json = false;
+        bool dry_run = false;
+        bool tmp = false;
+        bool saw_days = false;
+        int days = 0;
+        std::string sub;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view arg(argv[i]);
+            if (arg == "--json") {
+                json = true;
+            } else if (arg == "--dry-run") {
+                dry_run = true;
+            } else if (arg == "--tmp") {
+                tmp = true;
+            } else if (arg == "--older-than") {
+                if (i + 1 >= argc || saw_days)
+                    return usage(kCacheUsage);
+                const std::string_view text(argv[++i]);
+                if (text.empty())
+                    return usage(kCacheUsage);
+                int value = 0;
+                for (const char c : text) {
+                    if (c < '0' || c > '9' || value > 100000)
+                        return usage(kCacheUsage);
+                    value = value * 10 + (c - '0');
+                }
+                days = value;
+                saw_days = true;
+            } else if (!arg.starts_with('-') && sub.empty()) {
+                sub = std::string(arg);
+            } else {
+                return usage(kCacheUsage);
+            }
+        }
+        if (sub != "ls" && sub != "prune" && sub != "clean" && sub != "verify")
+            return usage(kCacheUsage);
+        if (sub == "prune") {
+            if (tmp == saw_days)
+                return usage(kCacheUsage);
+        } else if (tmp || saw_days) {
+            return usage(kCacheUsage);
+        }
+        fs::path root;
+        std::string error;
+        if (!cache_root(root, error))
+            return fail(error);
+        std::vector<CacheEntry> entries;
+        if (!list_cache(root, entries, error))
+            return fail(error);
+        std::vector<std::string> removed;
+        if (sub == "ls") {
+            if (json)
+                print_cache_json("cache ls", dry_run, entries, removed, true);
+            else {
+                for (const CacheEntry& entry : entries)
+                    std::println("{} {} {} {} {}", entry.name, entry.version,
+                                 entry.hash.empty() ? "sha256:" + entry.prefix : entry.hash,
+                                 entry.bytes, format_time(entry.used));
+            }
+            return 0;
+        }
+        if (sub == "verify") {
+            bool ok = true;
+            for (CacheEntry& entry : entries)
+                ok = verify_entry(entry) && ok;
+            if (json) {
+                std::string out = std::format(
+                    "{{\"command\":{},\"ok\":{},\"dry_run\":{},\"entries\":[",
+                    json_str("cache verify"), ok ? "true" : "false", dry_run ? "true" : "false");
+                for (std::size_t i = 0; i < entries.size(); ++i) {
+                    const CacheEntry& entry = entries[i];
+                    if (i != 0)
+                        out.push_back(',');
+                    out += std::format(
+                        "{{\"name\":{},\"version\":{},\"hash\":{},\"path\":{},\"ok\":{}",
+                        json_str(entry.name), json_str(entry.version), json_str(entry.hash),
+                        json_str(entry.dir.string()), entry.ok ? "true" : "false");
+                    if (!entry.ok)
+                        out += ",\"error\":" + json_str(entry.error);
+                    out.push_back('}');
+                }
+                out += "]}";
+                std::println("{}", out);
+            } else {
+                for (const CacheEntry& entry : entries) {
+                    if (entry.ok)
+                        std::println("ok   {} {} {}", entry.name, entry.version,
+                                     entry.dir.string());
+                    else
+                        std::println("FAIL {} {} {}", entry.name, entry.version,
+                                     entry.dir.string());
+                }
+            }
+            if (!ok)
+                return fail("error: cache entry was tampered");
+            return 0;
+        }
+        if (sub == "prune" && tmp) {
+            std::vector<fs::path> temps;
+            collect_temps(root, temps);
+            const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+            for (const fs::path& path : temps) {
+                long long pid = 0;
+                if (!tmp_pid(path.filename().string(), pid))
+                    continue;
+                const bool stale = !pid_alive(pid) || now - mtime_of(path) > 3600;
+                if (!stale)
+                    continue;
+                removed.push_back(path.string());
+                if (!dry_run) {
+                    grant_write(path);
+                    std::error_code ec;
+                    fs::remove_all(path, ec);
+                }
+            }
+        } else if (sub == "prune") {
+            const std::int64_t limit = static_cast<std::int64_t>(days) * 86400;
+            const auto now = static_cast<std::int64_t>(
+                std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+            for (const CacheEntry& entry : entries) {
+                if (now - entry.used <= limit)
+                    continue;
+                removed.push_back(entry.dir.string());
+                if (!dry_run)
+                    remove_entry(entry);
+            }
+        } else {
+            std::error_code ec;
+            if (fs::is_directory(root, ec)) {
+                for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+                    removed.push_back(it->path().string());
+            }
+            if (!dry_run) {
+                for (const std::string& path : removed) {
+                    const fs::path target(path);
+                    grant_write(target);
+                    fs::remove_all(target, ec);
+                }
+            }
+        }
+        const std::string command = sub == "clean" ? "cache clean" : "cache prune";
+        if (json) {
+            std::string out =
+                std::format("{{\"command\":{},\"ok\":true,\"dry_run\":{},\"removed\":[",
+                            json_str(command), dry_run ? "true" : "false");
+            for (std::size_t i = 0; i < removed.size(); ++i) {
+                if (i != 0)
+                    out.push_back(',');
+                out += json_str(removed[i]);
+            }
+            out += "]}";
+            std::println("{}", out);
+        } else {
+            for (const std::string& path : removed)
+                std::println("{} {}", dry_run ? "would remove" : "removed", path);
+        }
+        return 0;
+    }
+
 } // namespace
 
 bool is_package_command(std::string_view sub) {
@@ -628,6 +1108,84 @@ int run_package_command(const fs::path& project, int argc, char** argv) {
     if (sub == "fetch")
         return cmd_fetch(project, argc, argv);
     return cmd_verify(project, argc, argv);
+}
+
+ProjectEditLock::~ProjectEditLock() {
+    if (fd_ < 0)
+        return;
+    ::flock(fd_, LOCK_UN);
+    ::close(fd_);
+    fd_ = -1;
+}
+
+bool ProjectEditLock::acquire(const std::filesystem::path& project, std::string& error) {
+    constexpr int kWaitSeconds = 20;
+    std::error_code ec;
+    fs::create_directories(project / ".aura", ec);
+    if (ec) {
+        error = "error: cannot create .aura";
+        return false;
+    }
+    const fs::path path = project / ".aura" / "pkg.flock";
+    fd_ = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (fd_ < 0) {
+        error = "error: cannot open the project lock";
+        return false;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kWaitSeconds);
+    for (;;) {
+        if (::flock(fd_, LOCK_EX | LOCK_NB) == 0) {
+            const std::string pid = std::to_string(::getpid()) + "\n";
+            if (::ftruncate(fd_, 0) == 0) {
+                off_t offset = 0;
+                std::string_view rest(pid);
+                while (!rest.empty()) {
+                    const ssize_t n = ::pwrite(fd_, rest.data(), rest.size(), offset);
+                    if (n < 0) {
+                        if (errno == EINTR)
+                            continue;
+                        break;
+                    }
+                    rest.remove_prefix(static_cast<std::size_t>(n));
+                    offset += static_cast<off_t>(n);
+                }
+            }
+            return true;
+        }
+        if (errno != EWOULDBLOCK && errno != EAGAIN) {
+            error = "error: cannot lock the project";
+            ::close(fd_);
+            fd_ = -1;
+            return false;
+        }
+        if (std::chrono::steady_clock::now() >= deadline) {
+            std::string holder = "unknown";
+            char buf[64] = {};
+            const ssize_t n = ::pread(fd_, buf, sizeof(buf) - 1, 0);
+            if (n > 0) {
+                std::string text(buf, static_cast<std::size_t>(n));
+                while (!text.empty() &&
+                       (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+                    text.pop_back();
+                bool digits = !text.empty();
+                for (const char c : text) {
+                    if (c < '0' || c > '9')
+                        digits = false;
+                }
+                if (digits)
+                    holder = std::move(text);
+            }
+            error = std::format("error: lock busy, held by pid {}", holder);
+            ::close(fd_);
+            fd_ = -1;
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+}
+
+int run_cache_command(int argc, char** argv) {
+    return cmd_cache(argc, argv);
 }
 
 } // namespace aura::cli

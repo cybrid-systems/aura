@@ -15,9 +15,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -29,6 +32,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -1317,31 +1321,52 @@ namespace {
         return false;
     }
 
+    // Unique name plus O_EXCL so two writers never share aura.lock.tmp.
     bool write_lock(const fs::path& dest, const std::string& text, std::string& error) {
-        const fs::path tmp = dest.string() + ".tmp";
-        {
-            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-            if (!out) {
-                error = "error: cannot write aura.lock";
-                return false;
-            }
-            out << text;
-            out.close();
-            if (!out) {
-                error = "error: cannot write aura.lock";
-                std::error_code ec;
-                fs::remove(tmp, ec);
-                return false;
-            }
-        }
         std::error_code ec;
-        fs::rename(tmp, dest, ec);
-        if (ec) {
-            error = std::format("error: cannot replace aura.lock ({})", ec.message());
-            fs::remove(tmp, ec);
-            return false;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+            const fs::path tmp =
+                dest.string() + std::format(".tmp-{}-{}", static_cast<long long>(::getpid()),
+                                            static_cast<long long>(stamp) + attempt);
+            const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+            if (fd < 0) {
+                if (errno == EEXIST)
+                    continue;
+                error = "error: cannot write aura.lock";
+                return false;
+            }
+            std::string_view rest(text);
+            bool wrote = true;
+            while (!rest.empty()) {
+                const ssize_t n = ::write(fd, rest.data(), rest.size());
+                if (n < 0) {
+                    if (errno == EINTR)
+                        continue;
+                    wrote = false;
+                    break;
+                }
+                rest.remove_prefix(static_cast<std::size_t>(n));
+            }
+            if (wrote && ::close(fd) != 0)
+                wrote = false;
+            else if (!wrote)
+                ::close(fd);
+            if (!wrote) {
+                fs::remove(tmp, ec);
+                error = "error: cannot write aura.lock";
+                return false;
+            }
+            fs::rename(tmp, dest, ec);
+            if (ec) {
+                fs::remove(tmp, ec);
+                error = std::format("error: cannot replace aura.lock ({})", ec.message());
+                return false;
+            }
+            return true;
         }
-        return true;
+        error = "error: cannot write aura.lock";
+        return false;
     }
 
     bool merge_index(const fs::path& root, Catalog& catalog, std::string& error) {
