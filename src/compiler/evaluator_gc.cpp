@@ -4025,7 +4025,8 @@ void Evaluator::inc_gc_abort() noexcept {
 bool Evaluator::reclaim_tw_incremental_step(
     std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
     std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms, std::uint64_t slice_budget_us,
-    bool have_roots, bool more_root_chunks, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us) {
+    bool have_roots, bool more_root_chunks, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us,
+    TwSweepDeferred* deferred) {
     out_cycle_done = false;
     out_cycle_gc_us = 0;
 
@@ -4974,34 +4975,48 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.sweep_cursor = 0;
                 }
             } else {
-                // Stage 6: closures, env_frames, JIT pairs, opaques, channels & cycle finalize
+                // Stage 6: closures, env_frames, JIT pairs, opaques, channels & cycle finalize.
+                // Issue #5761: with a deferred sink the registry unlink and the
+                // frame clear run after tw_stw_release, matching the full collect.
+                // The freelist is settled here, while the epoch still holds.
                 const PendingClosurePins pending_pins(*this);
-                SweptClosureStamps swept_stamps(*this);
-                {
-                    aura::compiler::lock_order::AuditScope lo_closures(
-                        aura::compiler::lock_order::Level::Closures);
-                    std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
-                    for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
-                        cl_lock[cl_i] =
-                            std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
-                    bump_closures_apply_epoch();
-                    drop_apply_closure_tls();
-                    for (auto& cl_sh : closures_shards_) {
-                        for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
-                            const auto id = it->first;
-                            if (pending_pins(id) || id >= st.closure_hi_at_mark ||
-                                st.live_tw.contains(id) || st.seen_ir.contains(id) ||
-                                it->second.arena_frame_id != 0) {
-                                ++it;
-                                continue;
+                if (deferred != nullptr) {
+                    auto& job = deferred->closure_sweep;
+                    job.hi = st.closure_hi_at_mark;
+                    job.pin_freeze = pending_pins.freeze;
+                    job.pinned = std::move(pending_pins.ids);
+                    job.live_tw = std::move(st.live_tw);
+                    job.seen_ir = std::move(st.seen_ir);
+                    job.armed = true;
+                } else {
+                    SweptClosureStamps swept_stamps(*this);
+                    {
+                        aura::compiler::lock_order::AuditScope lo_closures(
+                            aura::compiler::lock_order::Level::Closures);
+                        std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount>
+                            cl_lock;
+                        for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
+                            cl_lock[cl_i] =
+                                std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
+                        bump_closures_apply_epoch();
+                        drop_apply_closure_tls();
+                        for (auto& cl_sh : closures_shards_) {
+                            for (auto it = cl_sh.map.begin(); it != cl_sh.map.end();) {
+                                const auto id = it->first;
+                                if (pending_pins(id) || id >= st.closure_hi_at_mark ||
+                                    st.live_tw.contains(id) || st.seen_ir.contains(id) ||
+                                    it->second.arena_frame_id != 0) {
+                                    ++it;
+                                    continue;
+                                }
+                                invalidate_closure_lifetime(it->second);
+                                swept_stamps.note(it->first);
+                                it = cl_sh.map.erase(it);
                             }
-                            invalidate_closure_lifetime(it->second);
-                            swept_stamps.note(it->first);
-                            it = cl_sh.map.erase(it);
                         }
                     }
+                    (void)prune_closure_tenant_stamps();
                 }
-                (void)prune_closure_tenant_stamps();
 
                 st.dead_snaps.clear();
                 {
@@ -5025,13 +5040,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                              st.env_frame_free_at_mark[i]) ||
                             env_frame_on_freelist_[i])
                             continue;
-                        EnvFrame& fr = env_frames_[i];
-                        fr.bindings_.clear();
-                        fr.bindings_symid_.clear();
-                        fr.bindings_linear_ownership_state_.clear();
-                        fr.pool_ = nullptr;
-                        fr.live_safe_top_ = false;
-                        fr.version_ = INVALID_VERSION;
+                        if (deferred != nullptr) {
+                            deferred->frame_sweep.dead.push_back(static_cast<EnvId>(i));
+                        } else {
+                            EnvFrame& fr = env_frames_[i];
+                            fr.bindings_.clear();
+                            fr.bindings_symid_.clear();
+                            fr.bindings_linear_ownership_state_.clear();
+                            fr.pool_ = nullptr;
+                            fr.live_safe_top_ = false;
+                            fr.version_ = INVALID_VERSION;
+                        }
                         env_frame_on_freelist_[i] = 1;
                         const auto id = static_cast<EnvId>(i);
                         env_frame_reuse_.push_back(id);
@@ -5040,7 +5059,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                     }
                     env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
                 }
-                if (!st.dead_snaps.empty()) {
+                if (deferred != nullptr) {
+                    deferred->frame_sweep.armed = !deferred->frame_sweep.dead.empty();
+                    deferred->snap_ids = std::move(st.dead_snaps);
+                } else if (!st.dead_snaps.empty()) {
                     std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
                     for (const EnvId id : st.dead_snaps)
                         cap_snap_cache_.erase(id);

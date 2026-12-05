@@ -2828,18 +2828,27 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     const bool had_pending = aura_gc_pending_reclaim();
     if (had_pending)
         aura_gc_clear_pending_reclaim();
+    // Issue #5761: a finished incremental cycle unlinks closures after the
+    // parked threads are released. The freelist was settled inside the slice.
+    TwSweepDeferred deferred_frees;
     const bool stepped = reclaim_tw_incremental_step(
         envs, held, trace_total_start_us, trace_total_wall_start_ms, budget_us, needs_roots,
-        more_root_chunks, cycle_done, cycle_gc_us);
+        more_root_chunks, cycle_done, cycle_gc_us, &deferred_frees);
     if (had_pending && !stepped)
         aura_gc_note_pending_reclaim();
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
     if (cycle_done)
         g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
+    const bool owe_deferred_trim = deferred_frees.closure_sweep.armed ||
+                                   deferred_frees.frame_sweep.armed ||
+                                   !deferred_frees.snap_ids.empty();
     if (stepped && tw_trim_pending_.exchange(false, std::memory_order_relaxed)) {
-        // Issue #5761: the trim the previous full reclaim owed, now that its
-        // deferred frees have run.
-        ::malloc_trim(0);
+        // Issue #5761: the trim the previous cycle owed. Skip it when this
+        // slice still has deferred frees; those pages are not free yet.
+        if (owe_deferred_trim)
+            tw_trim_pending_.store(true, std::memory_order_relaxed);
+        else
+            ::malloc_trim(0);
     } else if (stepped && cycle_done) {
         // Issue #5733: return glibc free pages. malloc_trim is not safe
         // against a concurrent malloc, so it stays inside the STW.
@@ -2850,10 +2859,44 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         if (freed >= 512 &&
             trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
-            ::malloc_trim(0);
+            if (owe_deferred_trim)
+                tw_trim_pending_.store(true, std::memory_order_relaxed);
+            else
+                ::malloc_trim(0);
         }
     }
+    // Issue #5761: lock the shards while the epoch still holds, then let
+    // parked threads run and sweep one shard at a time.
+    const bool closure_sweep_armed = deferred_frees.closure_sweep.armed;
+    const bool frame_sweep_armed =
+        deferred_frees.frame_sweep.armed || !deferred_frees.snap_ids.empty();
+    const std::size_t frame_dead_count = deferred_frees.frame_sweep.dead.size();
+    const std::uint64_t closure_sweep_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t closure_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
+    tw_closure_sweep_lock(deferred_frees);
+    tw_frame_sweep_lock(deferred_frees);
+    tw_stw_release(stw);
+    tw_closure_sweep_run(deferred_frees);
+    const std::uint64_t frame_sweep_start_us = aura::gc_trace::now_steady_us();
+    const std::int64_t frame_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
+    tw_frame_sweep_run(deferred_frees);
+    tw_cap_snap_sweep_run(deferred_frees);
+    const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
+    if (closure_sweep_armed) {
+        aura::gc_trace::record_stw_phase("closures_after_stw", "tw_inc_gc", closure_sweep_start_us,
+                                         aura::gc_trace::now_steady_us(),
+                                         closure_sweep_wall_start_ms, aura::gc_trace::now_wall_ms(),
+                                         0, deferred_frees.closures.size());
+    }
+    if (frame_sweep_armed) {
+        aura::gc_trace::record_stw_phase("envframes_after_stw", "tw_inc_gc", frame_sweep_start_us,
+                                         frame_sweep_end_us, frame_sweep_wall_start_ms,
+                                         aura::gc_trace::now_wall_ms(), frame_dead_count,
+                                         deferred_frees.snaps.size());
+    }
+    deferred_frees.snaps.clear();
+    deferred_frees.closures.clear();
     if (stepped) {
         if (sched_mode == 0)
             gc_sched_yield_slices_total_.fetch_add(1, std::memory_order_relaxed);

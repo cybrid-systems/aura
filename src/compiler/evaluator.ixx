@@ -6430,13 +6430,14 @@ public:
     [[nodiscard]] std::uint64_t gc_pacer_ewma_cycle_us() const noexcept {
         return gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
     }
-    [[nodiscard]] bool reclaim_tw_incremental_step(std::span<const Env* const> stack_envs,
-                                                   std::span<const types::EvalValue> held,
-                                                   std::uint64_t slice_start_us,
-                                                   std::int64_t slice_wall_start_ms,
-                                                   std::uint64_t slice_budget_us, bool have_roots,
-                                                   bool more_root_chunks, bool& out_cycle_done,
-                                                   std::uint64_t& out_cycle_gc_us);
+    // deferred: when the slice finishes a cycle, the closure registry and dead
+    // frames are armed here and swept by the caller after tw_stw_release
+    // (#5761). Null keeps the in-stop unlink.
+    [[nodiscard]] bool reclaim_tw_incremental_step(
+        std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
+        std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms,
+        std::uint64_t slice_budget_us, bool have_roots, bool more_root_chunks, bool& out_cycle_done,
+        std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred = nullptr);
     [[nodiscard]] bool inc_gc_needs_roots() const noexcept;
     [[nodiscard]] bool inc_gc_in_root_scan() const noexcept;
     void inc_gc_abort() noexcept;
