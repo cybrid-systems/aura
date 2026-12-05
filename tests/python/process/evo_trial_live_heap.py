@@ -35,17 +35,27 @@ def _source() -> str:
 (typecheck-current)
 (define cand (evo:candidate "(lambda (x) (* x 9))" (hash "target" "score")))
 (define fails 0)
+(define first-fail #f)
+; This run measures steady-state live heap, not latency, so the trial's
+; wall-clock deadline is off. evo:trial's default is 5000 ms; under the
+; gate's parallel load a trial that does workspace create/switch/rebind/
+; delete can cross that on scheduling alone, and the timeout status would
+; count as a failed trial even though the trial itself completed.
 (define (one-trial)
   (evo:trial cand
     (hash "apply" (lambda (c) (eq? (mutate :rebind "score" (evo:candidate-genome c) "t") #t))
           "evaluate" (lambda (c) (hash "objectives" (hash "y" (score 5))
                                        "constraints" (hash "ok" 0.0)
-                                       "behavior" (hash "len" 2))))))
+                                       "behavior" (hash "len" 2)))
+          "timeout-ms" 0)))
 (define (one-trial-check)
   (let ((r (one-trial)))
     (if (string=? (hash-ref r "status" "") "ok")
         #t
-        (set! fails (+ fails 1)))))
+        (begin
+          (set! fails (+ fails 1))
+          (if (not first-fail) (set! first-fail r))
+          #f))))
 (define (force-gc)
   (let loop ((n 0))
     (if (or (gc-heap) (>= n 16)) #t (loop (+ n 1)))))
@@ -63,6 +73,15 @@ def _source() -> str:
 (sample "S6000")
 (display "TRIALS ") (display i) (newline)
 (display "FAILS ") (display fails) (newline)
+(if first-fail
+    (begin
+      (display "FIRST-FAIL status=")
+      (display (hash-ref first-fail "status" "none"))
+      (display " dur-ms=")
+      (display (hash-ref first-fail "dur-ms" -1))
+      (display " error=")
+      (display (hash-ref first-fail "error" ""))
+      (newline)))
 """
 
 
@@ -103,6 +122,7 @@ def _run() -> dict[str, dict]:
         )
     samples: dict[str, dict] = {}
     trials = fails = None
+    first_fail = None
     for line in proc.stdout.splitlines():
         match = re.match(r"^(S\d+) (\{.*\})$", line.strip())
         if match:
@@ -111,11 +131,15 @@ def _run() -> dict[str, dict]:
             trials = int(line.split()[1])
         elif line.startswith("FAILS "):
             fails = int(line.split()[1])
+        elif line.startswith("FIRST-FAIL "):
+            first_fail = line.strip()
     for key in ("S1500", "S3000", "S4500", "S6000"):
         if key not in samples:
             raise AssertionError(f"missing {key} sample in aura output")
     if trials != 6000 or fails != 0:
-        raise AssertionError(f"trial loop incomplete or failed: trials={trials} fails={fails}")
+        raise AssertionError(
+            f"trial loop incomplete or failed: trials={trials} fails={fails}\n{first_fail or 'no FIRST-FAIL line'}"
+        )
     return samples
 
 

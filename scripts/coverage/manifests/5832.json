@@ -1,0 +1,23 @@
+{
+  "issue": 5832,
+  "title": "Issue #5832: the evo:trial live-heap test turns the trial's wall-clock deadline off (it measures heap, not latency) and reports the first non-ok status instead of a bare count.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "tests/python/process/evo_trial_live_heap.py",
+      "contains": [
+        "timeout-ms",
+        "measures steady-state live heap, not latency"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "tests/python/process/evo_trial_live_heap.py",
+      "contains": [
+        "FIRST-FAIL status=",
+        "first_fail",
+        "no FIRST-FAIL line"
+      ]
+    }
+  ]
+}
