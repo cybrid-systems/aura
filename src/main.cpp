@@ -1270,7 +1270,8 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "  --locked  fail when aura.lock disagrees with the manifest\n"
      "  --frozen  do not write aura.lock or use the network\n"},
     {"add", "add a dependency and update aura.lock",
-     "usage: aura add <name>[@<req>] [--git URL] [--path DIR] [--locked] [--frozen] [--offline] [--json]\n"
+     "usage: aura add <name>[@<req>] [--git URL] [--path DIR] [--locked] [--frozen] [--offline] "
+     "[--json]\n"
      "\n"
      "Write the dependency into aura.toml [dependencies], resolve aura.lock, and\n"
      "fetch it. Without @<req>, the newest published version becomes ^X.Y.Z.\n"
