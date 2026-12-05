@@ -26,12 +26,7 @@ PROCESS_TIMEOUT = 240
 CASES = (
     (
         5702,
-        "8 fibers x sleep_ms(200) on one worker finish in about 200 ms",
-        "ExtOffload.test_blocking_runs_in_parallel",
-    ),
-    (
-        5702,
-        "heartbeat keeps ticking while blocking calls run",
+        "8 fibers x sleep_ms(200) finish in about 200 ms; heartbeat keeps ticking",
         "ExtOffload.test_blocking_runs_in_parallel",
     ),
     (
@@ -101,9 +96,7 @@ def _run(work: Path, body: str, bench: bool = True) -> subprocess.CompletedProce
         args = ["--serve-async-bench", str(path), "--worker-threads=1"]
     else:
         args = ["--quiet", "--preset", "dev", "--grant", "ffi", str(path)]
-    return subprocess.run(
-        [str(AURA_BIN), *args], cwd=work, env=env, capture_output=True, text=True, timeout=120
-    )
+    return subprocess.run([str(AURA_BIN), *args], cwd=work, env=env, capture_output=True, text=True, timeout=120)
 
 
 def _values(stdout: str) -> dict[str, str]:
