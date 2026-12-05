@@ -6174,9 +6174,29 @@ public:
             std::unordered_set<std::uint64_t> seen_ir;
             std::vector<std::unique_lock<std::shared_mutex>> locks;
         } closure_sweep;
+        // Issue #5761: the env-frame half of the sweep, same shape. The
+        // mark's verdict (which frames died this epoch) and the freelist are
+        // settled inside the epoch; clearing the dead frames' bindings and
+        // stamping them INVALID_VERSION runs after the release, shard by
+        // shard, under the env shard locks taken while the epoch held. A
+        // reuse of a dead id takes that id's shard exclusive, so it waits for
+        // the clear; a whole-arena walker takes every shard and waits for all.
+        struct FrameSweep {
+            bool armed = false;
+            std::vector<EnvId> dead;
+            std::vector<std::unique_lock<std::shared_mutex>> locks;
+        } frame_sweep;
+        // Issue #5761: capture snapshots of the frames this epoch freelisted.
+        // The cache is a pure cache (a miss rebuilds from the live frame, and
+        // a reuse drops the old entry itself), so the unlink runs after the
+        // release in short chunks under cap_snap_mtx_.
+        std::vector<EnvId> snap_ids;
     };
     void tw_closure_sweep_lock(TwSweepDeferred& d);
     void tw_closure_sweep_run(TwSweepDeferred& d);
+    void tw_frame_sweep_lock(TwSweepDeferred& d);
+    void tw_frame_sweep_run(TwSweepDeferred& d);
+    void tw_cap_snap_sweep_run(TwSweepDeferred& d);
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                               std::span<const types::EvalValue> held,
                                               TwSweepDeferred* deferred = nullptr);

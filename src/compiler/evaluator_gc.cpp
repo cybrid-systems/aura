@@ -2932,6 +2932,71 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
     job.seen_ir.clear();
 }
 
+// Issue #5761: take every env shard lock for the frame clear armed by
+// reclaim_tw_unreachable. Called while the epoch still holds and after
+// tw_closure_sweep_lock (code order: closure shards -> env shards).
+void Evaluator::tw_frame_sweep_lock(TwSweepDeferred& d) {
+    auto& job = d.frame_sweep;
+    if (!job.armed)
+        return;
+    job.locks.clear();
+    job.locks.reserve(kEnvFramesShardCount);
+    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
+        job.locks.emplace_back(env_frame_shards_[ef_i].mu);
+}
+
+// Issue #5761: clear the frames the mark found dead, after the parked
+// threads were released. Shard s is unlocked as soon as its frames are
+// cleared: a reader or a reuse of an id waits for that id's shard only, a
+// walker of the whole arena (truncate, compact, scans) takes every shard in
+// order and so waits for the last one. The ids are below the mark's frame
+// count and every shrink of the arena takes all shards, so they stay valid.
+void Evaluator::tw_frame_sweep_run(TwSweepDeferred& d) {
+    auto& job = d.frame_sweep;
+    if (!job.armed)
+        return;
+    if (job.locks.size() != kEnvFramesShardCount)
+        tw_frame_sweep_lock(d);
+    job.armed = false;
+    std::array<std::vector<EnvId>, kEnvFramesShardCount> by_shard;
+    for (const EnvId id : job.dead)
+        by_shard[env_frame_shard_index(id)].push_back(id);
+    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i) {
+        for (const EnvId id : by_shard[ef_i]) {
+            if (id >= env_frames_.size())
+                continue;
+            EnvFrame& fr = env_frames_[id];
+            fr.bindings_.clear();
+            fr.bindings_symid_.clear();
+            fr.bindings_linear_ownership_state_.clear();
+            fr.pool_ = nullptr;
+            fr.live_safe_top_ = false; // Issue #5059
+            fr.version_ = INVALID_VERSION;
+        }
+        job.locks[ef_i].unlock();
+    }
+    job.locks.clear();
+    job.dead.clear();
+}
+
+// Issue #5761: unlink the capture snapshots of the freelisted frames after
+// the release, a short chunk at a time so the call path's shared reads of
+// the cache wait for one chunk at most. An entry built for an id reused in
+// the meantime may be dropped too; the next call rebuilds it.
+void Evaluator::tw_cap_snap_sweep_run(TwSweepDeferred& d) {
+    constexpr std::size_t kChunk = 512;
+    const auto& ids = d.snap_ids;
+    for (std::size_t at = 0; at < ids.size(); at += kChunk) {
+        const std::size_t end = std::min(ids.size(), at + kChunk);
+        std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
+        for (std::size_t k = at; k < end; ++k) {
+            if (auto node = cap_snap_cache_.extract(ids[k]); !node.empty())
+                d.snaps.push_back(std::move(node));
+        }
+    }
+    d.snap_ids.clear();
+}
+
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
                                        TwSweepDeferred* deferred) {
@@ -3411,13 +3476,19 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 continue;
             }
             if (!env_frame_on_freelist_[i]) {
-                EnvFrame& fr = env_frames_[i];
-                fr.bindings_.clear();
-                fr.bindings_symid_.clear();
-                fr.bindings_linear_ownership_state_.clear();
-                fr.pool_ = nullptr;
-                fr.live_safe_top_ = false; // Issue #5059
-                fr.version_ = INVALID_VERSION;
+                if (deferred != nullptr) {
+                    // Issue #5761: cleared by tw_frame_sweep_run after the
+                    // release, before any reuse can take the id's shard.
+                    deferred->frame_sweep.dead.push_back(static_cast<EnvId>(i));
+                } else {
+                    EnvFrame& fr = env_frames_[i];
+                    fr.bindings_.clear();
+                    fr.bindings_symid_.clear();
+                    fr.bindings_linear_ownership_state_.clear();
+                    fr.pool_ = nullptr;
+                    fr.live_safe_top_ = false; // Issue #5059
+                    fr.version_ = INVALID_VERSION;
+                }
                 ++newly;
             }
             env_frame_on_freelist_[i] = 1;
@@ -3429,6 +3500,13 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         // frames that were already on the freelist.
         env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
         env_frame_reuse_ = std::move(rebuilt);
+        if (deferred != nullptr)
+            deferred->frame_sweep.armed = !deferred->frame_sweep.dead.empty();
+    }
+    if (deferred != nullptr) {
+        // Issue #5761: unlinked after the release (tw_cap_snap_sweep_run).
+        deferred->snap_ids = std::move(dead_snaps);
+        dead_snaps.clear();
     }
     {
         std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
