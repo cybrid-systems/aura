@@ -22,15 +22,6 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 
 from _aura_harness import AURA_BIN  # noqa: E402
 
-PROCESS_THEME = "vector-math"
-PROCESS_TIER = "fast"
-PROCESS_TIMEOUT = 600
-CASES = (
-    (5711, "test_native_matches_reference_on_all_faces", "VecHot.test_native_matches_reference_on_all_faces"),
-    (5711, "test_int_overflow_is_the_arithmetic_error", "VecHot.test_int_overflow_is_the_arithmetic_error"),
-    (5711, "test_cosine_512_is_fast", "VecHot.test_cosine_512_is_fast"),
-)
-
 PARITY = r"""
 (require "std/vector-math" all:)
 
@@ -167,7 +158,7 @@ class VecHot(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             prog = work / "vec.aura"
-            # libaura_rt vectors hold at most 64 items, so the four-face run
+            # libaura_rt vectors hold at most 64 items (#5809), so the four-face run
             # stays at <= 61 dimensions; 512-dimension vectors are compared
             # on the three in-process faces below.
             prog.write_text(PARITY.replace("TRIALS", "21").replace("STEP", "3"))
