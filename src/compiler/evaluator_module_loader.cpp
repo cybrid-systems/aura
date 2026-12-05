@@ -441,9 +441,30 @@ types::EvalValue Evaluator::fail_unresolved_module(const std::string& path, bool
                                                    const std::string& gated) {
     const auto shown = truncate_path_for_log(path);
     last_module_load_failure_ = std::string("cannot resolve '") + std::string(shown) + "'";
-    // Issue #5710: a std module that left std says where it went.
-    if (const auto* retired = aura::module_search::std_retired(path);
-        retired != nullptr && retired->forward.empty()) {
+    // Issue #5814: a forward whose removed_in has been reached is gone. The
+    // error names the package (or the std module it merged into) and the
+    // migrate command. Issue #5710: a name that already has no forward says
+    // where it went, until that row's own removed_in.
+    const auto* leaving = aura::module_search::std_leaving(path);
+    const auto* retired = aura::module_search::std_retired(path);
+    if (leaving != nullptr && aura::module_search::std_forward_expired(leaving->removed_in)) {
+        last_module_load_failure_ += std::format(
+            ": std/{} left the standard library for the {} package (forward removed in {}); "
+            "aura --migrate-std",
+            leaving->stem, leaving->package, leaving->removed_in);
+    } else if (retired != nullptr &&
+               aura::module_search::std_forward_expired(retired->removed_in)) {
+        if (!retired->forward.empty()) {
+            last_module_load_failure_ += std::format(
+                ": std/{} was removed from the standard library in {} (merged into std/{}); "
+                "aura --migrate-std",
+                retired->stem, retired->removed_in, retired->forward);
+        } else {
+            last_module_load_failure_ += std::format(
+                ": std/{} was removed from the standard library in {}; use {}; aura --migrate-std",
+                retired->stem, retired->removed_in, retired->hint);
+        }
+    } else if (retired != nullptr && retired->forward.empty()) {
         last_module_load_failure_ +=
             std::format(": std/{} was removed from the standard library (#5710); use {}",
                         retired->stem, retired->hint);
@@ -705,19 +726,30 @@ Env* Evaluator::create_loaded_module_env(ast::ASTArena& mod_arena, ast::StringPo
 
 // Issue #5710: one stderr line per forwarded std name per process. The
 // require still succeeds; it loads the module named in kStdRetired.
-static void warn_std_forwarded(const std::string& spec) {
+// Issue #5814: AURA_STD_LEAVING=deny returns the error text instead, and the
+// caller fails the require. An expired forward never reaches here.
+static std::optional<std::string> warn_std_forwarded(const std::string& spec) {
     const auto* retired = aura::module_search::std_retired(spec);
     if (retired == nullptr || retired->forward.empty())
-        return;
+        return std::nullopt;
+    if (aura::module_search::std_forward_expired(retired->removed_in))
+        return std::nullopt;
     static std::mutex seen_mu;
     static std::unordered_set<std::string_view> seen;
+    bool first = false;
     {
         std::scoped_lock lock(seen_mu);
-        if (!seen.emplace(retired->stem).second)
-            return;
+        first = seen.emplace(retired->stem).second;
     }
+    if (aura::module_search::std_leaving_denied()) {
+        return std::format("error: std/{} was merged into std/{} (#5710); use {}", retired->stem,
+                           retired->forward, retired->hint);
+    }
+    if (!first)
+        return std::nullopt;
     std::println(std::cerr, "warning: std/{} was merged into std/{} (#5710); use {}", retired->stem,
                  retired->forward, retired->hint);
+    return std::nullopt;
 }
 
 // Issue #5693: modules leaving std for a package. The table is
@@ -728,20 +760,30 @@ static void warn_std_forwarded(const std::string& spec) {
 // the package's own relative requires may have cached the same file under
 // its new name; a module still in lib/std warns once its file is read.
 // Delete, tools, and core-sink modules are absent.
-static void warn_std_package_departure(const std::string& spec, bool moved) {
+// Issue #5814: deny mode returns the same sentence as an error.
+static std::optional<std::string> warn_std_package_departure(const std::string& spec, bool moved) {
     const auto* hit = aura::module_search::std_leaving(spec);
     if (hit == nullptr || hit->moved != moved)
-        return;
+        return std::nullopt;
+    if (aura::module_search::std_forward_expired(hit->removed_in))
+        return std::nullopt;
     static std::mutex seen_mu;
     static std::unordered_set<std::string_view> seen;
+    bool first = false;
     {
         std::scoped_lock lock(seen_mu);
-        if (!seen.emplace(hit->stem).second)
-            return;
+        first = seen.emplace(hit->stem).second;
     }
+    if (aura::module_search::std_leaving_denied()) {
+        return std::format("error: std/{} is leaving the standard library for the {} package ({})",
+                           hit->stem, hit->package, hit->issue);
+    }
+    if (!first)
+        return std::nullopt;
     std::println(std::cerr,
                  "warning: std/{} is leaving the standard library for the {} package ({})",
                  hit->stem, hit->package, hit->issue);
+    return std::nullopt;
 }
 
 types::EvalValue Evaluator::load_module_file(const std::string& path) {
@@ -835,8 +877,18 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     if (resolved.empty())
         return fail_unresolved_module(path, host_policy, gated);
     // #5710: a forwarded std name warns on every first use, cache hit or not.
-    warn_std_forwarded(path);
-    warn_std_package_departure(path, /*moved=*/true);
+    // #5814: deny mode fails the require before the module is evaluated.
+    const auto stop_if_denied = [&](std::optional<std::string> denied) -> bool {
+        if (!denied)
+            return false;
+        last_module_load_failure_ = std::move(*denied);
+        if (!require_failure_is_diagnostic_)
+            std::println(std::cerr, "{}", last_module_load_failure_);
+        return true;
+    };
+    if (stop_if_denied(warn_std_forwarded(path)) ||
+        stop_if_denied(warn_std_package_departure(path, /*moved=*/true)))
+        return types::make_void();
     // Issue #3174 / #3176: install deferred host prims
     // (git/tcp/http/shell/sys/file-*/c-*) before evaluating the std module.
     // Sandbox without grant → error.
@@ -893,7 +945,10 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // #5693: warn only after the file is in hand. An unresolved path and a
     // failed open stay quiet. The mutex is the function's own; this call
     // does not take workspace_mtx_.
-    warn_std_package_departure(path, /*moved=*/false);
+    if (stop_if_denied(warn_std_package_departure(path, /*moved=*/false))) {
+        erase_loading_module(resolved);
+        return types::make_void();
+    }
     const auto mt_read = std::chrono::steady_clock::now();
 
     // 5. Parse

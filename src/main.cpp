@@ -1004,8 +1004,9 @@ static std::string project_channel_4913() {
 // interface, no shell out, no new Aura primitive).
 #include "cli_fmt.inc" // Issue #5263: --fmt scanner / conservative reindent
 #include "cli_lsp_4911.inc"
-#include "cli_subset_c_5574.inc"   // Issue #5574: --emit-c --no-runtime
-#include "cli_migrate_if_5752.inc" // Issue #5752: --migrate-if (#5676 migration)
+#include "cli_subset_c_5574.inc"    // Issue #5574: --emit-c --no-runtime
+#include "cli_migrate_if_5752.inc"  // Issue #5752: --migrate-if (#5676 migration)
+#include "cli_migrate_std_5814.inc" // Issue #5814: --migrate-std (leaving std forwards)
 
 // Write one template's files under dir, substituting {{name}} / {{channel}}.
 // Returns the file count, or -1 after printing the write error.
@@ -1287,7 +1288,8 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "Run the entry of the enclosing project (aura.toml `entry`, default main.aura).\n"
      "  --preset dev|ci|prod, --grant CAPS, --deny CAPS, --quiet, --keep-going\n"
      "  --locked  fail when aura.lock disagrees with the manifest\n"
-     "  --frozen  do not write aura.lock or use the network\n"},
+     "  --frozen  do not write aura.lock or use the network\n"
+     "  --deny-std-leaving  old std requires are errors (or AURA_STD_LEAVING=deny)\n"},
     {"test", "run tests/*.aura against tests/*.golden",
      "usage: aura test [--update] [options] [tests/x.aura …]\n"
      "\n"
@@ -1959,6 +1961,8 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
                 want_locked = true;
             } else if (a == "--frozen") {
                 want_frozen = true;
+            } else if (a == "--deny-std-leaving") {
+                cli_migrate_std_5814::deny_std_leaving();
             } else if (!a.empty() && a[0] == '-') {
                 quiet = quiet || a == "--quiet";
                 opts.emplace_back(a);
@@ -5022,6 +5026,9 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "  --unparse re-prints the AST instead: it drops comments and desugars");
     std::println(out,
                  "  --migrate-if [--write] PATH...   (if C T E1 E2) -> (if C T (begin E1 E2))");
+    std::println(out, "  --migrate-std [--write] PATH...  std/<moved> -> <package>/<module>");
+    std::println(out, "  --deny-std-leaving  leaving and merged std requires are errors "
+                      "(AURA_STD_LEAVING=deny)");
     std::println(out, "  --typecheck | --auto-fix | --ir    diagnostics, fixes, evaluation");
     std::println(out, "  --query Q | --query-and-fix        queries over that same program");
     std::println(out, "  --evo-explain                 explain an evolution step (AURA_OBS=1)");
@@ -5605,6 +5612,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 continue;
             if (a == "--keep-going") { // Issue #4909
                 keep_going_4909 = true;
+                continue;
+            }
+            if (a == "--deny-std-leaving") { // Issue #5814
+                cli_migrate_std_5814::deny_std_leaving();
                 continue;
             }
             // Health / worker flags may appear before denseness source args.
@@ -8456,7 +8467,7 @@ static bool cli_dispatch_mode_5170(std::string_view a) {
            a == "--cache-open" || a == "--strategy" || a == "--hot-swap" || a == "--jit-session" ||
            a == "--jit" || a == "--freeze" || a == "--load" || a == "--emit-binary" ||
            a == "--emit-c" || a == "--env" || a == "--env-json" || a == "--evo-explain" ||
-           a == "--migrate-if";
+           a == "--migrate-if" || a == "--migrate-std";
 }
 
 // 0 = not one of the options that may sit in front of a tool mode.
@@ -8671,6 +8682,11 @@ static int aura_main(int argc, char* argv[]) {
     // Usage: ./aura --migrate-if [--write] PATH...
     if (argc > 1 && std::string_view(argv[1]) == "--migrate-if")
         return cli_migrate_if_5752::run(argc, argv);
+
+    // ── --migrate-std: rewrite require "std/<moved>" (#5814) ─
+    // Usage: ./aura --migrate-std [--write] PATH...
+    if (argc > 1 && std::string_view(argv[1]) == "--migrate-std")
+        return cli_migrate_std_5814::run(argc, argv);
 
     // ── --write: write stdin content to file ──────────────────────
     // Usage: ./aura --write <file>

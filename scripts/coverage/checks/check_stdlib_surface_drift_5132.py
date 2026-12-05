@@ -30,7 +30,7 @@ RETIRED = ROOT / "src" / "compiler" / "std_retired.hh"
 def moved_modules() -> dict[str, Path]:
     """kStdLeaving rows with moved=true: std/<stem> forwards to lib/contrib/<package>."""
     src = RETIRED.read_text(errors="replace")
-    rows = re.findall(r'\{"([a-z0-9-]+)",\s*"([a-z0-9-]+)",\s*"#\d+",\s*true\}', src)
+    rows = re.findall(r'\{"([a-z0-9-]+)",\s*"([a-z0-9-]+)",\s*"#\d+",\s*true,', src)
     return {stem: CONTRIB / pkg / (stem + ".aura") for stem, pkg in rows}
 
 
