@@ -159,9 +159,9 @@ class PkgTemplates(unittest.TestCase):
         self.assertEqual(json.loads((pkg / "native" / "MANIFEST.json").read_text())["probe"], "fastsum_probe")
         self.ok(pkg, "test")
         release(pkg, "v0.1.0")
+        line = json.loads(self.ok(pkg, "publish"))
         built = json.loads(self.ok(pkg, "pkg", "build", "--dest", str(self.root / "dist")))
         self.assertEqual(set(built), {"target", "url", "sha256"})
-        line = json.loads(self.ok(pkg, "publish"))
         line["native"] = [built]
         index = self.root / "index"
         index.mkdir()

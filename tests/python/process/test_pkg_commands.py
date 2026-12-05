@@ -176,7 +176,7 @@ class PkgCommands(unittest.TestCase):
     def test_publish_dry_run(self) -> None:
         repo = self.root / "repos" / "gamma"
         repo.mkdir(parents=True)
-        (repo / "aura.toml").write_text('name = "gamma"\n\n[package]\nname = "gamma"\nversion = "0.3.0"\n')
+        (repo / "aura.toml").write_text('name = "gamma"\nentry = "g.aura"\n\n[package]\nname = "gamma"\nversion = "0.3.0"\n')
         (repo / "g.aura").write_text("(export g)\n(define (g) 1)\n")
         git(repo, "init", "-q", "-b", "main")
         git(repo, "add", ".")
