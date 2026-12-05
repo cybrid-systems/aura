@@ -142,8 +142,8 @@
        "=== std/vector-math (require \"std/vector-math\" all:) ===\n(vec2 x y)                -> vec2  Create 2D vector\n(vec3 x y z)              -> vec3  Create 3D vector\n(vec-add a b)             -> vec   Element-wise add\n(vec-sub a b)             -> vec   Element-wise sub\n(vec-scale v s)           -> vec   Scale by scalar\n(vec-dot a b)             -> num   Dot product\n(vec-cross a b)           -> vec   Cross product\n(vec-length v)            -> num   Magnitude\n(vec-normalize v)         -> vec   Unit vector\n")
       ((string=? mod "std/rule")
        "=== std/rule (require \"std/rule\" all:) ===\n(rule:define name :pattern \"p\" :replace \"r\" ...) -> name\n   Keywords: :pattern (required), :replace (required), :condition, :description,\n             :enabled (default #t), :scope (:workspace or file)\n(rule:apply name)         -> int  Apply single rule\n(rule:apply-all)          -> int  Apply all enabled rules\n(rule:list)               -> list  List registered rules\n(rule:list-violations)    -> list  Audit mode\n(rule:remove name)        -> name  Remove rule\n(rule:enable/disable name) -> #t | #f  Toggle rule\n(rule:status name)        -> list | #f  Rule details\n")
-      ((string=? mod "std/pipeline")
-       "=== std/pipeline (require \"std/pipeline\" all:) ===\n(synthesize:pipeline \"name\" steps...) -> bool  Run pipeline\n   Each step can be: (synthesize:fill \"tmpl\" args...) or (synthesize:define ...)\n   Returns #t on success, rolls back AST on failure.\n")
+      ((string=? mod "std/synthesize")
+       "=== std/synthesize (require \"std/synthesize\" all:) ===\n(synthesize:pipeline \"name\" steps...) -> bool  Run pipeline\n   Each step can be: (synthesize:fill \"tmpl\" args...) or (synthesize:define ...)\n   Returns #t on success, rolls back AST on failure.\n")
       ((string=? mod "std/agent")
        "=== std/agent (require \"std/agent\" all:) ===\n(my-id)                   -> str     Current session ID\n(session-active? id)   -> bool    Check if session exists\n(mailbox-count)        -> int     Messages in mailbox\n(send target msg)      -> bool    Send message to agent\n(recv)                 -> msg | () Receive message (non-blocking)\n(recv-timeout sec)     -> msg | () Receive with timeout\n")
       ((string=? mod "std/ant")
@@ -172,7 +172,7 @@
 (define (get-full-api-ref)
   (let* ((all-mods (list "core" "std/hash" "std/list" "std/iter" "std/json"
                          "std/llm" "std/socket" "std/string" "std/math"
-                         "std/vector-math" "std/rule" "std/pipeline"
+                         "std/vector-math" "std/rule" "std/synthesize"
                          "std/agent" "std/ant" "std/swarm" "std/pso" "std/abc"
                          "std/boids" "std/fss" "std/maybe" "std/data"))
          (ref (get-api-ref all-mods)))

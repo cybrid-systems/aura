@@ -34,7 +34,6 @@ from smoke_cases import load_smoke_cases
 # Editing the harness or the smoke fixture is itself a core run.
 CORE_PATHS = (
     "lib/std/test.aura",
-    "lib/std/edsl-test-harness.aura",
     "tests/fixtures/smoke.json",
     "tests/python/smoke_cases.py",
 )

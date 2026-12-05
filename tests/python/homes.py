@@ -232,7 +232,7 @@ HOMES: tuple[Home, ...] = (
         tag="validation",
         requires=("std/validation", "std/gate", "std/hyper-heuristic"),
         body=('(check= 1 (val:split-count (val:split 100 (hash "train" 40 "test" 20))))'),
-        roots=("lib/std/validation.aura", "lib/std/gate.aura", "lib/std/hyper-heuristic.aura"),
+        roots=("lib/std/validation.aura", "lib/std/gate.aura", "lib/contrib/aura-evo-algos/hyper-heuristic.aura"),
         note=(
             "Time-ordered train/test splits with purge and embargo, the "
             "deflated metric (#5316), and the out-of-sample evidence a "
@@ -336,9 +336,9 @@ HOMES: tuple[Home, ...] = (
         requires=("std/negative", "std/contract", "std/feedback", "std/workspace"),
         body='(check (negative:detector-set? (negative:train "t" (list (list 0.0 0.0)))))',
         roots=(
-            "lib/std/negative.aura",
-            "lib/std/qd.aura",
-            "lib/std/qd.aura-type",
+            "lib/contrib/aura-evo-algos/negative.aura",
+            "lib/contrib/aura-evo-algos/qd.aura",
+            "lib/contrib/aura-evo-algos/qd.aura-type",
             "lib/std/contract.aura",
         ),
         note=(
@@ -367,14 +367,14 @@ HOMES: tuple[Home, ...] = (
             "transform feedback record",
         ),
         tag="feedback",
-        requires=("std/feedback", "std/workspace", "std/ast", "std/ast-viz"),
+        requires=("std/feedback", "std/workspace", "std/ast", "tools/ast-viz"),
         body='(check (hash? (feedback:rebind "f" "(lambda (x) (* x 2))")))',
         roots=(
             "lib/std/feedback.aura",
             "lib/std/source-diff.aura",
             "lib/std/workspace.aura",
             "lib/std/ast.aura",
-            "lib/std/ast-viz.aura",
+            "tools/ast-viz.aura",
         ),
         note=(
             "One transformation's feedback record (#5254): identity, define-level "
@@ -466,7 +466,7 @@ HOMES: tuple[Home, ...] = (
         tag="portfolio",
         requires=("std/portfolio",),
         body="(check (hash? (portfolio:make (hash))))",
-        roots=("lib/std/portfolio.aura",),
+        roots=("lib/contrib/aura-evo-algos/portfolio.aura",),
         note=(
             "Algorithm portfolios (#4945): registry, budgeted runs with a watchdog, "
             "equal / successive-halving / ucb / thompson allocation, performance matrix."
@@ -625,6 +625,17 @@ HOMES: tuple[Home, ...] = (
         "tests/python/process/test_sandbox.py",
         ("Restricted", "AURA_SANDBOX", "sandbox", "production sandbox"),
         note=("Production sandbox / Restricted process checks. Behavior assertions do not go in this file."),
+    ),
+    _h(
+        "std retired",
+        "python",
+        "tests/python/process/test_std_retired.py",
+        ("std/pipeline", "std/synthesize-v2", "std/compat", "retired std module"),
+        roots=("src/compiler/std_retired.hh", "lib/std/synthesize.aura", "lib/contrib/aura-evo-algos/aura.toml"),
+        note=(
+            "lib/std modules retired from std: forwarded names warn once, removed names say where they "
+            "went, moved modules load from lib/contrib as their package."
+        ),
     ),
     _h(
         "package manifest",

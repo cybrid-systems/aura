@@ -1,10 +1,10 @@
-; lib/std/ant.aura -- leaving for aura-evo-algos (#5707). mutation-type pheromone ranking + colony:search
+; aura-evo-algos/ant.aura — moved out of lib/std (#5707). mutation-type pheromone ranking + colony:search
 ;
 ; Model (Issue #2876 / #444): **not** classical graph ACO. Trails score
 ; *mutation operator types* (edsl-lit-tweak, …) for denseness / strategy
 ; control. colony:search still does local workspace search.
 ;
-; Swarm bridge: (require "std/swarm") with kind "ant" uses pheromone:rank
+; Swarm bridge: (require "aura-evo-algos/swarm") with kind "ant" uses pheromone:rank
 ; + pheromone:update from fitness feedback; optional pheromone:evaporate!.
 ;
 (export pheromone:init pheromone:update pheromone:rank pheromone:score

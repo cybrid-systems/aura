@@ -1,4 +1,4 @@
-(require "std/test" "std/bench" all:)
+(require "std/test" "../bench/bench" all:)
 ; Tests for bench.aura: extract-code function
 
 ; Helper: build string with backtick chars via list->string (avoid parser bug)

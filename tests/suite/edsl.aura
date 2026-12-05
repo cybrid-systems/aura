@@ -25,7 +25,7 @@
 (test-suite "edsl:query-parent"
   (check (pair? (query :parent 0))))
 
-; #1449: query:siblings demoted — compose children/parent (or std/compat)
+; #1449: query:siblings demoted — compose children/parent
 (test-suite "edsl:query-siblings-compose"
   (set-code "(begin (define a 1) (define b 2))")
   (define kids (query :children (query :root)))
@@ -780,13 +780,13 @@
 ;; ═══════════════════════════════════════════════════════════════
 
 (test-suite "pipeline:basic"
-  (require "std/pipeline" all:)
+  (require "std/synthesize" all:)
   (set-code "(define x 1)")
   (check (synthesize:pipeline "test"
     (set-code "(define x 2)"))))
 
 (test-suite "pipeline:verify-workspace"
-  (require "std/pipeline" all:)
+  (require "std/synthesize" all:)
   (set-code "(define x 1)")
   (synthesize:pipeline "verify"
     (set-code "(define x 42)"))
@@ -795,7 +795,7 @@
     (check (= (length defs) 1))))
 
 (test-suite "pipeline:template-step"
-  (require "std/pipeline" all:)
+  (require "std/synthesize" all:)
   (set-code "(begin)")
   (synthesize:register-template "double"
     "(define (double-{name} x) (* 2 x))" "name")
@@ -803,7 +803,7 @@
     (synthesize:fill "double" "myval"))))
 
 (test-suite "pipeline:multiple-steps"
-  (require "std/pipeline" all:)
+  (require "std/synthesize" all:)
   (set-code "(begin)")
   (synthesize:register-template "add"
     "(define (add-{name} x y) (+ x y))" "name")
@@ -812,14 +812,14 @@
     (set-code "(define z 3)"))))
 
 (test-suite "pipeline:step-order"
-  (require "std/pipeline" all:)
+  (require "std/synthesize" all:)
   (set-code "(define (f x) x)")
   (check (synthesize:pipeline "order"
     (mutate :rebind "f" "(lambda (x) (+ x 1))" "step1")
     (mutate :rebind "f" "(lambda (x) (* x 2))" "step2"))))
 
 (test-suite "pipeline:rollback-on-failure"
-  (require "std/pipeline" all:)
+  (require "std/synthesize" all:)
   (set-code "(define x 42)")
   (define sid (mutate :snapshot "before"))
   ;; First success then failure - pipeline should rollback
@@ -1068,7 +1068,7 @@
 ;; ═══════════════════════════════════════════════════════════════
 
 (test-suite "synth-v2:eval-test-pass"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((code "(define (add x y) (+ x y))")
          (test-code "(display (add 2 3))")
          (expected "5")
@@ -1076,7 +1076,7 @@
     (check (car result))))  ;; #t means pass
 
 (test-suite "synth-v2:eval-test-fail"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((code "(define (add x y) (* x y))")  ;; WRONG: product not sum
          (test-code "(display (add 2 3))")
          (expected "5")
@@ -1084,7 +1084,7 @@
     (check (not (car result)))))  ;; #f means fail
 
 (test-suite "synth-v2:run-tests-all-pass"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((code "(define (add x y) (+ x y))")
          (tests (list (list "(display (add 2 3))" "5")
                      (list "(display (add 0 0))" "0")))
@@ -1094,7 +1094,7 @@
     (check (= passed total))))
 
 (test-suite "synth-v2:run-tests-some-fail"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((code "(define (add x y) (+ x y))")
          (tests (list (list "(display (add 2 3))" "5")
                      (list "(display (add 2 3))" "WRONG")))  ;; second fails
@@ -1106,7 +1106,7 @@
     (check (> (length failures) 0))))
 
 (test-suite "synth-v2:test-driven-correct"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((code "(define (add x y) (+ x y))")
          (tests (list (list "(display (add 2 3))" "5")))
          (result (synthesize:test-driven "add"
@@ -1119,21 +1119,21 @@
     (check (= (list-ref details 1) 1))))  ;; total
 
 (test-suite "synth-v2:test-driven-bad-tests"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((result (synthesize:test-driven "f"
                   :goal "test" :tests 42))  ;; invalid tests
          (success (car result)))
     (check (not success))))
 
 (test-suite "synth-v2:test-driven-empty-tests"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((result (synthesize:test-driven "f"
                   :goal "test" :tests (list)))
          (success (car result)))
     (check (not success))))
 
 (test-suite "synth-v2:test-driven-wrong-code"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((code "(define (add x y) (* x y))")  ;; wrong: product
          (tests (list (list "(display (add 2 3))" "5")))
          (result (synthesize:test-driven "add"
@@ -1143,7 +1143,7 @@
     (check (not success))))
 
 (test-suite "synth-v2:run-tests-empty"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; run-tests with empty test list should return 0/0
   (let* ((result (synthesize:run-tests "code" (list)))
          (passed (list-ref result 0))
@@ -1152,7 +1152,7 @@
     (check (= total 0))))
 
 (test-suite "synth-v2:eval-test-empty-code"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ; eval-test with empty code should not crash
   (let* ((result (synthesize:eval-test "" "(display 42)" "42"))
          (success (car result)))
@@ -1160,7 +1160,7 @@
     (check (boolean? success))))
 
 (test-suite "synth-v2:build-diagnostic"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((failures (list (list "(display (add 2 3))" "5" "expected 5, got 6")))
          (diag (build-diagnostic "add" "(define (add x y) (* x y))"
                                 0 1 failures)))
@@ -1168,7 +1168,7 @@
     (check (> (string-length diag) 0))))
 
 (test-suite "synth-v2:extract-code-lisp-block"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; Typical LLM response with ```lisp block
   (let* ((response "Here is the code:\n```lisp\n(define (add x y) (+ x y))\n```")
          (code (extract-code response)))
@@ -1177,7 +1177,7 @@
     (check (string-contains? code "define"))))
 
 (test-suite "synth-v2:extract-code-plain-block"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; LLM response with plain ``` block
   (let* ((response "```\n(define (f x) (* x 2))\n```")
          (code (extract-code response)))
@@ -1185,27 +1185,27 @@
     (check (> (string-length code) 0))))
 
 (test-suite "synth-v2:extract-code-define-only"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; LLM response with raw (define ...) without code fences
   (let* ((response "Here is the function: (define (f x) (* x 2))")
          (code (extract-code response)))
     (check (string? code))))
 
 (test-suite "synth-v2:extract-code-empty"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; Empty response should not crash
   (let* ((code (extract-code "")))
     (check (string? code))))
 
 (test-suite "synth-v2:debug-empty-code"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; synthesize:debug with empty code should return failure
   (let* ((result (synthesize:debug :code "" :tests (list (list "(display 1)" "1"))))
          (success (car result)))
     (check (not success))))
 
 (test-suite "synth-v2:string-trim"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (check (string? (string-trim "  hello  ")))
   (check (string=? (string-trim "  hello  ") "hello"))
   (check (string=? (string-trim "") ""))
@@ -1213,7 +1213,7 @@
   (check (string=? (string-trim "  a  ") "a")))
 
 (test-suite "synth-v2:call-llm-no-key"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; Without API key, call-llm should return empty string
   (let* ((content (call-llm "test" "" "" "deepseek-chat")))
     (check (string? content))))
@@ -1223,13 +1223,13 @@
 ;; ═══════════════════════════════════════════════════════════════
 
 (test-suite "synth-v2:project-empty-files"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((r (synthesize:project "test" :files (list)))
          (success (car r)))
     (check (not success))))
 
 (test-suite "synth-v2:project-no-tests"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((files (list (list "core.aura" :goal "add two numbers")))
          (r (synthesize:project "test" :files files :max-attempts 1))
          (details (cadr r))
@@ -1239,7 +1239,7 @@
     (check (pair? (car file-results)))))
 
 (test-suite "synth-v2:project-multi-file"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((files (list (list "util.aura" :goal "multiply two numbers")
                      (list "main.aura" :goal "use util")))
          (r (synthesize:project "test" :files files :max-attempts 1))
@@ -1254,13 +1254,13 @@
 ;; ═══════════════════════════════════════════════════════════════
 
 (test-suite "synth-v2:debug-empty-code"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((r (synthesize:debug :code "" :tests (list (list "(display 1)" "1"))))
          (success (car r)))
     (check (not success))))
 
 (test-suite "synth-v2:debug-correct-code"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; Code that's already correct should pass in 1 attempt
   (let* ((code "(define (add x y) (+ x y))")
          (tests (list (list "(display (add 2 3))" "5")))
@@ -1273,13 +1273,13 @@
 ;; ═══════════════════════════════════════════════════════════════
 
 (test-suite "synth-v2:compose-empty-phases"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   (let* ((r (synthesize:compose "test" :phases (list)))
          (success (car r)))
     (check (not success))))
 
 (test-suite "synth-v2:compose-mutate-swap"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; Swap * → + in code
   (let* ((code "(define (f x) (* x 2))")
          (result (synthesize:compose "test" :code code
@@ -1289,7 +1289,7 @@
     (check success)))
 
 (test-suite "synth-v2:compose-llm-pass"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; LLM pass with empty model (no API key) should keep code unchanged
   (let* ((code "(define (f x) x)")
          (result (synthesize:compose "test" :code code
@@ -1299,7 +1299,7 @@
     (check success)))
 
 (test-suite "synth-v2:compose-test-driven-pass"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; Test-driven phase should pass with correct code
   (let* ((code "(define (add x y) (+ x y))")
          (tests (list (list "(display (add 2 3))" "5")))
@@ -1310,7 +1310,7 @@
     (check success)))
 
 (test-suite "synth-v2:compose-multi-phase"
-  (require "std/synthesize-v2" all:)
+  (require "std/synthesize" all:)
   ;; Multiple passes: test-driven + mutate
   (let* ((code "(define (f x) (* x 2))")
          (tests (list (list "(display (f 3))" "9")))  ;; 3*3=9, but code is * x 2

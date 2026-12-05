@@ -1,4 +1,4 @@
-; lib/std/negative.aura — leaving for aura-evo-algos (#5707). Issue #5271 (v0.2.6, W2): negative selection —
+; aura-evo-algos/negative.aura — moved out of lib/std (#5707). Issue #5271 (v0.2.6, W2): negative selection —
 ; anomaly detection over a candidate's behaviour vector.
 ;
 ; #5253 lets a contract set say what must stay true three ways: a predicate
@@ -10,7 +10,7 @@
 ; cannot express: "nothing I can name is wrong, but this is unlike anything
 ; that was fine before".
 ;
-;   (require "std/negative" all:)
+;   (require "aura-evo-algos/negative" all:)
 ;
 ;   (define ds (negative:train "std-phrases"
 ;                              (list (list 12 3.0 1) (list 40 12.0 3))))
@@ -101,7 +101,7 @@
 (require "std/hash" all:)
 (require "std/json" all:)
 (require "std/evo" all:)
-(require "std/qd" all:)
+(require "./qd" all:)
 (require "std/contract" all:)
 
 (define negative-schema-version 1)

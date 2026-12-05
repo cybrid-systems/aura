@@ -32,8 +32,8 @@ median, and reports the 2.5 and 97.5 percentiles of those medians.
 Paired ratios use rounds where that face and the interpreter both
 finished. Seed is 5563 plus the adler32 of ``workload:face``.
 
-Existing ``tests/bench/*.aura`` programs, ``lib/std/bench.aura``, and
-the snippets in ``lib/std/bench-tasks.json`` are classified with
+Existing ``tests/bench/*.aura`` programs, the ``tests/bench/bench.aura``
+runner, and the snippets in ``tests/bench/bench-tasks.json`` are classified with
 ``--emit-c`` only. A refusal is recorded. They are not part of the
 rotated set: the shootout ports call ``getenv`` and ``while``, which
 the C backend still refuses, and the std runner calls an LLM.
@@ -753,13 +753,15 @@ def classify_text(
 
 def run_catalog(work: Path, interp: str, env: dict[str, str]) -> list[dict]:
     rows = []
+    runner = ROOT / "tests" / "bench" / "bench.aura"
     for path in sorted((ROOT / "tests" / "bench").glob("*.aura")):
+        if path == runner:
+            continue
         rows.append(classify_file("bench-file", path, work / f"cat-{path.stem}.c", interp, env))
         print(f"  catalog {path.name}: {rows[-1]['status']}", flush=True)
-    runner = ROOT / "lib" / "std" / "bench.aura"
     rows.append(classify_file("std-runner", runner, work / "cat-std-bench.c", interp, env))
-    print(f"  catalog std/bench.aura: {rows[-1]['status']}", flush=True)
-    tasks = json.loads((ROOT / "lib" / "std" / "bench-tasks.json").read_text(encoding="utf-8"))
+    print(f"  catalog bench.aura runner: {rows[-1]['status']}", flush=True)
+    tasks = json.loads((ROOT / "tests" / "bench" / "bench-tasks.json").read_text(encoding="utf-8"))
     for index, task in enumerate(tasks):
         name = str(task[0]) if task else str(index)
         hints = task[4] if len(task) > 4 and isinstance(task[4], list) else []

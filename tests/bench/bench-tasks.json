@@ -1485,7 +1485,7 @@
     ],
     "",
     [
-      "(require \"std/pipeline\" all:)",
+      "(require \"std/synthesize\" all:)",
       "(set-code \"(begin)\")",
       "(synthesize:register-template \"add\" \"(define (add-{n} x y) (+ x y))\" \"n\")",
       "(synthesize:pipeline \"test\" (synthesize:fill \"add\" \"nums\"))",
@@ -1628,7 +1628,7 @@
     "",
     [
       "--- Pipeline strategy ---",
-      "(require \"std/pipeline\" all:)",
+      "(require \"std/synthesize\" all:)",
       "(set-code \"(begin)\")",
       "(synthesize:register-template \"add\"",
       "\"(define (add-{name} x y) (+ x y))\" \"name\")",

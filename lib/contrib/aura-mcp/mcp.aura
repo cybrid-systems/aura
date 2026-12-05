@@ -1,4 +1,4 @@
-; lib/std/mcp — leaving for aura-mcp (#5709). a Model Context Protocol client over stdio (#5416)
+; aura-mcp/mcp.aura — moved out of lib/std (#5709). a Model Context Protocol client over stdio (#5416)
 ;
 ; The transport is one short-lived child process per call: initialize,
 ; notifications/initialized, then tools/list or tools/call, with the
@@ -11,7 +11,7 @@
 ; exec grant; its own network/file access is the child's business, not
 ; authority borrowed from Aura.
 ;
-; Import: (require "std/mcp" all:)
+; Import: (require "aura-mcp/mcp" all:)
 
 (export mcp:client mcp:initialize mcp:list-tools mcp:call-tool
         mcp:tool-names mcp:help)

@@ -177,7 +177,7 @@
                      (diagnose "unbound variable: rule:define"))))))
 
 (test-suite "apply-fix:add-require-std-pipeline"
-  (check (check-success "std/pipeline"
+  (check (check-success "std/synthesize"
     (list (apply-fix "(synthesize:pipeline \"test\" (synthesize:fill \"t\" \"a\"))"
                      (diagnose "unbound variable: synthesize:pipeline"))))))
 
@@ -289,7 +289,7 @@
          (err "unbound variable: synthesize:fill")
          (diag (diagnose err))
          (fixed (apply-fix code diag)))
-    (check (check-success fixed (list "std/pipeline")))
+    (check (check-success fixed (list "std/synthesize")))
     (check (check= (string=? code fixed) #f))))
 
 (test-suite "heal:missing-require-define-type"
@@ -437,7 +437,7 @@
   (let ((r (heal "(synthesize:pipeline \"t\" (synthesize:fill \"tmpl\" \"a\"))"
                  (list "synthesize") 3)))
     (check (check-success (car r) (list "healed")))
-    (check (check-success (car (cdr r)) (list "std/pipeline")))))
+    (check (check-success (car (cdr r)) (list "std/synthesize")))))
 
 (test-suite "heal:heal-twice-idempotent"
   ;; Heal the same already-healed code — should still pass

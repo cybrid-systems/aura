@@ -1,6 +1,6 @@
 # std/surrogate — prescreening expensive evaluations (#4943)
 
-> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation stays here until that issue moves it.
+> Leaving the standard library for the `aura-evo-algos` package (#5707). The implementation now lives in `lib/contrib/aura-evo-algos/` (`aura-evo-algos/<name>`); `std/<name>` still loads it for one release with a warning.
 
 Aura's evolution loop evaluates an agent variant by replaying tasks, running
 the safety checks and a regression. That is the expensive step. `std/surrogate`

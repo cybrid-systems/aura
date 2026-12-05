@@ -1,8 +1,8 @@
-; Issue #5193: (require "std/bench" all:) must bind every public name.
+; Issue #5193: requiring the bench runner (tests/bench/bench.aura, #5710) must bind every public name.
 ; task-count, all-tasks, run-rounds, and aggregate used to be dropped
 ; because their export form sat before a nested require chain.
 (require "std/test" all:)
-(require "std/bench" all:)
+(require "../bench/bench" all:)
 (test-file "bench_exports.aura")
 
 (define (bound thunk)

@@ -51,8 +51,7 @@ Append one named case under `tests/suite/`. The only API to teach is
 `std/test`: `(test-file …)`, `(test-case name meta body…)`, `(test-finish)`.
 `meta` is `(hash)` or `(hash "issue" N "tags" (list "…"))`. A failure prints
 `file:name (#issue) FAILED` and the process exits non-zero after the other
-cases. `std/edsl-test-harness` is a shim for old `it` / `summary` call sites.
-Do not start a new per-file `*fails*` counter.
+cases. Do not start a new per-file `*fails*` counter.
 
 Ask before creating a file:
 
@@ -117,15 +116,15 @@ A stem (no `.` in the last component) matches the end, `/`, `.`, or `_`.
 - std/extract: `lib/std/extract.aura`
 - std/contract: `lib/std/contract.aura`
 - std/gate: `lib/std/gate.aura`, `lib/std/evo-core.aura`, `lib/std/contract.aura`, `lib/std/agent.aura`, `lib/std/safe-refactor.aura`, `lib/std/hot-strategy.aura`, `lib/std/rule.aura`
-- std/validation: `lib/std/validation.aura`, `lib/std/gate.aura`, `lib/std/hyper-heuristic.aura`
-- std/negative: `lib/std/negative.aura`, `lib/std/qd.aura`, `lib/std/contract.aura`
-- std/feedback: `lib/std/feedback.aura`, `lib/std/source-diff.aura`, `lib/std/workspace.aura`, `lib/std/ast.aura`, `lib/std/ast-viz.aura`
+- std/validation: `lib/std/validation.aura`, `lib/std/gate.aura`, `lib/contrib/aura-evo-algos/hyper-heuristic.aura`
+- std/negative: `lib/contrib/aura-evo-algos/negative.aura`, `lib/contrib/aura-evo-algos/qd.aura`, `lib/std/contract.aura`
+- std/feedback: `lib/std/feedback.aura`, `lib/std/source-diff.aura`, `lib/std/workspace.aura`, `lib/std/ast.aura`, `tools/ast-viz.aura`
 - std/search: `lib/std/search.aura`
 - std/edit-search: `lib/std/edit-search.aura`
 - std/race: `lib/std/race.aura`
 - std/schedule: `lib/std/schedule.aura`
 - std/webhook: `lib/std/webhook.aura`
-- std/portfolio: `lib/std/portfolio.aura`
+- std/portfolio: `lib/contrib/aura-evo-algos/portfolio.aura`
 - lang/module: `src/compiler/evaluator_module_loader.cpp`, `src/compiler/evaluator_primitives_module.cpp`, `src/core/module_boundary.ixx`
 - lang/parser: `src/parser/`, `src/compiler/diag.ixx`, `src/compiler/evaluator_primitives_diagnostic.cpp`
 - runtime/fiber: `src/serve/fiber`, `src/serve/scheduler.cpp`, `src/serve/scheduler.h`, `src/core/fiber_context`, `src/compiler/fiber`, `src/compiler/evaluator_fiber`, `src/compiler/evaluator_primitives_fiber`, `src/compiler/evaluator_primitives_messaging.cpp`
@@ -135,7 +134,7 @@ A stem (no `.` in the last component) matches the end, `/`, `.`, or `_`.
 - query / query: semantic view: `src/compiler/evaluator_primitives_query`, `src/compiler/evaluator_defuse_index.cpp`, `lib/std/query.aura`
 
 Core, when a home is selected or one of these files changes:
-`lib/std/test.aura`, `lib/std/edsl-test-harness.aura`,
+`lib/std/test.aura`,
 `tests/fixtures/smoke.json`, `tests/python/smoke_cases.py`.
 
 These files may still use an older harness. New cases use `std/test`.

@@ -15,6 +15,7 @@ module;
 #include "core/ownership.hh"            // #4936 unique_c_ptr
 #include "compiler/chunk_io.hh"         // #4936 std::array file chunks
 #include "compiler/module_search.hh"    // #5258: shared require search path
+#include "compiler/std_retired.hh"      // #5710: forwarded and removed std names
 #include "compiler/package_caps.hh"     // #5700: package stamp and allow-native
 #include "observability/aura_probes.hh" // Issue #5409: USDT require_eval probes
 
@@ -359,6 +360,13 @@ types::EvalValue Evaluator::fail_unresolved_module(const std::string& path, bool
                                                    const std::string& gated) {
     const auto shown = truncate_path_for_log(path);
     last_module_load_failure_ = std::string("cannot resolve '") + std::string(shown) + "'";
+    // Issue #5710: a std module that left std says where it went.
+    if (const auto* retired = aura::module_search::std_retired(path);
+        retired != nullptr && retired->forward.empty()) {
+        last_module_load_failure_ +=
+            std::format(": std/{} was removed from the standard library (#5710); use {}",
+                        retired->stem, retired->hint);
+    }
     // Issue #4918: say where we looked.
     if (!host_policy) {
         const auto searched = module_search_candidates(gated);
@@ -613,70 +621,45 @@ Env* Evaluator::create_loaded_module_env(ast::ASTArena& mod_arena, ast::StringPo
     return resolved.find("/lib/std/") != std::string_view::npos;
 }
 
-// Issue #5693: modules leaving std for a package. The table is
-// docs/stdlib/layering.md. One warning per stem per process. A cache hit
-// returns before this runs. Delete, tools, and core-sink modules are absent.
-struct StdLeaving {
-    std::string_view stem;
-    std::string_view package;
-    std::string_view issue;
-};
-
-constexpr StdLeaving kStdLeaving[] = {
-    {"abc", "aura-evo-algos", "#5707"},
-    {"algo-select", "aura-evo-algos", "#5707"},
-    {"ant", "aura-evo-algos", "#5707"},
-    {"boids", "aura-evo-algos", "#5707"},
-    {"cgen", "aura-kir", "#5708"},
-    {"fss", "aura-evo-algos", "#5707"},
-    {"git", "aura-git", "#5709"},
-    {"hyper-heuristic", "aura-evo-algos", "#5707"},
-    {"kir", "aura-kir", "#5708"},
-    {"kir-build", "aura-kir", "#5708"},
-    {"kir-gpu", "aura-kir", "#5708"},
-    {"kir-sched", "aura-kir", "#5708"},
-    {"mcp", "aura-mcp", "#5709"},
-    {"moead", "aura-evo-algos", "#5707"},
-    {"negative", "aura-evo-algos", "#5707"},
-    {"pareto", "aura-evo-algos", "#5707"},
-    {"portfolio", "aura-evo-algos", "#5707"},
-    {"pso", "aura-evo-algos", "#5707"},
-    {"qd", "aura-evo-algos", "#5707"},
-    {"surrogate", "aura-evo-algos", "#5707"},
-    {"swarm", "aura-evo-algos", "#5707"},
-};
-
-static void warn_std_package_departure(const std::string& resolved) {
-    constexpr std::string_view kDir = "/lib/std/";
-    constexpr std::string_view kExt = ".aura";
-    const auto dir = resolved.rfind(kDir);
-    if (dir == std::string::npos || dir + kDir.size() >= resolved.size())
-        return;
-    const std::string_view name(resolved.data() + dir + kDir.size(),
-                                resolved.size() - (dir + kDir.size()));
-    if (name.find('/') != std::string_view::npos || name.size() <= kExt.size() ||
-        !name.ends_with(kExt))
-        return;
-    const std::string_view stem = name.substr(0, name.size() - kExt.size());
-    const StdLeaving* hit = nullptr;
-    for (const StdLeaving& row : kStdLeaving) {
-        if (row.stem == stem) {
-            hit = &row;
-            break;
-        }
-    }
-    if (hit == nullptr)
+// Issue #5710: one stderr line per forwarded std name per process. The
+// require still succeeds; it loads the module named in kStdRetired.
+static void warn_std_forwarded(const std::string& spec) {
+    const auto* retired = aura::module_search::std_retired(spec);
+    if (retired == nullptr || retired->forward.empty())
         return;
     static std::mutex seen_mu;
-    static std::unordered_set<std::string> seen;
+    static std::unordered_set<std::string_view> seen;
     {
         std::scoped_lock lock(seen_mu);
-        if (!seen.emplace(stem).second)
+        if (!seen.emplace(retired->stem).second)
+            return;
+    }
+    std::println(std::cerr, "warning: std/{} was merged into std/{} (#5710); use {}", retired->stem,
+                 retired->forward, retired->hint);
+}
+
+// Issue #5693: modules leaving std for a package. The table is
+// docs/stdlib/layering.md and the list is kStdLeaving in std_retired.hh.
+// One warning per stem per process, keyed on the require spec, so a module
+// that already moved to lib/contrib (#5707) still names its package.
+// `moved` selects the rows: a moved module warns right after resolve, since
+// the package's own relative requires may have cached the same file under
+// its new name; a module still in lib/std warns once its file is read.
+// Delete, tools, and core-sink modules are absent.
+static void warn_std_package_departure(const std::string& spec, bool moved) {
+    const auto* hit = aura::module_search::std_leaving(spec);
+    if (hit == nullptr || hit->moved != moved)
+        return;
+    static std::mutex seen_mu;
+    static std::unordered_set<std::string_view> seen;
+    {
+        std::scoped_lock lock(seen_mu);
+        if (!seen.emplace(hit->stem).second)
             return;
     }
     std::println(std::cerr,
-                 "warning: std/{} is leaving the standard library for the {} package ({})", stem,
-                 hit->package, hit->issue);
+                 "warning: std/{} is leaving the standard library for the {} package ({})",
+                 hit->stem, hit->package, hit->issue);
 }
 
 types::EvalValue Evaluator::load_module_file(const std::string& path) {
@@ -769,6 +752,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         resolved = resolve_module_path(gated);
     if (resolved.empty())
         return fail_unresolved_module(path, host_policy, gated);
+    // #5710: a forwarded std name warns on every first use, cache hit or not.
+    warn_std_forwarded(path);
+    warn_std_package_departure(path, /*moved=*/true);
     // Issue #3174 / #3176: install deferred host prims
     // (git/tcp/http/shell/sys/file-*/c-*) before evaluating the std module.
     // Sandbox without grant → error.
@@ -825,7 +811,7 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // #5693: warn only after the file is in hand. An unresolved path and a
     // failed open stay quiet. The mutex is the function's own; this call
     // does not take workspace_mtx_.
-    warn_std_package_departure(resolved);
+    warn_std_package_departure(path, /*moved=*/false);
     const auto mt_read = std::chrono::steady_clock::now();
 
     // 5. Parse

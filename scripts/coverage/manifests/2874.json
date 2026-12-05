@@ -5,7 +5,7 @@
   "checks": [
     {
       "ac": "AC1",
-      "path": "lib/std/swarm.aura",
+      "path": "lib/contrib/aura-evo-algos/swarm.aura",
       "contains": [
         "#2874",
         "swarm:init",
@@ -27,7 +27,7 @@
     },
     {
       "ac": "AC2",
-      "path": "lib/std/pso.aura",
+      "path": "lib/contrib/aura-evo-algos/pso.aura",
       "contains": [
         "pso:init"
       ]

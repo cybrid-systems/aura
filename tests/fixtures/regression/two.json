@@ -73,13 +73,13 @@
   },
   {
     "name": "ast-viz-dot",
-    "code": "(begin (set-code \"(define (f x) (+ x 1))\")(require \"std/ast-viz\" all:)(string? (ast:to-dot)))",
+    "code": "(begin (set-code \"(define (f x) (+ x 1))\")(require \"tools/ast-viz\" all:)(string? (ast:to-dot)))",
     "expect_out": "#t",
     "expect_err": ""
   },
   {
     "name": "ast-viz-dot-mutation",
-    "code": "(begin (set-code \"(define (add x y) (+ x y))\")(require \"std/ast-viz\" all:)(mutate :rebind \"add\" \"(lambda (a b) (* a b))\" \"m\")(string-contains? (ast:to-dot) \"*\"))",
+    "code": "(begin (set-code \"(define (add x y) (+ x y))\")(require \"tools/ast-viz\" all:)(mutate :rebind \"add\" \"(lambda (a b) (* a b))\" \"m\")(string-contains? (ast:to-dot) \"*\"))",
     "expect_out": "#t",
     "expect_err": ""
   }

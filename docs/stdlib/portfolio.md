@@ -1,6 +1,6 @@
 # std/portfolio + std/algo-select + std/hyper-heuristic (#4945)
 
-> `portfolio`, `algo-select`, and `hyper-heuristic` are leaving the standard library for the `aura-evo-algos` package (#5707). The implementations stay here until that issue moves them.
+> `portfolio`, `algo-select`, and `hyper-heuristic` are leaving the standard library for the `aura-evo-algos` package (#5707). The implementations now live in `lib/contrib/aura-evo-algos/` (`aura-evo-algos/<name>`); `std/<name>` still loads them for one release with a warning.
 
 No Free Lunch (Wolpert & Macready, IEEE TEVC 1997) says no algorithm wins on
 every instance: an advantage on one family is paid for on another. Downstream
