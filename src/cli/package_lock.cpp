@@ -15,9 +15,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -29,6 +32,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -985,7 +989,7 @@ namespace {
                 const ManifestResult parsed = parse_manifest(toml);
                 const std::string label = std::format("catalog \"{}\" {}", name, format_ver(ver));
                 if (!parsed.ok()) {
-                    const ManifestError& err = parsed.errors.front();
+                    const ManifestError& err = parsed.errors().front();
                     error = std::format("error: {} aura.toml:{}: {}", label, err.line, err.message);
                     return false;
                 }
@@ -993,7 +997,7 @@ namespace {
                 release.name = name;
                 release.ver = ver;
                 release.version_text = format_ver(ver);
-                if (!fill_release_manifest(release, parsed.manifest, label, error))
+                if (!fill_release_manifest(release, parsed.manifest(), label, error))
                     return false;
                 bool present = false;
                 if (!read_optional_line(version_dir / "COMMIT", present, release.commit, error))
@@ -1038,7 +1042,7 @@ namespace {
         }
         const ManifestResult parsed = parse_manifest(toml);
         if (!parsed.ok()) {
-            const ManifestError& err = parsed.errors.front();
+            const ManifestError& err = parsed.errors().front();
             error = std::format("error: {}:{}: {}", manifest_path.string(), err.line, err.message);
             return false;
         }
@@ -1046,24 +1050,24 @@ namespace {
         release.source = source;
         release.ver = Ver{};
         release.version_text = "0.0.0";
-        if (parsed.manifest.has_package) {
-            if (parsed.manifest.package.name != name) {
+        if (parsed.manifest().has_package) {
+            if (parsed.manifest().package.name != name) {
                 error = std::format("error: path dependency \"{}\" is package \"{}\"", name,
-                                    parsed.manifest.package.name);
+                                    parsed.manifest().package.name);
                 return false;
             }
             Ver ver;
-            if (!parse_exact_version(parsed.manifest.package.version, ver)) {
+            if (!parse_exact_version(parsed.manifest().package.version, ver)) {
                 error =
                     std::format("error: path dependency \"{}\" version needs exact X.Y.Z", name);
                 return false;
             }
             release.ver = ver;
             release.version_text = format_ver(ver);
-            if (parsed.manifest.package.has_capabilities)
-                release.capabilities = parsed.manifest.package.capabilities;
+            if (parsed.manifest().package.has_capabilities)
+                release.capabilities = parsed.manifest().package.capabilities;
         }
-        release.manifest = parsed.manifest;
+        release.manifest = parsed.manifest();
         if (!canonical_tree_hash(dir, false, release.tree_hash, error))
             return false;
         return true;
@@ -1317,31 +1321,52 @@ namespace {
         return false;
     }
 
+    // Unique name plus O_EXCL so two writers never share aura.lock.tmp.
     bool write_lock(const fs::path& dest, const std::string& text, std::string& error) {
-        const fs::path tmp = dest.string() + ".tmp";
-        {
-            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-            if (!out) {
-                error = "error: cannot write aura.lock";
-                return false;
-            }
-            out << text;
-            out.close();
-            if (!out) {
-                error = "error: cannot write aura.lock";
-                std::error_code ec;
-                fs::remove(tmp, ec);
-                return false;
-            }
-        }
         std::error_code ec;
-        fs::rename(tmp, dest, ec);
-        if (ec) {
-            error = std::format("error: cannot replace aura.lock ({})", ec.message());
-            fs::remove(tmp, ec);
-            return false;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+            const fs::path tmp =
+                dest.string() + std::format(".tmp-{}-{}", static_cast<long long>(::getpid()),
+                                            static_cast<long long>(stamp) + attempt);
+            const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+            if (fd < 0) {
+                if (errno == EEXIST)
+                    continue;
+                error = "error: cannot write aura.lock";
+                return false;
+            }
+            std::string_view rest(text);
+            bool wrote = true;
+            while (!rest.empty()) {
+                const ssize_t n = ::write(fd, rest.data(), rest.size());
+                if (n < 0) {
+                    if (errno == EINTR)
+                        continue;
+                    wrote = false;
+                    break;
+                }
+                rest.remove_prefix(static_cast<std::size_t>(n));
+            }
+            if (wrote && ::close(fd) != 0)
+                wrote = false;
+            else if (!wrote)
+                ::close(fd);
+            if (!wrote) {
+                fs::remove(tmp, ec);
+                error = "error: cannot write aura.lock";
+                return false;
+            }
+            fs::rename(tmp, dest, ec);
+            if (ec) {
+                fs::remove(tmp, ec);
+                error = std::format("error: cannot replace aura.lock ({})", ec.message());
+                return false;
+            }
+            return true;
         }
-        return true;
+        error = "error: cannot write aura.lock";
+        return false;
     }
 
     bool merge_index(const fs::path& root, Catalog& catalog, std::string& error) {
@@ -1435,7 +1460,7 @@ namespace {
             return false;
         const ManifestResult parsed = parse_manifest(manifest_text);
         if (!parsed.ok()) {
-            const ManifestError& err = parsed.errors.front();
+            const ManifestError& err = parsed.errors().front();
             error = std::format("{}:{}: {}", manifest_path.string(), err.line, err.message);
             return false;
         }
@@ -1462,10 +1487,10 @@ namespace {
                     return false;
             }
         }
-        const bool remote = root_has_remote(parsed.manifest);
+        const bool remote = root_has_remote(parsed.manifest());
         std::vector<Release> resolved;
         if (catalog_ptr != nullptr || !remote) {
-            if (!resolve(parsed.manifest, catalog_ptr, project, resolved, error))
+            if (!resolve(parsed.manifest(), catalog_ptr, project, resolved, error))
                 return false;
         } else if (mode == LockMode::Update) {
             if (note != nullptr && !lock_exists)

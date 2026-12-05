@@ -1512,17 +1512,17 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         return false;
     const ManifestResult parsed = parse_manifest(manifest_text);
     if (!parsed.ok()) {
-        const ManifestError& err = parsed.errors.front();
+        const ManifestError& err = parsed.errors().front();
         error = std::format("{}:{}: {}", manifest_path.string(), err.line, err.message);
         return false;
     }
-    if (!parsed.manifest.has_package || parsed.manifest.package.name.empty() ||
-        parsed.manifest.package.version.empty()) {
+    if (!parsed.manifest().has_package || parsed.manifest().package.name.empty() ||
+        parsed.manifest().package.version.empty()) {
         error = "error: aura publish needs [package]";
         return false;
     }
-    const std::string name = parsed.manifest.package.name;
-    const std::string version = parsed.manifest.package.version;
+    const std::string name = parsed.manifest().package.name;
+    const std::string version = parsed.manifest().package.version;
     std::string toplevel;
     if (!run_git({"-C", project.string(), "rev-parse", "--show-toplevel"}, &toplevel,
                  error)) {
@@ -1596,7 +1596,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
     bool any_dep = false;
     std::string deps;
     deps.push_back('[');
-    for (const Dependency& dep : parsed.manifest.deps) {
+    for (const Dependency& dep : parsed.manifest().deps) {
         if (dep.kind != DepKind::Index || !dep.has_version)
             continue;
         if (any_dep)
@@ -1613,16 +1613,18 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         line += ",\"deps\":";
         line += deps;
     }
-    if (parsed.manifest.package.has_aura) {
+    if (parsed.manifest().package.has_aura) {
         line += ",\"aura\":";
-        append_json_string(line, parsed.manifest.package.aura_text);
+        append_json_string(line, parsed.manifest().package.aura_text);
     }
-    if (parsed.manifest.package.has_capabilities && !parsed.manifest.package.capabilities.empty()) {
+    if (parsed.manifest().package.has_capabilities &&
+        !parsed.manifest().package.capabilities.empty()) {
         line += ",\"caps\":[";
-        for (std::size_t index = 0; index < parsed.manifest.package.capabilities.size(); ++index) {
+        for (std::size_t index = 0; index < parsed.manifest().package.capabilities.size();
+             ++index) {
             if (index != 0)
                 line.push_back(',');
-            append_json_string(line, parsed.manifest.package.capabilities[index]);
+            append_json_string(line, parsed.manifest().package.capabilities[index]);
         }
         line.push_back(']');
     }

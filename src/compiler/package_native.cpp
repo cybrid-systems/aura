@@ -785,15 +785,17 @@ namespace {
         keys.clear();
         have_index = false;
         const char* env = std::getenv("AURA_PKG_INDEX");
-        const bool remote = env == nullptr || env[0] == '\0' ||
+        // Dereference, not env[0]: the pointer-bounds check reads a subscript
+        // on a C pointer as arithmetic.
+        const bool remote = env == nullptr || *env == '\0' ||
                             std::string_view(env).starts_with("https://") ||
                             std::string_view(env).starts_with("http://");
         fs::path path;
         if (remote) {
             const char* home = std::getenv("HOME");
-            if (home == nullptr || home[0] == '\0')
+            if (home == nullptr || *home == '\0')
                 return true;
-            const std::string source = (env == nullptr || env[0] == '\0')
+            const std::string source = (env == nullptr || *env == '\0')
                                            ? std::string(aura::cli::kDefaultIndexUrl)
                                            : std::string(env);
             std::string hex;

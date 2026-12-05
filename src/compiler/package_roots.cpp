@@ -11,6 +11,7 @@
 #include "compiler/package_native.hh"
 #include "compiler/package_tree.hh"
 
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>
@@ -834,6 +835,55 @@ namespace {
         return walk(cwd);
     }
 
+    void grant_owner_write(const fs::path& root);
+
+    // The cache tree is mode 0555, so last-use and the full tree hash live
+    // beside it: <dir>.used and <dir>.hash. A failure here does not fail the
+    // fetch; verify falls back to the directory name's hash prefix.
+    void note_cache_use(const fs::path& final, std::string_view tree_hash) {
+        std::error_code ec;
+        if (!tree_hash.empty()) {
+            const fs::path hash_path(final.string() + ".hash");
+            if (!fs::is_regular_file(hash_path, ec)) {
+                const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+                const fs::path tmp = hash_path.string() +
+                                     std::format(".tmp-{}-{}", static_cast<long long>(::getpid()),
+                                                 static_cast<long long>(stamp));
+                const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+                if (fd >= 0) {
+                    std::string body(tree_hash);
+                    body.push_back('\n');
+                    std::string_view rest(body);
+                    bool wrote = true;
+                    while (!rest.empty()) {
+                        const ssize_t n = ::write(fd, rest.data(), rest.size());
+                        if (n < 0) {
+                            if (errno == EINTR)
+                                continue;
+                            wrote = false;
+                            break;
+                        }
+                        rest.remove_prefix(static_cast<std::size_t>(n));
+                    }
+                    if (wrote && ::close(fd) != 0)
+                        wrote = false;
+                    else if (!wrote)
+                        ::close(fd);
+                    if (wrote)
+                        fs::rename(tmp, hash_path, ec);
+                    if (!wrote || ec)
+                        fs::remove(tmp, ec);
+                }
+            }
+        }
+        const fs::path used_path(final.string() + ".used");
+        const int used = ::open(used_path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+        if (used >= 0) {
+            ::futimens(used, nullptr);
+            ::close(used);
+        }
+    }
+
     bool ensure_cached(const fs::path& project, const Pin& pin, fs::path& root,
                        std::string& error) {
         const fs::path final = cache_path(pin, error);
@@ -843,6 +893,7 @@ namespace {
         if (fs::is_directory(final, ec)) {
             if (!tree_matches(final, pin, error))
                 return false;
+            note_cache_use(final, pin.tree_hash);
             // A local override replaces a cached published blob. verify_native_file
             // refuses that mismatch; install_native removes it and copies the override.
             bool present = false;
@@ -867,9 +918,22 @@ namespace {
             error = std::format("error: cannot create {}", final.parent_path().string());
             return false;
         }
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        const fs::path tmp = final.parent_path() /
-                             std::format(".tmp-{}-{}", static_cast<long long>(::getpid()), stamp);
+        fs::path tmp;
+        for (int attempt = 0; attempt < 8 && tmp.empty(); ++attempt) {
+            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+            const fs::path candidate =
+                final.parent_path() / std::format(".tmp-{}-{}", static_cast<long long>(::getpid()),
+                                                  static_cast<long long>(stamp) + attempt);
+            std::error_code created;
+            if (fs::create_directory(candidate, created))
+                tmp = candidate;
+            else if (created)
+                break;
+        }
+        if (tmp.empty()) {
+            error = "error: cannot create the cache directory";
+            return false;
+        }
         if (!fetch_into(pin, tmp, error)) {
             fs::remove_all(tmp, ec);
             return false;
@@ -881,14 +945,19 @@ namespace {
         make_readonly(tmp);
         fs::rename(tmp, final, ec);
         if (ec) {
+            // rename lost to the other process. The tree is already 0555, so
+            // restore owner write or remove_all leaves the .tmp directory behind.
+            grant_owner_write(tmp);
             fs::remove_all(tmp, ec);
             if (fs::is_directory(final, ec) && tree_matches(final, pin, error)) {
+                note_cache_use(final, pin.tree_hash);
                 root = final;
                 return install_native(project, pin, final, error);
             }
             error = std::format("error: cannot install cache for \"{}\"", pin.name);
             return false;
         }
+        note_cache_use(final, pin.tree_hash);
         root = final;
         return install_native(project, pin, final, error);
     }
@@ -1287,26 +1356,50 @@ bool vendor_project(const fs::path& project, bool offline, std::string& error) {
         recorded.push_back(std::move(copy));
     }
     const fs::path manifest = vendor / "MANIFEST";
-    const fs::path tmp = vendor / "MANIFEST.tmp";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) {
+    const std::string body = manifest_text(recorded, vendor);
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        const fs::path tmp =
+            vendor / std::format("MANIFEST.tmp-{}-{}", static_cast<long long>(::getpid()),
+                                 static_cast<long long>(stamp) + attempt);
+        const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        if (fd < 0) {
+            if (errno == EEXIST)
+                continue;
             error = "error: cannot write vendor/MANIFEST";
             return false;
         }
-        out << manifest_text(recorded, vendor);
-        out.close();
-        if (!out) {
+        std::string_view rest(body);
+        bool wrote = true;
+        while (!rest.empty()) {
+            const ssize_t n = ::write(fd, rest.data(), rest.size());
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                wrote = false;
+                break;
+            }
+            rest.remove_prefix(static_cast<std::size_t>(n));
+        }
+        if (wrote && ::close(fd) != 0)
+            wrote = false;
+        else if (!wrote)
+            ::close(fd);
+        if (!wrote) {
+            fs::remove(tmp, ec);
             error = "error: cannot write vendor/MANIFEST";
             return false;
         }
+        fs::rename(tmp, manifest, ec);
+        if (ec) {
+            fs::remove(tmp, ec);
+            error = "error: cannot replace vendor/MANIFEST";
+            return false;
+        }
+        return true;
     }
-    fs::rename(tmp, manifest, ec);
-    if (ec) {
-        error = "error: cannot replace vendor/MANIFEST";
-        return false;
-    }
-    return true;
+    error = "error: cannot write vendor/MANIFEST";
+    return false;
 }
 
 bool call_locked_native(const fs::path& project, std::string_view package, std::string_view symbol,

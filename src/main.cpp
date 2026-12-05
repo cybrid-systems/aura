@@ -1298,7 +1298,20 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
      "\n"
      "Copy every package in aura.lock into ./vendor and write vendor/MANIFEST.\n"
      "The current target's native artifact is included. Later runs prefer\n"
-     "vendor/ over the cache. --frozen and AURA_PKG_OFFLINE=1 do not fetch.\n"},
+     "vendor/ over the cache. --frozen and AURA_PKG_OFFLINE=1 do not fetch.\n"
+     "Waits for the project lock; a busy lock names the holder pid.\n"},
+    {"cache", "list, prune, or verify the package cache",
+     "usage: aura cache ls [--json] [--dry-run]\n"
+     "       aura cache prune --tmp [--json] [--dry-run]\n"
+     "       aura cache prune --older-than DAYS [--json] [--dry-run]\n"
+     "       aura cache clean [--json] [--dry-run]\n"
+     "       aura cache verify [--json] [--dry-run]\n"
+     "\n"
+     "Operate on ~/.aura/pkg. ls prints name, version, tree hash, size, and\n"
+     "last use. prune --tmp drops crashed install directories. prune\n"
+     "--older-than deletes entries last used more than DAYS days ago. clean\n"
+     "deletes the cache after restoring write permission. verify recomputes\n"
+     "each tree hash and reports a tampered directory without deleting it.\n"},
     {"publish", "append one package line to a local index",
      "usage: aura publish [--dry-run] [--index DIR] [--sig HEX]\n"
      "\n"
@@ -1639,6 +1652,8 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         return aura_bus_repro_5397(argc, argv);
     if (sub == "index")
         return aura::cli::run_index_command(argc, argv);
+    if (sub == "cache")
+        return aura::cli::run_cache_command(argc, argv);
     if (aura::cli::is_package_command(sub)) {
         std::error_code pkg_cmd_ec;
         const auto pkg_cmd_cwd = std::filesystem::current_path(pkg_cmd_ec);
@@ -1667,6 +1682,12 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         if (!vendor_root) {
             std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
                          vendor_cwd.string());
+            return 1;
+        }
+        aura::cli::ProjectEditLock project_lock;
+        std::string lock_error;
+        if (!project_lock.acquire(*vendor_root, lock_error)) {
+            std::println(std::cerr, "{}", lock_error);
             return 1;
         }
         std::string vendor_error;
