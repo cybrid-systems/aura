@@ -349,6 +349,11 @@ CASES = (
         "test_cosine_512_is_fast",
         "xmode_vector_math.VecHot.test_cosine_512_is_fast",
     ),
+    (
+        5809,
+        "test_aot_long_vector_constructors",
+        "xmode_vector_math.VecHot.test_aot_long_vector_constructors",
+    ),
 )
 
 
