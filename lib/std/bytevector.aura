@@ -12,13 +12,13 @@
 ; well-formed UTF-8 is produced, and utf8->string rejects a truncated or
 ; ill-formed sequence with an error.
 
-(require "std/bytes" all:)
-
 (export bytevector? bytevector make-bytevector bytevector-length
         bytevector-u8-ref bytevector-u8-set!
         bytevector-copy bytevector-copy!
         bytevector-append bytevector->list list->bytevector
         string->utf8 utf8->string)
+
+(require "std/bytes" all:)
 
 (define (bytevector? x) (bytes? x))
 
