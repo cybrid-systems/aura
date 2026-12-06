@@ -1,5 +1,52 @@
 {
   "schema": 2,
+  "gc_1c2g": {
+    "schema": 5742,
+    "note": "Measured inside --memory=2g --cpus=1; empty platform means not measured.",
+    "platforms": {
+      "linux-aarch64": {
+        "platform": "linux-aarch64",
+        "git_sha": "345bf98222c56cee86f5b1ae850495c7a5e6dd45",
+        "runtime": "podman-1c2g.sh",
+        "image": "localhost/aura-1c2g:local",
+        "limits": {
+          "memory_bytes": 2147483648,
+          "cpus": 1
+        },
+        "cold_start": {
+          "process_ms_median": 15.921,
+          "first_request_ms_median": 15.921,
+          "in_process_ms_median": 0.0,
+          "container_ms_median": 191.201,
+          "container_first_request_ms_median": 191.201,
+          "idle_rss_bytes_median": 42532864
+        },
+        "s2": {
+          "returncode": 0,
+          "live": 100000,
+          "requests": 200,
+          "peak_rss_bytes": 26005504
+        },
+        "pressure": {
+          "limit_bytes": 2147483648,
+          "budget_bytes": 1288490189,
+          "base_rss_bytes": 43933696,
+          "peak_rss_bytes": 764284928,
+          "cgroup_peak_bytes": 787320832,
+          "rss_10s_bytes": 44167168,
+          "rss_30s_bytes": 44179456,
+          "rss_60s_bytes": 45330432,
+          "returned_fraction": 0.9981
+        },
+        "oom": {
+          "returncode": 0,
+          "caught": true,
+          "exceeded_total": 1
+        },
+        "measured_at": "2026-12-06T10:47:01Z"
+      }
+    }
+  },
   "alloc": {
     "schema": 1,
     "issue": 5637,

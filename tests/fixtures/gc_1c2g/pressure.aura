@@ -1,0 +1,47 @@
+;; Issue #5742: pressure under the cgroup budget, then the 60 s fallback.
+;; Allocates a retained spike below the 1C2G budget (60% of memory.max),
+;; releases it, and reports RSS at 0/10/30/60 s of idleness. No explicit
+;; (gc-heap): the point is the idle path's reclaim-then-return behaviour.
+(define (alloc-rss)
+  (let* ((j (json-parse (stats:get "engine:alloc-stats"))))
+    (hash-ref j "rss_bytes" 0)))
+
+(define (spin n)
+  (define i 0)
+  (while (< i n) (set! i (+ i 1)))
+  i)
+(spin 5000)
+(define stats (engine:metrics "query:gc-pause-stats"))
+(define gc0 (hash-ref stats "gc-pause-total-us" 0))
+(display "LIMIT=") (display (hash-ref stats "gc-heap-limit-bytes" 0)) (newline)
+(display "BUDGET=") (display (hash-ref stats "gc-heap-budget-bytes" 0)) (newline)
+(display "BASE=") (display (alloc-rss)) (newline)
+
+;; 300 vectors x 300000 ints x 8 B = 720 MB of retained payload, below the
+;; 1172 MiB budget of a 2 GiB cgroup but large enough to see the return.
+(define kept (quote ()))
+(define n 0)
+(while (< n 300)
+  (set! kept (cons (make-vector 300000 n) kept))
+  (set! n (+ n 1)))
+(display "PEAK=") (display (alloc-rss)) (newline)
+
+;; Load stops here.
+(set! kept (quote ()))
+(display "STOP=") (display (alloc-rss)) (newline)
+
+(fiber:sleep 10000)
+(spin 5000)
+(display "RSS10=") (display (alloc-rss)) (newline)
+(fiber:sleep 20000)
+(spin 5000)
+(display "RSS30=") (display (alloc-rss)) (newline)
+(fiber:sleep 30000)
+(spin 5000)
+(display "RSS60=") (display (alloc-rss)) (newline)
+(define endm (engine:metrics "query:gc-pause-stats"))
+(display "GC_TOTAL_US=") (display (- (hash-ref endm "gc-pause-total-us" 0) gc0)) (newline)
+(display "PAUSES=") (display (hash-ref endm "gc-pause-count" 0)) (newline)
+(display "IDLE_TRIGGERS=") (display (hash-ref endm "gc-budget-idle-triggers" 0)) (newline)
+(display "IDLE_RECLAIMS=") (display (hash-ref endm "gc-budget-idle-reclaims" 0)) (newline)
+(display "IDLE_STANDDOWNS=") (display (hash-ref endm "gc-budget-idle-standdowns" 0)) (newline)

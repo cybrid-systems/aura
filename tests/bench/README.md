@@ -65,6 +65,23 @@ loaded CI walker is not an x86 regression); the HV ratio and nfe it prints
 are deterministic and match the 20k ZDT1 line of
 `tests/fixtures/bench/pareto_4940_calibration.aura`.
 
+## 1C2G heap budget container (#5742)
+
+`gc_1c2g.py` runs the runtime bundle in a container limited to
+`--memory=2g --cpus=1` and measures cold start, idle RSS, the S2 request
+workload, a retained spike under the derived budget, the 60 s post-load RSS
+fallback, and the catchable over-budget diagnostic. It writes/checks the
+platform block under `gc_1c2g` in `benchmark_baseline.json`:
+
+```bash
+python3 tests/bench/gc_1c2g.py --build --write-baseline
+python3 tests/bench/gc_1c2g.py --check
+```
+
+The image is built from `scripts/tools/bundle.sh` and
+`tests/fixtures/gc_1c2g/Containerfile`; set `AURA_CONTAINER_RUNTIME` when the
+runtime is not plain `docker`/`podman`.
+
 ## Aura vs JVM GC benchmark (#5743)
 
 `tests/bench/vs-jvm/run.sh` runs the same five workloads on Aura and on a JDK

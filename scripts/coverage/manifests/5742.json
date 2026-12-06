@@ -1,6 +1,6 @@
 {
   "issue": 5742,
-  "title": "Issue #5742: heap budget from AURA_HEAP_MAX / cgroup v2-v1 / physical memory, measured as process RSS, sampled by the reclaim path and exposed in query:gc-pause-stats.",
+  "title": "Issue #5742: heap budget from AURA_HEAP_MAX / cgroup v2-v1 / physical memory, measured as process RSS, sampled on the eval visit back-edge, with idle reclaim / page return and the 1C2G container, cold-start and 60 s fallback baselines.",
   "checks": [
     {
       "ac": "AC1",
@@ -42,6 +42,36 @@
       "ac": "AC7",
       "path": "tests/python/process/alloc_stats.py",
       "contains": ["test_budget_exceeded_is_a_catchable_error", "--heap-max"]
+    },
+    {
+      "ac": "AC8",
+      "path": "tests/bench/gc_1c2g.py",
+      "contains": ["--memory", "--cpus", "process_ms_median", "rss_60s_bytes", "benchmark_baseline.json"]
+    },
+    {
+      "ac": "AC9",
+      "path": "tests/fixtures/gc_1c2g/Containerfile",
+      "contains": ["FROM ubuntu:24.04", "BUNDLE", "ENTRYPOINT"]
+    },
+    {
+      "ac": "AC10",
+      "path": "tests/fixtures/gc_1c2g/pressure.aura",
+      "contains": ["RSS10=", "RSS60=", "gc-heap-budget-bytes"]
+    },
+    {
+      "ac": "AC11",
+      "path": "tests/bench/benchmark_baseline.json",
+      "contains": ["gc_1c2g", "cold_start", "idle_rss_bytes_median", "rss_60s_bytes"]
+    },
+    {
+      "ac": "AC12",
+      "path": "tests/bench/test_gc_1c2g.py",
+      "contains": ["GC1C2GTests", "test_top_level_patch_keeps_other_sections", "test_check_flags_kernel_oom"]
+    },
+    {
+      "ac": "AC13",
+      "path": "docs/gc-design.md",
+      "contains": ["Measured on 1C2G", "gc-budget-idle-reclaims", "60 s after the load stops"]
     }
   ]
 }

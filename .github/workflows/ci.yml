@@ -1288,6 +1288,7 @@ jobs:
       timeout-minutes: 5
       run: |
         python3 tests/bench/test_perf_gate.py
+        python3 tests/bench/test_gc_1c2g.py
         python3 tests/bench/perf_gate.py --markdown "$GITHUB_STEP_SUMMARY"
     - uses: actions/upload-artifact@v7
       if: always()
