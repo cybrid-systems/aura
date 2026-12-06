@@ -276,6 +276,8 @@ namespace {
         return 0;
     }
 
+    void ext_keep_eval(aura_v value); // Issue #5841, defined below
+
     extern "C" aura_v aura_ext_host_make_string(const char* bytes, std::size_t len) {
         try {
             if (g_ext_no_host)
@@ -366,8 +368,14 @@ namespace {
     // (the registry the reclaims already consult, #5294) and every such value
     // is pushed to it until the call returns. --jit lists are JIT pairs; they
     // are rooted through the pair-root stack (#5518) instead.
+    constexpr std::size_t kExtRootBatch = 256;
     struct ExtCallRoots {
         std::optional<::aura::compiler::codec_inflight_roots::ScopedFrame> frame;
+        // Values not yet in the registry. While the frame is open the
+        // automatic reclaims defer (codec_inflight_roots::active()), so the
+        // buffer is flushed in batches and before every container mint.
+        // Empty (no allocation) for calls that make no heap values.
+        std::vector<std::int64_t> pending;
         std::vector<std::int64_t> jit_pairs;
         bool jit_pushed = false;
     };
@@ -401,14 +409,25 @@ namespace {
         ExtCallRoots* previous_;
     };
 
+    void ext_flush_roots(ExtCallRoots& roots) {
+        if (roots.frame && !roots.pending.empty()) {
+            ::aura::compiler::codec_inflight_roots::push_many(
+                roots.frame->id(), roots.pending.data(), roots.pending.size());
+        }
+        roots.pending.clear();
+    }
+
     void ext_keep_eval(aura_v value) {
         auto* roots = t_ext_roots;
         if (roots == nullptr || AURA_IS_FIXNUM(value))
             return;
         if (!roots->frame)
             roots->frame.emplace();
-        ::aura::compiler::codec_inflight_roots::push(roots->frame->id(),
-                                                     static_cast<std::int64_t>(value));
+        if (roots->pending.empty())
+            roots->pending.reserve(kExtRootBatch);
+        roots->pending.push_back(static_cast<std::int64_t>(value));
+        if (roots->pending.size() == kExtRootBatch)
+            ext_flush_roots(*roots);
     }
 
     // The pair-root record for jit_pairs is re-pushed after each growth, so
@@ -459,10 +478,33 @@ namespace {
         if (g_ext_runtime == nullptr || !g_ext_runtime->has_ext_container())
             return ext_host_error(as_list ? "make_list: no evaluator"
                                           : "make_vector: no evaluator");
-        std::vector<types::EvalValue> values;
-        values.reserve(len);
-        for (std::size_t i = 0; i < len; ++i)
-            values.push_back(types::EvalValue{static_cast<std::int64_t>(items[i])});
+        // Small rows (the common case) stay on the stack.
+        constexpr std::size_t kInline = 32;
+        std::array<types::EvalValue, kInline> inline_values{};
+        std::vector<types::EvalValue> heap_values;
+        if (len > kInline)
+            heap_values.resize(len);
+        const std::span<types::EvalValue> values =
+            len > kInline ? std::span<types::EvalValue>(heap_values)
+                          : std::span<types::EvalValue>(inline_values.data(), len);
+        for (std::size_t i = 0; i < len; ++i) {
+            aura_v word = items[i];
+            // --jit: make_string returned a JIT-pool string; evaluator
+            // containers hold evaluator-heap strings (the PrimCall bridge,
+            // convert_str_for_eval, does the same for JIT-built vectors).
+            if (g_ext_string_mode == 1 && AURA_IS_STRING(word) && AURA_STRING_SPACE(word) == 0 &&
+                g_ext_strings != nullptr) {
+                const char* text =
+                    aura_jit_pool_string(static_cast<std::size_t>(AURA_STRING_SLOT(word)));
+                if (text != nullptr) {
+                    word = types::make_string(g_ext_strings->mint(std::string(text))).val;
+                    ext_keep_eval(word);
+                }
+            }
+            values[i] = types::EvalValue{static_cast<std::int64_t>(word)};
+        }
+        if (auto* roots = t_ext_roots; roots != nullptr)
+            ext_flush_roots(*roots); // the items are in the registry before the mint
         const aura_v out = g_ext_runtime->ext_container(values, as_list).val;
         ext_keep_eval(out);
         return out;
