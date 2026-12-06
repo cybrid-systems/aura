@@ -66,7 +66,7 @@ public final class W3StateHash {
 
     public static void main(String[] args) throws Exception {
         int keys = envInt("W3_KEYS", 60);
-        int ticks = envInt("W3_TICKS", 2000);
+        int ticks = envInt("W3_TICKS", 1000);
         int interval = envInt("W3_INTERVAL_MS", 1);
         int warm = envInt("W3_WARMUP", 200);
         String json = buildJson(keys);

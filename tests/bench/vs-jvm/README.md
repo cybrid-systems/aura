@@ -9,10 +9,15 @@ p99 is only a decomposition metric**, as the issue states.
     tests/bench/vs-jvm/run.sh            # full sizes
     tests/bench/vs-jvm/run.sh --quick    # 10x smaller, for a smoke run
     tests/bench/vs-jvm/run.sh --no-jvm   # Aura side only
+    tests/bench/vs-jvm/run.sh --repeats 3  # runs per row (default 5)
 
 The Aura side always runs. When `java` / `javac` are missing the JVM side is
 skipped with a notice (per the issue); the Aura numbers still land in
 `REPORT.md` and `results/latest.json`.
+
+Each report row is the **median of 5 runs**; the per-row min/max spread is
+written to `results/latest.json` and the max spread is printed above the
+table, so a noisy row cannot hide behind a median.
 
 Requires a built `build/aura` (override with `AURA_BIN`). JDK 21+ is the
 reference (generational ZGC needs 21); the driver records the JDK version in

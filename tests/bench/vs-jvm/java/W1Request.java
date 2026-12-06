@@ -72,7 +72,7 @@ public final class W1Request {
 
     public static void main(String[] args) throws Exception {
         int live = envInt("W1_LIVE", 100000);
-        int reqs = envInt("W1_REQS", 2000);
+        int reqs = envInt("W1_REQS", 1000);
         int interval = envInt("W1_INTERVAL_MS", 5);
         int warm = envInt("W1_WARMUP", 200);
 

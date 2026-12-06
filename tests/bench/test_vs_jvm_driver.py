@@ -72,6 +72,31 @@ class VsJvmDriverTests(unittest.TestCase):
         )
         self.assertIn("4.00x", measured)
 
+    def test_aggregate_takes_medians_and_spread(self):
+        def run(wall, cpu, rss, p99):
+            return {
+                "returncode": 0,
+                "wall_ms": wall,
+                "cpu_s": cpu,
+                "peak_rss_bytes": rss,
+                "ready_ms": None,
+                "latency": {
+                    "p50_ms": 1.0,
+                    "p99_ms": p99,
+                    "p999_ms": p99,
+                    "max_ms": p99,
+                    "metered_p99_ms": p99,
+                },
+                "summary": {"wall_ms": wall},
+            }
+
+        agg = driver._aggregate([run(10, 1.0, 100, 1), run(20, 2.0, 200, 5), run(30, 3.0, 300, 9)])
+        self.assertEqual(agg["wall_ms"], 20)
+        self.assertEqual(agg["cpu_s"], 2.0)
+        self.assertEqual(agg["latency"]["p99_ms"], 5.0)
+        self.assertEqual(agg["repeats"], 3)
+        self.assertAlmostEqual(agg["spread"]["wall_pct"], 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()

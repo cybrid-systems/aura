@@ -10,7 +10,7 @@
         fallback)))
 
 (define live-n (env-int "W1_LIVE" 100000))
-(define reqs (env-int "W1_REQS" 2000))
+(define reqs (env-int "W1_REQS" 1000))
 (define interval (env-int "W1_INTERVAL_MS" 2))
 
 (define keep
