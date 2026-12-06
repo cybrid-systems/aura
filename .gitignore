@@ -51,3 +51,7 @@ memory/*.md
 
 # Issue #4907: release / bundle output (scripts/tools/release.sh, bundle.sh)
 /dist/
+
+# Issue #5743: vs-JVM benchmark scratch (compiled Java + per-run JSON)
+tests/bench/vs-jvm/out/
+tests/bench/vs-jvm/results/

@@ -1,0 +1,66 @@
+;; Issue #5743 W1 — request-level workload (S2 shape).
+;; 100k live cons cells retained; each request parses JSON, concatenates
+;; ~50 KB of strings and rebuilds a small hash. Requests arrive open-loop at a
+;; fixed interval; latency is done - scheduled_start (metered latency input).
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define live-n (env-int "W1_LIVE" 100000))
+(define reqs (env-int "W1_REQS" 2000))
+(define interval (env-int "W1_INTERVAL_MS" 2))
+
+(define keep
+  (let ((i 0) (acc (quote ())))
+    (while (< i live-n)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+
+(define sample-json
+  "{\"id\":42,\"user\":\"alice\",\"tags\":[\"alpha\",\"beta\",\"gamma\",\"delta\"],\"payload\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}")
+
+(define (handle req)
+  (let ((j 0) (buf "") (parsed #f))
+    (while (< j 8)
+      (set! parsed (json-parse sample-json))
+      (set! buf (string-append buf "r" (number->string req) ":" (number->string j)
+                               ":0123456789abcdef0123456789abcdef;"))
+      (set! j (+ j 1)))
+    (let ((h (hash))
+          (k 0))
+      (while (< k 8)
+        (hash-set! h (number->string k) (list k buf))
+        (set! k (+ k 1)))
+      (+ (string-length buf) (if (hash? parsed) 1 0)))))
+
+;; Warm both runtimes (JIT / inline caches) before the timed window.
+(define warm (env-int "W1_WARMUP" 200))
+(let ((w 0))
+  (while (< w warm)
+    (handle w)
+    (set! w (+ w 1))))
+
+(define t0 (monotonic-ms))
+(define i 0)
+(while (< i reqs)
+  (let* ((due (+ t0 (* i interval)))
+         (now (monotonic-ms)))
+    (if (< now due) (fiber:sleep (- due now)) 0)
+    (handle i)
+    (display "SAMPLE ") (display due) (display " ") (display (monotonic-ms)) (newline))
+  (set! i (+ i 1)))
+
+(define m (engine:metrics "query:gc-pause-stats"))
+(display "W1 ")
+(display "{\"workload\":\"W1\",\"live\":") (display live-n)
+(display ",\"reqs\":") (display reqs)
+(display ",\"interval_ms\":") (display interval)
+(display ",\"live_len\":") (display (length keep))
+(display ",\"wall_ms\":") (display (- (monotonic-ms) t0))
+(display ",\"pause_count\":") (display (hash-ref m "gc-pause-count" 0))
+(display ",\"pause_p99_us\":") (display (hash-ref m "gc-pause-p99-us" 0))
+(display "}") (newline)

@@ -1,0 +1,37 @@
+;; Issue #5743 W2 — large live set (S1 shape): 2M retained cons cells plus a
+;; steady trickle of short-lived allocations.
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define live-n (env-int "W2_LIVE" 2000000))
+(define iters (env-int "W2_ITERS" 2000))
+
+(define keep
+  (let ((i 0) (acc (quote ())))
+    (while (< i live-n)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+
+(define t0 (monotonic-ms))
+(define i 0)
+(define sink 0)
+(while (< i iters)
+  (let ((j 0) (lst (quote ())))
+    (while (< j 32)
+      (set! lst (cons (string-append "t" (number->string i) ":" (number->string j)) lst))
+      (set! j (+ j 1)))
+    (set! sink (+ sink (length lst))))
+  (set! i (+ i 1)))
+
+(display "W2 ")
+(display "{\"workload\":\"W2\",\"live\":") (display live-n)
+(display ",\"iters\":") (display iters)
+(display ",\"live_len\":") (display (length keep))
+(display ",\"sink\":") (display sink)
+(display ",\"wall_ms\":") (display (- (monotonic-ms) t0))
+(display "}") (newline)

@@ -1,0 +1,46 @@
+{
+  "issue": 5743,
+  "title": "Issue #5743: Aura vs JVM benchmark suite (W1 request, W2 large live, W3 state hash, W4 alloc rate, W5 cold start) with metered latency, Aura LBO baseline, peak RSS and cold start; JVM side skipped when no JDK.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "tests/bench/vs-jvm/driver.py",
+      "contains": ["metered_p99_ms", "AURA_GC_ALLOC_ONLY", "peak_rss_bytes", "JVM side skipped"]
+    },
+    {
+      "ac": "AC2",
+      "path": "tests/bench/vs-jvm/run.sh",
+      "contains": ["driver.py", "no JDK"]
+    },
+    {
+      "ac": "AC3",
+      "path": "tests/bench/vs-jvm/aura/w1_request.aura",
+      "contains": ["SAMPLE", "monotonic-ms"]
+    },
+    {
+      "ac": "AC4",
+      "path": "tests/bench/vs-jvm/java/W1Request.java",
+      "contains": ["SAMPLE", "parseJson"]
+    },
+    {
+      "ac": "AC5",
+      "path": "tests/bench/vs-jvm/REPORT.md",
+      "contains": ["metered", "LBO", "W1 / W3 / W5", "W2 / W4"]
+    },
+    {
+      "ac": "AC6",
+      "path": "src/core/runtime_config_table.inc",
+      "contains": ["AURA_GC_ALLOC_ONLY"]
+    },
+    {
+      "ac": "AC7",
+      "path": "src/compiler/evaluator_eval_flat.cpp",
+      "contains": ["gc_alloc_only"]
+    },
+    {
+      "ac": "AC8",
+      "path": "tests/bench/vs-jvm/driver.py",
+      "contains": ["UseZGC", "UseG1GC", "Xms1g"]
+    }
+  ]
+}

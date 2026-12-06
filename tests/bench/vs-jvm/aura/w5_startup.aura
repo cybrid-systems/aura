@@ -1,0 +1,10 @@
+;; Issue #5743 W5 — cold start: time from process spawn to a service that can
+;; accept a request, plus idle RSS. The driver measures spawn -> READY.
+(define (identity x) x)
+(define handler (lambda (req) (identity (list req 1))))
+(display "READY") (newline)
+;; Stay alive briefly so the driver can sample idle RSS.
+(fiber:sleep 500)
+(display "W5 ")
+(display "{\"workload\":\"W5\",\"handler\":") (display (car (handler 7)))
+(display "}") (newline)

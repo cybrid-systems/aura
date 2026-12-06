@@ -68,6 +68,7 @@ AURA_CONFIG_ENTRY(AURA_GC_DEFER_MAX_ARMED, "AURA_GC_DEFER_MAX_ARMED", Size, "", 
 AURA_CONFIG_ENTRY(AURA_GC_DEFER_OVERFLOW_POLICY, "AURA_GC_DEFER_OVERFLOW_POLICY", Text, "", "Action when the GC defer table overflows: drop|fail|grow.")
 AURA_CONFIG_ENTRY(AURA_GC_GATE_DRAIN_NOWAIT, "AURA_GC_GATE_DRAIN_NOWAIT", Flag, "", "Do not wait for the GC gate to drain.")
 AURA_CONFIG_ENTRY(AURA_GC_INCREMENTAL, "AURA_GC_INCREMENTAL", Text, "1", "Enable incremental tri-color mark and bounded-slice sweep for long-lived heaps (#5715).")
+AURA_CONFIG_ENTRY(AURA_GC_ALLOC_ONLY, "AURA_GC_ALLOC_ONLY", Flag, "", "Benchmark-only LBO baseline: allocate but never collect (#5743). Unbounded memory growth; never arm in production.")
 AURA_CONFIG_ENTRY(AURA_GC_PACE, "AURA_GC_PACE", Text, "", "Adaptive GC pacer: off | cpu=<pct>[,pause=<us>] (default cpu=5,pause=1500; #5739).")
 AURA_CONFIG_ENTRY(AURA_GC_PAGE_RETURN, "AURA_GC_PAGE_RETURN", Text, "1", "Enable THP-safe MADV_NOHUGEPAGE+MADV_DONTNEED OS page return for empty regions and SoA tails (#5738).")
 AURA_CONFIG_ENTRY(AURA_GC_REGION_KB, "AURA_GC_REGION_KB", Text, "256", "Region size in KiB for the regionized heap (64..1024, power of 2, default 256; #5738).")
