@@ -5616,3 +5616,8 @@ add_dependencies(all_test_issue_targets test_ir_runtime_require)
 # Issue #5662 P0-3 PR1: TypeRegistry checkpoint / reclaim_to.
 aura_add_issue_test(test_type_registry_checkpoint)
 add_dependencies(all_test_issue_targets test_type_registry_checkpoint)
+
+# Issue #5844: overlapping offload jobs must not leave the process-wide
+# scheduler-hook evaluator on a destroyed private Evaluator.
+aura_add_issue_test(test_offload_query_evaluator)
+add_dependencies(all_test_issue_targets test_offload_query_evaluator)

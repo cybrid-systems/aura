@@ -43,7 +43,7 @@ CompilerService::CompilerService()
     // query:dirty-subtree read counters from it; without
     // this registration, those primitives see nullptr
     // whenever no MutationBoundaryGuard is active.
-    prev_query_evaluator_ = Evaluator::get_query_evaluator();
+    prev_query_evaluator_ = Evaluator::query_evaluator_slots();
     Evaluator::set_query_evaluator(&evaluator_);
     evaluator_.set_arena(&arena_);
     evaluator_.set_temp_arena(&temp_arena_);

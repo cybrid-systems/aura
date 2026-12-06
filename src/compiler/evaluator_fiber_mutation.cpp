@@ -1532,7 +1532,28 @@ void Evaluator::bind_yield_hook_evaluator() {
 // Issue #456: per-thread query-evaluator accessors.
 void Evaluator::set_query_evaluator(Evaluator* ev) noexcept {
     g_query_evaluator = ev;
+    // Issue #5844: a private offload job's Evaluator lives and dies on its
+    // pool thread. Publishing it process-wide let two concurrent jobs
+    // interleave their save/restore and park the scheduler-hook fallback on
+    // a destroyed Evaluator (worker resume then read a freed ArenaGroup).
+    if (aura::messaging::offload_private_eval_active())
+        return;
     g_scheduler_stats_evaluator.store(ev, std::memory_order_release);
+}
+Evaluator::QueryEvaluatorSlots Evaluator::query_evaluator_slots() noexcept {
+    return QueryEvaluatorSlots{g_query_evaluator,
+                               g_scheduler_stats_evaluator.load(std::memory_order_acquire)};
+}
+void Evaluator::restore_query_evaluator(Evaluator* owner,
+                                        const QueryEvaluatorSlots& prev) noexcept {
+    if (g_query_evaluator == owner)
+        g_query_evaluator = prev.thread_slot;
+    // Issue #5844: compare-and-restore only. Another service may have
+    // published since; a blind store would hand it (or a dead predecessor)
+    // back out of order.
+    Evaluator* expected = owner;
+    g_scheduler_stats_evaluator.compare_exchange_strong(
+        expected, prev.process_slot, std::memory_order_acq_rel, std::memory_order_acquire);
 }
 Evaluator* Evaluator::get_query_evaluator() noexcept {
     // Issue #1133: thread_local may be null on worker threads spawned

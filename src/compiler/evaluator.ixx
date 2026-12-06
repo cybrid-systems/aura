@@ -20568,8 +20568,23 @@ public:
     // CompilerService ctor; read by query:* primitives
     // that need the Evaluator outside any
     // MutationBoundaryGuard.
+    // Issue #5844: an offload job's private service (offload_private_eval_active)
+    // publishes only to this thread's slot, never to the process-wide
+    // scheduler-hook fallback: concurrent jobs on different pool threads
+    // would otherwise save/restore that one pointer out of order and leave
+    // it on an Evaluator that is already gone.
     static void set_query_evaluator(Evaluator* ev) noexcept;
     static Evaluator* get_query_evaluator() noexcept;
+    // Issue #5844: the two slots set_query_evaluator writes, captured by a
+    // CompilerService before it publishes and handed back on teardown.
+    struct QueryEvaluatorSlots {
+        Evaluator* thread_slot = nullptr;
+        Evaluator* process_slot = nullptr;
+    };
+    [[nodiscard]] static QueryEvaluatorSlots query_evaluator_slots() noexcept;
+    // Undo set_query_evaluator(owner): each slot goes back to `prev` only if
+    // it still names `owner`, so a later publisher is never overwritten.
+    static void restore_query_evaluator(Evaluator* owner, const QueryEvaluatorSlots& prev) noexcept;
 
     // Issue #63723: clear per-thread/process-wide
     // Evaluator* slots that point at this dying
