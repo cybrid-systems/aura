@@ -155,6 +155,11 @@ static int p_eqv(int64_t a, int64_t b) {
 }
 
 static int p_equal(int64_t a, int64_t b, int depth);
+/* Issue #5741: the immutable-hash spine accessors are defined below the
+ * shared walk, so forward-declare the two the content compare needs. */
+static int p_key_eq(int64_t a, int64_t b);
+static int p_imm_spine(int64_t v, int64_t* out);
+static int p_imm_lookup(int64_t spine, int64_t key, int64_t* out);
 
 static int p_equal(int64_t a, int64_t b, int depth) {
     uint32_t i;
@@ -183,6 +188,32 @@ static int p_equal(int64_t a, int64_t b, int depth) {
                 return 1;
         }
         return p_equal(a, b, depth + 1);
+    }
+    if (p_is_ty(a, IMM_TY) && p_is_ty(b, IMM_TY)) {
+        /* Issue #5741: persistent maps compare by content. The AOT-C
+         * representation is a spine alist, so every key of a must be
+         * present in b and vice versa; the value compare is this same
+         * walk, which also keeps list / vector values structural. */
+        int64_t sa = 0;
+        int64_t sb = 0;
+        int64_t cell;
+        if (!p_imm_spine(a, &sa) || !p_imm_spine(b, &sb))
+            return 0;
+        for (cell = sa; !p_is_nil(cell); cell = p_cdr(cell)) {
+            int64_t entry = p_car(cell);
+            int64_t vb = 0;
+            if (!p_is_pair(entry) || !p_imm_lookup(sb, p_car(entry), &vb))
+                return 0;
+            if (!p_equal(p_cdr(entry), vb, depth + 1))
+                return 0;
+        }
+        for (cell = sb; !p_is_nil(cell); cell = p_cdr(cell)) {
+            int64_t entry = p_car(cell);
+            int64_t va = 0;
+            if (!p_is_pair(entry) || !p_imm_lookup(sa, p_car(entry), &va))
+                return 0;
+        }
+        return 1;
     }
     if (p_is_ty(a, 3u) && p_is_ty(b, 3u)) {
         if (aura_rt_vec_len(a, &na) != 0 || aura_rt_vec_len(b, &nb) != 0 || na != nb)
@@ -1374,6 +1405,20 @@ static int p_imm_spine(int64_t v, int64_t* out) {
 
 static int p_key_eq(int64_t a, int64_t b) {
     return a == b || p_str_eq(a, b);
+}
+
+/* Issue #5741: (key . value) lookup in an immutable-hash spine. */
+static int p_imm_lookup(int64_t spine, int64_t key, int64_t* out) {
+    while (!p_is_nil(spine)) {
+        int64_t entry = p_car(spine);
+        if (p_is_pair(entry) && p_key_eq(p_car(entry), key)) {
+            if (out != 0)
+                *out = p_cdr(entry);
+            return 1;
+        }
+        spine = p_cdr(spine);
+    }
+    return 0;
 }
 
 static int64_t p_ihash_set(int64_t* a, uint32_t n, int remove) {

@@ -2,11 +2,11 @@
 
 # Primitives (generated)
 
-**450** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
+**456** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
 Both registration channels are covered (Issue #5008): `register_prim` / `add(...)` in `src/**/*.cpp` **and** the evaluator ctor hot table in `src/compiler/evaluator_primitives_builtins.cpp` (`+ - * / = < > <= >= not and or eq?` live only there).
 Runtime canonical list: `(query :api-reference)` (includes `*deprecated*` section).
 Tiers (Issue #5008): one list, `docs/stdlib/primitive-tiers.json`; criterion + gate in [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
-**kernel** 449 · **stdlib-candidate** 0 · **delete** 1
+**kernel** 455 · **stdlib-candidate** 0 · **delete** 1
 Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:metrics)`.
 
 **Authoring (Issue #2915)**: prefer `register_prim` in `src/compiler/prim_registrar_scaffold.hh`; full contract [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md) + [contributing.md](../contributing.md).
@@ -14,7 +14,7 @@ Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:me
 **Classification (Issue #559)**:
 
 - **mutation-safety**: 17 primitives (4%)
-- **core**: 432 primitives (96%)
+- **core**: 438 primitives (96%)
 - **internal-observable**: 0 primitives (0%)
 - **convenience**: 1 primitives (0%)
 
@@ -59,7 +59,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `c-struct-set!` *[mutation-safety]* `kernel` — `src/compiler/ffi_primitives_impl.cpp`
 - `c-struct-size` *[mutation-safety]* `kernel` — `src/compiler/ffi_primitives_impl.cpp`
 
-## Core builtins (320)
+## Core builtins (326)
 
 - `%base64-decode` *[core]* `kernel` — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` *[core]* `kernel` — `src/compiler/evaluator_primitives_char.cpp`
@@ -217,6 +217,8 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `ihash-set` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `immutable-hash` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `immutable-hash?` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `immutable-vector` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `immutable-vector?` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `import` *[core]* `kernel` — `src/compiler/evaluator_primitives_module.cpp`
 - `inexact` *[core]* `kernel` — `src/compiler/evaluator_primitives_math.cpp`
 - `inexact->exact` *[core]* `kernel` — `src/compiler/evaluator_primitives_math.cpp`
@@ -227,6 +229,10 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `intend` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `intend-analytics` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `intend-history` *[core]* `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `ivector-count` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-push` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-ref` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-set` *[core]* `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `json-encode` *[core]* `kernel` — `src/compiler/evaluator_primitives_json.cpp`
 - `json-get-string` *[core]* `kernel` — `src/compiler/evaluator_primitives_json.cpp`
 - `json-parse` *[core]* `kernel` — `src/compiler/evaluator_primitives_json.cpp`
@@ -573,7 +579,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `panic-safe-source` `kernel` — `src/compiler/evaluator_primitives_obs_eval.cpp`
 - `workspace-persist-info` `kernel` — `src/compiler/evaluator_primitives_persist.cpp`
 
-### Core builtins (must remain primitive) (432)
+### Core builtins (must remain primitive) (438)
 
 - `%base64-decode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
@@ -768,6 +774,8 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `ihash-set` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `immutable-hash` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `immutable-hash?` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `immutable-vector` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `immutable-vector?` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `import` `kernel` — `src/compiler/evaluator_primitives_module.cpp`
 - `inexact` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
 - `inexact->exact` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
@@ -778,6 +786,10 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `intend` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `intend-analytics` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
 - `intend-history` `kernel` — `src/compiler/evaluator_primitives_agent.cpp`
+- `ivector-count` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-push` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-ref` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-set` `kernel` — `src/compiler/evaluator_primitives_vector.cpp`
 - `json-encode` `kernel` — `src/compiler/evaluator_primitives_json.cpp`
 - `json-get-string` `kernel` — `src/compiler/evaluator_primitives_json.cpp`
 - `json-parse` `kernel` — `src/compiler/evaluator_primitives_json.cpp`
@@ -1016,7 +1028,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 
 Criterion: a name stays **kernel** only when Aura code cannot implement it without losing atomicity or a host effect. **stdlib-candidate** names are pure value->value functions Aura can host; **delete** names duplicate another registered name. See [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
 
-### kernel (449)
+### kernel (455)
 
 - `%base64-decode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
@@ -1224,6 +1236,8 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `ihash-set` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `immutable-hash` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `immutable-hash?` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `immutable-vector` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `immutable-vector?` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `import` *[K-ENGINE]* — `src/compiler/evaluator_primitives_module.cpp`
 - `inexact` *[K-R7RS]* — `src/compiler/evaluator_primitives_math.cpp`
 - `inexact->exact` *[K-VAL]* — `src/compiler/evaluator_primitives_math.cpp`
@@ -1234,6 +1248,10 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `intend` *[K-AGENT]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `intend-analytics` *[K-AGENT]* — `src/compiler/evaluator_primitives_agent.cpp`
 - `intend-history` *[K-AGENT]* — `src/compiler/evaluator_primitives_agent.cpp`
+- `ivector-count` *[K-HASH-HEAP]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-push` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-ref` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
+- `ivector-set` *[K-VAL]* — `src/compiler/evaluator_primitives_vector.cpp`
 - `json-encode` *[K-PARSE]* — `src/compiler/evaluator_primitives_json.cpp`
 - `json-get-string` *[K-PARSE]* — `src/compiler/evaluator_primitives_json.cpp`
 - `json-parse` *[K-PARSE]* — `src/compiler/evaluator_primitives_json.cpp`

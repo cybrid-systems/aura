@@ -263,7 +263,13 @@ TODO: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
     # Issue #5723: Aho-Corasick and vector host primitives (ac:*, vec:*).
     # They are native library code, not AOT-C emittable; refused with a
     # located refusal until lib/rt grows a body for them.
-    ("B7", frozenset(), ("ac:", "vec:")),
+    # Issue #5741: the persistent vector has no lib/rt body yet, so AOT-C
+    # refuses it with a located error, same as the #5723 natives above.
+    (
+        "B7",
+        frozenset({"immutable-vector", "immutable-vector?"}),
+        ("ac:", "vec:", "ivector-"),
+    ),
     (
         "E1",
         frozenset(

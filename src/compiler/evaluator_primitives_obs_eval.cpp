@@ -3059,6 +3059,13 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-heap-limit-bytes", static_cast<std::int64_t>(ev.gc_heap_limit_bytes()));
             insert_kv("gc-heap-budget-bytes", static_cast<std::int64_t>(ev.gc_heap_budget_bytes()));
             insert_kv("gc-heap-rss-bytes", static_cast<std::int64_t>(ev.gc_heap_rss_bytes()));
+            // Issue #5741: bytes held by the native persistent arenas.
+            // They live outside the tracing heap, so this is the only
+            // place their cost shows up next to the GC metrics.
+            insert_kv("gc-immutable-hash-arena-bytes",
+                      static_cast<std::int64_t>(RegSplitParts::immutable_hash_arena_bytes()));
+            insert_kv("gc-immutable-vector-arena-bytes",
+                      static_cast<std::int64_t>(RegSplitParts::immutable_vector_arena_bytes()));
             insert_kv("gc-budget-pressure-events",
                       static_cast<std::int64_t>(ev.gc_budget_pressure_events()));
             insert_kv("gc-budget-idle-triggers",

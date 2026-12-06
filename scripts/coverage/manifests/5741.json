@@ -1,0 +1,41 @@
+{
+  "issue": 5741,
+  "title": "Issue #5741: shared object graphs — persistent (structural-sharing) hash/vector with allocation gate, remembered-set deferral, and the reference-counting evaluation.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/compiler/evaluator_primitives_vector.cpp",
+      "contains": ["immutable-vector", "ivector-push", "ivector-set", "imm_vec_push_head"]
+    },
+    {
+      "ac": "AC2",
+      "path": "src/compiler/evaluator_primitives_runtime.cpp",
+      "contains": ["imm_hash_snapshot", "imm_vector_snapshot"]
+    },
+    {
+      "ac": "AC3",
+      "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+      "contains": ["gc-immutable-hash-arena-bytes", "gc-immutable-vector-arena-bytes"]
+    },
+    {
+      "ac": "AC4",
+      "path": "tests/bench/imm_shared_state.aura",
+      "contains": ["ISS_MODE", "update-cost", "imm_bytes"]
+    },
+    {
+      "ac": "AC5",
+      "path": "tests/suite/immutable_structures.aura",
+      "contains": ["ivector-set", "equal?", "ihash-remove"]
+    },
+    {
+      "ac": "AC6",
+      "path": "docs/gc-rc-eval.md",
+      "contains": ["Decision: do not implement RC now", "card-scan", "single-handle"]
+    },
+    {
+      "ac": "AC7",
+      "path": "tests/bench/imm_shared_state.py",
+      "contains": ["single-key update", "imm_bytes", "alloc_bytes"]
+    }
+  ]
+}

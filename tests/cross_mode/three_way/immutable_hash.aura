@@ -1,0 +1,12 @@
+; Issue #5741: persistent hash across the three modes (interpreter,
+; --ir, AOT-C). The persistent vector is interpreter/IR-only for now:
+; the AOT-C runtime has no native trie yet, so it is covered by the
+; suite fixture instead of being a located refusal here.
+(define h (ihash-set (ihash-set (immutable-hash) 'a 1) 'b 2))
+(display (list (immutable-hash? h) (ihash-count h) (ihash-ref h 'b 0) (ihash-has-key? h 'zz)))
+(newline)
+(define h2 (ihash-set (ihash-set (immutable-hash) 'b 2) 'a 1))
+(display (list (equal? h h2) (ihash-count (ihash-remove h 'a))))
+(newline)
+(display (list (ihash-ref (ihash-set h 'a 7) 'a 0) (ihash-ref h 'a 0)))
+(newline)

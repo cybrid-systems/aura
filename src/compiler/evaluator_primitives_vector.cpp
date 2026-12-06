@@ -32,6 +32,7 @@ using types::as_closure_id;
 using types::as_float;
 using types::as_hash_idx;
 using types::as_imm_hash_idx;
+using types::as_imm_vector_idx;
 using types::as_int;
 using types::as_pair_idx;
 using types::as_primitive_slot;
@@ -45,6 +46,7 @@ using types::is_error;
 using types::is_float;
 using types::is_hash;
 using types::is_imm_hash;
+using types::is_imm_vector;
 using types::is_int;
 using types::is_pair;
 using types::is_primitive;
@@ -58,6 +60,7 @@ using types::make_error;
 using types::make_float;
 using types::make_hash;
 using types::make_imm_hash;
+using types::make_imm_vector;
 using types::make_int;
 using types::make_pair;
 using types::make_primitive;
@@ -388,16 +391,24 @@ namespace {
         std::mutex mtx;
         std::vector<ImmNode> nodes;
         std::vector<ImmMapHead> maps;
+        // Issue #5741: bytes handed to malloc by this arena (node header
+        // + children capacity + map heads). The persistent structures
+        // live outside the tracing heap, so #5741's allocation
+        // comparison accounts for them here.
+        std::uint64_t bytes = 0;
 
         ImmHashArena() {
             nodes.push_back(ImmNode{}); // 0 = null
             maps.push_back(ImmMapHead{});
         }
         [[nodiscard]] std::uint32_t new_map(std::uint64_t stamp) {
+            bytes += sizeof(ImmMapHead);
             maps.push_back(ImmMapHead{0, 0, stamp});
             return static_cast<std::uint32_t>(maps.size() - 1);
         }
+        void note_map() { bytes += sizeof(ImmMapHead); }
         [[nodiscard]] std::uint32_t add_node(const ImmNode& n) {
+            bytes += sizeof(ImmNode) + n.children.capacity() * sizeof(std::uint32_t);
             nodes.push_back(n);
             return static_cast<std::uint32_t>(nodes.size() - 1);
         }
@@ -630,7 +641,279 @@ namespace {
             imm_collect(ar, cid, out);
     }
 
+    // ── Issue #5741: native persistent vector (32-way trie) ─────────
+    // Leaves hold up to 32 elements. Every write copies only the nodes
+    // on the path from the root to the change and shares every
+    // untouched subtree, so ivector-set / ivector-push allocate
+    // O(log32 n) nodes and never touch the argument. A version is a
+    // root index plus an element count.
+    //
+    // Invariant kept by construction: every node is "packed" — all
+    // leaves except the overall rightmost one are full, children of a
+    // branch are level-uniform, and a branch holds 1..32 children.
+    // That makes index arithmetic (idx / capacity(level)) exact, so
+    // neither read nor write needs a per-node size scan.
+    struct ImmVecNode {
+        enum Kind : std::uint8_t { Leaf = 0, Branch = 1 };
+        std::uint8_t kind = Leaf;
+        std::uint8_t level = 0;          // 0 = leaf, L = branch over level L-1 nodes
+        std::uint32_t count = 0;         // elements under this node
+        std::vector<EvalValue> items;    // leaf payload
+        std::vector<std::uint32_t> kids; // branch payload
+    };
+
+    struct ImmVecHead {
+        std::uint32_t root = 0;
+        std::uint32_t count = 0;
+    };
+
+    struct ImmVecArena {
+        std::mutex mtx;
+        std::vector<ImmVecNode> nodes;
+        std::vector<ImmVecHead> vecs;
+        // Issue #5741: bytes this arena has handed to malloc (node
+        // headers + payload capacity). The persistent structures live
+        // outside the tracing heap, so this is the only accounting
+        // #5741's allocation comparison can use for them.
+        std::uint64_t bytes = 0;
+
+        ImmVecArena() { nodes.push_back(ImmVecNode{}); } // 0 = null
+
+        [[nodiscard]] std::uint32_t add_node(ImmVecNode n) {
+            bytes += sizeof(ImmVecNode) + n.items.capacity() * sizeof(EvalValue) +
+                     n.kids.capacity() * sizeof(std::uint32_t);
+            nodes.push_back(std::move(n));
+            return static_cast<std::uint32_t>(nodes.size() - 1);
+        }
+        [[nodiscard]] std::uint32_t leaf(const EvalValue& v) {
+            ImmVecNode n;
+            n.kind = ImmVecNode::Leaf;
+            n.level = 0;
+            n.count = 1;
+            n.items.reserve(1);
+            n.items.push_back(v);
+            return add_node(std::move(n));
+        }
+        [[nodiscard]] std::uint32_t leaf_of(std::vector<EvalValue> items) {
+            ImmVecNode n;
+            n.kind = ImmVecNode::Leaf;
+            n.level = 0;
+            n.count = static_cast<std::uint32_t>(items.size());
+            n.items = std::move(items);
+            return add_node(std::move(n));
+        }
+        [[nodiscard]] std::uint32_t branch(int level, std::vector<std::uint32_t> kids,
+                                           std::uint32_t count) {
+            ImmVecNode n;
+            n.kind = ImmVecNode::Branch;
+            n.level = static_cast<std::uint8_t>(level);
+            n.count = count;
+            n.kids = std::move(kids);
+            return add_node(std::move(n));
+        }
+    };
+
+    inline ImmVecArena& imm_vec_arena() {
+        static ImmVecArena arena;
+        return arena;
+    }
+
+    // Elements a full node at this level can hold (32^(level+1)).
+    [[nodiscard]] inline std::uint64_t imm_vec_capacity(int level) noexcept {
+        std::uint64_t c = 32;
+        for (int i = 0; i < level; ++i)
+            c *= 32;
+        return c;
+    }
+
+    // Right spine down to a fresh leaf, used when the root is full.
+    [[nodiscard]] inline std::uint32_t imm_vec_spine(ImmVecArena& ar, int level,
+                                                     const EvalValue& v) {
+        if (level == 0)
+            return ar.leaf(v);
+        std::vector<std::uint32_t> kids;
+        kids.push_back(imm_vec_spine(ar, level - 1, v));
+        return ar.branch(level, std::move(kids), 1);
+    }
+
+    [[nodiscard]] bool imm_vec_push(ImmVecArena& ar, std::uint32_t node, const EvalValue& v,
+                                    std::uint32_t& out) {
+        if (node == 0) {
+            out = ar.leaf(v);
+            return true;
+        }
+        const ImmVecNode n = ar.nodes[node]; // by value: the arena may reallocate
+        if (n.kind == ImmVecNode::Leaf) {
+            if (n.items.size() < 32) {
+                std::vector<EvalValue> items = n.items;
+                items.push_back(v);
+                out = ar.leaf_of(std::move(items));
+                return true;
+            }
+            return false;
+        }
+        std::uint32_t kid = 0;
+        if (imm_vec_push(ar, n.kids.back(), v, kid)) {
+            std::vector<std::uint32_t> kids = n.kids;
+            kids.back() = kid;
+            out = ar.branch(n.level, std::move(kids), n.count + 1);
+            return true;
+        }
+        if (n.kids.size() < 32) {
+            // The new child must sit at the same level as its siblings:
+            // a level-L branch takes a level-(L-1) spine down to the leaf.
+            std::vector<std::uint32_t> kids = n.kids;
+            kids.push_back(imm_vec_spine(ar, n.level - 1, v));
+            out = ar.branch(n.level, std::move(kids), n.count + 1);
+            return true;
+        }
+        return false;
+    }
+
+    // Appends and returns the next version (root + count). The arena may
+    // grow its node table, so heads are values, not references.
+    [[nodiscard]] ImmVecHead imm_vec_push_head(ImmVecArena& ar, ImmVecHead head,
+                                               const EvalValue& v) {
+        ImmVecHead next{head.root, head.count + 1};
+        if (head.root == 0) {
+            next.root = ar.leaf(v);
+            return next;
+        }
+        std::uint32_t nr = 0;
+        if (imm_vec_push(ar, head.root, v, nr)) {
+            next.root = nr;
+            return next;
+        }
+        const auto old_level = static_cast<int>(ar.nodes[head.root].level);
+        const int new_level = old_level + 1;
+        std::vector<std::uint32_t> kids;
+        kids.push_back(head.root);
+        kids.push_back(imm_vec_spine(ar, new_level - 1, v));
+        next.root = ar.branch(new_level, std::move(kids), head.count + 1);
+        return next;
+    }
+
+    [[nodiscard]] bool imm_vec_ref(ImmVecArena& ar, std::uint32_t node, std::uint32_t idx,
+                                   EvalValue& out) {
+        while (node != 0) {
+            const ImmVecNode n = ar.nodes[node];
+            if (n.kind == ImmVecNode::Leaf) {
+                if (idx >= n.items.size())
+                    return false;
+                out = n.items[idx];
+                return true;
+            }
+            const auto child_cap = imm_vec_capacity(n.level - 1);
+            const auto k = static_cast<std::size_t>(idx / child_cap);
+            if (k >= n.kids.size())
+                return false;
+            node = n.kids[k];
+            idx = static_cast<std::uint32_t>(idx % child_cap);
+        }
+        return false;
+    }
+
+    [[nodiscard]] std::uint32_t imm_vec_set(ImmVecArena& ar, std::uint32_t node, std::uint32_t idx,
+                                            const EvalValue& v) {
+        const ImmVecNode n = ar.nodes[node];
+        if (n.kind == ImmVecNode::Leaf) {
+            std::vector<EvalValue> items = n.items;
+            items[idx] = v;
+            return ar.leaf_of(std::move(items));
+        }
+        const auto child_cap = imm_vec_capacity(n.level - 1);
+        const auto k = static_cast<std::size_t>(idx / child_cap);
+        std::vector<std::uint32_t> kids = n.kids;
+        kids[k] = imm_vec_set(ar, kids[k], static_cast<std::uint32_t>(idx % child_cap), v);
+        return ar.branch(n.level, std::move(kids), n.count);
+    }
+
+    void imm_vec_collect(ImmVecArena& ar, std::uint32_t node, std::vector<EvalValue>& out) {
+        if (node == 0)
+            return;
+        const ImmVecNode n = ar.nodes[node];
+        if (n.kind == ImmVecNode::Leaf) {
+            out.insert(out.end(), n.items.begin(), n.items.end());
+            return;
+        }
+        for (auto cid : n.kids)
+            imm_vec_collect(ar, cid, out);
+    }
+
+    void imm_collect_pairs(ImmHashArena& ar, std::uint32_t node, std::vector<EvalValue>& keys,
+                           std::vector<EvalValue>& vals) {
+        if (node == 0)
+            return;
+        const ImmNode n = ar.nodes[node];
+        if (n.kind == ImmNode::Leaf) {
+            keys.push_back(n.key);
+            vals.push_back(n.value);
+            return;
+        }
+        for (auto cid : n.children)
+            imm_collect_pairs(ar, cid, keys, vals);
+    }
+
 } // namespace
+
+// ── Issue #5741: structural-equality bridges for the persistent ───
+// structures. equal? lives in evaluator_primitives_runtime.cpp, which
+// owns the recursive structural walk; these accessors hand it the
+// entries without exporting the arenas (the arenas stay TU-private).
+bool RegSplitParts::imm_hash_snapshot(const EvalValue& map, std::vector<EvalValue>& keys,
+                                      std::vector<EvalValue>& vals) {
+    keys.clear();
+    vals.clear();
+    if (!is_imm_hash(map))
+        return false;
+    auto& ar = imm_arena();
+    std::scoped_lock lk(ar.mtx);
+    const auto mi = as_imm_hash_idx(map);
+    if (mi == 0 || mi >= ar.maps.size())
+        return false;
+    imm_collect_pairs(ar, ar.maps[mi].root, keys, vals);
+    return true;
+}
+
+bool RegSplitParts::imm_hash_lookup_value(const EvalValue& map, const EvalValue& key,
+                                          ::aura::compiler::StringPoolView sh, EvalValue& out) {
+    if (!is_imm_hash(map))
+        return false;
+    auto& ar = imm_arena();
+    std::scoped_lock lk(ar.mtx);
+    const auto mi = as_imm_hash_idx(map);
+    if (mi == 0 || mi >= ar.maps.size())
+        return false;
+    const auto h = eval_hash_key_hash(key, sh);
+    return imm_lookup(ar, ar.maps[mi].root, h, key, sh, out);
+}
+
+bool RegSplitParts::imm_vector_snapshot(const EvalValue& vec, std::vector<EvalValue>& out) {
+    out.clear();
+    if (!is_imm_vector(vec))
+        return false;
+    auto& ar = imm_vec_arena();
+    std::scoped_lock lk(ar.mtx);
+    const auto vi = as_imm_vector_idx(vec);
+    if (vi >= ar.vecs.size())
+        return false;
+    // An empty vector is a real head with root 0 and count 0, so the
+    // handle is valid even though there is nothing to walk.
+    imm_vec_collect(ar, ar.vecs[vi].root, out);
+    return true;
+}
+
+std::uint64_t RegSplitParts::immutable_hash_arena_bytes() {
+    auto& ar = imm_arena();
+    std::scoped_lock lk(ar.mtx);
+    return ar.bytes;
+}
+
+std::uint64_t RegSplitParts::immutable_vector_arena_bytes() {
+    auto& ar = imm_vec_arena();
+    std::scoped_lock lk(ar.mtx);
+    return ar.bytes;
+}
 
 void RegSplitParts::register_vector_core_primitives(
     PrimRegistrar add, std::pmr::vector<Pair>& pairs,
@@ -1568,12 +1851,135 @@ void RegSplitParts::register_hash_basic_primitives(
             bool added = false;
             const auto h = eval_hash_key_hash(a[1], string_heap);
             const auto root = imm_insert(ar, head.root, h, 0, a[1], a[2], added, string_heap);
+            ar.note_map();
             ar.maps.push_back(ImmMapHead{root, head.count + (added ? 1u : 0u), head.stamp});
             return make_imm_hash(static_cast<std::uint64_t>(ar.maps.size() - 1));
         },
         pure_general(3, "(immutable-hash any any) -> immutable-hash",
                      "Persistent insert: returns a new map, shares untouched nodes."));
+
+    // Issue #5741: persistent vector surface. Every write returns a new
+    // version; the argument keeps its own root, so old versions stay
+    // readable (structural sharing, no copy of the untouched subtrees).
+    register_prim(
+        add, ev, "immutable-vector",
+        [](std::span<const EvalValue> a) {
+            auto& ar = imm_vec_arena();
+            std::scoped_lock lk(ar.mtx);
+            ImmVecHead head{};
+            for (const auto& v : a)
+                head = imm_vec_push_head(ar, head, v);
+            ar.vecs.push_back(head);
+            return make_imm_vector(static_cast<std::uint64_t>(ar.vecs.size() - 1));
+        },
+        pure_general(0, "() -> immutable-vector", "Empty persistent vector."));
+    register_prim(
+        add, ev, "immutable-vector?",
+        [](std::span<const EvalValue> a) { return make_bool(!a.empty() && is_imm_vector(a[0])); },
+        pure_general(1, "(any) -> bool", "True if the value is a persistent vector."));
+    register_prim(
+        add, ev, "ivector-count",
+        [](std::span<const EvalValue> a) {
+            if (a.empty() || !is_imm_vector(a[0]))
+                return make_int(0);
+            auto& ar = imm_vec_arena();
+            std::scoped_lock lk(ar.mtx);
+            const auto vi = as_imm_vector_idx(a[0]);
+            if (vi >= ar.vecs.size())
+                return make_int(0);
+            return make_int(static_cast<std::int64_t>(ar.vecs[vi].count));
+        },
+        pure_general(1, "(immutable-vector) -> int", "Number of elements (O(1))."));
+    register_prim(
+        add, ev, "ivector-ref",
+        [&string_heap, &error_values, primitive_error_counter](std::span<const EvalValue> a) {
+            if (a.size() < 2 || !is_imm_vector(a[0]))
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-ref: not an immutable vector",
+                                            primitive_error_counter);
+            if (!is_int(a[1]))
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-ref: index must be an integer",
+                                            primitive_error_counter);
+            auto& ar = imm_vec_arena();
+            std::scoped_lock lk(ar.mtx);
+            const auto vi = as_imm_vector_idx(a[0]);
+            if (vi >= ar.vecs.size())
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-ref: stale vector handle",
+                                            primitive_error_counter);
+            const auto head = ar.vecs[vi];
+            const auto pos = as_int(a[1]);
+            if (pos < 0 || static_cast<std::uint64_t>(pos) >= head.count) {
+                return make_primitive_error(
+                    string_heap, error_values,
+                    std::format("ivector-ref: index {} out of range for vector of length {}", pos,
+                                head.count),
+                    primitive_error_counter);
+            }
+            EvalValue out{};
+            if (!imm_vec_ref(ar, head.root, static_cast<std::uint32_t>(pos), out))
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-ref: index out of range",
+                                            primitive_error_counter);
+            return out;
+        },
+        pure_general(2, "(immutable-vector int) -> any", "Element at index."));
+    register_prim(
+        add, ev, "ivector-set",
+        [&string_heap, &error_values, primitive_error_counter](std::span<const EvalValue> a) {
+            if (a.size() < 3 || !is_imm_vector(a[0]))
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-set: not an immutable vector",
+                                            primitive_error_counter);
+            if (!is_int(a[1]))
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-set: index must be an integer",
+                                            primitive_error_counter);
+            auto& ar = imm_vec_arena();
+            std::scoped_lock lk(ar.mtx);
+            const auto vi = as_imm_vector_idx(a[0]);
+            if (vi >= ar.vecs.size())
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-set: stale vector handle",
+                                            primitive_error_counter);
+            const auto head = ar.vecs[vi];
+            const auto pos = as_int(a[1]);
+            if (pos < 0 || static_cast<std::uint64_t>(pos) >= head.count) {
+                return make_primitive_error(
+                    string_heap, error_values,
+                    std::format("ivector-set: index {} out of range for vector of length {}", pos,
+                                head.count),
+                    primitive_error_counter);
+            }
+            const auto root = imm_vec_set(ar, head.root, static_cast<std::uint32_t>(pos), a[2]);
+            ar.vecs.push_back(ImmVecHead{root, head.count});
+            return make_imm_vector(static_cast<std::uint64_t>(ar.vecs.size() - 1));
+        },
+        pure_general(3, "(immutable-vector int any) -> immutable-vector",
+                     "Persistent update: returns a new vector, shares untouched subtrees."));
+    register_prim(
+        add, ev, "ivector-push",
+        [&string_heap, &error_values, primitive_error_counter](std::span<const EvalValue> a) {
+            if (a.size() < 2 || !is_imm_vector(a[0]))
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-push: not an immutable vector",
+                                            primitive_error_counter);
+            auto& ar = imm_vec_arena();
+            std::scoped_lock lk(ar.mtx);
+            const auto vi = as_imm_vector_idx(a[0]);
+            if (vi >= ar.vecs.size())
+                return make_primitive_error(string_heap, error_values,
+                                            "ivector-push: stale vector handle",
+                                            primitive_error_counter);
+            const auto head = imm_vec_push_head(ar, ar.vecs[vi], a[1]);
+            ar.vecs.push_back(head);
+            return make_imm_vector(static_cast<std::uint64_t>(ar.vecs.size() - 1));
+        },
+        pure_general(2, "(immutable-vector any) -> immutable-vector",
+                     "Persistent append: returns a new vector."));
 }
+
 
 void RegSplitParts::register_hash_mutate_primitives(
     PrimRegistrar add, std::pmr::vector<Pair>& pairs,
@@ -1602,6 +2008,7 @@ void RegSplitParts::register_hash_mutate_primitives(
             bool removed = false;
             const auto h = eval_hash_key_hash(a[1], string_heap);
             const auto root = imm_erase(ar, head.root, h, 0, a[1], removed, string_heap);
+            ar.note_map();
             ar.maps.push_back(ImmMapHead{
                 root, removed && head.count > 0 ? head.count - 1 : head.count, head.stamp});
             return make_imm_hash(static_cast<std::uint64_t>(ar.maps.size() - 1));

@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 433,
+  "count": 439,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 419,
+    "other": 425,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 419,
+    "other": 425,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -24,7 +24,7 @@
     "by_class": {
       "native": 186,
       "reject-nontarget": 95,
-      "todo": 152
+      "todo": 158
     },
     "by_batch": {
       "B1": 0,
@@ -33,7 +33,7 @@
       "B4": 0,
       "B5": 0,
       "B6": 1,
-      "B7": 15,
+      "B7": 21,
       "E1": 15,
       "host": 121
     },
@@ -72,7 +72,7 @@
       "other": {
         "native": 186,
         "reject-nontarget": 91,
-        "todo": 142
+        "todo": 148
       },
       "query": {
         "native": 0,
@@ -276,6 +276,11 @@
       "class": "todo",
       "batch": "B7",
       "prefix": "vec:"
+    },
+    {
+      "class": "todo",
+      "batch": "B7",
+      "prefix": "ivector-"
     },
     {
       "class": "todo",
@@ -1350,6 +1355,16 @@
       "diff": "tests/cross_mode/three_way/native_core.aura"
     },
     {
+      "name": "immutable-vector",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "immutable-vector?",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
       "name": "import",
       "class": "todo",
       "batch": "E1"
@@ -1398,6 +1413,26 @@
       "name": "intend-history",
       "class": "reject-nontarget",
       "category": "orch"
+    },
+    {
+      "name": "ivector-count",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "ivector-push",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "ivector-ref",
+      "class": "todo",
+      "batch": "B7"
+    },
+    {
+      "name": "ivector-set",
+      "class": "todo",
+      "batch": "B7"
     },
     {
       "name": "json-encode",

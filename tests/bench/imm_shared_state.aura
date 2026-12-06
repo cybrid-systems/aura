@@ -1,0 +1,130 @@
+;; Issue #5741 -- shared-state benchmark for the persistent (structural
+;; sharing) hash. Compares the #5732 shape (parse a 60-key JSON state,
+;; rebuild the state hash every tick) against carrying one persistent
+;; map and replacing only the changed entries.
+;;
+;; ISS_MODE=mutable        rebuild a fresh hash each tick
+;; ISS_MODE=persistent     ihash-set all ISS_KEYS entries of the carried map
+;; ISS_MODE=persistent-one ihash-set the one entry that changed
+;; ISS_MODE=update-cost    one ihash-set on a map of ISS_KEYS fixnum keys
+;;                          (fixnum keys isolate the structural cost; the
+;;                          string-keyed path is the 60-key comparison above)
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define (env-str name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0)) raw fallback)))
+
+(define mode (env-str "ISS_MODE" "mutable"))
+(define keys-n (env-int "ISS_KEYS" 60))
+(define ticks (env-int "ISS_TICKS" 2000))
+
+(define (build-json n)
+  (let ((s "{") (i 0))
+    (while (< i n)
+      (set! s (string-append s (if (> i 0) "," "")
+                             "\"k" (number->string i) "\":" (number->string (* i 7))))
+      (set! i (+ i 1)))
+    (string-append s "}")))
+
+;; Built lazily inside the timing branch: a 1,000,000-key JSON text is
+;; O(n^2) to build with immutable strings and has nothing to do with the
+;; update-cost mode.
+
+;; Issue #5735 exposes cumulative allocation bytes; that is the number
+;; the AC means by "bytes allocated per loop" (a used-slots delta shrinks
+;; when a cycle sweeps, so it cannot be compared across paths).
+(define (alloc-bytes)
+  (hash-ref (engine:metrics "query:alloc-stats") "total-alloc-bytes" 0))
+
+(define (imm-bytes)
+  (hash-ref (engine:metrics "query:gc-pause-stats") "gc-immutable-hash-arena-bytes" 0))
+
+(define (gc-cycles)
+  (hash-ref (engine:metrics "query:gc-pause-stats") "gc-incremental-cycles" 0))
+
+;; Build the key inline: a prebuilt list would make list-ref O(n), and
+;; the update-cost mode has to build a 1,000,000-key map.
+(define (key-name k)
+  (string-append "k" (number->string k)))
+
+(define (state-mutable parsed i)
+  (let ((state (hash)) (k 0))
+    (while (< k keys-n)
+      (let ((kn (key-name k)))
+        (hash-set! state kn (list (hash-ref parsed kn 0) i)))
+      (set! k (+ k 1)))
+    (hash-length state)))
+
+(define (state-persistent state i)
+  (let ((k 0))
+    (while (< k keys-n)
+      (let ((kn (key-name k)))
+        (set! state (ihash-set state kn (list kn i))))
+      (set! k (+ k 1)))
+    state))
+
+;; The #5732 runner changes one field per tick; this is the version that
+;; keeps the other 59 entries shared instead of re-deriving them.
+(define (state-persistent-one state i)
+  (ihash-set state (key-name 0) (list (key-name 0) i)))
+
+(define (run)
+  (if (string=? mode "update-cost")
+      (let ((m (immutable-hash)) (i 0))
+        ;; Build the map (setup, not measured). Fixnum keys: a string-keyed
+        ;; 1,000,000-entry build is dominated by string interning in the
+        ;; interpreter, which would measure the wrong thing.
+        (while (< i keys-n)
+          (set! m (ihash-set m i i))
+          (set! i (+ i 1)))
+        (let ((b0 (imm-bytes)))
+          (set! m (ihash-set m 0 -1))
+          (display "ISS {\"mode\":\"update-cost\",\"keys\":")
+          (display keys-n) (display ",\"update_bytes\":") (display (- (imm-bytes) b0))
+          (display "}") (newline)))
+      (let* ((json-text (build-json keys-n))
+             (h0 (alloc-bytes)) (i0 (imm-bytes)) (c0 (gc-cycles))
+             (t0 (monotonic-ms)) (state (immutable-hash)) (acc 0) (i 0))
+        ;; Build the carried state once (setup, not measured).
+        (let ((b 0))
+          (while (< b keys-n)
+            (set! state (ihash-set state (key-name b) (list (key-name b) 0)))
+            (set! b (+ b 1))))
+        ;; Warm both paths before the measured window.
+        (let ((w 0))
+          (while (< w 100)
+            (cond ((string=? mode "mutable")
+                   (set! acc (+ acc (state-mutable (json-parse json-text) w))))
+                  ((string=? mode "persistent-one")
+                   (set! state (state-persistent-one state w)))
+                  (else (set! state (state-persistent state w))))
+            (set! w (+ w 1))))
+        (let ((h1 (alloc-bytes)) (i1 (imm-bytes)) (c1 (gc-cycles)))
+          (set! i 0)
+          (while (< i ticks)
+            (cond ((string=? mode "mutable")
+                   (set! acc (+ acc (state-mutable (json-parse json-text) i))))
+                  ((string=? mode "persistent-one")
+                   (set! state (state-persistent-one state i)))
+                  (else (set! state (state-persistent state i))))
+            (set! i (+ i 1)))
+          (display "ISS {\"mode\":\"") (display mode)
+          (display "\",\"keys\":") (display keys-n)
+          (display ",\"ticks\":") (display ticks)
+          (display ",\"alloc_bytes\":") (display (- (alloc-bytes) h1))
+          (display ",\"imm_bytes\":") (display (- (imm-bytes) i1))
+          (display ",\"warm_alloc_bytes\":") (display (- h1 h0))
+          (display ",\"warm_imm_bytes\":") (display (- i1 i0))
+          (display ",\"gc_cycles\":") (display (- (gc-cycles) c1))
+          (display ",\"warm_gc_cycles\":") (display (- c1 c0))
+          (display ",\"wall_ms\":") (display (- (monotonic-ms) t0))
+          (display ",\"sink\":") (display acc)
+          (display "}") (newline)))))
+
+(run)

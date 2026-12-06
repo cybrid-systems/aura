@@ -1,0 +1,67 @@
+;; expect: (0 1 3) (none 30) (none none) (#t 3 99) #t (#f #t) (2 20 none) (0 3 4) (2 20 4) (#t #f) #t (1000 499500 0 31 32 999) (0 1000 999)
+; Issue #5741 -- persistent (structural-sharing) hash and vector.
+; A write returns a NEW version and leaves the argument readable, so a
+; checkpoint is a value copy and untouched subtrees stay shared.
+(require "std/hash" all:)
+
+; ── persistent hash ─────────────────────────────────────────────
+(define h0 (immutable-hash))
+(define h1 (ihash-set h0 1 10))
+(define h2 (ihash-set h1 2 20))
+(define h3 (ihash-set h2 3 30))
+(display (list (ihash-count h0) (ihash-count h1) (ihash-count h3)))
+(newline)
+(display (list (ihash-ref h0 1 'none) (ihash-ref h3 3 0)))
+(newline)
+; Old versions are untouched by the writes that followed them.
+(display (list (ihash-ref h1 2 'none) (ihash-ref h2 3 'none)))
+(newline)
+; Same entries built in a different order are equal?; overwriting an
+; existing key does not grow the map.
+(define h3b (ihash-set (ihash-set (ihash-set (immutable-hash) 3 30) 1 10) 2 20))
+(display (list (equal? h3 h3b) (ihash-count (ihash-set h3 1 99)) (ihash-ref (ihash-set h3 1 99) 1 0)))
+(newline)
+; Values are compared structurally, like the mutable hash.
+(display (equal? (ihash-set (immutable-hash) 'k (list 1 2))
+                 (ihash-set (immutable-hash) 'k (list 1 2))))
+(newline)
+(display (list (equal? h3 h2) (equal? h0 (immutable-hash))))
+(newline)
+; Removal returns a new map; the source keeps its entry.
+(define h4 (ihash-remove h3 2))
+(display (list (ihash-count h4) (ihash-ref h3 2 'none) (ihash-ref h4 2 'none)))
+(newline)
+
+; ── persistent vector ───────────────────────────────────────────
+(define v0 (immutable-vector))
+(define v1 (immutable-vector 1 2 3))
+(define v2 (ivector-push v1 4))
+(define v3 (ivector-set v2 1 20))
+(display (list (ivector-count v0) (ivector-count v1) (ivector-count v3)))
+(newline)
+; v1 keeps 2 at index 1 after v3 replaced it.
+(display (list (ivector-ref v1 1) (ivector-ref v3 1) (ivector-ref v3 3)))
+(newline)
+(display (list (immutable-vector? v1) (immutable-vector? (vector 1))))
+(newline)
+(display (equal? (immutable-vector 1 2 3) (ivector-push (ivector-push (ivector-push (immutable-vector) 1) 2) 3)))
+(newline)
+; 1000 appends walk through leaf, branch and root growth: the sum and a
+; couple of spot indices must match, and the empty base stays empty.
+(define (build n)
+  (let ((v (immutable-vector)) (i 0))
+    (while (< i n)
+      (set! v (ivector-push v i))
+      (set! i (+ i 1)))
+    v))
+(define big (build 1000))
+(define (sum-iv v n)
+  (let ((s 0) (i 0))
+    (while (< i n)
+      (set! s (+ s (ivector-ref v i)))
+      (set! i (+ i 1)))
+    s))
+(display (list (ivector-count big) (sum-iv big 1000) (ivector-ref big 0) (ivector-ref big 31) (ivector-ref big 32) (ivector-ref big 999)))
+(newline)
+(display (list (ivector-count v0) (ivector-count (ivector-set big 999 -1)) (ivector-ref big 999)))
+(newline)

@@ -178,6 +178,19 @@ struct RegSplitParts {
     static void register_list_sort(PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
                                    ::aura::compiler::LockedStringHeap& string_heap,
                                    std::vector<EvalValue>& error_values);
+
+    // Issue #5741: persistent-structure bridges. The arenas live in
+    // evaluator_primitives_vector.cpp; equal? walks in
+    // evaluator_primitives_runtime.cpp, so these hand it the entries
+    // without exporting the arenas.
+    static bool imm_hash_snapshot(const EvalValue& map, std::vector<EvalValue>& keys,
+                                  std::vector<EvalValue>& vals);
+    static bool imm_hash_lookup_value(const EvalValue& map, const EvalValue& key,
+                                      ::aura::compiler::StringPoolView sh, EvalValue& out);
+    static bool imm_vector_snapshot(const EvalValue& vec, std::vector<EvalValue>& out);
+    static std::uint64_t immutable_hash_arena_bytes();
+    static std::uint64_t immutable_vector_arena_bytes();
+
     static void register_vector_core_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 std::vector<EvalValue>& error_values,

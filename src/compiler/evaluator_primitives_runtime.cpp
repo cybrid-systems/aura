@@ -60,6 +60,8 @@ using types::is_closure;
 using types::is_error;
 using types::is_float;
 using types::is_hash;
+using types::is_imm_hash;
+using types::is_imm_vector;
 using types::is_int;
 using types::is_pair;
 using types::is_primitive;
@@ -740,6 +742,41 @@ struct StructuralEqual {
                 return true;
             }
             return false;
+        }
+        // Issue #5741: persistent structures compare by content. Two
+        // versions of the same structural-sharing structure are equal?
+        // iff they hold the same entries under the same keys; a
+        // persistent value is never equal? to a mutable hash/vector.
+        if (is_imm_hash(x) && is_imm_hash(y)) {
+            std::vector<EvalValue> kx, vx, ky, vy;
+            if (!RegSplitParts::imm_hash_snapshot(x, kx, vx))
+                return false;
+            if (!RegSplitParts::imm_hash_snapshot(y, ky, vy))
+                return false;
+            if (kx.size() != ky.size())
+                return false;
+            const auto sh = ::aura::compiler::StringPoolView(e.string_heap());
+            for (std::size_t i = 0; i < kx.size(); ++i) {
+                EvalValue match{};
+                if (!RegSplitParts::imm_hash_lookup_value(y, kx[i], sh, match))
+                    return false;
+                if (!(*this)(vx[i], match, depth + 1))
+                    return false;
+            }
+            return true;
+        }
+        if (is_imm_vector(x) && is_imm_vector(y)) {
+            std::vector<EvalValue> vx, vy;
+            if (!RegSplitParts::imm_vector_snapshot(x, vx))
+                return false;
+            if (!RegSplitParts::imm_vector_snapshot(y, vy))
+                return false;
+            if (vx.size() != vy.size())
+                return false;
+            for (std::size_t i = 0; i < vx.size(); ++i)
+                if (!(*this)(vx[i], vy[i], depth + 1))
+                    return false;
+            return true;
         }
         if (is_void(x) && is_void(y))
             return true;
