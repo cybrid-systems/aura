@@ -15,8 +15,8 @@ module;
 #include <sys/epoll.h> // Issue #5702: wait_fd event bits
 #include "compiler/ffi_hot_path.hh"
 #include "compiler/codec_inflight_roots.hh" // Issue #5841: ext call value roots
-#include "../../lib/rt/ext_loader.h" // Issue #5699: shared aura_ext loader
-#include "compiler/value_tags.h"     // Issue #4532: ffi closure id namespace
+#include "../../lib/rt/ext_loader.h"        // Issue #5699: shared aura_ext loader
+#include "compiler/value_tags.h"            // Issue #4532: ffi closure id namespace
 #include "compiler/typed_mutation_audit.h"
 #include "core/densify_consistency_report.h"
 #include "core/gc_hooks.h" // Issue #2005: ffi_pin_defer_active + arm/release
@@ -372,7 +372,7 @@ namespace {
         bool jit_pushed = false;
     };
     thread_local ExtCallRoots* t_ext_roots = nullptr;
-}
+} // namespace
 extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count)
     __attribute__((weak));
 extern "C" void aura_pair_roots_pop() __attribute__((weak));
@@ -457,7 +457,8 @@ namespace {
             return static_cast<aura_v>(tail);
         }
         if (g_ext_runtime == nullptr || !g_ext_runtime->has_ext_container())
-            return ext_host_error(as_list ? "make_list: no evaluator" : "make_vector: no evaluator");
+            return ext_host_error(as_list ? "make_list: no evaluator"
+                                          : "make_vector: no evaluator");
         std::vector<types::EvalValue> values;
         values.reserve(len);
         for (std::size_t i = 0; i < len; ++i)
@@ -1030,7 +1031,8 @@ namespace {
                 const bool as_list = item.kind == ExtPending::Kind::List;
                 std::vector<aura_v> real(words.size());
                 for (std::size_t i = 0; i < words.size(); ++i)
-                    real[i] = static_cast<aura_v>(ext_resolve(call, static_cast<std::int64_t>(words[i])));
+                    real[i] =
+                        static_cast<aura_v>(ext_resolve(call, static_cast<std::int64_t>(words[i])));
                 return ext_make_container_now(real.data(), real.size(), as_list);
             }
         }

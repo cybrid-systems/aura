@@ -8,7 +8,7 @@ module;
 #include "observability_metrics.h"
 #include "primitives_detail.h"
 #include "primitives_meta.h"
-#include "prim_heap_quota.hh" // Issue #5841: ext container quota message
+#include "prim_heap_quota.hh"         // Issue #5841: ext container quota message
 #include "compiler/aura_jit_bridge.h" // Issue #1367: aura_cleanup_aot_state
 // Issue #2078: cleanup_orch_agents() joins outstanding orch agents via
 // aura::orch::join_agent on drained AgentHandle entries. The orch header

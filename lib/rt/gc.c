@@ -50,9 +50,13 @@ static int aura_rt_is_pair(int64_t val) {
     return (val & 3) == 1 && ((((uint64_t)val) >> 2) & 15u) == AURA_RT_PAIR_TYPE;
 }
 
-static uint32_t aura_rt_pair_index(int64_t val) { return (uint32_t)(((uint64_t)val) >> 6); }
+static uint32_t aura_rt_pair_index(int64_t val) {
+    return (uint32_t)(((uint64_t)val) >> 6);
+}
 
-static int64_t aura_rt_make_pair_ref(uint32_t idx) { return ((int64_t)idx << 6) | 1; }
+static int64_t aura_rt_make_pair_ref(uint32_t idx) {
+    return ((int64_t)idx << 6) | 1;
+}
 
 static void aura_rt_init(void) {
     const char* text;
@@ -254,11 +258,17 @@ void aura_rt_gc_collect(void) {
     aura_rt_collect();
 }
 
-void aura_rt_gc_safepoint(void) { aura_rt_gc_collect(); }
+void aura_rt_gc_safepoint(void) {
+    aura_rt_gc_collect();
+}
 
-uint32_t aura_rt_gc_collections(void) { return g_collections; }
+uint32_t aura_rt_gc_collections(void) {
+    return g_collections;
+}
 
-uint32_t aura_rt_pair_count(void) { return g_pair_n; }
+uint32_t aura_rt_pair_count(void) {
+    return g_pair_n;
+}
 
 int aura_rt_car(int64_t pair, int64_t* out) {
     uint32_t idx;
