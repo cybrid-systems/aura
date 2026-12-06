@@ -2469,8 +2469,37 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #5742: the sample itself runs on the visit back-edge (one /proc
     // read per 1024 node visits); here we only consume the pressure flag.
     bool budget_pressure = gc_budget_pressure_pending_.exchange(false, std::memory_order_relaxed);
-    if (!due && !pending_reclaim && !budget_pressure)
+    const bool budget_idle =
+        gc_budget_idle_reclaim_pending_.exchange(false, std::memory_order_relaxed);
+    if (!due && !pending_reclaim && !budget_pressure && !budget_idle)
         return;
+    // Issue #5742: >=50% of the budget with no allocation window to serve is
+    // the idle "reclaim first, then return pages" path. The full cycle is
+    // bounded by the STW budget and publishes the post-reclaim watermark.
+    // Only an idle-shaped sample takes this path: when an allocation window
+    // is due, the normal incremental cycle owns the collection (the idle
+    // flag is still consumed, so the next quiet sample re-arms it).
+    if (budget_idle && !due) {
+        const auto before = aura::heap_budget::rss_bytes();
+        if (reclaim_tw_unreachable_now()) {
+            gc_budget_idle_reclaims_.fetch_add(1, std::memory_order_relaxed);
+            const auto after = aura::heap_budget::rss_bytes();
+            // Publish the watermark only when the cycle actually returned a
+            // meaningful share of RSS. A cycle run while the load is still
+            // live must not suppress the post-load one, but a genuinely
+            // large live set should not pay a full mark every 5 s: back the
+            // next idle check off by 10 s on a no-return cycle.
+            if (after + after / 10 < before) {
+                gc_idle_post_reclaim_rss_.store(after, std::memory_order_relaxed);
+            } else {
+                gc_budget_idle_last_us_.store(aura::gc_trace::now_steady_us() + 5'000'000,
+                                              std::memory_order_relaxed);
+            }
+        } else {
+            gc_budget_idle_standdowns_.fetch_add(1, std::memory_order_relaxed);
+        }
+        return;
+    }
     // #5729: a sweep that stood down still has to run when the mutator is not
     // filling a window (the arithmetic sibling allocates nothing). Once allocs
     // or bytes have passed the floor, the ordinary trigger collects them. A
@@ -15300,6 +15329,21 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
             gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
             gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
         }
+        // Issue #5742: idle-shaped pressure. Above half the budget, ask for a
+        // full reclaim at most every 5 s; after it, the RSS watermark keeps a
+        // large live set from triggering again until it grows another 50%.
+        if (budget.budget != 0 && budget.rss >= budget.budget / 2) {
+            const auto now_us = aura::gc_trace::now_steady_us();
+            auto last_us = gc_budget_idle_last_us_.load(std::memory_order_relaxed);
+            const auto post = gc_idle_post_reclaim_rss_.load(std::memory_order_relaxed);
+            const bool grew = post == 0 || budget.rss > post + post / 2;
+            if (grew && now_us >= last_us + 5'000'000 &&
+                gc_budget_idle_last_us_.compare_exchange_strong(last_us, now_us,
+                                                                std::memory_order_relaxed)) {
+                gc_budget_idle_triggers_.fetch_add(1, std::memory_order_relaxed);
+                gc_budget_idle_reclaim_pending_.store(true, std::memory_order_relaxed);
+            }
+        }
         if (budget.exceeded &&
             !gc_heap_budget_exceeded_.exchange(true, std::memory_order_relaxed)) {
             gc_heap_budget_exceeded_total_.fetch_add(1, std::memory_order_relaxed);
@@ -15321,7 +15365,8 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
         maybe_reclaim_tw_unreachable();
     } else if (((++t_tw_pending_poll) % kTwPendingPollStride) == 0) {
         maybe_graduate_fiber_private_heap();
-        if (aura_gc_pending_reclaim())
+        if (aura_gc_pending_reclaim() ||
+            gc_budget_idle_reclaim_pending_.load(std::memory_order_relaxed))
             maybe_reclaim_tw_unreachable();
     }
     // Issue #5742: the reclaim sample latches when RSS passes the budget; turn

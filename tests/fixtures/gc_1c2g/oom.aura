@@ -1,0 +1,17 @@
+;; Issue #5742: over-budget allocation must be a catchable diagnostic, not a
+;; kernel OOM kill. 600 vectors x 300000 ints x 8 B = 1.44 GB, above the
+;; 60% budget of a 2 GiB cgroup (1172 MiB) but below the kernel's 2 GiB cap.
+(define kept (quote ()))
+(define (busy i)
+  (if (= i 0) 0 (busy (- i 1))))
+(define (grow n)
+  (if (= n 0)
+      0
+      (begin
+        (set! kept (cons (make-vector 300000 0) kept))
+        (busy 300)
+        (grow (- n 1)))))
+(define r (try (begin (grow 600) "no-error") (catch e e)))
+(display "RESULT=") (display (if (string? r) r "non-string")) (newline)
+(define m (engine:metrics "query:gc-pause-stats"))
+(display "EXCEEDED=") (display (hash-ref m "gc-heap-budget-exceeded-total" 0)) (newline)

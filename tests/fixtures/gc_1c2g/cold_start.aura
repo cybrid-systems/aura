@@ -1,0 +1,29 @@
+;; Issue #5742: empty service cold start and idle RSS.
+;; The harness measures process spawn -> READY / first request, and reads the
+;; idle RSS after a short sleep. Kept allocation-free after READY so the
+;; number is the startup baseline, not the handler's working set.
+(define t0 (monotonic-ms))
+(define (identity x) x)
+(define handler (lambda (req) (identity (list req 1))))
+
+(display "T0=") (display t0) (newline)
+(display "READY") (newline)
+
+(define first (handler 7))
+(display "FIRST=") (display (car first)) (newline)
+(display "READY_MS=") (display (- (monotonic-ms) t0)) (newline)
+(display "FIRST_MS=") (display (- (monotonic-ms) t0)) (newline)
+
+;; Stay alive briefly so the idle sample is after the handler, then report the
+;; runtime's own view of the process and of the budget it derived from cgroup.
+(fiber:sleep 500)
+;; A few thousand visits make the budget sampler publish limit/budget.
+(define (spin n)
+  (define i 0)
+  (while (< i n) (set! i (+ i 1)))
+  i)
+(spin 5000)
+(define m (engine:metrics "query:gc-pause-stats"))
+(display "RSS=") (display (hash-ref m "gc-heap-rss-bytes" 0)) (newline)
+(display "LIMIT=") (display (hash-ref m "gc-heap-limit-bytes" 0)) (newline)
+(display "BUDGET=") (display (hash-ref m "gc-heap-budget-bytes" 0)) (newline)

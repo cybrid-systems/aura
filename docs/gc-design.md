@@ -230,6 +230,38 @@ default is a fraction of the limit. Approaching the budget raises the pacer's
 collection intensity; exceeding it latches once and the eval loop returns a catchable OutOfMemory
 diagnostic (bind it with try/catch) carrying RSS and budget in MiB, instead of an OOM kill. It also prints AURA_HEAP_BUDGET: exceeded to stderr. Idle paths reclaim first, then return pages, so RSS follows load.
 
+### Measured on 1C2G (#5742)
+
+`tests/bench/gc_1c2g.py` builds the runtime bundle into a container and runs
+it with `--memory=2g --cpus=1`; the workloads live in
+`tests/fixtures/gc_1c2g/`. Measured on linux-aarch64, 2026-12-06
+(`345bf9822` plus the idle-reclaim change):
+
+| Measurement | Result |
+|---|---|
+| cgroup limit / budget | 2048 MiB / 1228.8 MiB (60%) |
+| cold start, process spawn -> READY | 15.9 ms median |
+| cold start, process spawn -> first request | 15.9 ms median |
+| container start -> READY (podman/runc, informational) | 191 ms |
+| idle RSS after READY | 40.6 MiB (42.5 MB) |
+| S2 (100k live, 200 requests) peak RSS | 24.8 MiB, exit 0 |
+| pressure spike peak RSS | 728.9 MiB (cgroup peak 750.9 MiB; budget 1228.8 MiB) |
+| RSS 60 s after the load stops | 43.2 MiB (99.8% of the spike returned) |
+| over-budget allocation | caught by `try`/`catch`, exit 0, `gc-heap-budget-exceeded-total=1` |
+
+The idle path is explicit above half the budget: the visit-back-edge sampler
+arms a full reclaim at most every 5 s. A cycle that returns at least 10% of
+RSS publishes the post-reclaim watermark, so a genuinely large live set is
+not collected every 5 s; a no-return cycle backs the next check off to 10 s,
+and a cycle that ran while the load was still live does not suppress the
+post-load one. `query:gc-pause-stats` exposes
+`gc-budget-idle-triggers`, `gc-budget-idle-reclaims` and
+`gc-budget-idle-standdowns`. The JVM 60% steady-state comparison remains a
+#5743 report-only item; this fixture measures the Aura side only.
+
+    python3 tests/bench/gc_1c2g.py --build --write-baseline
+    python3 tests/bench/gc_1c2g.py --check
+
 ## 8. Measurement and Gates
 
 Pause p99 is **a decomposition metric, not the headline**. Conclusions use:

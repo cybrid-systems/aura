@@ -1,0 +1,15 @@
+# Issue #5742: 1C2G container fixture. The image carries only the runtime
+# bundle (produced by scripts/tools/bundle.sh), so the same file works for
+# docker and podman and needs no toolchain in the container.
+#
+#   docker build -f tests/fixtures/gc_1c2g/Containerfile \
+#     --build-arg BUNDLE=aura-<sha>-linux-<arch>.tar.gz -t aura-1c2g:local dist
+#
+# The measured limits are applied by the runner (`--memory=2g --cpus=1`);
+# the image itself does not widen the budget.
+FROM ubuntu:24.04
+ARG BUNDLE
+ADD ${BUNDLE} /opt/
+RUN ln -s /opt/aura-*/bin/aura /usr/local/bin/aura && aura --version
+WORKDIR /w
+ENTRYPOINT ["aura"]

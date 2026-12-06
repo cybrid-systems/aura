@@ -1,0 +1,6 @@
+;; Issue #5742: run the shared S2 request workload inside the 1C2G container
+;; and report the live RSS after it. The workload itself is #5721's
+;; tests/bench/metered_s2.aura; sizes come from S2_LIVE/S2_REQS/S2_INTERVAL_MS.
+(load "tests/bench/metered_s2.aura")
+(define j (json-parse (stats:get "engine:alloc-stats")))
+(display "RSS=") (display (hash-ref j "rss_bytes" 0)) (newline)

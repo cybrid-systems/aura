@@ -6557,6 +6557,15 @@ public:
     [[nodiscard]] std::uint64_t gc_budget_pressure_events() const noexcept {
         return gc_budget_pressure_events_.load(std::memory_order_relaxed);
     }
+    [[nodiscard]] std::uint64_t gc_budget_idle_triggers() const noexcept {
+        return gc_budget_idle_triggers_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_budget_idle_reclaims() const noexcept {
+        return gc_budget_idle_reclaims_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_budget_idle_standdowns() const noexcept {
+        return gc_budget_idle_standdowns_.load(std::memory_order_relaxed);
+    }
     // Issue #5742: one-shot budget-exceeded latch consumed by the eval loop,
     // which returns a catchable OutOfMemory diagnostic (#5057 pattern).
     [[nodiscard]] bool gc_heap_budget_exceeded_pending() const noexcept {
@@ -10828,6 +10837,15 @@ private:
     std::atomic<bool> gc_heap_budget_exceeded_{false};
     std::atomic<std::uint64_t> gc_heap_budget_exceeded_total_{0};
     std::atomic<bool> gc_budget_pressure_pending_{false};
+    // Issue #5742: idle reclamation at >=50% of the budget, with a 5 s check
+    // interval and a post-reclaim watermark so a genuinely large live set is
+    // not collected on every idle sample.
+    std::atomic<bool> gc_budget_idle_reclaim_pending_{false};
+    std::atomic<std::uint64_t> gc_budget_idle_last_us_{0};
+    std::atomic<std::uint64_t> gc_idle_post_reclaim_rss_{0};
+    std::atomic<std::uint64_t> gc_budget_idle_triggers_{0};
+    std::atomic<std::uint64_t> gc_budget_idle_reclaims_{0};
+    std::atomic<std::uint64_t> gc_budget_idle_standdowns_{0};
     // Issue #5737: out-of-band vector layout tag (GcObjLayout::NoPointers vs Mixed),
     // separate byte-footprint reclaim trigger, and precise-scan observability counters.
     std::vector<std::uint8_t> vector_layout_;
