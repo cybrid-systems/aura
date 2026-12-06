@@ -290,6 +290,9 @@ public:
     struct NativeHandle {
         void* finalizer = nullptr; // void (*)(void*) or null
         std::string tag;
+        // Issue #5842: the finalizer's argument when it is not the slot's
+        // pointer (an extension's external bytes release their cookie).
+        void* fin_arg = nullptr;
     };
     [[nodiscard]] static std::size_t view_width(ViewKind k) noexcept {
         switch (k) {
@@ -450,8 +453,13 @@ public:
     [[nodiscard]] void* ffi_func_ptr(std::uint64_t i) const {
         return i < funcs_.size() ? funcs_[i].fn_ptr : nullptr;
     }
-    void add_native_handle(std::size_t slot, void* finalizer, std::string tag) {
-        native_handles_[slot] = NativeHandle{finalizer, std::move(tag)};
+    void add_native_handle(std::size_t slot, void* finalizer, std::string tag,
+                           void* fin_arg = nullptr) {
+        native_handles_[slot] = NativeHandle{finalizer, std::move(tag), fin_arg};
+    }
+    // Issue #5842: the owner lock the ext host takes around minting.
+    [[nodiscard]] std::recursive_mutex* opaque_alloc_mutex() const noexcept {
+        return opaque_alloc_mu_;
     }
     [[nodiscard]] bool is_native_handle(std::uint64_t packed) const {
         const auto slot = types::opaque_slot_index(packed);
@@ -481,7 +489,7 @@ public:
         if (it == native_handles_.end() || oh[slot] == nullptr)
             return false;
         fin = it->second.finalizer;
-        ptr = oh[slot];
+        ptr = it->second.fin_arg != nullptr ? it->second.fin_arg : oh[slot];
         native_handles_.erase(it);
         if (fin != nullptr)
             ++native_finalizers_run_;

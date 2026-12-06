@@ -82,9 +82,19 @@ added at the end. The host provides:
 
 - fixnum and float constructors and views, using the process's real float
   pool
-- strings and a bytes view of an existing string or of a host-owned copy
+- strings
+- bytes: `make_bytes` copies into a first-class Aura bytes value (`bytes?`
+  is `#t`, `bytes-ref`, `bytes-slice` and the rest of `std/bytes` work on
+  it, and the GC frees it). `make_external_bytes(data, len, release,
+  cookie)` wraps the extension's buffer without a copy: `data` must stay
+  valid and unchanged until the host calls `release(cookie)`, which it
+  does exactly once — when the value becomes unreachable (interpreter and
+  `--jit`; in an AOT-C image, at `c-close!` of the value), or at once when
+  the call fails. `bytes_view` accepts bytes and strings only; it returns
+  -1 for anything else, including a fixnum. Check `size` before using
+  `make_external_bytes`.
 - f64 and f32 vector create/view as host-owned buffers (not a `c-view` f32
-  kind, and not a first-class bytes type)
+  kind)
 - error values
 - handles with a C finalizer, closed by `c-close!` the same way as a
   `c-handle`

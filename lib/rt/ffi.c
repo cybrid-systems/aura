@@ -113,6 +113,7 @@ typedef struct FfiOpaque {
     int owned_malloc;
     int is_handle;
     void* finalizer_sym;
+    void* fin_arg; /* #5842: finalizer argument when not ptr (external bytes) */
     char* tag;
 } FfiOpaque;
 
@@ -226,6 +227,7 @@ static int64_t opaque_alloc_slot(void* ptr, size_t size, int owned_malloc, int i
     g_opaques[slot].owned_malloc = owned_malloc;
     g_opaques[slot].is_handle = is_handle;
     g_opaques[slot].finalizer_sym = finalizer_sym;
+    g_opaques[slot].fin_arg = 0;
     g_opaques[slot].tag = (tag && tag_len > 0) ? f_strdup_n(tag, tag_len) : 0;
     return f_ref(AURA_RT_TY_OPAQUE, opaque_pack(slot, g_opaques[slot].gen));
 }
@@ -799,8 +801,9 @@ static int64_t prim_c_close_slot(int64_t v, int return_bool) {
         return AURA_V_VOID;
     }
     if (op->is_handle) {
-        void* ptr = op->ptr;
+        void* ptr = op->fin_arg != 0 ? op->fin_arg : op->ptr;
         void* fin = op->finalizer_sym;
+        op->fin_arg = 0;
         op->live = 0;
         op->ptr = 0;
         op->finalizer_sym = 0;
@@ -1183,6 +1186,11 @@ static aura_v ext_make_error(const char* message) {
     return g_host.type_error(message != 0 ? message : "extension error");
 }
 
+#define BYTES_TAG "aura:bytes"
+static int bytes_resolve(int64_t v, unsigned char** base, size_t* len, const FfiView** vw_out);
+static int64_t bytes_view_push(uint32_t owner_slot, uint32_t owner_gen, size_t off, size_t count);
+static int64_t bytes_new(size_t n, unsigned char** data);
+
 static int ext_bytes_view(aura_v value, aura_bytes_view* out) {
     void* raw = 0;
     size_t count = 0;
@@ -1197,10 +1205,16 @@ static int ext_bytes_view(aura_v value, aura_bytes_view* out) {
         out->len = n;
         return 0;
     }
-    if (aura_ext_blob_view(value, AURA_EXT_BLOB_BYTES, &raw, &count) != 0)
-        return -1;
-    out->data = (const uint8_t*)raw;
-    out->len = count;
+    /* #5842: first-class bytes only; a fixnum is no longer a blob index. */
+    (void)raw;
+    (void)count;
+    {
+        unsigned char* b = 0;
+        if (!bytes_resolve((int64_t)value, &b, &n, 0))
+            return -1;
+        out->data = b;
+        out->len = n;
+    }
     return 0;
 }
 
@@ -1252,6 +1266,8 @@ static int ext_handle_ptr(aura_v value, void** out) {
 }
 
 static aura_v aura_ext_host_make_bytes_rt(const uint8_t* bytes, size_t len);
+static aura_v aura_ext_host_make_external_bytes_rt(const uint8_t* data, size_t len,
+                                                   void (*release)(void*), void* cookie);
 static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len);
 static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len);
 
@@ -1282,11 +1298,66 @@ static void ffi_install_ext_host(void) {
     api.handle_ptr = ext_handle_ptr;
     api.wait_fd = aura_ext_wait_fd_poll;
     api.offload = aura_ext_offload_inline;
+    api.make_external_bytes = aura_ext_host_make_external_bytes_rt;
     aura_ext_set_host(&api);
 }
 
+/* #5842: make_bytes returns real std/bytes (bytes? is #t). */
 static aura_v aura_ext_host_make_bytes_rt(const uint8_t* bytes, size_t len) {
-    return aura_ext_blob_make(bytes, 1, len, AURA_EXT_BLOB_BYTES);
+    unsigned char* data = 0;
+    int64_t out;
+    if (bytes == 0 && len != 0)
+        return ext_make_error("make_bytes: null data");
+    out = bytes_new(len, &data);
+    if (data != 0 && len != 0)
+        memcpy(data, bytes, len);
+    return (aura_v)out;
+}
+
+/* #5842: zero-copy bytes; release(cookie) runs once at c-close! on the
+ * owner, or at once when the call fails. */
+typedef struct ExtExternalBytes {
+    void (*release)(void*);
+    void* cookie;
+} ExtExternalBytes;
+
+static void ext_external_bytes_release(void* record) {
+    ExtExternalBytes* r = (ExtExternalBytes*)record;
+    if (r == 0)
+        return;
+    if (r->release != 0)
+        r->release(r->cookie);
+    free(r);
+}
+
+static aura_v aura_ext_host_make_external_bytes_rt(const uint8_t* data, size_t len,
+                                                   void (*release)(void*), void* cookie) {
+    void (*tramp)(void*) = ext_external_bytes_release;
+    void* sym = 0;
+    ExtExternalBytes* record;
+    int64_t owner;
+    if (data == 0) {
+        if (release != 0)
+            release(cookie);
+        return len == 0 ? aura_ext_host_make_bytes_rt(0, 0)
+                        : ext_make_error("make_external_bytes: null data");
+    }
+    record = (ExtExternalBytes*)malloc(sizeof *record);
+    if (record == 0) {
+        if (release != 0)
+            release(cookie);
+        return ext_make_error("make_external_bytes: out of memory");
+    }
+    record->release = release;
+    record->cookie = cookie;
+    memcpy(&sym, &tramp, sizeof sym);
+    owner = opaque_alloc_slot((void*)data, len, 0, 1, sym, BYTES_TAG, strlen(BYTES_TAG));
+    if (!f_is_ty(owner, AURA_RT_TY_OPAQUE)) {
+        ext_external_bytes_release(record);
+        return (aura_v)owner;
+    }
+    g_opaques[opaque_slot_of(owner)].fin_arg = record;
+    return (aura_v)bytes_view_push(opaque_slot_of(owner), opaque_gen_of(owner), 0, len);
 }
 
 static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len) {
@@ -1301,7 +1372,6 @@ static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len) {
  * Same model as the evaluator: an owned malloc block (opaque tagged
  * "aura:bytes") and U8 views over it; a slice is one more view. */
 
-#define BYTES_TAG "aura:bytes"
 #define BYTES_MAX ((int64_t)1 << 40)
 
 static int bytes_resolve(int64_t v, unsigned char** base, size_t* len, const FfiView** vw_out) {
@@ -1810,15 +1880,42 @@ static int64_t prim_bytes(const char* name, int64_t* args, uint32_t argc) {
 }
 
 static const char* const k_ffi_prims[] = {
-    "c-load",    "c-func",        "c-alloc",        "c-free",        "c-opaque",
-    "c-opaque?", "c-opaque->int", "c-struct-size",  "c-struct-set!", "c-struct-ref",
-    "c-view",    "c-view?",       "c-view-length",  "c-view-ref",    "c-view-set!",
-    "c-handle",  "c-close!",      "c-handle-live?", "c-handle-tag",
-    "ext:load",  "ext:func",      "ext:registered?",
+    "c-load",
+    "c-func",
+    "c-alloc",
+    "c-free",
+    "c-opaque",
+    "c-opaque?",
+    "c-opaque->int",
+    "c-struct-size",
+    "c-struct-set!",
+    "c-struct-ref",
+    "c-view",
+    "c-view?",
+    "c-view-length",
+    "c-view-ref",
+    "c-view-set!",
+    "c-handle",
+    "c-close!",
+    "c-handle-live?",
+    "c-handle-tag",
+    "ext:load",
+    "ext:func",
+    "ext:registered?",
     /* #5711 std/bytes */
-    "make-bytes", "bytes?", "bytes-length", "bytes-ref", "bytes-set!", "bytes-slice",
-    "bytes-append", "bytes-copy!", "bytes-compare", "bytes=?", "bytes->list",
-    "string->bytes", "bytes->string",
+    "make-bytes",
+    "bytes?",
+    "bytes-length",
+    "bytes-ref",
+    "bytes-set!",
+    "bytes-slice",
+    "bytes-append",
+    "bytes-copy!",
+    "bytes-compare",
+    "bytes=?",
+    "bytes->list",
+    "string->bytes",
+    "bytes->string",
 };
 
 int aura_rt_ffi_is_known_prim(const char* name) {

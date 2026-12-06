@@ -64,7 +64,8 @@ typedef int64_t aura_v;
  * a pending value that becomes real when the call returns to the fiber. A
  * pending value is valid only as the primitive's return value or as an
  * argument to another host call during the same call; do not keep it.
- * make_int, make_bytes, make_f64_vector, and make_f32_vector work as usual.
+ * make_bytes and make_external_bytes are pending values too (#5842).
+ * make_int, make_f64_vector, and make_f32_vector work as usual.
  * fiber:cancel during a BLOCKING call returns the 'cancelled symbol to the
  * caller at once; the C call is not interrupted, its result is dropped when
  * it ends, and the finalizer of every handle it made is run.
@@ -119,6 +120,9 @@ typedef struct aura_host_api {
     /* Pointer is valid until the next host call on this thread. */
     int (*string_data)(aura_v value, const char** data, size_t* len);
 
+    /* #5842: make_bytes copies into a first-class Aura bytes value
+     * (bytes? is #t). bytes_view accepts bytes and strings only; the view
+     * is valid while the value is alive. */
     aura_v (*make_bytes)(const uint8_t* bytes, size_t len);
     int (*bytes_view)(aura_v value, aura_bytes_view* out);
 
@@ -139,6 +143,13 @@ typedef struct aura_host_api {
     /* #5702: see "Threads" above. */
     int (*wait_fd)(int fd, uint32_t events, int64_t timeout_ms);
     int (*offload)(void (*fn)(void* arg), void* arg);
+
+    /* #5842: zero-copy bytes. Aura reads data in place; the host calls
+     * release(cookie) exactly once, when the value is no longer reachable,
+     * or at once if the call fails. data must stay valid and unchanged
+     * until then. Check size before using this field. */
+    aura_v (*make_external_bytes)(const uint8_t* data, size_t len, void (*release)(void* cookie),
+                                  void* cookie);
 } aura_host_api;
 
 typedef struct aura_prim_desc {
