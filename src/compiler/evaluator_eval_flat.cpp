@@ -14791,26 +14791,26 @@ namespace {
     // checks when a walker special form is added.
     [[nodiscard]] constexpr bool is_flat_walker_special_form(std::string_view n) noexcept {
         switch (n.size()) {
-        case 3:
-            return n == "try";
-        case 4:
-            return n == "when";
-        case 5:
-            return n == "guard" || n == "while";
-        case 6:
-            return n == "unless";
-        case 7:
-            return n == "require";
-        case 10:
-            return n == "with-arena";
-        case 15:
-            return n == "with-capability";
-        case 16:
-            return n == "evolution-region" || n == "check-capability";
-        case 18:
-            return n == "performance-region";
-        default:
-            return false;
+            case 3:
+                return n == "try";
+            case 4:
+                return n == "when";
+            case 5:
+                return n == "guard" || n == "while";
+            case 6:
+                return n == "unless";
+            case 7:
+                return n == "require";
+            case 10:
+                return n == "with-arena";
+            case 15:
+                return n == "with-capability";
+            case 16:
+                return n == "evolution-region" || n == "check-capability";
+            case 18:
+                return n == "performance-region";
+            default:
+                return false;
         }
     }
     static_assert(is_flat_walker_special_form("performance-region") &&
