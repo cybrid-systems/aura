@@ -311,10 +311,19 @@ std::array<std::uint8_t, kHostArityCap>& host_arity_table() {
 
 } // namespace
 
+namespace {
+std::atomic<bool> g_any_arity_noted{false};
+} // namespace
+
 extern "C" void aura_host_note_arity(std::uint32_t func_id, std::uint32_t nparams) {
     if (func_id == 0 || func_id >= kHostArityCap || nparams > 64)
         return;
     host_arity_table().at(func_id) = static_cast<std::uint8_t>(nparams);
+    g_any_arity_noted.store(true, std::memory_order_release);
+}
+
+extern "C" bool aura_host_any_arity_noted(void) {
+    return g_any_arity_noted.load(std::memory_order_acquire);
 }
 
 extern "C" int aura_host_arity(std::uint32_t func_id) {
