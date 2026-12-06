@@ -2466,20 +2466,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
             file_heap_bytes_trigger_.load(std::memory_order_relaxed);
     const bool pending_reclaim = aura_gc_pending_reclaim();
-    // Issue #5742: sample the process budget on a coarse tick. A /proc read per
-    // allocation would dominate, and the budget only needs to react before the
-    // kernel OOM killer does. 90% of budget forces a cycle past the pacer window.
-    bool budget_pressure = false;
-    if ((gc_budget_poll_tick_.fetch_add(1, std::memory_order_relaxed) & 0x3FF) == 0) {
-        const auto budget = aura::heap_budget::snapshot();
-        gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
-        gc_heap_budget_bytes_.store(budget.budget, std::memory_order_relaxed);
-        gc_heap_rss_bytes_.store(budget.rss, std::memory_order_relaxed);
-        if (budget.pressure) {
-            gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
-            budget_pressure = true;
-        }
-    }
+    // Issue #5742: the sample itself runs on the visit back-edge (one /proc
+    // read per 1024 node visits); here we only consume the pressure flag.
+    bool budget_pressure = gc_budget_pressure_pending_.exchange(false, std::memory_order_relaxed);
     if (!due && !pending_reclaim && !budget_pressure)
         return;
     // #5729: a sweep that stood down still has to run when the mutator is not
@@ -15299,6 +15288,28 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // safepoint per node is the park; the second pair used to repeat the
     // same two loads on the miss path (Issue #5532).
     tw_stw_safepoint();
+    // Issue #5742: sample the process budget on the visit back-edge (one
+    // /proc read per 1024 visits). >=90% asks the reclaim path for a cycle;
+    // >=100% latches the catchable OutOfMemory below.
+    if ((gc_budget_poll_tick_.fetch_add(1, std::memory_order_relaxed) & 0x3FF) == 0) {
+        const auto budget = aura::heap_budget::snapshot();
+        gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
+        gc_heap_budget_bytes_.store(budget.budget, std::memory_order_relaxed);
+        gc_heap_rss_bytes_.store(budget.rss, std::memory_order_relaxed);
+        if (budget.pressure) {
+            gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
+            gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
+        }
+        if (budget.exceeded &&
+            !gc_heap_budget_exceeded_.exchange(true, std::memory_order_relaxed)) {
+            gc_heap_budget_exceeded_total_.fetch_add(1, std::memory_order_relaxed);
+            std::fprintf(stderr,
+                         "AURA_HEAP_BUDGET: exceeded: %llu MiB resident of %llu MiB budget "
+                         "(AURA_HEAP_MAX); evaluation returns OutOfMemory\n",
+                         static_cast<unsigned long long>(budget.rss >> 20),
+                         static_cast<unsigned long long>(budget.budget >> 20));
+        }
+    }
     // Issue #5729: the allocation window is the primary trigger; the
     // process-global pending flag is polled on a stride so a sibling loop
     // that allocates nothing still serves a sweep a fiber exit asked for.
@@ -15312,6 +15323,17 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
         maybe_graduate_fiber_private_heap();
         if (aura_gc_pending_reclaim())
             maybe_reclaim_tw_unreachable();
+    }
+    // Issue #5742: the reclaim sample latches when RSS passes the budget; turn
+    // it into a catchable OutOfMemory diagnostic instead of letting the kernel
+    // OOM-kill the process. The latch is consumed so the catch handler can run.
+    if (gc_heap_budget_exceeded_.load(std::memory_order_relaxed)) [[unlikely]] {
+        (void)take_gc_heap_budget_exceeded();
+        return std::unexpected(Diagnostic{
+            ErrorKind::OutOfMemory,
+            std::format("heap budget exceeded: {} MiB resident of {} MiB (AURA_HEAP_MAX)",
+                        gc_heap_rss_bytes_.load(std::memory_order_relaxed) >> 20,
+                        gc_heap_budget_bytes_.load(std::memory_order_relaxed) >> 20)});
     }
     if (aura::serve::g_current_fiber == nullptr && f != nullptr && p != nullptr &&
         !eval_env.is_shared_top_env()) {
