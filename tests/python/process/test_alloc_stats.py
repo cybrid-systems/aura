@@ -112,6 +112,26 @@ CASES = (
         "escape analysis s2 shared heap drop and site feedback",
         "alloc_stats.AllocStats.test_escape_analysis_s2_shared_heap_drop_and_site_feedback",
     ),
+    (
+        5736,
+        "verify stays quiet on a clean arena write",
+        "alloc_stats.Issue5736WriteBarrierTests.test_barrier_flag_word_clean_verify_run",
+    ),
+    (
+        5736,
+        "verify reports an injected missed promotion",
+        "alloc_stats.Issue5736WriteBarrierTests.test_verify_reports_injected_missed_promotion",
+    ),
+    (
+        5742,
+        "default heap budget matches the host limit",
+        "alloc_stats.Issue5742HeapBudgetTests.test_default_budget_matches_host_limit",
+    ),
+    (
+        5742,
+        "AURA_HEAP_MAX sets limit and budget",
+        "alloc_stats.Issue5742HeapBudgetTests.test_heap_max_override_sets_limit_and_budget",
+    ),
 )
 
 
