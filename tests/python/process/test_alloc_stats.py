@@ -132,6 +132,26 @@ CASES = (
         "AURA_HEAP_MAX sets limit and budget",
         "alloc_stats.Issue5742HeapBudgetTests.test_heap_max_override_sets_limit_and_budget",
     ),
+    (
+        5742,
+        "heap budget overflow is a catchable error",
+        "alloc_stats.Issue5742HeapBudgetTests.test_budget_exceeded_is_a_catchable_error",
+    ),
+    (
+        5742,
+        "--heap-max sets the heap budget",
+        "alloc_stats.Issue5742HeapBudgetTests.test_heap_max_cli_flag_sets_the_budget",
+    ),
+    (
+        5744,
+        "sticky counters split old and new pairs",
+        "alloc_stats.Issue5744StickyEvalTests.test_counters_split_old_and_new",
+    ),
+    (
+        5744,
+        "sticky counters stay zero without the switch",
+        "alloc_stats.Issue5744StickyEvalTests.test_counters_are_zero_without_switch",
+    ),
 )
 
 
