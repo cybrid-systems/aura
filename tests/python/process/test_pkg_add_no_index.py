@@ -81,9 +81,7 @@ class AddNoIndex(unittest.TestCase):
     def test_add_path_still_works(self) -> None:
         dep = self.root / "dep"
         dep.mkdir()
-        (dep / "aura.toml").write_text(
-            '[package]\nname = "local-dep"\nversion = "0.1.0"\n', encoding="utf-8"
-        )
+        (dep / "aura.toml").write_text('[package]\nname = "local-dep"\nversion = "0.1.0"\n', encoding="utf-8")
         ran = self.aura("add", "local-dep", "--path", str(dep))
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertIn("added", ran.stdout)
