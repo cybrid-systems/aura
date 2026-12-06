@@ -35,6 +35,7 @@ Common options:
   -e, --eval EXPR    evaluate EXPR
   --preset dev|ci|prod, --grant CAPS, --deny CAPS   capabilities
   --error-format json|text   one JSON diagnostic object (file runs)
+  --heap-max SIZE            process memory budget (AURA_HEAP_MAX), e.g. 2G
   --fmt, --typecheck, --query Q, --inspect           tools
   A tool positional that exists as a file is that file;
   any other positional is source text.

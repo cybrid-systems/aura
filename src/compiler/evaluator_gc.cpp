@@ -4737,9 +4737,13 @@ bool Evaluator::reclaim_tw_incremental_step(
     }
 
     // ── Phase 2b: Final Remark STW (requires fresh root snapshot) ──────────
+    // Do not start remark after this slice's deadline. The old work.empty()
+    // clause walked the whole live set in the slice that finished marking.
+    // That one STW was 63 ms on arm64 while p99 stayed on the sliced marks
+    // (#5715 max < 20 ms). The loop yields like the incremental mark. SATB
+    // stays armed until the worklist drains.
     if (st.phase == IncGcState::Phase::Remark && have_roots &&
-        (st.marked_count == 0 || aura::gc_trace::now_steady_us() < deadline_us ||
-         st.work.empty())) {
+        (st.marked_count == 0 || aura::gc_trace::now_steady_us() < deadline_us)) {
         const std::uint64_t rem_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t rem_w0 = aura::gc_trace::now_wall_ms();
 
@@ -4779,6 +4783,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             },
             &mark_ctx);
 
+        constexpr std::size_t kRemarkCheckBatch = 1024;
+        bool remark_budget_exhausted = false;
         for (int guard = 0; guard < 1000000; ++guard) {
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
@@ -4786,13 +4792,26 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.seen_hash.resize(g_hash_tables.size(), 0);
                 mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
                 mark_ctx.hash_layout_n = g_hash_layout_flags.size();
+                std::size_t batch = 0;
                 while (!st.work.empty()) {
                     const EvalValue cur_v = st.work.back();
                     st.work.pop_back();
                     ++st.marked_count;
+                    const auto chain_before = mark_ctx.pair_chain_fast_marked;
                     file_reclaim_mark_value(cur_v, mark_ctx);
+                    batch += 1 + static_cast<std::size_t>(mark_ctx.pair_chain_fast_marked -
+                                                          chain_before);
+                    if (batch >= kRemarkCheckBatch) {
+                        batch = 0;
+                        if (aura::gc_trace::now_steady_us() >= deadline_us) {
+                            remark_budget_exhausted = true;
+                            break;
+                        }
+                    }
                 }
             }
+            if (remark_budget_exhausted)
+                break;
             if (st.pending_closures.empty())
                 break;
             std::vector<EnvId> more;
@@ -4801,6 +4820,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                                          [](std::uint64_t id) { return closures_shard_index(id); });
             if (!more.empty())
                 absorb_frames(more);
+            if (aura::gc_trace::now_steady_us() >= deadline_us) {
+                remark_budget_exhausted = true;
+                break;
+            }
             if (st.work.empty() && st.pending_closures.empty())
                 break;
         }
@@ -4813,24 +4836,28 @@ bool Evaluator::reclaim_tw_incremental_step(
                                             std::memory_order_relaxed);
         gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
                                              std::memory_order_relaxed);
-        inc_gc_marking_.store(false, std::memory_order_release);
-        st.set_satb_active(false);
-        st.phase = IncGcState::Phase::Sweeping;
-        st.sweep_stage = 0;
-        st.sweep_cursor = 0;
-        st.live_pairs = 0;
-        st.live_strings = 0;
-        st.live_vecs = 0;
-        st.live_vec_bytes = 0;
-        st.live_cells = 0;
-        st.live_hash_units = 0;
-        st.live_hash_bytes = 0;
-        st.live_floats = 0;
-        st.freed_pairs = 0;
-        st.freed_strings = 0;
-        st.freed_vecs = 0;
-        st.freed_cells = 0;
-        st.freed_floats = 0;
+        const bool remark_done =
+            !remark_budget_exhausted && st.work.empty() && st.pending_closures.empty();
+        if (remark_done) {
+            inc_gc_marking_.store(false, std::memory_order_release);
+            st.set_satb_active(false);
+            st.phase = IncGcState::Phase::Sweeping;
+            st.sweep_stage = 0;
+            st.sweep_cursor = 0;
+            st.live_pairs = 0;
+            st.live_strings = 0;
+            st.live_vecs = 0;
+            st.live_vec_bytes = 0;
+            st.live_cells = 0;
+            st.live_hash_units = 0;
+            st.live_hash_bytes = 0;
+            st.live_floats = 0;
+            st.freed_pairs = 0;
+            st.freed_strings = 0;
+            st.freed_vecs = 0;
+            st.freed_cells = 0;
+            st.freed_floats = 0;
+        }
 
         aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0,
                                          aura::gc_trace::now_steady_us(), rem_w0,
@@ -4932,6 +4959,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                                             *static_cast<FileModeMarkContext*>(ud));
                 },
                 &mark_ctx);
+            // Shade stays in this STW. SATB is already off, so yielding to the
+            // mutator here would miss a write into an already-shaded object.
+            // Remark has marked the previous live set, so this walk stops at
+            // the first seen pair and only traces what the mutator added.
             for (int guard = 0; guard < 1000000; ++guard) {
                 {
                     std::scoped_lock hash_lock(hash_tables_mtx_);
