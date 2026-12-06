@@ -1878,6 +1878,13 @@ struct FileModeMarkContext {
     std::uint64_t nopointers_hashes_skipped = 0;
     std::uint64_t immkey_hashes_scanned = 0;
     std::uint64_t pair_chain_fast_marked = 0;
+    // Issue #5736: AURA_GC_VERIFY shared -> private edge detection. Null
+    // unless the verify bit is armed, so the default mark loop is unchanged.
+    std::atomic<std::uint64_t>* verify_counter = nullptr;
+    const std::vector<std::uint64_t>* pair_owner = nullptr;
+    const std::vector<std::uint64_t>* vec_owner = nullptr;
+    const std::vector<std::uint64_t>* cell_owner = nullptr;
+    const std::vector<std::uint64_t>* string_owner = nullptr;
 
     void init_fast_ptrs(const std::vector<std::uint8_t>& vec_layout,
                         const std::vector<std::uint8_t>& hash_layout) noexcept {
@@ -1897,6 +1904,54 @@ struct FileModeMarkContext {
         jit_base = aura_pair_jit_base();
     }
 };
+
+// Issue #5736 (AURA_GC_VERIFY): report a heap reference that points into an L1
+// (arena/fiber-private) slot from a shared object. That edge is exactly a write
+// path that skipped escape promotion; the arena will free the slot on exit and
+// leave the shared object pointing at a dead id. Verify mode only.
+static inline void gc_verify_owned_child(const EvalValue v, FileModeMarkContext& ctx,
+                                         const char* parent_kind) noexcept {
+    if (ctx.verify_counter == nullptr)
+        return;
+    const std::int64_t raw = v.val;
+    if ((raw & 1) == 0)
+        return;
+    const auto u = static_cast<std::uint64_t>(raw);
+    const char* child_kind = nullptr;
+    bool owned = false;
+    if ((raw & 3) == 3) {
+        if ((raw & 0xFF) != static_cast<std::int64_t>(aura::compiler::types::kStringLow8))
+            return;
+        const auto idx = static_cast<std::size_t>(u >> 8);
+        owned = ctx.string_owner != nullptr && idx < ctx.string_owner->size() &&
+                (*ctx.string_owner)[idx] != 0;
+        child_kind = "string";
+    } else {
+        const auto rtype = (u >> 2) & 0xFULL;
+        const auto idx = static_cast<std::size_t>(u >> 6);
+        if (rtype == aura::compiler::types::RefPair) {
+            owned = ctx.pair_owner != nullptr && idx < ctx.pair_owner->size() &&
+                    (*ctx.pair_owner)[idx] != 0;
+            child_kind = "pair";
+        } else if (rtype == aura::compiler::types::RefVector) {
+            owned = ctx.vec_owner != nullptr && idx < ctx.vec_owner->size() &&
+                    (*ctx.vec_owner)[idx] != 0;
+            child_kind = "vector";
+        } else if (rtype == aura::compiler::types::RefCell) {
+            owned = ctx.cell_owner != nullptr && idx < ctx.cell_owner->size() &&
+                    (*ctx.cell_owner)[idx] != 0;
+            child_kind = "cell";
+        }
+    }
+    if (!owned)
+        return;
+    const auto prev = ctx.verify_counter->fetch_add(1, std::memory_order_relaxed);
+    if (prev == 0)
+        std::fprintf(stderr,
+                     "AURA_GC_VERIFY: missed escape promotion: shared %s -> private %s slot "
+                     "(the owning L1 frame will free it on exit)\n",
+                     parent_kind, child_kind);
+}
 
 // Issue #5433 / #5737: single-step ABI-3 bit dispatch for child values.
 // NoPointers leaves (strings, bytes, f64vectors, boxed floats, numeric/immediate
@@ -1990,6 +2045,14 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                 }
                 ctx.seen_pair_ptr[id] = 1;
                 const Pair& p = ctx.pairs_ptr[id];
+                if (ctx.verify_counter != nullptr) {
+                    const bool parent_owned =
+                        id < ctx.pair_owner->size() && (*ctx.pair_owner)[id] != 0;
+                    if (!parent_owned) {
+                        gc_verify_owned_child(p.car, ctx, "pair");
+                        gc_verify_owned_child(p.cdr, ctx, "pair");
+                    }
+                }
                 file_reclaim_mark_child(p.car, ctx);
                 const std::int64_t cdr_raw = p.cdr.val;
                 // (cdr_raw & 0x3F) == 1 iff low2==01 (Ref) && RefType==0 (RefPair).
@@ -2033,6 +2096,13 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                 ctx.vector_layout_ptr[id] == static_cast<std::uint8_t>(GcObjLayout::NoPointers)) {
                 ++ctx.nopointers_vecs_skipped;
                 return;
+            }
+            if (ctx.verify_counter != nullptr) {
+                const bool parent_owned = id < ctx.vec_owner->size() && (*ctx.vec_owner)[id] != 0;
+                if (!parent_owned) {
+                    for (const auto& el : ctx.vector_heap[id])
+                        gc_verify_owned_child(el, ctx, "vector");
+                }
             }
             for (const auto& el : ctx.vector_heap[id])
                 file_reclaim_mark_child(el, ctx);
@@ -2096,6 +2166,11 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         }
         if (id < ctx.seen_ev_cell.size() && !ctx.seen_ev_cell[id]) {
             ctx.seen_ev_cell[id] = 1;
+            if (ctx.verify_counter != nullptr) {
+                const bool parent_owned = id < ctx.cell_owner->size() && (*ctx.cell_owner)[id] != 0;
+                if (!parent_owned)
+                    gc_verify_owned_child(ctx.cells[id], ctx, "cell");
+            }
             file_reclaim_mark_child(ctx.cells[id], ctx);
         }
         return;
@@ -2597,6 +2672,13 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
     mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+    if (gc_verify_enabled()) {
+        mark_ctx.verify_counter = &gc_verify_shared_to_private_;
+        mark_ctx.pair_owner = &pair_arena_owner_;
+        mark_ctx.vec_owner = &vector_arena_owner_;
+        mark_ctx.cell_owner = &cell_arena_owner_;
+        mark_ctx.string_owner = &string_arena_owner_;
+    }
     std::vector<std::uint64_t> pending_closures;
     mark_ctx.pending_closures = &pending_closures;
     seed_pinned_closures_5535(closures_shards_, pending_pins, pending_closures);
@@ -3155,10 +3237,15 @@ struct Evaluator::IncGcState {
 
     void set_satb_active(bool on) noexcept {
         if (on && !satb_registered) {
-            g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
+            const auto prev = g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
+            if (prev == 0)
+                g_aura_gc_barrier_flags.fetch_or(kAuraGcBarrierSatb, std::memory_order_release);
             satb_registered = true;
         } else if (!on && satb_registered) {
-            g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
+            const auto prev = g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
+            if (prev == 1)
+                g_aura_gc_barrier_flags.fetch_and(static_cast<std::uint32_t>(~kAuraGcBarrierSatb),
+                                                  std::memory_order_release);
             satb_registered = false;
         }
     }
@@ -3514,6 +3601,13 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
     mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+    if (gc_verify_enabled()) {
+        mark_ctx.verify_counter = &gc_verify_shared_to_private_;
+        mark_ctx.pair_owner = &pair_arena_owner_;
+        mark_ctx.vec_owner = &vector_arena_owner_;
+        mark_ctx.cell_owner = &cell_arena_owner_;
+        mark_ctx.string_owner = &string_arena_owner_;
+    }
     std::vector<std::uint64_t> pending_closures;
     mark_ctx.pending_closures = &pending_closures;
     seed_pinned_closures_5535(closures_shards_, pending_pins, pending_closures);
@@ -4483,6 +4577,13 @@ bool Evaluator::reclaim_tw_incremental_step(
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
         mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+        if (gc_verify_enabled()) {
+            mark_ctx.verify_counter = &gc_verify_shared_to_private_;
+            mark_ctx.pair_owner = &pair_arena_owner_;
+            mark_ctx.vec_owner = &vector_arena_owner_;
+            mark_ctx.cell_owner = &cell_arena_owner_;
+            mark_ctx.string_owner = &string_arena_owner_;
+        }
         mark_ctx.pending_closures = &st.pending_closures;
 
         const PendingClosurePins pending_pins(*this);
@@ -4586,6 +4687,13 @@ bool Evaluator::reclaim_tw_incremental_step(
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
         mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+        if (gc_verify_enabled()) {
+            mark_ctx.verify_counter = &gc_verify_shared_to_private_;
+            mark_ctx.pair_owner = &pair_arena_owner_;
+            mark_ctx.vec_owner = &vector_arena_owner_;
+            mark_ctx.cell_owner = &cell_arena_owner_;
+            mark_ctx.string_owner = &string_arena_owner_;
+        }
         mark_ctx.pending_closures = &st.pending_closures;
 
         const PendingClosurePins remark_pins(*this);
@@ -4742,6 +4850,13 @@ bool Evaluator::reclaim_tw_incremental_step(
                                          st.seen_float,
                                          st.live_channel_ids};
             mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+            if (gc_verify_enabled()) {
+                mark_ctx.verify_counter = &gc_verify_shared_to_private_;
+                mark_ctx.pair_owner = &pair_arena_owner_;
+                mark_ctx.vec_owner = &vector_arena_owner_;
+                mark_ctx.cell_owner = &cell_arena_owner_;
+                mark_ctx.string_owner = &string_arena_owner_;
+            }
             mark_ctx.pending_closures = &st.pending_closures;
             const PendingClosurePins sweep_pins(*this);
             aura_pair_roots_scan_all(

@@ -324,9 +324,27 @@ extern "C" void aura_gc_sweep_end() noexcept {
 }
 
 // Issue #5715: process-wide SATB write-barrier state for incremental tri-color GC.
-// When g_aura_gc_satb_active == 0 (GC idle or sweeping), JIT/runtime write sites
-// pay only a single acquire load with a predicted-not-taken branch.
+// Issue #5736: writers load g_aura_gc_barrier_flags once. The SATB bit is set
+// only while g_aura_gc_satb_active is non-zero; the arena bit is set only
+// while at least one request-arena frame is live.
 std::atomic<std::uint32_t> g_aura_gc_satb_active{0};
+std::atomic<std::uint32_t> g_aura_gc_barrier_flags{0};
+static std::atomic<std::uint32_t> g_aura_gc_barrier_arena_depth{0};
+
+extern "C" void aura_gc_barrier_note_arena_push() noexcept {
+    if (g_aura_gc_barrier_arena_depth.fetch_add(1, std::memory_order_acq_rel) == 0)
+        g_aura_gc_barrier_flags.fetch_or(kAuraGcBarrierArena, std::memory_order_release);
+}
+
+extern "C" void aura_gc_barrier_note_arena_pop() noexcept {
+    const auto prev = g_aura_gc_barrier_arena_depth.fetch_sub(1, std::memory_order_acq_rel);
+    if (prev == 1) {
+        g_aura_gc_barrier_flags.fetch_and(static_cast<std::uint32_t>(~kAuraGcBarrierArena),
+                                          std::memory_order_release);
+    } else if (prev == 0) {
+        g_aura_gc_barrier_arena_depth.fetch_add(1, std::memory_order_relaxed);
+    }
+}
 namespace {
 std::mutex g_aura_gc_satb_mtx;
 std::vector<std::int64_t> g_aura_gc_satb_buf;

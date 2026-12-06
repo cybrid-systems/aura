@@ -15,6 +15,7 @@ module;
 #include "runtime_shared.h"
 #include "core/atomic_fence_port.h"
 #include "observability_metrics.h"
+#include "core/heap_budget.hh"         // Issue #5742: small-machine heap budget
 #include "reflect/hygiene_validate.hh" // Issue #1611: MutationReflectHealth
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "compiler/value_tags.h"       // Issue #2259: pure tag hot path + metrics
@@ -2462,7 +2463,21 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
             file_heap_bytes_trigger_.load(std::memory_order_relaxed);
     const bool pending_reclaim = aura_gc_pending_reclaim();
-    if (!due && !pending_reclaim)
+    // Issue #5742: sample the process budget on a coarse tick. A /proc read per
+    // allocation would dominate, and the budget only needs to react before the
+    // kernel OOM killer does. 90% of budget forces a cycle past the pacer window.
+    bool budget_pressure = false;
+    if ((gc_budget_poll_tick_.fetch_add(1, std::memory_order_relaxed) & 0x3FF) == 0) {
+        const auto budget = aura::heap_budget::snapshot();
+        gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
+        gc_heap_budget_bytes_.store(budget.budget, std::memory_order_relaxed);
+        gc_heap_rss_bytes_.store(budget.rss, std::memory_order_relaxed);
+        if (budget.pressure) {
+            gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
+            budget_pressure = true;
+        }
+    }
+    if (!due && !pending_reclaim && !budget_pressure)
         return;
     // #5729: a sweep that stood down still has to run when the mutator is not
     // filling a window (the arithmetic sibling allocates nothing). Once allocs
@@ -2486,7 +2501,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     const std::uint64_t live_after_mark = tw_last_live_.load(std::memory_order_relaxed);
     bool finish_for_empty_freelist = false;
     const bool pacer_cooldown_applies =
-        !pending_reclaim &&
+        !pending_reclaim && !budget_pressure &&
         (pace.enabled ? (last_mark_us >= kPacerMinCycleUsForCooldown)
                       : (last_mark_us != 0 && live_after_mark >= kTwPauseBudgetMinLive));
     if (pacer_cooldown_applies) {
@@ -10492,12 +10507,15 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     // from bindings_symid_, so a set! that writes only the string mirror
     // leaves the fast path reading the pre-set! value (a parameter set!
     // then spun its own while loop forever). Keep both mirrors in step.
+    const auto barrier = aura_gc_barrier_load();
     auto store_name_value = [&](types::EvalValue& slot) {
         if (is_cell(slot)) {
             const auto ci = as_cell_id(slot);
             if (ci < cells_.size())
                 store_cell_value(ci, *val);
         } else {
+            if ((barrier & kAuraGcBarrierSatb) != 0)
+                gc_satb_write_slow(slot);
             slot = *val;
         }
     };
@@ -10517,7 +10535,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         }
     };
     // Fallback 1: direct binding in current env
-    const auto active_arena_id = aura::req_arena::active_frame_id();
+    const auto active_arena_id = (barrier & kAuraGcBarrierArena) != 0
+                                     ? aura::req_arena::active_frame_id()
+                                     : std::uint64_t{0};
     for (auto& b : const_cast<Env&>(eval_env).bindings()) {
         if (b.first == name) {
             if (active_arena_id != 0 && eval_env.arena_frame_id() != active_arena_id)
@@ -10561,6 +10581,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                 } else {
                     if (active_arena_id != 0 && e.arena_frame_id() != active_arena_id)
                         arena_promote_value(*val, "env-set");
+                    if ((barrier & kAuraGcBarrierSatb) != 0)
+                        gc_satb_write_slow(it->second);
                     it->second = *val;
                 }
                 return true;

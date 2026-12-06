@@ -1,0 +1,32 @@
+{
+  "issue": 5742,
+  "title": "Issue #5742: heap budget from AURA_HEAP_MAX / cgroup v2-v1 / physical memory, measured as process RSS, sampled by the reclaim path and exposed in query:gc-pause-stats.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/core/heap_budget.hh",
+      "contains": [
+        "parse_bytes",
+        "cgroup_limit_bytes",
+        "budget_bytes",
+        "rss_bytes",
+        "pressure"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "src/compiler/evaluator_eval_flat.cpp",
+      "contains": ["heap_budget::snapshot", "gc_budget_pressure_events_", "budget_pressure"]
+    },
+    {
+      "ac": "AC3",
+      "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+      "contains": ["gc-heap-budget-bytes", "gc-heap-rss-bytes", "gc-budget-pressure-events"]
+    },
+    {
+      "ac": "AC4",
+      "path": "tests/python/process/alloc_stats.py",
+      "contains": ["Issue5742HeapBudgetTests", "AURA_HEAP_MAX"]
+    }
+  ]
+}

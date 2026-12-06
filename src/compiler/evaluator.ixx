@@ -750,7 +750,7 @@ public:
     // pool was set). Rebuilds binding_index_ for O(1) lookup.
     void replace_string_bindings(std::span<const std::pair<std::string, types::EvalValue>> bs) {
         const auto guard = lock_bindings_exclusive(); // Issue #4717: top_ rewrite
-        if (g_aura_gc_satb_active.load(std::memory_order_acquire) != 0) [[unlikely]] {
+        if ((aura_gc_barrier_load() & kAuraGcBarrierSatb) != 0) [[unlikely]] {
             for (const auto& old_b : bindings_)
                 aura_gc_satb_record_slow(old_b.second.val);
         }
@@ -6482,8 +6482,9 @@ public:
     [[nodiscard]] bool gc_satb_marking_active() const noexcept {
         return inc_gc_marking_.load(std::memory_order_acquire);
     }
-    inline void gc_satb_write(types::EvalValue old_val) noexcept {
-        if (!inc_gc_marking_.load(std::memory_order_acquire)) [[likely]]
+    // Caller already observed kAuraGcBarrierSatb on the shared flag word.
+    inline void gc_satb_write_slow(types::EvalValue old_val) noexcept {
+        if (!inc_gc_marking_.load(std::memory_order_acquire))
             return;
         if (types::is_bool(old_val) || types::is_void(old_val) || types::is_unspecified(old_val) ||
             types::is_primitive(old_val) || types::is_symbol(old_val))
@@ -6491,6 +6492,11 @@ public:
         if (types::is_int(old_val) && types::as_int(old_val) < (std::int64_t{1} << 40))
             return;
         gc_satb_record_slow(old_val);
+    }
+    inline void gc_satb_write(types::EvalValue old_val) noexcept {
+        if ((aura_gc_barrier_load() & kAuraGcBarrierSatb) == 0) [[likely]]
+            return;
+        gc_satb_write_slow(old_val);
     }
     void gc_satb_record_slow(types::EvalValue old_val) noexcept;
     // Issue #5784: record a value the tracer will not scan itself (a reused
@@ -6509,6 +6515,40 @@ public:
     }
     [[nodiscard]] std::uint64_t inc_gc_satb_writes_total() const noexcept {
         return inc_gc_satb_writes_total_.load(std::memory_order_relaxed);
+    }
+    // Issue #5736: AURA_GC_VERIFY reports shared -> private (arena-owned) edges
+    // the marker walked through; a non-zero count is a missed escape promotion.
+    [[nodiscard]] std::uint64_t gc_verify_shared_to_private() const noexcept {
+        return gc_verify_shared_to_private_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] static std::uint32_t gc_barrier_flags_snapshot() noexcept {
+        return aura_gc_barrier_load();
+    }
+    [[nodiscard]] static bool gc_verify_enabled() noexcept {
+        return (aura_gc_barrier_load() & kAuraGcBarrierVerify) != 0;
+    }
+    // Test-only (#5736): with AURA_GC_VERIFY=1 and AURA_GC_VERIFY_INJECT_MISS=1
+    // one escape write deliberately skips promotion, so the checker has a
+    // positive case. Never arm the inject switch outside a test.
+    [[nodiscard]] static bool gc_verify_inject_miss() noexcept {
+        if (!gc_verify_enabled())
+            return false;
+        static const bool armed =
+            ::aura::config::raw(::aura::config::Key::AURA_GC_VERIFY_INJECT_MISS) != nullptr;
+        return armed;
+    }
+    // Issue #5742: last sampled heap-budget snapshot and pressure events.
+    [[nodiscard]] std::uint64_t gc_heap_limit_bytes() const noexcept {
+        return gc_heap_limit_bytes_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_heap_budget_bytes() const noexcept {
+        return gc_heap_budget_bytes_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_heap_rss_bytes() const noexcept {
+        return gc_heap_rss_bytes_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_budget_pressure_events() const noexcept {
+        return gc_budget_pressure_events_.load(std::memory_order_relaxed);
     }
     // Issue #5737: type-precise object layout helpers & observability.
     void note_vector_write_layout(std::size_t idx, types::EvalValue val) noexcept {
@@ -7696,17 +7736,22 @@ public:
         // with the grow (recursive: alloc_cell may already hold it).
         bool root = false;
         bool escapes_arena = false;
-        if (auto* req_frame = aura::req_arena::current_frame()) {
-            std::scoped_lock lock(alloc_storage_lock_);
-            const std::uint64_t owner = ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
-            if (owner != req_frame->id)
-                escapes_arena = true;
+        const auto barrier = aura_gc_barrier_load();
+        if ((barrier & kAuraGcBarrierArena) != 0) {
+            if (auto* req_frame = aura::req_arena::current_frame()) {
+                std::scoped_lock lock(alloc_storage_lock_);
+                const std::uint64_t owner =
+                    ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
+                if (owner != req_frame->id)
+                    escapes_arena = true;
+            }
         }
         if (escapes_arena)
             arena_promote_value(v, "global-set");
         {
             std::scoped_lock lock(alloc_storage_lock_);
-            gc_satb_write(cells_[ci]);
+            if ((barrier & kAuraGcBarrierSatb) != 0)
+                gc_satb_write_slow(cells_[ci]);
             cells_[ci] = v;
             if (types::is_void(v))
                 note_cell_nil_assigned(ci);
@@ -10746,6 +10791,15 @@ private:
     std::atomic<std::uint64_t> inc_gc_slices_total_{0};
     std::atomic<std::uint64_t> inc_gc_cycles_total_{0};
     std::atomic<std::uint64_t> inc_gc_satb_writes_total_{0};
+    // Issue #5736: AURA_GC_VERIFY missed-promotion reports and one-shot diag.
+    std::atomic<std::uint64_t> gc_verify_shared_to_private_{0};
+    std::atomic<bool> gc_verify_reported_{false};
+    // Issue #5742: heap-budget sampling state (one /proc read per 1024 polls).
+    std::atomic<std::uint64_t> gc_budget_poll_tick_{0};
+    std::atomic<std::uint64_t> gc_heap_limit_bytes_{0};
+    std::atomic<std::uint64_t> gc_heap_budget_bytes_{0};
+    std::atomic<std::uint64_t> gc_heap_rss_bytes_{0};
+    std::atomic<std::uint64_t> gc_budget_pressure_events_{0};
     // Issue #5737: out-of-band vector layout tag (GcObjLayout::NoPointers vs Mixed),
     // separate byte-footprint reclaim trigger, and precise-scan observability counters.
     std::vector<std::uint8_t> vector_layout_;

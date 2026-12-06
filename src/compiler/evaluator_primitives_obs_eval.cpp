@@ -3052,6 +3052,15 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-incremental-slices", static_cast<std::int64_t>(ev.inc_gc_slices_total()));
             insert_kv("gc-incremental-cycles", static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
             insert_kv("gc-satb-writes", static_cast<std::int64_t>(ev.inc_gc_satb_writes_total()));
+            insert_kv("gc-barrier-flags",
+                      static_cast<std::int64_t>(ev.gc_barrier_flags_snapshot()));
+            insert_kv("gc-verify-shared-to-private",
+                      static_cast<std::int64_t>(ev.gc_verify_shared_to_private()));
+            insert_kv("gc-heap-limit-bytes", static_cast<std::int64_t>(ev.gc_heap_limit_bytes()));
+            insert_kv("gc-heap-budget-bytes", static_cast<std::int64_t>(ev.gc_heap_budget_bytes()));
+            insert_kv("gc-heap-rss-bytes", static_cast<std::int64_t>(ev.gc_heap_rss_bytes()));
+            insert_kv("gc-budget-pressure-events",
+                      static_cast<std::int64_t>(ev.gc_budget_pressure_events()));
             insert_kv("gc-nopointers-vecs-skipped",
                       static_cast<std::int64_t>(ev.gc_nopointers_vecs_skipped()));
             insert_kv("gc-nopointers-hashes-skipped",

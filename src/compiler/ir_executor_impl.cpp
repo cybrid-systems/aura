@@ -3694,8 +3694,8 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                             aura::escape::escape_enabled() && func.id < escape_maps_.size() &&
                             ops[0] < escape_maps_[func.id].size() &&
                             aura::escape::is_no_escape(escape_maps_[func.id][ops[0]]);
-                        if (!cell_is_local && aura::req_arena::current_frame() != nullptr &&
-                            context_.evaluator) {
+                        if (!cell_is_local && (aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+                            aura::req_arena::current_frame() != nullptr && context_.evaluator) {
                             context_.evaluator->arena_promote_value(locals[ops[1]], "global-set");
                         }
                         cell_heap_[cell_id] = locals[ops[1]];

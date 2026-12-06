@@ -2172,7 +2172,8 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
     add("fiber:spawn", [&ev](std::span<const EvalValue> a) -> EvalValue {
         // Issue #5714: write barrier — a spawned fiber's closure (and its
         // captured environment) can outlive the spawner's request arena.
-        if (!a.empty() && aura::req_arena::current_frame() != nullptr)
+        if (!a.empty() && (aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+            aura::req_arena::current_frame() != nullptr)
             ev.arena_promote_value(a[0], "fiber-spawn");
         if (a.empty() || !is_closure(a[0]))
             return make_bool(false);
@@ -3293,7 +3294,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         if (a.size() < 2 || !is_int(a[0]))
             return make_bool(false);
         // Issue #5714: write barrier — promote values escaping across channels.
-        if (aura::req_arena::current_frame() != nullptr)
+        if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+            aura::req_arena::current_frame() != nullptr)
             ev.arena_promote_value(a[1], "channel-send");
         // Issue #4494: a non-string used to return #f silently, so the
         // paired channel:recv blocked forever.

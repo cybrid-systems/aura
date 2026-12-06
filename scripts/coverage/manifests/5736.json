@@ -1,0 +1,37 @@
+{
+  "issue": 5736,
+  "title": "Issue #5736: the unified write barrier also carries AURA_GC_VERIFY (missed-promotion checker) and the write-path registry that keeps every reference store behind a barrier variant.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/compiler/runtime_shared.h",
+      "contains": [
+        "g_aura_gc_barrier_flags",
+        "kAuraGcBarrierSatb",
+        "kAuraGcBarrierArena",
+        "kAuraGcBarrierCard",
+        "kAuraGcBarrierVerify"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "src/compiler/evaluator_gc.cpp",
+      "contains": ["gc_verify_owned_child", "missed escape promotion", "gc_verify_enabled"]
+    },
+    {
+      "ac": "AC3",
+      "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+      "contains": ["gc-barrier-flags", "gc-verify-shared-to-private"]
+    },
+    {
+      "ac": "AC4",
+      "path": "scripts/coverage/checks/check_gc_write_barrier_coverage.py",
+      "contains": ["SITES", "gc_satb_write_slow", "--self-test"]
+    },
+    {
+      "ac": "AC5",
+      "path": "tests/python/process/alloc_stats.py",
+      "contains": ["Issue5736WriteBarrierTests", "gc-verify-shared-to-private"]
+    }
+  ]
+}

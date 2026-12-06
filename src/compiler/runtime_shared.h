@@ -303,8 +303,25 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
 extern std::atomic<std::uint32_t> g_aura_gc_satb_active;
 extern "C" void aura_gc_satb_record_slow(std::int64_t raw_val) noexcept;
 extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out);
+
+// Issue #5736: one flag word for every write barrier. The hot path loads
+// this once. A slow path then dispatches. kCard stays clear until a
+// non-moving generational prototype (#5744) is accepted.
+inline constexpr std::uint32_t kAuraGcBarrierSatb = 1u;
+inline constexpr std::uint32_t kAuraGcBarrierArena = 2u;
+inline constexpr std::uint32_t kAuraGcBarrierCard = 4u;
+// Issue #5736: AURA_GC_VERIFY arms the missed-promotion checker while marking.
+inline constexpr std::uint32_t kAuraGcBarrierVerify = 8u;
+extern std::atomic<std::uint32_t> g_aura_gc_barrier_flags;
+extern "C" void aura_gc_barrier_note_arena_push() noexcept;
+extern "C" void aura_gc_barrier_note_arena_pop() noexcept;
+
+inline std::uint32_t aura_gc_barrier_load() noexcept {
+    return g_aura_gc_barrier_flags.load(std::memory_order_acquire);
+}
+
 inline void aura_gc_satb_write_barrier(std::int64_t old_raw) noexcept {
-    if (g_aura_gc_satb_active.load(std::memory_order_acquire) != 0) [[unlikely]]
+    if ((aura_gc_barrier_load() & kAuraGcBarrierSatb) != 0) [[unlikely]]
         aura_gc_satb_record_slow(old_raw);
 }
 

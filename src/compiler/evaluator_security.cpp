@@ -3936,9 +3936,15 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
         return;
     // Issue #5714: publishing any value into workspace/mutate promotes it out
     // of any active request arena first so it survives arena exit.
-    if (aura::req_arena::current_frame() != nullptr) {
-        for (const auto& r : roots)
-            arena_promote_value(r, "mutate");
+    if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+        aura::req_arena::current_frame() != nullptr) {
+        for (const auto& r : roots) {
+            // Issue #5736: the same test-only switch as the vector-set path, so
+            // the AURA_GC_VERIFY checker has a reproducible positive case even
+            // when the value is published through the workspace sealer.
+            if (!gc_verify_inject_miss())
+                arena_promote_value(r, "mutate");
+        }
     }
     std::vector<types::EvalValue> work;
     work.reserve(roots.size());
