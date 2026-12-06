@@ -71,7 +71,11 @@ class AddNoIndex(unittest.TestCase):
         )
 
     def test_add_git_fails_and_rolls_back(self) -> None:
-        ran = self.aura("add", "remote-pkg@^0.1.0", "--git", str(self.root / "no-such-repo"))
+        # A well-formed git url (aura.toml validation only takes :// or git@
+        # forms), so the run reaches the missing-index path under test. The
+        # repository is never contacted: without an index nothing resolves.
+        url = (self.root / "no-such-repo").as_uri()
+        ran = self.aura("add", "remote-pkg@^0.1.0", "--git", url)
         self.assertNotEqual(ran.returncode, 0, ran.stdout)
         self.assertNotIn("added", ran.stdout)
         self.assertIn("aura index update", ran.stderr)
