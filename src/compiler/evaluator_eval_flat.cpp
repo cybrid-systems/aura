@@ -3445,6 +3445,24 @@ void Evaluator::park_raised_diagnostic(aura::diag::Diagnostic d) {
     park_pending_apply_diagnostic(std::move(d));
 }
 
+// Issue #5699: the integer loop calls a PURE aura_ext primitive in place.
+// BLOCKING (offload pool) and FIBER_AWARE (wait_fd) rows keep apply_closure.
+std::optional<Evaluator::ExtInlineCallee>
+Evaluator::ext_inline_callee(ClosureId cid) const noexcept {
+    if (!types::is_ffi_closure_id(cid))
+        return std::nullopt;
+    const auto fidx = types::ffi_closure_id_index(cid);
+    if (fidx >= ffi_runtime_.func_count())
+        return std::nullopt;
+    const auto& ff = ffi_runtime_.func_at(static_cast<std::size_t>(fidx));
+    if (ff.convention != 1 || ff.fn_ptr == nullptr)
+        return std::nullopt;
+    if ((ff.flags & AURA_EXT_PURE) == 0 ||
+        (ff.flags & (AURA_EXT_BLOCKING | AURA_EXT_FIBER_AWARE)) != 0)
+        return std::nullopt;
+    return ExtInlineCallee{ff.fn_ptr, ff.ext_nargs};
+}
+
 // apply_closure — looks up closures_, foreign functions, or IR bridge
 std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const EvalValue> args) {
     // Issue #4467: drop a message left by a caller that did not take it.
@@ -7685,6 +7703,32 @@ namespace {
         return nullptr;
     }
 
+    // #5699: (f <int>...) where f is a free variable bound to a PURE aura_ext
+    // primitive. The callee is resolved once per loop entry; the arguments
+    // are integer operands evaluated every step. The primitive gets tagged
+    // fixnum words, as apply_closure passes them, and must answer a fixnum;
+    // anything else (an error value, a float, a string) is a miss and the
+    // interpreter re-runs that step. PURE makes the repeated call
+    // unobservable.
+    struct ExtCall5699 {
+        aura::ast::NodeId call = aura::ast::NULL_NODE;
+        void* fn = nullptr;
+        int nargs = 0;
+        std::array<aura::ast::NodeId, 4> args{};
+    };
+    thread_local const ExtCall5699* tls_extcall_p_5699 = nullptr;
+    thread_local int tls_extcall_n_5699 = 0;
+    // closure_ffi_calls for the in-place calls (apply_closure bumps it too).
+    thread_local std::atomic<std::uint64_t>* tls_extcall_counter_5699 = nullptr;
+
+    const ExtCall5699* find_extcall_5699(aura::ast::NodeId node) noexcept {
+        for (int i = 0; i < tls_extcall_n_5699; ++i) {
+            if (tls_extcall_p_5699[i].call == node)
+                return &tls_extcall_p_5699[i];
+        }
+        return nullptr;
+    }
+
     // Re-index every step. Do not keep a pointer into the heap: a safepoint
     // can move the outer vector. No heap lock — vector-ref does not take one.
     bool read_vec_slot_int_5304(const Env& env, std::uint64_t slot, std::int64_t pos,
@@ -7740,6 +7784,11 @@ namespace {
                               const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
                               const Env& env, aura::ast::NodeId node, std::int64_t& out, int depth,
                               std::span<const FreeInt5066> frees);
+
+    bool eval_extcall_5699(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
+                           const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+                           const Env& env, const ExtCall5699& call, std::int64_t& out, int depth,
+                           std::span<const FreeInt5066> frees);
 
     std::optional<EvalValue> eval_fast_site_5066(const std::atomic<std::uint64_t>& top_gen,
                                                  std::uint64_t defuse,
@@ -7820,6 +7869,8 @@ namespace {
             if (find_vecref_5304(node) != nullptr)
                 return eval_vecref_int_5304(top_gen, defuse, flat, pool, env, node, out, depth,
                                             frees);
+            if (const auto* ext = find_extcall_5699(node))
+                return eval_extcall_5699(top_gen, defuse, flat, pool, env, *ext, out, depth, frees);
             for (int i = 0; i < tls_fast_i_n_5066; ++i) {
                 FastISite& inner = tls_fast_i_5066[i];
                 if (inner.flat != &flat || inner.node != node ||
@@ -8014,6 +8065,8 @@ namespace {
         }
         if (find_vecref_5304(node) != nullptr)
             return eval_vecref_int_5304(top_gen, defuse, flat, pool, env, node, out, depth, frees);
+        if (const auto* ext = find_extcall_5699(node))
+            return eval_extcall_5699(top_gen, defuse, flat, pool, env, *ext, out, depth, frees);
         const auto tag = flat.tag(node);
         if (tag == aura::ast::NodeTag::LiteralInt) {
             const auto mark = flat.marker(node);
@@ -8064,6 +8117,34 @@ namespace {
         return read_vec_slot_int_5304(env, vr->slot, ix, out);
     }
 
+    bool eval_extcall_5699(const std::atomic<std::uint64_t>& top_gen, std::uint64_t defuse,
+                           const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+                           const Env& env, const ExtCall5699& call, std::int64_t& out, int depth,
+                           std::span<const FreeInt5066> frees) {
+        if (depth > 6)
+            return false;
+        std::array<std::int64_t, 4> words{};
+        for (int i = 0; i < call.nargs; ++i) {
+            std::int64_t arg = 0;
+            if (!eval_index_int_5304(top_gen, defuse, flat, pool, env,
+                                     call.args[static_cast<std::size_t>(i)], arg, depth + 1, frees))
+                return false;
+            words[static_cast<std::size_t>(i)] = make_int(arg).val;
+        }
+        std::int64_t raw = 0;
+        std::array<char, 8> err{};
+        if (aura_ext_invoke(call.fn, words.data(), static_cast<std::size_t>(call.nargs), 0, &raw,
+                            err.data(), err.size()) != 0)
+            return false;
+        const EvalValue result{raw};
+        if (!types::is_int(result))
+            return false;
+        if (tls_extcall_counter_5699 != nullptr)
+            tls_extcall_counter_5699->fetch_add(1, std::memory_order_relaxed);
+        out = types::as_int(result);
+        return true;
+    }
+
     int param_index_5066(std::span<const aura::ast::SymId> params, aura::ast::SymId sym) noexcept {
         for (std::size_t i = 0; i < params.size(); ++i) {
             if (params[i] == sym)
@@ -8089,7 +8170,7 @@ namespace {
         if (tag == aura::ast::NodeTag::Variable)
             return param_index_5066(params, flat.sym_id(node)) >= 0;
         if (tag == aura::ast::NodeTag::Call)
-            return find_fast_site_5066(flat, node) != nullptr;
+            return find_fast_site_5066(flat, node) != nullptr || find_extcall_5699(node) != nullptr;
         return false;
     }
 
@@ -8315,6 +8396,15 @@ namespace {
         if (const auto* vr = find_vecref_5304(node))
             return collect_free_int_5066(flat, pool, env, params, vr->index, depth + 1, store,
                                          nfree, store_gen, folds);
+        if (const auto* ext = find_extcall_5699(node)) {
+            for (int i = 0; i < ext->nargs; ++i) {
+                if (!collect_free_int_5066(flat, pool, env, params,
+                                           ext->args[static_cast<std::size_t>(i)], depth + 1, store,
+                                           nfree, store_gen, folds))
+                    return false;
+            }
+            return true;
+        }
         if (const auto* fold = find_car_fold_5066(folds, node)) {
             if (!collect_free_int_5066(flat, pool, env, params, fold->head, depth + 1, store, nfree,
                                        store_gen, folds))
@@ -8975,6 +9065,54 @@ namespace {
         return vr;
     }
 
+    // #5699: a call whose callee is a free variable bound to an inline-able
+    // aura_ext primitive (Evaluator::ext_inline_callee) with the arity it
+    // was registered with. A named-let parameter in callee position varies
+    // per step and is not matched.
+    std::optional<ExtCall5699> match_extcall_5699(const aura::ast::FlatAST& flat,
+                                                  const aura::ast::StringPool& pool, const Env& env,
+                                                  std::span<const aura::ast::SymId> params,
+                                                  aura::ast::NodeId node) {
+        if (node >= flat.size() || flat.tag(node) != aura::ast::NodeTag::Call)
+            return std::nullopt;
+        const auto kids = flat.children(node);
+        if (kids.empty() || kids.size() > 5 || flat.tag(kids[0]) != aura::ast::NodeTag::Variable)
+            return std::nullopt;
+        if (param_index_5066(params, flat.sym_id(kids[0])) >= 0)
+            return std::nullopt;
+        auto* owner = env.owner();
+        if (owner == nullptr)
+            return std::nullopt;
+        const auto fn = read_any_5304(pool, env, flat.sym_id(kids[0]));
+        if (!fn || !is_closure(*fn))
+            return std::nullopt;
+        const auto callee = owner->ext_inline_callee(as_closure_id(*fn));
+        if (!callee || callee->nargs != kids.size() - 1)
+            return std::nullopt;
+        ExtCall5699 call;
+        call.call = node;
+        call.fn = callee->fn;
+        call.nargs = static_cast<int>(kids.size() - 1);
+        for (std::size_t i = 1; i < kids.size(); ++i)
+            call.args[i - 1] = kids[i];
+        return call;
+    }
+
+    struct ExtScope5699 {
+        ExtScope5699(const ExtCall5699* p, int n, std::atomic<std::uint64_t>* counter) noexcept {
+            tls_extcall_p_5699 = p;
+            tls_extcall_n_5699 = n;
+            tls_extcall_counter_5699 = counter;
+        }
+        ~ExtScope5699() {
+            tls_extcall_p_5699 = nullptr;
+            tls_extcall_n_5699 = 0;
+            tls_extcall_counter_5699 = nullptr;
+        }
+        ExtScope5699(const ExtScope5699&) = delete;
+        ExtScope5699& operator=(const ExtScope5699&) = delete;
+    };
+
     struct InvarScope5304 {
         InvarScope5304(const Invar5304* p, int n) noexcept {
             tls_invar_p_5304 = p;
@@ -9163,6 +9301,8 @@ namespace {
         int ninv = 0;
         std::array<VecRef5304, 8> vec_store{};
         int nvec = 0;
+        std::array<ExtCall5699, 4> ext_store{};
+        int next = 0;
         auto record_folds = [&](this auto& self, aura::ast::NodeId node, int depth) -> bool {
             if (depth > 6 || node >= flat.size())
                 return true;
@@ -9189,6 +9329,16 @@ namespace {
                     return false;
                 vec_store[static_cast<std::size_t>(nvec++)] = *vr;
                 return self(vr->index, depth + 1);
+            }
+            if (auto ext = match_extcall_5699(flat, pool, env, params, node)) {
+                if (next >= static_cast<int>(ext_store.size()))
+                    return false;
+                ext_store[static_cast<std::size_t>(next++)] = *ext;
+                for (int i = 0; i < ext->nargs; ++i) {
+                    if (!self(ext->args[static_cast<std::size_t>(i)], depth + 1))
+                        return false;
+                }
+                return true;
             }
             if (flat.tag(node) == aura::ast::NodeTag::Call) {
                 if (FastISite* site = find_fast_site_5066(flat, node))
@@ -9231,12 +9381,22 @@ namespace {
                     break;
                 }
             }
+            bool ext_arg = false;
+            for (int k = 0; k < next; ++k) {
+                if (ext_store[static_cast<std::size_t>(k)].call == arg_nodes[i]) {
+                    ext_arg = true;
+                    break;
+                }
+            }
             if (!accel_arg_ok_5066(flat, arg_nodes[i], params) &&
-                find_car_fold_5066(fold_span(), arg_nodes[i]) == nullptr && !invar_arg && !vec_arg)
+                find_car_fold_5066(fold_span(), arg_nodes[i]) == nullptr && !invar_arg &&
+                !vec_arg && !ext_arg)
                 return reject();
         }
         InvarScope5304 invar_scope(inv_store.data(), ninv);
         VecScope5304 vec_scope(vec_store.data(), nvec);
+        ExtScope5699 ext_scope(ext_store.data(), next,
+                               metrics != nullptr ? &metrics->closure_ffi_calls : nullptr);
         const auto folds = fold_span();
         const std::int64_t result_k = result_lit ? flat.int_val(result_node) : 0;
         const double result_d = result_float_lit ? flat.get_core(result_node).float_value : 0.0;
@@ -9272,6 +9432,11 @@ namespace {
                 self(fold->head, depth + 1);
                 for (int e = 0; e < fold->nextra; ++e)
                     self(fold->extra[static_cast<std::size_t>(e)], depth + 1);
+                return;
+            }
+            if (const auto* ext = find_extcall_5699(node)) {
+                for (int e = 0; e < ext->nargs; ++e)
+                    self(ext->args[static_cast<std::size_t>(e)], depth + 1);
                 return;
             }
             const auto tag = flat.tag(node);
@@ -9364,6 +9529,14 @@ namespace {
                                               flat, pool, env, node, ix, 0, frees))
                         return std::nullopt;
                     return make_int(ix);
+                }
+                if (const auto* ext = find_extcall_5699(node)) {
+                    std::int64_t value = 0;
+                    if (!eval_extcall_5699(top_gen,
+                                           g_cell_store_gen_5066.load(std::memory_order_acquire),
+                                           flat, pool, env, *ext, value, 0, frees))
+                        return std::nullopt;
+                    return make_int(value);
                 }
                 const auto tag = flat.tag(node);
                 if (tag == aura::ast::NodeTag::LiteralInt)

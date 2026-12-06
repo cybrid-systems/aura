@@ -3008,6 +3008,15 @@ public:
         return vector_heap_;
     }
 
+    // Issue #5699: an aura_ext primitive the interpreter's integer loop may
+    // call in place (PURE, not BLOCKING / FIBER_AWARE). Empty for any other
+    // closure; the call then takes apply_closure.
+    struct ExtInlineCallee {
+        void* fn = nullptr;
+        std::uint32_t nargs = 0;
+    };
+    [[nodiscard]] std::optional<ExtInlineCallee> ext_inline_callee(ClosureId cid) const noexcept;
+
     // IR closure bridge: called when a closure id is not in
     // closures_shards_[closures_shard_index(cid)].map.
     using ClosureBridgeFn = std::function<std::optional<EvalValue>(
