@@ -12,12 +12,7 @@
 extern "C" {
 #endif
 
-enum {
-    AURA_EXT_NAME_CAP = 160,
-    AURA_EXT_BLOB_BYTES = 1,
-    AURA_EXT_BLOB_F64 = 2,
-    AURA_EXT_BLOB_F32 = 3
-};
+enum { AURA_EXT_NAME_CAP = 160 };
 
 typedef struct aura_ext_sym {
     char name[AURA_EXT_NAME_CAP];
@@ -51,10 +46,6 @@ int aura_ext_offload_inline(void (*fn)(void* arg), void* arg);
 enum { AURA_EXT_PENDING_KIND = 63 };
 
 uint32_t aura_ext_count_args(const char* sig);
-
-/* Host-owned buffers addressed by a fixnum. Not a first-class bytes type. */
-aura_v aura_ext_blob_make(const void* data, size_t elem_size, size_t count, int kind);
-int aura_ext_blob_view(aura_v value, int kind, void** data, size_t* count);
 
 /* mode 0: evaluator string heap. mode 1: JIT string pool.
  * Returns 0 and writes *out. Nonzero writes err. */

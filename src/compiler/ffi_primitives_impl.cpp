@@ -700,12 +700,22 @@ namespace {
         return true;
     }
 
+    // Issue #5842: f64 / f32 vectors are first-class bytes holding the
+    // elements in native order (one representation in the interpreter,
+    // --jit and AOT-C; read them with bytes-ref 'f64le / 'f32le). No host
+    // blob table.
     extern "C" aura_v aura_ext_host_make_f64(const double* data, std::size_t len) {
-        return aura_ext_blob_make(data, sizeof(double), len, AURA_EXT_BLOB_F64);
+        if (len > SIZE_MAX / sizeof(double))
+            return AURA_V_VOID;
+        return aura_ext_host_make_bytes(reinterpret_cast<const std::uint8_t*>(data),
+                                        len * sizeof(double));
     }
 
     extern "C" aura_v aura_ext_host_make_f32(const float* data, std::size_t len) {
-        return aura_ext_blob_make(data, sizeof(float), len, AURA_EXT_BLOB_F32);
+        if (len > SIZE_MAX / sizeof(float))
+            return AURA_V_VOID;
+        return aura_ext_host_make_bytes(reinterpret_cast<const std::uint8_t*>(data),
+                                        len * sizeof(float));
     }
 
     extern "C" int aura_ext_host_bytes_view(aura_v value, aura_bytes_view* out) {
@@ -759,30 +769,32 @@ namespace {
         return 0;
     }
 
-    extern "C" int aura_ext_host_f64_view(aura_v value, aura_f64_view* out) {
-        void* raw = nullptr;
-        std::size_t count = 0;
-        if (out == nullptr)
+    // A typed view of bytes (or a string): the length must be a whole
+    // number of elements and the data aligned for the element type.
+    template <typename T> int ext_typed_view(aura_v value, const T*& data, std::size_t& len) {
+        aura_bytes_view bytes{};
+        if (aura_ext_host_bytes_view(value, &bytes) != 0)
             return -1;
-        *out = aura_f64_view{};
-        if (aura_ext_blob_view(value, AURA_EXT_BLOB_F64, &raw, &count) != 0)
+        if (bytes.len % sizeof(T) != 0 ||
+            reinterpret_cast<std::uintptr_t>(bytes.data) % alignof(T) != 0)
             return -1;
-        out->data = static_cast<const double*>(raw);
-        out->len = count;
+        data = reinterpret_cast<const T*>(bytes.data);
+        len = bytes.len / sizeof(T);
         return 0;
     }
 
+    extern "C" int aura_ext_host_f64_view(aura_v value, aura_f64_view* out) {
+        if (out == nullptr)
+            return -1;
+        *out = aura_f64_view{};
+        return ext_typed_view(value, out->data, out->len);
+    }
+
     extern "C" int aura_ext_host_f32_view(aura_v value, aura_f32_view* out) {
-        void* raw = nullptr;
-        std::size_t count = 0;
         if (out == nullptr)
             return -1;
         *out = aura_f32_view{};
-        if (aura_ext_blob_view(value, AURA_EXT_BLOB_F32, &raw, &count) != 0)
-            return -1;
-        out->data = static_cast<const float*>(raw);
-        out->len = count;
-        return 0;
+        return ext_typed_view(value, out->data, out->len);
     }
 
     extern "C" aura_v aura_ext_host_make_handle(void* ptr, void (*finalizer)(void*)) {

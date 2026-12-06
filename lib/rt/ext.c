@@ -2,8 +2,7 @@
  *
  * Linked into the aura process and compiled again into each --emit-binary
  * image (every C file under lib/rt). Host callbacks are installed by the process via
- * aura_ext_set_host; this file does not mint evaluator or AOT values itself
- * except for the fixnum blob table.
+ * aura_ext_set_host; this file does not mint evaluator or AOT values itself.
  *
  * Strict C17. Function symbols are copied with memcpy.
  */
@@ -14,7 +13,6 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <poll.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,13 +34,6 @@ typedef struct ExtImage {
     int live;
 } ExtImage;
 
-typedef struct ExtBlob {
-    void* data;
-    size_t count;
-    int kind;
-    int live;
-} ExtBlob;
-
 typedef struct ExtLoad {
     int image;
     const char* owner;
@@ -58,14 +49,6 @@ static uint32_t g_prim_cap;
 static ExtImage* g_images;
 static uint32_t g_image_n;
 static uint32_t g_image_cap;
-
-/* #5702: a BLOCKING primitive makes and reads blobs on an offload thread
- * while the fiber side does the same, so the table is locked. Row data is
- * malloc'd once and never moves; only the row array is reallocated. */
-static ExtBlob* g_blobs;
-static uint32_t g_blob_n;
-static uint32_t g_blob_cap;
-static pthread_mutex_t g_blob_mu = PTHREAD_MUTEX_INITIALIZER;
 
 static aura_host_api g_host_copy;
 static int g_host_ready;
@@ -488,64 +471,4 @@ int aura_ext_offload_inline(void (*fn)(void* arg), void* arg) {
     if (fn != 0)
         fn(arg);
     return AURA_EXT_OK;
-}
-
-static int grow_blobs(void) {
-    uint32_t cap = g_blob_cap == 0 ? 8u : g_blob_cap * 2u;
-    ExtBlob* grown = (ExtBlob*)realloc(g_blobs, (size_t)cap * sizeof *grown);
-    if (grown == 0)
-        return -1;
-    g_blobs = grown;
-    g_blob_cap = cap;
-    return 0;
-}
-
-aura_v aura_ext_blob_make(const void* data, size_t elem_size, size_t count, int kind) {
-    size_t bytes;
-    void* copy;
-    ExtBlob* row;
-    uint32_t index;
-    if (elem_size != 0 && count > (SIZE_MAX / elem_size))
-        return AURA_V_VOID;
-    bytes = elem_size * count;
-    copy = malloc(bytes == 0 ? 1 : bytes);
-    if (copy == 0)
-        return AURA_V_VOID;
-    if (data != 0 && bytes != 0)
-        memcpy(copy, data, bytes);
-    else
-        memset(copy, 0, bytes == 0 ? 1 : bytes);
-    pthread_mutex_lock(&g_blob_mu);
-    if (g_blob_n == g_blob_cap && grow_blobs() != 0) {
-        pthread_mutex_unlock(&g_blob_mu);
-        free(copy);
-        return AURA_V_VOID;
-    }
-    index = g_blob_n;
-    row = &g_blobs[index];
-    memset(row, 0, sizeof *row);
-    row->data = copy;
-    row->count = count;
-    row->kind = kind;
-    row->live = 1;
-    g_blob_n += 1;
-    pthread_mutex_unlock(&g_blob_mu);
-    return (aura_v)((uint64_t)index << 1);
-}
-
-int aura_ext_blob_view(aura_v value, int kind, void** data, size_t* count) {
-    uint64_t index;
-    int rc = -1;
-    if (!AURA_IS_FIXNUM(value) || data == 0)
-        return -1;
-    index = (uint64_t)value >> 1;
-    pthread_mutex_lock(&g_blob_mu);
-    if (index < g_blob_n && g_blobs[index].live && g_blobs[index].kind == kind) {
-        *data = g_blobs[index].data;
-        if (count != 0)
-            *count = g_blobs[index].count;
-        rc = 0;
-    }
-    pthread_mutex_unlock(&g_blob_mu);
-    return rc;
 }

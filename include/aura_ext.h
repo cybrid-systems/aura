@@ -64,9 +64,9 @@ typedef int64_t aura_v;
  * a pending value that becomes real when the call returns to the fiber. A
  * pending value is valid only as the primitive's return value or as an
  * argument to another host call during the same call; do not keep it.
- * make_bytes and make_external_bytes are pending values too (#5842), and
- * so are make_vector and make_list (#5841).
- * make_int, make_f64_vector, and make_f32_vector work as usual.
+ * make_bytes, make_external_bytes, make_f64_vector and make_f32_vector
+ * are pending values too (#5842), and so are make_vector and make_list
+ * (#5841). make_int works as usual.
  * fiber:cancel during a BLOCKING call returns the 'cancelled symbol to the
  * caller at once; the C call is not interrupted, its result is dropped when
  * it ends, and the finalizer of every handle it made is run.
@@ -127,6 +127,11 @@ typedef struct aura_host_api {
     aura_v (*make_bytes)(const uint8_t* bytes, size_t len);
     int (*bytes_view)(aura_v value, aura_bytes_view* out);
 
+    /* #5842: f64 / f32 vectors are first-class bytes holding the elements
+     * in native order (read with bytes-ref 'f64le / 'f32le on little-endian
+     * hosts). f64_view and
+     * f32_view accept bytes or a string whose length is a whole number of
+     * elements and whose data is aligned for the element type; -1 otherwise. */
     aura_v (*make_f64_vector)(const double* data, size_t len);
     int (*f64_view)(aura_v value, aura_f64_view* out);
 
@@ -136,8 +141,7 @@ typedef struct aura_host_api {
     aura_v (*make_error)(const char* message);
 
     /* Finalizer is a C function called once from c-close!, or NULL.
-     * Same slot shape as a c-handle. f32 views are host-owned buffers,
-     * not a c-view kind. */
+     * Same slot shape as a c-handle. */
     aura_v (*make_handle)(void* ptr, void (*finalizer)(void* ptr));
     int (*handle_ptr)(aura_v value, void** out);
 
