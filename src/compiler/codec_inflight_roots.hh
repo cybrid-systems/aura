@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <span>
 #include <vector>
 
 namespace aura::compiler::codec_inflight_roots {
@@ -166,7 +167,10 @@ inline void push_many(std::uint64_t frame_id, const std::int64_t* raw, std::size
         return;
     const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
     auto& frame = detail::frames()[frame_id];
-    frame.insert(frame.end(), raw, raw + n);
+    // Same half-open range as raw+n. Pointer arithmetic is a new
+    // module-tidy key on this header (no baseline entry).
+    const std::span<const std::int64_t> words(raw, n);
+    frame.insert(frame.end(), words.begin(), words.end());
 }
 
 inline void push_hash_slot(std::uint64_t frame_id, std::uint64_t hidx) {

@@ -51,6 +51,11 @@ CASES = (
         "jit_tail.TestIssue5174JitTailLoop.test_deep_mutual_refuses",
     ),
     (
+        5851,
+        "test_tail_call_void_matches_interpreter",
+        "jit_tail.TestIssue5174JitTailLoop.test_tail_call_void_matches_interpreter",
+    ),
+    (
         5175,
         "test_jit_values_match_interpreter",
         "jit_let.TestIssue5175JitLetBinding.test_jit_values_match_interpreter",

@@ -4102,6 +4102,7 @@ private:
                 return;
             case IROpcode::PrimCall: // prim id, arg base, argc, dst
                 remap(1);
+                remap(3); // result slot; the return Local reads the renamed one
                 return;
             case IROpcode::TopCellStore: // bank, value
                 remap(1);
