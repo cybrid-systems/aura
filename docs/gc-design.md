@@ -227,8 +227,8 @@ regions, SoA metadata, fragmentation, and committed-but-not-returned pages.
 The limit comes from the cgroup (v2 `memory.max`, v1 `memory.limit_in_bytes`)
 or physical memory, overridable with `AURA_HEAP_MAX` / `--heap-max`; the
 default is a fraction of the limit. Approaching the budget raises the pacer's
-collection intensity; exceeding it produces a diagnosable error instead of an
-OOM kill. Idle paths reclaim first, then return pages, so RSS follows load.
+collection intensity; exceeding it latches once and the eval loop returns a catchable OutOfMemory
+diagnostic (bind it with try/catch) carrying RSS and budget in MiB, instead of an OOM kill. It also prints AURA_HEAP_BUDGET: exceeded to stderr. Idle paths reclaim first, then return pages, so RSS follows load.
 
 ## 8. Measurement and Gates
 

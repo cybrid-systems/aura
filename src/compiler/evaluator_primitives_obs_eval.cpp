@@ -3061,6 +3061,8 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-heap-rss-bytes", static_cast<std::int64_t>(ev.gc_heap_rss_bytes()));
             insert_kv("gc-budget-pressure-events",
                       static_cast<std::int64_t>(ev.gc_budget_pressure_events()));
+            insert_kv("gc-heap-budget-exceeded-total",
+                      static_cast<std::int64_t>(ev.gc_heap_budget_exceeded_total()));
             insert_kv("gc-nopointers-vecs-skipped",
                       static_cast<std::int64_t>(ev.gc_nopointers_vecs_skipped()));
             insert_kv("gc-nopointers-hashes-skipped",

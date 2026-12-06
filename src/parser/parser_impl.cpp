@@ -1686,26 +1686,60 @@ NodeId parse_quote(ParserState& s) {
 
 NodeId parse_cond(ParserState& s) {
     s.lex.consume(); // 'cond'
+    // Issue #5857: R7RS (test) returns the test's value. Bind it once. Using
+    // the same node as both the if test and the then-value runs effects twice.
     struct Clause {
-        NodeId test; // NULL_NODE = else
-        NodeId val;
+        NodeId test = NULL_NODE; // NULL_NODE = else
+        NodeId val = NULL_NODE;
+        SymId value_tmp = INVALID_SYM;
+        std::uint32_t line = 0;
+        std::uint32_t column = 0;
     };
     std::vector<Clause> clauses;
+    int value_tmps = 0;
+    auto defer_at = [&](std::string msg, const Token& at) {
+        if (!s.deferred_error.empty())
+            return;
+        s.defer(std::move(msg));
+        s.deferred_line = at.line;
+        s.deferred_column = at.column;
+    };
     while (s.lex.peek().kind != TokenKind::RParen && !s.lex.eof()) {
         if (s.lex.peek().kind != TokenKind::LParen)
             break;
-        s.lex.consume(); // '('
+        auto clause_open = s.lex.consume(); // '('
         // Issue #4804: recognise `else` here instead of treating whatever
         // clause happens to be last as unconditional.
         NodeId cn = NULL_NODE;
         auto head = s.lex.peek();
         if (head.kind == TokenKind::Identifier && head.text == "else") {
-            s.lex.consume();
+            auto else_tok = s.lex.consume();
+            // (else) is not the (test) form; else still needs a body.
+            if (s.lex.peek().kind == TokenKind::RParen || s.lex.eof()) {
+                defer_at("cond else clause has no body", else_tok);
+                if (s.lex.peek().kind == TokenKind::RParen)
+                    s.lex.consume();
+                break;
+            }
         } else {
+            if (s.lex.peek().kind == TokenKind::RParen || s.lex.eof()) {
+                defer_at("cond clause is empty", clause_open);
+                if (s.lex.peek().kind == TokenKind::RParen)
+                    s.lex.consume();
+                break;
+            }
             cn = parse_expr(s);
             if (cn == NULL_NODE) {
                 skip_rparen(s);
                 break;
+            }
+            // R7RS (test): no body expressions. The clause value is the test.
+            if (s.lex.peek().kind == TokenKind::RParen) {
+                s.lex.consume();
+                auto tmp = s.pool.intern(std::format("__cond.{}", value_tmps++));
+                Clause only{cn, NULL_NODE, tmp, clause_open.line, clause_open.column};
+                clauses.push_back(only);
+                continue;
             }
         }
         auto v = parse_expr(s);
@@ -1723,19 +1757,43 @@ NodeId parse_cond(ParserState& s) {
             exprs.push_back(more);
         }
         s.lex.consume(); // ')'
-        clauses.push_back(
-            {cn, exprs.size() == 1 ? v : s.flat.add_begin(exprs.data(), exprs.size())});
+        auto body = exprs.size() == 1 ? v : s.flat.add_begin(exprs.data(), exprs.size());
+        Clause taken{cn, body, INVALID_SYM, clause_open.line, clause_open.column};
+        clauses.push_back(taken);
     }
     s.lex.consume(); // ')'
-    if (clauses.empty())
+    if (clauses.empty()) {
+        // A deferred clause diagnostic (empty clause, else with no body) must
+        // stay the only error. Returning NULL makes the top-level reader add
+        // "expected expression" and the caret lands on the wrong token.
+        if (!s.deferred_error.empty()) {
+            std::vector<NodeId> placeholder;
+            return s.flat.add_begin(placeholder);
+        }
         return NULL_NODE;
+    }
     // Issue #4804: the last clause used to seed the fold unconditionally, so
     // `(cond (a x) (b y))` ran `y` even when `b` was false. Seed with void
     // (as parse_case does) and keep every non-else test as a branch.
+    // Issue #5857: (let ((tmp test)) (if tmp tmp rest)) evaluates test once.
     std::vector<NodeId> none;
     NodeId result = s.flat.add_begin(none);
-    for (auto it = clauses.rbegin(); it != clauses.rend(); ++it)
-        result = it->test == NULL_NODE ? it->val : s.flat.add_if(it->test, it->val, result);
+    for (auto it = clauses.rbegin(); it != clauses.rend(); ++it) {
+        if (it->test == NULL_NODE) {
+            result = it->val;
+            continue;
+        }
+        if (it->value_tmp != INVALID_SYM) {
+            auto var = s.flat.add_variable(it->value_tmp);
+            auto val = s.flat.add_variable(it->value_tmp);
+            auto branch = s.flat.add_if(var, val, result);
+            result = s.flat.add_let(it->value_tmp, it->test, branch);
+            if (it->line != 0)
+                s.flat.set_loc(result, it->line, it->column);
+            continue;
+        }
+        result = s.flat.add_if(it->test, it->val, result);
+    }
     return result;
 }
 

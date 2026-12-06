@@ -1534,6 +1534,7 @@ static void print_top_help_4935() {
     std::println("  -e, --eval EXPR    evaluate EXPR");
     std::println("  --preset dev|ci|prod, --grant CAPS, --deny CAPS   capabilities");
     std::println("  --error-format json|text   one JSON diagnostic object (file runs)");
+    std::println("  --heap-max SIZE            process memory budget (AURA_HEAP_MAX), e.g. 2G");
     std::println("  --fmt, --typecheck, --query Q, --inspect           tools");
     std::println("  A tool positional that exists as a file is that file;");
     std::println("  any other positional is source text.");
@@ -5818,6 +5819,28 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             // Already consumed in the pre-parse loop (sets g_use_arena=false).
             if (a == "--no-arena")
                 continue;
+            // Issue #5742: --heap-max SIZE is the CLI face of AURA_HEAP_MAX;
+            // the budget is read lazily by the first allocation, so setenv here
+            // is early enough for the one-shot run.
+            if (a == "--heap-max" || a.starts_with("--heap-max=")) {
+                std::string_view size;
+                if (a.starts_with("--heap-max=")) {
+                    size = a.substr(std::string_view("--heap-max=").size());
+                } else if (i + 1 < argc) {
+                    size = argv[++i];
+                }
+                if (size.empty()) {
+                    std::println(std::cerr, "error: --heap-max requires a size (e.g. 2G)");
+                    std::println(std::cerr, "hint: 'aura --help' for usage");
+                    out.status = 2;
+                    return out;
+                }
+                // Use the config override (not setenv): the typed snapshot may
+                // already be built by the time option parsing runs, and the
+                // override reloads it so the budget sees the CLI value.
+                ::aura::config::set_override(::aura::config::Key::AURA_HEAP_MAX, size);
+                continue;
+            }
             if (a == "--keep-going") { // Issue #4909
                 keep_going_4909 = true;
                 continue;

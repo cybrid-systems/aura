@@ -6557,6 +6557,17 @@ public:
     [[nodiscard]] std::uint64_t gc_budget_pressure_events() const noexcept {
         return gc_budget_pressure_events_.load(std::memory_order_relaxed);
     }
+    // Issue #5742: one-shot budget-exceeded latch consumed by the eval loop,
+    // which returns a catchable OutOfMemory diagnostic (#5057 pattern).
+    [[nodiscard]] bool gc_heap_budget_exceeded_pending() const noexcept {
+        return gc_heap_budget_exceeded_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool take_gc_heap_budget_exceeded() noexcept {
+        return gc_heap_budget_exceeded_.exchange(false, std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_heap_budget_exceeded_total() const noexcept {
+        return gc_heap_budget_exceeded_total_.load(std::memory_order_relaxed);
+    }
     // Issue #5737: type-precise object layout helpers & observability.
     void note_vector_write_layout(std::size_t idx, types::EvalValue val) noexcept {
         if (idx < vector_layout_.size() &&
@@ -10814,6 +10825,9 @@ private:
     std::atomic<std::uint64_t> gc_heap_budget_bytes_{0};
     std::atomic<std::uint64_t> gc_heap_rss_bytes_{0};
     std::atomic<std::uint64_t> gc_budget_pressure_events_{0};
+    std::atomic<bool> gc_heap_budget_exceeded_{false};
+    std::atomic<std::uint64_t> gc_heap_budget_exceeded_total_{0};
+    std::atomic<bool> gc_budget_pressure_pending_{false};
     // Issue #5737: out-of-band vector layout tag (GcObjLayout::NoPointers vs Mixed),
     // separate byte-footprint reclaim trigger, and precise-scan observability counters.
     std::vector<std::uint8_t> vector_layout_;

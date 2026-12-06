@@ -27,6 +27,21 @@
       "ac": "AC4",
       "path": "tests/python/process/alloc_stats.py",
       "contains": ["Issue5742HeapBudgetTests", "AURA_HEAP_MAX"]
+    },
+    {
+      "ac": "AC5",
+      "path": "src/main.cpp",
+      "contains": ["--heap-max", "AURA_HEAP_MAX"]
+    },
+    {
+      "ac": "AC6",
+      "path": "src/compiler/evaluator_eval_flat.cpp",
+      "contains": ["heap budget exceeded", "ErrorKind::OutOfMemory"]
+    },
+    {
+      "ac": "AC7",
+      "path": "tests/python/process/alloc_stats.py",
+      "contains": ["test_budget_exceeded_is_a_catchable_error", "--heap-max"]
     }
   ]
 }

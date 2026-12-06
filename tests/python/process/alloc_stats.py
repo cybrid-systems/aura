@@ -1882,3 +1882,48 @@ class Issue5742HeapBudgetTests(unittest.TestCase):
         kv = self._run_budget({"AURA_HEAP_MAX": str(limit)})
         self.assertEqual(int(kv["LIMIT"]), limit, kv)
         self.assertEqual(int(kv["BUDGET"]), limit - (limit * 2 // 5), kv)
+
+    _OOM_PROG = """
+(define kept (quote ()))
+(define (busy i)
+  (if (= i 0) 0 (busy (- i 1))))
+(define (grow n)
+  (if (= n 0)
+      0
+      (begin
+        (set! kept (cons (make-vector 300000 0) kept))
+        (busy 300)
+        (grow (- n 1)))))
+(define r (try (begin (grow 300) "no-error") (catch e e)))
+(display "RESULT=") (display (if (string? r) r "non-string")) (newline)
+"""
+
+    def _run_oom(
+        self, extra_env: dict[str, str], argv_prefix: list[str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(self._OOM_PROG)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env.update(extra_env)
+        cmd = [str(AURA_BIN), *(argv_prefix or []), src_path]
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180)
+        finally:
+            os.unlink(src_path)
+
+    def test_budget_exceeded_is_a_catchable_error(self) -> None:
+        r = self._run_oom({"AURA_HEAP_MAX": "128M"})
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertIn("heap budget exceeded", r.stdout, r.stdout[-400:])
+        self.assertIn("AURA_HEAP_BUDGET: exceeded", r.stderr)
+
+    def test_heap_max_cli_flag_sets_the_budget(self) -> None:
+        r = self._run_oom({}, ["--heap-max", "128M"])
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertIn("heap budget exceeded", r.stdout, r.stdout[-400:])
+        helped = subprocess.run([str(AURA_BIN), "--help"], capture_output=True, text=True, timeout=60)
+        self.assertIn("--heap-max", helped.stdout + helped.stderr)
