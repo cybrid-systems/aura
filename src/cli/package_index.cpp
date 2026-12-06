@@ -1590,8 +1590,48 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         error = std::format("error: tag v{} is not the current commit", version);
         return false;
     }
+    // Issue #5866: hash the tag commit's tracked files, not the worktree.
+    // Ignored build products (native .so, caches) are absent from a fresh
+    // clone, so including them produced an index tree the checker rejects.
+    std::string listing;
+    if (!run_git({"-C", project.string(), "ls-tree", "-r", "-z", "HEAD"}, &listing, error))
+        return false;
+    std::vector<std::string> tracked;
+    std::size_t cursor = 0;
+    while (cursor < listing.size()) {
+        const std::size_t nul = listing.find('\0', cursor);
+        if (nul == std::string::npos) {
+            error = "error: git ls-tree output is malformed";
+            return false;
+        }
+        const std::string_view record(listing.data() + cursor, nul - cursor);
+        const std::size_t tab = record.find('\t');
+        if (tab == std::string_view::npos) {
+            error = "error: git ls-tree output is malformed";
+            return false;
+        }
+        const std::string_view meta = record.substr(0, tab);
+        const std::size_t space = meta.find(' ');
+        if (space == std::string_view::npos) {
+            error = "error: git ls-tree output is malformed";
+            return false;
+        }
+        const std::string_view mode = meta.substr(0, space);
+        const std::string_view path = record.substr(tab + 1);
+        if (mode == "160000") {
+            // Submodule gitlink: the commit tree has no blob and a plain
+            // clone leaves the directory empty. Skip rather than hash a
+            // possibly initialized checkout that the checker would not see.
+        } else if (mode == "100644" || mode == "100755" || mode == "120000") {
+            tracked.emplace_back(path);
+        } else {
+            error = std::format("error: unsupported git mode {} for {}", mode, path);
+            return false;
+        }
+        cursor = nul + 1;
+    }
     std::string tree;
-    if (!aura::pkg::canonical_tree_hash(project, false, tree, error))
+    if (!aura::pkg::canonical_tree_hash_from_list(project, tracked, tree, error))
         return false;
     std::string remote;
     std::string remote_error;

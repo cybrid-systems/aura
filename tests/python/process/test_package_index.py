@@ -50,6 +50,11 @@ CASES = (
         "an index checkout with README and LICENSE at the root still resolves",
         "PackageIndex.test_root_files_are_not_package_files",
     ),
+    (
+        5866,
+        "publish hashes the tag tree, not ignored worktree files",
+        "PackageIndex.test_publish_ignores_ignored_files",
+    ),
 )
 
 _DROP = (
@@ -337,6 +342,41 @@ class PackageIndex(unittest.TestCase):
         (project / "aura.lock").unlink(missing_ok=True)
         bad = self.invoke(project, ["run", "--quiet"], AURA_PKG_INDEX=str(index))
         self.assertNotEqual(bad.returncode, 0, bad.stdout)
+
+    def test_publish_ignores_ignored_files(self) -> None:
+        repo = self.root / "repos" / "ignoredpkg"
+        repo.mkdir(parents=True)
+        (repo / "aura.toml").write_text(
+            'name = "app"\nentry = "main.aura"\npreset = "dev"\n\n'
+            '[package]\nname = "ignoredpkg"\nversion = "1.0.0"\n'
+        )
+        (repo / "greet.aura").write_text('(export greet)\n(define (greet) "hello-ignored")\n')
+        (repo / ".gitignore").write_text("native/\n")
+        (repo / "native").mkdir()
+        (repo / "native" / "libignored.so").write_bytes(b"ignored build artifact")
+        git(repo, "init", "-b", "main")
+        head, worktree_tree = snap(repo, "v1.0.0")
+        clone = self.root / "tag-clone"
+        cloned = subprocess.run(
+            ["git", "clone", "--quiet", "--branch", "v1.0.0", str(repo), str(clone)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(cloned.returncode, 0, cloned.stderr)
+        clone_tree = canonical_tree_hash(clone)
+        # The ignored artifact is in the worktree but not in the tag.
+        self.assertNotEqual(worktree_tree, clone_tree)
+
+        index = self.root / "index"
+        write_config(index)
+        published = self.invoke(repo, ["publish", "--index", str(index)])
+        self.assertEqual(published.returncode, 0, published.stderr)
+        obj = json.loads(published.stdout)
+        self.assertEqual(obj["commit"], head)
+        self.assertEqual(obj["tree"], clone_tree)
+        checked = self.check(index)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
 
     def test_publish_appends_one_line(self) -> None:
         repo = self.root / "leftpkg"

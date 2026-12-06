@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -412,11 +413,8 @@ inline bool collect_files(const fs::path& root, const fs::path& dir, bool skip_s
     return true;
 }
 
-inline bool canonical_tree_hash(const fs::path& root, bool skip_sidecars, std::string& hash,
-                                std::string& error) {
-    std::vector<HashedFile> files;
-    if (!collect_files(root, root, skip_sidecars, files, error))
-        return false;
+inline bool hash_hashed_files(std::vector<HashedFile>& files, std::string& hash,
+                              std::string& error) {
     std::sort(files.begin(), files.end(),
               [](const HashedFile& left, const HashedFile& right) { return left.rel < right.rel; });
     std::string tar;
@@ -430,6 +428,63 @@ inline bool canonical_tree_hash(const fs::path& root, bool skip_sidecars, std::s
         return false;
     hash = "sha256:" + hex;
     return true;
+}
+
+// Issue #5866: publish must hash the tag's tracked files, not every file in
+// the worktree. A built native sidecar or a cache directory is ignored by
+// git and absent from a fresh clone, so walking the worktree produced a
+// digest the index checker could never reproduce. The caller passes the
+// paths from `git ls-tree -r -z HEAD`; this reads their contents and modes
+// from the clean checkout, exactly what the checker sees after cloning.
+inline bool collect_listed_files(const fs::path& root, std::span<const std::string> rels,
+                                 std::vector<HashedFile>& files, std::string& error) {
+    const auto exec_bits = fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec;
+    for (const std::string& rel_text : rels) {
+        if (rel_text.empty() || rel_text.front() == '/' || rel_text == ".." ||
+            rel_text.starts_with("../") || rel_text.find("/../") != std::string::npos) {
+            error = std::format("error: path \"{}\" is not hashed", rel_text);
+            return false;
+        }
+        const fs::path rel(rel_text);
+        const fs::path entry = root / rel;
+        std::error_code ec;
+        const fs::file_status st = fs::symlink_status(entry, ec);
+        if (ec) {
+            error = std::format("error: cannot stat {}: {}", entry.string(), ec.message());
+            return false;
+        }
+        if (fs::is_symlink(st)) {
+            error = std::format("error: symlink \"{}\" is not hashed", rel_text);
+            return false;
+        }
+        if (!fs::is_regular_file(st)) {
+            error = std::format("error: \"{}\" is not a regular file", entry.string());
+            return false;
+        }
+        HashedFile file;
+        file.rel = rel.generic_string();
+        file.exec = (st.permissions() & exec_bits) != fs::perms::none;
+        if (!read_binary(entry, file.bytes, error))
+            return false;
+        files.push_back(std::move(file));
+    }
+    return true;
+}
+
+inline bool canonical_tree_hash(const fs::path& root, bool skip_sidecars, std::string& hash,
+                                std::string& error) {
+    std::vector<HashedFile> files;
+    if (!collect_files(root, root, skip_sidecars, files, error))
+        return false;
+    return hash_hashed_files(files, hash, error);
+}
+
+inline bool canonical_tree_hash_from_list(const fs::path& root, std::span<const std::string> rels,
+                                          std::string& hash, std::string& error) {
+    std::vector<HashedFile> files;
+    if (!collect_listed_files(root, rels, files, error))
+        return false;
+    return hash_hashed_files(files, hash, error);
 }
 
 
