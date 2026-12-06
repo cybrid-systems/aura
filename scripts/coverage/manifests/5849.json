@@ -1,0 +1,22 @@
+{
+  "issue": 5849,
+  "title": "Issue #5849: the fiber stack pool is never destroyed, so orch workers that finish fibers during exit (after the LIFO atexit order destroyed a later-constructed function-local static) no longer push into a freed vector; the no-index aura add test uses a well-formed git url.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/serve/fiber.cpp",
+      "contains": [
+        "Issue #5849",
+        "static FiberStackPool* const pool = new FiberStackPool();"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "tests/python/process/test_pkg_add_no_index.py",
+      "contains": [
+        "url = (self.root / \"no-such-repo\").as_uri()",
+        "self.assertIn(\"aura index update\", ran.stderr)"
+      ]
+    }
+  ]
+}
