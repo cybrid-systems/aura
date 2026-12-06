@@ -68,6 +68,12 @@ third and fourth characters are `ra`, not a separate `ag` prefix).
 | 3 | `3/{name[0]}/{name}` |
 | 4 or more | `{name[0:2]}/{name[2:4]}/{name}` |
 
+Every package file is in a subdirectory, so the client and the checker
+ignore plain files at the root other than `config.json` (an index checkout
+keeps `README.md`, `LICENSE`, and `CONTRIBUTING.md` there). Dot entries
+and `schema/` are skipped too; any other file below the root must be a
+package file.
+
 Each file is NDJSON: one JSON object per line, one version per line. Lines
 are appended. A published version is not rewritten. Yanking sets `yanked` to
 `true` on that line and changes nothing else. Unknown fields are errors.
