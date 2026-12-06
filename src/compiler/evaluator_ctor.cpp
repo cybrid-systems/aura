@@ -306,31 +306,66 @@ Evaluator::Evaluator() {
         });
         // Issue #5856: aura_ext make_rows — nrows lists of ncols values each,
         // in a list, all under one lock hold.
-        ffi_runtime_.set_ext_rows(
-            [this](std::span<const EvalValue> cells, std::size_t ncols) -> EvalValue {
-                if (cells.empty() || ncols == 0)
-                    return types::make_void();
-                const std::size_t nrows = cells.size() / ncols;
+        auto rows_of = [this](std::span<const EvalValue> cells, std::size_t ncols) -> EvalValue {
+            if (cells.empty() || ncols == 0)
+                return types::make_void();
+            const std::size_t nrows = cells.size() / ncols;
+            const auto denied = [this] {
+                return primitives_detail::make_primitive_error(
+                    string_heap_, error_values_,
+                    std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Pairs)),
+                    primitive_error_counter_ptr());
+            };
+            ListCtorLockHold hold(*this);
+            std::vector<EvalValue> heads(nrows);
+            for (std::size_t r = 0; r < nrows; ++r) {
+                const auto row =
+                    mint_pair_run(cells.subspan(r * ncols, ncols), types::make_void(), true);
+                if (!row)
+                    return denied();
+                heads[r] = *row;
+            }
+            const auto out = mint_pair_run(heads, types::make_void(), true);
+            if (!out)
+                return denied();
+            bump_pair_alloc_count_n(static_cast<std::uint64_t>(cells.size() + nrows));
+            return *out;
+        };
+        ffi_runtime_.set_ext_rows(rows_of);
+        // Issue #5856: aura_ext make_rows_typed. Strings in one lock hold
+        // (unique, unindexed slots as above), the float vectors, then the rows.
+        ffi_runtime_.set_ext_rows_typed(
+            [this, rows_of](std::span<EvalValue> cells,
+                            std::span<const FFIRuntime::ExtTypedString> strs,
+                            std::span<const FFIRuntime::ExtTypedVector> vecs, std::size_t ncols,
+                            std::size_t float_mints) -> EvalValue {
+                // one hold for strings, vectors and rows: no collection
+                // between minting a cell and linking it into its row
                 ListCtorLockHold hold(*this);
-                std::vector<EvalValue> heads(nrows);
-                for (std::size_t r = 0; r < nrows; ++r) {
-                    const auto row =
-                        mint_pair_run(cells.subspan(r * ncols, ncols), types::make_void(), true);
-                    if (!row)
+                {
+                    const bool stamps = tenant_stamps_observable();
+                    for (const auto& s : strs) {
+                        const auto sid = string_heap_.mint_locked_bulk(std::string(s.text));
+                        if (stamps)
+                            note_inrange_string_mint(static_cast<std::size_t>(sid));
+                        cells[s.index] = types::make_string(sid);
+                    }
+                    const std::size_t charged = float_mints + (stamps ? 0 : strs.size());
+                    if (charged != 0)
+                        file_heap_allocs_since_reclaim_.fetch_add(charged,
+                                                                  std::memory_order_relaxed);
+                }
+                for (const auto& v : vecs) {
+                    const auto idx =
+                        mint_vector(std::vector<EvalValue>(v.items.begin(), v.items.end()), true);
+                    if (idx == kFileHeapMintDenied)
                         return primitives_detail::make_primitive_error(
                             string_heap_, error_values_,
-                            std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Pairs)),
+                            std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Vectors)),
                             primitive_error_counter_ptr());
-                    heads[r] = *row;
+                    cells[v.index] = types::make_vector(idx);
                 }
-                const auto out = mint_pair_run(heads, types::make_void(), true);
-                if (!out)
-                    return primitives_detail::make_primitive_error(
-                        string_heap_, error_values_,
-                        std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Pairs)),
-                        primitive_error_counter_ptr());
-                bump_pair_alloc_count_n(static_cast<std::uint64_t>(cells.size() + nrows));
-                return *out;
+                return rows_of(cells, ncols);
             });
     }
 

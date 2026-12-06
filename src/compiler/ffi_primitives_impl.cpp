@@ -219,6 +219,7 @@ extern "C" void aura_bytes_block_free(void* p);
 namespace {
     extern "C" std::int64_t aura_alloc_string(const char* text);
     extern "C" std::int64_t aura_alloc_float(double number);
+    extern "C" void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out);
     extern "C" double aura_float_ref(std::int64_t value);
 
     aura_v ext_host_error(const char* message) {
@@ -723,6 +724,210 @@ namespace {
         }
     }
 
+    // Issue #5856: every bytes cell of one make_rows_typed call, under one
+    // opaque lock: its own malloc block (owner, freed by the GC) and a full
+    // U8 view, the same pair make_bytes mints. Returns false when no
+    // evaluator heap is installed (out[k] holds void past a failed malloc).
+    bool ext_mint_bytes_batch(const aura_cell* cells, std::span<const std::size_t> at,
+                              std::span<types::EvalValue> out) {
+        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+            return false;
+        std::unique_lock<std::recursive_mutex> lk;
+        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+            lk = std::unique_lock<std::recursive_mutex>(*mu);
+        auto& heap = *g_ext_opaques;
+        auto mint = [&heap](void* p) {
+            auto packed = g_ext_runtime->mint_opaque_slot(heap, p);
+            if (packed == ~std::uint64_t{0}) {
+                const auto slot = static_cast<std::uint32_t>(heap.size());
+                heap.push_back(p);
+                g_ext_runtime->note_appended_opaque(heap);
+                packed = types::pack_opaque_index(slot, 0);
+            }
+            aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
+            return packed;
+        };
+        const std::string tag(kExtBytesTag);
+        for (std::size_t k = 0; k < at.size(); ++k) {
+            const aura_cell& c = cells[at[k]];
+            auto* block = static_cast<unsigned char*>(std::malloc(c.len == 0 ? 1 : c.len));
+            if (block == nullptr)
+                return false;
+            if (c.len != 0)
+                std::memcpy(block, c.u.p, c.len);
+            const auto owner = mint(block);
+            const auto owner_slot = types::opaque_slot_index(owner);
+            g_ext_runtime->add_native_handle(owner_slot, void_from_fn(&aura_bytes_block_free), tag,
+                                             nullptr);
+            const auto view = mint(block);
+            g_ext_runtime->add_native_view(
+                types::opaque_slot_index(view),
+                FFIRuntime::NativeView{owner_slot, 0, c.len, FFIRuntime::ViewKind::U8,
+                                       types::opaque_generation_of(owner)});
+            out[k] = types::make_opaque(view);
+        }
+        return true;
+    }
+
+    // Issue #5856: one cell as a plain aura_v through the make_* entry points
+    // (the BLOCKING / --jit / bare-runtime path of make_rows_typed).
+    aura_v ext_cell_value(const aura_cell& c) {
+        switch (c.kind) {
+            case AURA_CELL_VALUE:
+                return c.u.v;
+            case AURA_CELL_INT:
+                return aura_ext_host_make_int(c.u.i);
+            case AURA_CELL_FLOAT:
+                return aura_ext_host_make_float(c.u.f);
+            case AURA_CELL_STRING:
+                return aura_ext_host_make_string(static_cast<const char*>(c.u.p), c.len);
+            case AURA_CELL_BYTES:
+                return aura_ext_host_make_bytes(static_cast<const std::uint8_t*>(c.u.p), c.len);
+            case AURA_CELL_FLOATS: {
+                std::vector<aura_v> items(c.len);
+                const auto* d = static_cast<const double*>(c.u.p);
+                for (std::uint32_t i = 0; i < c.len; ++i)
+                    items[i] = aura_ext_host_make_float(d[i]);
+                return aura_ext_host_make_vector(items.data(), items.size());
+            }
+            default:
+                return ext_host_error("make_rows_typed: unknown cell kind");
+        }
+    }
+
+    extern "C" aura_v aura_ext_host_make_rows_typed(const aura_cell* cells, std::size_t nrows,
+                                                    std::size_t ncols) {
+        try {
+            if (g_ext_no_host)
+                return AURA_V_VOID;
+            if (nrows != 0 && ncols != 0 && cells == nullptr)
+                return ext_host_error("make_rows_typed: null cells");
+            if (ncols != 0 && nrows > std::numeric_limits<std::uint32_t>::max() / ncols)
+                return ext_host_error("make_rows_typed: too many cells");
+            if (nrows == 0)
+                return AURA_V_VOID;
+            const std::size_t n = nrows * ncols;
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto& c = cells[i];
+                if (c.kind > AURA_CELL_FLOATS)
+                    return ext_host_error("make_rows_typed: unknown cell kind");
+                if ((c.kind == AURA_CELL_STRING || c.kind == AURA_CELL_BYTES ||
+                     c.kind == AURA_CELL_FLOATS) &&
+                    c.len != 0 && c.u.p == nullptr)
+                    return ext_host_error("make_rows_typed: null data");
+            }
+            const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
+                              g_ext_runtime != nullptr && g_ext_runtime->has_ext_rows_typed();
+            if (!fast) {
+                std::vector<aura_v> values(n);
+                for (std::size_t i = 0; i < n; ++i) {
+                    values[i] = ext_cell_value(cells[i]);
+                    if (values[i] == AURA_V_VOID && cells[i].kind != AURA_CELL_VALUE)
+                        return AURA_V_VOID;
+                }
+                return aura_ext_host_make_rows(values.data(), nrows, ncols);
+            }
+            std::vector<types::EvalValue> values(n);
+            std::vector<double> floats;
+            std::vector<std::size_t> float_at; // cell index, or n + item index
+            std::vector<std::size_t> bytes_at;
+            std::vector<FFIRuntime::ExtTypedString> strs;
+            std::size_t nitems = 0;
+            {
+                std::size_t nf = 0, nb = 0, ns = 0;
+                for (std::size_t i = 0; i < n; ++i) {
+                    const auto k = cells[i].kind;
+                    nf += k == AURA_CELL_FLOAT || k == AURA_CELL_INT ? 1
+                          : k == AURA_CELL_FLOATS                    ? cells[i].len
+                                                                     : 0;
+                    nb += k == AURA_CELL_BYTES ? 1 : 0;
+                    ns += k == AURA_CELL_STRING ? 1 : 0;
+                }
+                floats.reserve(nf);
+                float_at.reserve(nf);
+                bytes_at.reserve(nb);
+                strs.reserve(ns);
+            }
+            for (std::size_t i = 0; i < n; ++i) {
+                const auto& c = cells[i];
+                switch (c.kind) {
+                    case AURA_CELL_VALUE:
+                        values[i] = types::EvalValue{static_cast<std::int64_t>(c.u.v)};
+                        break;
+                    case AURA_CELL_INT:
+                        if (c.u.i > AURA_FIXNUM_MAX || c.u.i < AURA_FIXNUM_MIN) {
+                            floats.push_back(static_cast<double>(c.u.i));
+                            float_at.push_back(i);
+                        } else {
+                            values[i] = types::EvalValue{
+                                static_cast<std::int64_t>(static_cast<std::uint64_t>(c.u.i) << 1)};
+                        }
+                        break;
+                    case AURA_CELL_FLOAT:
+                        floats.push_back(c.u.f);
+                        float_at.push_back(i);
+                        break;
+                    case AURA_CELL_STRING:
+                        strs.push_back(
+                            {i, std::string_view(static_cast<const char*>(c.u.p), c.len)});
+                        break;
+                    case AURA_CELL_BYTES:
+                        bytes_at.push_back(i);
+                        break;
+                    default: // AURA_CELL_FLOATS
+                        nitems += c.len;
+                        break;
+                }
+            }
+            // the vector items: pre-minted floats in one buffer
+            std::vector<types::EvalValue> items(nitems);
+            std::vector<FFIRuntime::ExtTypedVector> vecs;
+            {
+                std::size_t at = 0;
+                for (std::size_t i = 0; i < n; ++i) {
+                    const auto& c = cells[i];
+                    if (c.kind != AURA_CELL_FLOATS)
+                        continue;
+                    const auto* d = static_cast<const double*>(c.u.p);
+                    for (std::uint32_t k = 0; k < c.len; ++k) {
+                        floats.push_back(d[k]);
+                        float_at.push_back(n + at + k);
+                    }
+                    vecs.push_back(
+                        {i, std::span<const types::EvalValue>(items.data() + at, c.len)});
+                    at += c.len;
+                }
+            }
+            if (!floats.empty()) {
+                std::vector<std::int64_t> boxed(floats.size());
+                aura_alloc_floats(floats.data(), floats.size(), boxed.data());
+                for (std::size_t k = 0; k < floats.size(); ++k) {
+                    const auto at = float_at[k];
+                    (at < n ? values[at] : items[at - n]) = types::EvalValue{boxed[k]};
+                }
+            }
+            if (!bytes_at.empty()) {
+                std::vector<types::EvalValue> minted(bytes_at.size());
+                if (!ext_mint_bytes_batch(cells, bytes_at, minted))
+                    return ext_host_error("make_rows_typed: bytes mint failed");
+                for (std::size_t k = 0; k < bytes_at.size(); ++k) {
+                    values[bytes_at[k]] = minted[k];
+                    ext_keep_eval(minted[k].val); // Issue #5841: rooted like make_bytes
+                }
+            }
+            if (auto* roots = t_ext_roots; roots != nullptr)
+                ext_flush_roots(*roots);
+            const aura_v out =
+                g_ext_runtime->ext_rows_typed(values, strs, vecs, ncols, floats.size()).val;
+            ext_keep_eval(out);
+            return out;
+        } catch (const std::bad_alloc&) {
+            return ext_host_error("make_rows_typed: out of memory");
+        } catch (const std::exception&) {
+            return ext_host_error("make_rows_typed: failed");
+        }
+    }
+
     // Live first-class bytes -> (data, len). Caller does not hold the lock.
     bool ext_resolve_bytes(aura_v value, const std::uint8_t*& data, std::size_t& len) {
         if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
@@ -1010,6 +1215,7 @@ namespace {
         api.make_vector = aura_ext_host_make_vector;
         api.make_list = aura_ext_host_make_list;
         api.make_rows = aura_ext_host_make_rows;
+        api.make_rows_typed = aura_ext_host_make_rows_typed;
         aura_ext_set_host(&api);
     }
 } // namespace

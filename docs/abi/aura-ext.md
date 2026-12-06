@@ -115,6 +115,20 @@ added at the end. The host provides:
   database driver returning rows) pays per value only for the values
   themselves. Same lifetime and BLOCKING rules as `make_list`;
   `examples/aura-ext/demo.c` `list_rows` builds 4-column rows with it.
+- `make_rows_typed(cells, nrows, ncols)` (`AURA_EXT_HAS_MAKE_ROWS_TYPED`):
+  the same rows from `aura_cell`s that describe each value in place
+  instead of making it first: `AURA_CELL_INT` (`u.i`), `AURA_CELL_FLOAT`
+  (`u.f`), `AURA_CELL_STRING` / `AURA_CELL_BYTES` (`u.p`, `len` bytes the
+  extension still owns), `AURA_CELL_FLOATS` (`u.p`, `len` doubles, a
+  vector of floats) and `AURA_CELL_VALUE` (`u.v`, any value). The host
+  mints in bulk: the floats under one pool lock, the strings under one
+  heap lock, all the bytes cells in one owner block (each value is a view
+  into it, freed when the last view is gone), then the pairs as one run.
+  Data pointers are read only during the call. The result equals making
+  each value with `make_*` and calling `make_rows`; on a BLOCKING pool
+  thread, under `--jit` and in an AOT-C image it is built exactly that
+  way. `examples/aura-ext/demo.c` `typed_rows` builds 6-column rows with
+  it.
 - Strings from `make_string` are fresh, unique values (as before); the
   interpreter no longer enters them in its content index, the same rule as
   the cells of `csv->rows`.

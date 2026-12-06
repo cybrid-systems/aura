@@ -8842,6 +8842,56 @@ std::int64_t aura_alloc_float(double value) {
     return aura::compiler::types::make_float_raw_v2(static_cast<std::uint64_t>(idx));
 }
 
+// Issue #5856: n boxes in one pool lock (aura_ext make_rows_typed). Takes
+// this owner's freed slots first (one pass over the free list from the back,
+// the order aura_alloc_float reuses them in), then fresh slots. The caller
+// charges the reclaim window once for all n.
+void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out) {
+    if (n == 0)
+        return;
+    std::scoped_lock lock(g_float_pool_mtx);
+    const std::uint64_t owner = aura_jit_float_owner_tenant();
+    std::size_t k = 0;
+    auto stamp = [&](std::size_t idx) {
+        g_float_pool[idx] = values[k];
+        g_float_tenants[idx] = owner;
+        g_float_on_freelist[idx] = 0;
+        g_float_mint_serial[idx] = ++g_float_mint_serial_next;
+        out[k] = aura::compiler::types::make_float_raw_v2(static_cast<std::uint64_t>(idx));
+        ++k;
+    };
+    const std::size_t pool = g_float_pool.size();
+    if (g_float_tenants.size() < pool)
+        g_float_tenants.resize(pool, 0);
+    if (g_float_on_freelist.size() < pool)
+        g_float_on_freelist.resize(pool, 0);
+    if (g_float_mint_serial.size() < pool)
+        g_float_mint_serial.resize(pool, 0);
+    if (!g_float_free_list.empty()) {
+        // keep the entries not taken, in order
+        std::size_t keep = g_float_free_list.size();
+        for (std::size_t i = g_float_free_list.size(); i-- > 0 && k < n;) {
+            const std::size_t cand = g_float_free_list[i];
+            if (cand >= pool || g_float_tenants[cand] != owner)
+                continue;
+            stamp(cand);
+            g_float_free_list[i] = pool; // taken (no slot has this index yet)
+            keep = i;
+        }
+        if (keep != g_float_free_list.size())
+            std::erase(g_float_free_list, pool);
+    }
+    if (k == n)
+        return;
+    const std::size_t end = pool + (n - k);
+    g_float_pool.resize(end, 0.0);
+    g_float_tenants.resize(end, 0);
+    g_float_on_freelist.resize(end, 0);
+    g_float_mint_serial.resize(end, 0);
+    for (std::size_t idx = pool; idx < end; ++idx)
+        stamp(idx);
+}
+
 double aura_float_ref(std::int64_t val) {
     if (!aura::compiler::types::is_float_raw_v2(val))
         return 0.0;

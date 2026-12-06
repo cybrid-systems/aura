@@ -32,6 +32,8 @@ extern "C" {
 /* Feature macro: this header declares aura_host_api.make_rows (#5856), so
  * an extension can compile one source against older and newer headers. */
 #define AURA_EXT_HAS_MAKE_ROWS 1
+/* Feature macro: aura_host_api.make_rows_typed and aura_cell (#5856). */
+#define AURA_EXT_HAS_MAKE_ROWS_TYPED 1
 
 typedef int64_t aura_v;
 
@@ -109,6 +111,26 @@ typedef struct aura_f32_view {
 
 /* size is sizeof(aura_host_api) as compiled by the host. Later fields are
  * additive. Callers must not read past size. */
+/* #5856: one cell of make_rows_typed. */
+enum {
+    AURA_CELL_VALUE = 0,  /* u.v, any aura_v */
+    AURA_CELL_INT = 1,    /* u.i (a float when outside the fixnum range) */
+    AURA_CELL_FLOAT = 2,  /* u.f */
+    AURA_CELL_STRING = 3, /* u.p, len bytes of UTF-8 */
+    AURA_CELL_BYTES = 4,  /* u.p, len bytes */
+    AURA_CELL_FLOATS = 5  /* u.p, len doubles -> a vector of floats */
+};
+typedef struct aura_cell {
+    uint32_t kind;
+    uint32_t len;
+    union {
+        aura_v v;
+        int64_t i;
+        double f;
+        const void* p;
+    } u;
+} aura_cell;
+
 typedef struct aura_host_api {
     uint32_t size;
     uint32_t abi;
@@ -173,6 +195,16 @@ typedef struct aura_host_api {
      * (one lock for every pair instead of one make_list per row). Same
      * lifetime and BLOCKING rules as make_list. Check size before use. */
     aura_v (*make_rows)(const aura_v* cells, size_t nrows, size_t ncols);
+
+    /* #5856: make_rows over typed cells. The extension describes each value
+     * in place (an int, a float, string / bytes data it still owns, a float
+     * vector) and the host mints all of them in bulk: one lock for the
+     * strings, one pool lock for the floats, one owner block for all the
+     * bytes (each bytes value is a view into it), then the rows as one pair
+     * run. Data pointers are read only during the call. Same result, lifetime
+     * and BLOCKING rules as building the values with make_* and calling
+     * make_rows. Check size before use. */
+    aura_v (*make_rows_typed)(const aura_cell* cells, size_t nrows, size_t ncols);
 } aura_host_api;
 
 typedef struct aura_prim_desc {

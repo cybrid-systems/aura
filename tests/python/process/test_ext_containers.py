@@ -31,6 +31,10 @@ CASES = (
     (5856, "make_rows strings act like any string", "ExtContainers.test_make_rows_strings"),
     (5856, "10000 make_rows rows survive collections", "ExtContainers.test_make_rows_survive_gc"),
     (5856, "BLOCKING make_rows materialize on the caller", "ExtContainers.test_make_rows_blocking"),
+    (5856, "make_rows_typed rows agree in three modes", "ExtContainers.test_typed_rows_three_modes"),
+    (5856, "make_rows_typed equals make_rows", "ExtContainers.test_typed_rows_match_make_rows"),
+    (5856, "10000 make_rows_typed rows survive collections", "ExtContainers.test_typed_rows_survive_gc"),
+    (5856, "BLOCKING make_rows_typed materialize on the caller", "ExtContainers.test_typed_rows_blocking"),
 )
 
 _PRELUDE = """(require "std/ffi" all:)
@@ -41,6 +45,8 @@ _PRELUDE = """(require "std/ffi" all:)
 (define rows-ns (ext:func img "rows_ns"))
 (define list-rows (ext:func img "list_rows"))
 (define slow-list-rows (ext:func img "slow_list_rows"))
+(define typed-rows (ext:func img "typed_rows"))
+(define slow-typed-rows (ext:func img "slow_typed_rows"))
 """
 
 _THREE = """(define (show r)
@@ -133,6 +139,63 @@ _LGC = """(define (churn n)
   (if (null? xs) acc (count-bad (cdr xs) (+ i 1) (+ acc (bad-row (car xs) i)))))
 (display (length rs)) (newline)
 (display (count-bad rs 0 0)) (newline)
+"""
+
+
+_TROWS = """(define rs (typed-rows 3))
+(display (length rs)) (newline)
+(define (show r)
+  (display (length r)) (display " ")
+  (display (car r)) (display " ")
+  (display (cadr r)) (display " ")
+  (display (caddr r)) (display " ")
+  (display (bytes->string (cadddr r))) (display " ")
+  (display (bytes-length (cadddr r))) (display " ")
+  (display (vector-ref (list-ref r 4) 1)) (display " ")
+  (display (list-ref r 5)) (newline))
+(show (car rs))
+(show (caddr rs))
+(display (length (typed-rows 0))) (newline)
+(write (list (car (car rs)) (cadr (car rs)) (caddr (car rs)) (list-ref (car rs) 4))) (newline)
+"""
+_TROWS_OUT = '3\n6 0 r0 0.5 b0 2 0.25 #t\n6 2 r2 2.5 b2 2 2.25 #t\n0\n(0 "r0" 0.5 #(0.0 0.25))\n'
+
+# The first four columns are the list_rows cells; strings, floats and
+# bytes compare equal value by value.
+_TMATCH = """(define (head4 r) (list (car r) (cadr r) (caddr r) (bytes->string (cadddr r))))
+(define a (map head4 (typed-rows 500)))
+(define b (map head4 (list-rows 500)))
+(display (equal? a b)) (newline)
+(display (map (lambda (r) (string? (cadr r))) (typed-rows 2))) (newline)
+(display (map (lambda (r) (bytes? (cadddr r))) (typed-rows 2))) (newline)
+(display (map (lambda (r) (vector? (list-ref r 4))) (typed-rows 2))) (newline)
+"""
+_TMATCH_OUT = "#t\n(#t #t)\n(#t #t)\n(#t #t)\n"
+
+_TGC = """(define (churn n)
+  (let loop ((i 0) (acc (list)))
+    (if (= i n) (length acc)
+        (loop (+ i 1) (cons (string-append "s" (number->string i)) acc)))))
+(define rs (typed-rows 10000))
+(gc-heap)
+(churn 50000)
+(gc-heap)
+(define (bad-row r i)
+  (if (and (= (car r) i)
+           (string=? (cadr r) (string-append "r" (number->string i)))
+           (= (caddr r) (+ i 0.5))
+           (string=? (bytes->string (cadddr r)) (string-append "b" (number->string i)))
+           (= (vector-ref (list-ref r 4) 0) i)
+           (= (vector-ref (list-ref r 4) 1) (+ i 0.25)))
+      0 1))
+(define (count-bad xs i acc)
+  (if (null? xs) acc (count-bad (cdr xs) (+ i 1) (+ acc (bad-row (car xs) i)))))
+(display (length rs)) (newline)
+(display (count-bad rs 0 0)) (newline)
+(set! rs #f)
+(gc-heap)
+(define rs2 (typed-rows 200))
+(display (count-bad rs2 0 0)) (newline)
 """
 
 
@@ -260,6 +323,62 @@ class ExtContainers(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr[-1500:])
             self.assertIn("VAL n=200", proc.stdout)
             self.assertIn("VAL last=r199", proc.stdout)
+            self.assertIn("DONE", proc.stdout)
+
+    def test_typed_rows_three_modes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _TROWS)
+            interp = _run([*BASE, "case.aura"], work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-800:])
+            self.assertEqual(interp.stdout, _TROWS_OUT)
+            jit = _run([*BASE, "--jit", "case.aura"], work)
+            self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
+            self.assertEqual(jit.stdout, _TROWS_OUT)
+            emitted = _run([*BASE, "--emit-binary", "case.aura", "caseb"], work)
+            self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
+            aot = subprocess.run([str(work / "caseb")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
+            self.assertEqual(aot.stdout, _TROWS_OUT)
+
+    def test_typed_rows_match_make_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _TMATCH)
+            for mode in ([], ["--jit"]):
+                proc = _run([*BASE, *mode, "case.aura"], work)
+                self.assertEqual(proc.returncode, 0, f"{mode}: {proc.stderr[-800:]}")
+                self.assertEqual(proc.stdout, _TMATCH_OUT, f"{mode}")
+
+    def test_typed_rows_survive_gc(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _TGC)
+            for mode in ([], ["--jit"]):
+                proc = _run([*BASE, *mode, "case.aura"], work)
+                self.assertEqual(proc.returncode, 0, f"{mode}: {proc.stderr[-800:]}")
+                self.assertEqual(proc.stdout.splitlines()[:3], ["10000", "0", "0"], f"{mode}: {proc.stdout[-400:]}")
+
+    def test_typed_rows_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            body = """
+(define got (fiber:join (fiber:spawn (lambda () (slow-typed-rows 200 20)))))
+(display (string-append "VAL n=" (number->string (length got)) "\\n"))
+(display (string-append "VAL last=" (cadr (car (reverse got))) "\\n"))
+(display (string-append "VAL v=" (number->string (vector-ref (list-ref (car (reverse got)) 4) 1)) "\\n"))
+(display "DONE\\n")
+"""
+            self._script(work, body)
+            proc = _run(
+                ["--serve-async-bench", "case.aura", "--worker-threads=1"],
+                work,
+                {"AURA_SANDBOX": "off", "AURA_PIPELINE_STRICT": "0", "AURA_OFFLOAD_THREADS": "4"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr[-1500:])
+            self.assertIn("VAL n=200", proc.stdout)
+            self.assertIn("VAL last=r199", proc.stdout)
+            self.assertIn("VAL v=199.25", proc.stdout)
             self.assertIn("DONE", proc.stdout)
 
 
