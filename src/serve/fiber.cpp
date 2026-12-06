@@ -1362,8 +1362,17 @@ namespace {
     class FiberStackPool {
     public:
         static FiberStackPool& instance() {
-            static FiberStackPool pool;
-            return pool;
+            // Issue #5849: never destroyed. The pool is first touched by the
+            // first spawn, which runs after the orch scheduler holder has
+            // registered its atexit join (#4831). A function-local static
+            // registered later is destroyed earlier (LIFO), so at exit the
+            // pool's vector was freed while the orch workers were still
+            // finishing fibers and pushing their stacks into it (ASan
+            // heap-use-after-free in release(); "double free or corruption"
+            // when the worker's tcache was torn down). The mappings it holds
+            // go with the process anyway.
+            static FiberStackPool* const pool = new FiberStackPool();
+            return *pool;
         }
 
         PooledStack acquire(std::size_t stack_size, std::size_t guard) {
