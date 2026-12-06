@@ -849,6 +849,13 @@ public:
                                       std::vector<types::EvalValue>* cells) const;
     // Return cell index (stable across vector reallocation) or nullopt if not a cell
     std::optional<std::uint64_t> lookup_cell_index(std::string_view n) const;
+    // Issue #5740: local-only cell lookup by SymId. Used by eval_flat_on_set
+    // before the name-based path so a local let/define set! does not resolve
+    // the name to a std::string, intern it in the shared pool, or take the
+    // shared top-env lock. Returns nullopt when the SymId is not bound in
+    // this env, or is bound to a non-cell (the caller falls back to the
+    // string/non-cell path).
+    std::optional<std::uint64_t> lookup_local_cell_index_symid(aura::ast::SymId s) const;
     const Env* parent() const { return parent_; }
     // ── Issue #4717 step 2: shared top-env binding publication ──────
     // The top-level Env is the one Env several fiber bodies read while
@@ -7733,8 +7740,7 @@ private:
                 cell_on_freelist_eval_[id] = 0;
             // Issue #4789: a reused id is a NEW cell - it must not keep the
             // previous cell's "explicitly holds '()" mark.
-            if (id < cell_nil_assigned_.size())
-                cell_nil_assigned_[id] = 0;
+            cell_nil_assigned_.clear(id);
             cells_[id] = v;
             clear_workspace_cell_bit(id);
             if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
@@ -7754,8 +7760,7 @@ private:
         cells_.push_back(v);
         if (cell_on_freelist_eval_.size() < cells_.size())
             cell_on_freelist_eval_.resize(cells_.size(), 0);
-        if (id < cell_nil_assigned_.size())
-            cell_nil_assigned_[id] = 0;
+        cell_nil_assigned_.clear(id);
         clear_workspace_cell_bit(id);
         if (cell_arena_owner_.size() < cells_.size())
             cell_arena_owner_.resize(cells_.size(), 0);
@@ -7778,24 +7783,22 @@ public:
     //   (let ((log '())) (set! log (cons 1 log)) log)
     // into (1 . #<prim log>). Every store of an actual '() VALUE into a cell
     // (let init, letrec init, set!, define) records it here, so the read
-    // returns '() for such a cell. Only void stores take the lock; a mark is
-    // cleared when the id is re-minted (alloc_cell) or truncated.
+    // returns '() for such a cell. The mark is cleared when the id is
+    // re-minted (alloc_cell) or truncated; the bitmap is lock-free.
     void note_cell_nil_assigned(std::size_t ci) {
-        std::scoped_lock lock(alloc_storage_lock_);
-        if (cell_nil_assigned_.size() <= ci)
-            cell_nil_assigned_.resize(ci + 1, 0);
-        cell_nil_assigned_[ci] = 1;
+        // Issue #5740: lock-free. The bitmap's blocks have stable addresses,
+        // so a concurrent grow of cells_ cannot move the mark.
+        cell_nil_assigned_.set(ci);
     }
     // Store v into cell ci (bounds-checked by the caller) and record a '()
     // store (Issue #4789).
     void store_cell_value(std::size_t ci, const types::EvalValue& v) {
-        // Issue #5058: cells_ is a pmr vector that another body grows
-        // (alloc_cell -> push_back) while this body stores a let/letrec init.
-        // A grow reallocates by copying the buffer; without the storage lock
-        // a store landing during that copy is written to the OLD buffer and
-        // lost, so the cell keeps its void placeholder and a later read of a
-        // named-let binding reports "cannot call: loop". Serialize the store
-        // with the grow (recursive: alloc_cell may already hold it).
+        // Issue #5740: cells_ is a stable-block CellHeap (#5476), so the
+        // payload write no longer needs alloc_storage_lock_ against
+        // alloc_cell's grow. The workspace-root and explicit-'() marks are
+        // stable-block bitmaps for the same reason. The lock remains only
+        // for the two GC barriers that synchronize with the collector:
+        // arena owner promotion and SATB. A plain local set! is lock-free.
         bool root = false;
         bool escapes_arena = false;
         const auto barrier = aura_gc_barrier_load();
@@ -7810,17 +7813,24 @@ public:
         }
         if (escapes_arena)
             arena_promote_value(v, "global-set");
-        {
+        if ((barrier & kAuraGcBarrierSatb) != 0) {
+            // SATB must enqueue the pre-store value before the payload
+            // changes. Serializing that with the collector's cell walk is
+            // the conservative path; the barrier is off for a pure loop.
             std::scoped_lock lock(alloc_storage_lock_);
-            if ((barrier & kAuraGcBarrierSatb) != 0)
-                gc_satb_write_slow(cells_[ci]);
+            gc_satb_write_slow(cells_[ci]);
             cells_[ci] = v;
             if (types::is_void(v))
                 note_cell_nil_assigned(ci);
-            root = ci < cell_workspace_root_.size() && cell_workspace_root_[ci] != 0;
+            root = cell_workspace_root_.get(ci);
+        } else {
+            cells_[ci] = v;
+            if (types::is_void(v))
+                note_cell_nil_assigned(ci);
+            root = cell_workspace_root_.get(ci);
         }
-        // Issue #5190: the lock is released before the walk. A workspace
-        // cell makes every hash reachable from v require Mutate.
+        // Issue #5190: the walk happens outside the lock. A workspace cell
+        // makes every hash reachable from v require Mutate.
         if (root)
             seal_workspace_value(v);
     }
@@ -7838,7 +7848,8 @@ public:
             return std::nullopt;
         if (types::is_cell(*value)) {
             const auto cell_index = static_cast<std::size_t>(types::as_cell_id(*value));
-            const std::scoped_lock storage_lock(alloc_storage_lock_);
+            // Issue #5740: CellHeap blocks are stable, so the read is safe
+            // without alloc_storage_lock_ while another body grows cells_.
             if (cell_index < cells_.size())
                 return cells_[cell_index];
         }
@@ -7942,11 +7953,7 @@ public:
     [[nodiscard]] bool env_is_workspace_root(const Env* e) const noexcept;
     [[nodiscard]] bool vector_is_workspace_reachable(std::size_t idx) const noexcept;
     [[nodiscard]] bool pair_is_workspace_reachable(std::size_t idx) const noexcept;
-    void clear_workspace_cell_bit(std::size_t id) {
-        if (cell_workspace_root_.size() <= id)
-            cell_workspace_root_.resize(id + 1, 0);
-        cell_workspace_root_[id] = 0;
-    }
+    void clear_workspace_cell_bit(std::size_t id) { cell_workspace_root_.clear(id); }
     void clear_vector_workspace_bit(std::size_t id) {
         if (vector_workspace_reachable_.size() <= id)
             vector_workspace_reachable_.resize(id + 1, 0);
@@ -7958,14 +7965,9 @@ public:
         pair_workspace_reachable_[id] = 0;
     }
     [[nodiscard]] bool cell_nil_assigned(std::size_t ci) const {
-        std::scoped_lock lock(alloc_storage_lock_);
-        return ci < cell_nil_assigned_.size() && cell_nil_assigned_[ci] != 0;
+        return cell_nil_assigned_.get(ci);
     }
-    void truncate_cell_nil_marks(std::size_t n) {
-        std::scoped_lock lock(alloc_storage_lock_);
-        if (cell_nil_assigned_.size() > n)
-            cell_nil_assigned_.resize(n);
-    }
+    void truncate_cell_nil_marks(std::size_t n) { cell_nil_assigned_.clear_from(n); }
 
 private:
     // Forward decl: MemoryPolicy is defined further down in the class
@@ -8745,8 +8747,9 @@ public:
     // added without same-thread re-entrancy).
     mutable std::recursive_mutex alloc_storage_lock_;
     // Issue #4789: cell ids that hold an explicitly stored '() (see
-    // note_cell_nil_assigned). Guarded by alloc_storage_lock_.
-    std::vector<std::uint8_t> cell_nil_assigned_;
+    // note_cell_nil_assigned). Issue #5740: stable-block bitmap so the
+    // void-store mark and the read do not take alloc_storage_lock_.
+    CellBitmap cell_nil_assigned_;
     // Issue #2652: FlatHashTable store + key string compare under multi-fiber
     // (aether:stats-bump! / hash-set!). Separate from alloc_storage_lock_
     // so pure pair/string growth is not serialized with hash probes.
@@ -10777,7 +10780,8 @@ private:
     std::atomic<std::uint64_t> hash_mint_serial_next_{0};
     // Issue #5190: a cell bound into a workspace root. Storing through it
     // publishes every hash reachable from the new value.
-    std::vector<std::uint8_t> cell_workspace_root_;
+    // Issue #5740: stable-block bitmap, read lock-free by store_cell_value.
+    CellBitmap cell_workspace_root_;
     // Containers already reachable from a workspace. A later in-place write
     // publishes the value being stored. Fresh mints clear the bit.
     std::vector<std::uint8_t> vector_workspace_reachable_;
@@ -10856,8 +10860,8 @@ private:
     // Issue #5736: AURA_GC_VERIFY missed-promotion reports and one-shot diag.
     std::atomic<std::uint64_t> gc_verify_shared_to_private_{0};
     std::atomic<bool> gc_verify_reported_{false};
-    // Issue #5742: heap-budget sampling state (one /proc read per 1024 polls).
-    std::atomic<std::uint64_t> gc_budget_poll_tick_{0};
+    // Issue #5742: heap-budget sampling state (one /proc read per 1024
+    // per-thread polls; the counter itself is thread-local, #5740).
     std::atomic<std::uint64_t> gc_heap_limit_bytes_{0};
     std::atomic<std::uint64_t> gc_heap_budget_bytes_{0};
     std::atomic<std::uint64_t> gc_heap_rss_bytes_{0};

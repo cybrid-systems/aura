@@ -5400,6 +5400,21 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
 // Issue #145 Phase 2.2: same dual-path pattern as
 // lookup_cell_ptr. SoA walk via env_frames_ when registered,
 // legacy pointer walk otherwise.
+std::optional<std::uint64_t> Env::lookup_local_cell_index_symid(aura::ast::SymId s) const {
+    // Issue #5740: local-only fast path for set!. The SymId comes from the
+    // same pool as this call frame's bindings, so no StringPool::intern and
+    // no top-env walk is needed. A shared top env still takes its binding
+    // lock inside lock_bindings_shared (the same guard the string path uses).
+    if (s == aura::ast::INVALID_SYM || bindings_symid_.empty())
+        return std::nullopt;
+    auto guard = lock_bindings_shared();
+    if (auto slot = find_symid_slot(s)) {
+        if (types::is_cell(bindings_symid_[*slot].second))
+            return static_cast<std::uint64_t>(types::as_cell_id(bindings_symid_[*slot].second));
+    }
+    return std::nullopt;
+}
+
 std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     // Issue #4715 AC2: a binding the open overlay captured as a private cell
     // resolves to THAT cell, so set! / IR cell loads inside the fiber stay

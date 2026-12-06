@@ -3869,10 +3869,9 @@ bool Evaluator::env_is_workspace_root(const Env* e) const noexcept {
 }
 
 void Evaluator::mark_workspace_cell(std::size_t ci) {
-    std::scoped_lock lock(alloc_storage_lock_);
-    if (cell_workspace_root_.size() <= ci)
-        cell_workspace_root_.resize(ci + 1, 0);
-    cell_workspace_root_[ci] = 1;
+    // Issue #5740: stable-block bitmap; no alloc_storage_lock_ needed. The
+    // concurrent store reads the bit lock-free and seals its own value.
+    cell_workspace_root_.set(ci);
 }
 
 bool Evaluator::vector_is_workspace_reachable(std::size_t idx) const noexcept {
@@ -4081,9 +4080,7 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
                 if (seen_cell[ci] != 0)
                     continue;
                 seen_cell[ci] = 1;
-                if (cell_workspace_root_.size() <= ci)
-                    cell_workspace_root_.resize(ci + 1, 0);
-                cell_workspace_root_[ci] = 1;
+                cell_workspace_root_.set(ci);
                 if (ci < cells_.size()) {
                     inner = cells_[ci];
                     have = true;

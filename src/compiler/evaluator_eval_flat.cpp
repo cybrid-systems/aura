@@ -1251,6 +1251,11 @@ namespace {
     // is only the fallback path for a sibling that allocates nothing.
     constexpr std::uint32_t kTwPendingPollStride = 1024;
     thread_local std::uint32_t t_tw_pending_poll = 0;
+    // Issue #5740: the heap-budget sample is per-thread. A shared atomic
+    // fetch_add per node visit was 37% of the 8-fiber pure-loop profile
+    // (one cache line bounced between every worker). Each thread samples
+    // every 1024 of its own visits instead.
+    thread_local std::uint64_t t_gc_budget_poll_tick = 0;
 
     TwRootSet& tw_new_segment(bool fiber_owned) {
         auto sp = std::make_shared<TwRootSet>();
@@ -7710,6 +7715,39 @@ namespace {
     };
     thread_local SetCellSite5066 tls_set_cell_5066[16];
     thread_local std::uint32_t tls_set_cell_next_5066 = 0;
+    // Issue #5740: fiber-safe top-cell read cache. The host-only per-node
+    // name cache stands down in a fiber body, so a loop bound such as WORK
+    // in (< i WORK) resolved through Env::lookup (StringPool::intern + the
+    // shared top-env lock) on every iteration. The cache stores the stable
+    // top cell index, not the value; the value is read live. top_gen /
+    // binding count / cells size / flat generation invalidate.
+    struct TopCellSite5066 {
+        const aura::ast::FlatAST* flat = nullptr;
+        aura::ast::SymId sym = aura::ast::INVALID_SYM;
+        std::uint64_t top_gen = 0;
+        std::uint64_t bind_n = 0;
+        std::uint64_t cells_n = 0;
+        std::uint64_t flat_gen = 0;
+        std::uint64_t cell = 0;
+    };
+    thread_local TopCellSite5066 tls_top_cell_var_5066[16];
+    thread_local std::uint32_t tls_top_cell_next_5066 = 0;
+    // Issue #5740: fiber-safe primitive call cache. A fiber body skips the
+    // host-only NameResEntry PrimCall memo, so (< i n) and (+ s i) resolved
+    // the callee through Env::lookup + StringPool::intern on every call.
+    // The cache stores the primitive slot; top_gen / flat_gen / cap / a
+    // local shadow check keep it honest.
+    struct PrimCallSite5066 {
+        const aura::ast::FlatAST* flat = nullptr;
+        aura::ast::NodeId node = 0;
+        aura::ast::SymId sym = aura::ast::INVALID_SYM;
+        const void* cap = nullptr;
+        std::uint64_t top_gen = 0;
+        std::uint64_t flat_gen = 0;
+        std::uint32_t slot = 0;
+    };
+    thread_local PrimCallSite5066 tls_prim_call_5066[16];
+    thread_local std::uint32_t tls_prim_call_next_5066 = 0;
 
     thread_local FastISite tls_fast_i_5066[16];
     thread_local int tls_fast_i_n_5066 = 0;
@@ -10481,10 +10519,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     auto& tail_env = cur.tail_env;
     auto& tco_pinned = cur.tco_pinned;
     auto& tco = cur.tco;
-    // Issue #4350-family: own the name bytes — the value eval
-    // interns into the pool (buf_ growth frees the view's
-    // storage) and the name is used after (lookup_cell_index).
-    std::string name(p->resolve(v.sym_id));
     auto val_id = v.children.empty() ? aura::ast::NULL_NODE : v.child(0);
     auto val = eval_flat(*f, *p, val_id, eval_env);
     if (!val)
@@ -10496,6 +10530,23 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         Evaluator* ev;
         ~CellStoreBump5066() { ev->bump_cell_store_gen_5066(); }
     } cell_store_bump_5066{this};
+    // Issue #5740: a local let/define cell is found by the site's SymId.
+    // This avoids resolving the name to a std::string, interning it in the
+    // shared pool, and probing the shared top env on every loop set!.
+    // The overlay path below needs the name; it is rare (an open COW
+    // overlay), so the fast path stands down when one is open.
+    if (primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM &&
+        eval_env.pool() == p && eval_env.binding_mirrors_aligned()) {
+        if (auto local_ci = eval_env.lookup_local_cell_index_symid(v.sym_id)) {
+            if (*local_ci < cells_.size())
+                store_cell_value(*local_ci, *val);
+            return FlatStep::ret(*val);
+        }
+    }
+    // Issue #4350-family: own the name bytes — the value eval
+    // interns into the pool (buf_ growth frees the view's
+    // storage) and the name is used after (lookup_cell_index).
+    std::string name(p->resolve(v.sym_id));
     // Issue #4715 AC2: an open overlay owns the write. A set!
     // of a top-level binding is captured as a private cell (the
     // shared cell is never overwritten in place); a local
@@ -11667,6 +11718,38 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     auto& tail_env = cur.tail_env;
     auto& tco_pinned = cur.tco_pinned;
     auto& tco = cur.tco;
+    // Issue #5740: fiber-safe reads. A local cell is answered by SymId (no
+    // pool resolve, no StringPool::intern); a top cell is answered from a
+    // per-thread cache that stores the cell index and reads the value live.
+    if (primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM &&
+        eval_env.pool() == p && eval_env.binding_mirrors_aligned()) {
+        if (auto local_ci = eval_env.lookup_local_cell_index_symid(v.sym_id)) {
+            const auto ci = static_cast<std::size_t>(*local_ci);
+            if (ci < cells_.size()) {
+                const auto cv = cells_[ci];
+                if (!is_void(cv) || cell_nil_assigned(ci))
+                    return FlatStep::ret(cv);
+            }
+        }
+    }
+    if (primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM) {
+        const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
+        const auto bn = top_env().bindings_symid().size();
+        const auto cn = cells_.size();
+        const auto fg = f->generation();
+        for (std::size_t i = 0; i < 16; ++i) {
+            const auto& s = tls_top_cell_var_5066[i];
+            if (s.flat == f && s.sym == v.sym_id && s.top_gen == tg && s.bind_n == bn &&
+                s.cells_n == cn && s.flat_gen == fg) {
+                if (s.cell < cells_.size()) {
+                    const auto cv = cells_[s.cell];
+                    if (!is_void(cv) || cell_nil_assigned(s.cell))
+                        return FlatStep::ret(cv);
+                }
+                break;
+            }
+        }
+    }
     // Issue #4599 phase 3: same-pool SymId chain read for a Variable
     // visit — integer compares instead of the pool resolve, per-frame
     // interns, and string-keyed index probes of Env::lookup. Raw
@@ -11870,6 +11953,23 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         // but uninitialized — do not report unbound).
         if (is_cell(*val)) {
             auto ci = as_cell_id(*val);
+            // Issue #5740: remember the top cell index for the fiber read
+            // cache. Only a top_ binding is cached; a capture of the same
+            // name resolves to a different cell and fails the compare.
+            if (v.sym_id != aura::ast::INVALID_SYM && !name.empty()) {
+                if (auto top_ci = top_env().lookup_cell_index(name);
+                    top_ci &&
+                    static_cast<std::uint64_t>(*top_ci) == static_cast<std::uint64_t>(ci)) {
+                    auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                    s.flat = f;
+                    s.sym = v.sym_id;
+                    s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                    s.bind_n = top_env().bindings_symid().size();
+                    s.cells_n = cells_.size();
+                    s.flat_gen = f->generation();
+                    s.cell = static_cast<std::uint64_t>(ci);
+                }
+            }
             if (ci < cells_.size() && !is_void(cells_[ci]))
                 return FlatStep::ret(cells_[ci]);
             // Issue #4789: '() stored by let/letrec/define/
@@ -12844,6 +12944,28 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                     }
                 }
             }
+            // Issue #5740: fiber-safe primitive call cache. The host-only
+            // NameResEntry path above stands down in a fiber body, so a
+            // primitive callee was resolved through Env::lookup +
+            // StringPool::intern on every call. A local shadow check keeps
+            // (let ((+ ...)) ...) off the cache.
+            if (!prim && !known_not_prim && callee.sym_id != aura::ast::INVALID_SYM &&
+                eval_env.pool() == p && eval_env.binding_mirrors_aligned() &&
+                !eval_env.local_symid_last(callee.sym_id)) {
+                const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
+                const auto fg = f->generation();
+                const void* cap = eval_env.cap_snapshot().get();
+                for (std::size_t i = 0; i < 16; ++i) {
+                    const auto& s = tls_prim_call_5066[i];
+                    if (s.flat == f && s.node == current_id && s.sym == callee.sym_id &&
+                        s.cap == cap && s.top_gen == tg && s.flat_gen == fg &&
+                        s.slot < primitives_.slot_count()) {
+                        cname = primitives_.name_for_slot(s.slot);
+                        prim = primitives_.slot_lookup_fast(s.slot);
+                        break;
+                    }
+                }
+            }
             if (!prim && !known_not_prim) {
                 // #223 follow-up: skip primitive lookup when
                 // cname is empty (e.g. when sym_id was out of
@@ -12911,6 +13033,20 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 slot < primitives_.slot_count() && slot <= 0xffffffffu && v.children.size() <= 8) {
                 remember_prim_call(current_id, callee_id, callee.sym_id,
                                    static_cast<std::uint32_t>(slot), eval_env, v.children);
+                // Issue #5740: fiber-safe fill (the host-only memo above
+                // does not store for a fiber body).
+                if (callee.sym_id != aura::ast::INVALID_SYM && eval_env.pool() == p &&
+                    eval_env.binding_mirrors_aligned() &&
+                    !eval_env.local_symid_last(callee.sym_id)) {
+                    auto& pc = tls_prim_call_5066[tls_prim_call_next_5066++ & 15u];
+                    pc.flat = f;
+                    pc.node = current_id;
+                    pc.sym = callee.sym_id;
+                    pc.cap = eval_env.cap_snapshot().get();
+                    pc.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                    pc.flat_gen = f->generation();
+                    pc.slot = static_cast<std::uint32_t>(slot);
+                }
             }
             const bool slot_here = prim_owner == this && slot < primitives_.slot_count();
             // Issue #4524: interpreter float-local fast path.
@@ -15347,7 +15483,7 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // Issue #5742: sample the process budget on the visit back-edge (one
     // /proc read per 1024 visits). >=90% asks the reclaim path for a cycle;
     // >=100% latches the catchable OutOfMemory below.
-    if ((gc_budget_poll_tick_.fetch_add(1, std::memory_order_relaxed) & 0x3FF) == 0) {
+    if ((++t_gc_budget_poll_tick & 0x3FF) == 0) {
         const auto budget = aura::heap_budget::snapshot();
         gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
         gc_heap_budget_bytes_.store(budget.budget, std::memory_order_relaxed);

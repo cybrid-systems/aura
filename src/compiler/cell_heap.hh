@@ -155,4 +155,129 @@ private:
     std::mutex mu_;
 };
 
+// Issue #5740: per-cell boolean flags with the same stable-block layout as
+// CellHeap. cells_ itself is already chunked (#5476), so a store no longer
+// needs the global alloc_storage_lock_ for the cell payload; the remaining
+// per-store bookkeeping (workspace-root bit, explicit-'() bit) used
+// std::vector<uint8_t> and therefore still took the lock. Readers of this
+// bitmap are lock-free; only the first block allocation takes a mutex.
+class CellBitmap {
+public:
+    static constexpr std::size_t kBlockShift = 12;
+    static constexpr std::size_t kBlockSize = std::size_t{1} << kBlockShift;
+    static constexpr std::size_t kBlockMask = kBlockSize - 1;
+    static constexpr std::size_t kWordsPerBlock = kBlockSize / 64;
+    static constexpr std::size_t kMaxBlocks = 4096; // 16M cells
+
+    struct Block {
+        std::array<std::atomic<std::uint64_t>, kWordsPerBlock> w;
+    };
+
+    CellBitmap() noexcept {
+        for (auto& p : blocks_)
+            p.store(nullptr, std::memory_order_relaxed);
+    }
+    ~CellBitmap() {
+        for (auto& p : blocks_) {
+            Block* b = p.load(std::memory_order_relaxed);
+            delete b;
+        }
+    }
+    CellBitmap(const CellBitmap&) = delete;
+    CellBitmap& operator=(const CellBitmap&) = delete;
+    CellBitmap(CellBitmap&&) = delete;
+    CellBitmap& operator=(CellBitmap&&) = delete;
+
+    [[nodiscard]] bool get(std::size_t i) const noexcept {
+        const std::size_t bi = i >> kBlockShift;
+        if (bi >= kMaxBlocks)
+            return false;
+        const Block* b = blocks_[bi].load(std::memory_order_acquire);
+        if (b == nullptr)
+            return false;
+        const std::size_t word = (i & kBlockMask) >> 6;
+        const std::uint64_t bit = std::uint64_t{1} << (i & 63);
+        return (b->w[word].load(std::memory_order_relaxed) & bit) != 0;
+    }
+
+    void set(std::size_t i) {
+        const std::size_t bi = i >> kBlockShift;
+        if (bi >= kMaxBlocks)
+            return;
+        Block* b = ensure_block(bi);
+        const std::size_t word = (i & kBlockMask) >> 6;
+        b->w[word].fetch_or(std::uint64_t{1} << (i & 63), std::memory_order_release);
+        note_high_water(i + 1);
+    }
+
+    void clear(std::size_t i) noexcept {
+        const std::size_t bi = i >> kBlockShift;
+        if (bi >= kMaxBlocks)
+            return;
+        Block* b = blocks_[bi].load(std::memory_order_acquire);
+        if (b == nullptr)
+            return;
+        const std::size_t word = (i & kBlockMask) >> 6;
+        b->w[word].fetch_and(~(std::uint64_t{1} << (i & 63)), std::memory_order_release);
+    }
+
+    // Used by panic restore: marks at ids >= n are dropped. Bits below n
+    // are untouched. The next mint of a truncated id clears its own bit.
+    void clear_from(std::size_t n) noexcept {
+        const std::size_t hi = high_water_.load(std::memory_order_acquire);
+        if (n >= hi)
+            return;
+        std::size_t i = n;
+        while (i < hi) {
+            const std::size_t bi = i >> kBlockShift;
+            Block* b = bi < kMaxBlocks ? blocks_[bi].load(std::memory_order_acquire) : nullptr;
+            if (b == nullptr) {
+                i = (bi + 1) << kBlockShift;
+                continue;
+            }
+            const std::size_t word = (i & kBlockMask) >> 6;
+            const std::size_t bit = i & 63;
+            if (bit != 0) {
+                const std::uint64_t keep = (std::uint64_t{1} << bit) - 1;
+                b->w[word].fetch_and(keep, std::memory_order_release);
+                i = (i | 63) + 1; // advance past this word
+            } else {
+                b->w[word].store(0, std::memory_order_release);
+                i += 64;
+            }
+        }
+        high_water_.store(n, std::memory_order_release);
+    }
+
+    [[nodiscard]] std::size_t high_water() const noexcept {
+        return high_water_.load(std::memory_order_acquire);
+    }
+
+private:
+    void note_high_water(std::size_t n) noexcept {
+        std::size_t cur = high_water_.load(std::memory_order_relaxed);
+        while (cur < n && !high_water_.compare_exchange_weak(cur, n, std::memory_order_relaxed,
+                                                             std::memory_order_relaxed)) {
+        }
+    }
+    Block* ensure_block(std::size_t bi) {
+        Block* b = blocks_[bi].load(std::memory_order_acquire);
+        if (b != nullptr)
+            return b;
+        std::scoped_lock lock(mu_);
+        b = blocks_[bi].load(std::memory_order_relaxed);
+        if (b != nullptr)
+            return b;
+        b = new Block{};
+        for (auto& w : b->w)
+            w.store(0, std::memory_order_relaxed);
+        blocks_[bi].store(b, std::memory_order_release);
+        return b;
+    }
+
+    std::array<std::atomic<Block*>, kMaxBlocks> blocks_{};
+    std::atomic<std::size_t> high_water_{0};
+    std::mutex mu_;
+};
+
 } // namespace aura::compiler
