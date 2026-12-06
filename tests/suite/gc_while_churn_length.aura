@@ -1,0 +1,34 @@
+;; Issue #5865: a top-level while over a retained list, with a churn helper
+;; that set!s local cells and lengths a fresh list each round, used to
+;; livelock the reclaim once the window filled (~4k allocations). The local
+;; SymId set! path (#5740) removes the per-write name allocation; this shape
+;; must finish and keep both results intact.
+;; expect: gc-while-churn-length ok
+
+(require "std/test" all:)
+
+(define (build-while n)
+  (define i 0)
+  (define acc '())
+  (while (< i n)
+    (begin (set! acc (cons i acc)) (set! i (+ i 1))))
+  acc)
+
+(define (churn n)
+  (define i 0)
+  (define acc '())
+  (while (< i n)
+    (begin (set! acc (cons (cons i i) acc)) (set! i (+ i 1))))
+  acc)
+
+(define keep (build-while 20000))
+(define i 0)
+(define sink 0)
+(while (< i 4)
+  (begin
+    (set! sink (+ sink (length (churn 5000))))
+    (set! i (+ i 1))))
+
+(assert (= (length keep) 20000) "kept list intact")
+(assert (= sink 20000) "four churn rounds")
+(display "gc-while-churn-length ok\n")
