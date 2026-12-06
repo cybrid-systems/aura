@@ -41,6 +41,10 @@ std::uint64_t aura_host_gc_scan_count(void);
 // Arity the host .so was frozen with. -1 when this id was not noted.
 void aura_host_note_arity(std::uint32_t func_id, std::uint32_t nparams);
 int aura_host_arity(std::uint32_t func_id);
+// Issue #5838: true once any host arity was noted. Until then no host slot
+// can dispatch (aura_host_arity is -1 for every id), so the interpreter's
+// per-call slot probe (name build + id map lock) is skipped.
+bool aura_host_any_arity_noted(void);
 
 // Name-level slot clear. Does not bump the func-table epoch.
 void aura_host_invalidate_reloaded_name(const char* name, void* owner);

@@ -797,7 +797,7 @@ static bool production_ffi_apply_densify_hard_refuse(ast::ASTArena* arena, const
 // post-rebind path. Does not bump the func-table epoch.
 static std::optional<EvalValue> try_aot_host_slot(void* ev, const char* name,
                                                   std::span<const EvalValue> args) {
-    if (name == nullptr || name[0] == '\0' || args.size() > 64)
+    if (name == nullptr || name[0] == '\0' || args.size() > 64 || !aura_host_any_arity_noted())
         return std::nullopt;
     if (aura_jit_is_deopt_pending(name) != 0)
         return std::nullopt;
@@ -1490,6 +1490,26 @@ struct TwCallMeta {
         c.workspace_epoch = workspace_epoch;
         c.package_frame = package_frame;
         c.program = program;
+        return c;
+    }
+
+    // Issue #5838: materialize_call_env reads env_id, pool, flat, body_id,
+    // bridge_epoch and linear_state only. The per-call Closure skips the
+    // params vector (a malloc), the name copy and the program refcount; this
+    // meta keeps the program alive for the call.
+    [[nodiscard]] Closure call_env_view() const {
+        Closure c;
+        c.flat = flat;
+        c.pool = pool;
+        c.body_id = body_id;
+        c.env_id = env_id;
+        c.dotted = dotted;
+        c.bridge_epoch = bridge_epoch;
+        c.lifetime_version = lifetime_version;
+        c.linear_state = linear_state;
+        c.must_deopt_before_next_call = must_deopt_before_next_call;
+        c.workspace_epoch = workspace_epoch;
+        c.package_frame = package_frame;
         return c;
     }
 
@@ -12321,16 +12341,19 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // for the FFI branch — no double-count
             // here because eval_flat's FFI inline path
             // delegates the counter bumps to it.)
-            std::size_t named_count = 0;
-            std::vector<EvalValue> cargs;
-            TwPinMany pin_cargs(cargs);
+            // Issue #5838: a stack argument buffer (pinned) instead of a
+            // heap vector per foreign call.
+            TwSmallArgs cargs;
+            if (v.children.size() > 1)
+                cargs.reserve(v.children.size() - 1);
             for (std::size_t i = 0; i + 1 < v.children.size(); ++i) {
                 auto ar = eval_flat(*f, *p, v.child(i + 1), eval_env);
                 if (!ar)
                     return FlatStep::ret(ar);
                 cargs.push_back(*ar);
             }
-            auto result = apply_closure(cid, cargs);
+            auto result =
+                apply_closure(cid, std::span<const EvalValue>(cargs.data(), cargs.size()));
             if (result)
                 return FlatStep::ret(*result);
             // Issue #4690: the foreign call's body raised.
@@ -12419,7 +12442,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // never inlines a tree-walker body. A reloaded host slot still
             // runs here. A miss leaves the IR bridge, including after a
             // rebind has cleared the slot.
-            if (callee.tag == aura::ast::NodeTag::Variable) {
+            if (callee.tag == aura::ast::NodeTag::Variable && aura_host_any_arity_noted()) {
                 const auto host_name = std::string(p->resolve(callee.sym_id));
                 if (auto host =
                         try_aot_host_slot(this, host_name.c_str(),
@@ -12576,11 +12599,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // Issue #3681/#5491: a file define's closure name is often empty;
             // the call head is the name the slot was frozen under. Use it for
             // the tier key so a file-mode hot define can reach the hook.
+            // Issue #5838: the name is resolved only when the hook can run.
+            const bool tier_armed = tw_tier_hook_4682_ && tw_tier_ctx != nullptr && !cl.dotted &&
+                                    !cl.must_deopt_before_next_call;
             std::string_view tw_tier_name = cl.name;
-            if (tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
+            if (tier_armed && tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
                 tw_tier_name = p->resolve(callee.sym_id);
-            if (tw_tier_hook_4682_ && tw_tier_ctx != nullptr && !cl.dotted &&
-                !cl.must_deopt_before_next_call && !tw_tier_name.empty()) {
+            if (tier_armed && !tw_tier_name.empty()) {
                 if (auto tr = tw_tier_hook_4682_(
                         tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
                         cl.lifetime_version,
@@ -12590,7 +12615,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // Issue #5561: a reloaded host slot runs before this path inlines
             // the body. A file define's closure name is often empty (#3681);
             // the call head is the name the slot was frozen under.
-            if (!cl.dotted && !cl.must_deopt_before_next_call) {
+            // Issue #5838: no host arity noted means no slot can dispatch;
+            // skip the name copy and the id-map lock.
+            if (!cl.dotted && !cl.must_deopt_before_next_call && aura_host_any_arity_noted()) {
                 std::string host_name = cl.name;
                 if (host_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
                     host_name = std::string(p->resolve(callee.sym_id));
@@ -12658,7 +12685,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         if (!reused) {
             // Drop the stamp before materialize re-enters eval.
             tco.live = false;
-            tail_env = materialize_call_env(cl.to_closure());
+            tail_env = materialize_call_env(cl.call_env_view());
             tail_env->set_primitives(&primitives_);
 
             // Issue #145: set the pool so bind_symid can mirror
