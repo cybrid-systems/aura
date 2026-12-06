@@ -5445,7 +5445,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
 }
 
 std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::EvalValue> items,
-                                                        types::EvalValue tail, bool check_quota) {
+                                                         types::EvalValue tail, bool check_quota) {
     const std::size_t n = items.size();
     if (n == 0)
         return tail;
@@ -5549,8 +5549,8 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
             const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
             const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
             pairs_.push_back({items[i - 1], out});
-            aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_run", t0_us, w0_ms,
-                                                    old_cap, pairs_.capacity());
+            aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_run", t0_us, w0_ms, old_cap,
+                                                    pairs_.capacity());
         } else {
             pairs_.push_back({items[i - 1], out});
         }

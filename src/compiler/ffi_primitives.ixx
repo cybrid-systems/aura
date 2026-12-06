@@ -356,7 +356,8 @@ public:
         return ext_string_(text);
     }
     // Issue #5856: aura_ext make_rows (cells is nrows × ncols, row major).
-    using ExtRowsFn = std::function<types::EvalValue(std::span<const types::EvalValue>, std::size_t)>;
+    using ExtRowsFn =
+        std::function<types::EvalValue(std::span<const types::EvalValue>, std::size_t)>;
     void set_ext_rows(ExtRowsFn fn) { ext_rows_ = std::move(fn); }
     [[nodiscard]] bool has_ext_rows() const noexcept { return static_cast<bool>(ext_rows_); }
     [[nodiscard]] types::EvalValue ext_rows(std::span<const types::EvalValue> cells,

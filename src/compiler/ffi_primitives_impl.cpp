@@ -564,8 +564,8 @@ namespace {
             if (!fast) {
                 std::vector<aura_v> heads(nrows);
                 for (std::size_t r = 0; r < nrows; ++r) {
-                    heads[r] = ext_make_container(ncols != 0 ? cells + r * ncols : nullptr, ncols,
-                                                  true);
+                    heads[r] =
+                        ext_make_container(ncols != 0 ? cells + r * ncols : nullptr, ncols, true);
                     if (heads[r] == AURA_V_VOID && ncols != 0)
                         return AURA_V_VOID;
                 }
