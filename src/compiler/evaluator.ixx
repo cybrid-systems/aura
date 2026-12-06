@@ -7736,6 +7736,15 @@ private:
                                                       const Env& eval_env);
     [[nodiscard]] FlatStep eval_flat_on_variable(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                  const Env& eval_env);
+    // Issue #5838 phase 2: leaf reads that can be answered without
+    // re-entering eval_flat/prepare_visit (call arguments and Variable).
+    [[nodiscard]] bool try_fast_variable_read(const aura::ast::FlatAST* flat,
+                                              const aura::ast::StringPool* pool,
+                                              const aura::ast::NodeView& v, const Env& eval_env,
+                                              types::EvalValue& out) const;
+    [[nodiscard]] bool try_fast_call_arg(const aura::ast::FlatAST* flat,
+                                         const aura::ast::StringPool* pool, aura::ast::NodeId id,
+                                         const Env& eval_env, types::EvalValue& out) const;
     [[nodiscard]] FlatStep eval_flat_on_literalint_literalfloat_literalstring(
         EvalFlatCursor& cur, const aura::ast::NodeView& v, const Env& eval_env);
 

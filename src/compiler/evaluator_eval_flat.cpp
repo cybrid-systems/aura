@@ -11726,6 +11726,77 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
     return FlatStep::fall();
 }
 
+namespace {
+    bool fast_literal_value(const aura::ast::NodeView& v, types::EvalValue& out) {
+        switch (v.tag) {
+            case aura::ast::NodeTag::LiteralInt:
+                if (v.marker == aura::ast::SyntaxMarker::BoolLiteral)
+                    out = types::make_bool(v.int_value != 0);
+                else if (v.marker == aura::ast::SyntaxMarker::EmptyList)
+                    out = types::make_void();
+                else
+                    out = types::make_int_or_promote(v.int_value);
+                return true;
+            // LiteralFloat stays on the recursive path: the evaluator
+            // interns float literals by node; a fresh box here would
+            // change that.
+            default:
+                return false;
+        }
+    }
+} // namespace
+
+bool Evaluator::try_fast_variable_read(const aura::ast::FlatAST* flat,
+                                       const aura::ast::StringPool* pool,
+                                       const aura::ast::NodeView& v, const Env& eval_env,
+                                       types::EvalValue& out) const {
+    if (primitives_detail::t_fiber_cow_overlay_depth != 0 || flat == nullptr || pool == nullptr ||
+        v.sym_id == aura::ast::INVALID_SYM)
+        return false;
+    if (eval_env.pool() == pool && eval_env.binding_mirrors_aligned()) {
+        if (auto local_ci = eval_env.lookup_local_cell_index_symid(v.sym_id)) {
+            const auto ci = static_cast<std::size_t>(*local_ci);
+            if (ci < cells_.size()) {
+                const auto cv = cells_[ci];
+                if (!is_void(cv) || cell_nil_assigned(ci)) {
+                    out = cv;
+                    return true;
+                }
+            }
+        }
+    }
+    const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
+    const auto bn = top_env().bindings_symid().size();
+    const auto cn = cells_.size();
+    const auto fg = flat->generation();
+    for (std::size_t i = 0; i < 16; ++i) {
+        const auto& s = tls_top_cell_var_5066[i];
+        if (s.flat == flat && s.flat_uid == flat->name_res_uid() && s.sym == v.sym_id &&
+            s.top_gen == tg && s.bind_n == bn && s.cells_n == cn && s.flat_gen == fg) {
+            if (s.cell < cells_.size()) {
+                const auto cv = cells_[s.cell];
+                if (!is_void(cv) || cell_nil_assigned(s.cell)) {
+                    out = cv;
+                    return true;
+                }
+            }
+            break;
+        }
+    }
+    return false;
+}
+
+bool Evaluator::try_fast_call_arg(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
+                                  aura::ast::NodeId id, const Env& eval_env,
+                                  types::EvalValue& out) const {
+    if (flat == nullptr)
+        return false;
+    const auto v = flat->get(id);
+    if (v.tag == aura::ast::NodeTag::Variable)
+        return try_fast_variable_read(flat, pool, v, eval_env, out);
+    return fast_literal_value(v, out);
+}
+
 Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                                                      const aura::ast::NodeView& v,
                                                      const Env& eval_env) {
@@ -11736,37 +11807,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     auto& tail_env = cur.tail_env;
     auto& tco_pinned = cur.tco_pinned;
     auto& tco = cur.tco;
-    // Issue #5740: fiber-safe reads. A local cell is answered by SymId (no
-    // pool resolve, no StringPool::intern); a top cell is answered from a
-    // per-thread cache that stores the cell index and reads the value live.
-    if (primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM &&
-        eval_env.pool() == p && eval_env.binding_mirrors_aligned()) {
-        if (auto local_ci = eval_env.lookup_local_cell_index_symid(v.sym_id)) {
-            const auto ci = static_cast<std::size_t>(*local_ci);
-            if (ci < cells_.size()) {
-                const auto cv = cells_[ci];
-                if (!is_void(cv) || cell_nil_assigned(ci))
-                    return FlatStep::ret(cv);
-            }
-        }
-    }
-    if (primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM) {
-        const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
-        const auto bn = top_env().bindings_symid().size();
-        const auto cn = cells_.size();
-        const auto fg = f->generation();
-        for (std::size_t i = 0; i < 16; ++i) {
-            const auto& s = tls_top_cell_var_5066[i];
-            if (s.flat == f && s.flat_uid == f->name_res_uid() && s.sym == v.sym_id &&
-                s.top_gen == tg && s.bind_n == bn && s.cells_n == cn && s.flat_gen == fg) {
-                if (s.cell < cells_.size()) {
-                    const auto cv = cells_[s.cell];
-                    if (!is_void(cv) || cell_nil_assigned(s.cell))
-                        return FlatStep::ret(cv);
-                }
-                break;
-            }
-        }
+    // Issue #5740/#5838 phase 2: local/top cell leaf read without the
+    // string resolve or a reevaluation of this node.
+    {
+        types::EvalValue fast_value{};
+        if (try_fast_variable_read(f, p, v, eval_env, fast_value))
+            return FlatStep::ret(fast_value);
     }
     // Issue #4599 phase 3: same-pool SymId chain read for a Variable
     // visit — integer compares instead of the pool resolve, per-frame
@@ -12684,12 +12730,18 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // parameter position — the argument node about
             // to be bound to a loop accumulator slot.
             FloatLocalArmGuard fl_arm{i - 1 < named_count ? v.child(i) : aura::ast::NULL_NODE};
-            auto ar = eval_flat(*f, *p, v.child(i), eval_env);
-            if (!ar)
-                return FlatStep::ret(ar);
-            if (is_error(*ar))
-                return FlatStep::ret(ar);
-            provided.push_back(std::move(*ar));
+            // Issue #5838 phase 2: same leaf argument fast path as the
+            // primitive branch; expressions keep the recursive eval.
+            types::EvalValue av{};
+            if (!try_fast_call_arg(f, p, v.child(i), eval_env, av)) {
+                auto ar = eval_flat(*f, *p, v.child(i), eval_env);
+                if (!ar)
+                    return FlatStep::ret(ar);
+                av = *ar;
+            }
+            if (is_error(av))
+                return FlatStep::ret(av);
+            provided.push_back(std::move(av));
         }
         if (user_arity_mismatch(cl.params.size(), cl.dotted, provided.size())) {
             std::string arity_name = cl.name;
@@ -12701,6 +12753,21 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 ErrorKind::ArityMismatch,
                 user_arity_message(arity_name, cl.params.size(), cl.dotted, provided.size()),
                 aura::diag::SourceLocation{line, col, diag_fid_4916(f)}, current_id}));
+        }
+        // Issue #5838 phase 3/4: a leaf-bodied closure needs no call frame.
+        // The workspace epoch check above already validated a workspace
+        // body; a parameter read or integer literal has no effects. Linear
+        // captures and a cross-package boundary keep the exact materialize
+        // path so the contract and package-depth state stay visible.
+        if (!cl.dotted && cl.flat != nullptr && cl.linear_state == 0 &&
+            !cl.must_deopt_before_next_call && cl.package_frame == 0) {
+            const auto body = cl.flat->get(cl.body_id);
+            if (body.tag == aura::ast::NodeTag::Variable && cl.params.size() == 1 &&
+                provided.size() == 1 && body.sym_id == cl.params[0] && !is_cell(provided[0]))
+                return FlatStep::ret(provided[0]);
+            types::EvalValue literal{};
+            if (fast_literal_value(body, literal))
+                return FlatStep::ret(literal);
         }
         // Issue #4682 (6b): opt-in native tier (exact; the
         // hook returns nullopt unless the native body ran
@@ -13015,9 +13082,18 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
             std::vector<EvalValue> args;
             TwPinMany pin_args(args);
             for (std::size_t i = 1; i < v.children.size(); ++i) {
-                auto ar = eval_flat(*f, *p, v.child(i), eval_env);
-                if (!ar)
-                    return FlatStep::ret(ar);
+                // Issue #5838 phase 2: a Variable/LiteralInt/LiteralFloat
+                // argument is a leaf; answering it here skips the nested
+                // eval_flat / prepare_visit / nodeview work for that
+                // argument. Anything else stays on the exact recursive
+                // path (overlay, capture, string, expression).
+                types::EvalValue av{};
+                if (!try_fast_call_arg(f, p, v.child(i), eval_env, av)) {
+                    auto ar = eval_flat(*f, *p, v.child(i), eval_env);
+                    if (!ar)
+                        return FlatStep::ret(ar);
+                    av = *ar;
+                }
                 // Propagate error values through normal eval
                 // Note: is_string check prevents accidental collision
                 // where make_string(idx) with odd idx matches is_ref/RefError
@@ -13031,10 +13107,10 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 // net must print the handler's value).
                 // Issue #4596: error? observes the value, in or
                 // out of try. Other prims still propagate.
-                if (is_error(*ar) && !is_string(*ar) && cname != "error?" &&
+                if (is_error(av) && !is_string(av) && cname != "error?" &&
                     (cname != "display" || try_body_depth_ctx() > 0))
-                    return FlatStep::ret(ar);
-                args.push_back(*ar);
+                    return FlatStep::ret(av);
+                args.push_back(av);
             }
             // Issue #441 / #1357: call count + render latency telemetry.
             // Fall back to `this` when Env::owner_ is null (e.g. stack
