@@ -7,6 +7,7 @@
  *   finalized                                      handles finalized so far
  *   bytes_copy, bytes_wrap, bytes_len, released    first-class bytes (#5842)
  *   rows, slow_rows, rows_ns                       vector / list of rows (#5841)
+ *   list_rows, slow_list_rows                      make_rows: list of row lists (#5856)
  *   f64_make, f32_make, f64_sum, f32_sum           f64/f32 vectors as bytes
  *   slow_f64                                       BLOCKING f64 vector
  *
@@ -307,6 +308,57 @@ static aura_v demo_slow_rows(const aura_v* args, size_t nargs) {
     return build_rows(n);
 }
 
+static int has_make_rows(void) {
+    return g_host->size >= offsetof(aura_host_api, make_rows) + sizeof(void*) &&
+           g_host->make_rows != 0;
+}
+
+/* A list of n rows built with one make_rows call; row i is the list
+ *   (i  "r<i>"  i+0.5  bytes "b<i>") */
+static aura_v build_list_rows(int64_t n) {
+    aura_v* cells;
+    aura_v out;
+    int64_t i;
+    cells = (aura_v*)malloc((size_t)(n > 0 ? n : 1) * 4 * sizeof *cells);
+    if (cells == 0)
+        return g_host->make_error("list_rows: out of memory");
+    for (i = 0; i < n; ++i) {
+        char text[32];
+        int len = snprintf(text, sizeof text, "r%lld", (long long)i);
+        cells[4 * i] = g_host->make_int(i);
+        cells[4 * i + 1] = g_host->make_string(text, (size_t)len);
+        cells[4 * i + 2] = g_host->make_float((double)i + 0.5);
+        text[0] = 'b';
+        cells[4 * i + 3] = g_host->make_bytes((const uint8_t*)text, (size_t)len);
+    }
+    out = g_host->make_rows(cells, (size_t)n, 4);
+    free(cells);
+    return out;
+}
+
+/* (list_rows n): see build_list_rows. */
+static aura_v demo_list_rows(const aura_v* args, size_t nargs) {
+    int64_t n = 0;
+    if (!has_make_rows())
+        return g_host->make_error("list_rows: host has no make_rows");
+    if (nargs != 1 || g_host->as_int(args[0], &n) != 0 || n < 0 || n > 1000000)
+        return g_host->make_error("list_rows: expected 0..1000000");
+    return build_list_rows(n);
+}
+
+/* (slow_list_rows n ms): BLOCKING; sleeps, then builds the same rows. */
+static aura_v demo_slow_list_rows(const aura_v* args, size_t nargs) {
+    int64_t n = 0;
+    int64_t ms = 0;
+    if (!has_make_rows())
+        return g_host->make_error("slow_list_rows: host has no make_rows");
+    if (nargs != 2 || g_host->as_int(args[0], &n) != 0 || g_host->as_int(args[1], &ms) != 0 ||
+        n < 0 || n > 100000)
+        return g_host->make_error("slow_list_rows: expected n ms");
+    sleep_for(ms);
+    return build_list_rows(n);
+}
+
 /* (rows_ns): nanoseconds the last rows / slow_rows call spent building. */
 static aura_v demo_rows_ns(const aura_v* args, size_t nargs) {
     (void)args;
@@ -416,6 +468,8 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
     publish(reg, "released", "() -> Int", 0, demo_released);
     publish(reg, "rows", "(Int) -> List", 0, demo_rows);
     publish(reg, "slow_rows", "(Int Int) -> List", AURA_EXT_BLOCKING, demo_slow_rows);
+    publish(reg, "list_rows", "(Int) -> List", 0, demo_list_rows);
+    publish(reg, "slow_list_rows", "(Int Int) -> List", AURA_EXT_BLOCKING, demo_slow_list_rows);
     publish(reg, "rows_ns", "() -> Int", 0, demo_rows_ns);
     publish(reg, "f64_make", "(Int) -> Bytes", 0, demo_f64_make);
     publish(reg, "f32_make", "(Int) -> Bytes", 0, demo_f32_make);

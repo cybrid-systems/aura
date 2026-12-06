@@ -1286,6 +1286,7 @@ static aura_v aura_ext_host_make_external_bytes_rt(const uint8_t* data, size_t l
 static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len);
 static aura_v ext_make_vector(const aura_v* items, size_t len);
 static aura_v ext_make_list(const aura_v* items, size_t len);
+static aura_v ext_make_rows(const aura_v* cells, size_t nrows, size_t ncols);
 static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len);
 
 static void ffi_install_ext_host(void) {
@@ -1318,6 +1319,7 @@ static void ffi_install_ext_host(void) {
     api.make_external_bytes = aura_ext_host_make_external_bytes_rt;
     api.make_vector = ext_make_vector;
     api.make_list = ext_make_list;
+    api.make_rows = ext_make_rows;
     aura_ext_set_host(&api);
 }
 
@@ -1343,6 +1345,28 @@ static aura_v ext_make_list(const aura_v* items, size_t len) {
     for (i = len; i-- > 0;) {
         if (aura_rt_cons((int64_t)items[i], out, &out) != 0)
             return ext_make_error("make_list: out of memory");
+    }
+    return (aura_v)out;
+}
+
+/* #5856: nrows lists of ncols values in a list. Collection is deferred for
+ * the whole ext call, so the rows stay put until the outer list holds them. */
+static aura_v ext_make_rows(const aura_v* cells, size_t nrows, size_t ncols) {
+    int64_t out = AURA_V_VOID;
+    size_t r;
+    if (cells == 0 && nrows != 0 && ncols != 0)
+        return ext_make_error("make_rows: null cells");
+    if (ncols != 0 && nrows > UINT32_MAX / ncols)
+        return ext_make_error("make_rows: too many cells");
+    for (r = nrows; r-- > 0;) {
+        int64_t row = AURA_V_VOID;
+        size_t i;
+        for (i = ncols; i-- > 0;) {
+            if (aura_rt_cons((int64_t)cells[r * ncols + i], row, &row) != 0)
+                return ext_make_error("make_rows: out of memory");
+        }
+        if (aura_rt_cons(row, out, &out) != 0)
+            return ext_make_error("make_rows: out of memory");
     }
     return (aura_v)out;
 }

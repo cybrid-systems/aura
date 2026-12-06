@@ -347,6 +347,23 @@ public:
                                                  bool as_list) const {
         return ext_container_(items, as_list);
     }
+    // Issue #5856: aura_ext make_string. A unique, not content-indexed slot
+    // (the #5543 bulk-cell rule): one lock, no index probe.
+    using ExtStringFn = std::function<types::EvalValue(std::string_view)>;
+    void set_ext_string(ExtStringFn fn) { ext_string_ = std::move(fn); }
+    [[nodiscard]] bool has_ext_string() const noexcept { return static_cast<bool>(ext_string_); }
+    [[nodiscard]] types::EvalValue ext_string(std::string_view text) const {
+        return ext_string_(text);
+    }
+    // Issue #5856: aura_ext make_rows (cells is nrows × ncols, row major).
+    using ExtRowsFn =
+        std::function<types::EvalValue(std::span<const types::EvalValue>, std::size_t)>;
+    void set_ext_rows(ExtRowsFn fn) { ext_rows_ = std::move(fn); }
+    [[nodiscard]] bool has_ext_rows() const noexcept { return static_cast<bool>(ext_rows_); }
+    [[nodiscard]] types::EvalValue ext_rows(std::span<const types::EvalValue> cells,
+                                            std::size_t ncols) const {
+        return ext_rows_(cells, ncols);
+    }
     [[nodiscard]] types::EvalValue raise_stale_opaque(std::string msg) const {
         if (opaque_raise_)
             return opaque_raise_(std::move(msg));
@@ -556,6 +573,8 @@ private:
     std::vector<std::uint8_t> opaque_on_freelist_;
     std::function<types::EvalValue(std::string)> opaque_raise_;
     ExtContainerFn ext_container_;
+    ExtRowsFn ext_rows_;
+    ExtStringFn ext_string_;
     // Leave index bit 56 clear (pool shift 6 would set the tagged sign bit).
     static constexpr std::uint32_t kOpaqueGenMax = 0x00FFFFFFu;
 
