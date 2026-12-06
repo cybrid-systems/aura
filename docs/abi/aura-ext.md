@@ -109,6 +109,15 @@ added at the end. The host provides:
   placeholder like the other `make_*` values, and its placeholder items
   become real values with it on the calling thread. In an AOT-C image the
   pair heap does not collect during an extension call.
+- `make_rows(cells, nrows, ncols)`: a list of `nrows` rows, each a proper
+  list of `ncols` values from `cells` (row major), in one call. The
+  interpreter mints every pair under one lock, so a batch decoder (a
+  database driver returning rows) pays per value only for the values
+  themselves. Same lifetime and BLOCKING rules as `make_list`;
+  `examples/aura-ext/demo.c` `list_rows` builds 4-column rows with it.
+- Strings from `make_string` are fresh, unique values (as before); the
+  interpreter no longer enters them in its content index, the same rule as
+  the cells of `csv->rows`.
 - error values
 - handles with a C finalizer, closed by `c-close!` the same way as a
   `c-handle`

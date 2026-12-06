@@ -5444,6 +5444,126 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     return id;
 }
 
+std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::EvalValue> items,
+                                                        types::EvalValue tail, bool check_quota) {
+    const std::size_t n = items.size();
+    if (n == 0)
+        return tail;
+    std::scoped_lock lock(alloc_storage_lock_);
+    auto* req_frame = aura::req_arena::current_frame();
+    if (req_frame == nullptr || req_frame->fiber_private) {
+        file_heap_allocs_since_reclaim_ += n;
+        file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair) * n, std::memory_order_relaxed);
+    }
+    aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::Pair, sizeof(Pair), n);
+    auto finish_pair_owner = [&](std::size_t id) {
+        if (pair_arena_owner_.size() <= id)
+            pair_arena_owner_.resize(id + 1, 0);
+        if (req_frame) {
+            pair_arena_owner_[id] = req_frame->id;
+            req_frame->push_slot(req_frame->pairs_head, id);
+            req_frame->note_alloc(sizeof(Pair));
+        } else {
+            pair_arena_owner_[id] = 0;
+        }
+    };
+    types::EvalValue out = tail;
+    std::size_t i = n;
+    // Freelist first, exactly as mint_pair takes it for each pair.
+    while (i > 0 && !pair_reuse_freelist_.empty()) {
+        const auto id = pair_reuse_freelist_.back();
+        pair_reuse_freelist_.pop_back();
+        if (id >= pairs_.size())
+            continue;
+        if (id < pair_on_freelist_.size())
+            pair_on_freelist_[id] = 0;
+        const types::EvalValue car = items[i - 1];
+        pairs_[id].car = car;
+        pairs_[id].cdr = out;
+        if (id < g_pair_slots.size() && g_pair_slots[id]) {
+            g_pair_slots[id]->car = car.val;
+            g_pair_slots[id]->cdr = out.val;
+        }
+        clear_pair_workspace_bit(id);
+        note_inrange_pair_mint(id);
+        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+            inc_gc_note_pair_reuse(id);
+        finish_pair_owner(id);
+        out = types::make_pair(id);
+        --i;
+    }
+    if (i == 0)
+        return out;
+    // The rest grow pairs_. The quota is monotonic in the size, so one
+    // probe at the final size admits the whole run; otherwise probe per
+    // pair like mint_pair and stop at the first refusal.
+    const bool whole_ok =
+        !check_quota || prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + i);
+    const std::size_t need = pairs_.size() + i;
+    if (whole_ok && pairs_.capacity() < need) {
+        const std::size_t old_cap = pairs_.capacity();
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+        pairs_.reserve(std::max(need, old_cap * 2));
+        aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_run", t0_us, w0_ms, old_cap,
+                                                pairs_.capacity());
+    }
+    if (whole_ok && pair_on_freelist_.size() < need)
+        pair_on_freelist_.resize(need, 0);
+    if (whole_ok && pair_arena_owner_.size() < need)
+        pair_arena_owner_.resize(need, 0);
+    if (whole_ok) {
+        // Every side array sized once for the run; the loop below is what
+        // clear_pair_workspace_bit / note_inrange_pair_mint / finish_pair_owner
+        // do per pair, with the stamp gate read once (it cannot change while
+        // alloc_storage_lock_ is held by this run).
+        if (pair_workspace_reachable_.size() < need)
+            pair_workspace_reachable_.resize(need, 0);
+        const bool stamps = tenant_stamps_observable();
+        if (stamps && pair_slot_tenants_.size() < need)
+            pair_slot_tenants_.resize(need, 0);
+        const auto stamp = capability_tenant_id_ + 1;
+        for (; i > 0; --i) {
+            const auto id = pairs_.size();
+            pairs_.push_back({items[i - 1], out});
+            pair_workspace_reachable_[id] = 0;
+            if (stamps)
+                pair_slot_tenants_[id] = stamp;
+            if (req_frame) {
+                pair_arena_owner_[id] = req_frame->id;
+                req_frame->push_slot(req_frame->pairs_head, id);
+                req_frame->note_alloc(sizeof(Pair));
+            } else {
+                pair_arena_owner_[id] = 0;
+            }
+            out = types::make_pair(id);
+        }
+        return out;
+    }
+    for (; i > 0; --i) {
+        if (!prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + 1))
+            return std::nullopt;
+        const auto id = pairs_.size();
+        const std::size_t old_cap = pairs_.capacity();
+        if (id == old_cap) {
+            const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+            const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+            pairs_.push_back({items[i - 1], out});
+            aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_run", t0_us, w0_ms,
+                                                    old_cap, pairs_.capacity());
+        } else {
+            pairs_.push_back({items[i - 1], out});
+        }
+        if (pair_on_freelist_.size() < pairs_.size())
+            pair_on_freelist_.resize(pairs_.size(), 0);
+        clear_pair_workspace_bit(id);
+        note_inrange_pair_mint(id);
+        finish_pair_owner(id);
+        out = types::make_pair(id);
+    }
+    return out;
+}
+
 std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     auto* req_frame = aura::req_arena::current_frame();

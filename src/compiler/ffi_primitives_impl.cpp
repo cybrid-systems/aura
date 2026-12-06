@@ -291,8 +291,13 @@ namespace {
                 return aura_alloc_string(bytes != nullptr ? bytes : "");
             if (g_ext_strings == nullptr)
                 return AURA_V_VOID;
-            const std::string text(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
-            const aura_v out = types::make_string(g_ext_strings->mint(text)).val;
+            const std::string_view text(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
+            // Issue #5856: the evaluator's one-lock unindexed mint when the
+            // runtime installed it (the content-index probe was ~1/3 of a
+            // make_string).
+            const aura_v out = g_ext_runtime != nullptr && g_ext_runtime->has_ext_string()
+                                   ? g_ext_runtime->ext_string(text).val
+                                   : types::make_string(g_ext_strings->mint(std::string(text))).val;
             ext_keep_eval(out); // Issue #5841
             return out;
         } catch (const std::bad_alloc&) {
@@ -539,6 +544,49 @@ namespace {
         return ext_make_container(items, len, true);
     }
 
+    // Issue #5856: nrows lists of ncols values (cells row major), in a list.
+    // The evaluator path mints every pair under one lock hold; a BLOCKING
+    // pool thread, --jit, or a bare runtime builds the same shape from
+    // make_list calls.
+    extern "C" aura_v aura_ext_host_make_rows(const aura_v* cells, std::size_t nrows,
+                                              std::size_t ncols) {
+        try {
+            if (g_ext_no_host)
+                return AURA_V_VOID;
+            if (nrows != 0 && ncols != 0 && cells == nullptr)
+                return ext_host_error("make_rows: null cells");
+            if (ncols != 0 && nrows > std::numeric_limits<std::uint32_t>::max() / ncols)
+                return ext_host_error("make_rows: too many cells");
+            if (nrows == 0)
+                return AURA_V_VOID;
+            const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
+                              g_ext_runtime != nullptr && g_ext_runtime->has_ext_rows();
+            if (!fast) {
+                std::vector<aura_v> heads(nrows);
+                for (std::size_t r = 0; r < nrows; ++r) {
+                    heads[r] = ext_make_container(ncols != 0 ? cells + r * ncols : nullptr, ncols,
+                                                  true);
+                    if (heads[r] == AURA_V_VOID && ncols != 0)
+                        return AURA_V_VOID;
+                }
+                return ext_make_container(heads.data(), nrows, true);
+            }
+            const std::size_t n = nrows * ncols;
+            std::vector<types::EvalValue> values(n);
+            for (std::size_t i = 0; i < n; ++i)
+                values[i] = types::EvalValue{static_cast<std::int64_t>(cells[i])};
+            if (auto* roots = t_ext_roots; roots != nullptr)
+                ext_flush_roots(*roots); // the cells are in the registry before the mint
+            const aura_v out = g_ext_runtime->ext_rows(values, ncols).val;
+            ext_keep_eval(out);
+            return out;
+        } catch (const std::bad_alloc&) {
+            return ext_host_error("make_rows: out of memory");
+        } catch (const std::exception&) {
+            return ext_host_error("make_rows: failed");
+        }
+    }
+
     // ── Issue #5842: first-class bytes ──────────────────────────────
     // make_bytes used to return a fixnum index into a process blob table
     // (unreadable from Aura, never freed). It now mints the same owner +
@@ -590,7 +638,9 @@ namespace {
     }
 
     aura_v ext_make_bytes_now(const std::uint8_t* bytes, std::size_t len) {
-        auto* block = static_cast<unsigned char*>(std::calloc(len == 0 ? 1 : len, 1));
+        // Issue #5856: malloc, not calloc — every byte is overwritten below
+        // (a zero-length block holds no readable byte).
+        auto* block = static_cast<unsigned char*>(std::malloc(len == 0 ? 1 : len));
         if (block == nullptr)
             return ext_host_error("make_bytes: out of memory");
         if (bytes != nullptr && len != 0)
@@ -959,6 +1009,7 @@ namespace {
         api.make_external_bytes = aura_ext_host_make_external_bytes;
         api.make_vector = aura_ext_host_make_vector;
         api.make_list = aura_ext_host_make_list;
+        api.make_rows = aura_ext_host_make_rows;
         aura_ext_set_host(&api);
     }
 } // namespace
