@@ -63,6 +63,11 @@ CASES = (
         "alloc_stats.AllocStats.test_incremental_gc_satb_mutation_correctness",
     ),
     (
+        5736,
+        "barrier word keeps arena promotion and satb",
+        "alloc_stats.AllocStats.test_barrier_word_arena_and_satb_together",
+    ),
+    (
         5715,
         "incremental gc large live pause budget",
         "alloc_stats.AllocStats.test_incremental_gc_large_live_pause_budget",

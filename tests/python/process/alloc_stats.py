@@ -750,6 +750,103 @@ class AllocStats(unittest.TestCase):
         self.assertGreater(kv["SLICES"], kv["CYCLES"], f"expected multi-slice incremental GC: {kv}")
         self.assertGreater(kv["SATB"], 0, f"expected SATB barrier writes during marking: {kv}")
 
+    def test_barrier_word_arena_and_satb_together(self) -> None:
+        """Issue #5736: one flag word still promotes escapes and records SATB writes."""
+        prog = r"""
+(define (build-chain n acc)
+  (if (= n 0)
+      acc
+      (build-chain (- n 1) (cons (number->string (modulo n 97)) acc))))
+
+;; Shared-heap ballast drives incremental mark. The writes below run inside
+;; a request arena, so both barrier bits are set when a slice is in progress.
+(define ballast (build-chain 80000 '()))
+(define g-pair (cons 0 0))
+(define g-vec (make-vector 4 0))
+(define g-hash (hash))
+(define g-cell (list "cell" 0))
+(define ch (channel:create 4))
+(define escaped #f)
+
+(let ((iter 0))
+  (while (< iter 60)
+    (build-chain 1200 '())
+    (with-request-arena
+      (lambda ()
+        (set-car! g-pair (string-append "pc-" (number->string iter)))
+        (set-cdr! g-pair (string-append "pd-" (number->string iter)))
+        (vector-set! g-vec 1 (string-append "vv-" (number->string iter)))
+        (hash-set! g-hash "k" (string-append "hv-" (number->string iter)))
+        (set! g-cell (list (string-append "cell-" (number->string iter)) iter))
+        (if (= (modulo iter 20) 10)
+            (vector-fill! g-vec (string-append "vf-" (number->string iter)))
+            0)
+        (if (= iter 30) (gc-heap) 0)))
+    (set! iter (+ iter 1))))
+
+(with-request-arena
+  (lambda ()
+    (channel:send ch (string-append "ch" "-ok"))
+    (let ((msg (string-append "fib" "-ok")))
+      (hash-set! g-hash "fiber"
+                 (fiber:join (fiber:spawn (lambda () (string-append msg "-x"))))))
+    (let ((cap (string-append "cap" "-ok")))
+      (set! cap (string-append cap "-2"))
+      (set! escaped (lambda () cap)))))
+
+(define ch-got (channel:recv ch))
+(define clo-got (escaped))
+(display "PAIR=") (display g-pair) (newline)
+(display "VEC=") (display (vector-ref g-vec 1)) (newline)
+(display "HASH=") (display (hash-ref g-hash "k")) (newline)
+(display "CELL=") (display g-cell) (newline)
+(display "FIBER=") (display (hash-ref g-hash "fiber")) (newline)
+(display "CHAN=") (display ch-got) (newline)
+(display "CLOS=") (display clo-got) (newline)
+(display "BALLAST=") (display (if (pair? ballast) 1 0)) (newline)
+(let ((as (engine:metrics "query:request-arena-stats")))
+  (display "PROMOTED=") (display (hash-ref as "arena-promoted" 0)) (newline)
+  (display "POISON=") (display (hash-ref as "poison-enabled" 0)) (newline))
+(let ((gs (engine:metrics "query:gc-pause-stats")))
+  (display "SATB=") (display (hash-ref gs "gc-satb-writes" 0)) (newline)
+  (display "CYCLES=") (display (hash-ref gs "gc-incremental-cycles" 0)) (newline))
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env["AURA_ARENA_POISON"] = "1"
+        env["AURA_GC_INCREMENTAL"] = "1"
+        env["AURA_GC_SLICE_US"] = "250"
+        try:
+            proc = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+        self.assertEqual(kv["PAIR"], "(pc-59 . pd-59)", proc.stdout[-500:])
+        self.assertEqual(kv["VEC"], "vv-59")
+        self.assertEqual(kv["HASH"], "hv-59")
+        self.assertEqual(kv["CELL"], "(cell-59 59)")
+        self.assertEqual(kv["FIBER"], "fib-ok-x")
+        self.assertEqual(kv["CHAN"], "ch-ok")
+        self.assertEqual(kv["CLOS"], "cap-ok-2")
+        self.assertEqual(kv["BALLAST"], "1")
+        self.assertEqual(int(kv["POISON"]), 1)
+        # Escape analysis allocates many of these stores straight into the
+        # shared heap. The remainder still has to be promoted out of the arena.
+        self.assertGreater(int(kv["PROMOTED"]), 0, kv)
+        self.assertGreater(int(kv["SATB"]), 0, kv)
+
     def test_incremental_gc_large_live_pause_budget(self) -> None:
         """Issue #5715: large live set keeps STW p99 < 5 ms and max < 20 ms under incremental GC."""
         with tempfile.TemporaryDirectory() as td:
