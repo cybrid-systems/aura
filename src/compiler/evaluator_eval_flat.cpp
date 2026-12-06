@@ -14795,6 +14795,42 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin(EvalFlatCursor& cur, const aur
     return FlatStep::fall();
 }
 
+namespace {
+    // Issue #5838: the exact callee spellings eval_flat_on_call's probe chain
+    // handles (guard, require, when, unless, with-arena, performance-region,
+    // evolution-region, with-capability, check-capability, while, try). Each
+    // handler matches its own name exactly, so a callee outside this set can
+    // never be taken by the chain. KEEP IN SYNC with the handlers' name
+    // checks when a walker special form is added.
+    [[nodiscard]] constexpr bool is_flat_walker_special_form(std::string_view n) noexcept {
+        switch (n.size()) {
+            case 3:
+                return n == "try";
+            case 4:
+                return n == "when";
+            case 5:
+                return n == "guard" || n == "while";
+            case 6:
+                return n == "unless";
+            case 7:
+                return n == "require";
+            case 10:
+                return n == "with-arena";
+            case 15:
+                return n == "with-capability";
+            case 16:
+                return n == "evolution-region" || n == "check-capability";
+            case 18:
+                return n == "performance-region";
+            default:
+                return false;
+        }
+    }
+    static_assert(is_flat_walker_special_form("performance-region") &&
+                  is_flat_walker_special_form("check-capability") &&
+                  !is_flat_walker_special_form("abs") && !is_flat_walker_special_form(""));
+} // namespace
+
 Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                                  const Env& eval_env) {
     auto& f = cur.f;
@@ -14822,13 +14858,24 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     // the #4599 memo, so this path used to resolve for the macro probe and
     // again for the special-form chain (and once more inside the primitive
     // probe).
+    //
+    // Issue #5838: the name is a view into the pool (no allocation) and is
+    // classified once. Only a callee spelled like one of the walker's
+    // special forms enters the probe chain below; every other call (the
+    // common closure / prim / ext call) skips ~15 probe calls and the
+    // per-call std::string. The owned copy is materialized only for a
+    // special form or a macro hit, whose handlers take a std::string.
+    const bool callee_is_var = callee.tag == aura::ast::NodeTag::Variable;
+    const std::string_view callee_sv =
+        callee_is_var ? p->resolve(callee.sym_id) : std::string_view{};
+    const bool callee_special = callee_is_var && is_flat_walker_special_form(callee_sv);
     std::string callee_name;
-    if (callee.tag == aura::ast::NodeTag::Variable)
-        callee_name = std::string(p->resolve(callee.sym_id));
+    if (callee_special)
+        callee_name = std::string(callee_sv);
     // Issue #5730: guard is a stdlib macro, but the walker evaluates it as a
     // special form from the caller's AST. Intercept BEFORE macro expansion;
     // the legacy defmacro data path cannot preserve caller locals.
-    if (callee.tag == aura::ast::NodeTag::Variable) {
+    if (callee_special) {
         auto step = eval_flat_on_guard(cur, v, eval_env, callee_name, callee);
         if (step.kind == FlatStep::Kind::Cont)
             return FlatStep::cont();
@@ -14838,10 +14885,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     // Issue #4599 follow-up: an empty registry cannot match.
     // Every call used to pay a pool resolve + std::string +
     // hash-table probe here before the prim/closure paths.
-    if (callee.tag == aura::ast::NodeTag::Variable && !macros_.empty()) {
-        const std::string& cname = callee_name;
-        auto macro_it = macros_.find(cname);
+    if (callee_is_var && !macros_.empty()) {
+        auto macro_it = macros_.find(callee_sv);
         if (macro_it != macros_.end()) {
+            if (!callee_special)
+                callee_name = std::string(callee_sv);
+            const std::string& cname = callee_name;
             // Issue #4901: a procedure defined by an earlier
             // form keeps the definition in effect when that
             // form finished (force-soa evaluates one form at
@@ -14928,7 +14977,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     // Built-in require: (require mod-name) — symbol, not string
     // Phase 4: prefix by default. (require std/list) → (import "std/list" "list:")
     //          (require std/list all:) → (import "std/list")  (backward compat)
-    {
+    if (callee_special) {
         auto step = eval_flat_on_require(cur, v, eval_env, callee);
         if (step.kind == FlatStep::Kind::Cont)
             return FlatStep::cont();
@@ -14938,7 +14987,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     // try/catch: (try body (catch (var) handler))
     // body is evaluated; if it returns an error, handler is evaluated with var
     // bound
-    if (callee.tag == aura::ast::NodeTag::Variable) {
+    if (callee_special) {
         const std::string& cname = callee_name;
         // when: (when cond body...) — evaluate body only if cond is truthy
         {
@@ -15044,7 +15093,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     // prim. Multi-frame load-sim patterns used `let take` and
     // silently returned empty instead of iterating.
     {
-        auto step = eval_flat_on_primitive(cur, v, eval_env, callee, callee_id, &callee_name);
+        // Issue #5838: hand over the resolved name only when it was
+        // materialized; otherwise the prim probe resolves on a memo miss.
+        auto step = eval_flat_on_primitive(cur, v, eval_env, callee, callee_id,
+                                           callee_name.empty() ? nullptr : &callee_name);
         if (step.kind == FlatStep::Kind::Cont)
             return FlatStep::cont();
         if (step.kind == FlatStep::Kind::Ret)
