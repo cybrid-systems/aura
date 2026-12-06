@@ -405,6 +405,38 @@ int run_test_bugfix() {
         ::aura::config::test_unsetenv("AURA_4597_G");
     }
 
+    // Issue #5868: keep_newborn_opaques must mark a slot that was free at
+    // the incremental-mark snapshot or whose generation changed since. The
+    // process-level interleaving is nondeterministic, so this pins the
+    // helper's own contract: with the fix removed (seen left untouched) a
+    // slot reused during the mark would be swept under its live bytes view.
+    {
+        FFIRuntime rt;
+        std::vector<void*> oh;
+        int a = 0, b = 0, c = 0, d = 0, e = 0;
+        oh.push_back(&a);
+        oh.push_back(&b);
+        oh.push_back(&c);
+        rt.note_appended_opaque(oh);
+        rt.recycle_opaque_slot(oh, aura::compiler::types::pack_opaque_index(0, 0));
+        const auto gen_span = rt.opaque_generations();
+        const auto free_span = rt.opaque_free_flags();
+        std::vector<std::uint32_t> gen_at_mark(gen_span.begin(), gen_span.end());
+        std::vector<std::uint8_t> free_at_mark(free_span.begin(), free_span.end());
+        CHECK(free_at_mark.size() >= 3 && free_at_mark[0] != 0,
+              "5868: slot 0 is on the free list at the mark snapshot");
+        CHECK(rt.mint_opaque_slot(oh, &d) != ~std::uint64_t{0},
+              "5868: slot 0 is reused during the mark");
+        rt.recycle_opaque_slot(oh, aura::compiler::types::pack_opaque_index(1, 0));
+        CHECK(rt.mint_opaque_slot(oh, &e) != ~std::uint64_t{0},
+              "5868: slot 1 is freed and reused during the mark");
+        std::vector<std::uint8_t> seen(3, 0);
+        rt.keep_newborn_opaques(seen, gen_at_mark, free_at_mark);
+        CHECK(seen[0] != 0, "5868: free-at-mark opaque is kept");
+        CHECK(seen[1] != 0, "5868: generation-changed opaque is kept");
+        CHECK(seen[2] == 0, "5868: unchanged live opaque is not force-kept");
+    }
+
     if (::aura::test::g_failed)
         return 1;
     std::println("bugfix #968–#984: OK ({} passed)", ::aura::test::g_passed);
