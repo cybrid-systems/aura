@@ -109,6 +109,7 @@ def run_aura_measured(
         cmd = ["taskset", "-c", str(pin_core), *cmd]
 
     t0 = time.monotonic()
+    rusage_before = resource.getrusage(resource.RUSAGE_CHILDREN)
     proc = subprocess.Popen(
         cmd,
         cwd=ROOT,
@@ -144,6 +145,7 @@ def run_aura_measured(
             sampler_thread.join(timeout=1.0)
     wall_s = time.monotonic() - t0
     rusage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu_s = (rusage.ru_utime + rusage.ru_stime) - (rusage_before.ru_utime + rusage_before.ru_stime)
     peak_rss_bytes = int(rusage.ru_maxrss) * 1024
     if rss_samples:
         peak_rss_bytes = max(peak_rss_bytes, int(max(y for _, y in rss_samples)))
@@ -151,6 +153,7 @@ def run_aura_measured(
     return {
         "returncode": proc.returncode,
         "wall_s": wall_s,
+        "cpu_s": cpu_s,
         "stdout": stdout,
         "stderr": stderr,
         "peak_rss_bytes": peak_rss_bytes,

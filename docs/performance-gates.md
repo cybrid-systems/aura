@@ -8,6 +8,8 @@ PR 复用本次构建的 `aura-compiler`。快速子集在一个独立 job 中�
 |---|---|---|
 | PR、nightly | S1 保留 4 万个对象，执行 40 批 cons 分配 | GC 停顿 p99 / 对照耗时、最大停顿 / 对照耗时、停顿时间占比，各设上限 |
 | PR、nightly | S2 保留 10 万个对象，4 个 fiber 各处理 40 个请求 | 同 S1，另检查每个请求与停顿重叠的时长的 p99 / 对照耗时，以及服务窗口内每请求回收次数 |
+| PR、nightly | S2 metered：保留 10 万个对象，500 个请求按 5 ms 固定间隔开环到达（`tests/bench/metered_s2.aura`） | 计量延迟 p99（done − scheduled start，100 ms 窗口）上限；每 100 ms 窗口 GC 占比超过 5% 的次数（pacer 放弃停顿目标的窗口数）上限 |
+| PR、nightly | 同一 metered S2 负载，普通运行与 `AURA_GC_ALLOC_ONLY=1` 只分配运行各一次 | 两次子进程 CPU 之比（LBO，下界成本）上限；`AURA_GC_ALLOC_ONLY` 仅用于基准，禁止用于生产 |
 | PR、nightly | #5714 单 fiber，保留 5 万个对象，处理 250 个请求 | 每请求回收次数上限，用于捕捉请求 arena 失效 |
 | PR、nightly | #5717 的原语和 libc `labs` 热循环 | 解释执行每次迭代耗时 / JIT 每次迭代耗时，两种循环各设下限 |
 | PR、nightly | 将同一原语循环编译成 C 并用 `cc -O2` 链接 | JIT 每次迭代耗时 / AOT-C 每次迭代耗时，下限 |
@@ -57,4 +59,4 @@ python3 tests/bench/perf_gate.py --calibrate qualification/*.json
 
 - `aura_ext` 注册原语的同进程调用开销依赖 #5699 的公开 ABI。报告将该项列为 pending。ABI 落地后，以注册的等价一元函数替换 FFI 调用，复用原语对照、结果校验与上限判定。
 - #5739 / S4 提供每 tick 的停顿次数和停顿 p50 增长率。#5735、#5736 提供私有堆提升率和编译期消除写入的比例。#5738 提供 region 碎片率和空闲后的 RSS 回落。各生产者落地后加入 nightly 的指标集与平台基线。
-- 8 fiber 扩展比已接入。#5743 的 W1–W5 套件合并后接入 Aura 侧的指标，JVM 对照值仅供报告展示。
+- 8 fiber 扩展比、S2 计量延迟（开环到达、100 ms 窗口）与 LBO（`AURA_GC_ALLOC_ONLY` 基线）已接入。口径来自 #5743 的 W1–W5 套件；JVM 对照值只进报告，不进门禁。
