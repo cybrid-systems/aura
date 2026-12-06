@@ -78,9 +78,70 @@ JVM_CONFIGS = [
     ("g1", ["-XX:+UseG1GC"]),
 ]
 
+# Heap tiers: the JVM default (container-aware), the tight 128 MiB tier that
+# makes pause decomposition meaningful on these small workloads, and a tuned
+# 1 GiB tier for the 2 GiB cgroup class. The label is part of the row name.
+JVM_HEAPS = [
+    ("default", []),
+    ("128m", ["-Xms128m", "-Xmx128m"]),
+    ("1g", ["-Xms1g", "-Xmx1g"]),
+]
+
 REPEATS = 5
 
 _GC_PAUSE_RE = re.compile(r"Pause[^\n]*?([0-9]+(?:\.[0-9]+)?)ms\s*$", re.M)
+
+
+def _read_text(path: str) -> str | None:
+    try:
+        return Path(path).read_text(encoding="ascii", errors="replace").strip()
+    except OSError:
+        return None
+
+
+def cgroup_limits() -> dict[str, int]:
+    """Read the v2 limits visible to this process (container or scope).
+
+    In a container the cgroup namespace makes /sys/fs/cgroup the container
+    root, so the direct files are the limits. In a systemd scope the direct
+    file is absent; resolve the path from /proc/self/cgroup. An unlimited
+    ("max") value is omitted rather than reported as zero.
+    """
+    mem = _read_text("/sys/fs/cgroup/memory.max")
+    cpu = _read_text("/sys/fs/cgroup/cpu.max")
+    if mem is None or mem == "max" or cpu is None:
+        cg_path = ""
+        proc_cgroup = _read_text("/proc/self/cgroup") or ""
+        for line in proc_cgroup.splitlines():
+            if line.startswith("0::"):
+                cg_path = line[3:]
+                break
+        if cg_path:
+            base = "/sys/fs/cgroup" + cg_path.rstrip("/")
+            mem = _read_text(f"{base}/memory.max") or mem
+            cpu = _read_text(f"{base}/cpu.max") or cpu
+    limits: dict[str, int] = {}
+    if mem and mem != "max":
+        with contextlib.suppress(ValueError):
+            limits["memory_max_bytes"] = int(mem)
+    if cpu:
+        parts = cpu.split()
+        if len(parts) == 2 and parts[0] != "max":
+            with contextlib.suppress(ValueError):
+                limits["cpu_quota_us"] = int(parts[0])
+                limits["cpu_period_us"] = int(parts[1])
+    return limits
+
+
+def _cgroup_desc(limits: dict[str, int]) -> str:
+    if not limits:
+        return "cgroup: none (whole box)"
+    mem = limits.get("memory_max_bytes")
+    quota = limits.get("cpu_quota_us")
+    period = limits.get("cpu_period_us")
+    mem_txt = f"{mem / (1 << 20):.0f} MiB" if mem else "max"
+    cpu_txt = f"{quota}/{period} us" if quota and period else "max"
+    return f"cgroup: memory.max={mem_txt} · cpu.max={cpu_txt}"
 
 
 def _gc_pause_stats(text: str) -> dict:
@@ -299,14 +360,13 @@ def compile_java() -> None:
     )
 
 
-def run_java(workload: str, jvm: str, tuned: bool, timeout: float = 300) -> dict:
+def run_java(workload: str, jvm: str, heap_label: str = "default", timeout: float = 300) -> dict:
     spec = WORKLOADS[workload]
     flags = dict(JVM_CONFIGS)[jvm]
-    # Fixed 128 MiB for the constrained tier: the default JVM heap on a large
-    # box is machine/4 and never collects on these workloads, so the tight
-    # heap is what makes the pause decomposition meaningful (and matches the
-    # 1C2G class #5743 targets).
-    heap = ["-Xms128m", "-Xmx128m"] if tuned else []
+    # The 128 MiB tier makes the pause decomposition meaningful on these
+    # small workloads; the 1 GiB tier is the tuned option for the 2 GiB
+    # cgroup class. The default tier is the JVM's container-aware sizing.
+    heap = dict(JVM_HEAPS)[heap_label]
     env = dict(os.environ)
     for key, value in spec["env"].items():
         env[key] = str(value)
@@ -330,7 +390,7 @@ def run_java(workload: str, jvm: str, tuned: bool, timeout: float = 300) -> dict
     finally:
         with contextlib.suppress(OSError):
             os.unlink(gc_path)
-    result["tool"] = f"jvm-{jvm}" + ("-tuned" if tuned else "")
+    result["tool"] = f"jvm-{jvm}" + ("" if heap_label == "default" else f"-{heap_label}")
     if spec["latency"]:
         result["latency"] = _latency_stats(result["samples"])
     return result
@@ -408,8 +468,8 @@ def run_bench(quick: bool, use_jvm: bool, repeats: int) -> dict:
             }
         if jvm_ok:
             for jvm, _ in JVM_CONFIGS:
-                for tuned in (False, True):
-                    rows.append(_aggregate([run_java(workload, jvm, tuned) for _ in range(repeats)]))
+                for heap_label, _ in JVM_HEAPS:
+                    rows.append(_aggregate([run_java(workload, jvm, heap_label) for _ in range(repeats)]))
         runs[workload] = rows
         status = ", ".join(f"{r['tool']}={'ok' if r.get('returncode') == 0 else r.get('returncode')}" for r in rows)
         print(f"{workload}: {status}")
@@ -422,6 +482,7 @@ def write_report(runs: dict, quick: bool, repeats: int) -> None:
         "<!-- vs-jvm:begin -->",
         f"Generated: {stamp}" + (" (quick sizes)" if quick else ""),
         f"Host: {_host_info()}",
+        _cgroup_desc(cgroup_limits()),
         "",
         "| Workload | Wall | p50 ms | p99 ms | metered p99 ms | peak RSS | CPU | GC pauses (n / p99 / max ms) |",
         "|---|---|---|---|---|---|---|---|",
@@ -439,8 +500,8 @@ def write_report(runs: dict, quick: bool, repeats: int) -> None:
         "arrival rate, p99 over 100 ms windows. Pause p99 is a decomposition",
         "metric only. LBO = Aura run / Aura allocate-only run (CPU), where the",
         "baseline sets AURA_GC_ALLOC_ONLY=1. W1-W5 JVM rows use generational",
-        "ZGC and G1 with default heap sizing plus a fixed 128 MiB (-tuned) variant.",
-        "For W5 the Wall column is spawn -> READY (cold start), not the sleep.",
+        "ZGC and G1 with the default heap plus fixed 128 MiB (-128m) and 1 GiB",
+        "(-1g) tiers. For W5 the Wall column is spawn -> READY (cold start), not the sleep.",
         "Java rows report no pause decomposition (-1); JVM pauses are not used",
         "as the headline metric.",
         "",
@@ -481,7 +542,13 @@ def main() -> int:
     repeats = max(1, args.repeats)
     runs = run_bench(args.quick, use_jvm=not args.no_jvm, repeats=repeats)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    payload = {"issue": 5743, "quick": args.quick, "repeats": repeats, "runs": runs}
+    payload = {
+        "issue": 5743,
+        "quick": args.quick,
+        "repeats": repeats,
+        "cgroup": cgroup_limits(),
+        "runs": runs,
+    }
     (RESULTS / f"vs-jvm-{stamp}.json").write_text(json.dumps(payload, indent=1), encoding="utf-8")
     (RESULTS / "latest.json").write_text(json.dumps(payload, indent=1), encoding="utf-8")
     write_report(runs, args.quick, repeats)

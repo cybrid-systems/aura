@@ -110,6 +110,18 @@ class VsJvmDriverTests(unittest.TestCase):
         stats = driver._gc_of({"summary": {"pause_count": 3, "pause_p99_us": 1500, "pause_max_us": 2000}})
         self.assertEqual(stats, {"count": 3, "p99_ms": 1.5, "max_ms": 2.0})
 
+    def test_jvm_heaps_cover_default_tight_and_large(self):
+        heaps = dict(driver.JVM_HEAPS)
+        self.assertEqual(heaps["default"], [])
+        self.assertIn("-Xmx128m", heaps["128m"])
+        self.assertIn("-Xmx1g", heaps["1g"])
+
+    def test_cgroup_desc_reports_limits(self):
+        self.assertEqual(driver._cgroup_desc({}), "cgroup: none (whole box)")
+        text = driver._cgroup_desc({"memory_max_bytes": 2 << 30, "cpu_quota_us": 100000, "cpu_period_us": 100000})
+        self.assertIn("2048 MiB", text)
+        self.assertIn("100000/100000", text)
+
 
 if __name__ == "__main__":
     unittest.main()

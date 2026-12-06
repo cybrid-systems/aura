@@ -1,0 +1,17 @@
+# Issue #5743: the vs-JVM suite inside a 1C2G container. The image carries the
+# JDK, Python (the driver) and the Aura bundle; the runner applies the limits.
+#
+#   scripts/tools/bundle.sh build
+#   docker build -f tests/bench/vs-jvm/Containerfile \
+#     --build-arg BUNDLE=aura-<sha>-linux-<arch>.tar.gz -t aura-vs-jvm:local dist
+#
+# The report records the actual cgroup memory.max / cpu.max it observed.
+FROM eclipse-temurin:21-jdk
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 \
+    && rm -rf /var/lib/apt/lists/*
+ARG BUNDLE
+ADD ${BUNDLE} /opt/
+RUN ln -s /opt/aura-*/bin/aura /usr/local/bin/aura && aura --version
+WORKDIR /w
+ENTRYPOINT ["python3", "tests/bench/vs-jvm/driver.py"]

@@ -1,51 +1,139 @@
 {
   "issue": 5743,
-  "title": "Issue #5743: Aura vs JVM benchmark suite (W1 request, W2 large live, W3 state hash, W4 alloc rate, W5 cold start) with metered latency, Aura LBO baseline, peak RSS and cold start; JVM side skipped when no JDK.",
+  "title": "Issue #5743: Aura vs JVM benchmark suite (W1 request, W2 large live, W3 state hash, W4 alloc rate, W5 cold start) with metered latency, Aura LBO baseline, peak RSS, cold start, JVM pause decomposition, default/128 MiB/1 GiB heap tiers and a 1C2G container/cgroup run; JVM side skipped when no JDK.",
   "checks": [
     {
       "ac": "AC1",
       "path": "tests/bench/vs-jvm/driver.py",
-      "contains": ["metered_p99_ms", "AURA_GC_ALLOC_ONLY", "peak_rss_bytes", "JVM side skipped"]
+      "contains": [
+        "metered_p99_ms",
+        "AURA_GC_ALLOC_ONLY",
+        "peak_rss_bytes",
+        "JVM side skipped"
+      ]
     },
     {
       "ac": "AC2",
       "path": "tests/bench/vs-jvm/run.sh",
-      "contains": ["driver.py", "no JDK"]
+      "contains": [
+        "driver.py",
+        "no JDK"
+      ]
     },
     {
       "ac": "AC3",
       "path": "tests/bench/vs-jvm/aura/w1_request.aura",
-      "contains": ["SAMPLE", "monotonic-ms"]
+      "contains": [
+        "SAMPLE",
+        "monotonic-ms"
+      ]
     },
     {
       "ac": "AC4",
       "path": "tests/bench/vs-jvm/java/W1Request.java",
-      "contains": ["SAMPLE", "parseJson"]
+      "contains": [
+        "SAMPLE",
+        "parseJson"
+      ]
     },
     {
       "ac": "AC5",
       "path": "tests/bench/vs-jvm/REPORT.md",
-      "contains": ["metered", "LBO", "W1 / W3 / W5", "W2 / W4"]
+      "contains": [
+        "metered",
+        "LBO",
+        "W1 / W3 / W5",
+        "W2 / W4"
+      ]
     },
     {
       "ac": "AC6",
       "path": "src/core/runtime_config_table.inc",
-      "contains": ["AURA_GC_ALLOC_ONLY"]
+      "contains": [
+        "AURA_GC_ALLOC_ONLY"
+      ]
     },
     {
       "ac": "AC7",
       "path": "src/compiler/evaluator_eval_flat.cpp",
-      "contains": ["gc_alloc_only"]
+      "contains": [
+        "gc_alloc_only"
+      ]
     },
     {
       "ac": "AC8",
       "path": "tests/bench/vs-jvm/driver.py",
-      "contains": ["UseZGC", "UseG1GC", "Xms128m"]
+      "contains": [
+        "UseZGC",
+        "UseG1GC",
+        "Xms128m",
+        "Xms1g",
+        "JVM_HEAPS"
+      ]
     },
     {
       "ac": "AC9",
       "path": "tests/bench/vs-jvm/driver.py",
-      "contains": ["_gc_pause_stats", "Xlog:gc"]
+      "contains": [
+        "_gc_pause_stats",
+        "Xlog:gc"
+      ]
+    },
+    {
+      "ac": "AC10",
+      "path": "tests/bench/vs-jvm/driver.py",
+      "contains": [
+        "cgroup_limits",
+        "memory.max",
+        "cpu.max",
+        "_cgroup_desc"
+      ]
+    },
+    {
+      "ac": "AC11",
+      "path": "tests/bench/vs-jvm/Containerfile",
+      "contains": [
+        "eclipse-temurin:21-jdk",
+        "BUNDLE",
+        "python3"
+      ]
+    },
+    {
+      "ac": "AC12",
+      "path": "tests/bench/vs-jvm/run.sh",
+      "contains": [
+        "--container",
+        "--cgroup",
+        "container_run.sh"
+      ]
+    },
+    {
+      "ac": "AC13",
+      "path": "tests/bench/vs-jvm/README.md",
+      "contains": [
+        "default",
+        "128 MiB",
+        "1 GiB",
+        "--container",
+        "cgroup"
+      ]
+    },
+    {
+      "ac": "AC14",
+      "path": "tests/bench/vs-jvm/REPORT.md",
+      "contains": [
+        "1C2G",
+        "1 GiB",
+        "Repeatability"
+      ]
+    },
+    {
+      "ac": "AC15",
+      "path": "tests/bench/test_vs_jvm_driver.py",
+      "contains": [
+        "JVM_HEAPS",
+        "_cgroup_desc"
+      ]
     }
   ]
 }
