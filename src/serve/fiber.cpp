@@ -1853,16 +1853,34 @@ void Fiber::unmap_stack() noexcept {
     ctx_.uc_stack.ss_size = 0;
 }
 
+bool Fiber::claim_release_resources() noexcept {
+    // Issue #4443 / #4873: the Done edge (worker that came back from
+    // resume) and ~Fiber (a reaping thread) can both reach the stack,
+    // the root segments, the fiber ctx and the request-arena stack. A
+    // plain "free, then null" pair is not enough: both callers can read
+    // a non-null pointer before either stores null, and the second free
+    // corrupts the heap ("double free or corruption (out)" at exit, seen
+    // on x86_64/glibc 2.39 under the cross-mode fibre tests). Whoever
+    // wins this CAS owns the block; the other side only touches its own
+    // fields.
+    std::uint8_t expected = 0;
+    return done_release_state_.compare_exchange_strong(expected, 1, std::memory_order_acq_rel,
+                                                       std::memory_order_acquire);
+}
+
 void Fiber::release_done_resources() noexcept {
     // Issue #4443: only after the body has returned. The caller is the
     // worker that just came back from resume(), so this stack is not
-    // under swapcontext. A second caller loses the CAS.
+    // under swapcontext. A second caller loses the CAS in
+    // claim_release_resources(), including ~Fiber on another thread.
     if (!is_done())
         return;
-    std::uint8_t expected = 0;
-    if (!done_release_state_.compare_exchange_strong(expected, 1, std::memory_order_acq_rel,
-                                                     std::memory_order_acquire))
+    if (!claim_release_resources())
         return;
+    free_claimed_resources();
+}
+
+void Fiber::free_claimed_resources() noexcept {
     // Issue #4713: drop the root segment from the process registry BEFORE the
     // stack is unmapped — a reclaim on another thread may hold a snapshot of
     // it, and the segment's frame pointers point into this stack.
@@ -1898,23 +1916,27 @@ bool Fiber::done_resources_released() const noexcept {
 }
 
 Fiber::~Fiber() {
-    // Issue #4713: unregister this fiber's root segment — the process-wide
-    // registry must not keep pointing into a stack that is about to go away
-    // (a fiber destroyed while parked never resumes).
-    aura_tw_roots_free(tw_roots_);
-    tw_roots_ = nullptr;
-    // Issue #5518: unregister before the stack goes away; a parked fiber's
-    // records must not be scanned after munmap.
-    aura_pair_roots_ctx_free(pair_roots_ctx_);
-    pair_roots_ctx_ = nullptr;
-    // Issue #4716: idempotent with release_done_resources (whichever runs
-    // first wins; the other sees nullptr).
-    aura::core::fiber_ctx::aura_fiber_ctx_destroy(
-        static_cast<aura::core::fiber_ctx::Context*>(fiber_ctx_));
-    fiber_ctx_ = nullptr;
-    if (request_arena_stack_) {
-        delete static_cast<aura::req_arena::RequestArenaStack*>(request_arena_stack_);
-        request_arena_stack_ = nullptr;
+    // Issue #4443 / #4873: the same single owner as release_done_resources().
+    // The worker that came back from resume() and the thread that destroys
+    // the object can run these frees at the same time; whoever wins the CAS
+    // drops the root segments, the fiber ctx, the request arena and the
+    // stack, and the loser leaves them alone. Without that, both sides read
+    // a non-null pointer before either stores null and the second free
+    // corrupts the heap.
+    if (claim_release_resources()) {
+        free_claimed_resources();
+    } else {
+        // The worker that came back from resume() owns the block and is
+        // finishing it on another thread. It only frees and stores 2, so
+        // wait for that write before this object goes away: the owner
+        // still touches this object's members. Bounded so a wedged owner
+        // cannot hang teardown; the release work itself is a handful of
+        // frees.
+        for (int spin = 0; spin < 100000; ++spin) {
+            if (done_release_state_.load(std::memory_order_acquire) == 2)
+                break;
+            std::this_thread::yield();
+        }
     }
     // Issue #2726: unregister Fiber* from the process-wide registry
     // first (before any teardown that might race an in-flight
@@ -1967,21 +1989,8 @@ Fiber::~Fiber() {
     // fiber's wake fd is never used again); this guards every other
     // teardown path. close_eventfd() is idempotent (stores -1).
     close_eventfd();
-    // Issue #4443: on_fiber_done may already have unmapped the stack.
-    unmap_stack();
-    // Issue #213 Cycle 3: free the per-fiber mutation stack
-    // storage. The pointer was lazily allocated by
-    // Evaluator::active_mutation_stack() on first use. We
-    // only know it as void* here (fiber.h doesn't have the
-    // MutationCheckpoint type), so the Evaluator's accessor
-    // casts it back. The destructor just frees the void*
-    // — the Evaluator accessor is the one that knows the
-    // actual vector type.
-    // The Evaluator accessor lazy-allocates; it owns the pointer. Cleanup
-    // goes through the function pointer the Evaluator registers at startup
-    // (avoids a circular include). Issue #4890: idempotent with
-    // release_done_resources, which already returned it for a Done body.
-    release_checkpoint_storage();
+    // The stack (and the checkpoint storage) are dropped by
+    // free_claimed_resources(); only the release owner touches them.
 }
 
 // Issue #4890: hand the per-fiber mutation / yield checkpoint stacks back to

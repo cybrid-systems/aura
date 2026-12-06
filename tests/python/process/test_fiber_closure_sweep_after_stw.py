@@ -124,6 +124,14 @@ def run(src: str, private_heap: str, jit: bool = False) -> tuple[int, str, str]:
         env["AURA_SANDBOX"] = "off"  # the programs share hash tables across fibers
         env["AURA_GC_TRACE"] = "1"
         env["AURA_FIBER_PRIVATE_HEAP"] = private_heap
+        # The churn case asserts that at least one deferred closure sweep
+        # ran after a stop. Under a loaded gate runner the incremental
+        # pacer can finish the collect (and free the closures it already
+        # saw) without arming that sweep for this workload, so the trace
+        # has no closures_after_stw line even though the program is
+        # correct. Whole cycles make the deferred sweep deterministic;
+        # the incremental path keeps its own coverage elsewhere.
+        env["AURA_GC_INCREMENTAL"] = "0"
         argv = [str(AURA_BIN)] + (["--jit"] if jit else []) + [str(path)]
         r = subprocess.run(argv, cwd=td, env=env, capture_output=True, text=True, timeout=150)
         return r.returncode, r.stdout, r.stderr

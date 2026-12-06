@@ -1032,8 +1032,13 @@ public:
     // process-static Scheduler does not keep two VMAs and the closure
     // until process exit. The Fiber object stays in owned_fibers_
     // (#3905). A live body, including Reclaimed-pending, is kept.
-    // Idempotent.
+    // Idempotent, and the single owner of the stack / roots / ctx / arena
+    // block: the Done edge on the worker and ~Fiber on a reaping thread can
+    // run at the same time, so both go through claim_release_resources()
+    // (CAS on done_release_state_) and only the winner frees.
     void release_done_resources() noexcept;
+    [[nodiscard]] bool claim_release_resources() noexcept;
+    void free_claimed_resources() noexcept;
     // Issue #4890: return the per-fiber mutation / yield checkpoint stacks
     // to their pools (idempotent; called at the Done edge and by ~Fiber).
     void release_checkpoint_storage() noexcept;
