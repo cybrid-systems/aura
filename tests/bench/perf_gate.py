@@ -19,8 +19,10 @@ from perf_micro import measure_micro
 
 PAUSE_KEYS = ("p99_to_ref", "max_to_ref", "pause_fraction")
 REQUEST_KEYS = ("request_p99_pause_to_ref", "collections_per_request")
+METERED_KEYS = ("s2.metered_p99_ms", "s2.gc_cpu_overrun_windows", "s2.lbo_cpu_ratio")
 FLOORS = {"jit.primitive_speedup", "jit.ffi_speedup", "aot.speedup_over_jit", "alloc.speedup_8"}
 PENDING = {"ext.call_ratio": 5699}
+METERED_SCRIPT = Path(__file__).resolve().parent / "metered_s2.aura"
 
 
 def measure_pauses(name, core, details, full=False):
@@ -48,6 +50,74 @@ def measure_arena(core):
     # workers. Count collections during the requests only.
     sample = pause.run_s2_once(50000, 1, 250, core, True)
     return {"arena.collections_per_request": sample["collections_per_request"]}
+
+
+def _percentile(values: list[float], q: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, max(0, int(round((len(ordered) - 1) * q))))]
+
+
+def metered_stats(samples: list[tuple[int, int]]) -> dict[str, float]:
+    """Issue #5721: done - scheduled start, p99 over 100 ms windows."""
+    lats = [float(done - due) for due, done in samples]
+    windowed: dict[int, float] = {}
+    for due, done in samples:
+        window = due // 100
+        windowed[window] = max(windowed.get(window, 0.0), float(done - due))
+    return {
+        "p50_ms": _percentile(lats, 0.50),
+        "p99_ms": _percentile(lats, 0.99),
+        "metered_p99_ms": _percentile(list(windowed.values()), 0.99),
+    }
+
+
+def _parse_metered(stdout: str) -> tuple[list[tuple[int, int]], dict]:
+    samples: list[tuple[int, int]] = []
+    summary: dict = {}
+    for line in stdout.splitlines():
+        if line.startswith("SAMPLE "):
+            parts = line.split()
+            if len(parts) == 3:
+                samples.append((int(parts[1]), int(parts[2])))
+        elif line.startswith("S2M "):
+            summary = json.loads(line[4:])
+    return samples, summary
+
+
+def measure_metered(core, details):
+    res = pause.run_aura_measured(METERED_SCRIPT, extra_env={"S2_REQS": "500"}, pin_core=core)
+    samples, summary = _parse_metered(res["stdout"])
+    if res["returncode"] or summary == {} or len(samples) < 100:
+        raise ValueError(f"incomplete metered S2: rc={res['returncode']} samples={len(samples)}")
+    stats = metered_stats(samples)
+    details["metered"] = {"samples": stats, "summary": summary, "cpu_s": res["cpu_s"]}
+    return {
+        "s2.metered_p99_ms": stats["metered_p99_ms"],
+        "s2.gc_cpu_overrun_windows": float(summary["gc_overrun_windows"]),
+    }
+
+
+def measure_lbo(core, details):
+    """Aura CPU relative to the allocate-only baseline (#5743 definition)."""
+    normal = pause.run_aura_measured(METERED_SCRIPT, extra_env={"S2_REQS": "500"}, pin_core=core)
+    baseline = pause.run_aura_measured(
+        METERED_SCRIPT,
+        extra_env={"S2_REQS": "500", "AURA_GC_ALLOC_ONLY": "1"},
+        pin_core=core,
+    )
+    if normal["returncode"] or baseline["returncode"] or baseline["cpu_s"] <= 0:
+        raise ValueError(
+            f"incomplete LBO pair: rc={normal['returncode']}/{baseline['returncode']} cpu={baseline['cpu_s']}"
+        )
+    ratio = normal["cpu_s"] / baseline["cpu_s"]
+    details["lbo"] = {
+        "normal_cpu_s": normal["cpu_s"],
+        "alloc_only_cpu_s": baseline["cpu_s"],
+        "ratio": ratio,
+    }
+    return {"s2.lbo_cpu_ratio": ratio}
 
 
 def measure_soak(seconds, core, details):
@@ -134,6 +204,7 @@ def calibrated_platform(reports):
             "jit.ffi_speedup",
             "aot.speedup_over_jit",
             "ffi.call_ratio",
+            *METERED_KEYS,
         )
     )
     exclusive = {f"s1_full.{key}" for key in PAUSE_KEYS} | {
@@ -243,6 +314,8 @@ def main():
     measurements = [
         ("S1", lambda: measure_pauses("s1", core, details)),
         ("S2", lambda: measure_pauses("s2", core, details)),
+        ("S2 metered", lambda: measure_metered(core, details)),
+        ("S2 LBO", lambda: measure_lbo(core, details)),
         ("request arena", lambda: measure_arena(core)),
         ("JIT/AOT/FFI", lambda: measure_micro(core, details)),
     ]

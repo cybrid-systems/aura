@@ -56,6 +56,7 @@ class PerfGateTests(unittest.TestCase):
             "jit.ffi_speedup",
             "aot.speedup_over_jit",
             "ffi.call_ratio",
+            *gate.METERED_KEYS,
         ]
         fast = {
             "profile": "pr",
@@ -113,6 +114,8 @@ class PerfGateTests(unittest.TestCase):
                     patch.object(gate.pause, "git_sha", return_value="test-sha"),
                     patch.object(gate.subprocess, "check_output", return_value="aura test"),
                     patch.object(gate, "measure_pauses", side_effect=pauses),
+                    patch.object(gate, "measure_metered", return_value={}),
+                    patch.object(gate, "measure_lbo", return_value={}),
                     patch.object(gate, "measure_arena", return_value={}),
                     patch.object(gate, "measure_micro", return_value={}),
                     patch.object(gate, "measure_scaling", return_value={}),
@@ -128,6 +131,17 @@ class PerfGateTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("S2", report["errors"])
             self.assertEqual(report["results"][-1]["metric"], "s3.rss_mib_per_hour")
+
+    def test_metered_stats_uses_due_windows(self):
+        samples = [(0, 5), (10, 10), (100, 120), (150, 150)]
+        stats = gate.metered_stats(samples)
+        self.assertEqual(stats["p99_ms"], 20.0)
+        self.assertEqual(stats["metered_p99_ms"], 20.0)
+
+    def test_parse_metered_summary_and_samples(self):
+        samples, summary = gate._parse_metered('SAMPLE 0 5\nSAMPLE 100 130\nS2M {"gc_overrun_windows": 2}\n')
+        self.assertEqual(samples, [(0, 5), (100, 130)])
+        self.assertEqual(summary["gc_overrun_windows"], 2)
 
 
 if __name__ == "__main__":
