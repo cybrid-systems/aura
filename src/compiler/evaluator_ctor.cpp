@@ -142,6 +142,15 @@ Evaluator::Evaluator() {
     // shared barrier word once per process, so marking pays one bit test.
     if (::aura::config::raw(::aura::config::Key::AURA_GC_VERIFY) != nullptr)
         g_aura_gc_barrier_flags.fetch_or(kAuraGcBarrierVerify, std::memory_order_release);
+    // Issue #5736: measurement-only. AURA_GC_BARRIER_FORCE_SATB sets the
+    // SATB bit with no marking cycle, so tests/bench/barrier_write.py can
+    // time the flag-set dispatch against the idle fast path. The recorder
+    // early-returns while g_aura_gc_satb_active is 0, so this exercises the
+    // branch + call, not the enqueue. Never a correctness mode.
+    if (::aura::config::raw(::aura::config::Key::AURA_GC_BARRIER_FORCE_SATB) != nullptr) {
+        g_aura_gc_barrier_force_satb.store(true, std::memory_order_relaxed);
+        g_aura_gc_barrier_flags.fetch_or(kAuraGcBarrierSatb, std::memory_order_release);
+    }
     // Issue #4854: live for the per-fiber slab body-exit release.
     fiber_slab_owner_register();
     // Issue #3554: self-upgrade lock_order mode + hold-budget reject

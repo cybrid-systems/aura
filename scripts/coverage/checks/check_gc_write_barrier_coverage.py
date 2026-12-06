@@ -105,9 +105,85 @@ def _check_flag_word(root: Path) -> list[str]:
     return problems
 
 
+# Issue #5736: a new reference-storing path must not appear silently.
+#
+# Two closed-world invariants:
+#
+# 1. The aura_ext host API mints values, it does not store them. If a
+#    store-shaped helper (set_/store_/write_) appears in aura_host_api, the
+#    extension ABI has gained a write path: it must be gated by
+#    AURA_EXT_WRITES_REF and registered here. Until then the checker fails, so
+#    an extension write path cannot slip past the barrier matrix.
+#
+# 2. The JIT write helpers load the process-wide flag word exactly once per
+#    write (a second load would mean two independent barrier checks, the
+#    pattern Issue #5736 exists to prevent).
+EXT_API = "include/aura_ext.h"
+JIT_SINGLE_LOAD = (
+    ("src/compiler/aura_jit_runtime.cpp", "aura_cell_set_checked", 1),
+    ("src/compiler/aura_jit_runtime.cpp", "aura_hash_set_checked", 1),
+)
+
+
+def _check_ext_api(root: Path) -> list[str]:
+    problems: list[str] = []
+    path = root / EXT_API
+    if not path.is_file():
+        return [f"{EXT_API}: missing"]
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if "AURA_EXT_WRITES_REF" not in text:
+        problems.append(f"{EXT_API}: AURA_EXT_WRITES_REF flag missing")
+    api = re.search(r"typedef struct aura_host_api \{(.*?)\} aura_host_api;", text, re.S)
+    if api is None:
+        problems.append(f"{EXT_API}: aura_host_api not found")
+        return problems
+    body = api.group(1)
+    stores = re.findall(r"\(\*([a-z0-9_]*(?:set|store|write)[a-z0-9_]*)\)", body)
+    if stores:
+        problems.append(
+            f"{EXT_API}: host API gained a reference-storing helper ({', '.join(sorted(set(stores)))}); "
+            "gate it with AURA_EXT_WRITES_REF and register the write path in check_gc_write_barrier_coverage.py"
+        )
+    return problems
+
+
+def _function_block(lines: list[str], idx: int, cap: int = 400) -> str:
+    """Lines from idx to the first line that closes the function (bare '}')."""
+    end = min(len(lines), idx + cap)
+    for j in range(idx, end):
+        if lines[j].rstrip() == "}":
+            end = j + 1
+            break
+    return "\n".join(lines[idx:end])
+
+
+def _check_jit_single_load(root: Path) -> list[str]:
+    problems: list[str] = []
+    for rel, helper, expected in JIT_SINGLE_LOAD:
+        path = root / rel
+        if not path.is_file():
+            problems.append(f"{rel}: missing")
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        idx = _find_marker(lines, helper + "(")
+        if idx < 0:
+            problems.append(f"{rel}: {helper} not found")
+            continue
+        block = _function_block(lines, idx)
+        loads = block.count("aura_gc_barrier_load(")
+        if loads != expected:
+            problems.append(
+                f"{rel}: {helper} performs {loads} barrier flag load(s), expected {expected} "
+                "(one check per write; a second load is a second barrier)"
+            )
+    return problems
+
+
 def run(root: Path) -> list[str]:
     problems = [p for s in SITES if (p := _check_site(root, s))]
     problems.extend(_check_flag_word(root))
+    problems.extend(_check_ext_api(root))
+    problems.extend(_check_jit_single_load(root))
     return problems
 
 

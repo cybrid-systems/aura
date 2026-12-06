@@ -350,6 +350,9 @@ std::mutex g_aura_gc_satb_mtx;
 std::vector<std::int64_t> g_aura_gc_satb_buf;
 } // namespace
 
+// Issue #5736: measurement-only force bit (see runtime_shared.h).
+std::atomic<bool> g_aura_gc_barrier_force_satb{false};
+
 extern "C" void aura_gc_satb_record_slow(std::int64_t raw_val) noexcept {
     if (g_aura_gc_satb_active.load(std::memory_order_acquire) == 0)
         return;

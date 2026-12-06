@@ -79,6 +79,7 @@ AURA_CONFIG_ENTRY(AURA_GC_STICKY, "AURA_GC_STICKY", Flag, "", "Enable the non-mo
 AURA_CONFIG_ENTRY(AURA_GC_TRACE, "AURA_GC_TRACE", Text, "", "Emit JSONL runtime GC/grow pause trace events to stderr (=1) or a file path (#5713).")
 AURA_CONFIG_ENTRY(AURA_GC_VERIFY, "AURA_GC_VERIFY", Flag, "", "Verify GC write paths while marking: report shared -> private (arena-owned) edges that escaped promotion (#5736).")
 AURA_CONFIG_ENTRY(AURA_GC_VERIFY_INJECT_MISS, "AURA_GC_VERIFY_INJECT_MISS", Flag, "", "Test-only: deliberately skip one escape promotion so AURA_GC_VERIFY has a positive case. Never arm in production (#5736).")
+AURA_CONFIG_ENTRY(AURA_GC_BARRIER_FORCE_SATB, "AURA_GC_BARRIER_FORCE_SATB", Flag, "", "Measurement-only: set the SATB bit without a marking cycle so the write benchmark times the flag-set dispatch. Never a correctness mode (#5736).")
 AURA_CONFIG_ENTRY(AURA_GENERAL_OBJECT_PIN, "AURA_GENERAL_OBJECT_PIN", Flag, "", "Require general objects to be pinned.")
 AURA_CONFIG_ENTRY(AURA_GRADUAL_PERMISSIVENESS, "AURA_GRADUAL_PERMISSIVENESS", Text, "", "Gradual typing permissiveness level.")
 AURA_CONFIG_ENTRY(AURA_GRANT_EPOCH_RETAIN, "AURA_GRANT_EPOCH_RETAIN", Flag, "", "Retain capability grants across epoch changes.")

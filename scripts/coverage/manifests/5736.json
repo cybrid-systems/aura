@@ -32,6 +32,31 @@
       "ac": "AC5",
       "path": "tests/python/process/alloc_stats.py",
       "contains": ["Issue5736WriteBarrierTests", "gc-verify-shared-to-private"]
+    },
+    {
+      "ac": "AC6",
+      "path": "include/aura_ext.h",
+      "contains": ["AURA_EXT_WRITES_REF", "exposes no store helper"]
+    },
+    {
+      "ac": "AC7",
+      "path": "scripts/coverage/checks/check_gc_write_barrier_coverage.py",
+      "contains": ["_check_ext_api", "_check_jit_single_load", "AURA_EXT_WRITES_REF"]
+    },
+    {
+      "ac": "AC8",
+      "path": "docs/gc-barrier-overhead.md",
+      "contains": ["AURA_GC_BARRIER_FORCE_SATB", "nothing to inline", "15%"]
+    },
+    {
+      "ac": "AC9",
+      "path": "tests/bench/barrier_write.py",
+      "contains": ["AURA_GC_BARRIER_FORCE_SATB", "dispatch", "MAX_DISPATCH_SHARE"]
+    },
+    {
+      "ac": "AC10",
+      "path": "src/compiler/evaluator_ctor.cpp",
+      "contains": ["AURA_GC_BARRIER_FORCE_SATB"]
     }
   ]
 }

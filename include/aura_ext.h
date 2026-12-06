@@ -46,6 +46,14 @@ typedef int64_t aura_v;
 #define AURA_EXT_BLOCKING (1u << 1)
 #define AURA_EXT_FIBER_AWARE (1u << 2)
 #define AURA_EXT_NO_ALLOC (1u << 3)
+/* #5736: the primitive stores a heap reference through a host store helper.
+ * The host API exposes no store helper today (make_* only mints values), so
+ * nothing sets this flag yet; declaring it now keeps the barrier ABI stable
+ * for the day a store helper is added. An extension that writes a reference
+ * without this flag is a missed write barrier: the loader copies the flag
+ * into aura_ext_sym.flags, and check_gc_write_barrier_coverage.py fails the
+ * build when a store-shaped host helper appears without the flag plumbing. */
+#define AURA_EXT_WRITES_REF (1u << 4)
 
 #define AURA_EXT_OK 0
 #define AURA_EXT_ENOTSUP 1   /* no fd wait in this process (AOT image) */

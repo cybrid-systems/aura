@@ -316,6 +316,12 @@ extern std::atomic<std::uint32_t> g_aura_gc_barrier_flags;
 extern "C" void aura_gc_barrier_note_arena_push() noexcept;
 extern "C" void aura_gc_barrier_note_arena_pop() noexcept;
 
+// Issue #5736: measurement-only force. AURA_GC_BARRIER_FORCE_SATB sets this
+// and the collector's satb clear skips unsetting the bit, so a benchmark can
+// time the flag-set dispatch across cycle boundaries. Never a correctness
+// mode; the hot path does not read it.
+extern std::atomic<bool> g_aura_gc_barrier_force_satb;
+
 inline std::uint32_t aura_gc_barrier_load() noexcept {
     return g_aura_gc_barrier_flags.load(std::memory_order_acquire);
 }

@@ -1,0 +1,44 @@
+;; Issue #5736 -- write-barrier cost probe. Same binary, same code path:
+;; the flag word decides whether the SATB slow path runs. The reference loop
+;; (vector-ref) is the loop + dispatch baseline with no store and no barrier.
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define iters (env-int "BW_ITERS" 2000000))
+(define slots (env-int "BW_SLOTS" 1024))
+(define mask (- slots 1))
+(define v (make-vector slots 0))
+
+(define (run-set)
+  (let ((i 0) (t0 (monotonic-ms)))
+    (while (< i iters)
+      (vector-set! v (bitwise-and i mask) i)
+      (set! i (+ i 1)))
+    (- (monotonic-ms) t0)))
+
+(define (run-ref)
+  (let ((i 0) (s 0) (t0 (monotonic-ms)))
+    (while (< i iters)
+      (set! s (+ s (vector-ref v (bitwise-and i mask))))
+      (set! i (+ i 1)))
+    (- (monotonic-ms) t0)))
+
+;; Warm both loops so the measured window is steady state.
+(run-set)
+(run-ref)
+(define ms-set (run-set))
+(define ms-ref (run-ref))
+
+(display "BW {\"iters\":") (display iters)
+(display ",\"set_ms\":") (display ms-set)
+(display ",\"ref_ms\":") (display ms-ref)
+(display ",\"ns_per_set\":") (display (/ (* ms-set 1000000.0) iters))
+(display ",\"ns_per_ref\":") (display (/ (* ms-ref 1000000.0) iters))
+(display ",\"barrier_flags\":")
+(display (hash-ref (engine:metrics "query:gc-pause-stats") "gc-barrier-flags" 0))
+(display "}")
+(newline)

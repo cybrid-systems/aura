@@ -3256,7 +3256,9 @@ struct Evaluator::IncGcState {
             satb_registered = true;
         } else if (!on && satb_registered) {
             const auto prev = g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
-            if (prev == 1)
+            // Issue #5736: a measurement force keeps the bit set so the write
+            // benchmark can time the flag-set dispatch across cycles.
+            if (prev == 1 && !g_aura_gc_barrier_force_satb.load(std::memory_order_relaxed))
                 g_aura_gc_barrier_flags.fetch_and(static_cast<std::uint32_t>(~kAuraGcBarrierSatb),
                                                   std::memory_order_release);
             satb_registered = false;
