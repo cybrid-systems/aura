@@ -4885,8 +4885,11 @@ public:
                 // Fast-path: inline known primitives to skip aura_prim_call dispatch
                 switch (prim_id) {
                     case PrimNewline:
+                        // Same void word as display/write. Fixnum 0 is a
+                        // value: a tail call returns it, and the entry
+                        // printer then emits a trailing 0 (#5851).
                         irb->CreateCall(llvm::FunctionCallee(fn_newline));
-                        store(result_slot, c64(0));
+                        store(result_slot, c64(AURA_V_VOID));
                         bump_fastpath();
                         return true;
                     case PrimDisplay:

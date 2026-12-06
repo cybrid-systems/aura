@@ -32,6 +32,20 @@ MUTUAL = (
     "(display (odd 10000))"
 )
 DEPTH = "recursion depth exceeded (>2048)"
+# A user function whose body is a tail call must return void when the
+# callee ends in newline. The JIT used to hand back fixnum 0, and the
+# top-level printer emitted it (#5851). A real value still prints.
+VOID_TAIL = [
+    "(define (show r) (display r) (newline))\n(define (g) (show 5))\n(g)\n",
+    "(define (g) (display 5) (newline))\n(g)\n",
+    "(define (g) (newline))\n(g)\n",
+    "(define (show r) (display r) (newline))\n(show 5)\n",
+    "(define (show r) (display r) (newline))\n(define (g) (show 5))\n(define (h) (g))\n(h)\n",
+    '(define (show r) (display r) (newline))\n(define (g) (show (car (list (vector 1 2 "r0")))))\n(g)\n',
+    "(define (f) 1)\n(define (g) (f))\n(g)\n",
+    "(newline)\n",
+    "(display 5)\n(newline)\n",
+]
 
 
 def run_aura(args: list[str], timeout: float = 45) -> subprocess.CompletedProcess[str]:
@@ -77,6 +91,19 @@ class TestIssue5174JitTailLoop(unittest.TestCase):
 
     def test_deep_mutual_refuses(self) -> None:
         self.assert_depth_refuse(MUTUAL)
+
+    def test_tail_call_void_matches_interpreter(self) -> None:
+        for src in VOID_TAIL:
+            with self.subTest(src=src):
+                interp = run_aura(["--quiet", "-e", src])
+                jit = run_aura(["--quiet", "--jit", "-e", src])
+                self.assertEqual(interp.returncode, 0, interp.stderr)
+                self.assertEqual(jit.returncode, 0, jit.stderr + jit.stdout)
+                self.assertEqual(jit.stdout, interp.stdout, src)
+                self.assertNotIn("AURA CRASH", jit.stderr)
+        show = VOID_TAIL[0]
+        jit = run_aura(["--quiet", "--jit", "-e", show])
+        self.assertEqual(jit.stdout, "5\n")
 
 
 if __name__ == "__main__":
