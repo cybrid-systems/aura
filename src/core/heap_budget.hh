@@ -9,6 +9,7 @@
 #ifndef AURA_CORE_HEAP_BUDGET_HH
 #define AURA_CORE_HEAP_BUDGET_HH
 
+#include "core/ownership.hh"
 #include "core/runtime_config.hh"
 
 #include <algorithm>
@@ -58,12 +59,13 @@ inline std::uint64_t parse_bytes(std::string_view text) noexcept {
 }
 
 inline std::uint64_t read_limit_file(const char* path) noexcept {
-    std::FILE* f = std::fopen(path, "re");
-    if (f == nullptr)
+    // unique_file owns the FILE. A raw FILE* from fopen is an owning-memory
+    // finding on every changed line (#4936).
+    const aura::core::unique_file file = aura::core::open_file(path, "re");
+    if (file == nullptr)
         return 0;
     char buf[64] = {};
-    const std::size_t n = std::fread(buf, 1, sizeof(buf) - 1, f);
-    std::fclose(f);
+    const std::size_t n = std::fread(buf, 1, sizeof(buf) - 1, file.get());
     if (n == 0)
         return 0;
     return parse_bytes(std::string_view(buf, n)); // "max" parses as 0
@@ -111,13 +113,12 @@ inline std::uint64_t budget_bytes() noexcept {
 // pages we have not returned, which is exactly the budget's unit.
 inline std::uint64_t rss_bytes() noexcept {
 #if defined(__unix__) || defined(__APPLE__)
-    std::FILE* f = std::fopen("/proc/self/statm", "re");
-    if (f == nullptr)
+    const aura::core::unique_file file = aura::core::open_file("/proc/self/statm", "re");
+    if (file == nullptr)
         return 0;
     unsigned long long total_pages = 0;
     unsigned long long resident_pages = 0;
-    const int got = std::fscanf(f, "%llu %llu", &total_pages, &resident_pages);
-    std::fclose(f);
+    const int got = std::fscanf(file.get(), "%llu %llu", &total_pages, &resident_pages);
     if (got != 2)
         return 0;
     const long page = ::sysconf(_SC_PAGESIZE);

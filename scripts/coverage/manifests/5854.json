@@ -1,0 +1,16 @@
+{
+  "issue": 5854,
+  "title": "Issue #5854: the #4890 never-joined stacks test spawns in drained waves so pool reuse no longer tracks the apply-gate backlog; hits >= N and live <= 8 unchanged.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "tests/python/process/fiber_never_joined.py",
+      "contains": [
+        "Issue #5854",
+        "(define W 25)",
+        "self.assertGreaterEqual(hits, n, p.stdout)",
+        "self.assertLessEqual(live, 8, p.stdout)"
+      ]
+    }
+  ]
+}

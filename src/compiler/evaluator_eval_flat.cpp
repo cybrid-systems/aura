@@ -2415,6 +2415,9 @@ void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,
 }
 
 void Evaluator::maybe_reclaim_tw_unreachable() {
+    // Issue #5743: the LBO baseline allocates without ever collecting.
+    if (gc_alloc_only()) [[unlikely]]
+        return;
     // Issue #5761: a full fiber-private window graduates first, so the
     // collection below sees its objects as ordinary shared-heap objects.
     maybe_graduate_fiber_private_heap();
@@ -2586,6 +2589,10 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
 }
 
 bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget_override_us) {
+    // Issue #5743: the LBO baseline never runs collector work, including the
+    // scheduler-cooperative slices.
+    if (gc_alloc_only()) [[unlikely]]
+        return false;
     struct SweepGate4768 {
         bool held;
         SweepGate4768()

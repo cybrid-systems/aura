@@ -1,0 +1,64 @@
+# Aura vs JVM GC benchmark (Issue #5743)
+
+One business workload, two implementations, same box and container limits.
+The point is to compare request latency, LBO, RSS and cold start — **pause
+p99 is only a decomposition metric**, as the issue states.
+
+## Run
+
+    tests/bench/vs-jvm/run.sh            # full sizes
+    tests/bench/vs-jvm/run.sh --quick    # 10x smaller, for a smoke run
+    tests/bench/vs-jvm/run.sh --no-jvm   # Aura side only
+    tests/bench/vs-jvm/run.sh --repeats 3  # runs per row (default 5)
+
+The Aura side always runs. When `java` / `javac` are missing the JVM side is
+skipped with a notice (per the issue); the Aura numbers still land in
+`REPORT.md` and `results/latest.json`.
+
+Each report row is the **median of 5 runs**; the per-row min/max spread is
+written to `results/latest.json` and the max spread is printed above the
+table, so a noisy row cannot hide behind a median.
+
+Requires a built `build/aura` (override with `AURA_BIN`). JDK 21+ is the
+reference (generational ZGC needs 21); the driver records the JDK version in
+`results/latest.json`.
+
+## Workloads
+
+| Workload | Shape | What it exposes |
+|---|---|---|
+| W1 request | 100k live cons, 2000 open-loop requests (5 ms arrivals), each parses JSON + builds ~50 KB strings + a small hash | request latency and LBO on the short-lived class |
+| W2 large live | 2M retained cells + steady small allocation trickle | large-heap wall time, peak RSS |
+| W3 state hash | 60-key JSON state re-parsed and its hash rebuilt every tick (1 ms arrivals) | #5732's shared-state update shape |
+| W4 alloc rate | per-worker allocation throughput at 1 vs N fibers/threads | multi-thread allocation scaling |
+| W5 cold start | empty handler, spawn -> READY, idle RSS | cold start, RSS baseline |
+
+Both languages implement the same logic with their standard library only; the
+JSON parser is hand-written on both sides to avoid third-party library
+differences.
+
+## Metrics
+
+- **Metered latency**: `done - scheduled_start` on a fixed open-loop arrival
+  schedule; p99 is computed over 100 ms windows. Emitted per request as
+  `SAMPLE <due_ms> <done_ms>`.
+- **LBO**: Aura normal run / Aura allocate-only run (total child CPU), where
+  the baseline sets `AURA_GC_ALLOC_ONLY=1`. That switch never collects; it is
+  benchmark-only and must not be armed in production.
+- **Peak RSS**: `VmHWM` sampled while the child runs.
+- **Cold start**: spawn to the `READY` line (W5).
+- **CPU**: `RUSAGE_CHILDREN` delta per run.
+
+Clock resolution is 1 ms on both sides (`monotonic-ms` / `nanoTime()/1e6`);
+the 100 ms metered windows make that quantization negligible for the
+windowed p99.
+
+## Fairness notes
+
+- JVM rows are report-only (environment differences); only Aura rows feed
+  `benchmark_baseline.json` through #5721.
+- W1/W3 JVM rows use generational ZGC and G1 at default heap sizing plus a
+  fixed 1 GiB variant (`-tuned`). The report lists which JDK and flags ran.
+- The Aura JSON parser is the runtime's C++ `json-parse`; the JVM parser is a
+  hand-written single pass. Both are single-pass parsers, but this is a known
+  asymmetry, recorded so the comparison is not oversold.

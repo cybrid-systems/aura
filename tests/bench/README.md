@@ -64,3 +64,9 @@ Without `AURA_PERF_GATE` the run always exits 0 (a slow arm64 dev box or a
 loaded CI walker is not an x86 regression); the HV ratio and nfe it prints
 are deterministic and match the 20k ZDT1 line of
 `tests/fixtures/bench/pareto_4940_calibration.aura`.
+
+## Aura vs JVM GC benchmark (#5743)
+
+`tests/bench/vs-jvm/run.sh` runs the same five workloads on Aura and on a JDK
+(generational ZGC and G1): metered latency at open-loop arrivals, Aura LBO,
+peak RSS and cold start. Latest report: `tests/bench/vs-jvm/REPORT.md`.

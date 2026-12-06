@@ -6527,6 +6527,13 @@ public:
     [[nodiscard]] static bool gc_verify_enabled() noexcept {
         return (aura_gc_barrier_load() & kAuraGcBarrierVerify) != 0;
     }
+    // Issue #5743: LBO baseline — allocate only, never collect. Benchmark-only;
+    // it is a static read so the steady-state check is one branch.
+    [[nodiscard]] static bool gc_alloc_only() noexcept {
+        static const bool armed =
+            ::aura::config::raw(::aura::config::Key::AURA_GC_ALLOC_ONLY) != nullptr;
+        return armed;
+    }
     // Test-only (#5736): with AURA_GC_VERIFY=1 and AURA_GC_VERIFY_INJECT_MISS=1
     // one escape write deliberately skips promotion, so the checker has a
     // positive case. Never arm the inject switch outside a test.
