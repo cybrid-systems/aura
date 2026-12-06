@@ -159,6 +159,16 @@ inline void push(std::uint64_t frame_id, std::int64_t raw) {
     detail::frames()[frame_id].push_back(raw);
 }
 
+// Issue #5841: one lock for a batch (aura_ext calls root every value
+// they make; one lock per value dominated a 10k-row decode).
+inline void push_many(std::uint64_t frame_id, const std::int64_t* raw, std::size_t n) {
+    if (n == 0)
+        return;
+    const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
+    auto& frame = detail::frames()[frame_id];
+    frame.insert(frame.end(), raw, raw + n);
+}
+
 inline void push_hash_slot(std::uint64_t frame_id, std::uint64_t hidx) {
     const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
     detail::frame_hash_slots()[frame_id].push_back(hidx);
