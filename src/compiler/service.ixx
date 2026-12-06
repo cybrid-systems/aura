@@ -11550,7 +11550,7 @@ private:
 
     // Nested CompilerService save/restore (process-wide last-writer wires).
     void* prev_compiler_service_ = nullptr;
-    void* prev_query_evaluator_ = nullptr;
+    Evaluator::QueryEvaluatorSlots prev_query_evaluator_{}; // Issue #5844
     void* prev_aot_metrics_ = nullptr;
     const Primitives* prev_jit_prim_ctx_ = nullptr;
     Evaluator* prev_jit_prim_owner_ = nullptr; // Issue #3593: owner for the wired ctx
@@ -11666,7 +11666,7 @@ public:
                                    ->string_heap())
                         : nullptr);
         }
-        Evaluator::set_query_evaluator(static_cast<Evaluator*>(prev_query_evaluator_));
+        Evaluator::restore_query_evaluator(&evaluator_, prev_query_evaluator_);
         pop_linear_hooks_for_eval(&evaluator_);
         pop_lock_hooks_for_eval(&evaluator_);
         // Nested CompilerService overwrites process-wide lock / top-cell
