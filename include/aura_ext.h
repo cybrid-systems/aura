@@ -29,6 +29,9 @@ extern "C" {
 #endif
 
 #define AURA_EXT_ABI 1
+/* Feature macro: this header declares aura_host_api.make_rows (#5856), so
+ * an extension can compile one source against older and newer headers. */
+#define AURA_EXT_HAS_MAKE_ROWS 1
 
 typedef int64_t aura_v;
 
@@ -164,6 +167,12 @@ typedef struct aura_host_api {
      * placeholder like the other make_* values. Check size before use. */
     aura_v (*make_vector)(const aura_v* items, size_t len);
     aura_v (*make_list)(const aura_v* items, size_t len);
+
+    /* #5856: a list of nrows rows, each a proper list of ncols values taken
+     * from cells (row major, nrows * ncols entries), built in one host call
+     * (one lock for every pair instead of one make_list per row). Same
+     * lifetime and BLOCKING rules as make_list. Check size before use. */
+    aura_v (*make_rows)(const aura_v* cells, size_t nrows, size_t ncols);
 } aura_host_api;
 
 typedef struct aura_prim_desc {

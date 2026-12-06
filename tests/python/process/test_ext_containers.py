@@ -27,6 +27,10 @@ CASES = (
     (5841, "rows of mixed vectors agree in three modes", "ExtContainers.test_three_modes"),
     (5841, "10000 rows survive collections", "ExtContainers.test_rows_survive_gc"),
     (5841, "BLOCKING rows materialize on the caller", "ExtContainers.test_blocking_rows"),
+    (5856, "make_rows lists agree in three modes", "ExtContainers.test_make_rows_three_modes"),
+    (5856, "make_rows strings act like any string", "ExtContainers.test_make_rows_strings"),
+    (5856, "10000 make_rows rows survive collections", "ExtContainers.test_make_rows_survive_gc"),
+    (5856, "BLOCKING make_rows materialize on the caller", "ExtContainers.test_make_rows_blocking"),
 )
 
 _PRELUDE = """(require "std/ffi" all:)
@@ -35,6 +39,8 @@ _PRELUDE = """(require "std/ffi" all:)
 (define rows (ext:func img "rows"))
 (define slow-rows (ext:func img "slow_rows"))
 (define rows-ns (ext:func img "rows_ns"))
+(define list-rows (ext:func img "list_rows"))
+(define slow-list-rows (ext:func img "slow_list_rows"))
 """
 
 _THREE = """(define (show r)
@@ -77,6 +83,56 @@ _GC = """(define (churn n)
 (display (length rs)) (newline)
 (display (count-bad rs 0 0)) (newline)
 (display (string-append "VAL built_ns=" (number->string built-ns))) (newline)
+"""
+
+_LROWS = """(define rs (list-rows 3))
+(display (length rs)) (newline)
+(define (show r)
+  (display (length r)) (display " ")
+  (display (car r)) (display " ")
+  (display (cadr r)) (display " ")
+  (display (caddr r)) (display " ")
+  (display (bytes->string (cadddr r))) (newline))
+(show (car rs))
+(show (caddr rs))
+(display (length (list-rows 0))) (newline)
+(write (list (car (car rs)) (cadr (car rs)) (caddr (car rs)))) (newline)
+"""
+_LROWS_OUT = '3\n4 0 r0 0.5 b0\n4 2 r2 2.5 b2\n0\n(0 "r0" 0.5)\n'
+
+# Strings minted by the extension are ordinary strings: comparison,
+# hashing, symbol interning, string ops, and a fresh value each time.
+_LSTR = """(define rs (list-rows 2))
+(define s (cadr (car rs)))
+(define t (cadr (car (list-rows 1))))
+(define h (make-hash-table))
+(hash-set! h "r0" 7)
+(display (list (string=? s "r0") (equal? s "r0") (equal? s t) (eq? s t)
+               (eq? (string->symbol s) 'r0) (hash-ref h s 0)
+               (string-length s) (string-append s "!") (string->number (substring s 1 2))
+               (equal? (list-rows 2) rs)))
+(newline)
+"""
+_LSTR_OUT = "(#t #t #t #f #t 7 2 r0! 0 #t)\n"
+
+_LGC = """(define (churn n)
+  (let loop ((i 0) (acc (list)))
+    (if (= i n) (length acc)
+        (loop (+ i 1) (cons (string-append "s" (number->string i)) acc)))))
+(define rs (list-rows 10000))
+(gc-heap)
+(churn 50000)
+(gc-heap)
+(define (bad-row r i)
+  (if (and (= (car r) i)
+           (string=? (cadr r) (string-append "r" (number->string i)))
+           (= (caddr r) (+ i 0.5))
+           (string=? (bytes->string (cadddr r)) (string-append "b" (number->string i))))
+      0 1))
+(define (count-bad xs i acc)
+  (if (null? xs) acc (count-bad (cdr xs) (+ i 1) (+ acc (bad-row (car xs) i)))))
+(display (length rs)) (newline)
+(display (count-bad rs 0 0)) (newline)
 """
 
 
@@ -140,6 +196,59 @@ class ExtContainers(unittest.TestCase):
 (define got (fiber:join (fiber:spawn (lambda () (slow-rows 200 20)))))
 (display (string-append "VAL n=" (number->string (length got)) "\\n"))
 (display (string-append "VAL last=" (vector-ref (car (reverse got)) 2) "\\n"))
+(display "DONE\\n")
+"""
+            self._script(work, body)
+            proc = _run(
+                ["--serve-async-bench", "case.aura", "--worker-threads=1"],
+                work,
+                {"AURA_SANDBOX": "off", "AURA_PIPELINE_STRICT": "0", "AURA_OFFLOAD_THREADS": "4"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr[-1500:])
+            self.assertIn("VAL n=200", proc.stdout)
+            self.assertIn("VAL last=r199", proc.stdout)
+            self.assertIn("DONE", proc.stdout)
+
+    def test_make_rows_three_modes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _LROWS)
+            interp = _run([*BASE, "case.aura"], work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-800:])
+            self.assertEqual(interp.stdout, _LROWS_OUT)
+            jit = _run([*BASE, "--jit", "case.aura"], work)
+            self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
+            self.assertEqual(jit.stdout, _LROWS_OUT)
+            emitted = _run([*BASE, "--emit-binary", "case.aura", "caseb"], work)
+            self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
+            aot = subprocess.run([str(work / "caseb")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
+            self.assertEqual(aot.stdout, _LROWS_OUT)
+
+    def test_make_rows_strings(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _LSTR)
+            proc = _run([*BASE, "case.aura"], work)
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            self.assertEqual(proc.stdout, _LSTR_OUT)
+
+    def test_make_rows_survive_gc(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _LGC)
+            for mode in ([], ["--jit"]):
+                proc = _run([*BASE, *mode, "case.aura"], work)
+                self.assertEqual(proc.returncode, 0, f"{mode}: {proc.stderr[-800:]}")
+                self.assertEqual(proc.stdout.splitlines()[:2], ["10000", "0"], f"{mode}: {proc.stdout[-400:]}")
+
+    def test_make_rows_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            body = """
+(define got (fiber:join (fiber:spawn (lambda () (slow-list-rows 200 20)))))
+(display (string-append "VAL n=" (number->string (length got)) "\\n"))
+(display (string-append "VAL last=" (cadr (car (reverse got))) "\\n"))
 (display "DONE\\n")
 """
             self._script(work, body)

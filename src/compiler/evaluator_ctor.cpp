@@ -281,18 +281,56 @@ Evaluator::Evaluator() {
                         return denied(PrimHeapDim::Vectors);
                     return types::make_vector(idx);
                 }
-                EvalValue out = types::make_void();
                 if (items.empty())
-                    return out;
+                    return types::make_void();
                 ListCtorLockHold hold(*this);
-                for (auto it = items.rbegin(); it != items.rend(); ++it) {
-                    const auto id = mint_pair(*it, out, /*check_quota=*/true);
-                    if (id == kFileHeapMintDenied)
-                        return denied(PrimHeapDim::Pairs);
-                    out = types::make_pair(id);
-                }
+                // Issue #5856: one batch mint for the whole list.
+                const auto out = mint_pair_run(items, types::make_void(), /*check_quota=*/true);
+                if (!out)
+                    return denied(PrimHeapDim::Pairs);
                 bump_pair_alloc_count_n(static_cast<std::uint64_t>(items.size()));
-                return out;
+                return *out;
+            });
+        // Issue #5856: aura_ext make_string. Unique slot, not entered in the
+        // content index (mint_csv_table's rule, #5543); the mint hook's two
+        // jobs are done here: the reclaim count, or the tenant stamp when
+        // stamps are observable.
+        ffi_runtime_.set_ext_string([this](std::string_view text) -> EvalValue {
+            std::scoped_lock lock(alloc_storage_lock_);
+            const auto sid = string_heap_.mint_locked_bulk(std::string(text));
+            if (!tenant_stamps_observable())
+                file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+            else
+                note_inrange_string_mint(static_cast<std::size_t>(sid));
+            return types::make_string(sid);
+        });
+        // Issue #5856: aura_ext make_rows — nrows lists of ncols values each,
+        // in a list, all under one lock hold.
+        ffi_runtime_.set_ext_rows(
+            [this](std::span<const EvalValue> cells, std::size_t ncols) -> EvalValue {
+                if (cells.empty() || ncols == 0)
+                    return types::make_void();
+                const std::size_t nrows = cells.size() / ncols;
+                ListCtorLockHold hold(*this);
+                std::vector<EvalValue> heads(nrows);
+                for (std::size_t r = 0; r < nrows; ++r) {
+                    const auto row =
+                        mint_pair_run(cells.subspan(r * ncols, ncols), types::make_void(), true);
+                    if (!row)
+                        return primitives_detail::make_primitive_error(
+                            string_heap_, error_values_,
+                            std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Pairs)),
+                            primitive_error_counter_ptr());
+                    heads[r] = *row;
+                }
+                const auto out = mint_pair_run(heads, types::make_void(), true);
+                if (!out)
+                    return primitives_detail::make_primitive_error(
+                        string_heap_, error_values_,
+                        std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Pairs)),
+                        primitive_error_counter_ptr());
+                bump_pair_alloc_count_n(static_cast<std::uint64_t>(cells.size() + nrows));
+                return *out;
             });
     }
 

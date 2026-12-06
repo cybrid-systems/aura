@@ -6647,6 +6647,13 @@ public:
     // only — reuse does not change pairs_/vector_heap_ size.
     [[nodiscard]] std::size_t mint_pair(types::EvalValue car, types::EvalValue cdr,
                                         bool check_quota);
+    // Issue #5856: the proper list items[0] .. items[n-1] consed onto tail,
+    // one lock / req_arena probe / perf record / quota probe for the run
+    // instead of one per pair. Each slot gets the same bookkeeping as
+    // mint_pair. nullopt: the pair quota refused (pairs already minted are
+    // garbage, as with a mint_pair loop that stops).
+    [[nodiscard]] std::optional<types::EvalValue>
+    mint_pair_run(std::span<const types::EvalValue> items, types::EvalValue tail, bool check_quota);
     [[nodiscard]] std::size_t mint_vector(std::vector<types::EvalValue> elems, bool check_quota);
     [[nodiscard]] std::size_t mint_vector_fill(std::size_t n, types::EvalValue init,
                                                bool check_quota);

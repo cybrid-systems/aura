@@ -603,6 +603,25 @@ inline void record_alloc(AllocType type, std::uint64_t bytes) noexcept {
     }
 }
 
+// Issue #5856: n allocations of `bytes` each (a batch mint). Same counters
+// as n record_alloc calls; with sampling on it takes the per-allocation
+// path so the sample stream is unchanged.
+inline void record_alloc_n(AllocType type, std::uint64_t bytes, std::uint64_t n) noexcept {
+    if (n == 0)
+        return;
+    if (state().sample_rate.load(std::memory_order_relaxed) != 0) [[unlikely]] {
+        for (std::uint64_t i = 0; i < n; ++i)
+            record_alloc(type, bytes);
+        return;
+    }
+    auto& slot = tls_alloc_slot();
+    const auto idx = static_cast<std::size_t>(type);
+    auto& c = slot.counters.count[idx];
+    auto& b = slot.counters.bytes[idx];
+    c.store(c.load(std::memory_order_relaxed) + n, std::memory_order_relaxed);
+    b.store(b.load(std::memory_order_relaxed) + bytes * n, std::memory_order_relaxed);
+}
+
 inline AllocSnapshot snapshot_alloc() {
     auto& s = state();
     AllocSnapshot out;
