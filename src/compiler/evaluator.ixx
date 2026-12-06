@@ -6504,6 +6504,8 @@ public:
     // Unlike gc_satb_write this stays armed through the sweep.
     void inc_gc_satb_push(types::EvalValue value) noexcept;
     void inc_gc_note_pair_reuse(std::size_t index) noexcept;
+    // Issue #5856: inc_gc_note_pair_reuse for a batch, one SATB lock.
+    void inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexcept;
     void inc_gc_note_vec_reuse(std::size_t index) noexcept;
     void inc_gc_note_cell_reuse(std::size_t index) noexcept;
     void inc_gc_note_frame_reuse(EnvId index) noexcept;
@@ -6680,6 +6682,16 @@ public:
     [[nodiscard]] std::optional<types::EvalValue>
     mint_pair_run(std::span<const types::EvalValue> items, types::EvalValue tail, bool check_quota);
     [[nodiscard]] std::size_t mint_vector(std::vector<types::EvalValue> elems, bool check_quota);
+    // Issue #5856: nrows proper lists of ncols cells (row major) in a list,
+    // every pair under one lock with the side tables sized once. Same
+    // freelist order, stamps and accounting as mint_pair_run per row.
+    // nullopt when the pair quota refuses the batch.
+    [[nodiscard]] std::optional<types::EvalValue>
+    mint_pair_rows(std::span<const types::EvalValue> cells, std::size_t ncols, bool check_quota);
+    // Issue #5856: one vector per item span, under one lock. ids[k] is the
+    // vector of items[k]. False when the vector quota refuses the batch.
+    [[nodiscard]] bool mint_vectors_bulk(std::span<const std::span<const types::EvalValue>> items,
+                                         std::span<std::size_t> ids, bool check_quota);
     [[nodiscard]] std::size_t mint_vector_fill(std::size_t n, types::EvalValue init,
                                                bool check_quota);
     // RFC 4180 table under one lock (#5543). Empty input is (). Each field
@@ -11810,6 +11822,47 @@ public:
         if (string_slot_tenants_.size() <= idx)
             string_slot_tenants_.resize(idx + 1, 0);
         string_slot_tenants_[idx] = capability_tenant_id_ + 1;
+    }
+    // Issue #5856: note_inrange_string_mint for a batch of fresh slots (one
+    // frame probe, one resize per side table). Same per-slot effect.
+    void note_inrange_string_mints(std::span<const std::size_t> ids) noexcept {
+        if (ids.empty())
+            return;
+        std::size_t top = 0;
+        for (const auto idx : ids)
+            top = std::max(top, idx);
+        auto* req_frame = aura::req_arena::current_frame();
+        if (req_frame) {
+            if (string_arena_owner_.size() <= top)
+                string_arena_owner_.resize(top + 1, 0);
+            std::size_t paced = 0;
+            for (const auto idx : ids) {
+                if (idx == 0) {
+                    ++paced;
+                    continue;
+                }
+                string_arena_owner_[idx] = req_frame->id;
+                req_frame->push_slot(req_frame->strings_head, idx);
+                req_frame->note_alloc(sizeof(std::string) + 32);
+                if (req_frame->fiber_private) // #5761: paces the shared collector
+                    ++paced;
+            }
+            if (paced != 0)
+                file_heap_allocs_since_reclaim_.fetch_add(paced, std::memory_order_relaxed);
+        } else {
+            const auto owners = string_arena_owner_.size();
+            for (const auto idx : ids)
+                if (idx < owners)
+                    string_arena_owner_[idx] = 0;
+            file_heap_allocs_since_reclaim_.fetch_add(ids.size(), std::memory_order_relaxed);
+        }
+        if (!tenant_stamps_observable())
+            return;
+        if (string_slot_tenants_.size() <= top)
+            string_slot_tenants_.resize(top + 1, 0);
+        const auto tenant = capability_tenant_id_ + 1;
+        for (const auto idx : ids)
+            string_slot_tenants_[idx] = tenant;
     }
     // Issue #5790: fiber-private string-append interns into the shared heap,
     // so the slot is not arena-owned. A sweep that keeps an arena pair must

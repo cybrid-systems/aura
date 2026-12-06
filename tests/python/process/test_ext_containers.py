@@ -35,6 +35,7 @@ CASES = (
     (5856, "make_rows_typed equals make_rows", "ExtContainers.test_typed_rows_match_make_rows"),
     (5856, "10000 make_rows_typed rows survive collections", "ExtContainers.test_typed_rows_survive_gc"),
     (5856, "BLOCKING make_rows_typed materialize on the caller", "ExtContainers.test_typed_rows_blocking"),
+    (5856, "typed bytes minted during an incremental mark survive", "ExtContainers.test_typed_rows_incremental_gc"),
 )
 
 _PRELUDE = """(require "std/ffi" all:)
@@ -207,6 +208,34 @@ def _cc(dest: Path) -> None:
         raise AssertionError(built.stderr)
 
 
+# Issue #5856: an incremental mark snapshots the opaque slots. Bytes views and
+# their shared owner block minted into recycled slots mid-mark must not be
+# swept by that cycle (they read as freed: "bytes-length: expected bytes").
+_TINC = """(define (churn n acc)
+  (if (= n 0) acc (churn (- n 1) (cons (string-append "k" (number->string (modulo n 97))) acc))))
+(define ballast (churn 120000 (list)))
+(define (bad-row r i)
+  (if (and (= (car r) i)
+           (string=? (bytes->string (cadddr r)) (string-append "b" (number->string i))))
+      0 1))
+(define (count-bad xs i acc)
+  (if (null? xs) acc (count-bad (cdr xs) (+ i 1) (+ acc (bad-row (car xs) i)))))
+(define bad 0)
+(define (round k prev)
+  (when (> k 0)
+    (let ((rs (typed-rows 400)))
+      (churn 3000 (list))
+      (set! bad (+ bad (count-bad prev 0 0) (count-bad rs 0 0)))
+      (round (- k 1) rs))))
+(round 60 (list))
+(define gstats (engine:metrics "query:gc-pause-stats"))
+(display "BAD=") (display bad)
+(display " CYCLES=") (display (hash-ref gstats "gc-incremental-cycles" 0))
+(display " LIVE=") (display (if (pair? ballast) 1 0))
+(newline)
+"""
+
+
 def _run(args: list[str], cwd: Path, extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env.pop("AURA_PKG_INDEX", None)
@@ -358,6 +387,23 @@ class ExtContainers(unittest.TestCase):
                 proc = _run([*BASE, *mode, "case.aura"], work)
                 self.assertEqual(proc.returncode, 0, f"{mode}: {proc.stderr[-800:]}")
                 self.assertEqual(proc.stdout.splitlines()[:3], ["10000", "0", "0"], f"{mode}: {proc.stdout[-400:]}")
+
+    def test_typed_rows_incremental_gc(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _TINC)
+            proc = _run(
+                [*BASE, "case.aura"],
+                work,
+                {"AURA_GC_INCREMENTAL": "1", "AURA_GC_SLICE_US": "250", "AURA_SANDBOX": "off"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout[-400:] + proc.stderr[-800:])
+            line = [ln for ln in proc.stdout.splitlines() if ln.startswith("BAD=")]
+            self.assertTrue(line, proc.stdout[-400:])
+            kv = {tok.split("=")[0]: int(tok.split("=")[1]) for tok in line[0].split()}
+            self.assertEqual(kv["BAD"], 0, kv)
+            self.assertEqual(kv["LIVE"], 1, kv)
+            self.assertGreaterEqual(kv["CYCLES"], 1, f"expected an incremental cycle: {kv}")
 
     def test_typed_rows_blocking(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -287,6 +287,46 @@ public:
         ViewKind kind = ViewKind::F64;
         std::uint32_t owner_gen = 0; // owner's generation when the view was made
     };
+    // Issue #5856: views by raw opaque slot. A slot-indexed table: a typed
+    // row batch adds one view per bytes cell, and a hash node per view was
+    // a malloc plus a rehash on the decode path. Slots are dense (the
+    // opaque heap freelists them), so the table grows with the heap.
+    class NativeViewTable {
+    public:
+        [[nodiscard]] const NativeView* find(std::size_t slot) const noexcept {
+            return slot < live_.size() && live_[slot] != 0 ? &views_[slot] : nullptr;
+        }
+        void set(std::size_t slot, const NativeView& v) {
+            if (slot >= live_.size()) {
+                const auto n = std::max<std::size_t>(slot + 1, live_.size() * 2);
+                live_.resize(n, 0);
+                views_.resize(n);
+            }
+            if (live_[slot] == 0) {
+                live_[slot] = 1;
+                ++count_;
+            }
+            views_[slot] = v;
+        }
+        void erase(std::size_t slot) noexcept {
+            if (slot < live_.size() && live_[slot] != 0) {
+                live_[slot] = 0;
+                --count_;
+            }
+        }
+        void clear() noexcept {
+            live_.clear();
+            views_.clear();
+            count_ = 0;
+        }
+        [[nodiscard]] std::size_t size() const noexcept { return count_; }
+        [[nodiscard]] std::size_t extent() const noexcept { return live_.size(); }
+
+    private:
+        std::vector<std::uint8_t> live_;
+        std::vector<NativeView> views_;
+        std::size_t count_ = 0;
+    };
     struct NativeHandle {
         void* finalizer = nullptr; // void (*)(void*) or null
         std::string tag;
@@ -328,6 +368,27 @@ public:
     }
     [[nodiscard]] std::span<const std::uint32_t> opaque_generations() const noexcept {
         return opaque_generation_;
+    }
+    [[nodiscard]] std::span<const std::uint8_t> opaque_free_flags() const noexcept {
+        return opaque_on_freelist_;
+    }
+    // Issue #5856: the mark snapshot sizes seen to the heap, so a slot
+    // appended later is never judged — but a slot on the free list at the
+    // snapshot, or freed and minted again since (its generation moved), is
+    // newborn too: a value minted into it during an incremental mark (an
+    // extension call's bytes, a std/bytes view) is not in the marked graph.
+    // Mark those seen so the sweep keeps them; the next mark judges them.
+    void keep_newborn_opaques(std::vector<std::uint8_t>& seen,
+                              std::span<const std::uint32_t> gen_at_mark,
+                              std::span<const std::uint8_t> free_at_mark) const noexcept {
+        for (std::size_t slot = 0; slot < seen.size(); ++slot) {
+            if (seen[slot] != 0)
+                continue;
+            const bool was_free = slot < free_at_mark.size() && free_at_mark[slot] != 0;
+            const std::uint32_t gen0 = slot < gen_at_mark.size() ? gen_at_mark[slot] : 0;
+            if (was_free || opaque_generation_at(slot) != gen0)
+                seen[slot] = 1;
+        }
     }
     // Set from the Evaluator ctor after register_primitives. Empty in
     // FFIRuntime unit tests: c-opaque->int of a stale slot then returns 0.
@@ -450,10 +511,10 @@ public:
         std::uint32_t slot = 0;
         if (!locate_opaque(oh, packed, slot))
             return false;
-        auto it = native_views_.find(slot);
-        if (it == native_views_.end() || oh[slot] == nullptr)
+        const auto* found = native_views_.find(slot);
+        if (found == nullptr || oh[slot] == nullptr)
             return false;
-        const auto& v = it->second;
+        const auto& v = *found;
         if (v.owner >= oh.size() || oh[v.owner] == nullptr)
             return false;
         if (opaque_generation_at(v.owner) != v.owner_gen)
@@ -466,7 +527,7 @@ public:
         const auto slot = types::opaque_slot_index(packed);
         if (!generation_matches(slot, types::opaque_generation_of(packed)))
             return false;
-        return native_views_.count(slot) != 0;
+        return native_views_.find(slot) != nullptr;
     }
     [[nodiscard]] std::size_t native_view_count() const noexcept { return native_views_.size(); }
     [[nodiscard]] std::size_t native_handle_count() const noexcept {
@@ -499,7 +560,7 @@ public:
         auto it = opaque_sizes_.find(ptr);
         return it == opaque_sizes_.end() ? 0 : it->second;
     }
-    void add_native_view(std::size_t slot, NativeView v) { native_views_[slot] = v; }
+    void add_native_view(std::size_t slot, NativeView v) { native_views_.set(slot, v); }
     void retire_native_view(std::vector<void*>& oh, std::uint64_t packed) {
         std::uint32_t slot = 0;
         if (!locate_opaque(oh, packed, slot))
@@ -589,7 +650,7 @@ private:
     // Issue #4556: views / handles by raw slot; ptr -> packed index for the
     // c-opaque / c-struct-ref (pointer field) mints, so polling the same
     // address reuses its slot instead of growing opaque_heap_.
-    std::unordered_map<std::size_t, NativeView> native_views_;
+    NativeViewTable native_views_;
     std::unordered_map<std::size_t, NativeHandle> native_handles_;
     std::unordered_map<void*, std::uint64_t> opaque_alias_slot_;
     std::uint64_t native_finalizers_run_ = 0;

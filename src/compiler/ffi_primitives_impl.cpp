@@ -724,13 +724,19 @@ namespace {
         }
     }
 
-    // Issue #5856: every bytes cell of one make_rows_typed call, under one
-    // opaque lock: its own malloc block (owner, freed by the GC) and a full
-    // U8 view, the same pair make_bytes mints. Returns false when no
-    // evaluator heap is installed (out[k] holds void past a failed malloc).
+    // Issue #5856: every bytes cell of one make_rows_typed call shares one
+    // owner block (one malloc, one handle, one finalizer); each value is a U8
+    // view at its offset, as std/bytes slices are (a reachable view keeps the
+    // owner). Returns false when no evaluator heap is installed.
     bool ext_mint_bytes_batch(const aura_cell* cells, std::span<const std::size_t> at,
                               std::span<types::EvalValue> out) {
         if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+            return false;
+        std::size_t total = 0;
+        for (const auto i : at)
+            total += cells[i].len;
+        auto* block = static_cast<unsigned char*>(std::malloc(total == 0 ? 1 : total));
+        if (block == nullptr)
             return false;
         std::unique_lock<std::recursive_mutex> lk;
         if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
@@ -747,24 +753,22 @@ namespace {
             aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
             return packed;
         };
-        const std::string tag(kExtBytesTag);
+        const auto owner = mint(block);
+        const auto owner_slot = types::opaque_slot_index(owner);
+        const auto gen = types::opaque_generation_of(owner);
+        g_ext_runtime->add_native_handle(owner_slot, void_from_fn(&aura_bytes_block_free),
+                                         std::string(kExtBytesTag), nullptr);
+        std::size_t off = 0;
         for (std::size_t k = 0; k < at.size(); ++k) {
             const aura_cell& c = cells[at[k]];
-            auto* block = static_cast<unsigned char*>(std::malloc(c.len == 0 ? 1 : c.len));
-            if (block == nullptr)
-                return false;
             if (c.len != 0)
-                std::memcpy(block, c.u.p, c.len);
-            const auto owner = mint(block);
-            const auto owner_slot = types::opaque_slot_index(owner);
-            g_ext_runtime->add_native_handle(owner_slot, void_from_fn(&aura_bytes_block_free), tag,
-                                             nullptr);
-            const auto view = mint(block);
+                std::memcpy(block + off, c.u.p, c.len);
+            const auto view = mint(block + off);
             g_ext_runtime->add_native_view(
                 types::opaque_slot_index(view),
-                FFIRuntime::NativeView{owner_slot, 0, c.len, FFIRuntime::ViewKind::U8,
-                                       types::opaque_generation_of(owner)});
+                FFIRuntime::NativeView{owner_slot, off, c.len, FFIRuntime::ViewKind::U8, gen});
             out[k] = types::make_opaque(view);
+            off += c.len;
         }
         return true;
     }
@@ -807,14 +811,29 @@ namespace {
             if (nrows == 0)
                 return AURA_V_VOID;
             const std::size_t n = nrows * ncols;
+            // Issue #5856: one pass validates and sizes the side buffers.
+            std::size_t nf = 0, nb = 0, ns = 0, nitems = 0;
             for (std::size_t i = 0; i < n; ++i) {
                 const auto& c = cells[i];
-                if (c.kind > AURA_CELL_FLOATS)
-                    return ext_host_error("make_rows_typed: unknown cell kind");
-                if ((c.kind == AURA_CELL_STRING || c.kind == AURA_CELL_BYTES ||
-                     c.kind == AURA_CELL_FLOATS) &&
-                    c.len != 0 && c.u.p == nullptr)
-                    return ext_host_error("make_rows_typed: null data");
+                switch (c.kind) {
+                    case AURA_CELL_VALUE:
+                        break;
+                    case AURA_CELL_INT:
+                    case AURA_CELL_FLOAT:
+                        ++nf;
+                        break;
+                    case AURA_CELL_STRING:
+                    case AURA_CELL_BYTES:
+                    case AURA_CELL_FLOATS:
+                        if (c.len != 0 && c.u.p == nullptr)
+                            return ext_host_error("make_rows_typed: null data");
+                        ns += c.kind == AURA_CELL_STRING ? 1 : 0;
+                        nb += c.kind == AURA_CELL_BYTES ? 1 : 0;
+                        nitems += c.kind == AURA_CELL_FLOATS ? c.len : 0;
+                        break;
+                    default:
+                        return ext_host_error("make_rows_typed: unknown cell kind");
+                }
             }
             const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
                               g_ext_runtime != nullptr && g_ext_runtime->has_ext_rows_typed();
@@ -832,22 +851,14 @@ namespace {
             std::vector<std::size_t> float_at; // cell index, or n + item index
             std::vector<std::size_t> bytes_at;
             std::vector<FFIRuntime::ExtTypedString> strs;
-            std::size_t nitems = 0;
-            {
-                std::size_t nf = 0, nb = 0, ns = 0;
-                for (std::size_t i = 0; i < n; ++i) {
-                    const auto k = cells[i].kind;
-                    nf += k == AURA_CELL_FLOAT || k == AURA_CELL_INT ? 1
-                          : k == AURA_CELL_FLOATS                    ? cells[i].len
-                                                                     : 0;
-                    nb += k == AURA_CELL_BYTES ? 1 : 0;
-                    ns += k == AURA_CELL_STRING ? 1 : 0;
-                }
-                floats.reserve(nf);
-                float_at.reserve(nf);
-                bytes_at.reserve(nb);
-                strs.reserve(ns);
-            }
+            std::vector<FFIRuntime::ExtTypedVector> vecs;
+            // the vector items: pre-minted floats in one buffer
+            std::vector<types::EvalValue> items(nitems);
+            floats.reserve(nf + nitems);
+            float_at.reserve(nf + nitems);
+            bytes_at.reserve(nb);
+            strs.reserve(ns);
+            std::size_t item_at = 0;
             for (std::size_t i = 0; i < n; ++i) {
                 const auto& c = cells[i];
                 switch (c.kind) {
@@ -874,33 +885,22 @@ namespace {
                     case AURA_CELL_BYTES:
                         bytes_at.push_back(i);
                         break;
-                    default: // AURA_CELL_FLOATS
-                        nitems += c.len;
+                    default: { // AURA_CELL_FLOATS
+                        const auto* d = static_cast<const double*>(c.u.p);
+                        for (std::uint32_t k = 0; k < c.len; ++k) {
+                            floats.push_back(d[k]);
+                            float_at.push_back(n + item_at + k);
+                        }
+                        vecs.push_back(
+                            {i, std::span<const types::EvalValue>(items.data() + item_at, c.len)});
+                        item_at += c.len;
                         break;
-                }
-            }
-            // the vector items: pre-minted floats in one buffer
-            std::vector<types::EvalValue> items(nitems);
-            std::vector<FFIRuntime::ExtTypedVector> vecs;
-            {
-                std::size_t at = 0;
-                for (std::size_t i = 0; i < n; ++i) {
-                    const auto& c = cells[i];
-                    if (c.kind != AURA_CELL_FLOATS)
-                        continue;
-                    const auto* d = static_cast<const double*>(c.u.p);
-                    for (std::uint32_t k = 0; k < c.len; ++k) {
-                        floats.push_back(d[k]);
-                        float_at.push_back(n + at + k);
                     }
-                    vecs.push_back(
-                        {i, std::span<const types::EvalValue>(items.data() + at, c.len)});
-                    at += c.len;
                 }
             }
             if (!floats.empty()) {
-                std::vector<std::int64_t> boxed(floats.size());
-                aura_alloc_floats(floats.data(), floats.size(), boxed.data());
+                const auto boxed = std::make_unique_for_overwrite<std::int64_t[]>(floats.size());
+                aura_alloc_floats(floats.data(), floats.size(), boxed.get());
                 for (std::size_t k = 0; k < floats.size(); ++k) {
                     const auto at = float_at[k];
                     (at < n ? values[at] : items[at - n]) = types::EvalValue{boxed[k]};
@@ -2183,9 +2183,14 @@ FFIRuntime::drain_native_finalizers(const std::vector<void*>& oh) {
 }
 
 void FFIRuntime::mark_live_view_owners(std::vector<std::uint8_t>& seen) const {
-    for (const auto& [slot, v] : native_views_) {
-        if (slot >= seen.size() || seen[slot] == 0)
+    const auto n = std::min(native_views_.extent(), seen.size());
+    for (std::size_t slot = 0; slot < n; ++slot) {
+        if (seen[slot] == 0)
             continue;
+        const auto* found = native_views_.find(slot);
+        if (found == nullptr)
+            continue;
+        const auto& v = *found;
         if (v.owner >= seen.size())
             continue;
         if (opaque_generation_at(v.owner) != v.owner_gen)
@@ -2228,9 +2233,9 @@ FFIRuntime::take_unreachable_handles(std::vector<void*>& oh,
 std::size_t FFIRuntime::recycle_unreachable_views(std::vector<void*>& oh,
                                                   const std::vector<std::uint8_t>& seen) {
     std::vector<std::size_t> doomed;
-    for (const auto& [slot, v] : native_views_) {
-        (void)v;
-        if (slot < seen.size() && seen[slot] == 0)
+    const auto n_views = std::min(native_views_.extent(), seen.size());
+    for (std::size_t slot = 0; slot < n_views; ++slot) {
+        if (seen[slot] == 0 && native_views_.find(slot) != nullptr)
             doomed.push_back(slot);
     }
     std::size_t n = 0;
