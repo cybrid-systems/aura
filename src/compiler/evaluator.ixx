@@ -6516,6 +6516,40 @@ public:
     [[nodiscard]] std::uint64_t inc_gc_satb_writes_total() const noexcept {
         return inc_gc_satb_writes_total_.load(std::memory_order_relaxed);
     }
+    // Issue #5736: AURA_GC_VERIFY reports shared -> private (arena-owned) edges
+    // the marker walked through; a non-zero count is a missed escape promotion.
+    [[nodiscard]] std::uint64_t gc_verify_shared_to_private() const noexcept {
+        return gc_verify_shared_to_private_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] static std::uint32_t gc_barrier_flags_snapshot() noexcept {
+        return aura_gc_barrier_load();
+    }
+    [[nodiscard]] static bool gc_verify_enabled() noexcept {
+        return (aura_gc_barrier_load() & kAuraGcBarrierVerify) != 0;
+    }
+    // Test-only (#5736): with AURA_GC_VERIFY=1 and AURA_GC_VERIFY_INJECT_MISS=1
+    // one escape write deliberately skips promotion, so the checker has a
+    // positive case. Never arm the inject switch outside a test.
+    [[nodiscard]] static bool gc_verify_inject_miss() noexcept {
+        if (!gc_verify_enabled())
+            return false;
+        static const bool armed =
+            ::aura::config::raw(::aura::config::Key::AURA_GC_VERIFY_INJECT_MISS) != nullptr;
+        return armed;
+    }
+    // Issue #5742: last sampled heap-budget snapshot and pressure events.
+    [[nodiscard]] std::uint64_t gc_heap_limit_bytes() const noexcept {
+        return gc_heap_limit_bytes_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_heap_budget_bytes() const noexcept {
+        return gc_heap_budget_bytes_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_heap_rss_bytes() const noexcept {
+        return gc_heap_rss_bytes_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_budget_pressure_events() const noexcept {
+        return gc_budget_pressure_events_.load(std::memory_order_relaxed);
+    }
     // Issue #5737: type-precise object layout helpers & observability.
     void note_vector_write_layout(std::size_t idx, types::EvalValue val) noexcept {
         if (idx < vector_layout_.size() &&
@@ -10757,6 +10791,15 @@ private:
     std::atomic<std::uint64_t> inc_gc_slices_total_{0};
     std::atomic<std::uint64_t> inc_gc_cycles_total_{0};
     std::atomic<std::uint64_t> inc_gc_satb_writes_total_{0};
+    // Issue #5736: AURA_GC_VERIFY missed-promotion reports and one-shot diag.
+    std::atomic<std::uint64_t> gc_verify_shared_to_private_{0};
+    std::atomic<bool> gc_verify_reported_{false};
+    // Issue #5742: heap-budget sampling state (one /proc read per 1024 polls).
+    std::atomic<std::uint64_t> gc_budget_poll_tick_{0};
+    std::atomic<std::uint64_t> gc_heap_limit_bytes_{0};
+    std::atomic<std::uint64_t> gc_heap_budget_bytes_{0};
+    std::atomic<std::uint64_t> gc_heap_rss_bytes_{0};
+    std::atomic<std::uint64_t> gc_budget_pressure_events_{0};
     // Issue #5737: out-of-band vector layout tag (GcObjLayout::NoPointers vs Mixed),
     // separate byte-footprint reclaim trigger, and precise-scan observability counters.
     std::vector<std::uint8_t> vector_layout_;

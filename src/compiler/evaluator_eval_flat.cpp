@@ -15,6 +15,7 @@ module;
 #include "runtime_shared.h"
 #include "core/atomic_fence_port.h"
 #include "observability_metrics.h"
+#include "core/heap_budget.hh"         // Issue #5742: small-machine heap budget
 #include "reflect/hygiene_validate.hh" // Issue #1611: MutationReflectHealth
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "compiler/value_tags.h"       // Issue #2259: pure tag hot path + metrics
@@ -2462,7 +2463,21 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
             file_heap_bytes_trigger_.load(std::memory_order_relaxed);
     const bool pending_reclaim = aura_gc_pending_reclaim();
-    if (!due && !pending_reclaim)
+    // Issue #5742: sample the process budget on a coarse tick. A /proc read per
+    // allocation would dominate, and the budget only needs to react before the
+    // kernel OOM killer does. 90% of budget forces a cycle past the pacer window.
+    bool budget_pressure = false;
+    if ((gc_budget_poll_tick_.fetch_add(1, std::memory_order_relaxed) & 0x3FF) == 0) {
+        const auto budget = aura::heap_budget::snapshot();
+        gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
+        gc_heap_budget_bytes_.store(budget.budget, std::memory_order_relaxed);
+        gc_heap_rss_bytes_.store(budget.rss, std::memory_order_relaxed);
+        if (budget.pressure) {
+            gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
+            budget_pressure = true;
+        }
+    }
+    if (!due && !pending_reclaim && !budget_pressure)
         return;
     // #5729: a sweep that stood down still has to run when the mutator is not
     // filling a window (the arithmetic sibling allocates nothing). Once allocs
@@ -2486,7 +2501,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     const std::uint64_t live_after_mark = tw_last_live_.load(std::memory_order_relaxed);
     bool finish_for_empty_freelist = false;
     const bool pacer_cooldown_applies =
-        !pending_reclaim &&
+        !pending_reclaim && !budget_pressure &&
         (pace.enabled ? (last_mark_us >= kPacerMinCycleUsForCooldown)
                       : (last_mark_us != 0 && live_after_mark >= kTwPauseBudgetMinLive));
     if (pacer_cooldown_applies) {

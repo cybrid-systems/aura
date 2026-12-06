@@ -310,6 +310,8 @@ extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out);
 inline constexpr std::uint32_t kAuraGcBarrierSatb = 1u;
 inline constexpr std::uint32_t kAuraGcBarrierArena = 2u;
 inline constexpr std::uint32_t kAuraGcBarrierCard = 4u;
+// Issue #5736: AURA_GC_VERIFY arms the missed-promotion checker while marking.
+inline constexpr std::uint32_t kAuraGcBarrierVerify = 8u;
 extern std::atomic<std::uint32_t> g_aura_gc_barrier_flags;
 extern "C" void aura_gc_barrier_note_arena_push() noexcept;
 extern "C" void aura_gc_barrier_note_arena_pop() noexcept;

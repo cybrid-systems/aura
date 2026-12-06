@@ -138,6 +138,10 @@ Evaluator::Evaluator() {
         g_sched_gc_evaluator_5739 = this;
         aura_gc_set_scheduler_step_hook(&sched_gc_step_hook_5739);
     }
+    // Issue #5736: AURA_GC_VERIFY arms the missed-promotion checker in the
+    // shared barrier word once per process, so marking pays one bit test.
+    if (::aura::config::raw(::aura::config::Key::AURA_GC_VERIFY) != nullptr)
+        g_aura_gc_barrier_flags.fetch_or(kAuraGcBarrierVerify, std::memory_order_release);
     // Issue #4854: live for the per-fiber slab body-exit release.
     fiber_slab_owner_register();
     // Issue #3554: self-upgrade lock_order mode + hold-budget reject

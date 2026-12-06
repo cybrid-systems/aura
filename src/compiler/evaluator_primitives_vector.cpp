@@ -727,8 +727,11 @@ void RegSplitParts::register_vector_core_primitives(
                     promote_armed = true;
                 }
                 ~SealOnReturn() {
-                    if (promote_armed)
-                        ev.arena_promote_value(promote_val, "vector-set");
+                    if (promote_armed) {
+                        // Issue #5736: AURA_GC_VERIFY_INJECT_MISS test hook.
+                        if (!ev.gc_verify_inject_miss())
+                            ev.arena_promote_value(promote_val, "vector-set");
+                    }
                     if (armed)
                         ev.seal_workspace_value(value);
                 }
@@ -1064,8 +1067,11 @@ void RegSplitParts::register_vector_seq_primitives(
                     promote_armed = true;
                 }
                 ~SealOnReturn() {
-                    if (promote_armed)
-                        ev.arena_promote_value(promote_val, "vector-set");
+                    if (promote_armed) {
+                        // Issue #5736: AURA_GC_VERIFY_INJECT_MISS test hook.
+                        if (!ev.gc_verify_inject_miss())
+                            ev.arena_promote_value(promote_val, "vector-set");
+                    }
                     if (armed)
                         ev.seal_workspace_value(value);
                 }
@@ -1341,8 +1347,11 @@ void RegSplitParts::register_vector_mutate_primitives(
                     promote_armed = true;
                 }
                 ~SealOnReturn() {
-                    if (promote_armed)
-                        ev.arena_promote_value(promote_val, "vector-set");
+                    if (promote_armed) {
+                        // Issue #5736: AURA_GC_VERIFY_INJECT_MISS test hook.
+                        if (!ev.gc_verify_inject_miss())
+                            ev.arena_promote_value(promote_val, "vector-set");
+                    }
                     if (armed)
                         ev.seal_workspace_value(value);
                 }

@@ -1750,3 +1750,135 @@ class AllocStats(unittest.TestCase):
             fb_off["PROM"] * 0.50,
             f"expected >= 50% promotion drop via feedback bypass: off={fb_off} on={fb_on}",
         )
+
+
+class Issue5736WriteBarrierTests(unittest.TestCase):
+    """Issue #5736: one barrier flag word, plus the AURA_GC_VERIFY checker."""
+
+    @staticmethod
+    def _run_prog(prog: str, extra_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env.update(extra_env)
+        try:
+            return subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=90,
+            )
+        finally:
+            os.unlink(src_path)
+
+    _CLEAN = """
+(define shared-vec (make-vector 4 0))
+(define shared-pair (cons 0 0))
+(define shared-hash (hash))
+(with-request-arena
+  (lambda ()
+    (let ((i 0))
+      (while (< i 60)
+        (let ((p (cons i (string-append "s" (number->string i)))))
+          (vector-set! shared-vec 1 p)
+          (set-car! shared-pair (list i i)))
+        (set! i (+ i 1)))
+      (hash-set! shared-hash "k" (list 1 2))
+      (gc-heap)
+      i)))
+(let ((m (engine:metrics "query:gc-pause-stats")))
+  (display "VERIFY=") (display (hash-ref m "gc-verify-shared-to-private" 0)) (newline)
+  (display "FLAGS=") (display (hash-ref m "gc-barrier-flags" 0)) (newline))
+(display "V=") (display (vector-ref shared-vec 1)) (newline)
+"""
+
+    _INJECT = """
+(define shared-vec (make-vector 4 0))
+(with-request-arena
+  (lambda ()
+    (let ((p (cons 7 "priv")))
+      (vector-set! shared-vec 0 p)
+      (gc-heap)
+      (vector-length shared-vec))))
+(let ((m (engine:metrics "query:gc-pause-stats")))
+  (display "VERIFY=") (display (hash-ref m "gc-verify-shared-to-private" 0)) (newline))
+"""
+
+    def test_barrier_flag_word_clean_verify_run(self) -> None:
+        r = self._run_prog(self._CLEAN, {"AURA_GC_VERIFY": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        self.assertEqual(kv["V"], "(59 . s59)", kv)
+        self.assertIn("FLAGS", kv)
+        self.assertEqual(int(kv["VERIFY"]), 0, r.stderr[-800:])
+        self.assertNotIn("missed escape promotion", r.stderr)
+
+    def test_verify_reports_injected_missed_promotion(self) -> None:
+        r = self._run_prog(
+            self._INJECT,
+            {"AURA_GC_VERIFY": "1", "AURA_GC_VERIFY_INJECT_MISS": "1"},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        self.assertIn("VERIFY", kv, r.stdout[-400:])
+        self.assertGreater(int(kv["VERIFY"]), 0, r.stderr[-800:])
+        self.assertIn("missed escape promotion", r.stderr)
+
+
+class Issue5742HeapBudgetTests(unittest.TestCase):
+    """Issue #5742: the heap budget comes from AURA_HEAP_MAX / cgroup and is observable."""
+
+    _PROG = """
+(define (churn i acc)
+  (if (= i 0)
+      acc
+      (churn (- i 1) (cons (string-append "x" (number->string i)) acc))))
+(churn 20000 (quote ()))
+(let ((m (engine:metrics "query:gc-pause-stats")))
+  (display "BUDGET=") (display (hash-ref m "gc-heap-budget-bytes" 0)) (newline)
+  (display "LIMIT=") (display (hash-ref m "gc-heap-limit-bytes" 0)) (newline)
+  (display "RSS=") (display (hash-ref m "gc-heap-rss-bytes" 0)) (newline)
+  (display "PRESSURE=") (display (hash-ref m "gc-budget-pressure-events" 0)) (newline))
+"""
+
+    def _run_budget(self, extra_env: dict[str, str]) -> dict[str, str]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(self._PROG)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env.update(extra_env)
+        try:
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        return dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+
+    def test_default_budget_matches_host_limit(self) -> None:
+        kv = self._run_budget({})
+        limit = int(kv["LIMIT"])
+        budget = int(kv["BUDGET"])
+        self.assertGreater(limit, 0, kv)
+        self.assertGreater(budget, 0, kv)
+        self.assertLessEqual(budget, limit, kv)
+        self.assertGreater(int(kv["RSS"]), 0, kv)
+
+    def test_heap_max_override_sets_limit_and_budget(self) -> None:
+        limit = 1 << 30
+        kv = self._run_budget({"AURA_HEAP_MAX": str(limit)})
+        self.assertEqual(int(kv["LIMIT"]), limit, kv)
+        self.assertEqual(int(kv["BUDGET"]), limit - (limit * 2 // 5), kv)
