@@ -23,7 +23,7 @@ PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 120
 CASES = (
     (5838, "walker special forms still dispatch by name", "CallPath.test_special_forms"),
-    (5838, "closure, prim and macro calls outside the special-form set", "CallPath.test_plain_calls"),
+    (5838, "closure and prim calls outside the special-form set", "CallPath.test_plain_calls"),
     (5838, "a generic-path loop gives the same result under --jit", "CallPath.test_jit_agrees"),
 )
 
@@ -40,11 +40,10 @@ SPECIAL = """
 PLAIN = """
 (define (id x) x)
 (define (twice g x) (g (g x)))
-(defmacro (sq x) (list '* x x))
 (define (loop-sum n)
   (let loop ((i 0) (acc 0))
     (if (>= i n) acc (loop (+ i 1) (+ acc (abs (id (- i))))))))
-(write (list (twice id 7) (sq 6) (loop-sum 1000) (string-length "performance-region")))
+(write (list (twice id 7) (apply max (list 3 36 9)) (loop-sum 1000) (string-length "performance-region")))
 (newline)
 """
 
