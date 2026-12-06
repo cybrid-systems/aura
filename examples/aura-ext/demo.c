@@ -5,6 +5,7 @@
  *   pipe_open, pipe_poke, wait_read                FIBER_AWARE wait_fd
  *   offload_sum                                    host offload()
  *   finalized                                      handles finalized so far
+ *   bytes_copy, bytes_wrap, bytes_len, released    first-class bytes (#5842)
  *
  *   gcc -shared -fPIC -O2 -I include examples/aura-ext/demo.c -o demo.so
  */
@@ -13,6 +14,7 @@
 #include "aura_ext.h"
 
 #include <stdatomic.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -125,6 +127,55 @@ static aura_v demo_finalized(const aura_v* args, size_t nargs) {
     return g_host->make_int((int64_t)atomic_load(&g_finalized));
 }
 
+/* (bytes_copy s): a copy of string s as Aura bytes. */
+static aura_v demo_bytes_copy(const aura_v* args, size_t nargs) {
+    const char* data = 0;
+    size_t len = 0;
+    if (nargs != 1 || g_host->string_data(args[0], &data, &len) != 0)
+        return g_host->make_error("bytes_copy: expected a string");
+    return g_host->make_bytes((const uint8_t*)data, len);
+}
+
+static atomic_long g_released;
+
+static void count_release(void* cookie) {
+    free(cookie);
+    atomic_fetch_add(&g_released, 1);
+}
+
+/* (bytes_wrap n): n bytes 0..n-1 in a malloc buffer Aura reads in place;
+ * the buffer is freed by release(cookie). Needs make_external_bytes. */
+static aura_v demo_bytes_wrap(const aura_v* args, size_t nargs) {
+    int64_t n = 0;
+    uint8_t* buf;
+    int64_t i;
+    if (g_host->size < offsetof(aura_host_api, make_external_bytes) + sizeof(void*) ||
+        g_host->make_external_bytes == 0)
+        return g_host->make_error("bytes_wrap: host has no make_external_bytes");
+    if (nargs != 1 || g_host->as_int(args[0], &n) != 0 || n < 1 || n > 4096)
+        return g_host->make_error("bytes_wrap: expected 1..4096");
+    buf = (uint8_t*)malloc((size_t)n);
+    if (buf == 0)
+        return g_host->make_error("bytes_wrap: out of memory");
+    for (i = 0; i < n; ++i)
+        buf[i] = (uint8_t)i;
+    return g_host->make_external_bytes(buf, (size_t)n, count_release, buf);
+}
+
+/* (bytes_len b): bytes_view length, or -1 when b is not bytes/string. */
+static aura_v demo_bytes_len(const aura_v* args, size_t nargs) {
+    aura_bytes_view view;
+    if (nargs != 1 || g_host->bytes_view(args[0], &view) != 0)
+        return g_host->make_int(-1);
+    return g_host->make_int((int64_t)view.len);
+}
+
+static aura_v demo_released(const aura_v* args, size_t nargs) {
+    (void)args;
+    (void)nargs;
+    return g_host->make_int((int64_t)atomic_load(&g_released));
+}
+
 static int g_pipe[2] = {-1, -1};
 static _Atomic int64_t g_poked_us;
 
@@ -221,5 +272,9 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
     publish(reg, "pipe_poke", "() -> Int", 0, demo_pipe_poke);
     publish(reg, "wait_read", "(Int Int) -> Int", AURA_EXT_FIBER_AWARE, demo_wait_read);
     publish(reg, "offload_sum", "(Int) -> Int", 0, demo_offload_sum);
+    publish(reg, "bytes_copy", "(String) -> Bytes", 0, demo_bytes_copy);
+    publish(reg, "bytes_wrap", "(Int) -> Bytes", 0, demo_bytes_wrap);
+    publish(reg, "bytes_len", "(Any) -> Int", 0, demo_bytes_len);
+    publish(reg, "released", "() -> Int", 0, demo_released);
     return 0;
 }

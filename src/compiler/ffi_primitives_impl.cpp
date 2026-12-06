@@ -153,17 +153,23 @@ namespace {
     // (AURA_EXT_PENDING_KIND). The calling thread mints the real value when
     // the call returns; pending handles that are not returned are finalized.
     struct ExtPending {
-        enum class Kind : std::uint8_t { String, Float, Error, Handle };
+        // Issue #5842: Bytes keeps its copy in text; ExternalBytes keeps the
+        // extension's buffer (ptr, len) and its release(cookie).
+        enum class Kind : std::uint8_t { String, Float, Error, Handle, Bytes, ExternalBytes };
         Kind kind = Kind::String;
         std::string text;
         double number = 0.0;
         void* ptr = nullptr;
         void (*finalizer)(void*) = nullptr;
+        std::size_t len = 0;
+        void* cookie = nullptr;
         bool resolved = false;
     };
 
     struct ExtOffloadCall {
         std::unordered_map<std::int64_t, std::string> strings;
+        // Issue #5842: copies of bytes arguments, served by bytes_view.
+        std::unordered_map<std::int64_t, std::string> bytes;
         std::unordered_map<std::int64_t, double> floats;
         std::unordered_map<std::int64_t, void*> handles;
         std::vector<ExtPending> pending;
@@ -196,6 +202,10 @@ namespace {
     }
 
     extern "C" const char* aura_jit_pool_string(std::size_t index);
+} // namespace
+// evaluator_primitives_bytes.cpp: the std/bytes owner block's finalizer.
+extern "C" void aura_bytes_block_free(void* p);
+namespace {
     extern "C" std::int64_t aura_alloc_string(const char* text);
     extern "C" std::int64_t aura_alloc_float(double number);
     extern "C" double aura_float_ref(std::int64_t value);
@@ -335,8 +345,162 @@ namespace {
         }
     }
 
+    // ── Issue #5842: first-class bytes ──────────────────────────────
+    // make_bytes used to return a fixnum index into a process blob table
+    // (unreadable from Aura, never freed). It now mints the same owner +
+    // U8 view pair as std/bytes (evaluator_primitives_bytes.cpp), so the
+    // value is bytes? in Aura and the GC finalizes its block.
+    constexpr std::string_view kExtBytesTag = "aura:bytes";
+
+    struct ExtExternalBytes {
+        void (*release)(void* cookie) = nullptr;
+        void* cookie = nullptr;
+    };
+
+    extern "C" void aura_ext_external_bytes_release(void* record) {
+        const std::unique_ptr<ExtExternalBytes> owned{static_cast<ExtExternalBytes*>(record)};
+        if (owned && owned->release != nullptr)
+            owned->release(owned->cookie);
+    }
+
+    // Owner slot for data (finalized as fin(fin_arg or data)) plus its
+    // full view. Returns AURA_V_VOID when no evaluator heap is installed.
+    aura_v ext_mint_bytes(void* data, std::size_t len, void* fin, void* fin_arg) {
+        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr || data == nullptr)
+            return AURA_V_VOID;
+        std::unique_lock<std::recursive_mutex> lk;
+        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+            lk = std::unique_lock<std::recursive_mutex>(*mu);
+        auto& heap = *g_ext_opaques;
+        auto mint = [&heap](void* p) {
+            auto packed = g_ext_runtime->mint_opaque_slot(heap, p);
+            if (packed == ~std::uint64_t{0}) {
+                const auto slot = static_cast<std::uint32_t>(heap.size());
+                heap.push_back(p);
+                g_ext_runtime->note_appended_opaque(heap);
+                packed = types::pack_opaque_index(slot, 0);
+            }
+            // Issue #3022 / #3291: the slot addresses native memory.
+            aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
+            return packed;
+        };
+        const auto owner = mint(data);
+        const auto owner_slot = types::opaque_slot_index(owner);
+        g_ext_runtime->add_native_handle(owner_slot, fin, std::string(kExtBytesTag), fin_arg);
+        const auto view = mint(data);
+        g_ext_runtime->add_native_view(types::opaque_slot_index(view),
+                                       FFIRuntime::NativeView{owner_slot, 0, len,
+                                                              FFIRuntime::ViewKind::U8,
+                                                              types::opaque_generation_of(owner)});
+        return types::make_opaque(view).val;
+    }
+
+    aura_v ext_make_bytes_now(const std::uint8_t* bytes, std::size_t len) {
+        auto* block = static_cast<unsigned char*>(std::calloc(len == 0 ? 1 : len, 1));
+        if (block == nullptr)
+            return ext_host_error("make_bytes: out of memory");
+        if (bytes != nullptr && len != 0)
+            std::memcpy(block, bytes, len);
+        const aura_v out =
+            ext_mint_bytes(block, len, void_from_fn(&aura_bytes_block_free), nullptr);
+        if (out == AURA_V_VOID)
+            std::free(block);
+        return out;
+    }
+
     extern "C" aura_v aura_ext_host_make_bytes(const std::uint8_t* bytes, std::size_t len) {
-        return aura_ext_blob_make(bytes, 1, len, AURA_EXT_BLOB_BYTES);
+        try {
+            if (g_ext_no_host)
+                return AURA_V_VOID;
+            if (bytes == nullptr && len != 0)
+                return ext_host_error("make_bytes: null data");
+            if (g_ext_call != nullptr) {
+                ExtPending item;
+                item.kind = ExtPending::Kind::Bytes;
+                item.text.assign(reinterpret_cast<const char*>(bytes), bytes != nullptr ? len : 0);
+                return ext_defer(std::move(item));
+            }
+            return ext_make_bytes_now(bytes, len);
+        } catch (const std::exception&) {
+            return ext_host_error("make_bytes: failed");
+        }
+    }
+
+    // Zero-copy: Aura reads data in place and calls release(cookie) once,
+    // when the value becomes unreachable (or the process tears down the
+    // evaluator's heap). release is also called when the call fails.
+    extern "C" aura_v aura_ext_host_make_external_bytes(const std::uint8_t* data, std::size_t len,
+                                                        void (*release)(void* cookie),
+                                                        void* cookie) {
+        auto drop = [release, cookie]() {
+            if (release != nullptr)
+                release(cookie);
+        };
+        try {
+            if (g_ext_no_host) {
+                drop();
+                return AURA_V_VOID;
+            }
+            if (data == nullptr) {
+                drop();
+                return len == 0 ? aura_ext_host_make_bytes(nullptr, 0)
+                                : ext_host_error("make_external_bytes: null data");
+            }
+            if (g_ext_call != nullptr) {
+                ExtPending item;
+                item.kind = ExtPending::Kind::ExternalBytes;
+                item.ptr = const_cast<std::uint8_t*>(data);
+                item.len = len;
+                item.finalizer = release;
+                item.cookie = cookie;
+                const aura_v word = ext_defer(std::move(item));
+                if (word == AURA_V_VOID)
+                    drop();
+                return word;
+            }
+            auto record = std::make_unique<ExtExternalBytes>();
+            record->release = release;
+            record->cookie = cookie;
+            const aura_v out =
+                ext_mint_bytes(const_cast<std::uint8_t*>(data), len,
+                               void_from_fn(&aura_ext_external_bytes_release), record.get());
+            if (out == AURA_V_VOID) {
+                drop();
+                return out;
+            }
+            (void)record.release(); // the owner slot's finalizer frees it
+            return out;
+        } catch (const std::exception&) {
+            drop();
+            return ext_host_error("make_external_bytes: failed");
+        }
+    }
+
+    // Live first-class bytes -> (data, len). Caller does not hold the lock.
+    bool ext_resolve_bytes(aura_v value, const std::uint8_t*& data, std::size_t& len) {
+        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+            return false;
+        const types::EvalValue boxed{value};
+        if (!types::is_opaque(boxed))
+            return false;
+        std::unique_lock<std::recursive_mutex> lk;
+        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+            lk = std::unique_lock<std::recursive_mutex>(*mu);
+        char* base = nullptr;
+        FFIRuntime::NativeView view;
+        if (!g_ext_runtime->resolve_native_view(*g_ext_opaques, types::as_opaque_idx(boxed), base,
+                                                view) ||
+            view.kind != FFIRuntime::ViewKind::U8)
+            return false;
+        void* owner_ptr = nullptr;
+        const auto owner_packed =
+            types::pack_opaque_index(static_cast<std::uint32_t>(view.owner), view.owner_gen);
+        if (!g_ext_runtime->live_tagged_handle(*g_ext_opaques, owner_packed, kExtBytesTag,
+                                               owner_ptr))
+            return false;
+        data = reinterpret_cast<const std::uint8_t*>(base);
+        len = view.count;
+        return true;
     }
 
     extern "C" aura_v aura_ext_host_make_f64(const double* data, std::size_t len) {
@@ -362,10 +526,39 @@ namespace {
             out->len = len;
             return 0;
         }
-        if (aura_ext_blob_view(value, AURA_EXT_BLOB_BYTES, &raw, &count) != 0)
+        // Issue #5842: only first-class bytes (and strings, above). A plain
+        // fixnum used to be dereferenced as a blob index.
+        (void)raw;
+        (void)count;
+        if (g_ext_no_host)
             return -1;
-        out->data = static_cast<const std::uint8_t*>(raw);
-        out->len = count;
+        if (g_ext_call != nullptr) {
+            if (const auto* item = ext_pending_at(value); item != nullptr) {
+                if (item->kind == ExtPending::Kind::Bytes) {
+                    out->data = reinterpret_cast<const std::uint8_t*>(item->text.data());
+                    out->len = item->text.size();
+                    return 0;
+                }
+                if (item->kind == ExtPending::Kind::ExternalBytes) {
+                    out->data = static_cast<const std::uint8_t*>(item->ptr);
+                    out->len = item->len;
+                    return 0;
+                }
+                return -1;
+            }
+            const auto found = g_ext_call->bytes.find(value);
+            if (found == g_ext_call->bytes.end())
+                return -1;
+            out->data = reinterpret_cast<const std::uint8_t*>(found->second.data());
+            out->len = found->second.size();
+            return 0;
+        }
+        const std::uint8_t* data = nullptr;
+        std::size_t len = 0;
+        if (!ext_resolve_bytes(value, data, len))
+            return -1;
+        out->data = data;
+        out->len = len;
         return 0;
     }
 
@@ -554,6 +747,7 @@ namespace {
         api.handle_ptr = aura_ext_host_handle_ptr;
         api.wait_fd = aura_ext_host_wait_fd;
         api.offload = aura_ext_host_offload;
+        api.make_external_bytes = aura_ext_host_make_external_bytes;
         aura_ext_set_host(&api);
     }
 } // namespace
@@ -618,6 +812,11 @@ namespace {
                 if (aura_ext_host_as_float(word, &number) == 0)
                     call.floats.emplace(word, number);
             } else if (!AURA_IS_FIXNUM(word)) {
+                // Issue #5842: a bytes argument is copied like a string.
+                const std::uint8_t* data = nullptr;
+                std::size_t len = 0;
+                if (ext_resolve_bytes(word, data, len))
+                    call.bytes.emplace(word, std::string(reinterpret_cast<const char*>(data), len));
                 void* ptr = nullptr;
                 if (aura_ext_host_handle_ptr(word, &ptr) == 0)
                     call.handles.emplace(word, ptr);
@@ -632,6 +831,11 @@ namespace {
                 item.finalizer != nullptr) {
                 item.resolved = true;
                 item.finalizer(item.ptr);
+            }
+            if (item.kind == ExtPending::Kind::ExternalBytes && !item.resolved) {
+                item.resolved = true;
+                if (item.finalizer != nullptr)
+                    item.finalizer(item.cookie);
             }
         }
     }
@@ -654,6 +858,12 @@ namespace {
                 return aura_ext_host_make_error(item.text.c_str());
             case ExtPending::Kind::Handle:
                 return aura_ext_host_make_handle(item.ptr, item.finalizer);
+            case ExtPending::Kind::Bytes:
+                return ext_make_bytes_now(reinterpret_cast<const std::uint8_t*>(item.text.data()),
+                                          item.text.size());
+            case ExtPending::Kind::ExternalBytes:
+                return aura_ext_host_make_external_bytes(static_cast<const std::uint8_t*>(item.ptr),
+                                                         item.len, item.finalizer, item.cookie);
         }
         return AURA_V_VOID;
     }
@@ -1475,7 +1685,7 @@ FFIRuntime::drain_native_finalizers(const std::vector<void*>& oh) {
     for (const auto& [slot, h] : native_handles_) {
         if (h.finalizer == nullptr || slot >= oh.size() || oh[slot] == nullptr)
             continue;
-        out.emplace_back(h.finalizer, oh[slot]);
+        out.emplace_back(h.finalizer, h.fin_arg != nullptr ? h.fin_arg : oh[slot]);
         ++native_finalizers_run_;
     }
     native_views_.clear();
