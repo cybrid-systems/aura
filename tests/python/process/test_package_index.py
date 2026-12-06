@@ -45,6 +45,11 @@ CASES = (
         "checker rejects a tampered index",
         "PackageIndex.test_checker_rejects_a_tampered_index",
     ),
+    (
+        5861,
+        "an index checkout with README and LICENSE at the root still resolves",
+        "PackageIndex.test_root_files_are_not_package_files",
+    ),
 )
 
 _DROP = (
@@ -301,6 +306,37 @@ class PackageIndex(unittest.TestCase):
         self.assertIn(low_tree, lock)
         self.assertIn(base_commit, lock)
         self.assertIn(base_tree, lock)
+
+    def test_root_files_are_not_package_files(self) -> None:
+        pkg = self.root / "repos" / "rootpkg"
+        pkg.mkdir(parents=True)
+        (pkg / "greet.aura").write_text('(export greet)\n(define (greet) "hello-root")\n')
+        git(pkg, "init", "-b", "main")
+        commit, tree = snap(pkg, "v1.0.0")
+        index = self.root / "index"
+        write_config(index)
+        write_ndjson(index / "ro" / "ot" / "rootpkg", [line_for("rootpkg", "1.0.0", pkg, commit, tree)])
+        (index / "README.md").write_text("# index\n")
+        (index / "LICENSE").write_text("Apache-2.0\n")
+        (index / "CONTRIBUTING.md").write_text("publish with aura publish\n")
+        project = self.root / "app"
+        project.mkdir()
+        (project / "aura.toml").write_text(
+            'name = "app"\nentry = "main.aura"\npreset = "dev"\n\n[dependencies]\nrootpkg = { version = "^1.0" }\n'
+        )
+        (project / "main.aura").write_text('(require "rootpkg/greet" all:)\n(display (greet))\n(newline)\n')
+        ran = self.invoke(project, ["run", "--quiet"], AURA_PKG_INDEX=str(index))
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("hello-root", ran.stdout)
+        checked = self.check(index)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        # below the root every file is still a package file
+        (index / "ro" / "NOTES.md").write_text("not json\n")
+        stray = self.check(index)
+        self.assertNotEqual(stray.returncode, 0, stray.stdout)
+        (project / "aura.lock").unlink(missing_ok=True)
+        bad = self.invoke(project, ["run", "--quiet"], AURA_PKG_INDEX=str(index))
+        self.assertNotEqual(bad.returncode, 0, bad.stdout)
 
     def test_publish_appends_one_line(self) -> None:
         repo = self.root / "leftpkg"
