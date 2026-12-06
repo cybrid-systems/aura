@@ -97,6 +97,19 @@ class VsJvmDriverTests(unittest.TestCase):
         self.assertEqual(agg["repeats"], 3)
         self.assertAlmostEqual(agg["spread"]["wall_pct"], 100.0)
 
+    def test_gc_pause_log_parsing(self):
+        log = (
+            "[0.1s][info][gc] GC(0) Pause Young (Normal) 20M->3M(64M) 4.500ms\n"
+            "[0.2s][info][gc] GC(1) Pause Young 2.000ms\n"
+        )
+        stats = driver._gc_pause_stats(log)
+        self.assertEqual(stats["count"], 2)
+        self.assertEqual(stats["max_ms"], 4.5)
+
+    def test_gc_of_reads_aura_summary(self):
+        stats = driver._gc_of({"summary": {"pause_count": 3, "pause_p99_us": 1500, "pause_max_us": 2000}})
+        self.assertEqual(stats, {"count": 3, "p99_ms": 1.5, "max_ms": 2.0})
+
 
 if __name__ == "__main__":
     unittest.main()

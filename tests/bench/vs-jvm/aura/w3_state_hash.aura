@@ -58,4 +58,5 @@
 (display ",\"wall_ms\":") (display (- (monotonic-ms) t0))
 (display ",\"pause_count\":") (display (hash-ref m "gc-pause-count" 0))
 (display ",\"pause_p99_us\":") (display (hash-ref m "gc-pause-p99-us" 0))
+(display ",\"pause_max_us\":") (display (hash-ref m "gc-pause-max-us" 0))
 (display "}") (newline)

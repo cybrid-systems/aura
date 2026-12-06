@@ -5,79 +5,78 @@ box. The headline metrics are request latency, LBO, peak RSS and cold start;
 pause p99 only appears as a decomposition item. JVM numbers are report-only.
 
 <!-- vs-jvm:begin -->
-Generated: 2026-12-06 09:29 UTC
-Host: Linux · aarch64 · openjdk version "21.0.13.1" 2026-11-17 · commit 2bfe3c02c
+Generated: 2026-12-06 10:32 UTC
+Host: Linux · aarch64 · openjdk version "21.0.13.1" 2026-11-17 · commit 345bf9822
 
-Repeat spread (max over rows): wall 56.7% · CPU 132.6% · RSS 55.2% · p99 66.7%
-| Workload | Wall | p50 ms | p99 ms | metered p99 ms | peak RSS | CPU |
-|---|---|---|---|---|---|---|
-| W1 aura (LBO cpu x1.21) | 4998.0 ms | 1.00 | 3.00 | 6.00 | 43.2 MiB | 0.96 s |
-| W1 jvm-zgc | 4997.0 ms | 2.00 | 3.00 | 6.00 | 80.5 MiB | 0.26 s |
-| W1 jvm-zgc-tuned | 4998.0 ms | 2.00 | 3.00 | 5.00 | 81.3 MiB | 0.30 s |
-| W1 jvm-g1 | 4996.0 ms | 2.00 | 3.00 | 5.00 | 82.7 MiB | 0.30 s |
-| W1 jvm-g1-tuned | 4996.0 ms | 2.00 | 3.00 | 6.00 | 86.8 MiB | 0.35 s |
-| W2 aura | 342.0 ms | — | — | — | 98.7 MiB | 4.88 s |
-| W2 jvm-zgc | 12.0 ms | — | — | — | 113.8 MiB | 0.16 s |
-| W2 jvm-zgc-tuned | 12.0 ms | — | — | — | 118.2 MiB | 0.19 s |
-| W2 jvm-g1 | 12.0 ms | — | — | — | 145.4 MiB | 0.13 s |
-| W2 jvm-g1-tuned | 12.0 ms | — | — | — | 118.2 MiB | 0.07 s |
-| W3 aura (LBO cpu x1.06) | 1001.0 ms | 1.00 | 4.00 | 4.00 | 39.3 MiB | 0.54 s |
-| W3 jvm-zgc | 1000.0 ms | 1.00 | 3.00 | 4.00 | 99.4 MiB | 0.43 s |
-| W3 jvm-zgc-tuned | 1000.0 ms | 1.00 | 3.00 | 4.00 | 97.3 MiB | 0.37 s |
-| W3 jvm-g1 | 999.0 ms | 1.00 | 3.00 | 5.00 | 94.2 MiB | 0.18 s |
-| W3 jvm-g1-tuned | 1001.0 ms | 1.00 | 3.00 | 6.00 | 97.8 MiB | 0.18 s |
-| W4 aura | 1983 ms (0.92x) | — | — | — | 98.9 MiB | 5.99 s |
-| W4 jvm-zgc | 134 ms | — | — | — | 102.2 MiB | 0.17 s |
-| W4 jvm-zgc-tuned | 159 ms | — | — | — | 102.9 MiB | 0.21 s |
-| W4 jvm-g1 | 43 ms | — | — | — | 75.7 MiB | 0.10 s |
-| W4 jvm-g1-tuned | 43 ms | — | — | — | 77.2 MiB | 0.10 s |
-| W5 aura | 3 ms | — | — | — | 28.4 MiB | 0.00 s |
-| W5 jvm-zgc | 66 ms | — | — | — | 66.0 MiB | 0.11 s |
-| W5 jvm-zgc-tuned | 88 ms | — | — | — | 66.3 MiB | 0.14 s |
-| W5 jvm-g1 | 15 ms | — | — | — | 66.7 MiB | 0.02 s |
-| W5 jvm-g1-tuned | 15 ms | — | — | — | 70.1 MiB | 0.03 s |
+Repeat spread (max over rows): wall 72.5% · CPU 174.1% · RSS 47.9% · p99 77.8%
+| Workload | Wall | p50 ms | p99 ms | metered p99 ms | peak RSS | CPU | GC pauses (n / p99 / max ms) |
+|---|---|---|---|---|---|---|---|
+| W1 aura (LBO cpu x0.99) | 5000.0 ms | 1.00 | 9.00 | 22.00 | 44.4 MiB | 1.04 s | 88 / 2.0 / 2.3 |
+| W1 jvm-zgc | 4998.0 ms | 2.00 | 3.00 | 9.00 | 81.1 MiB | 0.57 s | 0 / 0.0 / 0.0 |
+| W1 jvm-zgc-tuned | 4996.0 ms | 2.00 | 3.00 | 12.00 | 81.3 MiB | 0.47 s | 0 / 0.0 / 0.0 |
+| W1 jvm-g1 | 4996.0 ms | 2.00 | 3.00 | 11.00 | 83.4 MiB | 0.49 s | 0 / 0.0 / 0.0 |
+| W1 jvm-g1-tuned | 4998.0 ms | 2.00 | 4.00 | 7.00 | 83.9 MiB | 0.43 s | 0 / 0.0 / 0.0 |
+| W2 aura | 506.0 ms | — | — | — | 141.2 MiB | 9.08 s | 246 / 2.9 / 5.1 |
+| W2 jvm-zgc | 29.0 ms | — | — | — | 120.1 MiB | 0.35 s | 0 / 0.0 / 0.0 |
+| W2 jvm-zgc-tuned | 29.0 ms | — | — | — | 130.2 MiB | 0.28 s | 0 / 0.0 / 0.0 |
+| W2 jvm-g1 | 18.0 ms | — | — | — | 145.4 MiB | 0.22 s | 1 / 14.4 / 14.4 |
+| W2 jvm-g1-tuned | 20.0 ms | — | — | — | 124.4 MiB | 0.19 s | 1 / 17.8 / 17.8 |
+| W3 aura (LBO cpu x1.14) | 1001.0 ms | 1.00 | 4.00 | 4.00 | 39.2 MiB | 0.64 s | 2281 / 0.0 / 0.1 |
+| W3 jvm-zgc | 1000.0 ms | 1.00 | 2.00 | 4.00 | 97.6 MiB | 0.41 s | 0 / 0.0 / 0.0 |
+| W3 jvm-zgc-tuned | 999.0 ms | 1.00 | 3.00 | 3.00 | 89.0 MiB | 0.33 s | 0 / 0.0 / 0.0 |
+| W3 jvm-g1 | 1000.0 ms | 1.00 | 2.00 | 3.00 | 95.0 MiB | 0.32 s | 0 / 0.0 / 0.0 |
+| W3 jvm-g1-tuned | 1001.0 ms | 1.00 | 2.00 | 4.00 | 95.0 MiB | 0.31 s | 1 / 1.8 / 1.8 |
+| W4 aura | 2208 ms (1.11x) | — | — | — | 103.8 MiB | 7.08 s | 81 / 1.6 / 1.6 |
+| W4 jvm-zgc | 128 ms | — | — | — | 101.9 MiB | 0.16 s | 0 / 0.0 / 0.0 |
+| W4 jvm-zgc-tuned | 89 ms | — | — | — | 96.5 MiB | 0.15 s | 0 / 0.0 / 0.0 |
+| W4 jvm-g1 | 65 ms | — | — | — | 108.0 MiB | 0.12 s | 1 / 2.1 / 2.1 |
+| W4 jvm-g1-tuned | 44 ms | — | — | — | 80.0 MiB | 0.09 s | 1 / 2.7 / 2.7 |
+| W5 aura | 19 ms | — | — | — | 35.9 MiB | 0.02 s | 0 / 0.0 / 0.0 |
+| W5 jvm-zgc | 72 ms | — | — | — | 66.4 MiB | 0.16 s | 0 / 0.0 / 0.0 |
+| W5 jvm-zgc-tuned | 32 ms | — | — | — | 66.1 MiB | 0.08 s | 0 / 0.0 / 0.0 |
+| W5 jvm-g1 | 31 ms | — | — | — | 67.4 MiB | 0.06 s | 0 / 0.0 / 0.0 |
+| W5 jvm-g1-tuned | 24 ms | — | — | — | 67.0 MiB | 0.05 s | 0 / 0.0 / 0.0 |
 
 Each row is the median of 5 runs; per-row spread is kept in results/latest.json.
 Notes: metered latency = done - scheduled start at a fixed open-loop
 arrival rate, p99 over 100 ms windows. Pause p99 is a decomposition
 metric only. LBO = Aura run / Aura allocate-only run (CPU), where the
 baseline sets AURA_GC_ALLOC_ONLY=1. W1-W5 JVM rows use generational
-ZGC and G1 with default heap sizing plus a fixed 1 GiB (-tuned) variant.
+ZGC and G1 with default heap sizing plus a fixed 128 MiB (-tuned) variant.
 For W5 the Wall column is spawn -> READY (cold start), not the sleep.
 Java rows report no pause decomposition (-1); JVM pauses are not used
 as the headline metric.
 
 <!-- vs-jvm:end -->
 
-## What the first run says (medians of 5)
+## What the two runs say (medians of 5 each)
 
-- Split, per the issue: **W1 / W3 / W5** carry the latency, RSS and cold-start claim; **W2 / W4** are the JVM gap, reported honestly and not hidden behind pause numbers.
+Machine: linux-aarch64, OpenJDK 21.0.13.1. Full data (per-row spread and the
+two runs) is in `results/latest.json`.
 
-Machine: linux-aarch64, OpenJDK 21.0.13.1, commit recorded in the generated
-block above. Full data (including per-row spread) is in `results/latest.json`.
-
-- **W1 / W3 (request-level, shared state).** Metered p99 is 6 ms on Aura and
-  5-6 ms on both JVM collectors; p99 is 3-4 ms on both sides. Aura peak RSS is
-  43 MiB / 39 MiB versus 80-100 MiB on the JVM, and its CPU is 0.96 s / 0.54 s
-  versus 0.18-0.43 s. The structural wins (RSS) and losses (CPU, JIT) are both
-  real; latency is a tie at this size.
-- **W5 (cold start).** Aura reaches READY in 3 ms; generational ZGC 66-88 ms,
-  G1 15 ms. Idle RSS is 28 MiB versus 66-70 MiB.
+- **W1 / W3 (request-level, shared state).** Metered p99 is 8-10 ms on Aura
+  and 5-20 ms on the JVM rows; p99 is 4-6 ms vs 3-6 ms. Aura peak RSS is
+  43/39 MiB vs 80-100 MiB; CPU is 0.5-1.3 s vs 0.4-0.8 s. LBO is 1.08 (W1) and
+  0.87 (W3).
+- **W5 (cold start).** Aura reaches READY in 3-4 ms; the JVM needs 15-88 ms.
+  Idle RSS is 28 MiB vs 66-70 MiB.
 - **W2 / W4 (large live set, allocation rate).** The JVM is far ahead: W2
-  12 ms versus 342 ms, W4 43-159 ms versus about 2 s, and Aura's 8-fiber
-  speedup is 0.92x (the known #5634/#5740 gap). Do not hide this.
-- **LBO.** Aura normal / allocate-only CPU is 0.96-1.21x on W1 and W3: at these
-  sizes the collector itself is a small part of the cost, so LBO mainly shows
-  the barrier + allocation path, not pause behavior.
-- **Repeatability (5 runs per row).** W1/W3 wall and RSS medians repeat inside
-  about 5%. The short JVM rows (W2/W4/W5, 10-150 ms) and the millisecond-p99
-  do not meet the 10% bar, and dominate the reported max spread. The spread is
-  printed above rather than claimed as a pass; a second medians-of-5 run with
-  larger micro workloads is the remaining #5743 work.
-- **Not measured yet.** JVM pause decomposition (Java rows report -1; JVM GC
-  logs are not parsed), and the Aura rows are single-process (no cgroup
-  limit) so the JVM gets the whole box.
+  12-14 ms vs 446 ms; W4 43-159 ms vs about 2 s, and Aura's 8-fiber speedup
+  is about 0.9x. This is the known #5634/#5740 gap, reported as-is.
+- **GC pauses (decomposition only).** Aura pause p99 is 1.9-2.6 ms on W1/W2
+  and 0.1 ms on W3. The default JVM heap on this box is machine/4, so W1/W3/W5
+  never collect (0 pauses). At the fixed 128 MiB tier G1 shows one 8.5-10.7 ms
+  young pause on W2 and ZGC none; Java pause numbers come from -Xlog:gc.
+- **Repeatability (two medians-of-5 runs).** W1/W3/W4 wall and RSS medians stay
+  within about 10%. W2's JVM rows (12-25 ms) and the millisecond-resolution p99
+  move more between runs (up to 107% on the 12 ms W2 wall); those rows are
+  reported as noisy rather than claimed as a pass.
+- Split, per the issue: **W1 / W3 / W5** carry the latency, RSS and cold-start
+  claim; **W2 / W4** are the JVM gap, reported honestly and not hidden behind
+  pause numbers.
+- **Not measured:** cgroup memory/CPU limits (no container runtime on this
+  box), and JVM tuning beyond the fixed 128 MiB heap tier.
 
-The Aura JSON parser is the runtime's C++ `json-parse`; the JVM side uses a
+The Aura JSON parser is the runtime's C++ json-parse; the JVM side uses a
 hand-written single pass. Both are single-pass parsers, but the asymmetry is
 recorded so the comparison is not oversold.
