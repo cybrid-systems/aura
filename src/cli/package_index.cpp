@@ -790,6 +790,11 @@ namespace {
             if (dir == root && name == "config.json")
                 continue;
             const fs::file_status st = fs::symlink_status(entry, ec);
+            // #5861: a package file always sits in a subdirectory (1/, 2/,
+            // 3/x/, ab/cd/), so a plain file at the root is never one: the
+            // official checkout keeps README.md / LICENSE / CONTRIBUTING.md there.
+            if (!ec && dir == root && fs::is_regular_file(st))
+                continue;
             if (ec) {
                 error = std::format("error: cannot stat {}: {}", entry.string(), ec.message());
                 return false;

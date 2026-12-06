@@ -274,6 +274,10 @@ def iter_files(root: Path) -> list[Path]:
             if current == root and name == "config.json":
                 continue
             path = current / name
+            # #5861: package files always sit in a subdirectory, so a plain
+            # file at the root (README.md, LICENSE, ...) is never one.
+            if current == root and path.is_file() and not path.is_symlink():
+                continue
             rel = path.relative_to(root).as_posix()
             if path.is_symlink():
                 fail(f'error: symlink "{rel}" is not an index file')
