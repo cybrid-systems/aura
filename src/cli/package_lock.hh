@@ -51,8 +51,11 @@ enum class LockCheck { Ok, Fail };
 [[nodiscard]] LockCheck check_project_lock(const std::filesystem::path& project, LockMode mode);
 
 // The same check, returning the message instead of printing it (#5703).
+// Issue #5843: when unresolved_remote is given it is set to true if the
+// project has remote dependencies but no package index answered them, so
+// aura.lock was left as it was (Update mode returns true in that case).
 [[nodiscard]] bool run_project_lock(const std::filesystem::path& project, LockMode mode,
-                                    std::string& error);
+                                    std::string& error, bool* unresolved_remote = nullptr);
 
 struct LockedVersion {
     std::string name;

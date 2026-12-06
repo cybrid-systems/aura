@@ -328,7 +328,17 @@ namespace {
             error = "error: cannot write aura.toml";
             return false;
         }
-        bool ok = run_project_lock(project, LockMode::Update, error);
+        bool unresolved_remote = false;
+        bool ok = run_project_lock(project, LockMode::Update, error, &unresolved_remote);
+        // Issue #5843: add / update used to print "added" and exit 0 here
+        // with no aura.lock written and nothing fetched (no package index to
+        // resolve the remote dependency against), and require then failed.
+        if (ok && fetch && unresolved_remote) {
+            ok = false;
+            error = "error: no package index, so the remote dependencies in aura.toml cannot "
+                    "be resolved and aura.lock was not written\n"
+                    "hint: aura index update, then run this command again";
+        }
         if (ok && fetch) {
             std::vector<aura::pkg::PinReport> rows;
             ok = aura::pkg::fetch_project(project, rows, error) || !fs::exists(lock_path);

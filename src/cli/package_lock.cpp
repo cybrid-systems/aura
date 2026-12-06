@@ -1471,7 +1471,8 @@ namespace {
     }
 
     bool run_lock(const fs::path& project, LockMode mode, std::string& error,
-                  LockNote* note = nullptr, bool keep_yanked = false) {
+                  LockNote* note = nullptr, bool keep_yanked = false,
+                  bool* unresolved_remote = nullptr) {
         fs::path index_root;
         bool index_present = false;
         if (!package_index_root(index_root, index_present, error))
@@ -1535,6 +1536,9 @@ namespace {
         } else if (mode == LockMode::Update) {
             if (note != nullptr && !lock_exists)
                 *note = LockNote::NoCatalog;
+            // Issue #5843: nothing was resolved and aura.lock is untouched.
+            if (unresolved_remote != nullptr)
+                *unresolved_remote = true;
             return true;
         } else if (!lock_exists) {
             error = mode == LockMode::Frozen ? "error: aura.lock is required by --frozen"
@@ -1831,8 +1835,9 @@ namespace {
 
 } // namespace
 
-bool run_project_lock(const fs::path& project, LockMode mode, std::string& error) {
-    return run_lock(project, mode, error);
+bool run_project_lock(const fs::path& project, LockMode mode, std::string& error,
+                      bool* unresolved_remote) {
+    return run_lock(project, mode, error, nullptr, false, unresolved_remote);
 }
 
 bool read_locked_versions(const fs::path& project, std::vector<LockedVersion>& out,

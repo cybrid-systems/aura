@@ -13160,6 +13160,15 @@ Evaluator::FlatStep Evaluator::eval_flat_on_try(EvalFlatCursor& cur, const aura:
                     // (Diagnostic failures previously skipped bind).
                     if (!var_name.empty())
                         catch_env.bind(var_name, err_val);
+                    // Issue #5839: catch_env lives on this C++ frame and no
+                    // walker frame names it: the handler's eval_flat registers
+                    // it only until its first tail call swaps current_env to
+                    // the callee frame. A fresh message string bound to the
+                    // var was then unreachable while the handler allocated,
+                    // and its slot was reused. Root the bound value for the
+                    // whole handler sequence.
+                    const EvalResult err_root(err_val);
+                    TwPinResult pin_err_5839(err_root);
                     // Issue #5672: a catch clause's body is a sequence,
                     // like begin. Only child(2) used to run, silently
                     // dropping every later form. Evaluate all of them;
@@ -13239,6 +13248,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_guard(EvalFlatCursor& cur, const aur
         catch_env.set_pool(p);
     if (!var_name.empty())
         catch_env.bind(var_name, err_val);
+    // Issue #5839: same as eval_flat_on_try — no walker frame names the
+    // stack catch_env once a clause tail-calls, so root the bound value.
+    const EvalResult err_root(err_val);
+    TwPinResult pin_err_5839(err_root);
     for (std::size_t ci = 1; ci < spec.children.size(); ++ci) {
         auto clause = f->get(spec.child(ci));
         if (clause.children.empty())
