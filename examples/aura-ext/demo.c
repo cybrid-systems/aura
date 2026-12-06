@@ -8,6 +8,7 @@
  *   bytes_copy, bytes_wrap, bytes_len, released    first-class bytes (#5842)
  *   rows, slow_rows, rows_ns                       vector / list of rows (#5841)
  *   list_rows, slow_list_rows                      make_rows: list of row lists (#5856)
+ *   typed_rows, slow_typed_rows                    make_rows_typed: typed cells (#5856)
  *   f64_make, f32_make, f64_sum, f32_sum           f64/f32 vectors as bytes
  *   slow_f64                                       BLOCKING f64 vector
  *
@@ -359,6 +360,88 @@ static aura_v demo_slow_list_rows(const aura_v* args, size_t nargs) {
     return build_list_rows(n);
 }
 
+#ifdef AURA_EXT_HAS_MAKE_ROWS_TYPED
+static int has_make_rows_typed(void) {
+    return g_host->size >= offsetof(aura_host_api, make_rows_typed) + sizeof(void*) &&
+           g_host->make_rows_typed != 0;
+}
+
+/* A list of n rows from one make_rows_typed call; row i is the list
+ *   (i  "r<i>"  i+0.5  bytes "b<i>"  #(i i+0.25)  #t)
+ * The text lives in one buffer and the floats in another, as a decoder
+ * would hold them; the host copies both during the call. */
+static aura_v build_typed_rows(int64_t n) {
+    enum { NC = 6 };
+    size_t count = (size_t)(n > 0 ? n : 1);
+    aura_cell* cells = (aura_cell*)malloc(count * NC * sizeof *cells);
+    char* text = (char*)malloc(count * 2 * 24);
+    double* nums = (double*)malloc(count * 2 * sizeof *nums);
+    aura_v out;
+    int64_t i;
+    if (cells == 0 || text == 0 || nums == 0) {
+        free(cells);
+        free(text);
+        free(nums);
+        return g_host->make_error("typed_rows: out of memory");
+    }
+    for (i = 0; i < n; ++i) {
+        aura_cell* row = cells + NC * i;
+        char* r = text + 48 * i;
+        char* b = r + 24;
+        int len = snprintf(r, 24, "r%lld", (long long)i);
+        (void)snprintf(b, 24, "b%lld", (long long)i);
+        nums[2 * i] = (double)i;
+        nums[2 * i + 1] = (double)i + 0.25;
+        row[0].kind = AURA_CELL_INT;
+        row[0].len = 0;
+        row[0].u.i = i;
+        row[1].kind = AURA_CELL_STRING;
+        row[1].len = (uint32_t)len;
+        row[1].u.p = r;
+        row[2].kind = AURA_CELL_FLOAT;
+        row[2].len = 0;
+        row[2].u.f = (double)i + 0.5;
+        row[3].kind = AURA_CELL_BYTES;
+        row[3].len = (uint32_t)len;
+        row[3].u.p = b;
+        row[4].kind = AURA_CELL_FLOATS;
+        row[4].len = 2;
+        row[4].u.p = nums + 2 * i;
+        row[5].kind = AURA_CELL_VALUE;
+        row[5].len = 0;
+        row[5].u.v = AURA_V_TRUE;
+    }
+    out = g_host->make_rows_typed(cells, (size_t)n, NC);
+    free(cells);
+    free(text);
+    free(nums);
+    return out;
+}
+
+/* (typed_rows n): see build_typed_rows. */
+static aura_v demo_typed_rows(const aura_v* args, size_t nargs) {
+    int64_t n = 0;
+    if (!has_make_rows_typed())
+        return g_host->make_error("typed_rows: host has no make_rows_typed");
+    if (nargs != 1 || g_host->as_int(args[0], &n) != 0 || n < 0 || n > 1000000)
+        return g_host->make_error("typed_rows: expected 0..1000000");
+    return build_typed_rows(n);
+}
+
+/* (slow_typed_rows n ms): BLOCKING; sleeps, then builds the same rows. */
+static aura_v demo_slow_typed_rows(const aura_v* args, size_t nargs) {
+    int64_t n = 0;
+    int64_t ms = 0;
+    if (!has_make_rows_typed())
+        return g_host->make_error("slow_typed_rows: host has no make_rows_typed");
+    if (nargs != 2 || g_host->as_int(args[0], &n) != 0 || g_host->as_int(args[1], &ms) != 0 ||
+        n < 0 || n > 100000)
+        return g_host->make_error("slow_typed_rows: expected n ms");
+    sleep_for(ms);
+    return build_typed_rows(n);
+}
+#endif
+
 /* (rows_ns): nanoseconds the last rows / slow_rows call spent building. */
 static aura_v demo_rows_ns(const aura_v* args, size_t nargs) {
     (void)args;
@@ -470,6 +553,10 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
     publish(reg, "slow_rows", "(Int Int) -> List", AURA_EXT_BLOCKING, demo_slow_rows);
     publish(reg, "list_rows", "(Int) -> List", 0, demo_list_rows);
     publish(reg, "slow_list_rows", "(Int Int) -> List", AURA_EXT_BLOCKING, demo_slow_list_rows);
+#ifdef AURA_EXT_HAS_MAKE_ROWS_TYPED
+    publish(reg, "typed_rows", "(Int) -> List", 0, demo_typed_rows);
+    publish(reg, "slow_typed_rows", "(Int Int) -> List", AURA_EXT_BLOCKING, demo_slow_typed_rows);
+#endif
     publish(reg, "rows_ns", "() -> Int", 0, demo_rows_ns);
     publish(reg, "f64_make", "(Int) -> Bytes", 0, demo_f64_make);
     publish(reg, "f32_make", "(Int) -> Bytes", 0, demo_f32_make);

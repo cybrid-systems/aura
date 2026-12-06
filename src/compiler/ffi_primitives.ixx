@@ -364,6 +364,33 @@ public:
                                             std::size_t ncols) const {
         return ext_rows_(cells, ncols);
     }
+    // Issue #5856: aura_ext make_rows_typed. cells already holds every
+    // value the FFI side minted (ints, floats, bytes); strs / vecs name the
+    // cells still to fill (a string, or a vector of pre-minted items). The
+    // evaluator mints those and the rows under its own locks. float_mints
+    // charges the reclaim window for the floats minted in bulk.
+    struct ExtTypedString {
+        std::size_t index = 0;
+        std::string_view text;
+    };
+    struct ExtTypedVector {
+        std::size_t index = 0;
+        std::span<const types::EvalValue> items;
+    };
+    using ExtRowsTypedFn = std::function<types::EvalValue(
+        std::span<types::EvalValue>, std::span<const ExtTypedString>,
+        std::span<const ExtTypedVector>, std::size_t ncols, std::size_t float_mints)>;
+    void set_ext_rows_typed(ExtRowsTypedFn fn) { ext_rows_typed_ = std::move(fn); }
+    [[nodiscard]] bool has_ext_rows_typed() const noexcept {
+        return static_cast<bool>(ext_rows_typed_);
+    }
+    [[nodiscard]] types::EvalValue ext_rows_typed(std::span<types::EvalValue> cells,
+                                                  std::span<const ExtTypedString> strs,
+                                                  std::span<const ExtTypedVector> vecs,
+                                                  std::size_t ncols,
+                                                  std::size_t float_mints) const {
+        return ext_rows_typed_(cells, strs, vecs, ncols, float_mints);
+    }
     [[nodiscard]] types::EvalValue raise_stale_opaque(std::string msg) const {
         if (opaque_raise_)
             return opaque_raise_(std::move(msg));
@@ -574,6 +601,7 @@ private:
     std::function<types::EvalValue(std::string)> opaque_raise_;
     ExtContainerFn ext_container_;
     ExtRowsFn ext_rows_;
+    ExtRowsTypedFn ext_rows_typed_;
     ExtStringFn ext_string_;
     // Leave index bit 56 clear (pool shift 6 would set the tagged sign bit).
     static constexpr std::uint32_t kOpaqueGenMax = 0x00FFFFFFu;

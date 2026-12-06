@@ -1287,6 +1287,7 @@ static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len);
 static aura_v ext_make_vector(const aura_v* items, size_t len);
 static aura_v ext_make_list(const aura_v* items, size_t len);
 static aura_v ext_make_rows(const aura_v* cells, size_t nrows, size_t ncols);
+static aura_v ext_make_rows_typed(const aura_cell* cells, size_t nrows, size_t ncols);
 static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len);
 
 static void ffi_install_ext_host(void) {
@@ -1320,6 +1321,7 @@ static void ffi_install_ext_host(void) {
     api.make_vector = ext_make_vector;
     api.make_list = ext_make_list;
     api.make_rows = ext_make_rows;
+    api.make_rows_typed = ext_make_rows_typed;
     aura_ext_set_host(&api);
 }
 
@@ -1369,6 +1371,82 @@ static aura_v ext_make_rows(const aura_v* cells, size_t nrows, size_t ncols) {
             return ext_make_error("make_rows: out of memory");
     }
     return (aura_v)out;
+}
+
+/* #5856: make_rows over typed cells: each cell through the make_* entry
+ * points, then make_rows (same values as the evaluator's bulk path). */
+static aura_v ext_cell_value(const aura_cell* c, int* failed) {
+    *failed = 0;
+    switch (c->kind) {
+    case AURA_CELL_VALUE:
+        return c->u.v;
+    case AURA_CELL_INT:
+        return ext_make_int(c->u.i);
+    case AURA_CELL_FLOAT:
+        return ext_make_float(c->u.f);
+    case AURA_CELL_STRING:
+        return ext_make_string((const char*)c->u.p, c->len);
+    case AURA_CELL_BYTES:
+        return aura_ext_host_make_bytes_rt((const uint8_t*)c->u.p, c->len);
+    case AURA_CELL_FLOATS: {
+        const double* d = (const double*)c->u.p;
+        aura_v* items = 0;
+        aura_v out;
+        uint32_t i;
+        if (c->len != 0) {
+            items = (aura_v*)malloc(sizeof(aura_v) * c->len);
+            if (items == 0) {
+                *failed = 1;
+                return ext_make_error("make_rows_typed: out of memory");
+            }
+        }
+        for (i = 0; i < c->len; ++i)
+            items[i] = ext_make_float(d[i]);
+        out = ext_make_vector(items, c->len);
+        free(items);
+        return out;
+    }
+    default:
+        *failed = 1;
+        return ext_make_error("make_rows_typed: unknown cell kind");
+    }
+}
+
+static aura_v ext_make_rows_typed(const aura_cell* cells, size_t nrows, size_t ncols) {
+    aura_v* values;
+    aura_v out;
+    size_t n, i;
+    if (cells == 0 && nrows != 0 && ncols != 0)
+        return ext_make_error("make_rows_typed: null cells");
+    if (ncols != 0 && nrows > UINT32_MAX / ncols)
+        return ext_make_error("make_rows_typed: too many cells");
+    if (nrows == 0)
+        return AURA_V_VOID;
+    n = nrows * ncols;
+    for (i = 0; i < n; ++i) {
+        const aura_cell* c = &cells[i];
+        if (c->kind > AURA_CELL_FLOATS)
+            return ext_make_error("make_rows_typed: unknown cell kind");
+        if ((c->kind == AURA_CELL_STRING || c->kind == AURA_CELL_BYTES ||
+             c->kind == AURA_CELL_FLOATS) &&
+            c->len != 0 && c->u.p == 0)
+            return ext_make_error("make_rows_typed: null data");
+    }
+    values = (aura_v*)malloc(sizeof(aura_v) * (n == 0 ? 1 : n));
+    if (values == 0)
+        return ext_make_error("make_rows_typed: out of memory");
+    for (i = 0; i < n; ++i) {
+        int failed = 0;
+        values[i] = ext_cell_value(&cells[i], &failed);
+        if (failed) {
+            out = values[i];
+            free(values);
+            return out;
+        }
+    }
+    out = ext_make_rows(values, nrows, ncols);
+    free(values);
+    return out;
 }
 
 /* #5842: make_bytes returns real std/bytes (bytes? is #t). */
