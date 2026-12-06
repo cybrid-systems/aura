@@ -189,10 +189,10 @@ export inline double as_float(const EvalValue& v) {
 // The float-pool slot index a boxed float names. The reclaim marks it so a
 // slot no live value references can be released and reused (the float-pool
 // face of the string/hash slot reclaim). Mirrors as_string_idx.
-export inline std::uint64_t as_float_idx(const EvalValue& v) noexcept {
-    AURA_HOT_CONTRACT(is_float(v));
+export inline std::uint64_t as_float_idx(const EvalValue& value) noexcept {
+    AURA_HOT_CONTRACT(is_float(value));
     note_value_tag_hot_path();
-    return float_idx_raw_v2(v.val);
+    return float_idx_raw_v2(value.val);
 }
 
 // Issue #181 Cycle 2: string encoding migrated to Option A.
@@ -319,12 +319,12 @@ export inline std::uint64_t as_imm_hash_idx(const EvalValue& v) noexcept {
 export inline EvalValue make_imm_vector(std::uint64_t idx) noexcept {
     return EvalValue(make_ref(RefImmVector, idx));
 }
-export inline bool is_imm_vector(const EvalValue& v) noexcept {
-    return is_ref(v.val) && ref_type(v.val) == RefImmVector;
+export inline bool is_imm_vector(const EvalValue& value) noexcept {
+    return is_ref(value.val) && ref_type(value.val) == RefImmVector;
 }
-export inline std::uint64_t as_imm_vector_idx(const EvalValue& v) noexcept {
-    AURA_HOT_CONTRACT(is_imm_vector(v));
-    return ref_index(v.val);
+export inline std::uint64_t as_imm_vector_idx(const EvalValue& value) noexcept {
+    AURA_HOT_CONTRACT(is_imm_vector(value));
+    return ref_index(value.val);
 }
 
 export inline EvalValue make_hash(std::uint64_t idx) noexcept {
