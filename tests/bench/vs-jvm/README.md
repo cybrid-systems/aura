@@ -48,6 +48,8 @@ differences.
 - **Peak RSS**: `VmHWM` sampled while the child runs.
 - **Cold start**: spawn to the `READY` line (W5).
 - **CPU**: `RUSAGE_CHILDREN` delta per run.
+- **GC pauses**: Aura from `query:gc-pause-stats`; JVM from the `-Xlog:gc`
+  file (count / p99 / max). Decomposition only, never the headline.
 
 Clock resolution is 1 ms on both sides (`monotonic-ms` / `nanoTime()/1e6`);
 the 100 ms metered windows make that quantization negligible for the
@@ -58,7 +60,7 @@ windowed p99.
 - JVM rows are report-only (environment differences); only Aura rows feed
   `benchmark_baseline.json` through #5721.
 - W1/W3 JVM rows use generational ZGC and G1 at default heap sizing plus a
-  fixed 1 GiB variant (`-tuned`). The report lists which JDK and flags ran.
+  fixed 128 MiB variant (`-tuned`). The report lists which JDK and flags ran.
 - The Aura JSON parser is the runtime's C++ `json-parse`; the JVM parser is a
   hand-written single pass. Both are single-pass parsers, but this is a known
   asymmetry, recorded so the comparison is not oversold.

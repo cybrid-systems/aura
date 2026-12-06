@@ -11,6 +11,7 @@ start. Pause p99 is reported as a decomposition metric only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -20,6 +21,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -78,6 +80,33 @@ JVM_CONFIGS = [
 
 REPEATS = 5
 
+_GC_PAUSE_RE = re.compile(r"Pause[^\n]*?([0-9]+(?:\.[0-9]+)?)ms\s*$", re.M)
+
+
+def _gc_pause_stats(text: str) -> dict:
+    """Parse -Xlog:gc pause lines; decomposition metric only."""
+    durations = [float(m.group(1)) for m in _GC_PAUSE_RE.finditer(text)]
+    if not durations:
+        return {"count": 0, "p99_ms": 0.0, "max_ms": 0.0}
+    return {
+        "count": len(durations),
+        "p99_ms": _percentile(durations, 0.99),
+        "max_ms": max(durations),
+    }
+
+
+def _gc_of(run: dict) -> dict:
+    if run.get("gc"):
+        return run["gc"]
+    summary = run.get("summary") or {}
+    if "pause_count" in summary:
+        return {
+            "count": int(summary.get("pause_count", 0)),
+            "p99_ms": float(summary.get("pause_p99_us", 0)) / 1000.0,
+            "max_ms": float(summary.get("pause_max_us", 0)) / 1000.0,
+        }
+    return {"count": None, "p99_ms": None, "max_ms": None}
+
 
 def _median(values: list[float]) -> float:
     clean = [v for v in values if v is not None]
@@ -118,6 +147,15 @@ def _aggregate(runs: list[dict]) -> dict:
         "cpu_pct": _spread_pct([r["cpu_s"] for r in runs]),
         "rss_pct": _spread_pct([float(r["peak_rss_bytes"]) for r in runs]),
         "p99_pct": _spread_pct([float((r.get("latency") or {}).get("p99_ms", 0.0)) for r in runs]),
+    }
+    gcs = [_gc_of(r) for r in runs]
+    counts = [g["count"] for g in gcs if g["count"] is not None]
+    p99s = [g["p99_ms"] for g in gcs if g["p99_ms"] is not None]
+    maxes = [g["max_ms"] for g in gcs if g["max_ms"] is not None]
+    base["gc"] = {
+        "count": int(_median(counts)) if counts else None,
+        "p99_ms": _median(p99s) if p99s else None,
+        "max_ms": _median(maxes) if maxes else None,
     }
     return base
 
@@ -264,12 +302,34 @@ def compile_java() -> None:
 def run_java(workload: str, jvm: str, tuned: bool, timeout: float = 300) -> dict:
     spec = WORKLOADS[workload]
     flags = dict(JVM_CONFIGS)[jvm]
-    heap = ["-Xms1g", "-Xmx1g"] if tuned else []
+    # Fixed 128 MiB for the constrained tier: the default JVM heap on a large
+    # box is machine/4 and never collects on these workloads, so the tight
+    # heap is what makes the pause decomposition meaningful (and matches the
+    # 1C2G class #5743 targets).
+    heap = ["-Xms128m", "-Xmx128m"] if tuned else []
     env = dict(os.environ)
     for key, value in spec["env"].items():
         env[key] = str(value)
-    cmd = ["java", *flags, *heap, "-cp", str(JAVA_OUT), spec["java"]]
-    result = _run_measured(cmd, env, timeout)
+    with tempfile.NamedTemporaryFile(suffix=".gc.log", delete=False) as gc_log:
+        gc_path = gc_log.name
+    cmd = [
+        "java",
+        *flags,
+        *heap,
+        f"-Xlog:gc:file={gc_path}",
+        "-cp",
+        str(JAVA_OUT),
+        spec["java"],
+    ]
+    try:
+        result = _run_measured(cmd, env, timeout)
+        try:
+            result["gc"] = _gc_pause_stats(Path(gc_path).read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            result["gc"] = {"count": 0, "p99_ms": 0.0, "max_ms": 0.0}
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(gc_path)
     result["tool"] = f"jvm-{jvm}" + ("-tuned" if tuned else "")
     if spec["latency"]:
         result["latency"] = _latency_stats(result["samples"])
@@ -317,9 +377,11 @@ def _row(name: str, r: dict) -> str:
     else:
         speed = ""
     wall = round(r["ready_ms"]) if r.get("ready_ms") is not None else summary.get("wall_ms", round(r["wall_ms"]))
+    gc = r.get("gc") or {}
+    gc_txt = f"{int(gc['count'])} / {gc['p99_ms']:.1f} / {gc['max_ms']:.1f}" if gc.get("count") is not None else "—"
     return (
         f"| {name} | {wall} ms{speed} | {p50} | {p99} | {metered} | "
-        f"{_fmt_bytes(r['peak_rss_bytes'])} | {r['cpu_s']:.2f} s |"
+        f"{_fmt_bytes(r['peak_rss_bytes'])} | {r['cpu_s']:.2f} s | {gc_txt} |"
     )
 
 
@@ -361,8 +423,8 @@ def write_report(runs: dict, quick: bool, repeats: int) -> None:
         f"Generated: {stamp}" + (" (quick sizes)" if quick else ""),
         f"Host: {_host_info()}",
         "",
-        "| Workload | Wall | p50 ms | p99 ms | metered p99 ms | peak RSS | CPU |",
-        "|---|---|---|---|---|---|---|",
+        "| Workload | Wall | p50 ms | p99 ms | metered p99 ms | peak RSS | CPU | GC pauses (n / p99 / max ms) |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for _workload, rows in runs.items():
         for r in rows:
@@ -377,7 +439,7 @@ def write_report(runs: dict, quick: bool, repeats: int) -> None:
         "arrival rate, p99 over 100 ms windows. Pause p99 is a decomposition",
         "metric only. LBO = Aura run / Aura allocate-only run (CPU), where the",
         "baseline sets AURA_GC_ALLOC_ONLY=1. W1-W5 JVM rows use generational",
-        "ZGC and G1 with default heap sizing plus a fixed 1 GiB (-tuned) variant.",
+        "ZGC and G1 with default heap sizing plus a fixed 128 MiB (-tuned) variant.",
         "For W5 the Wall column is spawn -> READY (cold start), not the sleep.",
         "Java rows report no pause decomposition (-1); JVM pauses are not used",
         "as the headline metric.",

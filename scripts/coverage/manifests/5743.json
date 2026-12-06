@@ -40,7 +40,12 @@
     {
       "ac": "AC8",
       "path": "tests/bench/vs-jvm/driver.py",
-      "contains": ["UseZGC", "UseG1GC", "Xms1g"]
+      "contains": ["UseZGC", "UseG1GC", "Xms128m"]
+    },
+    {
+      "ac": "AC9",
+      "path": "tests/bench/vs-jvm/driver.py",
+      "contains": ["_gc_pause_stats", "Xlog:gc"]
     }
   ]
 }
