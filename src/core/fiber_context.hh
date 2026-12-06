@@ -243,14 +243,25 @@ inline void set_package_frame_at(Context& ctx, std::uint16_t index,
 // which is exactly the split that would make the swap invisible).
 extern thread_local Context* t_ctx_cur;
 
+// Issue #5838: non-owning view of this thread's plain fallback once it
+// exists (PlainContextOwner clears it at thread exit). The owner stays the
+// cold path below; this is only the cached answer it already computed.
+extern thread_local Context* t_ctx_plain_view;
+
 // Cold path: this thread's plain (non-fiber) fallback context.
 Context* plain_context() noexcept;
 
 // Issue #4716: hot-path accessor. The cached-pointer load is the whole cost
-// on a fiber thread; the fallback call only happens off-fiber.
+// on a fiber thread. Issue #5838: off-fiber (the CLI main thread) it used
+// to call out to plain_context() on every access (~100 per interpreted
+// call); now a second cached load answers it and only the first access on
+// a thread takes the call.
 inline Context& active() noexcept {
-    Context* c = t_ctx_cur;
-    return c ? *c : *plain_context();
+    if (Context* c = t_ctx_cur)
+        return *c;
+    if (Context* c = t_ctx_plain_view)
+        return *c;
+    return *plain_context();
 }
 
 extern "C" {

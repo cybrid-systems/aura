@@ -381,9 +381,6 @@ namespace {
     }
 } // namespace
 
-bool Env::is_shared_top_env() const noexcept {
-    return shared_top_bindings_mu(*this) != nullptr;
-}
 
 namespace {
     // Issue #4717: how deep THIS thread holds the shared top-env binding lock.
@@ -417,11 +414,10 @@ Env::BindingsGuard& Env::BindingsGuard::operator=(BindingsGuard&& o) noexcept {
     return *this;
 }
 
-Env::BindingsGuard::~BindingsGuard() {
-    // Member locks release AFTER this body; the depth decrement only tracks
-    // this thread's re-entrancy bookkeeping.
-    if (held_)
-        --t_env_bind_depth;
+// Member locks release AFTER the (inline) destructor body; the depth
+// decrement only tracks this thread's re-entrancy bookkeeping.
+void Env::BindingsGuard::note_released() noexcept {
+    --t_env_bind_depth;
 }
 
 void Env::BindingsGuard::unlock() noexcept {
@@ -451,13 +447,6 @@ Env::BindingsGuard Env::BindingsGuard::acquire(const Env& e, bool exclusive) {
     return g;
 }
 
-Env::BindingsGuard Env::lock_bindings_shared() const {
-    return BindingsGuard::acquire(*this, /*exclusive=*/false);
-}
-
-Env::BindingsGuard Env::lock_bindings_exclusive() {
-    return BindingsGuard::acquire(*this, /*exclusive=*/true);
-}
 std::optional<EvalValue> Env::lookup(std::string_view n) const {
     // The pre (!n.empty()) is on the declaration in evaluator.ixx.
     if (!env_lookup_enter())
