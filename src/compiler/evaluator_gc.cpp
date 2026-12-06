@@ -5754,9 +5754,20 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
     const std::size_t nrows = cells.size() / ncols;
     const std::size_t total = nrows * ncols + nrows;
     std::scoped_lock lock(alloc_storage_lock_);
-    // The quota is monotonic in the size: one probe at the size the batch
-    // reaches when no freed pair is reused admits it all.
-    if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + total))
+    // The quota is monotonic in the size. mint_pair reuses a freed pair
+    // without a probe and probes size + 1 per append, so one probe at the
+    // size the appends reach admits the batch exactly when the pair-by-pair
+    // loop would. Stale freelist entries are skipped the same way mint1
+    // skips them.
+    std::size_t reusable = 0;
+    for (auto it = pair_reuse_freelist_.rbegin();
+         it != pair_reuse_freelist_.rend() && reusable < total; ++it) {
+        if (*it < pairs_.size())
+            ++reusable;
+    }
+    const std::size_t appended = total - reusable;
+    if (check_quota && appended != 0 &&
+        !prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + appended))
         return std::nullopt;
     auto* req_frame = aura::req_arena::current_frame();
     if (req_frame == nullptr || req_frame->fiber_private) {
@@ -5764,7 +5775,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
         file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair) * total, std::memory_order_relaxed);
     }
     aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::Pair, sizeof(Pair), total);
-    const std::size_t need = pairs_.size() + total;
+    const std::size_t need = pairs_.size() + appended;
     if (pairs_.capacity() < need) {
         const std::size_t old_cap = pairs_.capacity();
         const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
