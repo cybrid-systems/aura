@@ -1,0 +1,53 @@
+;; Issue #5744 evaluation: how much of the pair live set at a full cycle was
+;; allocated since the previous cycle? That "old live" fraction bounds what a
+;; sticky-mark-bit minor GC could skip. Counters are enabled by AURA_GC_STICKY=1.
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define live-n (env-int "STICKY_LIVE" 200000))
+(define rounds (env-int "STICKY_ROUNDS" 400))
+(define per-round (env-int "STICKY_PER_ROUND" 5000))
+(define want-cycles (env-int "STICKY_CYCLES" 3))
+
+(define keep
+  (let ((i 0) (acc (quote ())))
+    (while (< i live-n)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+
+;; Recursive builder: a repeated while-loop churn over a retained list hits an
+;; unrelated evaluator slowdown at ~4k allocations (reported separately), so
+;; the evaluation uses the same recursive shape as the S1 benchmark.
+(define (churn n acc)
+  (if (= n 0)
+      acc
+      (churn (- n 1) (cons (cons n n) acc))))
+
+(define (sticky-cycles)
+  (hash-ref (engine:metrics "query:gc-pause-stats") "gc-sticky-cycles" 0))
+
+(define t0 (monotonic-ms))
+(define i 0)
+(define sink 0)
+(while (< i rounds)
+  (set! sink (+ sink (length (churn per-round (quote ())))))
+  (set! i (+ i 1)))
+
+(define m (engine:metrics "query:gc-pause-stats"))
+(display "STICKY ")
+(display "{\"live\":") (display live-n)
+(display ",\"rounds\":") (display i)
+(display ",\"per_round\":") (display per-round)
+(display ",\"wall_ms\":") (display (- (monotonic-ms) t0))
+(display ",\"live_len\":") (display (length keep))
+(display ",\"sink\":") (display sink)
+(display ",\"cycles\":") (display (hash-ref m "gc-sticky-cycles" 0))
+(display ",\"new_live_pairs\":") (display (hash-ref m "gc-sticky-new-live-pairs" 0))
+(display ",\"old_live_pairs\":") (display (hash-ref m "gc-sticky-old-live-pairs" 0))
+(display ",\"old_fraction_pct\":") (display (hash-ref m "gc-sticky-old-fraction-pct" 0))
+(display "}") (newline)

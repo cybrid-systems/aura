@@ -1927,3 +1927,48 @@ class Issue5742HeapBudgetTests(unittest.TestCase):
         self.assertIn("heap budget exceeded", r.stdout, r.stdout[-400:])
         helped = subprocess.run([str(AURA_BIN), "--help"], capture_output=True, text=True, timeout=60)
         self.assertIn("--heap-max", helped.stdout + helped.stderr)
+
+
+class Issue5744StickyEvalTests(unittest.TestCase):
+    """Issue #5744: sticky-mark-bit evaluation counters (new vs old live pairs)."""
+
+    _SCRIPT = "tests/bench/sticky_eval.aura"
+
+    def _run(self, extra_env: dict[str, str]) -> dict:
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        env.update(
+            {
+                "STICKY_LIVE": "5000",
+                "STICKY_ROUNDS": "5",
+                "STICKY_PER_ROUND": "500",
+            }
+        )
+        env.update(extra_env)
+        r = subprocess.run(
+            [str(AURA_BIN), str(ROOT / self._SCRIPT)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=120,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        for line in r.stdout.splitlines():
+            if line.startswith("STICKY "):
+                return json.loads(line[len("STICKY ") :])
+        self.fail(f"no STICKY line: {r.stdout[-400:]}")
+
+    def test_counters_split_old_and_new(self) -> None:
+        data = self._run({"AURA_GC_STICKY": "1"})
+        total = int(data["new_live_pairs"]) + int(data["old_live_pairs"])
+        self.assertGreater(total, 0, data)
+        self.assertGreaterEqual(int(data["old_fraction_pct"]), 0, data)
+        self.assertLessEqual(int(data["old_fraction_pct"]), 100, data)
+
+    def test_counters_are_zero_without_switch(self) -> None:
+        data = self._run({})
+        self.assertEqual(int(data["new_live_pairs"]), 0, data)
+        self.assertEqual(int(data["old_live_pairs"]), 0, data)
+        self.assertEqual(int(data["old_fraction_pct"]), 0, data)
