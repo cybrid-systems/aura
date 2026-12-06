@@ -10492,12 +10492,15 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     // from bindings_symid_, so a set! that writes only the string mirror
     // leaves the fast path reading the pre-set! value (a parameter set!
     // then spun its own while loop forever). Keep both mirrors in step.
+    const auto barrier = aura_gc_barrier_load();
     auto store_name_value = [&](types::EvalValue& slot) {
         if (is_cell(slot)) {
             const auto ci = as_cell_id(slot);
             if (ci < cells_.size())
                 store_cell_value(ci, *val);
         } else {
+            if ((barrier & kAuraGcBarrierSatb) != 0)
+                gc_satb_write_slow(slot);
             slot = *val;
         }
     };
@@ -10517,7 +10520,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         }
     };
     // Fallback 1: direct binding in current env
-    const auto active_arena_id = aura::req_arena::active_frame_id();
+    const auto active_arena_id = (barrier & kAuraGcBarrierArena) != 0
+                                     ? aura::req_arena::active_frame_id()
+                                     : std::uint64_t{0};
     for (auto& b : const_cast<Env&>(eval_env).bindings()) {
         if (b.first == name) {
             if (active_arena_id != 0 && eval_env.arena_frame_id() != active_arena_id)
@@ -10561,6 +10566,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                 } else {
                     if (active_arena_id != 0 && e.arena_frame_id() != active_arena_id)
                         arena_promote_value(*val, "env-set");
+                    if ((barrier & kAuraGcBarrierSatb) != 0)
+                        gc_satb_write_slow(it->second);
                     it->second = *val;
                 }
                 return true;

@@ -7360,7 +7360,8 @@ extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const ch
 
 extern "C" void aura_cell_set_checked(int64_t cell_id, int64_t val, std::uint64_t caller_tenant,
                                       int sandbox_mode) {
-    if (aura_jit_ev_req_arena_promote_val != nullptr)
+    const auto barrier = aura_gc_barrier_load();
+    if ((barrier & kAuraGcBarrierArena) != 0 && aura_jit_ev_req_arena_promote_val != nullptr)
         aura_jit_ev_req_arena_promote_val(val, "global-set");
     // Issue #5640: write through to the interpreter cell (OSR handoff).
     if (is_ir_bridge_cell(cell_id)) {
@@ -7389,7 +7390,8 @@ extern "C" void aura_cell_set_checked(int64_t cell_id, int64_t val, std::uint64_
                 return;
             }
         }
-        aura_gc_satb_write_barrier(g_cell_heap[static_cast<size_t>(cell_id)]);
+        if ((barrier & kAuraGcBarrierSatb) != 0)
+            aura_gc_satb_record_slow(g_cell_heap[static_cast<size_t>(cell_id)]);
         g_cell_heap[static_cast<size_t>(cell_id)] = val;
         note_cell_heap_write_(); // Issue #4601: invalidate JIT cell-read caches
     }
@@ -8030,7 +8032,8 @@ extern "C" void aura_jit_ev_req_arena_promote_hash(std::uint64_t hidx, std::int6
 // owner-compare semantics for light-link tests.
 extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                                          std::uint64_t caller_tenant, int sandbox_mode) {
-    if (aura_jit_ev_req_arena_promote_hash != nullptr) {
+    const auto barrier = aura_gc_barrier_load();
+    if ((barrier & kAuraGcBarrierArena) != 0 && aura_jit_ev_req_arena_promote_hash != nullptr) {
         const auto hidx_p = static_cast<std::uint64_t>(static_cast<uint64_t>(hash_val) >> 6);
         const int64_t pk = aura_pair_car(pair_val);
         const int64_t pv = aura_pair_cdr(pair_val);
@@ -8099,7 +8102,8 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                 uint8_t m = meta[slot];
                 if (m == HASH_OCCUPIED) {
                     if (keys[slot] == key) {
-                        aura_gc_satb_write_barrier(vals[slot]);
+                        if ((barrier & kAuraGcBarrierSatb) != 0)
+                            aura_gc_satb_record_slow(vals[slot]);
                         vals[slot] = val;
                         aura_hash_note_kv_layout(hidx, key, val);
                         aura_unlock_workspace_write();
@@ -8190,8 +8194,10 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
                 // this slot (reusing the deleted entry's probe
                 // distance). If no insert follows, the slot stays
                 // a tombstone until rebuild.
-                aura_gc_satb_write_barrier(keys[slot]);
-                aura_gc_satb_write_barrier(ht->values()[slot]);
+                if ((aura_gc_barrier_load() & kAuraGcBarrierSatb) != 0) {
+                    aura_gc_satb_record_slow(keys[slot]);
+                    aura_gc_satb_record_slow(ht->values()[slot]);
+                }
                 meta[slot] = HASH_TOMBSTONE;
                 --ht->size;
                 result = 1;

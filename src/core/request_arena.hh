@@ -10,6 +10,11 @@
 #include "core/region_heap.hh"
 #include "core/runtime_config.hh"
 
+// Defined in runtime_ssot.cpp. A frame push/pop updates the one barrier word
+// (#5736) so writers do not also probe the thread-local arena stack.
+extern "C" void aura_gc_barrier_note_arena_push() noexcept;
+extern "C" void aura_gc_barrier_note_arena_pop() noexcept;
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -480,6 +485,8 @@ inline RequestArenaFrame* push_frame() noexcept {
     RequestArenaFrame& f = st.frames[st.depth++];
     f.begin(next_frame_id());
     global_state().arenas_entered.fetch_add(1, std::memory_order_relaxed);
+    // #5736: the process-wide barrier word stays set while any frame is live.
+    aura_gc_barrier_note_arena_push();
     return &f;
 }
 
@@ -551,6 +558,7 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
         g.poison_runs.fetch_add(1, std::memory_order_relaxed);
     f->reset_and_maybe_poison(do_poison);
     --st.depth;
+    aura_gc_barrier_note_arena_pop();
 }
 
 // Suppresses request-arena tagging inside a scope (e.g., permanent AST string

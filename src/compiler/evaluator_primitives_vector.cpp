@@ -751,14 +751,18 @@ void RegSplitParts::register_vector_core_primitives(
                     "vector-set!: cross-tenant vector slot write denied (#4298)",
                     aura::diag::ErrorKind::EffectDenied);
             }
-            ev.gc_satb_write(vector_heap[idx][pos]);
+            const auto barrier = aura_gc_barrier_load();
+            if ((barrier & kAuraGcBarrierSatb) != 0)
+                ev.gc_satb_write_slow(vector_heap[idx][pos]);
             vector_heap[idx][pos] = a[2];
             ev.note_vector_write_layout(idx, a[2]);
             if (ev.vector_is_workspace_reachable(idx))
                 seal_on_return.arm(a[2]);
-            if (auto* req_frame = aura::req_arena::current_frame()) {
-                if (ev.arena_owner_for_vector(idx) != req_frame->id)
-                    seal_on_return.arm_promote(a[2]);
+            if ((barrier & kAuraGcBarrierArena) != 0) {
+                if (auto* req_frame = aura::req_arena::current_frame()) {
+                    if (ev.arena_owner_for_vector(idx) != req_frame->id)
+                        seal_on_return.arm_promote(a[2]);
+                }
             }
             return make_void();
         },
@@ -1083,18 +1087,21 @@ void RegSplitParts::register_vector_seq_primitives(
                     "vector-fill!: cross-tenant vector slot write denied (#4298)",
                     aura::diag::ErrorKind::EffectDenied);
             }
-            if (ev.gc_satb_marking_active()) [[unlikely]] {
+            const auto barrier = aura_gc_barrier_load();
+            if ((barrier & kAuraGcBarrierSatb) != 0) {
                 for (const auto& slot : vector_heap[idx])
-                    ev.gc_satb_write(slot);
+                    ev.gc_satb_write_slow(slot);
             }
             for (auto& slot : vector_heap[idx])
                 slot = a[1];
             ev.set_vector_layout_fill(idx, a[1]);
             if (ev.vector_is_workspace_reachable(idx))
                 seal_on_return.arm(a[1]);
-            if (auto* req_frame = aura::req_arena::current_frame()) {
-                if (ev.arena_owner_for_vector(idx) != req_frame->id)
-                    seal_on_return.arm_promote(a[1]);
+            if ((barrier & kAuraGcBarrierArena) != 0) {
+                if (auto* req_frame = aura::req_arena::current_frame()) {
+                    if (ev.arena_owner_for_vector(idx) != req_frame->id)
+                        seal_on_return.arm_promote(a[1]);
+                }
             }
             return a[0];
         },
@@ -1340,13 +1347,16 @@ void RegSplitParts::register_vector_mutate_primitives(
                         ev.seal_workspace_value(value);
                 }
             } seal_on_return{ev};
-            // Issue #5714: write barrier — writing into a hash table that
-            // outlives the current request arena promotes both key and value.
-            if (auto* req_frame = aura::req_arena::current_frame()) {
-                if (ev.arena_owner_for_hash(static_cast<std::size_t>(as_hash_idx(a[0]))) !=
-                    req_frame->id) {
-                    ev.arena_promote_value(a[1], "hash-set");
-                    ev.arena_promote_value(a[2], "hash-set");
+            // Issue #5714 / #5736: one flag word. Arena promotion and the
+            // later SATB record share this load.
+            const auto barrier = aura_gc_barrier_load();
+            if ((barrier & kAuraGcBarrierArena) != 0) {
+                if (auto* req_frame = aura::req_arena::current_frame()) {
+                    if (ev.arena_owner_for_hash(static_cast<std::size_t>(as_hash_idx(a[0]))) !=
+                        req_frame->id) {
+                        ev.arena_promote_value(a[1], "hash-set");
+                        ev.arena_promote_value(a[2], "hash-set");
+                    }
                 }
             }
             // Issue #2652: aether:stats-bump! path — concurrent hash-set! + string
@@ -1388,7 +1398,8 @@ void RegSplitParts::register_vector_mutate_primitives(
             const auto slot =
                 eval_hash_probe(ht, kh, a[1], string_heap, &pairs, &vector_heap, &ev, "hash-set!");
             if (slot != kNoHashSlot) {
-                ev.gc_satb_write(EvalValue{ht->values()[slot]});
+                if ((barrier & kAuraGcBarrierSatb) != 0)
+                    ev.gc_satb_write_slow(EvalValue{ht->values()[slot]});
                 ht->values()[slot] = a[2].val;
                 aura_hash_note_kv_layout(hidx, a[1].val, a[2].val);
                 if (aura_hash_is_workspace_reachable(hidx) != 0)
@@ -1728,8 +1739,11 @@ void RegSplitParts::register_hash_mutate_primitives(
             // Issue #4612: tombstone, NOT an empty slot. An empty slot
             // ends the probe chain and would hide the keys that were
             // displaced past the hole.
-            ev.gc_satb_write(EvalValue{ht->keys()[slot]});
-            ev.gc_satb_write(EvalValue{ht->values()[slot]});
+            const auto barrier = aura_gc_barrier_load();
+            if ((barrier & kAuraGcBarrierSatb) != 0) {
+                ev.gc_satb_write_slow(EvalValue{ht->keys()[slot]});
+                ev.gc_satb_write_slow(EvalValue{ht->values()[slot]});
+            }
             ht->metadata()[slot] = ::aura::compiler::hash::kTombstoneSlot;
             ht->size--;
             return make_bool(true);

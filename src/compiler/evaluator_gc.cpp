@@ -3155,10 +3155,15 @@ struct Evaluator::IncGcState {
 
     void set_satb_active(bool on) noexcept {
         if (on && !satb_registered) {
-            g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
+            const auto prev = g_aura_gc_satb_active.fetch_add(1, std::memory_order_acq_rel);
+            if (prev == 0)
+                g_aura_gc_barrier_flags.fetch_or(kAuraGcBarrierSatb, std::memory_order_release);
             satb_registered = true;
         } else if (!on && satb_registered) {
-            g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
+            const auto prev = g_aura_gc_satb_active.fetch_sub(1, std::memory_order_acq_rel);
+            if (prev == 1)
+                g_aura_gc_barrier_flags.fetch_and(static_cast<std::uint32_t>(~kAuraGcBarrierSatb),
+                                                  std::memory_order_release);
             satb_registered = false;
         }
     }

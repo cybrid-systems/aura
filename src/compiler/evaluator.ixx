@@ -750,7 +750,7 @@ public:
     // pool was set). Rebuilds binding_index_ for O(1) lookup.
     void replace_string_bindings(std::span<const std::pair<std::string, types::EvalValue>> bs) {
         const auto guard = lock_bindings_exclusive(); // Issue #4717: top_ rewrite
-        if (g_aura_gc_satb_active.load(std::memory_order_acquire) != 0) [[unlikely]] {
+        if ((aura_gc_barrier_load() & kAuraGcBarrierSatb) != 0) [[unlikely]] {
             for (const auto& old_b : bindings_)
                 aura_gc_satb_record_slow(old_b.second.val);
         }
@@ -6482,8 +6482,9 @@ public:
     [[nodiscard]] bool gc_satb_marking_active() const noexcept {
         return inc_gc_marking_.load(std::memory_order_acquire);
     }
-    inline void gc_satb_write(types::EvalValue old_val) noexcept {
-        if (!inc_gc_marking_.load(std::memory_order_acquire)) [[likely]]
+    // Caller already observed kAuraGcBarrierSatb on the shared flag word.
+    inline void gc_satb_write_slow(types::EvalValue old_val) noexcept {
+        if (!inc_gc_marking_.load(std::memory_order_acquire))
             return;
         if (types::is_bool(old_val) || types::is_void(old_val) || types::is_unspecified(old_val) ||
             types::is_primitive(old_val) || types::is_symbol(old_val))
@@ -6491,6 +6492,11 @@ public:
         if (types::is_int(old_val) && types::as_int(old_val) < (std::int64_t{1} << 40))
             return;
         gc_satb_record_slow(old_val);
+    }
+    inline void gc_satb_write(types::EvalValue old_val) noexcept {
+        if ((aura_gc_barrier_load() & kAuraGcBarrierSatb) == 0) [[likely]]
+            return;
+        gc_satb_write_slow(old_val);
     }
     void gc_satb_record_slow(types::EvalValue old_val) noexcept;
     // Issue #5784: record a value the tracer will not scan itself (a reused
@@ -7696,17 +7702,22 @@ public:
         // with the grow (recursive: alloc_cell may already hold it).
         bool root = false;
         bool escapes_arena = false;
-        if (auto* req_frame = aura::req_arena::current_frame()) {
-            std::scoped_lock lock(alloc_storage_lock_);
-            const std::uint64_t owner = ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
-            if (owner != req_frame->id)
-                escapes_arena = true;
+        const auto barrier = aura_gc_barrier_load();
+        if ((barrier & kAuraGcBarrierArena) != 0) {
+            if (auto* req_frame = aura::req_arena::current_frame()) {
+                std::scoped_lock lock(alloc_storage_lock_);
+                const std::uint64_t owner =
+                    ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
+                if (owner != req_frame->id)
+                    escapes_arena = true;
+            }
         }
         if (escapes_arena)
             arena_promote_value(v, "global-set");
         {
             std::scoped_lock lock(alloc_storage_lock_);
-            gc_satb_write(cells_[ci]);
+            if ((barrier & kAuraGcBarrierSatb) != 0)
+                gc_satb_write_slow(cells_[ci]);
             cells_[ci] = v;
             if (types::is_void(v))
                 note_cell_nil_assigned(ci);
