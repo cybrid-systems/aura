@@ -47,6 +47,9 @@ void aura_rt_gc_collect(void);
 uint32_t aura_rt_gc_collections(void);
 void aura_rt_gc_set_stress(int on);
 void aura_rt_gc_set_limit(uint32_t pairs);
+/* #5841: while deferred (nested), cons grows the heap instead of
+ * collecting, so pair refs held in C (an aura_ext call) do not move. */
+void aura_rt_gc_defer(int on);
 
 /* Shortest round-trip spelling, then ".0" on a finite value with no
  * decimal point and no exponent. Matches format_float_shortest. */
