@@ -31,6 +31,9 @@ CASES = (
         "SelfRequire.test_path_dependency_inner_require",
     ),
     (5823, "another name is still not the package", "SelfRequire.test_other_name_still_fails"),
+    (5840, "--jit inlines a self-require from the package root", "SelfRequire.test_jit_own_tree_file"),
+    (5840, "--jit inlines a self-require from a subdirectory", "SelfRequire.test_jit_own_tree_subdir"),
+    (5840, "--jit inlines a path dependency's inner require", "SelfRequire.test_jit_path_dependency"),
 )
 
 _DROP = (
@@ -113,6 +116,34 @@ class SelfRequire(unittest.TestCase):
         ran = self.aura(app, "run")
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertIn("9", ran.stdout)
+
+    def assert_jit_inlined(self, ran: subprocess.CompletedProcess[str], want: str) -> None:
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertNotIn("cannot open module", ran.stderr)
+        self.assertIn(want, ran.stdout)
+
+    def test_jit_own_tree_file(self) -> None:
+        ran = self.aura(self.pkg, "--quiet", "--jit", "use-by-pkg.aura")
+        self.assert_jit_inlined(ran, "7")
+
+    def test_jit_own_tree_subdir(self) -> None:
+        tests_dir = self.pkg / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "t.aura").write_text('(require "demo-pkg/wrap" all:)\n(display (wrap-id 3))\n(newline)\n')
+        ran = self.aura(self.pkg, "--quiet", "--jit", "tests/t.aura")
+        self.assert_jit_inlined(ran, "4")
+
+    def test_jit_path_dependency(self) -> None:
+        app = self.root / "consumer"
+        app.mkdir()
+        (app / "aura.toml").write_text(
+            'name = "consumer"\nentry = "main.aura"\n\n[dependencies]\ndemo-pkg = { path = "../demo-pkg" }\n'
+        )
+        (app / "main.aura").write_text('(require "demo-pkg/wrap" all:)\n(display (wrap-id 8))\n(newline)\n')
+        # aura run writes aura.lock (the path pin) for the inliner to read.
+        self.assertEqual(self.aura(app, "run").returncode, 0)
+        ran = self.aura(app, "--quiet", "--jit", "main.aura")
+        self.assert_jit_inlined(ran, "9")
 
     def test_other_name_still_fails(self) -> None:
         (self.pkg / "other.aura").write_text('(require "other-pkg/util" all:)\n(display (util-id 1))\n')

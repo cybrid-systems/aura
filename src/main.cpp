@@ -3403,6 +3403,29 @@ static bool inline_emit_module_sources(std::string& input, const std::string& fr
                 return std_root + std::string(name.substr(4)) + ".aura";
             std::string base(name);
             std::error_code ec;
+            // Issue #5840: "<pkg>/mod" goes through the same package locator
+            // as the interpreter's module search (aura::module_search::resolve):
+            // an aura.lock / vendor pin, or the package's own name inside its
+            // tree (#5823). This inliner used to know only std/, the requiring
+            // file's directory and the cwd, so --jit / --emit-binary warned
+            // "cannot open module" and fell back to the interpreter.
+            {
+                std::string base_dir;
+                if (!from.empty()) {
+                    const auto dir = std::filesystem::absolute(from, ec).parent_path();
+                    if (!ec)
+                        base_dir = dir.string();
+                    ec.clear();
+                }
+                const aura::pkg::LocateResult located =
+                    aura::pkg::locate_package_file(base, base_dir);
+                if (located.kind == aura::pkg::LocateKind::Found) {
+                    if (auto hit = aura::module_search::try_load(located.path))
+                        return *hit;
+                } else if (located.kind == aura::pkg::LocateKind::Refuse) {
+                    std::println(std::cerr, "{}", located.error);
+                }
+            }
             if (!from.empty()) {
                 const auto dir = std::filesystem::path(from).parent_path();
                 if (!dir.empty()) {
