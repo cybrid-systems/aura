@@ -113,7 +113,7 @@ _LSTR = """(define rs (list-rows 2))
                (equal? (list-rows 2) rs)))
 (newline)
 """
-_LSTR_OUT = '(#t #t #t #f #t 7 2 r0! 0 #t)\n'
+_LSTR_OUT = "(#t #t #t #f #t 7 2 r0! 0 #t)\n"
 
 _LGC = """(define (churn n)
   (let loop ((i 0) (acc (list)))
