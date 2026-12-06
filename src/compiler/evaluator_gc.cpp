@@ -3075,9 +3075,10 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
         }
         job.locks.clear();
     }
-    // Issue #5662 P1-3: drop owner stamps whose closure left the map through
-    // a path that did not carry the SweptClosureStamps batch.
-    (void)prune_closure_tenant_stamps();
+    // Issue #5819: the fallback stamp prune takes closure shard locks, so
+    // it runs after the deferred frame sweep has released the env shards;
+    // taking them here would nest env -> closure under the earlier
+    // closure -> env acquisition (TSan lock-order inversion).
     job.pinned.clear();
     job.live_tw.clear();
     job.seen_ir.clear();

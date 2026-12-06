@@ -2956,6 +2956,10 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     const std::int64_t frame_sweep_wall_start_ms = aura::gc_trace::now_wall_ms();
     tw_frame_sweep_run(deferred_frees);
     tw_cap_snap_sweep_run(deferred_frees);
+    // Issue #5819: run the fallback closure-stamp prune only after the env
+    // shard locks are gone; while they were held it took closure shards in
+    // the opposite order of the closure -> env acquisition above.
+    (void)prune_closure_tenant_stamps();
     const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
     if (closure_sweep_armed) {
@@ -3240,6 +3244,9 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const std::size_t ef_dead = deferred_frees.frame_sweep.dead.size();
     tw_frame_sweep_run(deferred_frees);
     tw_cap_snap_sweep_run(deferred_frees);
+    // Issue #5819: no env shard is held here; the prune's closure shard
+    // locks must not nest under env -> closure.
+    (void)prune_closure_tenant_stamps();
     const std::uint64_t ef_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
     if (cl_sweep) {
