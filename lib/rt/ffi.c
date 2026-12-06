@@ -1224,29 +1224,38 @@ static int ext_bytes_view(aura_v value, aura_bytes_view* out) {
     return 0;
 }
 
+/* #5842: f64 / f32 vectors are bytes in native order; a typed view needs
+ * a whole number of elements and aligned data. */
+static int ext_typed_view(aura_v value, size_t elem, const void** data, size_t* len) {
+    aura_bytes_view bytes;
+    if (ext_bytes_view(value, &bytes) != 0)
+        return -1;
+    if (bytes.len % elem != 0 || ((uintptr_t)bytes.data % elem) != 0)
+        return -1;
+    *data = bytes.data;
+    *len = bytes.len / elem;
+    return 0;
+}
+
 static int ext_f64_view(aura_v value, aura_f64_view* out) {
-    void* raw = 0;
-    size_t count = 0;
+    const void* data = 0;
     if (out == 0)
         return -1;
     memset(out, 0, sizeof *out);
-    if (aura_ext_blob_view(value, AURA_EXT_BLOB_F64, &raw, &count) != 0)
+    if (ext_typed_view(value, sizeof(double), &data, &out->len) != 0)
         return -1;
-    out->data = (const double*)raw;
-    out->len = count;
+    out->data = (const double*)data;
     return 0;
 }
 
 static int ext_f32_view(aura_v value, aura_f32_view* out) {
-    void* raw = 0;
-    size_t count = 0;
+    const void* data = 0;
     if (out == 0)
         return -1;
     memset(out, 0, sizeof *out);
-    if (aura_ext_blob_view(value, AURA_EXT_BLOB_F32, &raw, &count) != 0)
+    if (ext_typed_view(value, sizeof(float), &data, &out->len) != 0)
         return -1;
-    out->data = (const float*)raw;
-    out->len = count;
+    out->data = (const float*)data;
     return 0;
 }
 
@@ -1397,11 +1406,15 @@ static aura_v aura_ext_host_make_external_bytes_rt(const uint8_t* data, size_t l
 }
 
 static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len) {
-    return aura_ext_blob_make(data, sizeof(double), len, AURA_EXT_BLOB_F64);
+    if (len > SIZE_MAX / sizeof(double))
+        return AURA_V_VOID;
+    return aura_ext_host_make_bytes_rt((const uint8_t*)data, len * sizeof(double));
 }
 
 static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len) {
-    return aura_ext_blob_make(data, sizeof(float), len, AURA_EXT_BLOB_F32);
+    if (len > SIZE_MAX / sizeof(float))
+        return AURA_V_VOID;
+    return aura_ext_host_make_bytes_rt((const uint8_t*)data, len * sizeof(float));
 }
 
 /* ── bytes (#5711): std/bytes in AOT images ─────────────────────────

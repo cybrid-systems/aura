@@ -93,8 +93,13 @@ added at the end. The host provides:
   the call fails. `bytes_view` accepts bytes and strings only; it returns
   -1 for anything else, including a fixnum. Check `size` before using
   `make_external_bytes`.
-- f64 and f32 vector create/view as host-owned buffers (not a `c-view` f32
-  kind)
+- f64 and f32 vectors: `make_f64_vector` / `make_f32_vector` copy into a
+  first-class bytes value holding the elements in native order (`bytes?` is
+  `#t`; read element `i` with `(bytes-ref b (* 8 i) 'f64le)` /
+  `(bytes-ref b (* 4 i) 'f32le)` on little-endian hosts). `f64_view` /
+  `f32_view` accept bytes or a string whose length is a whole number of
+  elements and whose data is aligned for the element type, and return -1
+  otherwise (an unaligned `bytes-slice`, a fixnum).
 - `make_vector(items, len)` and `make_list(items, len)`: a vector or proper
   list of any values (numbers, strings, bytes, handles, vectors, lists) in
   one call. Every value made with `make_*` during a call stays alive until

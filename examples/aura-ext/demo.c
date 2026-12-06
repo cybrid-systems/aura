@@ -7,6 +7,8 @@
  *   finalized                                      handles finalized so far
  *   bytes_copy, bytes_wrap, bytes_len, released    first-class bytes (#5842)
  *   rows, slow_rows, rows_ns                       vector / list of rows (#5841)
+ *   f64_make, f32_make, f64_sum, f32_sum           f64/f32 vectors as bytes
+ *   slow_f64                                       BLOCKING f64 vector
  *
  *   gcc -shared -fPIC -O2 -I include examples/aura-ext/demo.c -o demo.so
  */
@@ -170,6 +172,62 @@ static aura_v demo_bytes_len(const aura_v* args, size_t nargs) {
     if (nargs != 1 || g_host->bytes_view(args[0], &view) != 0)
         return g_host->make_int(-1);
     return g_host->make_int((int64_t)view.len);
+}
+
+/* (f64_make n) / (f32_make n): elements i * 0.5 for i in [0, n). */
+static aura_v demo_f64_make(const aura_v* args, size_t nargs) {
+    double xs[64];
+    int64_t n = 0;
+    int64_t i;
+    if (nargs != 1 || g_host->as_int(args[0], &n) != 0 || n < 0 || n > 64)
+        return g_host->make_error("f64_make: expected 0..64");
+    for (i = 0; i < n; ++i)
+        xs[i] = (double)i * 0.5;
+    return g_host->make_f64_vector(xs, (size_t)n);
+}
+
+static aura_v demo_f32_make(const aura_v* args, size_t nargs) {
+    float xs[64];
+    int64_t n = 0;
+    int64_t i;
+    if (nargs != 1 || g_host->as_int(args[0], &n) != 0 || n < 0 || n > 64)
+        return g_host->make_error("f32_make: expected 0..64");
+    for (i = 0; i < n; ++i)
+        xs[i] = (float)i * 0.5f;
+    return g_host->make_f32_vector(xs, (size_t)n);
+}
+
+/* (f64_sum v) / (f32_sum v): 2 * sum of the view, or -1 when refused. */
+static aura_v demo_f64_sum(const aura_v* args, size_t nargs) {
+    aura_f64_view view;
+    double sum = 0.0;
+    size_t i;
+    if (nargs != 1 || g_host->f64_view(args[0], &view) != 0)
+        return g_host->make_int(-1);
+    for (i = 0; i < view.len; ++i)
+        sum += view.data[i];
+    return g_host->make_int((int64_t)(sum * 2.0));
+}
+
+static aura_v demo_f32_sum(const aura_v* args, size_t nargs) {
+    aura_f32_view view;
+    double sum = 0.0;
+    size_t i;
+    if (nargs != 1 || g_host->f32_view(args[0], &view) != 0)
+        return g_host->make_int(-1);
+    for (i = 0; i < view.len; ++i)
+        sum += (double)view.data[i];
+    return g_host->make_int((int64_t)(sum * 2.0));
+}
+
+/* (slow_f64 ms): BLOCKING; three elements 0.5 1.5 2.5 after ms. */
+static aura_v demo_slow_f64(const aura_v* args, size_t nargs) {
+    const double xs[3] = {0.5, 1.5, 2.5};
+    int64_t ms = 0;
+    if (nargs != 1 || g_host->as_int(args[0], &ms) != 0)
+        return g_host->make_error("slow_f64: expected ms");
+    sleep_for(ms);
+    return g_host->make_f64_vector(xs, 3);
 }
 
 static aura_v demo_released(const aura_v* args, size_t nargs) {
@@ -359,5 +417,10 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
     publish(reg, "rows", "(Int) -> List", 0, demo_rows);
     publish(reg, "slow_rows", "(Int Int) -> List", AURA_EXT_BLOCKING, demo_slow_rows);
     publish(reg, "rows_ns", "() -> Int", 0, demo_rows_ns);
+    publish(reg, "f64_make", "(Int) -> Bytes", 0, demo_f64_make);
+    publish(reg, "f32_make", "(Int) -> Bytes", 0, demo_f32_make);
+    publish(reg, "f64_sum", "(Any) -> Int", 0, demo_f64_sum);
+    publish(reg, "f32_sum", "(Any) -> Int", 0, demo_f32_sum);
+    publish(reg, "slow_f64", "(Int) -> Bytes", AURA_EXT_BLOCKING, demo_slow_f64);
     return 0;
 }

@@ -26,6 +26,8 @@ CASES = (
     (5842, "make_bytes is bytes? and readable in three modes", "ExtBytes.test_three_modes"),
     (5842, "bytes_view refuses a fixnum", "ExtBytes.test_view_refuses_fixnum"),
     (5842, "external bytes are released once after gc", "ExtBytes.test_external_released"),
+    (5842, "f64/f32 vectors are bytes in three modes", "ExtBytes.test_float_vectors"),
+    (5842, "BLOCKING make_f64_vector resolves on the fiber", "ExtBytes.test_float_vector_blocking"),
 )
 
 _PRELUDE = """(require "std/ffi" all:)
@@ -35,6 +37,11 @@ _PRELUDE = """(require "std/ffi" all:)
 (define bytes-wrap (ext:func img "bytes_wrap"))
 (define bytes-len (ext:func img "bytes_len"))
 (define released (ext:func img "released"))
+(define f64-make (ext:func img "f64_make"))
+(define f32-make (ext:func img "f32_make"))
+(define f64-sum (ext:func img "f64_sum"))
+(define f32-sum (ext:func img "f32_sum"))
+(define slow-f64 (ext:func img "slow_f64"))
 """
 
 _THREE = """(define b (bytes-copy "hey"))
@@ -50,6 +57,24 @@ _THREE = """(define b (bytes-copy "hey"))
 (display (bytes-len (bytes-slice w 1 3))) (newline)
 """
 _THREE_OUT = "1\n3\n101\nhey\n3\n4\n1\n4\n2\n"
+
+_FLOATS = """(define v (f64-make 4))
+(display (if (bytes? v) 1 0)) (newline)
+(display (bytes-length v)) (newline)
+(display (if (= (bytes-ref v 24 'f64le) 1.5) 1 0)) (newline)
+(display (f64-sum v)) (newline)
+(display (f64-sum (bytes-slice v 8 16))) (newline)
+(display (f64-sum (bytes-slice v 1 9))) (newline)
+(display (f64-sum 7)) (newline)
+(define w (f32-make 3))
+(display (if (bytes? w) 1 0)) (newline)
+(display (bytes-length w)) (newline)
+(display (if (= (bytes-ref w 8 'f32le) 1.0) 1 0)) (newline)
+(display (f32-sum w)) (newline)
+(display (f32-sum (bytes-slice w 0 6))) (newline)
+(display (bytes-length (f64-make 0))) (newline)
+"""
+_FLOATS_OUT = "1\n32\n1\n6\n1\n-1\n-1\n1\n12\n1\n3\n-1\n0\n"
 
 
 def _cc(dest: Path) -> None:
@@ -114,6 +139,38 @@ class ExtBytes(unittest.TestCase):
             proc = _run(["--quiet", "--preset", "dev", "--grant", "ffi", "case.aura"], work)
             self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
             self.assertEqual(proc.stdout, "7\n1\n")
+
+    def test_float_vectors(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self._script(work, _FLOATS)
+            base = ["--quiet", "--preset", "dev", "--grant", "ffi"]
+            interp = _run([*base, "case.aura"], work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-800:])
+            self.assertEqual(interp.stdout, _FLOATS_OUT)
+            jit = _run([*base, "--jit", "case.aura"], work)
+            self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
+            self.assertEqual(jit.stdout, _FLOATS_OUT)
+            emitted = _run([*base, "--emit-binary", "case.aura", "caseb"], work)
+            self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
+            aot = subprocess.run([str(work / "caseb")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
+            self.assertEqual(aot.stdout, _FLOATS_OUT)
+
+    def test_float_vector_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            body = (
+                "(define f (fiber:spawn (lambda () (slow-f64 20))))\n"
+                "(define v (fiber:join f))\n"
+                "(display (if (bytes? v) 1 0)) (newline)\n"
+                "(display (bytes-length v)) (newline)\n"
+                "(display (f64-sum v)) (newline)\n"
+            )
+            self._script(work, body)
+            proc = _run(["--quiet", "--preset", "dev", "--grant", "ffi", "case.aura"], work)
+            self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+            self.assertEqual(proc.stdout, "1\n24\n9\n")
 
 
 if __name__ == "__main__":
