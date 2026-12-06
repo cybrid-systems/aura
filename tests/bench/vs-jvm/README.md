@@ -6,10 +6,12 @@ p99 is only a decomposition metric**, as the issue states.
 
 ## Run
 
-    tests/bench/vs-jvm/run.sh            # full sizes
+    tests/bench/vs-jvm/run.sh            # full sizes, whole box
     tests/bench/vs-jvm/run.sh --quick    # 10x smaller, for a smoke run
     tests/bench/vs-jvm/run.sh --no-jvm   # Aura side only
     tests/bench/vs-jvm/run.sh --repeats 3  # runs per row (default 5)
+    tests/bench/vs-jvm/run.sh --cgroup   # 2 GiB / 1 CPU systemd user scope
+    tests/bench/vs-jvm/run.sh --container  # docker/podman --memory=2g --cpus=1
 
 The Aura side always runs. When `java` / `javac` are missing the JVM side is
 skipped with a notice (per the issue); the Aura numbers still land in
@@ -50,6 +52,9 @@ differences.
 - **CPU**: `RUSAGE_CHILDREN` delta per run.
 - **GC pauses**: Aura from `query:gc-pause-stats`; JVM from the `-Xlog:gc`
   file (count / p99 / max). Decomposition only, never the headline.
+- **Cgroup**: `memory.max` / `cpu.max` visible to the driver are recorded in
+  the report header and `results/latest.json`; the container runner applies
+  `--memory=2g --cpus=1`.
 
 Clock resolution is 1 ms on both sides (`monotonic-ms` / `nanoTime()/1e6`);
 the 100 ms metered windows make that quantization negligible for the
@@ -59,8 +64,21 @@ windowed p99.
 
 - JVM rows are report-only (environment differences); only Aura rows feed
   `benchmark_baseline.json` through #5721.
-- W1/W3 JVM rows use generational ZGC and G1 at default heap sizing plus a
-  fixed 128 MiB variant (`-tuned`). The report lists which JDK and flags ran.
+- W1/W3 JVM rows use generational ZGC and G1 at three heap tiers: the JVM's
+  container-aware default, a fixed 128 MiB tight tier (`-128m`), and a fixed
+  1 GiB tuned tier (`-1g`). The report lists which JDK and flags ran. The
+  128 MiB tier makes pause decomposition meaningful on these small workloads;
+  the 1 GiB tier is the tuned option for the 2 GiB cgroup class.
 - The Aura JSON parser is the runtime's C++ `json-parse`; the JVM parser is a
   hand-written single pass. Both are single-pass parsers, but this is a known
   asymmetry, recorded so the comparison is not oversold.
+
+## Container / cgroup limits
+
+`--container` builds `tests/bench/vs-jvm/Containerfile` from the runtime
+bundle (`scripts/tools/bundle.sh build`) and runs the driver with
+`--memory=2g --cpus=1`; `--cgroup` runs the same driver in a
+`MemoryMax=2G CPUQuota=100%` systemd user scope. The driver reads the limits
+from its cgroup and writes them to the report header, so a run cannot be
+mistaken for an unlimited whole-box comparison. Set `AURA_CONTAINER_RUNTIME`
+when the runtime is a wrapper, and `AURA_BUNDLE` to reuse an existing bundle.
