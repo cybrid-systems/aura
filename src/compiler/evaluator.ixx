@@ -718,6 +718,11 @@ public:
     // target) are marked when they are registered. Call frames stay clear,
     // so a param bind does not scan modules_.
     void mark_workspace_root() noexcept { workspace_root_ = true; }
+    // Issue #5838: identity bit for the Evaluator's own top_ (the only Env
+    // whose bindings are published under top_env_bindings_mutex). Set once
+    // by the Evaluator constructor; copies, moves and assignments never
+    // carry it, so a copy of the top env stays a private env.
+    void mark_shared_top() noexcept { shared_top_ = true; }
     [[nodiscard]] bool workspace_root() const noexcept { return workspace_root_; }
     // Issue #5532: one reserve for the three binding arrays a call frame
     // grows once per parameter.
@@ -859,7 +864,11 @@ public:
     // reader must not observe a half-rebuilt set. Appends are the common
     // case and still only touch the tail, but they run under the same
     // lock so the index maps stay internally consistent.
-    [[nodiscard]] bool is_shared_top_env() const noexcept;
+    // Issue #5838: answered from the identity bit (only the Evaluator's top_
+    // carries it, and top_ always has its owner set).
+    [[nodiscard]] inline bool is_shared_top_env() const noexcept {
+        return shared_top_ && owner_ != nullptr;
+    }
     // Re-entrant: a call from a thread that already holds the lock (a nested
     // Env method, or a mutation bracket that calls bind/unbind internally)
     // returns an EMPTY guard instead of re-acquiring — std::shared_mutex is
@@ -871,7 +880,12 @@ public:
         BindingsGuard& operator=(const BindingsGuard&) = delete;
         BindingsGuard(BindingsGuard&& o) noexcept;
         BindingsGuard& operator=(BindingsGuard&& o) noexcept;
-        ~BindingsGuard();
+        // Issue #5838: an empty guard (every private env) destroys inline;
+        // only a held guard calls out to drop the thread's depth count.
+        inline ~BindingsGuard() {
+            if (held_)
+                note_released();
+        }
         // Release early. A guarded read region must not straddle another lock
         // (the EnvFrame shard walk / an SoA chain walk): TSan sees a
         // bindings->shard order here and a shard->bindings order in a walker
@@ -883,6 +897,7 @@ public:
     private:
         friend class Env;
         static BindingsGuard acquire(const Env& e, bool exclusive);
+        static void note_released() noexcept;
         bool held_ = false;
         bool exclusive_ = false;
         std::shared_mutex* mu_ = nullptr;
@@ -890,8 +905,19 @@ public:
         std::unique_lock<std::shared_mutex> ulk_;
     };
     // Empty guard for every non-shared Env (no lock taken, no cost).
-    [[nodiscard]] BindingsGuard lock_bindings_shared() const;
-    [[nodiscard]] BindingsGuard lock_bindings_exclusive();
+    // Issue #5838: the private-env answer is decided inline from the
+    // shared_top_ identity bit, so a call frame no longer pays an
+    // out-of-line acquire + guard move per binding read.
+    [[nodiscard]] inline BindingsGuard lock_bindings_shared() const {
+        if (!shared_top_)
+            return BindingsGuard{};
+        return BindingsGuard::acquire(*this, /*exclusive=*/false);
+    }
+    [[nodiscard]] inline BindingsGuard lock_bindings_exclusive() {
+        if (!shared_top_)
+            return BindingsGuard{};
+        return BindingsGuard::acquire(*this, /*exclusive=*/true);
+    }
     // Issue #207 (Cycle 1): legacy bindings() accessors —
     // bumped for the bindings_legacy_uses metric.
     // Issue #210 (Cycle 4): these accessors are scheduled
@@ -958,7 +984,7 @@ public:
     [[nodiscard]] std::optional<types::EvalValue> local_symid_last(aura::ast::SymId s) const;
     // Issue #4599: string mirror and symid array stayed the same length, so
     // a symid hit agrees with Env::lookup's string-first probe.
-    [[nodiscard]] bool binding_mirrors_aligned() const noexcept {
+    [[nodiscard]] inline bool binding_mirrors_aligned() const noexcept {
         // Issue #4717: reads two array sizes of the shared top env while a
         // body's set_pool rekey / bind rewrites them (TSan: binding_mirrors_
         // aligned vs _Vector_base move in set_pool).
@@ -1053,6 +1079,9 @@ private:
     Evaluator* owner_ = nullptr;
     // Issue #5532: identity bit, set only by mark_workspace_root().
     bool workspace_root_ = false;
+    // Issue #5838: identity bit, set only by mark_shared_top(). NOT copied
+    // or moved (see the copy/move members above).
+    bool shared_top_ = false;
     EnvId parent_id_ = NULL_ENV_ID;
     // Issue #286: snapshot of `owner_->defuse_version_` at the
     // time this Env was materialized (for envs created via
@@ -8437,7 +8466,7 @@ private:
     // Issue #4717: the file-diag root and the resume form are outermost-eval
     // state of the RUNNING BODY, so they live in its fiber Context. Two CLI
     // thread-backend bodies used to arm/reset these on the shared Evaluator.
-    const ast::FlatAST* file_diag_root_flat() const noexcept {
+    inline const ast::FlatAST* file_diag_root_flat() const noexcept {
         return static_cast<const ast::FlatAST*>(eval_ctx().file_diag_root_flat);
     }
     void set_file_diag_root_flat(const ast::FlatAST* f) noexcept {
@@ -10183,13 +10212,13 @@ private:
     // Issue #4717: which pool/flat this BODY is bound to is per-body state
     // (fiber Context). The intern tables stay shared. Float-literal entries
     // guard themselves (above); symbol entries do too (#4717).
-    [[nodiscard]] const ast::StringPool*& sym_intern_pool_ctx() noexcept {
+    [[nodiscard]] inline const ast::StringPool*& sym_intern_pool_ctx() noexcept {
         return reinterpret_cast<const ast::StringPool*&>(eval_ctx().sym_intern_pool);
     }
-    [[nodiscard]] std::uint64_t& intern_pool_gen_ctx() noexcept {
+    [[nodiscard]] inline std::uint64_t& intern_pool_gen_ctx() noexcept {
         return eval_ctx().intern_pool_gen;
     }
-    [[nodiscard]] const aura::ast::FlatAST*& float_intern_flat_ctx() noexcept {
+    [[nodiscard]] inline const aura::ast::FlatAST*& float_intern_flat_ctx() noexcept {
         return reinterpret_cast<const aura::ast::FlatAST*&>(eval_ctx().float_intern_flat);
     }
     // Issue #4717: the intern TABLES are shared read-mostly EvalShared state.
@@ -10331,7 +10360,7 @@ private:
         Bucket* current_bucket = nullptr;
         std::uint64_t clock = 0;
     };
-    NameResStore& name_res_store() {
+    inline NameResStore& name_res_store() {
         auto& c = eval_ctx();
         if (!c.name_res_cache)
             c.name_res_cache = std::make_shared<NameResStore>();
@@ -10506,11 +10535,14 @@ private:
     // fiber Context, so two bodies driving one Evaluator never clobber it.
     // Plain (non-fiber) threads get their per-thread fallback Context, so
     // single-threaded semantics are unchanged.
-    [[nodiscard]] aura::core::fiber_ctx::Context& eval_ctx() const noexcept {
+    // Issue #5838: explicitly inline. An in-class member of a module
+    // interface is not implicitly inline, so every hot accessor below was a
+    // real call (~100 per interpreted call).
+    [[nodiscard]] inline aura::core::fiber_ctx::Context& eval_ctx() const noexcept {
         return aura::core::fiber_ctx::active();
     }
     // Issue #4599 self-TCO frame-reuse stamp is per-body state (#4717).
-    [[nodiscard]] aura::core::fiber_ctx::Context::TcoReuseState& tco_reuse_ctx() noexcept {
+    [[nodiscard]] inline aura::core::fiber_ctx::Context::TcoReuseState& tco_reuse_ctx() noexcept {
         return eval_ctx().tco;
     }
     struct TcoReuseGuard {

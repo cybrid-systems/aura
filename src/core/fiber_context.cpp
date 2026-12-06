@@ -13,6 +13,7 @@ import std;
 namespace aura::core::fiber_ctx {
 
 thread_local Context* t_ctx_cur = nullptr;
+thread_local Context* t_ctx_plain_view = nullptr;
 
 namespace {
 
@@ -66,6 +67,7 @@ namespace {
                 return;
             if (t_ctx_cur == c)
                 t_ctx_cur = nullptr;
+            t_ctx_plain_view = nullptr;
             t_ctx_plain = nullptr;
             delete c;
             g_ctx_plain_freed_total.fetch_add(1, std::memory_order_relaxed);
@@ -84,6 +86,9 @@ Context* plain_context() noexcept {
             // constructed on first use).
             (void)&t_ctx_plain_owner;
             g_ctx_plain_total.fetch_add(1, std::memory_order_relaxed);
+            // The emergency fallback below is never cached: a later access
+            // retries the per-thread allocation.
+            t_ctx_plain_view = t_ctx_plain;
         }
     }
     if (!t_ctx_plain) {
