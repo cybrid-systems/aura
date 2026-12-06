@@ -6916,6 +6916,28 @@ public:
     // g_moving_known_roots_auto_registered_total.
     [[nodiscard]] std::size_t register_known_moving_densify_root_slots() noexcept;
 
+    // Issue #5871: a workspace restore has just replaced the live AST image;
+    // compacting it again on the same boundary only pays the known-root
+    // registration and relocate for an image the caller is rolling back.
+    // The restore primitive arms this scope; the guard dtor skips the forced
+    // Moving window and releases the workspace lock (the next mutation can
+    // still compact when fragmentation is actually due).
+    void begin_restore_densify_skip() noexcept {
+        restore_densify_skip_depth_.fetch_add(1, std::memory_order_acq_rel);
+    }
+    void end_restore_densify_skip() noexcept {
+        (void)restore_densify_skip_depth_.fetch_sub(1, std::memory_order_acq_rel);
+    }
+    [[nodiscard]] bool restore_densify_skip_active() const noexcept {
+        return restore_densify_skip_depth_.load(std::memory_order_acquire) > 0;
+    }
+    void note_restore_pair_skip_next() noexcept {
+        restore_pair_skip_next_.store(true, std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool consume_restore_pair_skip_next() noexcept {
+        return restore_pair_skip_next_.exchange(false, std::memory_order_relaxed);
+    }
+
     // Issue #4386: after Moving relocate, rewrite live containers from the
     // published old→new map and release the stable value-slot arm.
     // Not armed, or called from a thread that does not own the arm: true,
@@ -10778,6 +10800,11 @@ private:
     // freed out from under the codec that has not published its root yet.
     std::vector<std::uint64_t> hash_mint_serial_;
     std::atomic<std::uint64_t> hash_mint_serial_next_{0};
+    // Issue #5871: armed by ast:restore while its MutationBoundaryGuard is
+    // live, so the guard dtor does not force a Moving window on the just
+    // restored image.
+    std::atomic<int> restore_densify_skip_depth_{0};
+    std::atomic<bool> restore_pair_skip_next_{false};
     // Issue #5190: a cell bound into a workspace root. Storing through it
     // publishes every hash reachable from the new value.
     // Issue #5740: stable-block bitmap, read lock-free by store_cell_value.

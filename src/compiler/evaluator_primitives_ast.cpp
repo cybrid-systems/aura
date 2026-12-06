@@ -1466,6 +1466,21 @@ void RegSplitParts::register_ast_restore_primitive(PrimRegistrar add_in, Evaluat
                 return make_bool(false);
             const std::size_t snap_index = ev.snapshot_local_index(id);
 
+            // Issue #5871: the restore guard dtor must not force a Moving
+            // window on the image we are rolling back. Keep the skip armed
+            // for the whole primitive (direct copy + source fallback +
+            // finalize); the next mutation can compact if it is due.
+            struct RestoreDensifySkip {
+                Evaluator& ev;
+                explicit RestoreDensifySkip(Evaluator& e) noexcept
+                    : ev(e) {
+                    ev.begin_restore_densify_skip();
+                }
+                ~RestoreDensifySkip() { ev.end_restore_densify_skip(); }
+                RestoreDensifySkip(const RestoreDensifySkip&) = delete;
+                RestoreDensifySkip& operator=(const RestoreDensifySkip&) = delete;
+            } restore_densify_skip(ev);
+
             // Issue #4400: the direct copy assigns the snapshot flat with no
             // dispatch effect. Pay Mutate once, before cache clears and before
             // the boundary, and only when this call will take the direct path.

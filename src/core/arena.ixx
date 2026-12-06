@@ -1083,6 +1083,13 @@ export inline void unnote_temporary_moving_live_ptr2(void* a, void* b) noexcept 
     inv.live.store(static_cast<std::uint32_t>(inv.ptrs.size()), std::memory_order_release);
 }
 
+// Issue #5871: cheap probe for the boundary densify gate. A live temp
+// canary means Moving must take its normal soft-gate path (which records
+// the clean refuse), not be skipped as an out-of-window no-op.
+export inline bool moving_temp_canary_live_probe() noexcept {
+    return moving_temp_canary_detail::g_inventory.live.load(std::memory_order_acquire) > 0;
+}
+
 export inline std::size_t snapshot_temporary_moving_live_ptrs(std::vector<void*>& out) noexcept {
     auto& inv = moving_temp_canary_detail::g_inventory;
     if (inv.live.load(std::memory_order_acquire) == 0) {
@@ -1536,7 +1543,7 @@ export inline void arm_moving_incomplete_remap_sticky() noexcept {
     }
 }
 
-inline void stamp_last_moving_compact_now() noexcept {
+export inline void stamp_last_moving_compact_now() noexcept {
     const auto now_ms =
         static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                        std::chrono::steady_clock::now().time_since_epoch())
@@ -2919,6 +2926,17 @@ public:
     // total_marked semantics; Force mode bypasses MutationBoundary soft-gate).
     [[nodiscard]] std::size_t live_defrag() noexcept {
         return live_compact(LiveCompactMode::Force).slots_recycled;
+    }
+
+    // Issue #5871: the mutation-boundary exit used to force a Moving
+    // window on every boundary, even when no arena had enough
+    // fragmentation to justify one. The window's known-root registration
+    // (thousands of closure/EnvFrame slots) then dominated mw:restore /
+    // mutate:rebind. Expose the same fragmentation + cooldown decision
+    // the arena auto-arm uses, so the boundary can skip the whole window.
+    [[nodiscard]] bool moving_compact_due() const noexcept {
+        return moving_compact_enabled() &&
+               should_auto_moving_compact(stats().fragmentation_ratio());
     }
 
     // Issue #1518 + #2004 + #2157 + #2166: live_compact Soft / Force / Moving.
@@ -6214,6 +6232,21 @@ public:
     // + suppress success metrics on contract failure. Same per-arena
     // pre-snapshot as adaptive_compact_all_unlocked_ to avoid map
     // re-entry invalidation during live_compact.
+    // Issue #5871: true when at least one arena reaches the adaptive
+    // Moving threshold (and the shared cooldown allows a window). The
+    // boundary consults this before registering the full known-root
+    // inventory; registration and relocate are equally skippable.
+    [[nodiscard]] bool moving_compact_due() const noexcept {
+        if (!moving_compact_enabled())
+            return false;
+        std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        for (const auto& [_, arena] : arenas_) {
+            if (arena && should_auto_moving_compact(arena->stats().fragmentation_ratio()))
+                return true;
+        }
+        return false;
+    }
+
     [[nodiscard]] AdaptiveCompactResult compact_all_moving_pinned() noexcept {
         AdaptiveCompactResult out;
         std::vector<std::string> names;

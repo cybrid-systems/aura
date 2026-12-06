@@ -6944,6 +6944,41 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         if (aura::ast::moving_compact_enabled()) {
             if (rebind_light_skip_heavy_exit(*ev_) || heap_slot_quiet)
                 goto rebind_light_skip_densify_4357;
+            // Issue #5871: the forced boundary window is only worth its
+            // known-root registration when an arena actually crosses the
+            // adaptive Moving threshold. Low-fragmentation mutation loops
+            // used to re-walk every closure/EnvFrame slot on every tick.
+            // A restore just replaced the image, so keep the window off
+            // that boundary too. A live pin/guard/canary/panic keeps the
+            // normal window: it must publish its soft-gate refuse instead
+            // of disappearing. The skipped branch still runs the normal
+            // in-flight/fold/release tail below (zero registration/relocate).
+            const bool soft_gate_5871 = aura::core::lifetime::live_pin_count() != 0 ||
+                                        aura::core::envframe_lifetime::active_guard_depth() != 0 ||
+                                        aura::ast::moving_temp_canary_live_probe() ||
+                                        aura::gc_hooks::should_defer_destructive_gc() ||
+                                        aura::gc_hooks::evaluator_has_panic_checkpoint_probe();
+            bool skip_densify_5871 = false;
+            const bool pair_skip_5871 = ev_->consume_restore_pair_skip_next();
+            if (ev_->restore_densify_skip_active()) {
+                // The restore owns the boundary: its image copy leaves a
+                // temporary canary/pin, but the rollback has just replaced
+                // the workspace and a Moving window here only re-walks the
+                // old image. Stamp so the paired KEEP does not immediately
+                // pay the deferred window.
+                skip_densify_5871 = true;
+                ev_->note_restore_pair_skip_next();
+                aura::ast::stamp_last_moving_compact_now();
+            } else if (pair_skip_5871) {
+                // The paired KEEP boundary after a restore belongs to the
+                // same trial; do not immediately re-walk the restored image.
+                skip_densify_5871 = true;
+            } else if (!soft_gate_5871) {
+                if (ev_->arena_group_)
+                    skip_densify_5871 = !ev_->arena_group_->moving_compact_due();
+                else if (ev_->arena_)
+                    skip_densify_5871 = !ev_->arena_->moving_compact_due();
+            }
             // Issue #3238: densify while a mutation is still live (this
             // fiber depth or process-held count) must drop linear_fast_path
             // and dirty-root revalidate before compact relocates. Soft
@@ -7007,25 +7042,27 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             phase5_densify_inflight =
                 std::make_unique<aura::core::densify_consistency::DensifyInFlightGuard>(
                     static_cast<const void*>(ev_));
-            (void)ev_->register_known_moving_densify_root_slots();
-            if (!densify_entry_lcp_blocked) {
-                compact_r = ev_->arena_group_ ? ev_->arena_group_->compact_all_moving_pinned()
-                                              : aura::ast::AdaptiveCompactResult{};
-                if (compact_r.bytes_reclaimed_total > 0) {
-                    if (auto* mm = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
-                        mm->arena_compact_deopt_triggered_total.fetch_add(
-                            static_cast<std::uint64_t>(compact_r.bytes_reclaimed_total),
-                            std::memory_order_relaxed);
+            if (!skip_densify_5871) {
+                (void)ev_->register_known_moving_densify_root_slots();
+                if (!densify_entry_lcp_blocked) {
+                    // Issue #5871: advance the cooldown for a real window.
+                    aura::ast::stamp_last_moving_compact_now();
+                    compact_r = ev_->arena_group_ ? ev_->arena_group_->compact_all_moving_pinned()
+                                                  : aura::ast::AdaptiveCompactResult{};
+                    if (compact_r.bytes_reclaimed_total > 0) {
+                        if (auto* mm = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
+                            mm->arena_compact_deopt_triggered_total.fetch_add(
+                                static_cast<std::uint64_t>(compact_r.bytes_reclaimed_total),
+                                std::memory_order_relaxed);
+                    }
+                } else {
+                    // Issue #3782: LCP block skips relocate.
+                    compact_r.pin_contract_held = false;
                 }
-            } else {
-                // Issue #3782: skip relocate; synthetic fail-closed compact
-                // result (objects_moved==0). Face fails via pin_contract.
-                compact_r.pin_contract_held = false;
             }
             ev_->fold_remap_(compact_r, densify_entry_lcp_blocked);
-            // Issue #3185 AC1 / #3782: LCP block forces pin_contract_held false.
-            pin_contract_held = compact_r.pin_contract_held && !densify_entry_lcp_blocked;
             release_workspace_then_drain_after_densify_();
+            pin_contract_held = compact_r.pin_contract_held && !densify_entry_lcp_blocked;
             had_moving_densify = compact_r.moved_live_objects;
             // Issue #3171: Moving densify success did not go through
             // unified_restamp(Densify), so invalidate_gen stayed matched
