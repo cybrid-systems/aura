@@ -50,8 +50,9 @@ fast tagged invoke when the descriptor is registered, otherwise
 
 Flags are stored on the row:
 
-- `AURA_EXT_PURE` — a later compiler may constant-fold the call. This issue
-  does not fold.
+- `AURA_EXT_PURE` — a later compiler may constant-fold the call. Nothing
+  folds it yet. Inside an integer named-let loop the interpreter calls a
+  PURE primitive in place (see below).
 - `AURA_EXT_BLOCKING` — called from a scheduler fiber, the call runs on the
   offload pool and the fiber parks (see Threads). Elsewhere it runs on the
   calling thread.
@@ -59,6 +60,17 @@ Flags are stored on the row:
   the calling thread.
 - `AURA_EXT_NO_ALLOC` — the extension promises not to allocate. The runtime
   does not skip a safepoint for that flag yet.
+
+In the interpreter, a call `(f <int> ...)` in an integer named-let loop
+(the loop accelerator of #5066) calls the function pointer directly when `f`
+is a free variable bound to a PURE primitive that is neither BLOCKING nor
+FIBER_AWARE, has at most four arguments, and is called with its registered
+arity. The arguments are fixnum operands evaluated each step and passed as
+tagged words, as `apply_closure` passes them. The answer must be a fixnum.
+Anything else (an error value, a float, a string) makes the interpreter run
+that step again through `apply_closure`, so the primitive is called a second
+time for that step; PURE is what makes that safe. Any other call, including
+a non-PURE primitive, goes through `apply_closure` once per call.
 
 Effect bits (`NETWORK`, `IO_READ`, `IO_WRITE`, `EXEC`) are stored and not
 enforced here.
