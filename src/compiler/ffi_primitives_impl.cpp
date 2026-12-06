@@ -2225,22 +2225,22 @@ FFIRuntime::take_unreachable_handles(std::vector<void*>& oh,
     return out;
 }
 
-std::size_t FFIRuntime::recycle_unreachable_views(std::vector<void*>& oh,
+std::size_t FFIRuntime::recycle_unreachable_views(std::vector<void*>& handles,
                                                   const std::vector<std::uint8_t>& seen) {
     std::vector<std::size_t> doomed;
-    for (const auto& [slot, v] : native_views_) {
-        (void)v;
+    for (const auto& [slot, view] : native_views_) {
+        (void)view;
         if (slot < seen.size() && seen[slot] == 0)
             doomed.push_back(slot);
     }
     std::size_t n = 0;
     for (const auto slot : doomed) {
-        if (slot >= oh.size()) {
+        if (slot >= handles.size()) {
             native_views_.erase(slot);
             continue;
         }
-        retire_native_view(oh, types::pack_opaque_index(static_cast<std::uint32_t>(slot),
-                                                        opaque_generation_at(slot)));
+        retire_native_view(handles, types::pack_opaque_index(static_cast<std::uint32_t>(slot),
+                                                             opaque_generation_at(slot)));
         ++n;
     }
     return n;

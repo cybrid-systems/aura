@@ -339,7 +339,7 @@ public:
     // FFIRuntime tests (the host then returns an error).
     using ExtContainerFn =
         std::function<types::EvalValue(std::span<const types::EvalValue>, bool as_list)>;
-    void set_ext_container(ExtContainerFn fn) { ext_container_ = std::move(fn); }
+    void set_ext_container(ExtContainerFn func) { ext_container_ = std::move(func); }
     [[nodiscard]] bool has_ext_container() const noexcept {
         return static_cast<bool>(ext_container_);
     }
@@ -350,7 +350,7 @@ public:
     // Issue #5856: aura_ext make_string. A unique, not content-indexed slot
     // (the #5543 bulk-cell rule): one lock, no index probe.
     using ExtStringFn = std::function<types::EvalValue(std::string_view)>;
-    void set_ext_string(ExtStringFn fn) { ext_string_ = std::move(fn); }
+    void set_ext_string(ExtStringFn func) { ext_string_ = std::move(func); }
     [[nodiscard]] bool has_ext_string() const noexcept { return static_cast<bool>(ext_string_); }
     [[nodiscard]] types::EvalValue ext_string(std::string_view text) const {
         return ext_string_(text);
@@ -358,7 +358,7 @@ public:
     // Issue #5856: aura_ext make_rows (cells is nrows × ncols, row major).
     using ExtRowsFn =
         std::function<types::EvalValue(std::span<const types::EvalValue>, std::size_t)>;
-    void set_ext_rows(ExtRowsFn fn) { ext_rows_ = std::move(fn); }
+    void set_ext_rows(ExtRowsFn func) { ext_rows_ = std::move(func); }
     [[nodiscard]] bool has_ext_rows() const noexcept { return static_cast<bool>(ext_rows_); }
     [[nodiscard]] types::EvalValue ext_rows(std::span<const types::EvalValue> cells,
                                             std::size_t ncols) const {
@@ -380,7 +380,7 @@ public:
     using ExtRowsTypedFn = std::function<types::EvalValue(
         std::span<types::EvalValue>, std::span<const ExtTypedString>,
         std::span<const ExtTypedVector>, std::size_t ncols, std::size_t float_mints)>;
-    void set_ext_rows_typed(ExtRowsTypedFn fn) { ext_rows_typed_ = std::move(fn); }
+    void set_ext_rows_typed(ExtRowsTypedFn func) { ext_rows_typed_ = std::move(func); }
     [[nodiscard]] bool has_ext_rows_typed() const noexcept {
         return static_cast<bool>(ext_rows_typed_);
     }
@@ -428,7 +428,7 @@ public:
     // so an unmarked view slot is recycled like any dead object. Run after
     // mark_live_view_owners and take_unreachable_handles; newborn slots
     // (past seen) are kept. Returns the number of slots recycled.
-    std::size_t recycle_unreachable_views(std::vector<void*>& oh,
+    std::size_t recycle_unreachable_views(std::vector<void*>& handles,
                                           const std::vector<std::uint8_t>& seen);
     // Live handle whose tag equals `tag` and whose pointer is non-null.
     [[nodiscard]] bool live_tagged_handle(const std::vector<void*>& oh, std::uint64_t packed,
