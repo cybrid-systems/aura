@@ -317,15 +317,7 @@ Evaluator::Evaluator() {
                     primitive_error_counter_ptr());
             };
             ListCtorLockHold hold(*this);
-            std::vector<EvalValue> heads(nrows);
-            for (std::size_t r = 0; r < nrows; ++r) {
-                const auto row =
-                    mint_pair_run(cells.subspan(r * ncols, ncols), types::make_void(), true);
-                if (!row)
-                    return denied();
-                heads[r] = *row;
-            }
-            const auto out = mint_pair_run(heads, types::make_void(), true);
+            const auto out = mint_pair_rows(cells, ncols, true);
             if (!out)
                 return denied();
             bump_pair_alloc_count_n(static_cast<std::uint64_t>(cells.size() + nrows));
@@ -344,26 +336,33 @@ Evaluator::Evaluator() {
                 ListCtorLockHold hold(*this);
                 {
                     const bool stamps = tenant_stamps_observable();
+                    std::vector<std::size_t> sids;
+                    if (stamps)
+                        sids.reserve(strs.size());
                     for (const auto& s : strs) {
                         const auto sid = string_heap_.mint_locked_bulk(std::string(s.text));
                         if (stamps)
-                            note_inrange_string_mint(static_cast<std::size_t>(sid));
+                            sids.push_back(static_cast<std::size_t>(sid));
                         cells[s.index] = types::make_string(sid);
                     }
+                    note_inrange_string_mints(sids);
                     const std::size_t charged = float_mints + (stamps ? 0 : strs.size());
                     if (charged != 0)
                         file_heap_allocs_since_reclaim_.fetch_add(charged,
                                                                   std::memory_order_relaxed);
                 }
-                for (const auto& v : vecs) {
-                    const auto idx =
-                        mint_vector(std::vector<EvalValue>(v.items.begin(), v.items.end()), true);
-                    if (idx == kFileHeapMintDenied)
+                if (!vecs.empty()) {
+                    std::vector<std::span<const EvalValue>> items(vecs.size());
+                    std::vector<std::size_t> ids(vecs.size());
+                    for (std::size_t k = 0; k < vecs.size(); ++k)
+                        items[k] = vecs[k].items;
+                    if (!mint_vectors_bulk(items, ids, true))
                         return primitives_detail::make_primitive_error(
                             string_heap_, error_values_,
                             std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Vectors)),
                             primitive_error_counter_ptr());
-                    cells[v.index] = types::make_vector(idx);
+                    for (std::size_t k = 0; k < vecs.size(); ++k)
+                        cells[vecs[k].index] = types::make_vector(ids[k]);
                 }
                 return rows_of(cells, ncols);
             });

@@ -2603,10 +2603,13 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // after this are newborn and must not be finalized. The walk does not mint.
     std::vector<std::uint8_t> seen_opaque;
     std::vector<std::uint32_t> opaque_gen;
+    std::vector<std::uint8_t> opaque_free_at_mark;
     {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto gens = ffi_runtime_.opaque_generations();
         opaque_gen.assign(gens.begin(), gens.end());
+        const auto frees = ffi_runtime_.opaque_free_flags();
+        opaque_free_at_mark.assign(frees.begin(), frees.end());
         seen_opaque.assign(opaque_heap_.size(), 0);
     }
     // Issue #4613: the hash-table slot snapshot (the table pointer per
@@ -2939,6 +2942,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     std::vector<std::pair<void*, void*>> native_fins;
     {
         std::scoped_lock lock(alloc_storage_lock_);
+        ffi_runtime_.keep_newborn_opaques(seen_opaque, opaque_gen, opaque_free_at_mark);
         ffi_runtime_.mark_live_view_owners(seen_opaque);
         native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque);
         // Issue #5711: dead views (std/bytes slices) give their slot back.
@@ -3196,6 +3200,7 @@ struct Evaluator::IncGcState {
     std::vector<FlatHashTable*> hash_at_mark;
     std::vector<std::uint8_t> seen_opaque;
     std::vector<std::uint32_t> opaque_gen;
+    std::vector<std::uint8_t> opaque_free_at_mark;
     std::vector<std::uint8_t> live_frame;
     std::vector<std::uint8_t> frame_scanned;
     std::vector<std::uint8_t> env_frame_free_at_mark;
@@ -3595,10 +3600,13 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // and are not finalized.
     std::vector<std::uint8_t> seen_opaque;
     std::vector<std::uint32_t> opaque_gen;
+    std::vector<std::uint8_t> opaque_free_at_mark;
     {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto gens = ffi_runtime_.opaque_generations();
         opaque_gen.assign(gens.begin(), gens.end());
+        const auto frees = ffi_runtime_.opaque_free_flags();
+        opaque_free_at_mark.assign(frees.begin(), frees.end());
         seen_opaque.assign(opaque_heap_.size(), 0);
     }
 
@@ -3952,6 +3960,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     std::vector<std::pair<void*, void*>> native_fins;
     {
         std::scoped_lock lock(alloc_storage_lock_);
+        ffi_runtime_.keep_newborn_opaques(seen_opaque, opaque_gen, opaque_free_at_mark);
         ffi_runtime_.mark_live_view_owners(seen_opaque);
         native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque);
         // Issue #5711: dead views (std/bytes slices) give their slot back.
@@ -4062,6 +4071,44 @@ void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
     if (index < pairs_.size()) {
         inc_gc_satb_push(pairs_[index].car);
         inc_gc_satb_push(pairs_[index].cdr);
+    }
+}
+
+void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexcept {
+    IncGcState* st = inc_gc_.get();
+    if (ids.empty() || st == nullptr || st->phase == IncGcState::Phase::Idle)
+        return;
+    st->pair_reused_in_cycle = true;
+    const bool sticky = sticky_eval_enabled();
+    for (const auto index : ids) {
+        if (sticky && index < st->sticky_reused_pairs.size())
+            st->sticky_reused_pairs[index] = 1;
+        if (index < st->seen_pair.size())
+            st->seen_pair[index] = 1;
+    }
+    // inc_gc_satb_push's filter, then one lock for the whole batch
+    auto keep = [](types::EvalValue value) {
+        if (types::is_bool(value) || types::is_void(value) || types::is_unspecified(value) ||
+            types::is_primitive(value) || types::is_symbol(value))
+            return false;
+        return !(types::is_int(value) && types::as_int(value) < (std::int64_t{1} << 40));
+    };
+    try {
+        std::scoped_lock lock(st->satb_mtx);
+        std::uint64_t n = 0;
+        for (const auto index : ids) {
+            if (index >= pairs_.size())
+                continue;
+            for (const auto v : {pairs_[index].car, pairs_[index].cdr}) {
+                if (keep(v)) {
+                    st->satb_buf.push_back(v);
+                    ++n;
+                }
+            }
+        }
+        inc_gc_satb_writes_total_.fetch_add(n, std::memory_order_relaxed);
+    } catch (...) {
+        // [SILENCE-PRIM-#5784] same contract as inc_gc_satb_push.
     }
 }
 
@@ -4357,6 +4404,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                 cell_on_freelist_eval_.end());
                     const auto gens = ffi_runtime_.opaque_generations();
                     st.opaque_gen.assign(gens.begin(), gens.end());
+                    const auto frees = ffi_runtime_.opaque_free_flags();
+                    st.opaque_free_at_mark.assign(frees.begin(), frees.end());
                     st.seen_opaque.assign(opaque_heap_.size(), 0);
                 }
             }
@@ -5271,6 +5320,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::vector<std::pair<void*, void*>> native_fins;
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
+                    ffi_runtime_.keep_newborn_opaques(st.seen_opaque, st.opaque_gen,
+                                                      st.opaque_free_at_mark);
                     ffi_runtime_.mark_live_view_owners(st.seen_opaque);
                     native_fins =
                         ffi_runtime_.take_unreachable_handles(opaque_heap_, st.seen_opaque);
@@ -5663,6 +5714,179 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
     note_inrange_vector_mint(id);
     finish_vec_owner(id);
     return id;
+}
+
+std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types::EvalValue> cells,
+                                                          std::size_t ncols, bool check_quota) {
+    if (cells.empty() || ncols == 0)
+        return types::make_void();
+    const std::size_t nrows = cells.size() / ncols;
+    const std::size_t total = nrows * ncols + nrows;
+    std::scoped_lock lock(alloc_storage_lock_);
+    // The quota is monotonic in the size: one probe at the size the batch
+    // reaches when no freed pair is reused admits it all.
+    if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Pairs, pairs_.size() + total))
+        return std::nullopt;
+    auto* req_frame = aura::req_arena::current_frame();
+    if (req_frame == nullptr || req_frame->fiber_private) {
+        file_heap_allocs_since_reclaim_ += total;
+        file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair) * total, std::memory_order_relaxed);
+    }
+    aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::Pair, sizeof(Pair), total);
+    const std::size_t need = pairs_.size() + total;
+    if (pairs_.capacity() < need) {
+        const std::size_t old_cap = pairs_.capacity();
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+        pairs_.reserve(std::max(need, old_cap * 2));
+        aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_rows", t0_us, w0_ms, old_cap,
+                                                pairs_.capacity());
+    }
+    if (pair_on_freelist_.size() < need)
+        pair_on_freelist_.resize(need, 0);
+    if (pair_arena_owner_.size() < need)
+        pair_arena_owner_.resize(need, 0);
+    if (pair_workspace_reachable_.size() < need)
+        pair_workspace_reachable_.resize(need, 0);
+    const bool stamps = tenant_stamps_observable();
+    if (stamps && pair_slot_tenants_.size() < need)
+        pair_slot_tenants_.resize(need, 0);
+    const auto stamp = capability_tenant_id_ + 1;
+    const bool inc = inc_gc_active_.load(std::memory_order_relaxed);
+    const std::uint64_t arena_id =
+        req_frame != nullptr ? static_cast<std::uint64_t>(req_frame->id) : 0;
+    std::vector<std::size_t> reused; // freed pairs taken while a cycle runs
+    // what mint_pair does for one pair, with the gates read once (they
+    // cannot change while alloc_storage_lock_ is held)
+    auto finish = [&](std::size_t id) {
+        pair_workspace_reachable_[id] = 0;
+        if (stamps)
+            pair_slot_tenants_[id] = stamp;
+        pair_arena_owner_[id] = arena_id;
+        if (req_frame != nullptr) {
+            req_frame->push_slot(req_frame->pairs_head, id);
+            req_frame->note_alloc(sizeof(Pair));
+        }
+    };
+    auto mint1 = [&](types::EvalValue car, types::EvalValue cdr) -> types::EvalValue {
+        while (!pair_reuse_freelist_.empty()) {
+            const auto id = pair_reuse_freelist_.back();
+            pair_reuse_freelist_.pop_back();
+            if (id >= pairs_.size())
+                continue;
+            pair_on_freelist_[id] = 0;
+            pairs_[id].car = car;
+            pairs_[id].cdr = cdr;
+            if (id < g_pair_slots.size() && g_pair_slots[id]) {
+                g_pair_slots[id]->car = car.val;
+                g_pair_slots[id]->cdr = cdr.val;
+            }
+            if (inc) [[unlikely]]
+                reused.push_back(id);
+            finish(id);
+            return types::make_pair(id);
+        }
+        const auto id = pairs_.size();
+        pairs_.push_back({car, cdr});
+        pair_on_freelist_[id] = 0;
+        finish(id);
+        return types::make_pair(id);
+    };
+    types::EvalValue out = types::make_void();
+    for (std::size_t r = nrows; r-- > 0;) {
+        types::EvalValue row = types::make_void();
+        for (std::size_t c = ncols; c-- > 0;)
+            row = mint1(cells[r * ncols + c], row);
+        out = mint1(row, out);
+    }
+    inc_gc_note_pair_reuse_n(reused); // still under alloc_storage_lock_
+    return out;
+}
+
+bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalValue>> items,
+                                  std::span<std::size_t> ids, bool check_quota) {
+    if (items.empty())
+        return true;
+    std::scoped_lock lock(alloc_storage_lock_);
+    const std::size_t n = items.size();
+    if (check_quota && !prim_heap_quota_allow(PrimHeapDim::Vectors, vector_heap_.size() + n))
+        return false;
+    auto* req_frame = aura::req_arena::current_frame();
+    std::uint64_t bytes = 0;
+    for (const auto& it : items)
+        bytes += sizeof(std::vector<types::EvalValue>) + it.size() * sizeof(types::EvalValue);
+    if (req_frame == nullptr || req_frame->fiber_private) {
+        file_heap_allocs_since_reclaim_ += n;
+        file_heap_bytes_since_reclaim_.fetch_add(bytes, std::memory_order_relaxed);
+    }
+    aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::Vector,
+                                   bytes / static_cast<std::uint64_t>(n), n);
+    const std::size_t need = vector_heap_.size() + n;
+    if (vector_heap_.capacity() < need) {
+        const std::size_t old_cap = vector_heap_.capacity();
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+        vector_heap_.reserve(std::max(need, old_cap * 2));
+        aura::gc_trace::record_grow_if_over_1ms("vectors", "mint_vectors_bulk", t0_us, w0_ms,
+                                                old_cap, vector_heap_.capacity());
+    }
+    if (vector_on_freelist_.size() < need)
+        vector_on_freelist_.resize(need, 0);
+    if (vector_workspace_reachable_.size() < need)
+        vector_workspace_reachable_.resize(need, 0);
+    if (vector_layout_.size() < need)
+        vector_layout_.resize(need, static_cast<std::uint8_t>(GcObjLayout::Mixed));
+    if (vector_arena_owner_.size() < need)
+        vector_arena_owner_.resize(need, 0);
+    const bool stamps = tenant_stamps_observable();
+    if (stamps && vector_slot_tenants_.size() < need)
+        vector_slot_tenants_.resize(need, 0);
+    const auto stamp = capability_tenant_id_ + 1;
+    const bool inc = inc_gc_active_.load(std::memory_order_relaxed);
+    const std::uint64_t arena_id =
+        req_frame != nullptr ? static_cast<std::uint64_t>(req_frame->id) : 0;
+    for (std::size_t k = 0; k < n; ++k) {
+        const auto elems = items[k];
+        // Issue #5737: NoPointers iff every element is a non-pointer imm.
+        auto vlayout = static_cast<std::uint8_t>(GcObjLayout::NoPointers);
+        for (const auto& el : elems) {
+            if (!gc_raw_is_no_pointer_imm(el.val)) {
+                vlayout = static_cast<std::uint8_t>(GcObjLayout::Mixed);
+                break;
+            }
+        }
+        std::size_t id = 0;
+        bool reused = false;
+        while (!vector_reuse_freelist_.empty()) {
+            id = vector_reuse_freelist_.back();
+            vector_reuse_freelist_.pop_back();
+            if (id >= vector_heap_.size())
+                continue;
+            vector_heap_[id].assign(elems.begin(), elems.end());
+            if (inc) [[unlikely]]
+                inc_gc_note_vec_reuse(id);
+            reused = true;
+            break;
+        }
+        if (!reused) {
+            id = vector_heap_.size();
+            vector_heap_.emplace_back(elems.begin(), elems.end());
+        }
+        vector_on_freelist_[id] = 0;
+        vector_workspace_reachable_[id] = 0;
+        if (stamps)
+            vector_slot_tenants_[id] = stamp;
+        vector_layout_[id] = vlayout;
+        vector_arena_owner_[id] = arena_id;
+        if (req_frame != nullptr) {
+            const std::uint64_t vb =
+                sizeof(std::vector<types::EvalValue>) + elems.size() * sizeof(types::EvalValue);
+            req_frame->push_slot(req_frame->vectors_head, id);
+            req_frame->note_alloc(vb);
+        }
+        ids[k] = id;
+    }
+    return true;
 }
 
 std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bool check_quota) {
