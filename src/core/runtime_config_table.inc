@@ -75,6 +75,7 @@ AURA_CONFIG_ENTRY(AURA_GC_REGION_KB, "AURA_GC_REGION_KB", Text, "256", "Region s
 AURA_CONFIG_ENTRY(AURA_GC_HEAP_RESERVE_MB, "AURA_GC_HEAP_RESERVE_MB", Text, "2", "Warm free-region reserve watermark in MiB retained before scavenging pages to OS (#5738).")
 AURA_CONFIG_ENTRY(AURA_GC_RECLAIM_OFF, "AURA_GC_RECLAIM_OFF", Flag, "", "Disable arena reclamation.")
 AURA_CONFIG_ENTRY(AURA_GC_SLICE_US, "AURA_GC_SLICE_US", Duration, "1500", "Target per-slice STW budget in microseconds for incremental GC (#5715).")
+AURA_CONFIG_ENTRY(AURA_GC_STICKY, "AURA_GC_STICKY", Flag, "", "Enable the non-moving sticky-mark-bit evaluation counters (new vs old live objects per cycle; #5744).")
 AURA_CONFIG_ENTRY(AURA_GC_TRACE, "AURA_GC_TRACE", Text, "", "Emit JSONL runtime GC/grow pause trace events to stderr (=1) or a file path (#5713).")
 AURA_CONFIG_ENTRY(AURA_GC_VERIFY, "AURA_GC_VERIFY", Flag, "", "Verify GC write paths while marking: report shared -> private (arena-owned) edges that escaped promotion (#5736).")
 AURA_CONFIG_ENTRY(AURA_GC_VERIFY_INJECT_MISS, "AURA_GC_VERIFY_INJECT_MISS", Flag, "", "Test-only: deliberately skip one escape promotion so AURA_GC_VERIFY has a positive case. Never arm in production (#5736).")

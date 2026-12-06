@@ -1,0 +1,36 @@
+{
+  "issue": 5744,
+  "title": "Issue #5744: the measure-first half of the sticky-mark-bit prototype — per-cycle new vs old live pair split, reuse-aware, with the evaluation data and decision recorded in docs/gc-sticky-eval.md.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/core/runtime_config_table.inc",
+      "contains": ["AURA_GC_STICKY"]
+    },
+    {
+      "ac": "AC2",
+      "path": "src/compiler/evaluator_gc.cpp",
+      "contains": ["sticky_prev_pair_hi", "sticky_reused_pairs", "sticky_old_live_pairs"]
+    },
+    {
+      "ac": "AC3",
+      "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
+      "contains": ["gc-sticky-new-live-pairs", "gc-sticky-old-fraction-pct"]
+    },
+    {
+      "ac": "AC4",
+      "path": "tests/bench/sticky_eval.aura",
+      "contains": ["STICKY ", "old_fraction_pct", "churn"]
+    },
+    {
+      "ac": "AC5",
+      "path": "docs/gc-sticky-eval.md",
+      "contains": ["Old fraction", "Decision", "remembered set"]
+    },
+    {
+      "ac": "AC6",
+      "path": "tests/python/process/alloc_stats.py",
+      "contains": ["Issue5744StickyEvalTests", "old_live_pairs"]
+    }
+  ]
+}

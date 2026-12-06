@@ -6577,6 +6577,22 @@ public:
     [[nodiscard]] std::uint64_t gc_heap_budget_exceeded_total() const noexcept {
         return gc_heap_budget_exceeded_total_.load(std::memory_order_relaxed);
     }
+    // Issue #5744: sticky-mark-bit evaluation. A "new" live object is one whose
+    // slot index is above the high-water mark of the previous full cycle.
+    [[nodiscard]] static bool sticky_eval_enabled() noexcept {
+        static const bool armed =
+            ::aura::config::raw(::aura::config::Key::AURA_GC_STICKY) != nullptr;
+        return armed;
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_new_live_pairs() const noexcept {
+        return gc_sticky_new_live_pairs_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_old_live_pairs() const noexcept {
+        return gc_sticky_old_live_pairs_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_cycles() const noexcept {
+        return gc_sticky_cycles_.load(std::memory_order_relaxed);
+    }
     // Issue #5737: type-precise object layout helpers & observability.
     void note_vector_write_layout(std::size_t idx, types::EvalValue val) noexcept {
         if (idx < vector_layout_.size() &&
@@ -10846,6 +10862,11 @@ private:
     std::atomic<std::uint64_t> gc_budget_idle_triggers_{0};
     std::atomic<std::uint64_t> gc_budget_idle_reclaims_{0};
     std::atomic<std::uint64_t> gc_budget_idle_standdowns_{0};
+    // Issue #5744: previous full-cycle pair high-water mark + last split.
+    std::atomic<std::size_t> sticky_pair_hi_{0};
+    std::atomic<std::uint64_t> gc_sticky_new_live_pairs_{0};
+    std::atomic<std::uint64_t> gc_sticky_old_live_pairs_{0};
+    std::atomic<std::uint64_t> gc_sticky_cycles_{0};
     // Issue #5737: out-of-band vector layout tag (GcObjLayout::NoPointers vs Mixed),
     // separate byte-footprint reclaim trigger, and precise-scan observability counters.
     std::vector<std::uint8_t> vector_layout_;

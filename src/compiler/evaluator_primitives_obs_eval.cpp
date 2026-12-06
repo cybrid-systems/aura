@@ -3069,6 +3069,21 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(ev.gc_budget_idle_standdowns()));
             insert_kv("gc-heap-budget-exceeded-total",
                       static_cast<std::int64_t>(ev.gc_heap_budget_exceeded_total()));
+            // Issue #5744: sticky-mark-bit evaluation split (new vs old live
+            // pairs at the last full cycle). Diagnostic only; no minor GC yet.
+            insert_kv("gc-sticky-enabled", ev.sticky_eval_enabled() ? 1 : 0);
+            insert_kv("gc-sticky-cycles", static_cast<std::int64_t>(ev.gc_sticky_cycles()));
+            insert_kv("gc-sticky-new-live-pairs",
+                      static_cast<std::int64_t>(ev.gc_sticky_new_live_pairs()));
+            insert_kv("gc-sticky-old-live-pairs",
+                      static_cast<std::int64_t>(ev.gc_sticky_old_live_pairs()));
+            const auto sticky_new = ev.gc_sticky_new_live_pairs();
+            const auto sticky_old = ev.gc_sticky_old_live_pairs();
+            insert_kv(
+                "gc-sticky-old-fraction-pct",
+                static_cast<std::int64_t>(sticky_new + sticky_old == 0
+                                              ? 0
+                                              : sticky_old * 100 / (sticky_new + sticky_old)));
             insert_kv("gc-nopointers-vecs-skipped",
                       static_cast<std::int64_t>(ev.gc_nopointers_vecs_skipped()));
             insert_kv("gc-nopointers-hashes-skipped",

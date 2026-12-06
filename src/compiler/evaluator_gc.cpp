@@ -3222,6 +3222,14 @@ struct Evaluator::IncGcState {
     int sweep_stage = 0;
     std::size_t sweep_cursor = 0;
     std::size_t live_pairs = 0;
+    // Issue #5744: sticky-mark-bit evaluation split for the pair family.
+    // "new" = slot index above the previous full cycle's high-water mark.
+    std::size_t sticky_prev_pair_hi = 0;
+    std::uint64_t sticky_new_live_pairs = 0;
+    std::uint64_t sticky_old_live_pairs = 0;
+    // Freelist slots reused during this cycle are "new" even though their id
+    // is below the high-water mark; without this the split over-counts old.
+    std::vector<std::uint8_t> sticky_reused_pairs;
     std::size_t live_strings = 0;
     std::size_t live_vecs = 0;
     std::uint64_t live_vec_bytes = 0;
@@ -4043,6 +4051,8 @@ void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
     st->pair_reused_in_cycle = true;
+    if (sticky_eval_enabled() && index < st->sticky_reused_pairs.size())
+        st->sticky_reused_pairs[index] = 1;
     if (index < st->seen_pair.size())
         st->seen_pair[index] = 1;
     // The seen bit makes the tracer skip this pair. The new car/cdr were
@@ -4329,6 +4339,14 @@ bool Evaluator::reclaim_tw_incremental_step(
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
                     st.n_pairs = pairs_.size();
+                    st.sticky_prev_pair_hi = sticky_pair_hi_.load(std::memory_order_relaxed);
+                    sticky_pair_hi_.store(st.n_pairs, std::memory_order_relaxed);
+                    st.sticky_new_live_pairs = 0;
+                    st.sticky_old_live_pairs = 0;
+                    if (sticky_eval_enabled())
+                        st.sticky_reused_pairs.assign(st.n_pairs, 0);
+                    else
+                        st.sticky_reused_pairs.clear();
                     st.n_vecs = vector_heap_.size();
                     st.n_cells = cells_.size();
                     st.n_errs = error_values_.size();
@@ -4917,6 +4935,14 @@ bool Evaluator::reclaim_tw_incremental_step(
                         st.seen_pair[i] = 1;
                         pair_on_freelist_[i] = 0;
                         ++st.live_pairs;
+                        if (sticky_eval_enabled()) {
+                            const bool reused =
+                                i < st.sticky_reused_pairs.size() && st.sticky_reused_pairs[i] != 0;
+                            if (i >= st.sticky_prev_pair_hi || reused)
+                                ++st.sticky_new_live_pairs;
+                            else
+                                ++st.sticky_old_live_pairs;
+                        }
                         continue;
                     }
                     if ((i < st.pair_free_at_mark.size() && st.pair_free_at_mark[i]) ||
@@ -5297,6 +5323,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.phase = IncGcState::Phase::Idle;
                 inc_gc_active_.store(false, std::memory_order_release);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
+                gc_sticky_new_live_pairs_.store(st.sticky_new_live_pairs,
+                                                std::memory_order_relaxed);
+                gc_sticky_old_live_pairs_.store(st.sticky_old_live_pairs,
+                                                std::memory_order_relaxed);
+                gc_sticky_cycles_.fetch_add(1, std::memory_order_relaxed);
                 out_cycle_done = true;
                 did_sweep_work = true;
             }
