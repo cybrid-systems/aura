@@ -347,8 +347,7 @@ class PackageIndex(unittest.TestCase):
         repo = self.root / "repos" / "ignoredpkg"
         repo.mkdir(parents=True)
         (repo / "aura.toml").write_text(
-            'name = "app"\nentry = "main.aura"\npreset = "dev"\n\n'
-            '[package]\nname = "ignoredpkg"\nversion = "1.0.0"\n'
+            'name = "app"\nentry = "main.aura"\npreset = "dev"\n\n[package]\nname = "ignoredpkg"\nversion = "1.0.0"\n'
         )
         (repo / "greet.aura").write_text('(export greet)\n(define (greet) "hello-ignored")\n')
         (repo / ".gitignore").write_text("native/\n")

@@ -7718,6 +7718,9 @@ namespace {
         std::uint64_t bind_n = 0;
         std::uint64_t cells_n = 0;
         std::uint16_t flat_gen = 0;
+        // Oneshot eval frees its flat; the next flat often reuses the
+        // address while generation() restarts at 1. name_res_uid() does not.
+        std::uint64_t flat_uid = 0;
         std::uint64_t cell = 0;
     };
     thread_local SetCellSite5066 tls_set_cell_5066[16];
@@ -7735,6 +7738,9 @@ namespace {
         std::uint64_t bind_n = 0;
         std::uint64_t cells_n = 0;
         std::uint64_t flat_gen = 0;
+        // Same address-reuse guard as SetCellSite5066. A fresh pool reissues
+        // SymIds, so a pointer match would read the previous form's cell.
+        std::uint64_t flat_uid = 0;
         std::uint64_t cell = 0;
     };
     thread_local TopCellSite5066 tls_top_cell_var_5066[16];
@@ -7751,6 +7757,9 @@ namespace {
         const void* cap = nullptr;
         std::uint64_t top_gen = 0;
         std::uint64_t flat_gen = 0;
+        // Same address-reuse guard as SetCellSite5066. A fiber worker keeps
+        // this table across bodies, so a recycled flat must not replay a slot.
+        std::uint64_t flat_uid = 0;
         std::uint32_t slot = 0;
     };
     thread_local PrimCallSite5066 tls_prim_call_5066[16];
@@ -10575,8 +10584,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     SetCellSite5066* set_site = nullptr;
     for (std::size_t i = 0; i < 16; ++i) {
         SetCellSite5066& s = tls_set_cell_5066[i];
-        if (s.flat == f && s.sym == v.sym_id && s.top_gen == top_gen && s.bind_n == top_bind_n &&
-            s.cells_n == cells_n && s.flat_gen == flat_gen) {
+        if (s.flat == f && s.flat_uid == f->name_res_uid() && s.sym == v.sym_id &&
+            s.top_gen == top_gen && s.bind_n == top_bind_n && s.cells_n == cells_n &&
+            s.flat_gen == flat_gen) {
             set_site = &s;
             break;
         }
@@ -10591,6 +10601,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
             if (top_cell && *top_cell == *cell_idx) {
                 SetCellSite5066& s = tls_set_cell_5066[tls_set_cell_next_5066++ & 15u];
                 s.flat = f;
+                s.flat_uid = f->name_res_uid();
                 s.sym = v.sym_id;
                 s.env = &top_env();
                 s.top_gen = top_gen;
@@ -11746,8 +11757,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         const auto fg = f->generation();
         for (std::size_t i = 0; i < 16; ++i) {
             const auto& s = tls_top_cell_var_5066[i];
-            if (s.flat == f && s.sym == v.sym_id && s.top_gen == tg && s.bind_n == bn &&
-                s.cells_n == cn && s.flat_gen == fg) {
+            if (s.flat == f && s.flat_uid == f->name_res_uid() && s.sym == v.sym_id &&
+                s.top_gen == tg && s.bind_n == bn && s.cells_n == cn && s.flat_gen == fg) {
                 if (s.cell < cells_.size()) {
                     const auto cv = cells_[s.cell];
                     if (!is_void(cv) || cell_nil_assigned(s.cell))
@@ -11969,6 +11980,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     static_cast<std::uint64_t>(*top_ci) == static_cast<std::uint64_t>(ci)) {
                     auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
                     s.flat = f;
+                    s.flat_uid = f->name_res_uid();
                     s.sym = v.sym_id;
                     s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                     s.bind_n = top_env().bindings_symid().size();
@@ -12964,9 +12976,9 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 const void* cap = eval_env.cap_snapshot().get();
                 for (std::size_t i = 0; i < 16; ++i) {
                     const auto& s = tls_prim_call_5066[i];
-                    if (s.flat == f && s.node == current_id && s.sym == callee.sym_id &&
-                        s.cap == cap && s.top_gen == tg && s.flat_gen == fg &&
-                        s.slot < primitives_.slot_count()) {
+                    if (s.flat == f && s.flat_uid == f->name_res_uid() && s.node == current_id &&
+                        s.sym == callee.sym_id && s.cap == cap && s.top_gen == tg &&
+                        s.flat_gen == fg && s.slot < primitives_.slot_count()) {
                         cname = primitives_.name_for_slot(s.slot);
                         prim = primitives_.slot_lookup_fast(s.slot);
                         break;
@@ -13047,6 +13059,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                     !eval_env.local_symid_last(callee.sym_id)) {
                     auto& pc = tls_prim_call_5066[tls_prim_call_next_5066++ & 15u];
                     pc.flat = f;
+                    pc.flat_uid = f->name_res_uid();
                     pc.node = current_id;
                     pc.sym = callee.sym_id;
                     pc.cap = eval_env.cap_snapshot().get();
