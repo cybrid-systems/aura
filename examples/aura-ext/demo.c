@@ -6,6 +6,7 @@
  *   offload_sum                                    host offload()
  *   finalized                                      handles finalized so far
  *   bytes_copy, bytes_wrap, bytes_len, released    first-class bytes (#5842)
+ *   rows, slow_rows, rows_ns                       vector / list of rows (#5841)
  *
  *   gcc -shared -fPIC -O2 -I include examples/aura-ext/demo.c -o demo.so
  */
@@ -15,6 +16,7 @@
 
 #include <stdatomic.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -176,6 +178,84 @@ static aura_v demo_released(const aura_v* args, size_t nargs) {
     return g_host->make_int((int64_t)atomic_load(&g_released));
 }
 
+static _Atomic int64_t g_rows_ns;
+
+static int64_t now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+static int has_containers(void) {
+    return g_host->size >= offsetof(aura_host_api, make_list) + sizeof(void*) &&
+           g_host->make_vector != 0 && g_host->make_list != 0;
+}
+
+/* A list of n rows; row i is the 8-element vector
+ *   #(i  i+0.5  "r<i>"  bytes "b<i>"  (i i+1)  #t  void  -i)
+ * built in a stack array and handed over with one make_vector. */
+static aura_v build_rows(int64_t n) {
+    aura_v* rows;
+    aura_v out;
+    int64_t i;
+    int64_t t0 = now_ns();
+    rows = (aura_v*)malloc((size_t)(n > 0 ? n : 1) * sizeof *rows);
+    if (rows == 0)
+        return g_host->make_error("rows: out of memory");
+    for (i = 0; i < n; ++i) {
+        char text[32];
+        aura_v cells[8];
+        aura_v pair[2];
+        int len = snprintf(text, sizeof text, "r%lld", (long long)i);
+        cells[0] = g_host->make_int(i);
+        cells[1] = g_host->make_float((double)i + 0.5);
+        cells[2] = g_host->make_string(text, (size_t)len);
+        text[0] = 'b';
+        cells[3] = g_host->make_bytes((const uint8_t*)text, (size_t)len);
+        pair[0] = g_host->make_int(i);
+        pair[1] = g_host->make_int(i + 1);
+        cells[4] = g_host->make_list(pair, 2);
+        cells[5] = AURA_V_TRUE;
+        cells[6] = AURA_V_VOID;
+        cells[7] = g_host->make_int(-i);
+        rows[i] = g_host->make_vector(cells, 8);
+    }
+    out = g_host->make_list(rows, (size_t)n);
+    free(rows);
+    atomic_store(&g_rows_ns, now_ns() - t0);
+    return out;
+}
+
+/* (rows n): see build_rows. */
+static aura_v demo_rows(const aura_v* args, size_t nargs) {
+    int64_t n = 0;
+    if (!has_containers())
+        return g_host->make_error("rows: host has no make_vector / make_list");
+    if (nargs != 1 || g_host->as_int(args[0], &n) != 0 || n < 0 || n > 1000000)
+        return g_host->make_error("rows: expected 0..1000000");
+    return build_rows(n);
+}
+
+/* (slow_rows n ms): BLOCKING; sleeps, then builds the same rows. */
+static aura_v demo_slow_rows(const aura_v* args, size_t nargs) {
+    int64_t n = 0;
+    int64_t ms = 0;
+    if (!has_containers())
+        return g_host->make_error("slow_rows: host has no make_vector / make_list");
+    if (nargs != 2 || g_host->as_int(args[0], &n) != 0 || g_host->as_int(args[1], &ms) != 0 ||
+        n < 0 || n > 100000)
+        return g_host->make_error("slow_rows: expected n ms");
+    sleep_for(ms);
+    return build_rows(n);
+}
+
+/* (rows_ns): nanoseconds the last rows / slow_rows call spent building. */
+static aura_v demo_rows_ns(const aura_v* args, size_t nargs) {
+    (void)args;
+    (void)nargs;
+    return g_host->make_int((int64_t)atomic_load(&g_rows_ns));
+}
+
 static int g_pipe[2] = {-1, -1};
 static _Atomic int64_t g_poked_us;
 
@@ -276,5 +356,8 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
     publish(reg, "bytes_wrap", "(Int) -> Bytes", 0, demo_bytes_wrap);
     publish(reg, "bytes_len", "(Any) -> Int", 0, demo_bytes_len);
     publish(reg, "released", "() -> Int", 0, demo_released);
+    publish(reg, "rows", "(Int) -> List", 0, demo_rows);
+    publish(reg, "slow_rows", "(Int Int) -> List", AURA_EXT_BLOCKING, demo_slow_rows);
+    publish(reg, "rows_ns", "() -> Int", 0, demo_rows_ns);
     return 0;
 }

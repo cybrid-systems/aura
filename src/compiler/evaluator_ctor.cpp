@@ -8,6 +8,7 @@ module;
 #include "observability_metrics.h"
 #include "primitives_detail.h"
 #include "primitives_meta.h"
+#include "prim_heap_quota.hh" // Issue #5841: ext container quota message
 #include "compiler/aura_jit_bridge.h" // Issue #1367: aura_cleanup_aot_state
 // Issue #2078: cleanup_orch_agents() joins outstanding orch agents via
 // aura::orch::join_agent on drained AgentHandle entries. The orch header
@@ -260,6 +261,35 @@ Evaluator::Evaluator() {
             return primitives_detail::make_primitive_error(string_heap_, error_values_, msg,
                                                            primitive_error_counter_ptr());
         });
+        // Issue #5841: aura_ext make_vector / make_list mint through the same
+        // heaps (and quotas) as the vector / list primitives.
+        ffi_runtime_.set_ext_container(
+            [this](std::span<const EvalValue> items, bool as_list) -> EvalValue {
+                const auto denied = [this](PrimHeapDim dim) {
+                    return primitives_detail::make_primitive_error(
+                        string_heap_, error_values_, std::string(prim_heap_quota_exceeded_msg(dim)),
+                        primitive_error_counter_ptr());
+                };
+                if (!as_list) {
+                    const auto idx = mint_vector(std::vector<EvalValue>(items.begin(), items.end()),
+                                                 /*check_quota=*/true);
+                    if (idx == kFileHeapMintDenied)
+                        return denied(PrimHeapDim::Vectors);
+                    return types::make_vector(idx);
+                }
+                EvalValue out = types::make_void();
+                if (items.empty())
+                    return out;
+                ListCtorLockHold hold(*this);
+                for (auto it = items.rbegin(); it != items.rend(); ++it) {
+                    const auto id = mint_pair(*it, out, /*check_quota=*/true);
+                    if (id == kFileHeapMintDenied)
+                        return denied(PrimHeapDim::Pairs);
+                    out = types::make_pair(id);
+                }
+                bump_pair_alloc_count_n(static_cast<std::uint64_t>(items.size()));
+                return out;
+            });
     }
 
     adt_runtime_.register_primitives(prim_registrar(), &string_heap_, &opaque_heap_,

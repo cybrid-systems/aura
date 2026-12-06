@@ -42,6 +42,7 @@ static uint32_t g_temp_n;
 static int g_stress;
 static int g_inited;
 static int g_collecting;
+static uint32_t g_defer; /* #5841: aura_rt_gc_defer depth */
 static uint32_t g_limit = 1u << 22;
 static uint32_t g_collections;
 
@@ -183,7 +184,7 @@ static void aura_rt_collect(void) {
     uint32_t idx;
     uint32_t old_n;
     uint32_t dest;
-    if (g_collecting || g_pair_n == 0u)
+    if (g_collecting || g_defer != 0u || g_pair_n == 0u)
         return;
     if (!aura_rt_ensure_aux(g_pair_cap == 0u ? 1u : g_pair_cap))
         return;
@@ -301,6 +302,13 @@ int aura_rt_set_cdr(int64_t pair, int64_t cdr) {
         return -1;
     g_pairs[idx].cdr = cdr;
     return 0;
+}
+
+void aura_rt_gc_defer(int on) {
+    if (on)
+        ++g_defer;
+    else if (g_defer != 0u)
+        --g_defer;
 }
 
 int aura_rt_cons(int64_t car, int64_t cdr, int64_t* out) {

@@ -14,6 +14,7 @@ module;
 #include <dlfcn.h>
 #include <sys/epoll.h> // Issue #5702: wait_fd event bits
 #include "compiler/ffi_hot_path.hh"
+#include "compiler/codec_inflight_roots.hh" // Issue #5841: ext call value roots
 #include "../../lib/rt/ext_loader.h" // Issue #5699: shared aura_ext loader
 #include "compiler/value_tags.h"     // Issue #4532: ffi closure id namespace
 #include "compiler/typed_mutation_audit.h"
@@ -155,7 +156,16 @@ namespace {
     struct ExtPending {
         // Issue #5842: Bytes keeps its copy in text; ExternalBytes keeps the
         // extension's buffer (ptr, len) and its release(cookie).
-        enum class Kind : std::uint8_t { String, Float, Error, Handle, Bytes, ExternalBytes };
+        enum class Kind : std::uint8_t {
+            String,
+            Float,
+            Error,
+            Handle,
+            Bytes,
+            ExternalBytes,
+            Vector, // Issue #5841: items are words of this call
+            List,
+        };
         Kind kind = Kind::String;
         std::string text;
         double number = 0.0;
@@ -163,6 +173,7 @@ namespace {
         void (*finalizer)(void*) = nullptr;
         std::size_t len = 0;
         void* cookie = nullptr;
+        std::vector<aura_v> items;
         bool resolved = false;
     };
 
@@ -279,7 +290,9 @@ namespace {
             if (g_ext_strings == nullptr)
                 return AURA_V_VOID;
             const std::string text(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
-            return types::make_string(g_ext_strings->mint(text)).val;
+            const aura_v out = types::make_string(g_ext_strings->mint(text)).val;
+            ext_keep_eval(out); // Issue #5841
+            return out;
         } catch (const std::bad_alloc&) {
             return ext_host_error("make_string: out of memory");
         } catch (const std::exception&) {
@@ -345,6 +358,144 @@ namespace {
         }
     }
 
+    // ── Issue #5841: roots for values an extension makes in one call ──
+    // The interpreter heaps are reclaimed by marks that can start on another
+    // scheduler thread, so a string or vector the extension made and has not
+    // yet put into a container would be reachable only from its C stack.
+    // Each call that makes a heap value opens one codec_inflight_roots frame
+    // (the registry the reclaims already consult, #5294) and every such value
+    // is pushed to it until the call returns. --jit lists are JIT pairs; they
+    // are rooted through the pair-root stack (#5518) instead.
+    struct ExtCallRoots {
+        std::optional<::aura::compiler::codec_inflight_roots::ScopedFrame> frame;
+        std::vector<std::int64_t> jit_pairs;
+        bool jit_pushed = false;
+    };
+    thread_local ExtCallRoots* t_ext_roots = nullptr;
+}
+extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count)
+    __attribute__((weak));
+extern "C" void aura_pair_roots_pop() __attribute__((weak));
+extern "C" std::int64_t aura_alloc_pair(std::int64_t car, std::int64_t cdr) __attribute__((weak));
+namespace {
+    // RAII: installs a root set for one extension call (or one BLOCKING
+    // result materialization) on this thread.
+    class ExtCallRootScope {
+    public:
+        ExtCallRootScope()
+            : previous_(t_ext_roots) {
+            t_ext_roots = &roots_;
+        }
+        ~ExtCallRootScope() {
+            if (roots_.jit_pushed && aura_pair_roots_pop != nullptr)
+                aura_pair_roots_pop();
+            t_ext_roots = previous_;
+        }
+        ExtCallRootScope(const ExtCallRootScope&) = delete;
+        ExtCallRootScope& operator=(const ExtCallRootScope&) = delete;
+        ExtCallRootScope(ExtCallRootScope&&) = delete;
+        ExtCallRootScope& operator=(ExtCallRootScope&&) = delete;
+
+    private:
+        ExtCallRoots roots_;
+        ExtCallRoots* previous_;
+    };
+
+    void ext_keep_eval(aura_v value) {
+        auto* roots = t_ext_roots;
+        if (roots == nullptr || AURA_IS_FIXNUM(value))
+            return;
+        if (!roots->frame)
+            roots->frame.emplace();
+        ::aura::compiler::codec_inflight_roots::push(roots->frame->id(),
+                                                     static_cast<std::int64_t>(value));
+    }
+
+    // The pair-root record for jit_pairs is re-pushed after each growth, so
+    // it always names the current buffer. Callers pop their own records
+    // first; this one is then on top.
+    void ext_keep_jit_pair(std::int64_t value) {
+        auto* roots = t_ext_roots;
+        if (roots == nullptr || aura_pair_roots_push == nullptr || aura_pair_roots_pop == nullptr)
+            return;
+        if (roots->jit_pushed)
+            aura_pair_roots_pop();
+        roots->jit_pairs.push_back(value);
+        aura_pair_roots_push(roots->jit_pairs.data(),
+                             static_cast<std::uint32_t>(roots->jit_pairs.size()));
+        roots->jit_pushed = true;
+    }
+
+    aura_v ext_make_container_now(const aura_v* items, std::size_t len, bool as_list) {
+        if (items == nullptr && len != 0)
+            return ext_host_error(as_list ? "make_list: null items" : "make_vector: null items");
+        if (len > std::numeric_limits<std::uint32_t>::max())
+            return ext_host_error(as_list ? "make_list: too long" : "make_vector: too long");
+        if (as_list && g_ext_string_mode == 1 && aura_alloc_pair != nullptr &&
+            aura_pair_roots_push != nullptr && aura_pair_roots_pop != nullptr) {
+            // --jit: the program's lists are JIT pairs (aura_jit_list).
+            std::int64_t tail = AURA_V_VOID;
+            if (len != 0)
+                aura_pair_roots_push(items, static_cast<std::uint32_t>(len));
+            aura_pair_roots_push(&tail, 1);
+            bool failed = false;
+            for (std::size_t i = len; i-- > 0;) {
+                const std::int64_t pair = aura_alloc_pair(items[i], tail);
+                if (pair == AURA_V_VOID) {
+                    failed = true;
+                    break;
+                }
+                tail = pair;
+            }
+            aura_pair_roots_pop();
+            if (len != 0)
+                aura_pair_roots_pop();
+            if (failed)
+                return ext_host_error("make_list: out of memory");
+            if (tail != AURA_V_VOID)
+                ext_keep_jit_pair(tail);
+            return static_cast<aura_v>(tail);
+        }
+        if (g_ext_runtime == nullptr || !g_ext_runtime->has_ext_container())
+            return ext_host_error(as_list ? "make_list: no evaluator" : "make_vector: no evaluator");
+        std::vector<types::EvalValue> values;
+        values.reserve(len);
+        for (std::size_t i = 0; i < len; ++i)
+            values.push_back(types::EvalValue{static_cast<std::int64_t>(items[i])});
+        const aura_v out = g_ext_runtime->ext_container(values, as_list).val;
+        ext_keep_eval(out);
+        return out;
+    }
+
+    aura_v ext_make_container(const aura_v* items, std::size_t len, bool as_list) {
+        try {
+            if (g_ext_no_host)
+                return AURA_V_VOID;
+            if (g_ext_call != nullptr) {
+                if (items == nullptr && len != 0)
+                    return ext_host_error(as_list ? "make_list: null items"
+                                                  : "make_vector: null items");
+                ExtPending item;
+                item.kind = as_list ? ExtPending::Kind::List : ExtPending::Kind::Vector;
+                item.items.assign(items, items + len);
+                return ext_defer(std::move(item));
+            }
+            return ext_make_container_now(items, len, as_list);
+        } catch (const std::bad_alloc&) {
+            return ext_host_error("make_vector: out of memory");
+        } catch (const std::exception&) {
+            return ext_host_error("make_vector: failed");
+        }
+    }
+
+    extern "C" aura_v aura_ext_host_make_vector(const aura_v* items, std::size_t len) {
+        return ext_make_container(items, len, false);
+    }
+
+    extern "C" aura_v aura_ext_host_make_list(const aura_v* items, std::size_t len) {
+        return ext_make_container(items, len, true);
+    }
+
     // ── Issue #5842: first-class bytes ──────────────────────────────
     // make_bytes used to return a fixnum index into a process blob table
     // (unreadable from Aura, never freed). It now mints the same owner +
@@ -405,6 +556,8 @@ namespace {
             ext_mint_bytes(block, len, void_from_fn(&aura_bytes_block_free), nullptr);
         if (out == AURA_V_VOID)
             std::free(block);
+        else
+            ext_keep_eval(out); // Issue #5841
         return out;
     }
 
@@ -469,6 +622,7 @@ namespace {
                 return out;
             }
             (void)record.release(); // the owner slot's finalizer frees it
+            ext_keep_eval(out);     // Issue #5841
             return out;
         } catch (const std::exception&) {
             drop();
@@ -748,6 +902,8 @@ namespace {
         api.wait_fd = aura_ext_host_wait_fd;
         api.offload = aura_ext_host_offload;
         api.make_external_bytes = aura_ext_host_make_external_bytes;
+        api.make_vector = aura_ext_host_make_vector;
+        api.make_list = aura_ext_host_make_list;
         aura_ext_set_host(&api);
     }
 } // namespace
@@ -765,6 +921,8 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
         return -1;
     }
     g_ext_string_mode = mode;
+    // Issue #5841: values the extension makes stay rooted until it returns.
+    const ExtCallRootScope roots;
     try {
         using Tagged = std::int64_t (*)(const std::int64_t*, std::size_t);
         *out = fn_from_void<Tagged>(fn)(argv, nargs);
@@ -864,6 +1022,17 @@ namespace {
             case ExtPending::Kind::ExternalBytes:
                 return aura_ext_host_make_external_bytes(static_cast<const std::uint8_t*>(item.ptr),
                                                          item.len, item.finalizer, item.cookie);
+            case ExtPending::Kind::Vector:
+            case ExtPending::Kind::List: {
+                // Issue #5841: placeholders inside become real values first.
+                // Copy: resolving an item can grow call.pending.
+                const std::vector<aura_v> words = item.items;
+                const bool as_list = item.kind == ExtPending::Kind::List;
+                std::vector<aura_v> real(words.size());
+                for (std::size_t i = 0; i < words.size(); ++i)
+                    real[i] = static_cast<aura_v>(ext_resolve(call, static_cast<std::int64_t>(words[i])));
+                return ext_make_container_now(real.data(), real.size(), as_list);
+            }
         }
         return AURA_V_VOID;
     }
@@ -931,7 +1100,10 @@ extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std:
         ext_finalize_unresolved(state->call);
         return -1;
     }
-    *out = ext_resolve(state->call, state->raw);
+    {
+        const ExtCallRootScope roots; // Issue #5841
+        *out = ext_resolve(state->call, state->raw);
+    }
     ext_finalize_unresolved(state->call);
     return 0;
 }

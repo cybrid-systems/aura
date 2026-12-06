@@ -64,7 +64,8 @@ typedef int64_t aura_v;
  * a pending value that becomes real when the call returns to the fiber. A
  * pending value is valid only as the primitive's return value or as an
  * argument to another host call during the same call; do not keep it.
- * make_bytes and make_external_bytes are pending values too (#5842).
+ * make_bytes and make_external_bytes are pending values too (#5842), and
+ * so are make_vector and make_list (#5841).
  * make_int, make_f64_vector, and make_f32_vector work as usual.
  * fiber:cancel during a BLOCKING call returns the 'cancelled symbol to the
  * caller at once; the C call is not interrupted, its result is dropped when
@@ -150,6 +151,15 @@ typedef struct aura_host_api {
      * until then. Check size before using this field. */
     aura_v (*make_external_bytes)(const uint8_t* data, size_t len, void (*release)(void* cookie),
                                   void* cookie);
+
+    /* #5841: a vector or a proper list of len values, copied from items
+     * (any aura_v: fixnums, floats, strings, bytes, handles, vectors,
+     * lists). Every value made with make_* stays alive until the
+     * extension call returns, so a row can be built in a stack array and
+     * handed over in one call. On a BLOCKING pool thread the result is a
+     * placeholder like the other make_* values. Check size before use. */
+    aura_v (*make_vector)(const aura_v* items, size_t len);
+    aura_v (*make_list)(const aura_v* items, size_t len);
 } aura_host_api;
 
 typedef struct aura_prim_desc {

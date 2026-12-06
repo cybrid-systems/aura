@@ -95,6 +95,15 @@ added at the end. The host provides:
   `make_external_bytes`.
 - f64 and f32 vector create/view as host-owned buffers (not a `c-view` f32
   kind)
+- `make_vector(items, len)` and `make_list(items, len)`: a vector or proper
+  list of any values (numbers, strings, bytes, handles, vectors, lists) in
+  one call. Every value made with `make_*` during a call stays alive until
+  the call returns, so a row can be filled in a stack array and handed
+  over at once; `examples/aura-ext/demo.c` `rows` returns a list of
+  8-element mixed rows. On a BLOCKING pool thread the container is a
+  placeholder like the other `make_*` values, and its placeholder items
+  become real values with it on the calling thread. In an AOT-C image the
+  pair heap does not collect during an extension call.
 - error values
 - handles with a C finalizer, closed by `c-close!` the same way as a
   `c-handle`

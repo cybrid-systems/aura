@@ -334,6 +334,19 @@ public:
     void set_opaque_raise(std::function<types::EvalValue(std::string)> fn) {
         opaque_raise_ = std::move(fn);
     }
+    // Issue #5841: the evaluator's vector / list constructor for aura_ext
+    // make_vector / make_list. Set from the Evaluator ctor; empty in bare
+    // FFIRuntime tests (the host then returns an error).
+    using ExtContainerFn =
+        std::function<types::EvalValue(std::span<const types::EvalValue>, bool as_list)>;
+    void set_ext_container(ExtContainerFn fn) { ext_container_ = std::move(fn); }
+    [[nodiscard]] bool has_ext_container() const noexcept {
+        return static_cast<bool>(ext_container_);
+    }
+    [[nodiscard]] types::EvalValue ext_container(std::span<const types::EvalValue> items,
+                                                 bool as_list) const {
+        return ext_container_(items, as_list);
+    }
     [[nodiscard]] types::EvalValue raise_stale_opaque(std::string msg) const {
         if (opaque_raise_)
             return opaque_raise_(std::move(msg));
@@ -542,6 +555,7 @@ private:
     std::vector<std::uint32_t> opaque_freelist_;
     std::vector<std::uint8_t> opaque_on_freelist_;
     std::function<types::EvalValue(std::string)> opaque_raise_;
+    ExtContainerFn ext_container_;
     // Leave index bit 56 clear (pool shift 6 would set the tagged sign bit).
     static constexpr std::uint32_t kOpaqueGenMax = 0x00FFFFFFu;
 

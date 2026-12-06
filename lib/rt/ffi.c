@@ -529,8 +529,14 @@ int64_t aura_rt_ffi_call(int64_t callee, int64_t* args, uint32_t argc) {
         aura_v (*tagged)(const aura_v*, size_t);
         int64_t dummy = 0;
         const int64_t* argv = args != 0 ? args : &dummy;
+        aura_v result;
         memcpy(&tagged, &fn->sym, sizeof tagged);
-        return tagged(argv, (size_t)argc);
+        /* #5841: pairs the extension makes (make_list) must not move
+         * while it still holds their refs. */
+        aura_rt_gc_defer(1);
+        result = tagged(argv, (size_t)argc);
+        aura_rt_gc_defer(0);
+        return result;
     }
     memset(ic, 0, sizeof ic);
     memset(dc, 0, sizeof dc);
@@ -1269,6 +1275,8 @@ static aura_v aura_ext_host_make_bytes_rt(const uint8_t* bytes, size_t len);
 static aura_v aura_ext_host_make_external_bytes_rt(const uint8_t* data, size_t len,
                                                    void (*release)(void*), void* cookie);
 static aura_v aura_ext_host_make_f64_rt(const double* data, size_t len);
+static aura_v ext_make_vector(const aura_v* items, size_t len);
+static aura_v ext_make_list(const aura_v* items, size_t len);
 static aura_v aura_ext_host_make_f32_rt(const float* data, size_t len);
 
 static void ffi_install_ext_host(void) {
@@ -1299,7 +1307,35 @@ static void ffi_install_ext_host(void) {
     api.wait_fd = aura_ext_wait_fd_poll;
     api.offload = aura_ext_offload_inline;
     api.make_external_bytes = aura_ext_host_make_external_bytes_rt;
+    api.make_vector = ext_make_vector;
+    api.make_list = ext_make_list;
     aura_ext_set_host(&api);
+}
+
+/* #5841: containers. Vectors do not move; their pair slots are visited
+ * by aura_rt_visit_owned. The ext call defers collection (see the
+ * tagged call above), so a list's refs stay put until it returns. */
+static aura_v ext_make_vector(const aura_v* items, size_t len) {
+    int64_t out = 0;
+    if (items == 0 && len != 0)
+        return ext_make_error("make_vector: null items");
+    if (len > UINT32_MAX)
+        return ext_make_error("make_vector: too long");
+    if (aura_rt_vec_new((const int64_t*)items, (uint32_t)len, &out) != 0)
+        return ext_make_error("make_vector: out of memory");
+    return (aura_v)out;
+}
+
+static aura_v ext_make_list(const aura_v* items, size_t len) {
+    int64_t out = AURA_V_VOID;
+    size_t i;
+    if (items == 0 && len != 0)
+        return ext_make_error("make_list: null items");
+    for (i = len; i-- > 0;) {
+        if (aura_rt_cons((int64_t)items[i], out, &out) != 0)
+            return ext_make_error("make_list: out of memory");
+    }
+    return (aura_v)out;
 }
 
 /* #5842: make_bytes returns real std/bytes (bytes? is #t). */
