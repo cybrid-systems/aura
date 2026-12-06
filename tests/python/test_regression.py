@@ -3236,8 +3236,10 @@ def test_native_cell_write_barrier_5749():
     """Issue #5749: native cell writes go through the #5736 barrier seam.
 
     The JIT lowers a non-promoted OpCellSet to aura_cell_set_jit_lang; that
-    wrapper calls aura_cell_set_checked, which records the old cell word via
-    aura_gc_satb_write_barrier before the store. A promoted/static-float cell
+    wrapper calls aura_cell_set_checked. The checked seam loads the barrier
+    flag word once and, while kAuraGcBarrierSatb is set, records the old cell
+    word with aura_gc_satb_record_slow before the store. A second load would
+    split the check #5736 folded into one word. A promoted/static-float cell
     is function-local and never enters the shared heap (construction-time
     exemption), and MakePair construction needs no barrier.
     """
@@ -3251,8 +3253,14 @@ def test_native_cell_write_barrier_5749():
         "#5749: aura_cell_set_jit_lang bypasses the checked seam"
     )
     checked = rt.split('extern "C" void aura_cell_set_checked', 1)
-    assert len(checked) == 2 and "aura_gc_satb_write_barrier" in checked[1].split("\n}", 1)[0], (
-        "#5749: cell-set no longer calls the SATB write barrier"
+    assert len(checked) == 2, "#5749: aura_cell_set_checked missing"
+    body = checked[1].split("\n}", 1)[0]
+    store_at = body.find("g_cell_heap[static_cast<size_t>(cell_id)] = val")
+    assert store_at > 0, "#5749: cell store missing"
+    before = body[:store_at]
+    assert before.count("aura_gc_barrier_load(") == 1, "#5749: cell-set must load the barrier word once"
+    assert "kAuraGcBarrierSatb" in before and "aura_gc_satb_record_slow(" in before, (
+        "#5749: cell-set no longer records the old word through the SATB barrier"
     )
     print("  PASS: test_native_cell_write_barrier_5749")
 

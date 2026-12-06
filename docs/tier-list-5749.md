@@ -47,8 +47,9 @@ only relies on the JIT emitting them.
 ## Write barrier
 
 - A non-promoted `OpCellSet` lowers through `aura_cell_set_jit_lang` ->
-  `aura_cell_set_checked`, which records the old cell word with
-  `aura_gc_satb_write_barrier` before the store. The source checklist is
+  `aura_cell_set_checked`, which loads the barrier word once and records the
+  old cell word with `aura_gc_satb_record_slow` before the store while
+  `kAuraGcBarrierSatb` is set. The source checklist is
   `test_native_cell_write_barrier_5749`.
 - A promoted / static-float cell is function-local and never enters the
   shared heap; construction-time writes are exempt under #5736.
