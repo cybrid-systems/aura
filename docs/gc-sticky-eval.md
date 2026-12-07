@@ -86,3 +86,66 @@ small on write-heavy shared state, which #5741's card table will answer.
 If #5741's card experiment shows the old→new write rate makes the dirty scan
 comparable to a full mark, the fallback is the current full incremental cycle;
 no sticky state is needed.
+
+## Prototype & Empirical Results (Issue #5744)
+
+Following the decision above, the non-moving sticky-mark-bit generational
+prototype is implemented behind `AURA_GC_STICKY=1` (zero cost when off):
+
+- **Sticky mark bits (`0/1/2`)**: Full cycles leave surviving objects marked `1`
+  (old) in the existing `#5715` bitmaps. Minor cycles keep old marks intact,
+  mark newly reached young objects with `2`, skip tracing whenever `seen != 0`,
+  and promote `2 -> 1` during Minor Sweep without dirtying old cache lines.
+- **Unified write barrier (`#5736`)**: Old→new mutations reuse the existing
+  single `aura_gc_barrier_load()` load via `kAuraGcBarrierCard = 4u` in
+  `g_aura_gc_barrier_flags`. Immediate non-pointer stores skip card dirtying in
+  one bitwise check; immutable values and construction-time writes remain
+  barrier-free.
+- **Lock-free 2-level summary card table (`src/compiler/gc_card_table.hh`)**:
+  `StickyCardTable<6>` (64 objects/card for pairs, vectors, cells) and
+  `StickyCardTable<4>` (16 tables/card for hashes) use check-before-`fetch_or`
+  so repeated writes to the same old container perform zero atomic RMWs.
+  Collector scanning skips clean 4096-object chunks in O(1) via summary bitmasks.
+- **O(young) Minor Sweep & Pacer split**: `StickyCardTable<12>` tracks
+  4096-pair blocks with allocations since the last cycle, letting Minor Sweep
+  skip pure-old blocks entirely; untouched families (strings, vectors, cells,
+  hashes, floats) skip sweep in O(1). Periodic Full GC runs every 8 minor
+  cycles (or earlier on high closure churn or >25% dirty-card saturation) to
+  reclaim dead old objects. The `#5739` pacer tracks minor EWMA separately
+  (`gc-sticky-minor-ewma-us`).
+
+### Benchmarks (linux-x86_64, 8-core `RelWithDebInfo`)
+
+#### 1. Official S1 (2,000,000 live cons, `tests/bench/pause_bench.py --workloads s1`)
+
+| Metric | `AURA_GC_STICKY=0` (Full inc) | `AURA_GC_STICKY=1` (Sticky Minor) | Change |
+|---|---:|---:|---:|
+| `pause_total_us` | 511,257 µs | **172,201 µs** | **-66.3% (3.0× lower)** |
+| `pause_fraction` / `pause_ratio` | 2.87% / 3.15% | **0.97% / 1.05%** | **3.0× lower (<1%)** |
+| `pause_p50_us` | 900 µs | **324 µs** | **-64.0% (2.78× lower)** |
+| `pause_p99_us` / `pause_max_us` | 2,135 / 2,325 µs | **2,006 / 2,155 µs** | -6.0% / -7.3% |
+| `batch_max_ms` | 71.0 ms | **37.0 ms** | **-47.9%** |
+| `pause_count` | 470 | **312** | **-33.6%** |
+| `peak_rss_bytes` | 62.56 MB | 62.64 MB | +0.13% (+80 KB) |
+
+#### 2. `sticky_eval.aura` & `#5732` Write-Heavy Shared-State Worst Case
+
+| Workload | Mode | Minor / Full cycles | Avg marked / cycle (Minor vs Full) | EWMA cycle µs (Minor vs Full) | Cards scanned / scan µs |
+|---|---|---:|---:|---:|---:|
+| `sticky_eval` 200k live, 200×5k churn | `STICKY=1` | 144 / 18 | **5,109** vs 142,501 (**28×**) | **346 µs** vs 4,823 µs (**14×**) | 57 cards / **58 µs** total |
+| `sticky_eval` 1M live, 100×5k churn | `STICKY=1` | 87 / 11 | **11,669** vs 223,818 (**19×**) | **1,168 µs** vs 15,909 µs (**13.6×**) | 79 cards / **91 µs** total |
+| `#5732` write-heavy (200k old + 60-key hash + 40 vec + 40 pair mutated/tick, 200 ticks) | `STICKY=1` | 104 / 14 | **3,700** vs 120,979 (**32.7×**) | **916 µs** vs 4,604 µs (**5.0×**) | 351 cards (**3.4/cycle**) / **281 µs** (**2.7 µs/cycle**) |
+
+#### 3. Unified Write-Barrier Overhead (`tests/bench/barrier_write.py`)
+
+- `idle = 8831.50 ns`, `flag-set = 8815.50 ns`, `dispatch = -16.00 ns (-0.2% of a write)` — **`GATE OK`**.
+
+### Prototype Verdict
+
+**Accepted.** Even under `#5732`'s write-heavy shared-state worst case, dirty
+card scanning takes `2.7 µs/minor cycle` (`0.06%` of a full mark), cutting
+per-cycle GC time `5.0×` and mark work `32.7×`. On official S1 (2M live cons),
+sticky minor GC cuts total GC pause time `3.0×` (`511 ms → 172 ms`, pause
+fraction `< 1%`) with `+0.13%` RSS overhead and zero measurable write-barrier
+regression. Keep behind `AURA_GC_STICKY=1` while soaking before considering
+default-on.

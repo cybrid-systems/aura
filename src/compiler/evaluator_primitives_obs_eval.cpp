@@ -3076,10 +3076,30 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(ev.gc_budget_idle_standdowns()));
             insert_kv("gc-heap-budget-exceeded-total",
                       static_cast<std::int64_t>(ev.gc_heap_budget_exceeded_total()));
-            // Issue #5744: sticky-mark-bit evaluation split (new vs old live
-            // pairs at the last full cycle). Diagnostic only; no minor GC yet.
+            // Issue #5744: sticky-mark-bit generational collector metrics &
+            // per-cycle new/old live pair split.
             insert_kv("gc-sticky-enabled", ev.sticky_eval_enabled() ? 1 : 0);
             insert_kv("gc-sticky-cycles", static_cast<std::int64_t>(ev.gc_sticky_cycles()));
+            insert_kv("gc-sticky-minor-cycles",
+                      static_cast<std::int64_t>(ev.gc_sticky_minor_cycles()));
+            insert_kv("gc-sticky-full-cycles",
+                      static_cast<std::int64_t>(ev.gc_sticky_full_cycles()));
+            insert_kv("gc-sticky-minor-marked",
+                      static_cast<std::int64_t>(ev.gc_sticky_minor_marked()));
+            insert_kv("gc-sticky-full-marked",
+                      static_cast<std::int64_t>(ev.gc_sticky_full_marked()));
+            insert_kv("gc-sticky-minor-freed",
+                      static_cast<std::int64_t>(ev.gc_sticky_minor_freed()));
+            insert_kv("gc-sticky-cards-dirtied",
+                      static_cast<std::int64_t>(ev.gc_sticky_cards_dirtied()));
+            insert_kv("gc-sticky-cards-scanned",
+                      static_cast<std::int64_t>(ev.gc_sticky_cards_scanned()));
+            insert_kv("gc-sticky-card-scan-us",
+                      static_cast<std::int64_t>(ev.gc_sticky_card_scan_us()));
+            insert_kv("gc-sticky-full-promotions-dirty",
+                      static_cast<std::int64_t>(ev.gc_sticky_full_promotions_dirty()));
+            insert_kv("gc-sticky-minor-ewma-us",
+                      static_cast<std::int64_t>(ev.gc_pacer_ewma_minor_us()));
             insert_kv("gc-sticky-new-live-pairs",
                       static_cast<std::int64_t>(ev.gc_sticky_new_live_pairs()));
             insert_kv("gc-sticky-old-live-pairs",

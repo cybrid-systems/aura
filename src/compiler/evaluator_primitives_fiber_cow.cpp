@@ -718,6 +718,8 @@ void RegSplitParts::register_fiber_atomic_primitives(
                     std::scoped_lock lk(atomic_rmw_mutex_4761());
                     if (ev.cells_[ci] == old) {
                         ev.cells_[ci] = *nv;
+                        if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
+                            ev.gc_card_mark_cell(ci, *nv);
                         return *nv;
                     }
                 }

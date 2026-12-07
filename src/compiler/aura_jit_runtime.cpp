@@ -7393,6 +7393,8 @@ extern "C" void aura_cell_set_checked(int64_t cell_id, int64_t val, std::uint64_
         if ((barrier & kAuraGcBarrierSatb) != 0)
             aura_gc_satb_record_slow(g_cell_heap[static_cast<size_t>(cell_id)]);
         g_cell_heap[static_cast<size_t>(cell_id)] = val;
+        if ((barrier & kAuraGcBarrierCard) != 0)
+            aura_gc_card_record_val(val);
         note_cell_heap_write_(); // Issue #4601: invalidate JIT cell-read caches
     }
     aura_unlock_workspace_write();
@@ -8105,6 +8107,8 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                         if ((barrier & kAuraGcBarrierSatb) != 0)
                             aura_gc_satb_record_slow(vals[slot]);
                         vals[slot] = val;
+                        if ((barrier & kAuraGcBarrierCard) != 0)
+                            aura_gc_card_record_hash(hidx);
                         aura_hash_note_kv_layout(hidx, key, val);
                         aura_unlock_workspace_write();
                         return 0; // updated existing
@@ -8120,6 +8124,8 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                     keys[use_slot] = key;
                     vals[use_slot] = val;
                     ++ht->size;
+                    if ((barrier & kAuraGcBarrierCard) != 0)
+                        aura_gc_card_record_hash(hidx);
                     aura_hash_note_kv_layout(hidx, key, val);
                     aura_unlock_workspace_write();
                     return 0;

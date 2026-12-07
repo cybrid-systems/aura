@@ -1,6 +1,6 @@
 {
   "issue": 5744,
-  "title": "Issue #5744: the measure-first half of the sticky-mark-bit prototype — per-cycle new vs old live pair split, reuse-aware, with the evaluation data and decision recorded in docs/gc-sticky-eval.md.",
+  "title": "Issue #5744: non-moving sticky-mark-bit generational minor GC prototype with lock-free 2-level card table under #5736 kAuraGcBarrierCard, O(young) minor sweep, pacer split, and evaluation in docs/gc-sticky-eval.md.",
   "checks": [
     {
       "ac": "AC1",
@@ -10,27 +10,37 @@
     {
       "ac": "AC2",
       "path": "src/compiler/evaluator_gc.cpp",
-      "contains": ["sticky_prev_pair_hi", "sticky_reused_pairs", "sticky_old_live_pairs"]
+      "contains": ["sticky_prev_pair_hi", "sticky_reused_pairs", "sticky_old_live_pairs", "scan_sticky_cards_into", "minor_pair_blocks"]
     },
     {
       "ac": "AC3",
       "path": "src/compiler/evaluator_primitives_obs_eval.cpp",
-      "contains": ["gc-sticky-new-live-pairs", "gc-sticky-old-fraction-pct"]
+      "contains": ["gc-sticky-new-live-pairs", "gc-sticky-old-fraction-pct", "gc-sticky-minor-cycles", "gc-sticky-cards-scanned"]
     },
     {
       "ac": "AC4",
       "path": "tests/bench/sticky_eval.aura",
-      "contains": ["STICKY ", "old_fraction_pct", "churn"]
+      "contains": ["STICKY ", "old_fraction_pct", "churn", "minor_cycles"]
     },
     {
       "ac": "AC5",
       "path": "docs/gc-sticky-eval.md",
-      "contains": ["Old fraction", "Decision", "remembered set"]
+      "contains": ["Old fraction", "Decision", "remembered set", "Prototype & Empirical Results"]
     },
     {
       "ac": "AC6",
       "path": "tests/python/process/alloc_stats.py",
-      "contains": ["Issue5744StickyEvalTests", "old_live_pairs"]
+      "contains": ["Issue5744StickyEvalTests", "old_live_pairs", "test_cross_gen_card_barrier_preserves_old_to_new_writes", "test_periodic_full_gc_reclaims_dead_old_objects"]
+    },
+    {
+      "ac": "AC7",
+      "path": "src/compiler/gc_card_table.hh",
+      "contains": ["StickyCardTable", "mark_dirty", "drain_dirty_cards"]
+    },
+    {
+      "ac": "AC8",
+      "path": "src/compiler/runtime_shared.h",
+      "contains": ["kAuraGcBarrierCard", "aura_gc_card_record_hash", "aura_gc_card_record_val"]
     }
   ]
 }

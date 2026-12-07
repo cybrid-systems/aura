@@ -98,7 +98,8 @@ export import aura.compiler.evaluator_pure;
 import aura.compiler.root_remap_pass; // Issue #2294: RootRemapPass install
 import aura.compiler.type_checker;    // Issue #4310: abort CS high-water on the checkpoint
 
-#include "compiler/cell_heap.hh" // Issue #5476: stable-address atomic cell heap
+#include "compiler/cell_heap.hh"     // Issue #5476: stable-address atomic cell heap
+#include "compiler/gc_card_table.hh" // Issue #5744: sticky-mark-bit card table & young blocks
 
 // Issue #5636: CLI thread-backend bodies do not set a scheduler fiber id.
 extern "C" int aura_fiber_body_active() noexcept;
@@ -6783,11 +6784,16 @@ public:
     [[nodiscard]] std::uint64_t gc_heap_budget_exceeded_total() const noexcept {
         return gc_heap_budget_exceeded_total_.load(std::memory_order_relaxed);
     }
-    // Issue #5744: sticky-mark-bit evaluation. A "new" live object is one whose
-    // slot index is above the high-water mark of the previous full cycle.
+    // Issue #5744: sticky-mark-bit non-moving generational collector & eval split.
+    // Enabled when AURA_GC_STICKY is set to a truthy value (not empty / "0" / "off").
     [[nodiscard]] static bool sticky_eval_enabled() noexcept {
-        static const bool armed =
-            ::aura::config::raw(::aura::config::Key::AURA_GC_STICKY) != nullptr;
+        static const bool armed = []() {
+            const char* raw_val = ::aura::config::raw(::aura::config::Key::AURA_GC_STICKY);
+            if (raw_val == nullptr || raw_val[0] == '\0')
+                return false;
+            const std::string_view sv(raw_val);
+            return sv != "0" && sv != "off" && sv != "false";
+        }();
         return armed;
     }
     [[nodiscard]] std::uint64_t gc_sticky_new_live_pairs() const noexcept {
@@ -6798,6 +6804,90 @@ public:
     }
     [[nodiscard]] std::uint64_t gc_sticky_cycles() const noexcept {
         return gc_sticky_cycles_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_minor_cycles() const noexcept {
+        return gc_sticky_minor_cycles_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_full_cycles() const noexcept {
+        return gc_sticky_full_cycles_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_minor_marked() const noexcept {
+        return gc_sticky_minor_marked_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_full_marked() const noexcept {
+        return gc_sticky_full_marked_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_minor_freed() const noexcept {
+        return gc_sticky_minor_freed_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_cards_dirtied() const noexcept {
+        return gc_sticky_cards_dirtied_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_cards_scanned() const noexcept {
+        return gc_sticky_cards_scanned_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_card_scan_us() const noexcept {
+        return gc_sticky_card_scan_us_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sticky_full_promotions_dirty() const noexcept {
+        return gc_sticky_full_promotions_dirty_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_pacer_ewma_minor_us() const noexcept {
+        return gc_pacer_ewma_minor_us_.load(std::memory_order_relaxed);
+    }
+    // Issue #5744: unified write-barrier card-table hooks (called ONLY after
+    // the caller observes kAuraGcBarrierCard in the single #5736 flag load).
+    // Immediate non-pointer stores skip card dirtying in one bitwise check.
+    inline void gc_card_mark_pair(std::size_t pair_idx, types::EvalValue stored) noexcept {
+        if (gc_raw_is_no_pointer_imm(stored.val))
+            return;
+        if (sticky_pair_cards_.mark_dirty(pair_idx))
+            gc_sticky_cards_dirtied_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void gc_card_mark_jit_pair(types::EvalValue stored) noexcept {
+        if (gc_raw_is_no_pointer_imm(stored.val))
+            return;
+        aura_gc_card_record_val(stored.val);
+        gc_sticky_cards_dirtied_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void gc_card_mark_vector(std::size_t vec_idx, types::EvalValue stored) noexcept {
+        if (gc_raw_is_no_pointer_imm(stored.val))
+            return;
+        if (sticky_vec_cards_.mark_dirty(vec_idx))
+            gc_sticky_cards_dirtied_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void gc_card_mark_cell(std::size_t cell_idx, types::EvalValue stored) noexcept {
+        if (gc_raw_is_no_pointer_imm(stored.val))
+            return;
+        if (sticky_cell_cards_.mark_dirty(cell_idx))
+            gc_sticky_cards_dirtied_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void gc_card_mark_hash(std::size_t hash_idx, types::EvalValue key_val,
+                                  types::EvalValue elem_val) noexcept {
+        if (gc_raw_is_no_pointer_imm(key_val.val) && gc_raw_is_no_pointer_imm(elem_val.val))
+            return;
+        if (sticky_hash_cards_.mark_dirty(hash_idx))
+            gc_sticky_cards_dirtied_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void note_sticky_young_string_alloc() noexcept {
+        if (sticky_eval_enabled()) [[unlikely]]
+            sticky_young_string_allocs_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void note_sticky_young_vec_alloc() noexcept {
+        if (sticky_eval_enabled()) [[unlikely]]
+            sticky_young_vec_allocs_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void note_sticky_young_cell_alloc() noexcept {
+        if (sticky_eval_enabled()) [[unlikely]]
+            sticky_young_cell_allocs_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void note_sticky_young_hash_alloc() noexcept {
+        if (sticky_eval_enabled()) [[unlikely]]
+            sticky_young_hash_allocs_.fetch_add(1, std::memory_order_relaxed);
+    }
+    inline void note_sticky_young_float_alloc() noexcept {
+        if (sticky_eval_enabled()) [[unlikely]]
+            sticky_young_float_allocs_.fetch_add(1, std::memory_order_relaxed);
     }
     // Issue #5737: type-precise object layout helpers & observability.
     void note_vector_write_layout(std::size_t idx, types::EvalValue val) noexcept {
@@ -7986,6 +8076,7 @@ private:
         // so push_back never returns the buffer; the freelist stops
         // the vector (and its buffer) from tracking a file-mode loop.
         std::scoped_lock lock(alloc_storage_lock_);
+        note_sticky_young_cell_alloc();
         auto* req_frame = aura::req_arena::current_frame();
         if (req_frame == nullptr || req_frame->fiber_private) // #5761
             file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
@@ -8087,6 +8178,10 @@ public:
                 note_cell_nil_assigned(ci);
             root = cell_workspace_root_.get(ci);
         }
+        // Issue #5744: lock-free card mark for old->new cell writes (shares
+        // the single #5736 barrier load above; immediate stores skip in 1 check).
+        if ((barrier & kAuraGcBarrierCard) != 0)
+            gc_card_mark_cell(ci, v);
         // Issue #5190: the walk happens outside the lock. A workspace cell
         // makes every hash reachable from v require Mutate.
         if (root)
@@ -11145,11 +11240,34 @@ private:
     std::atomic<std::uint64_t> gc_budget_idle_triggers_{0};
     std::atomic<std::uint64_t> gc_budget_idle_reclaims_{0};
     std::atomic<std::uint64_t> gc_budget_idle_standdowns_{0};
-    // Issue #5744: previous full-cycle pair high-water mark + last split.
+    // Issue #5744: sticky-mark-bit generational collector state, lock-free card
+    // tables (shared under #5736 kAuraGcBarrierCard), young-block tracker, and
+    // minor/full observability counters.
     std::atomic<std::size_t> sticky_pair_hi_{0};
     std::atomic<std::uint64_t> gc_sticky_new_live_pairs_{0};
     std::atomic<std::uint64_t> gc_sticky_old_live_pairs_{0};
     std::atomic<std::uint64_t> gc_sticky_cycles_{0};
+    std::atomic<std::uint64_t> gc_sticky_minor_cycles_{0};
+    std::atomic<std::uint64_t> gc_sticky_full_cycles_{0};
+    std::atomic<std::uint64_t> gc_sticky_minor_marked_{0};
+    std::atomic<std::uint64_t> gc_sticky_full_marked_{0};
+    std::atomic<std::uint64_t> gc_sticky_minor_freed_{0};
+    std::atomic<std::uint64_t> gc_sticky_cards_dirtied_{0};
+    std::atomic<std::uint64_t> gc_sticky_cards_scanned_{0};
+    std::atomic<std::uint64_t> gc_sticky_card_scan_us_{0};
+    std::atomic<std::uint64_t> gc_sticky_full_promotions_dirty_{0};
+    std::atomic<std::uint64_t> gc_pacer_ewma_minor_us_{0};
+    std::atomic<bool> gc_sticky_last_cycle_minor_{false};
+    StickyCardTable<6> sticky_pair_cards_;
+    StickyCardTable<6> sticky_vec_cards_;
+    StickyCardTable<6> sticky_cell_cards_;
+    StickyCardTable<4> sticky_hash_cards_;
+    StickyCardTable<12> sticky_pair_young_blocks_;
+    std::atomic<std::uint64_t> sticky_young_string_allocs_{0};
+    std::atomic<std::uint64_t> sticky_young_vec_allocs_{0};
+    std::atomic<std::uint64_t> sticky_young_cell_allocs_{0};
+    std::atomic<std::uint64_t> sticky_young_hash_allocs_{0};
+    std::atomic<std::uint64_t> sticky_young_float_allocs_{0};
     // Issue #5737: out-of-band vector layout tag (GcObjLayout::NoPointers vs Mixed),
     // separate byte-footprint reclaim trigger, and precise-scan observability counters.
     std::vector<std::uint8_t> vector_layout_;
@@ -12221,6 +12339,7 @@ public:
     // may already hold it too.
     [[nodiscard]] std::size_t mint_hash_table(FlatHashTable* ht) {
         std::scoped_lock lock(alloc_storage_lock_);
+        note_sticky_young_hash_alloc();
         std::size_t hidx = 0;
         bool reused = false;
         while (!hash_reuse_freelist_.empty()) {
@@ -14175,6 +14294,7 @@ public:
     // push_back → pmr::vector / monotonic_buffer_resource corruption
     // (SIGSEGV in allocate/deallocate / construct_at — H9).
     std::int32_t push_string_heap(const std::string& s) {
+        note_sticky_young_string_alloc();
         // Issue #4714 Row 2: inside a fiber body the mint takes an exclusive
         // slot from the fiber's slab and NO lock (the per-batch claim inside
         // fiber_slab_mint is the only acquisition). The host path keeps the
@@ -14195,6 +14315,7 @@ public:
         return static_cast<std::int32_t>(string_heap_.mint(s));
     }
     std::int32_t push_string_heap(std::string&& s) {
+        note_sticky_young_string_alloc();
         // Same routing for the rvalue door; the slab fill is a swap, so `s`
         // survives untouched when the slab declines the mint.
         if (const auto fid = current_fiber_mint_id(); fid != 0) {

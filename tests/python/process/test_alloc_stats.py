@@ -153,6 +153,21 @@ CASES = (
         "alloc_stats.Issue5744StickyEvalTests.test_counters_are_zero_without_switch",
     ),
     (
+        5744,
+        "sticky minor GC skips old marks and reclaims young pairs",
+        "alloc_stats.Issue5744StickyEvalTests.test_minor_gc_skips_old_marks_and_reclaims_young",
+    ),
+    (
+        5744,
+        "sticky card barrier preserves old-to-new writes across all mutable containers",
+        "alloc_stats.Issue5744StickyEvalTests.test_cross_gen_card_barrier_preserves_old_to_new_writes",
+    ),
+    (
+        5744,
+        "sticky periodic full GC reclaims dead old objects",
+        "alloc_stats.Issue5744StickyEvalTests.test_periodic_full_gc_reclaims_dead_old_objects",
+    ),
+    (
         5740,
         "pair tlab multifiber stress and kill switch",
         "alloc_stats.Issue5740TlabAndParallelMarkTests.test_pair_tlab_multifiber_stress_and_kill_switch",

@@ -1972,6 +1972,153 @@ class Issue5744StickyEvalTests(unittest.TestCase):
         self.assertEqual(int(data["new_live_pairs"]), 0, data)
         self.assertEqual(int(data["old_live_pairs"]), 0, data)
         self.assertEqual(int(data["old_fraction_pct"]), 0, data)
+        self.assertEqual(int(data["minor_cycles"]), 0, data)
+        self.assertEqual(int(data["cards_dirtied"]), 0, data)
+
+    def _run_inline(self, prog: str, extra_env: dict[str, str]) -> dict[str, int]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        try:
+            env = dict(os.environ)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_PIPELINE_STRICT"] = "0"
+            env["AURA_PATH"] = str(ROOT / "lib")
+            env.update(extra_env)
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            for line in r.stdout.splitlines():
+                if line.startswith("STICKY_TEST "):
+                    return json.loads(line[len("STICKY_TEST ") :])
+            self.fail(f"no STICKY_TEST line: {r.stdout[-400:]}")
+        finally:
+            try:
+                os.unlink(src_path)
+            except OSError:
+                pass
+
+    def test_minor_gc_skips_old_marks_and_reclaims_young(self) -> None:
+        data = self._run(
+            {
+                "AURA_GC_STICKY": "1",
+                "STICKY_LIVE": "30000",
+                "STICKY_ROUNDS": "40",
+                "STICKY_PER_ROUND": "2500",
+            }
+        )
+        self.assertEqual(int(data["live_len"]), 30000, data)
+        self.assertGreater(int(data["minor_cycles"]), 0, data)
+        self.assertGreater(int(data["full_cycles"]), 0, data)
+        self.assertGreater(int(data["minor_freed"]), 0, data)
+        avg_minor = int(data["minor_marked"]) / max(1, int(data["minor_cycles"]))
+        avg_full = int(data["full_marked"]) / max(1, int(data["full_cycles"]))
+        self.assertLess(avg_minor * 2.0, avg_full, data)
+
+    def test_cross_gen_card_barrier_preserves_old_to_new_writes(self) -> None:
+        prog = r"""
+(define old-keep
+  (let ((i 0) (acc (quote ())))
+    (while (< i 20000)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+(define old-pair (cons 0 (quote ())))
+(define old-vec (make-vector 16 (quote ())))
+(define old-hash (hash))
+(define (make-box init)
+  (let ((cell init))
+    (cons (lambda () cell) (lambda (v) (set! cell v)))))
+(define old-box (make-box (quote ())))
+(define (churn n acc)
+  (if (= n 0) acc (churn (- n 1) (cons (cons n n) acc))))
+;; Push initial containers into old generation via churn.
+(define r 0)
+(while (< r 12)
+  (churn 2000 (quote ()))
+  (set! r (+ r 1)))
+;; Mutate all four old container families with fresh young pairs + strings.
+(set! r 0)
+(while (< r 25)
+  (let ((tag (string-append "gen-" (number->string r))))
+    (set-car! old-pair (cons r tag))
+    (set-cdr! old-pair (cons (+ r 100) tag))
+    (vector-set! old-vec (modulo r 16) (cons (+ r 200) tag))
+    (hash-set! old-hash (string-append "k" (number->string (modulo r 8)))
+               (cons (+ r 300) tag))
+    ((cdr old-box) (cons (+ r 400) tag)))
+  (churn 2500 (quote ()))
+  (set! r (+ r 1)))
+(define ok 1)
+(if (and (pair? (car old-pair)) (= (car (car old-pair)) 24)
+         (string=? (cdr (car old-pair)) "gen-24")
+         (pair? (cdr old-pair)) (= (car (cdr old-pair)) 124)
+         (pair? (vector-ref old-vec 8)) (= (car (vector-ref old-vec 8)) 224)
+         (string=? (cdr (vector-ref old-vec 8)) "gen-24")
+         (pair? (hash-ref old-hash "k0" #f)) (= (car (hash-ref old-hash "k0" #f)) 324)
+         (string=? (cdr (hash-ref old-hash "k0" #f)) "gen-24")
+         (pair? ((car old-box))) (= (car ((car old-box))) 424)
+         (string=? (cdr ((car old-box))) "gen-24")
+         (= (length old-keep) 20000))
+    #t
+    (set! ok 0))
+(define m (engine:metrics "query:gc-pause-stats"))
+(display "STICKY_TEST ")
+(display (format "{\"ok\":~a,\"minor\":~a,\"full\":~a,\"dirtied\":~a,\"scanned\":~a}\n"
+  ok
+  (hash-ref m "gc-sticky-minor-cycles" 0)
+  (hash-ref m "gc-sticky-full-cycles" 0)
+  (hash-ref m "gc-sticky-cards-dirtied" 0)
+  (hash-ref m "gc-sticky-cards-scanned" 0)))
+"""
+        data = self._run_inline(prog, {"AURA_GC_STICKY": "1"})
+        self.assertEqual(data["ok"], 1, data)
+        self.assertGreater(data["minor"], 0, data)
+        self.assertGreater(data["full"], 0, data)
+        self.assertGreater(data["dirtied"], 0, data)
+        self.assertGreater(data["scanned"], 0, data)
+
+    def test_periodic_full_gc_reclaims_dead_old_objects(self) -> None:
+        prog = r"""
+(define (churn n acc)
+  (if (= n 0) acc (churn (- n 1) (cons (cons n n) acc))))
+(define big
+  (let ((i 0) (acc (quote ())))
+    (while (< i 30000)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+(define r 0)
+(while (< r 12)
+  (churn 2000 (quote ()))
+  (set! r (+ r 1)))
+(define m1 (engine:metrics "query:gc-pause-stats"))
+(define old-before (hash-ref m1 "gc-sticky-old-live-pairs" 0))
+;; Drop the entire old list; periodic full GC must reclaim it.
+(set! big (quote ()))
+(set! r 0)
+(while (< r 80)
+  (churn 2000 (quote ()))
+  (set! r (+ r 1)))
+(define m2 (engine:metrics "query:gc-pause-stats"))
+(display "STICKY_TEST ")
+(display (format "{\"old_before\":~a,\"old_after\":~a,\"minor\":~a,\"full\":~a}\n"
+  old-before
+  (hash-ref m2 "gc-sticky-old-live-pairs" 0)
+  (hash-ref m2 "gc-sticky-minor-cycles" 0)
+  (hash-ref m2 "gc-sticky-full-cycles" 0)))
+"""
+        data = self._run_inline(prog, {"AURA_GC_STICKY": "1"})
+        self.assertGreater(data["old_before"], 25000, data)
+        self.assertLess(data["old_after"], 12000, data)
+        self.assertGreater(data["old_before"] - data["old_after"], 25000, data)
+        self.assertGreater(data["minor"], 0, data)
+        self.assertGreaterEqual(data["full"], 2, data)
 
 
 class Issue5740TlabAndParallelMarkTests(unittest.TestCase):

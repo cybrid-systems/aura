@@ -3016,10 +3016,22 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             const std::uint64_t freed = freed_rec;
             const std::uint64_t total_cycle_us =
                 cycle_gc_us > 0 ? cycle_gc_us : (slice_end_us - trace_total_start_us);
-            const std::uint64_t prev_ewma = gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
-            const std::uint64_t next_ewma =
-                (prev_ewma == 0) ? total_cycle_us : ((prev_ewma * 3 + total_cycle_us) / 4);
-            gc_pacer_ewma_cycle_us_.store(next_ewma, std::memory_order_relaxed);
+            // Issue #5744: pacer distinguishes sticky minor cycles from full
+            // cycles so fast minor cycles keep their own EWMA and do not
+            // skew full-cycle duty budgeting.
+            if (gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed)) {
+                const std::uint64_t prev_m =
+                    gc_pacer_ewma_minor_us_.load(std::memory_order_relaxed);
+                const std::uint64_t next_m =
+                    (prev_m == 0) ? total_cycle_us : ((prev_m * 3 + total_cycle_us) / 4);
+                gc_pacer_ewma_minor_us_.store(next_m, std::memory_order_relaxed);
+            } else {
+                const std::uint64_t prev_ewma =
+                    gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
+                const std::uint64_t next_ewma =
+                    (prev_ewma == 0) ? total_cycle_us : ((prev_ewma * 3 + total_cycle_us) / 4);
+                gc_pacer_ewma_cycle_us_.store(next_ewma, std::memory_order_relaxed);
+            }
             tw_last_mark_us_.store(
                 static_cast<std::uint32_t>(std::min<std::uint64_t>(total_cycle_us, 0xFFFFFFFFu)),
                 std::memory_order_relaxed);
@@ -16943,6 +16955,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             return FlatStep::ret(val);
         }
         cells_[cell_ids[i]] = *val;
+        if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
+            gc_card_mark_cell(cell_ids[i], *val);
     }
     for (std::size_t i = 0; i < letrec_defs.size(); ++i) {
         auto& d = letrec_defs[i];
@@ -16976,6 +16990,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             }
             if (later_lambda && !earlier_lambda) {
                 cells_[cell_ids[i]] = snap;
+                if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
+                    gc_card_mark_cell(cell_ids[i], snap);
                 continue;
             }
         }
@@ -16996,6 +17012,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
                 finish_begin_child(std::move(val), v.child(letrec_idx[i]), file_root, f));
         }
         cells_[cell_ids[i]] = *val;
+        if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
+            gc_card_mark_cell(cell_ids[i], *val);
     }
     // Phase 3: remaining non-define / non-prologue exprs
     // (require/export already ran in Phase 0).

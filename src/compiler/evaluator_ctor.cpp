@@ -367,10 +367,12 @@ Evaluator::Evaluator() {
                         sids.push_back(static_cast<std::size_t>(ids[k]));
                     cells[strs[k].index] = types::make_string(ids[k]);
                 }
-                if (!strs.empty())
+                if (!strs.empty()) {
+                    note_sticky_young_string_alloc();
                     aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::String,
                                                    sbytes / static_cast<std::uint64_t>(strs.size()),
                                                    static_cast<std::uint64_t>(strs.size()));
+                }
                 note_inrange_string_mints(sids);
                 const std::size_t charged = float_mints + (stamps ? 0 : strs.size());
                 if (charged != 0)

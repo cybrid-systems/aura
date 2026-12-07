@@ -329,6 +329,7 @@ extern "C" void aura_gc_sweep_end() noexcept {
 // while at least one request-arena frame is live.
 std::atomic<std::uint32_t> g_aura_gc_satb_active{0};
 std::atomic<std::uint32_t> g_aura_gc_barrier_flags{0};
+std::atomic<std::uint32_t> g_aura_gc_card_active{0};
 static std::atomic<std::uint32_t> g_aura_gc_barrier_arena_depth{0};
 
 extern "C" void aura_gc_barrier_note_arena_push() noexcept {
@@ -373,6 +374,55 @@ extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out) {
         return;
     out.insert(out.end(), g_aura_gc_satb_buf.begin(), g_aura_gc_satb_buf.end());
     g_aura_gc_satb_buf.clear();
+}
+
+// Issue #5744: process-wide remembered-set overflow buffers for JIT/C-ABI
+// mutators (aura_hash_set_checked, aura_cell_set_checked, JIT pairs) when
+// kAuraGcBarrierCard is armed.
+namespace {
+std::mutex g_aura_gc_card_mtx;
+std::vector<std::size_t> g_aura_gc_card_hashes;
+std::vector<std::int64_t> g_aura_gc_card_vals;
+} // namespace
+
+extern "C" void aura_gc_card_record_hash(std::size_t hash_idx) noexcept {
+    if (g_aura_gc_card_active.load(std::memory_order_acquire) == 0)
+        return;
+    try {
+        std::scoped_lock lock(g_aura_gc_card_mtx);
+        if (g_aura_gc_card_active.load(std::memory_order_relaxed) != 0)
+            g_aura_gc_card_hashes.push_back(hash_idx);
+    } catch (...) {
+        // [SILENCE-PRIM-#5744] noexcept card barrier for C-ABI mutators.
+    }
+}
+
+extern "C" void aura_gc_card_record_val(std::int64_t raw_val) noexcept {
+    if (g_aura_gc_card_active.load(std::memory_order_acquire) == 0)
+        return;
+    try {
+        std::scoped_lock lock(g_aura_gc_card_mtx);
+        if (g_aura_gc_card_active.load(std::memory_order_relaxed) != 0)
+            g_aura_gc_card_vals.push_back(raw_val);
+    } catch (...) {
+        // [SILENCE-PRIM-#5744] noexcept card barrier for C-ABI mutators.
+    }
+}
+
+extern "C" void aura_gc_card_drain_hashes(std::vector<std::size_t>& out) {
+    std::scoped_lock lock(g_aura_gc_card_mtx);
+    if (g_aura_gc_card_hashes.empty())
+        return;
+    out.insert(out.end(), g_aura_gc_card_hashes.begin(), g_aura_gc_card_hashes.end());
+    g_aura_gc_card_hashes.clear();
+}
+
+extern "C" void aura_gc_card_drain_vals(std::vector<std::int64_t>& out) {
+    std::scoped_lock lock(g_aura_gc_card_mtx);
+    if (g_aura_gc_card_vals.empty())
+        return;
+    out.insert(out.end(), g_aura_gc_card_vals.begin(), g_aura_gc_card_vals.end());
+    g_aura_gc_card_vals.clear();
 }
 
 // Issue #5739: scheduler-cooperative incremental GC hook (yield & worker-idle).

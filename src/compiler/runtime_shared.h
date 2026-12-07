@@ -305,16 +305,23 @@ extern "C" void aura_gc_satb_record_slow(std::int64_t raw_val) noexcept;
 extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out);
 
 // Issue #5736: one flag word for every write barrier. The hot path loads
-// this once. A slow path then dispatches. kCard stays clear until a
-// non-moving generational prototype (#5744) is accepted.
+// this once. A slow path then dispatches. kCard is armed while sticky-mark-bit
+// generational mode (#5744, AURA_GC_STICKY=1) holds live old marks.
 inline constexpr std::uint32_t kAuraGcBarrierSatb = 1u;
 inline constexpr std::uint32_t kAuraGcBarrierArena = 2u;
 inline constexpr std::uint32_t kAuraGcBarrierCard = 4u;
 // Issue #5736: AURA_GC_VERIFY arms the missed-promotion checker while marking.
 inline constexpr std::uint32_t kAuraGcBarrierVerify = 8u;
 extern std::atomic<std::uint32_t> g_aura_gc_barrier_flags;
+extern std::atomic<std::uint32_t> g_aura_gc_card_active;
 extern "C" void aura_gc_barrier_note_arena_push() noexcept;
 extern "C" void aura_gc_barrier_note_arena_pop() noexcept;
+// Issue #5744: process-wide remembered-set hooks for JIT/C-ABI mutators that
+// cannot reach Evaluator directly (drained during sticky minor mark & remark).
+extern "C" void aura_gc_card_record_hash(std::size_t hash_idx) noexcept;
+extern "C" void aura_gc_card_record_val(std::int64_t raw_val) noexcept;
+extern "C" void aura_gc_card_drain_hashes(std::vector<std::size_t>& out);
+extern "C" void aura_gc_card_drain_vals(std::vector<std::int64_t>& out);
 
 // Issue #5736: measurement-only force. AURA_GC_BARRIER_FORCE_SATB sets this
 // and the collector's satb clear skips unsetting the bit, so a benchmark can
