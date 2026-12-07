@@ -249,6 +249,14 @@ public:
         return a != b.view();
     }
 
+    // Fresh-slot append: the slot is known empty. Same bytes as assign();
+    // kept as a distinct door so a bulk append documents its invariant.
+    void assign_fresh(std::string_view s) { assign(s); }
+    void assign_fresh(const std::string& s) { assign(std::string_view(s)); }
+    void assign_fresh(const char* s) { assign(std::string_view(s == nullptr ? "" : s)); }
+    void assign_fresh(std::string&& s) { assign(std::move(s)); }
+    void assign_fresh(const StringSlot& s) { assign(s.view()); }
+    void assign_fresh() noexcept { clear(); }
     void assign() noexcept { clear(); }
     void assign(std::string_view s) {
         if (std::string* p = long_.load(std::memory_order_acquire)) {
@@ -489,6 +497,36 @@ public:
         (*b)[i & kBlockMask].assign(std::forward<Args>(args)...);
         size_.store(i + 1, std::memory_order_release);
         return i;
+    }
+
+    // Issue #5856: append a batch of short views to the tail in one
+    // publication. Caller fills ids; returns the number appended (capped by
+    // slot space). Single writer, same contract as emplace_back.
+    size_type append_views_bulk(std::span<const std::string_view> views,
+                                std::span<std::uint64_t> ids) {
+        const size_type start = size_.load(std::memory_order_relaxed);
+        size_type n = std::min({views.size(), ids.size(), kMaxSlots - start});
+        if (n == 0)
+            return 0;
+        Block* b = nullptr;
+        size_type cur_blk = static_cast<size_type>(-1);
+        for (size_type k = 0; k < n; ++k) {
+            const size_type i = start + k;
+            const size_type blk = i >> kBlockSlotBits;
+            if (blk != cur_blk) {
+                b = ensure_block(i);
+                if (b == nullptr) [[unlikely]] {
+                    n = k;
+                    break;
+                }
+                cur_blk = blk;
+            }
+            (*b)[i & kBlockMask].assign_fresh(views[k]);
+            ids[k] = static_cast<std::uint64_t>(i);
+        }
+        if (n != 0)
+            size_.store(start + n, std::memory_order_release);
+        return n;
     }
 
     // Grow with empty slots / shrink (destroys the tail: quiescent only).
@@ -774,6 +812,34 @@ public:
     // semantics as mint_locked_bulk.
     template <class... Args> std::uint64_t mint_locked_bulk_silent(Args&&... args) {
         return mint_locked_impl(false, false, false, std::forward<Args>(args)...);
+    }
+
+    // Issue #5856: range mint for a bulk string batch (make_rows_typed).
+    // Caller holds mu_ (or owns an unbound heap). Reused free slots are
+    // filled one by one; the append tail is published once. No index, hook
+    // or perf work: the caller accounts/roots the batch, exactly like
+    // mint_locked_bulk_silent.
+    std::size_t mint_views_bulk(std::span<const std::string_view> views,
+                                std::span<std::uint64_t> ids) {
+        const std::size_t n = std::min(views.size(), ids.size());
+        std::size_t done = 0;
+        while (done < n && !free_slots_.empty()) {
+            const auto idx = free_slots_.back();
+            free_slots_.pop_back();
+            if (idx >= v_.size()) [[unlikely]]
+                continue;
+            if (idx < slot_free_.size())
+                slot_free_[idx] = 0;
+            unindex_slot_locked(idx);
+            invalidate_cp_index_locked(idx);
+            v_[idx].assign(views[done]);
+            ids[done++] = static_cast<std::uint64_t>(idx);
+        }
+        if (done < n)
+            done += v_.append_views_bulk(views.subspan(done), ids.subspan(done));
+        if (slot_free_.size() < v_.size())
+            slot_free_.resize(v_.size(), 0);
+        return done;
     }
 
     // ── Issue #4714 Row 2: exclusive slot batches (the production mint) ──

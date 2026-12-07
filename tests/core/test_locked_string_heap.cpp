@@ -32,6 +32,7 @@
 #include "compiler/locked_string_heap.hh"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -538,6 +539,39 @@ void ac8_inline_slots_5856() {
           "5856: an unmarked bulk is reclaimed");
 }
 
+
+// Issue #5856: range mint of a make_rows_typed string batch. One tail
+// publication, reused free slots first, no per-string mint call.
+void ac9_bulk_views_5856() {
+    std::println("\n--- AC9: #5856 bulk string views ---");
+    LockedStringHeap h;
+    (void)h.mint(std::string_view("seed"));
+    const std::string long_s(80, 'L');
+    const std::array<std::string_view, 4> views = {
+        std::string_view("2026-01-01 00:00:00"), std::string_view(long_s),
+        std::string_view("short"), std::string_view("2026-01-01 00:00:01")};
+    std::array<std::uint64_t, 4> ids{};
+    const auto n = h.mint_views_bulk(views, ids);
+    CHECK(n == views.size(), "5856: range mint appends the whole batch");
+    for (std::size_t i = 0; i < n; ++i)
+        CHECK(h.view_at(ids[i]) == views[i], "5856: range-minted slot reads back its view");
+    CHECK(!h[ids[0]].is_long() && h[ids[1]].is_long(),
+          "5856: short stays inline, long uses the fallback");
+
+    // Release one slot, then a second range mint reuses it first.
+    std::vector<std::uint8_t> seen(h.size(), 1);
+    std::vector<std::uint8_t> free_at(h.size(), 0);
+    seen[ids[2]] = 0;
+    (void)h.release_unmarked(seen, free_at);
+    CHECK(h.slot_is_free(ids[2]), "5856: range slot released");
+    const std::array<std::string_view, 2> again = {std::string_view("reused"),
+                                                   std::string_view("tail")};
+    std::array<std::uint64_t, 2> ids2{};
+    CHECK(h.mint_views_bulk(again, ids2) == 2, "5856: second range mint appends");
+    CHECK(ids2[0] == ids[2], "5856: range mint reuses the released slot first");
+    CHECK(h.view_at(ids2[1]) == "tail", "5856: range tail reads back");
+}
+
 } // namespace
 
 int main() {
@@ -549,6 +583,7 @@ int main() {
     ac6_content_index_5146();
     ac7_duplicate_content_5335();
     ac8_inline_slots_5856();
+    ac9_bulk_views_5856();
     std::println("\n=== test_locked_string_heap: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

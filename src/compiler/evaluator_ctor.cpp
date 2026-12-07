@@ -351,13 +351,21 @@ Evaluator::Evaluator() {
                 std::vector<std::size_t> sids;
                 if (stamps)
                     sids.reserve(strs.size());
+                std::vector<std::string_view> views;
+                views.reserve(strs.size());
                 std::size_t sbytes = 0;
                 for (const auto& s : strs) {
-                    const auto sid = string_heap_.mint_locked_bulk_silent(s.text);
+                    views.push_back(s.text);
                     sbytes += sizeof(aura::compiler::StringSlot) + s.text.size();
+                }
+                std::vector<std::uint64_t> ids(strs.size());
+                const std::size_t minted = string_heap_.mint_views_bulk(views, ids);
+                for (std::size_t k = minted; k < strs.size(); ++k)
+                    ids[k] = string_heap_.mint_locked_bulk_silent(views[k]);
+                for (std::size_t k = 0; k < strs.size(); ++k) {
                     if (stamps)
-                        sids.push_back(static_cast<std::size_t>(sid));
-                    cells[s.index] = types::make_string(sid);
+                        sids.push_back(static_cast<std::size_t>(ids[k]));
+                    cells[strs[k].index] = types::make_string(ids[k]);
                 }
                 if (!strs.empty())
                     aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::String,
