@@ -3,6 +3,7 @@
 
 module;
 
+#include <cstring>
 
 module aura.compiler.evaluator;
 

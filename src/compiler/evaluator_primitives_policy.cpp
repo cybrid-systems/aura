@@ -3,6 +3,8 @@
 
 module;
 
+#include <cstring>
+
 #include "runtime_shared.h"
 #include "hash_meta.h" // Issue #4612: hash_slot_is_live (tombstone)
 

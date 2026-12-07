@@ -4,6 +4,8 @@
 
 module;
 
+#include <cstring>
+
 #include "runtime_shared.h"
 #include "prim_heap_quota.hh"      // Issue #2917 recovery can raise soft quotas
 #include "security_side_effect.hh" // AURA_SIDE_EFFECT_PRIM / agent: → Mutate (#2057/#2152)
