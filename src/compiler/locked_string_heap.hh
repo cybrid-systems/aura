@@ -251,7 +251,13 @@ public:
 
     // Fresh-slot append: the slot is known empty. Same bytes as assign();
     // kept as a distinct door so a bulk append documents its invariant.
-    void assign_fresh(std::string_view s) { assign(s); }
+    void assign_fresh(std::string_view s) {
+        if (s.size() <= kInlineBytes) {
+            copy_inline(s);
+            return;
+        }
+        long_.store(new std::string(s), std::memory_order_release);
+    }
     void assign_fresh(const std::string& s) { assign(std::string_view(s)); }
     void assign_fresh(const char* s) { assign(std::string_view(s == nullptr ? "" : s)); }
     void assign_fresh(std::string&& s) { assign(std::move(s)); }

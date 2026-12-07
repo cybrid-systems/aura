@@ -1672,7 +1672,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     std::scoped_lock lk(ev.alloc_storage_lock_);
                     if (vidx >= ev.vector_heap_.size())
                         return types::make_int(-1);
-                    elems = ev.vector_heap_[vidx];
+                    elems.assign(ev.vector_heap_[vidx].begin(), ev.vector_heap_[vidx].end());
                 }
                 const auto bv_sym = ev.intern_symbol("bytevector");
                 const std::size_t offset0 = (!elems.empty() && elems[0] == bv_sym) ? 1 : 0;

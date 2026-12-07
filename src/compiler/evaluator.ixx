@@ -1850,6 +1850,123 @@ export struct Pair {
     types::EvalValue cdr;
 };
 
+// Issue #5856: vector_heap_ element with inline storage for the small
+// vectors a row decoder produces (float4[], tiny tuples). Keeps the
+// std::vector surface the engine/markers/printers use; a value that grows
+// past N elements falls back to one heap block. This removes the per-row
+// allocation that dominated make_rows_typed's float-array column.
+export template <class T, std::size_t N = 2> class SmallVector {
+public:
+    SmallVector() noexcept = default;
+    template <class It> SmallVector(It first, It last) { assign(first, last); }
+    SmallVector(std::initializer_list<T> init) { assign(init.begin(), init.end()); }
+    SmallVector(std::size_t n, const T& init) { assign(n, init); }
+    SmallVector(const SmallVector& o) { assign(o.begin(), o.end()); }
+    SmallVector& operator=(const SmallVector& o) {
+        if (this != &o)
+            assign(o.begin(), o.end());
+        return *this;
+    }
+    SmallVector(SmallVector&& o) noexcept
+        : ptr_(o.ptr_)
+        , size_(o.size_)
+        , cap_(o.cap_) {
+        if (!o.heap()) {
+            for (std::size_t i = 0; i < o.size_; ++i)
+                inl_[i] = o.inl_[i];
+        }
+        o.ptr_ = nullptr;
+        o.size_ = 0;
+        o.cap_ = N;
+    }
+    SmallVector& operator=(SmallVector&& o) noexcept {
+        if (this != &o) {
+            release();
+            ptr_ = o.ptr_;
+            size_ = o.size_;
+            cap_ = o.cap_;
+            if (!o.heap()) {
+                for (std::size_t i = 0; i < o.size_; ++i)
+                    inl_[i] = o.inl_[i];
+            }
+            o.ptr_ = nullptr;
+            o.size_ = 0;
+            o.cap_ = N;
+        }
+        return *this;
+    }
+    ~SmallVector() { release(); }
+
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+    [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
+    [[nodiscard]] std::size_t capacity() const noexcept { return cap_; }
+    [[nodiscard]] T* data() noexcept { return heap() ? ptr_ : inl_; }
+    [[nodiscard]] const T* data() const noexcept { return heap() ? ptr_ : inl_; }
+    T* begin() noexcept { return data(); }
+    T* end() noexcept { return data() + size_; }
+    const T* begin() const noexcept { return data(); }
+    const T* end() const noexcept { return data() + size_; }
+    T& operator[](std::size_t i) noexcept { return data()[i]; }
+    const T& operator[](std::size_t i) const noexcept { return data()[i]; }
+    T& back() noexcept { return data()[size_ - 1]; }
+    const T& back() const noexcept { return data()[size_ - 1]; }
+
+    void reserve(std::size_t n) {
+        if (n <= cap_)
+            return;
+        auto* next = new T[n];
+        for (std::size_t i = 0; i < size_; ++i)
+            next[i] = data()[i];
+        release();
+        ptr_ = next;
+        cap_ = n;
+    }
+    void push_back(const T& v) {
+        if (size_ == cap_)
+            reserve(cap_ * 2);
+        data()[size_++] = v;
+    }
+    template <class It> void assign(It first, It last) {
+        size_ = 0;
+        for (; first != last; ++first)
+            push_back(*first);
+    }
+    void assign(std::size_t n, const T& v) {
+        clear();
+        reserve(n);
+        for (std::size_t i = 0; i < n; ++i)
+            data()[size_++] = v;
+    }
+    void clear() noexcept { size_ = 0; }
+    // Reclaim a large heap block (GC reclaim of an oversized vector) while
+    // keeping the inline representation.
+    void clear_and_release() noexcept {
+        if (heap()) {
+            delete[] ptr_;
+            ptr_ = nullptr;
+        }
+        size_ = 0;
+        cap_ = N;
+    }
+
+private:
+    [[nodiscard]] bool heap() const noexcept { return cap_ > N; }
+    void release() noexcept {
+        if (heap())
+            delete[] ptr_;
+        ptr_ = nullptr;
+        size_ = 0;
+        cap_ = N;
+    }
+
+    T inl_[N]{};
+    T* ptr_ = nullptr;
+    std::uint32_t size_ = 0;
+    std::uint32_t cap_ = N;
+};
+
+export using EvalVector = SmallVector<types::EvalValue, 2>;
+
 #include "compiler/pair_heap.hh" // Issue #5740: stable-address PairHeap + PairTlab
 
 // Issue #4744: one channel:send payload. Strings keep the #4714
@@ -2355,7 +2472,7 @@ namespace primitives_detail {
                                              PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              std::vector<EvalValue>& error_values,
-                                             std::vector<std::vector<EvalValue>>& vector_heap,
+                                             std::vector<EvalVector>& vector_heap,
                                              std::atomic<std::uint64_t>* primitive_error_counter,
                                              Evaluator& ev);
     void register_math_regex_and_arithmetic_primitives(
@@ -3118,9 +3235,7 @@ public:
     ::aura::compiler::LockedStringHeap& string_heap_mut() { return string_heap_; }
     // Issue #4468: result printing walks elements. The slot index is not
     // the vector's external representation.
-    [[nodiscard]] std::span<const std::vector<types::EvalValue>> vector_heap() const noexcept {
-        return vector_heap_;
-    }
+    [[nodiscard]] std::span<const EvalVector> vector_heap() const noexcept { return vector_heap_; }
 
     // Issue #5699: an aura_ext primitive the interpreter's integer loop may
     // call in place (PURE, not BLOCKING / FIBER_AWARE). Empty for any other
@@ -10900,7 +11015,7 @@ private:
     // Issue #4717: the write-only last_warn_level_ mirror was removed;
     // concurrent bodies raced its std::string assign and nothing read it.
 
-    std::vector<std::vector<types::EvalValue>> vector_heap_;
+    std::vector<EvalVector> vector_heap_;
     // Issue #4298: owner record parallel to vector_heap_. Same encoding as
     // pair_slot_tenants_ (0 = never stamped, else tenant+1).
     std::vector<std::uint64_t> vector_slot_tenants_;
@@ -22555,13 +22670,11 @@ inline std::string escape_code_string(std::string_view text) {
     return out;
 }
 
-export inline std::string format_value(const types::EvalValue& v,
-                                       ::aura::compiler::StringPoolView heap, const PairHeap& pairs,
-                                       int depth = 0, const Primitives* primitives = nullptr,
-                                       std::span<const std::string> keywords = {},
-                                       std::span<const std::vector<types::EvalValue>> vectors = {},
-                                       std::span<const std::string> symbols = {},
-                                       bool escape_strings = false) {
+export inline std::string
+format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
+             const PairHeap& pairs, int depth = 0, const Primitives* primitives = nullptr,
+             std::span<const std::string> keywords = {}, std::span<const EvalVector> vectors = {},
+             std::span<const std::string> symbols = {}, bool escape_strings = false) {
     const int max_depth = 64;
     if (depth > max_depth)
         return "...";

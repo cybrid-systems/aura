@@ -3829,7 +3829,7 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
         result_elems.push_back(build_hash(tkv));
     }
     auto rvidx = ev.vector_heap_.size();
-    ev.vector_heap_.push_back(std::move(result_elems));
+    ev.vector_heap_.emplace_back(result_elems.begin(), result_elems.end());
 
     auto sidx = ev.push_string_heap(status_str);
 
@@ -6734,7 +6734,7 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
                 agent_elems.push_back(build_orch_hash(ekv));
             }
             const auto vidx = ev.vector_heap_.size();
-            ev.vector_heap_.push_back(std::move(agent_elems));
+            ev.vector_heap_.emplace_back(agent_elems.begin(), agent_elems.end());
             aura::orch::g_orch_module_stats.agent_directory_total.fetch_add(
                 1, std::memory_order_relaxed);
             aura::orch::g_orch_module_stats.agent_directory_entries_total.fetch_add(
@@ -8499,7 +8499,7 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
     wf_root.retire_idle_ephemeral_child(&wf_scope);
 
     auto svidx = ev.vector_heap_.size();
-    ev.vector_heap_.push_back(std::move(stage_out));
+    ev.vector_heap_.emplace_back(stage_out.begin(), stage_out.end());
     auto residual_ev = push_str(aura::orch::residual_preference_name(residual));
     auto residual_action_ev = push_str(residual_action);
     std::vector<std::pair<std::string, EvalValue>> kv = {

@@ -240,13 +240,11 @@ namespace {
     // the cross-tenant isolation gate (#4505). A denied probe is NOT a
     // "missing key" in the diagnostic sense: the caller must read it as
     // absent (void), never raise a "key not found" error on it.
-    [[nodiscard]] bool eval_hash_keys_eq(const EvalValue& a, const EvalValue& b,
-                                         ::aura::compiler::StringPoolView sh,
-                                         const PairHeap* pairs = nullptr,
-                                         const std::vector<std::vector<EvalValue>>* vh = nullptr,
-                                         int depth = 0, Evaluator* tenant_ev = nullptr,
-                                         std::string_view tenant_op = {},
-                                         bool* denied_out = nullptr) noexcept {
+    [[nodiscard]] bool
+    eval_hash_keys_eq(const EvalValue& a, const EvalValue& b, ::aura::compiler::StringPoolView sh,
+                      const PairHeap* pairs = nullptr, const std::vector<EvalVector>* vh = nullptr,
+                      int depth = 0, Evaluator* tenant_ev = nullptr,
+                      std::string_view tenant_op = {}, bool* denied_out = nullptr) noexcept {
         if (a.val == b.val)
             return true;
         if (is_int(a) && is_int(b))
@@ -347,7 +345,7 @@ namespace {
     [[nodiscard]] std::size_t
     eval_hash_probe(const FlatHashTable* ht, std::uint64_t kh, const EvalValue& key,
                     ::aura::compiler::StringPoolView sh, const PairHeap* pairs,
-                    const std::vector<std::vector<EvalValue>>* vh, Evaluator* tenant_ev,
+                    const std::vector<EvalVector>* vh, Evaluator* tenant_ev,
                     std::string_view tenant_op, bool* denied_out = nullptr) noexcept {
         const auto* meta = ht->metadata();
         const auto* keys = ht->keys();
@@ -917,7 +915,7 @@ std::uint64_t RegSplitParts::immutable_vector_arena_bytes() {
 
 void RegSplitParts::register_vector_core_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
-    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
+    std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1195,7 +1193,7 @@ void RegSplitParts::register_vector_core_primitives(
 
 void RegSplitParts::register_vector_seq_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
-    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
+    std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1397,7 +1395,7 @@ void RegSplitParts::register_vector_seq_primitives(
 
 void RegSplitParts::register_vector_mutate_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
-    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
+    std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1712,7 +1710,7 @@ void RegSplitParts::register_vector_mutate_primitives(
 
 void RegSplitParts::register_hash_basic_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
-    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
+    std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1979,7 +1977,7 @@ void RegSplitParts::register_hash_basic_primitives(
 
 void RegSplitParts::register_hash_mutate_primitives(
     PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
-    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
+    std::vector<EvalValue>& error_values, std::vector<EvalVector>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -2207,7 +2205,7 @@ namespace {
     [[nodiscard]] std::uint32_t hot_parse_ac_flags(const EvalValue& v, Evaluator& ev,
                                                    const PairHeap& pairs,
                                                    const ::aura::compiler::LockedStringHeap& sh,
-                                                   const std::vector<std::vector<EvalValue>>& vh) {
+                                                   const std::vector<EvalVector>& vh) {
         if (is_int(v))
             return static_cast<std::uint32_t>(as_int(v));
         std::uint32_t flags = 0u;
@@ -2266,7 +2264,7 @@ namespace {
     }
 
     [[nodiscard]] bool hot_extract_1d_f64(const EvalValue& v, const PairHeap& pairs,
-                                          const std::vector<std::vector<EvalValue>>& vh,
+                                          const std::vector<EvalVector>& vh,
                                           std::vector<double>& out) {
         out.clear();
         if (is_vector(v)) {
@@ -2300,7 +2298,7 @@ namespace {
     }
 
     [[nodiscard]] bool hot_extract_matrix_f64(const EvalValue& v, const PairHeap& pairs,
-                                              const std::vector<std::vector<EvalValue>>& vh,
+                                              const std::vector<EvalVector>& vh,
                                               std::vector<double>& out, std::size_t& out_rows,
                                               std::size_t& out_dim) {
         out.clear();
@@ -2311,7 +2309,7 @@ namespace {
             const auto vid = as_vector_idx(v);
             if (vid >= vh.size() || vh[vid].empty())
                 return false;
-            row_vals = vh[vid];
+            row_vals.assign(vh[vid].begin(), vh[vid].end());
         } else if (is_pair(v)) {
             EvalValue cur = v;
             while (is_pair(cur)) {
@@ -2401,8 +2399,8 @@ namespace {
 
     // Elements of a vector (borrowed) or a proper list (copied into scratch).
     [[nodiscard]] bool hot_elems(const EvalValue& v, const PairHeap& pairs,
-                                 const std::vector<std::vector<EvalValue>>& vh,
-                                 std::vector<EvalValue>& scratch, std::span<const EvalValue>& out) {
+                                 const std::vector<EvalVector>& vh, std::vector<EvalValue>& scratch,
+                                 std::span<const EvalValue>& out) {
         if (is_vector(v)) {
             const auto vid = as_vector_idx(v);
             if (vid >= vh.size())
@@ -2445,8 +2443,7 @@ namespace {
 
     void register_hot_native_primitives(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
-                                        std::vector<std::vector<EvalValue>>& vector_heap,
-                                        Evaluator& ev) {
+                                        std::vector<EvalVector>& vector_heap, Evaluator& ev) {
         // (ac:build patterns [flags ...]) -> handle:int | ()
         register_prim(
             add, ev, "ac:build",
@@ -2803,7 +2800,7 @@ namespace {
 void register_vector_and_hash_primitives(PrimRegistrar add, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          std::vector<EvalValue>& error_values,
-                                         std::vector<std::vector<EvalValue>>& vector_heap,
+                                         std::vector<EvalVector>& vector_heap,
                                          std::atomic<std::uint64_t>* primitive_error_counter,
                                          Evaluator& ev) {
     RegSplitParts::register_vector_core_primitives(add, pairs, string_heap, error_values,

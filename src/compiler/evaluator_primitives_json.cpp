@@ -892,7 +892,7 @@ void RegSplitParts::register_json_codec_primitives(
                         const auto heap = ev.vector_heap();
                         if (idx >= heap.size())
                             return "null";
-                        elems = heap[idx];
+                        elems.assign(heap[idx].begin(), heap[idx].end());
                     }
                     std::string r = "[";
                     for (std::size_t i = 0; i < elems.size(); ++i) {

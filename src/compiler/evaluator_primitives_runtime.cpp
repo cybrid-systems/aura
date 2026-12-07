@@ -210,7 +210,7 @@ namespace {
     // IsolationDeny); the caller converts to the primitive error.
     static bool fmt_payload_denied(Evaluator& ev, ::aura::compiler::StringPoolView heap,
                                    const PairHeap& pairs,
-                                   std::span<const std::vector<EvalValue>> vectors,
+                                   std::span<const ::aura::compiler::EvalVector> vectors,
                                    const EvalValue& v, int depth) {
         if (depth > 64)
             return false;
@@ -251,7 +251,7 @@ namespace {
 
     static std::string fmt_val_to_string(const EvalValue& v, ::aura::compiler::StringPoolView heap,
                                          const PairHeap& pairs, bool quote, int depth,
-                                         std::span<const std::vector<EvalValue>> vectors,
+                                         std::span<const ::aura::compiler::EvalVector> vectors,
                                          std::span<const std::string> symbols,
                                          std::span<const std::string> keywords = {}) {
         std::string out;
@@ -356,7 +356,7 @@ namespace {
     static void io_print_val(const EvalValue& v, ::aura::compiler::StringPoolView heap,
                              const PairHeap& pairs, bool quote, int depth,
                              std::span<const std::string> keywords,
-                             std::span<const std::vector<EvalValue>> vectors,
+                             std::span<const ::aura::compiler::EvalVector> vectors,
                              std::span<const std::string> symbols) {
         if (depth > 64) {
             std::print(stdout, "...");
@@ -565,7 +565,7 @@ namespace {
     // the friend registration lambdas.
     static bool io_walk_tenant_allows(const EvalValue& v, Evaluator& ev,
                                       ::aura::compiler::StringPoolView heap, const PairHeap& pairs,
-                                      std::span<const std::vector<EvalValue>> vectors,
+                                      std::span<const ::aura::compiler::EvalVector> vectors,
                                       std::string_view op, int depth) {
         if (depth > 64)
             return true; // nested truncation: printer emits "..." and reads no byte

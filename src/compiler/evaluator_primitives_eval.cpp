@@ -876,7 +876,7 @@ std::optional<std::string> RegSplitParts::datum_print(Evaluator& ev, const EvalV
             const auto idx = types::as_vector_idx(v);
             if (idx >= ev.vector_heap_.size())
                 return std::nullopt;
-            elems = ev.vector_heap_[idx];
+            elems.assign(ev.vector_heap_[idx].begin(), ev.vector_heap_[idx].end());
         }
         std::string out = "#(";
         for (std::size_t i = 0; i < elems.size(); ++i) {

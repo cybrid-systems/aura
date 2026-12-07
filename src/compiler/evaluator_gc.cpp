@@ -1821,7 +1821,7 @@ namespace {
     [[nodiscard]] bool gc_concurrent_mark_enabled_5740() noexcept;
     std::uint64_t parallel_mark_pair_packets_5740(
         std::vector<EvalValue>& work, const PairHeap& pairs, const CellHeap& cells,
-        const std::vector<std::vector<EvalValue>>& vecs, std::vector<std::uint8_t>& seen_pair,
+        const std::vector<EvalVector>& vecs, std::vector<std::uint8_t>& seen_pair,
         std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
         std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
         std::uint64_t jit_base, std::size_t& out_marked_count);
@@ -1846,7 +1846,7 @@ struct FileModeMarkContext {
     std::unordered_set<std::uint64_t>& live_tw;
     const Evaluator::FileModeReclaimView& view;
     const PairHeap& pairs;
-    const std::vector<std::vector<EvalValue>>& vector_heap;
+    const std::vector<EvalVector>& vector_heap;
     const CellHeap& cells;
     const std::vector<EvalValue>& error_values;
     std::vector<std::uint8_t>& seen_opaque;
@@ -2896,7 +2896,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             }
             if (!vector_on_freelist_[i]) {
                 if (vector_heap_[i].capacity() > 64)
-                    std::vector<EvalValue>{}.swap(vector_heap_[i]);
+                    vector_heap_[i].clear_and_release();
                 else
                     vector_heap_[i].clear();
             }
@@ -3933,7 +3933,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             }
             if (!vector_on_freelist_[i]) {
                 if (vector_heap_[i].capacity() > 64)
-                    std::vector<EvalValue>{}.swap(vector_heap_[i]);
+                    vector_heap_[i].clear_and_release();
                 else
                     vector_heap_[i].clear();
             }
@@ -4114,7 +4114,7 @@ namespace {
     // the exact main mark path.
     std::uint64_t parallel_mark_pair_packets_5740(
         std::vector<EvalValue>& work, const PairHeap& pairs, const CellHeap& cells,
-        const std::vector<std::vector<EvalValue>>& vecs, std::vector<std::uint8_t>& seen_pair,
+        const std::vector<EvalVector>& vecs, std::vector<std::uint8_t>& seen_pair,
         std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
         std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
         std::uint64_t jit_base, std::size_t& out_marked_count) {
@@ -5437,7 +5437,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         vector_on_freelist_[i])
                         continue;
                     if (vector_heap_[i].capacity() > 64)
-                        std::vector<EvalValue>{}.swap(vector_heap_[i]);
+                        vector_heap_[i].clear_and_release();
                     else
                         vector_heap_[i].clear();
                     vector_on_freelist_[i] = 1;
@@ -6240,11 +6240,11 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
     if (id == old_cap) {
         const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
         const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
-        vector_heap_.push_back(std::move(elems));
+        vector_heap_.emplace_back(elems.begin(), elems.end());
         aura::gc_trace::record_grow_if_over_1ms("vectors", "mint_vector", t0_us, w0_ms, old_cap,
                                                 vector_heap_.capacity());
     } else {
-        vector_heap_.push_back(std::move(elems));
+        vector_heap_.emplace_back(elems.begin(), elems.end());
     }
     if (vector_on_freelist_.size() < vector_heap_.size())
         vector_on_freelist_.resize(vector_heap_.size(), 0);
@@ -6433,6 +6433,44 @@ bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalVal
     const bool inc = inc_gc_active_.load(std::memory_order_relaxed);
     const std::uint64_t arena_id =
         req_frame != nullptr ? static_cast<std::uint64_t>(req_frame->id) : 0;
+    // Issue #5856: the common fresh batch has no reuse candidates. Claim the
+    // whole tail and batch the side-table writes/roots instead of running
+    // the per-vector bookkeeping n times.
+    if (vector_reuse_freelist_.empty()) {
+        const std::size_t start = vector_heap_.size();
+        const std::size_t end = start + n;
+        vector_heap_.resize(end);
+        std::fill(vector_on_freelist_.begin() + static_cast<std::ptrdiff_t>(start),
+                  vector_on_freelist_.begin() + static_cast<std::ptrdiff_t>(end), 0);
+        std::fill(vector_workspace_reachable_.begin() + static_cast<std::ptrdiff_t>(start),
+                  vector_workspace_reachable_.begin() + static_cast<std::ptrdiff_t>(end), 0);
+        if (stamps)
+            std::fill(vector_slot_tenants_.begin() + static_cast<std::ptrdiff_t>(start),
+                      vector_slot_tenants_.begin() + static_cast<std::ptrdiff_t>(end), stamp);
+        std::fill(vector_arena_owner_.begin() + static_cast<std::ptrdiff_t>(start),
+                  vector_arena_owner_.begin() + static_cast<std::ptrdiff_t>(end), arena_id);
+        std::uint64_t frame_bytes = 0;
+        for (std::size_t k = 0; k < n; ++k) {
+            const auto elems = items[k];
+            auto vlayout = static_cast<std::uint8_t>(GcObjLayout::NoPointers);
+            for (const auto& el : elems) {
+                if (!gc_raw_is_no_pointer_imm(el.val)) {
+                    vlayout = static_cast<std::uint8_t>(GcObjLayout::Mixed);
+                    break;
+                }
+            }
+            const std::size_t id = start + k;
+            vector_heap_[id].assign(elems.begin(), elems.end());
+            vector_layout_[id] = vlayout;
+            ids[k] = id;
+            frame_bytes += sizeof(EvalVector) + elems.size() * sizeof(types::EvalValue);
+        }
+        if (req_frame != nullptr) {
+            req_frame->push_slot_range(req_frame->vectors_head, start, n);
+            req_frame->note_alloc_n(frame_bytes, n);
+        }
+        return true;
+    }
     for (std::size_t k = 0; k < n; ++k) {
         const auto elems = items[k];
         // Issue #5737: NoPointers iff every element is a non-pointer imm.
@@ -6869,7 +6907,7 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
                 }
                 if (idx < vector_heap_.size())
-                    elems = vector_heap_[idx];
+                    elems.assign(vector_heap_[idx].begin(), vector_heap_[idx].end());
             }
             for (const auto& el : elems)
                 work.push_back(el);

@@ -2175,7 +2175,7 @@ void RegSplitParts::register_memory_pressure_primitives(
 
         // Suggestions vector
         auto sugg_vidx = ev.vector_heap_.size();
-        ev.vector_heap_.push_back(std::move(suggestions));
+        ev.vector_heap_.emplace_back(suggestions.begin(), suggestions.end());
 
         bool ok = true;
         ok = ok && hput("level", make_string(level_idx));

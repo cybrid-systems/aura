@@ -1649,7 +1649,7 @@ void ObservabilityPrims::register_jit_p10(PrimRegistrar add, Evaluator& ev) {
             result.push_back(build_hash(kv));
         }
         auto vidx = ev.vector_heap_.size();
-        ev.vector_heap_.push_back(std::move(result));
+        ev.vector_heap_.emplace_back(result.begin(), result.end());
         return make_vector(vidx);
     });
 }
