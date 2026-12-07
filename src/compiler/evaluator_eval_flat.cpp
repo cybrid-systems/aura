@@ -12878,7 +12878,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (cl.pool)
                 tail_env->set_pool(cl.pool);
             for (std::size_t i = 0; i < cargs.size(); ++i) {
-                tail_env->bind_symid(cl.params[i], std::move(cargs[i]));
+                tail_env->bind_symid_fast(cl.params[i], std::move(cargs[i]));
             }
             if (cl.dotted && !cl.params.empty()) {
                 // Issue #4733: the hot dotted-call spine used
@@ -12891,7 +12891,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     const auto pid = mint_pair(rest_args[i - 1], rest, /*check_quota=*/false);
                     rest = make_pair(pid);
                 }
-                tail_env->bind_symid(cl.params.back(), rest);
+                tail_env->bind_symid_fast(cl.params.back(), rest);
             }
             bool can_stamp = !cl.dotted && named_count <= 8 && cargs.size() == named_count &&
                              tail_env->bindings_symid().size() == named_count &&

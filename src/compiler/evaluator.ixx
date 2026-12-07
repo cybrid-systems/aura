@@ -764,6 +764,14 @@ public:
     // string-compare lookup with integer-compare. Implemented
     // in evaluator_env.cpp.
     void bind_symid(aura::ast::SymId s, types::EvalValue v);
+    // Issue #5838 phase 3: call-frame parameter bind that keeps only the
+    // SymId slot. bindings_ stays empty, so binding_mirrors_aligned() remains
+    // true and Env::lookup(name) resolves through the SymId primary path.
+    void bind_symid_fast(aura::ast::SymId s, types::EvalValue v);
+    // Issue #5838 phase 3: materialize the string mirror for a frame whose
+    // parameters were bound SymId-only, in slot order, at the first name
+    // lookup / capture. No-op once aligned.
+    void ensure_name_mirror() const;
     // Issue #1539: bind with linear ownership state (defaults via bind_symid = Untracked).
     void bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, std::uint8_t state);
     // Issue #5374: `seal` = false skips the per-bind workspace seal (see
@@ -1054,6 +1062,7 @@ private:
     // bindings_symid_ (integer compare). bind_symid writes to
     // both (and resolves SymId→string via pool_ to mirror).
     std::vector<std::pair<aura::ast::SymId, types::EvalValue>> bindings_symid_;
+    mutable bool name_mirror_pending_ = false; // #5838 phase 3 lazy mirror
     // Issue #4343: SymId → last local index into bindings_symid_ (O(1)
     // global lookup; reverse-scan semantics preserved — bind appends are
     // last-wins so the map tracks the newest index for shadowing).

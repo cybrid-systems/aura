@@ -467,6 +467,7 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             return shadowed;
     }
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
+    ensure_name_mirror();
     // Issue #4350: authoritative O(1) local probes (newest binding wins —
     // the same answer as a reverse scan, since every append re-points the
     // index at the new slot and erasures rebuild it).
@@ -800,6 +801,7 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
 // a cyclic parent_ chain stack-overflowed the C++ call stack.
 // Share aura_env_lookup_depth_slot / MAX_ENV_DEPTH with Env::lookup (#1858/#2650).
 std::optional<EvalValue> Env::lookup_binding(std::string_view n) const {
+    ensure_name_mirror();
     // #1860 depth guard. #5639: index is authoritative once built (#4350).
     if (!env_lookup_enter())
         return std::nullopt;
@@ -1039,6 +1041,7 @@ std::optional<std::size_t> Env::find_symid_slot(aura::ast::SymId s) const {
 }
 
 std::optional<std::size_t> Env::find_name_slot(std::string_view n) const {
+    ensure_name_mirror();
     const auto len = bindings_.size();
     const bool shared = capture_index_ != nullptr && len > 8;
     if (!binding_index_.empty()) {
@@ -1081,11 +1084,44 @@ void Env::bind_symid(aura::ast::SymId s, types::EvalValue v) {
     bind_symid_with_linear_state(s, std::move(v), linear_rt::Untracked);
 }
 
+void Env::bind_symid_fast(aura::ast::SymId s, types::EvalValue v) {
+    auto bind_guard = lock_bindings_exclusive();
+    bindings_symid_.emplace_back(s, std::move(v));
+    note_symid_index_after_append(s);
+    bindings_linear_ownership_state_.push_back(linear_rt::Untracked);
+    name_mirror_pending_ = true;
+    if (owner_ != nullptr && this == &owner_->top_env())
+        owner_->note_top_binding_changed();
+    if (owner_ != nullptr && owner_->env_is_workspace_root(this) && !bindings_symid_.empty())
+        owner_->note_workspace_binding(bindings_symid_.back().second);
+}
+
+void Env::ensure_name_mirror() const {
+    if (!name_mirror_pending_)
+        return;
+    auto* self = const_cast<Env*>(this);
+    self->name_mirror_pending_ = false;
+    if (!self->pool_)
+        return;
+    const auto* pool = self->pool_.load(std::memory_order_acquire);
+    if (pool == nullptr)
+        return;
+    for (std::size_t i = self->bindings_.size(); i < self->bindings_symid_.size(); ++i) {
+        const auto name = pool->resolve(self->bindings_symid_[i].first);
+        if (name.empty())
+            continue;
+        self->bindings_.emplace_back(std::piecewise_construct, std::forward_as_tuple(name),
+                                     std::forward_as_tuple(self->bindings_symid_[i].second));
+        self->note_name_index_after_append(self->bindings_.back().first);
+    }
+}
+
 // Issue #1862 (writer side of lookup_by_symid race): multi-step write
 // to bindings_symid_ / linear state / optional string mirror. No lock
 // — same Env single-writer contract as bind_with_linear_state (#1861).
 // Concurrent lookup_by_symid during this write is unsupported.
 void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, std::uint8_t state) {
+    ensure_name_mirror();
     // Issue #4717: a top-level `define` appends here on the mutating thread
     // while bodies read the same arrays/indexes. Exclusive guard on the
     // shared top env; empty (no cost) on every call frame.
@@ -1134,6 +1170,7 @@ void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, s
 // unsupported; do not add env_mtx_ on this hot path.
 void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::uint8_t state,
                                  bool seal) {
+    ensure_name_mirror();
     auto bind_guard = lock_bindings_exclusive(); // #4717 shared top env
     bindings_.emplace_back(std::string(n), std::move(v));
     note_name_index_after_append(bindings_.back().first);
@@ -1879,6 +1916,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
 // resolution centralized on Evaluator). This keeps frames
 // as pure, index-only data.
 aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId parent_id) {
+    e.ensure_name_mirror(); // #5838 phase 3: capture needs the string mirror
     // Issue #4350: a materialized call env keeps free bindings in
     // cap_snapshot and sets parent_id_ to that frame's parent. Copying
     // only bindings_ would drop the outer named-let and module defines
