@@ -12963,6 +12963,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // (native profile: assemble_nodeview 10.4% self, ~9.4% of the
             // process under let_bind_kind_cached via FlatAST::get).
             name_res_enter(f, p);
+            cur.direct_body_same_flat_pool = (f == cl.flat && p == cl.pool);
             current_env = &*tail_env;
             current_id = cl.body_id;
             // Issue #5700: the body runs after this returns. The owning
@@ -15676,9 +15677,15 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     } nr_scope_5342{this, dbg_prev_nr_uid};
     // Issue #3457: SymId intern is pool-local. TCO / nested
     // eval / a fresh CompilerService::eval snippet swap `p`.
-    bind_sym_intern_pool(p);
-    // Issue #4524: float literal intern is flat-scoped (node ids).
-    bind_float_intern_flat(f);
+    // Issue #5838 phase 4: a closure body entered with the caller's flat/pool
+    // already current does not need these two rebind probes.
+    if (std::exchange(cur.direct_body_same_flat_pool, false)) {
+        // both already bound by the caller's prepare
+    } else {
+        bind_sym_intern_pool(p);
+        // Issue #4524: float literal intern is flat-scoped (node ids).
+        bind_float_intern_flat(f);
+    }
     if (current_id == aura::ast::NULL_NODE)
         return EvalResult(make_void());
     // Issue #273: catch stale NodeIds before tree-walker field access.

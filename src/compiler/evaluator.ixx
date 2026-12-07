@@ -7617,6 +7617,10 @@ private:
             ws_params_heap; // NOLINT(misc-non-private-member-variables-in-classes)
         std::vector<aura::ast::NodeId>
             ws_ann_heap; // NOLINT(misc-non-private-member-variables-in-classes)
+        // Issue #5838 phase 4: the next visit is a closure body whose flat
+        // and pool already equal the caller's, so the per-node intern-pool /
+        // float-intern rebinds are no-ops and can be skipped once.
+        bool direct_body_same_flat_pool = false;
         void pin_if_current_in_tail();
     };
     [[nodiscard]] FlatStep eval_flat_on_if(EvalFlatCursor& cur, const aura::ast::NodeView& v,
