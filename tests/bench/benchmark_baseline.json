@@ -3372,7 +3372,79 @@
   "performance": {
     "schema": 1,
     "platforms": {
-      "linux-aarch64": {},
+      "linux-aarch64": {
+        "pr": {
+          "git_sha": "d66f9721e32a2c55a43e4f71b89105d640abb71b",
+          "aura_version": "aura dev (cfa89cd4ff629e8d6085240d7693ec5dc8d6b7fb)",
+          "runs": 20,
+          "limits": {
+            "s1.p99_to_ref": {
+              "median": 0.033549999999999996,
+              "max": 0.04229444444444444
+            },
+            "s1.max_to_ref": {
+              "median": 0.03435,
+              "max": 0.04393
+            },
+            "s1.pause_fraction": {
+              "median": 0.1396431818181818,
+              "max": 0.16439588235294117
+            },
+            "s2.p99_to_ref": {
+              "median": 0.10873333333333332,
+              "max": 0.14754499999999998
+            },
+            "s2.max_to_ref": {
+              "median": 0.10885,
+              "max": 0.14754499999999998
+            },
+            "s2.pause_fraction": {
+              "median": 0.03241429924242424,
+              "max": 0.047194230769230766
+            },
+            "s2.request_p99_pause_to_ref": {
+              "median": 0.0,
+              "max": 0.0
+            },
+            "s2.collections_per_request": {
+              "median": 0.00625,
+              "max": 0.0071875
+            },
+            "s2.metered_p99_ms": {
+              "median": 3.5,
+              "max": 13.8
+            },
+            "s2.gc_cpu_overrun_windows": {
+              "median": 0.0,
+              "max": 0.0
+            },
+            "s2.lbo_cpu_ratio": {
+              "median": 1.0339972043639616,
+              "max": 1.3338876244346072
+            },
+            "arena.collections_per_request": {
+              "median": 0.0,
+              "max": 0.0046
+            },
+            "jit.primitive_speedup": {
+              "median": 0.711133069828722,
+              "min": 0.5032894736842105
+            },
+            "jit.ffi_speedup": {
+              "median": 1.1195094760312152,
+              "min": 0.7229885057471264
+            },
+            "aot.speedup_over_jit": {
+              "median": 5.147458464579087,
+              "min": 4.2007722007722
+            },
+            "ffi.call_ratio": {
+              "median": 1.0072463768115942,
+              "max": 1.20390625
+            }
+          }
+        }
+      },
       "linux-x86_64": {
         "pr": {
           "git_sha": "d38010dc0da9b2a26050295b3db0977e9267cb4e",
