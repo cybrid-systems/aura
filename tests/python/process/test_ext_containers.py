@@ -197,6 +197,10 @@ _TGC = """(define (churn n)
 (gc-heap)
 (define rs2 (typed-rows 200))
 (display (count-bad rs2 0 0)) (newline)
+; Issue #5856: a fresh bulk row segment after a reclaim (appended pairs and
+; recycled pair ids in the same call) still matches the decoder's cells.
+(define rs3 (typed-rows 3000))
+(display (count-bad rs3 0 0)) (newline)
 """
 
 

@@ -6301,6 +6301,8 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
     const std::size_t bulk_start = bulk ? bulk->begin() : 0;
     const std::size_t bulk_count = bulk ? bulk->size() : 0;
     std::size_t bulk_next = 0;
+    Pair* bulk_entries = nullptr;
+    std::size_t bulk_block_base = 0;
     const bool stamps = tenant_stamps_observable();
     if (stamps && pair_slot_tenants_.size() < need)
         pair_slot_tenants_.resize(need, 0);
@@ -6308,15 +6310,28 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
     const bool inc = inc_gc_active_.load(std::memory_order_relaxed);
     const std::uint64_t arena_id =
         req_frame != nullptr ? static_cast<std::uint64_t>(req_frame->id) : 0;
+    // Issue #5856: the bulk tail is a fresh, unpublished range owned by one
+    // request frame. Clear its GC bitmaps and stamp owners/stamps in one
+    // pass instead of per pair.
+    if (bulk_count != 0) {
+        pair_workspace_reachable_.clear_range(bulk_start, bulk_count);
+        pair_on_freelist_.clear_range(bulk_start, bulk_count);
+        pair_arena_owner_.set_range(bulk_start, bulk_count, arena_id);
+        if (stamps)
+            std::fill_n(pair_slot_tenants_.begin() + static_cast<std::ptrdiff_t>(bulk_start),
+                        bulk_count, stamp);
+    }
     std::vector<std::size_t> reused; // freed pairs taken while a cycle runs
     // what mint_pair does for one pair, with the gates read once (they
     // cannot change while alloc_storage_lock_ is held)
-    auto finish = [&](std::size_t id) {
-        pair_workspace_reachable_.clear(id);
-        if (stamps)
-            pair_slot_tenants_[id] = stamp;
-        pair_arena_owner_.set(id, arena_id);
-        if (req_frame != nullptr) {
+    auto finish = [&](std::size_t id, bool bulk_slot) {
+        if (!bulk_slot) {
+            pair_workspace_reachable_.clear(id);
+            pair_arena_owner_.set(id, arena_id);
+            if (stamps)
+                pair_slot_tenants_[id] = stamp;
+        }
+        if (!bulk_slot && req_frame != nullptr) {
             req_frame->push_slot(req_frame->pairs_head, id);
             req_frame->note_alloc(sizeof(Pair));
         }
@@ -6336,19 +6351,27 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
             }
             if (inc) [[unlikely]]
                 reused.push_back(id);
-            finish(id);
+            finish(id, false);
             return types::make_pair(id);
         }
         std::size_t id = 0;
         if (bulk_next < bulk_count) {
             id = bulk_start + bulk_next++;
-            pairs_[id] = Pair{car, cdr};
-        } else {
-            id = pairs_.size();
-            pairs_.push_back({car, cdr});
+            if (bulk_entries == nullptr || id - bulk_block_base >= PairHeap::kBlockSize) {
+                bulk_block_base = id & ~(PairHeap::kBlockSize - 1);
+                bulk_entries = bulk->entries_at(id);
+            }
+            if (bulk_entries != nullptr)
+                bulk_entries[id & PairHeap::kBlockMask] = Pair{car, cdr};
+            else
+                pairs_[id] = Pair{car, cdr};
+            finish(id, true);
+            return types::make_pair(id);
         }
+        id = pairs_.size();
+        pairs_.push_back({car, cdr});
         pair_on_freelist_.clear(id);
-        finish(id);
+        finish(id, false);
         return types::make_pair(id);
     };
     types::EvalValue out = types::make_void();
@@ -6357,6 +6380,10 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
         for (std::size_t c = ncols; c-- > 0;)
             row = mint1(cells[r * ncols + c], row);
         out = mint1(row, out);
+    }
+    if (bulk_count != 0 && req_frame != nullptr) {
+        req_frame->push_slot_range(req_frame->pairs_head, bulk_start, bulk_count);
+        req_frame->note_alloc_n(sizeof(Pair), bulk_count);
     }
     if (bulk)
         bulk->commit();               // one release publishes the batch

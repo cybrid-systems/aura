@@ -463,6 +463,11 @@ public:
     // exempt note. Not a packed index: generation never reaches all-ones, and
     // slot 0 generation 0 is a live index. Does not record an alias.
     [[nodiscard]] std::uint64_t mint_opaque_slot(std::vector<void*>& oh, void* p);
+    // Issue #5856: resize the generation/freelist side vectors once for a
+    // bulk mint. The paired mint skips the per-slot size sync; the caller
+    // must not append more slots without syncing again.
+    void prepare_opaque_slots(std::size_t n) { sync_opaque_generation(n); }
+    [[nodiscard]] std::uint64_t mint_opaque_slot_presized(std::vector<void*>& oh, void* p);
     // Cover failed. A fresh gen-0 tail is popped. Anything else is recycled
     // so a freelist mint cannot pop_back a different slot.
     void abandon_opaque_slot(std::vector<void*>& oh, std::uint64_t packed);

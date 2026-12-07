@@ -620,7 +620,6 @@ namespace {
             if (packed == ~std::uint64_t{0}) {
                 const auto slot = static_cast<std::uint32_t>(heap.size());
                 heap.push_back(p);
-                g_ext_runtime->note_appended_opaque(heap);
                 packed = types::pack_opaque_index(slot, 0);
             }
             // Issue #3022 / #3291: the slot addresses native memory.
@@ -742,12 +741,13 @@ namespace {
         if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
             lk = std::unique_lock<std::recursive_mutex>(*mu);
         auto& heap = *g_ext_opaques;
+        // Issue #5856: one generation-vector sync for owner + every view slot.
+        g_ext_runtime->prepare_opaque_slots(heap.size() + at.size() + 1);
         auto mint = [&heap](void* p) {
-            auto packed = g_ext_runtime->mint_opaque_slot(heap, p);
+            auto packed = g_ext_runtime->mint_opaque_slot_presized(heap, p);
             if (packed == ~std::uint64_t{0}) {
                 const auto slot = static_cast<std::uint32_t>(heap.size());
                 heap.push_back(p);
-                g_ext_runtime->note_appended_opaque(heap);
                 packed = types::pack_opaque_index(slot, 0);
             }
             aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
@@ -2112,6 +2112,10 @@ void FFIRuntime::register_pin_primitives(RegisterFn add) {
 
 std::uint64_t FFIRuntime::mint_opaque_slot(std::vector<void*>& oh, void* p) {
     sync_opaque_generation(oh.size());
+    return mint_opaque_slot_presized(oh, p);
+}
+
+std::uint64_t FFIRuntime::mint_opaque_slot_presized(std::vector<void*>& oh, void* p) {
     while (!opaque_freelist_.empty()) {
         const auto slot = opaque_freelist_.back();
         opaque_freelist_.pop_back();

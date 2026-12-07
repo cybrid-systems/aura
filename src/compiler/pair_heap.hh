@@ -108,6 +108,9 @@ public:
         }
 
         [[nodiscard]] std::size_t begin() const noexcept { return start_; }
+        [[nodiscard]] Pair* entries_at(std::size_t idx) noexcept {
+            return heap_->block_entries_at(idx);
+        }
         [[nodiscard]] std::size_t end() const noexcept { return end_; }
         [[nodiscard]] std::size_t size() const noexcept { return end_ - start_; }
 
@@ -305,6 +308,30 @@ public:
             return nullptr;
         Block* blk = ensure_block(blk_idx);
         return blk->owners.data();
+    }
+
+    // Issue #5856: one owner id for an unpublished bulk range, block-wise.
+    void set_range(std::size_t start, std::size_t n, std::uint64_t owner_id) {
+        const std::size_t end = start + n;
+        for (std::size_t idx = start; idx < end;) {
+            const std::size_t blk_idx = idx >> kBlockShift;
+            if (blk_idx >= kMaxBlocks)
+                return;
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr) {
+                if (owner_id == 0) {
+                    idx += std::min(end - idx, kBlockSize - (idx & kBlockMask));
+                    continue;
+                }
+                blk = ensure_block(blk_idx);
+            }
+            const std::size_t in_blk = idx & kBlockMask;
+            const std::size_t run = std::min(end - idx, kBlockSize - in_blk);
+            for (std::size_t k = 0; k < run; ++k)
+                blk->owners[in_blk + k].store(owner_id, std::memory_order_relaxed);
+            idx += run;
+        }
+        note_high_water(end);
     }
 
     void note_range_bound(std::size_t end_idx) noexcept { note_high_water(end_idx); }

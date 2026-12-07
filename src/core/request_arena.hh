@@ -287,11 +287,41 @@ struct RequestArenaFrame {
         head->ids[head->count++] = slot_id;
     }
 
+    // Issue #5856: append a contiguous id run (a bulk pair segment) to one
+    // of the frame's slot lists without a per-id call.
+    void push_slot_range(SlotChunk*& head, std::uint64_t first, std::uint64_t count) noexcept {
+        while (count != 0) {
+            if (!head || head->count >= SlotChunk::kCap) {
+                auto* sc =
+                    static_cast<SlotChunk*>(bump_alloc(sizeof(SlotChunk), alignof(SlotChunk)));
+                if (!sc)
+                    return;
+                sc->prev = head;
+                sc->count = 0;
+                head = sc;
+            }
+            const std::uint64_t take = SlotChunk::kCap - head->count;
+            const std::uint64_t run = take < count ? take : count;
+            for (std::uint64_t k = 0; k < run; ++k)
+                head->ids[head->count++] = first + k;
+            first += run;
+            count -= run;
+        }
+    }
+
     void note_alloc(std::uint64_t bytes) noexcept {
         ++alloc_objs;
         alloc_bytes += bytes;
         if (fiber_private)
             ++since_graduation;
+    }
+
+    // Issue #5856: n allocations of `bytes` in one accounting step.
+    void note_alloc_n(std::uint64_t bytes, std::uint64_t n) noexcept {
+        alloc_objs += n;
+        alloc_bytes += bytes * n;
+        if (fiber_private)
+            since_graduation += n;
     }
 
     [[nodiscard]] bool graduation_due() const noexcept {

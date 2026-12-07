@@ -747,7 +747,7 @@ public:
     // #4428 owner record and the vector's growth slack).
     template <class... Args> std::uint64_t mint(Args&&... args) {
         Guard g(mu_, lock_observer_);
-        return mint_locked_impl(true, true, std::forward<Args>(args)...);
+        return mint_locked_impl(true, true, true, std::forward<Args>(args)...);
     }
 
     // Issue #4714: the append half of mint() WITHOUT taking the mutex.
@@ -757,7 +757,7 @@ public:
     // Same obligation as unsafe_storage(): hold the lock, or the heap is
     // unbound (single-owner).
     template <class... Args> std::uint64_t mint_locked(Args&&... args) {
-        return mint_locked_impl(true, true, std::forward<Args>(args)...);
+        return mint_locked_impl(true, true, true, std::forward<Args>(args)...);
     }
 
     // Bulk cells (#5543). Caller holds the lock. The slot is not entered
@@ -766,7 +766,14 @@ public:
     // run: the caller accounts the batch once and stamps tenants itself
     // when those stamps are observable.
     template <class... Args> std::uint64_t mint_locked_bulk(Args&&... args) {
-        return mint_locked_impl(false, false, std::forward<Args>(args)...);
+        return mint_locked_impl(false, false, true, std::forward<Args>(args)...);
+    }
+
+    // Issue #5856: a bulk mint that leaves the per-value perf counter to the
+    // caller, which records the whole batch in one call. Same slot/index
+    // semantics as mint_locked_bulk.
+    template <class... Args> std::uint64_t mint_locked_bulk_silent(Args&&... args) {
+        return mint_locked_impl(false, false, false, std::forward<Args>(args)...);
     }
 
     // ── Issue #4714 Row 2: exclusive slot batches (the production mint) ──
@@ -928,7 +935,8 @@ private:
 
     // `index`: enter the content index. `hook`: run the mint hook (tenant
     // stamp and the per-slot reclaim counter). Both are true for mint().
-    template <class... Args> std::uint64_t mint_locked_impl(bool index, bool hook, Args&&... args) {
+    template <class... Args>
+    std::uint64_t mint_locked_impl(bool index, bool hook, bool perf, Args&&... args) {
         if (!free_slots_.empty()) {
             // Reuse a released slot. The swap drops the old content
             // (and its heap buffer) with the temporary, so a reused
@@ -955,8 +963,9 @@ private:
                 hook_(hook_ctx_, idx);
             if (index && aura::req_arena::active_frame_id() == 0)
                 index_slot_locked(idx);
-            aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
-                                         sizeof(StringSlot) + v_.view_at(idx).size());
+            if (perf)
+                aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
+                                             sizeof(StringSlot) + v_.view_at(idx).size());
             return static_cast<std::uint64_t>(idx);
         }
         const auto idx = v_.size();
@@ -966,8 +975,9 @@ private:
             hook_(hook_ctx_, idx);
         if (index && aura::req_arena::active_frame_id() == 0)
             index_slot_locked(idx);
-        aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
-                                     sizeof(StringSlot) + v_.view_at(idx).size());
+        if (perf)
+            aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
+                                         sizeof(StringSlot) + v_.view_at(idx).size());
         return static_cast<std::uint64_t>(idx);
     }
 

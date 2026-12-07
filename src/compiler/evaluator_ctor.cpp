@@ -5,6 +5,8 @@ module;
 
 #include "messaging_bridge.h"
 #include "core/gc_hooks.h" // Issue #3850: note_panic_checkpoint_cleared at teardown
+#include "core/perf_obs.hh"
+#include "compiler/locked_string_heap.hh"
 #include "observability_metrics.h"
 #include "primitives_detail.h"
 #include "primitives_meta.h"
@@ -335,46 +337,52 @@ Evaluator::Evaluator() {
         ffi_runtime_.set_ext_rows(rows_of);
         // Issue #5856: aura_ext make_rows_typed. Strings in one lock hold
         // (unique, unindexed slots as above), the float vectors, then the rows.
-        ffi_runtime_.set_ext_rows_typed(
-            [this, rows_of](std::span<EvalValue> cells,
-                            std::span<const FFIRuntime::ExtTypedString> strs,
-                            std::span<const FFIRuntime::ExtTypedVector> vecs, std::size_t ncols,
-                            std::size_t float_mints) -> EvalValue {
-                // one hold for strings, vectors and rows: no collection
-                // between minting a cell and linking it into its row
-                ListCtorLockHold hold(*this);
-                {
-                    const bool stamps = tenant_stamps_observable();
-                    std::vector<std::size_t> sids;
+        ffi_runtime_.set_ext_rows_typed([this,
+                                         rows_of](std::span<EvalValue> cells,
+                                                  std::span<const FFIRuntime::ExtTypedString> strs,
+                                                  std::span<const FFIRuntime::ExtTypedVector> vecs,
+                                                  std::size_t ncols,
+                                                  std::size_t float_mints) -> EvalValue {
+            // one hold for strings, vectors and rows: no collection
+            // between minting a cell and linking it into its row
+            ListCtorLockHold hold(*this);
+            {
+                const bool stamps = tenant_stamps_observable();
+                std::vector<std::size_t> sids;
+                if (stamps)
+                    sids.reserve(strs.size());
+                std::size_t sbytes = 0;
+                for (const auto& s : strs) {
+                    const auto sid = string_heap_.mint_locked_bulk_silent(s.text);
+                    sbytes += sizeof(aura::compiler::StringSlot) + s.text.size();
                     if (stamps)
-                        sids.reserve(strs.size());
-                    for (const auto& s : strs) {
-                        const auto sid = string_heap_.mint_locked_bulk(s.text);
-                        if (stamps)
-                            sids.push_back(static_cast<std::size_t>(sid));
-                        cells[s.index] = types::make_string(sid);
-                    }
-                    note_inrange_string_mints(sids);
-                    const std::size_t charged = float_mints + (stamps ? 0 : strs.size());
-                    if (charged != 0)
-                        file_heap_allocs_since_reclaim_.fetch_add(charged,
-                                                                  std::memory_order_relaxed);
+                        sids.push_back(static_cast<std::size_t>(sid));
+                    cells[s.index] = types::make_string(sid);
                 }
-                if (!vecs.empty()) {
-                    std::vector<std::span<const EvalValue>> items(vecs.size());
-                    std::vector<std::size_t> ids(vecs.size());
-                    for (std::size_t k = 0; k < vecs.size(); ++k)
-                        items[k] = vecs[k].items;
-                    if (!mint_vectors_bulk(items, ids, true))
-                        return primitives_detail::make_primitive_error(
-                            string_heap_, error_values_,
-                            std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Vectors)),
-                            primitive_error_counter_ptr());
-                    for (std::size_t k = 0; k < vecs.size(); ++k)
-                        cells[vecs[k].index] = types::make_vector(ids[k]);
-                }
-                return rows_of(cells, ncols);
-            });
+                if (!strs.empty())
+                    aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::String,
+                                                   sbytes / static_cast<std::uint64_t>(strs.size()),
+                                                   static_cast<std::uint64_t>(strs.size()));
+                note_inrange_string_mints(sids);
+                const std::size_t charged = float_mints + (stamps ? 0 : strs.size());
+                if (charged != 0)
+                    file_heap_allocs_since_reclaim_.fetch_add(charged, std::memory_order_relaxed);
+            }
+            if (!vecs.empty()) {
+                std::vector<std::span<const EvalValue>> items(vecs.size());
+                std::vector<std::size_t> ids(vecs.size());
+                for (std::size_t k = 0; k < vecs.size(); ++k)
+                    items[k] = vecs[k].items;
+                if (!mint_vectors_bulk(items, ids, true))
+                    return primitives_detail::make_primitive_error(
+                        string_heap_, error_values_,
+                        std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Vectors)),
+                        primitive_error_counter_ptr());
+                for (std::size_t k = 0; k < vecs.size(); ++k)
+                    cells[vecs[k].index] = types::make_vector(ids[k]);
+            }
+            return rows_of(cells, ncols);
+        });
     }
 
     adt_runtime_.register_primitives(prim_registrar(), &string_heap_, &opaque_heap_,

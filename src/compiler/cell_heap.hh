@@ -221,6 +221,37 @@ public:
         b->w[word].fetch_and(~(std::uint64_t{1} << (i & 63)), std::memory_order_release);
     }
 
+    // Issue #5856: clear n bits starting at start in one pass. Used for a
+    // freshly claimed bulk range, before it is published; no other writer
+    // can own those bits, and the atomic store keeps a concurrent reader's
+    // fetch_or/clear well-defined.
+    void clear_range(std::size_t start, std::size_t n) noexcept {
+        std::size_t end = start + n;
+        for (std::size_t i = start; i < end;) {
+            const std::size_t bi = i >> kBlockShift;
+            if (bi >= kMaxBlocks)
+                return;
+            Block* b = blocks_[bi].load(std::memory_order_acquire);
+            const std::size_t blk_end = std::min(end, (bi + 1) << kBlockShift);
+            if (b == nullptr) {
+                i = blk_end;
+                continue;
+            }
+            const std::size_t word = (i & kBlockMask) >> 6;
+            const std::size_t bit = i & 63;
+            if (bit == 0 && blk_end - i >= 64) {
+                b->w[word].store(0, std::memory_order_release);
+                i += 64;
+            } else {
+                const std::size_t take = std::min<std::size_t>(64 - bit, blk_end - i);
+                const std::uint64_t mask =
+                    (take >= 64 ? ~std::uint64_t{0} : ((std::uint64_t{1} << take) - 1) << bit);
+                b->w[word].fetch_and(~mask, std::memory_order_release);
+                i += take;
+            }
+        }
+    }
+
     // Used by panic restore: marks at ids >= n are dropped. Bits below n
     // are untouched. The next mint of a truncated id clears its own bit.
     void clear_from(std::size_t n) noexcept {
