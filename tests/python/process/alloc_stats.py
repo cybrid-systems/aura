@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -1998,10 +1999,8 @@ class Issue5744StickyEvalTests(unittest.TestCase):
                     return json.loads(line[len("STICKY_TEST ") :])
             self.fail(f"no STICKY_TEST line: {r.stdout[-400:]}")
         finally:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(src_path)
-            except OSError:
-                pass
 
     def test_minor_gc_skips_old_marks_and_reclaims_young(self) -> None:
         data = self._run(

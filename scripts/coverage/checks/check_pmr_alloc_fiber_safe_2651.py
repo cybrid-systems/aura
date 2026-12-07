@@ -46,7 +46,9 @@ def main() -> int:
     idx = ixx.find("std::int32_t push_string_heap(const std::string& s)")
     must(idx != -1, "AC1: push_string_heap(const&) present")
     if idx != -1:
-        win = ixx[idx : idx + 400]
+        # The #5744 sticky-mark hook and its rationale comment grow the
+        # prologue; the lock is still the first acquisition in the body.
+        win = ixx[idx : idx + 900]
         must("alloc_storage_lock_" in win, "AC1: push_string_heap locks in body")
 
     must("#2651" in pair, "AC2: pair.cpp cites #2651")
