@@ -2147,4 +2147,3 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
         m_off = {k: int(v) for k, v in (tok.split("=") for tok in r_off.stdout.strip().splitlines()[-1].split())}
         self.assertEqual(m_off["TOTAL"], 72000, m_off)
         self.assertEqual(m_off["PKTS"], 0, m_off)
-

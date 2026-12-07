@@ -131,7 +131,7 @@ def main() -> int:
         m5 = re.search(
             r"if \(id < (\w+)\.size\(\)\) \{\s*"
             r"if \(!ev\.inrange_slot_tenant_allows\(id, false,\s*0, \"" + op + r"\"\)\) \{.*?"
-            r"return \1\[id\]\." + op + r";",
+            r"return \1\.load_" + op + r"_relaxed\(id\);",
             win,
             re.S,
         )

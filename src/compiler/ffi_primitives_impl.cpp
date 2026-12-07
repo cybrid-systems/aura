@@ -1432,7 +1432,7 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
             (*coverage_counters)[8]++;
         if (a.empty() || !types::is_string(a[0]))
             return make_int(0);
-        auto path = (*sh)[types::as_string_idx(a[0])];
+        std::string path = (*sh)[types::as_string_idx(a[0])];
         void* lib = ::dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!lib) {
             auto err = ::dlerror();
@@ -1471,13 +1471,13 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
             }
             lib = libs_[lib_idx];
         }
-        auto name = (*sh)[types::as_string_idx(a[1])];
+        std::string name = (*sh)[types::as_string_idx(a[1])];
         int ret_type = 1;
         std::vector<int> arg_types;
         std::vector<std::string> handle_tags;
         std::string sig_text = "() -> Void";
         if (types::is_string(a[2])) {
-            auto sig = (*sh)[types::as_string_idx(a[2])];
+            std::string sig = (*sh)[types::as_string_idx(a[2])];
             sig_text = sig;
             std::string sig_err;
             if (!parse_ffi_sig(sig, ret_type, arg_types, &sig_err, &handle_tags)) {
@@ -1597,7 +1597,7 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
             return ext_fail("error: ext:func expected (ext:func image name)");
         aura_ext_sym sym{};
         const auto image = static_cast<int>(types::as_int(a[0]));
-        const auto& symbol = (*sh)[types::as_string_idx(a[1])];
+        const std::string symbol = (*sh)[types::as_string_idx(a[1])];
         if (aura_ext_lookup(image, symbol.c_str(), &sym) == 0 || sym.fn == nullptr) {
             return ext_fail("error: primitive \"" + symbol + "\" is not registered");
         }

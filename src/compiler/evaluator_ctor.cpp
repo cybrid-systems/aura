@@ -306,7 +306,7 @@ Evaluator::Evaluator() {
         // stamps are observable.
         ffi_runtime_.set_ext_string([this](std::string_view text) -> EvalValue {
             std::scoped_lock lock(alloc_storage_lock_);
-            const auto sid = string_heap_.mint_locked_bulk(std::string(text));
+            const auto sid = string_heap_.mint_locked_bulk(text);
             if (!tenant_stamps_observable())
                 file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
             else
@@ -349,7 +349,7 @@ Evaluator::Evaluator() {
                     if (stamps)
                         sids.reserve(strs.size());
                     for (const auto& s : strs) {
-                        const auto sid = string_heap_.mint_locked_bulk(std::string(s.text));
+                        const auto sid = string_heap_.mint_locked_bulk(s.text);
                         if (stamps)
                             sids.push_back(static_cast<std::size_t>(sid));
                         cells[s.index] = types::make_string(sid);

@@ -153,24 +153,29 @@ def main() -> int:
     )
 
     # ── AC4: the cached prim-call path roots its arguments ───────────
-    prim = _between(
-        efl,
-        "const auto nargs = static_cast<std::size_t>(e.nchild - 1);",
-        "// Issue #4524: the named-let step",
-    )
+    # #5838 moved the cached closure call's argument buffer into the
+    # inlined-closure branch; audit that block (pin_buf -> call feedback)
+    # instead of the older pre-branch window.
+    prim_start = efl.find("std::array<types::EvalValue, 9> pin_buf;")
+    prim_end = efl.find("if (mslot.ok && mslot.cid == cid", prim_start) if prim_start >= 0 else -1
+    prim = efl[prim_start:prim_end] if prim_start >= 0 and prim_end > prim_start else ""
     must(bool(prim), "AC4: the cached prim-call argument window found")
-    must(has(prim, "std::array<types::EvalValue, 8> buf{};"), "AC4: the argument buffer is the stack array")
-    pin_at = _squeeze(prim).find(_squeeze("TwPinSpan pin(TwPinSpan::Live{}, buf.data(), &buf_n);"))
+    must(
+        has(prim, "std::array<types::EvalValue, 9> pin_buf;"),
+        "AC4: the argument buffer is the stack array",
+    )
+    pin_at = _squeeze(prim).find(_squeeze("pin_guard.emplace(TwPinSpan::Live{}, pin_buf.data(), &pin_n);"))
+    prepared_at = _squeeze(prim).find(_squeeze("auto ensure_pinned = [&]()"))
     loop_at = _squeeze(prim).find(_squeeze("for (std::size_t i = 0; i < nargs; ++i) {"))
     must(pin_at >= 0, "AC4: the argument buffer is pinned with a live count")
     must(loop_at >= 0, "AC4: the argument loop found")
     must(
-        pin_at >= 0 and loop_at >= 0 and pin_at < loop_at,
-        "AC4: the pin is registered BEFORE the argument loop",
+        prepared_at >= 0 and loop_at >= 0 and prepared_at < loop_at,
+        "AC4: the pin point is prepared BEFORE the argument loop",
     )
-    must(has(prim, "std::size_t buf_n = 0;"), "AC4: the live root counter is declared")
+    must(has(prim, "std::size_t pin_n = 1;"), "AC4: the live root counter is declared")
     must(
-        has(prim, "buf_n = i + 1;"),
+        has(prim, "pin_n = i + 2;"),
         "AC4: each evaluated argument is published to the root count",
     )
     must(

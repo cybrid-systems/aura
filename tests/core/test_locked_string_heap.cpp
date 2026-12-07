@@ -31,8 +31,10 @@
 #include "test_harness.hpp"
 #include "compiler/locked_string_heap.hh"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory_resource>
 #include <mutex>
@@ -52,6 +54,7 @@ namespace {
 
 using aura::compiler::CompilerService;
 using aura::compiler::LockedStringHeap;
+using aura::compiler::StringPoolView;
 using aura::compiler::types::as_string_idx;
 using aura::compiler::types::EvalValue;
 using aura::compiler::types::is_string;
@@ -453,6 +456,88 @@ void ac7_duplicate_content_5335() {
     CHECK(h.find_content("same-content") == second, "5335: duplicate lookup stays stable");
 }
 
+
+// Issue #5856: short values live in the slot (no per-value std::string),
+// long values fall back to one std::string object, and every legacy write,
+// index, reclaim, compaction and pool-view path still sees the bytes.
+void ac8_inline_slots_5856() {
+    std::println("\n--- AC8: #5856 inline string slots ---");
+    LockedStringHeap h;
+    // Slot 0 is the immortal empty-string sentinel, so seed it first.
+    (void)h.mint(std::string_view("seed"));
+    const std::string stamp = "2026-01-01 00:00:00"; // 19 bytes: no malloc
+    const auto a = h.mint(std::string_view(stamp));
+    CHECK(!h[a].is_long(), "5856: a 19-char timestamp stays inline");
+    CHECK(h.view_at(a) == stamp, "5856: inline view reads the content");
+    CHECK(h[a].c_str()[stamp.size()] == '\0', "5856: inline content is NUL terminated");
+
+    const std::string long_s(200, 'L');
+    const auto b = h.mint(long_s);
+    CHECK(h[b].is_long(), "5856: a long value uses the std::string fallback");
+    CHECK(h.view_at(b) == long_s, "5856: long view reads the content");
+
+    // Content index and duplicate chains still work for inline slots.
+    const auto c0 = h.mint(std::string_view("same-inline"));
+    const auto c1 = h.mint(std::string_view("same-inline"));
+    CHECK(c0 != c1, "5856: a duplicate still appends a slot");
+    CHECK(h.find_content("same-inline") == c0, "5856: earliest inline duplicate is the hit");
+    h[c1] = "same-inline-rewritten";
+    h.note_write(c1);
+    CHECK(h.find_content("same-inline") == c0, "5856: rewriting one duplicate keeps the head");
+    CHECK(h.find_content("same-inline-rewritten") == c1, "5856: the rewritten inline slot indexes");
+
+    // In-place writer materializes once and the view follows the write.
+    std::string& mut = h.mutable_string_at(c0);
+    mut.assign("mutable-inline-value");
+    h.note_write(c0);
+    CHECK(h.view_at(c0) == "mutable-inline-value", "5856: mutable_string_at publishes the bytes");
+    CHECK(h.find_content("mutable-inline-value") == c0, "5856: note_write indexes the mutation");
+
+    // Reclaim release/reuse of an inline slot.
+    std::vector<std::uint8_t> seen(h.size(), 1);
+    std::vector<std::uint8_t> free_at(h.size(), 0);
+    seen[a] = 0;
+    (void)h.release_unmarked(seen, free_at);
+    CHECK(h.slot_is_free(a), "5856: reclaim frees an unreachable inline slot");
+    const auto reused = h.mint(std::string_view("reused"));
+    CHECK(reused == a, "5856: the next mint reuses the inline slot");
+    CHECK(h.view_at(reused) == "reused", "5856: the reused slot holds the new bytes");
+    CHECK(h.find_content(stamp) == LockedStringHeap::npos,
+          "5856: the released timestamp leaves the index");
+
+    // GC compaction installs the rebuilt heap through the same slots.
+    std::pmr::vector<std::string> rebuilt{std::pmr::new_delete_resource()};
+    rebuilt.emplace_back("cmp-1");
+    rebuilt.emplace_back(100, 'c');
+    h.replace(std::move(rebuilt));
+    CHECK(h.size() == 2, "5856: replace installs the compacted heap");
+    CHECK(h.view_at(0) == "cmp-1" && h.view_at(1) == std::string(100, 'c'),
+          "5856: compacted slots keep their bytes");
+    CHECK(h.find_content("cmp-1") == 0, "5856: replace rebuilds the content index");
+    const StringPoolView pool(h);
+    CHECK(pool.view(0) == "cmp-1" && pool[1].size() == 100,
+          "5856: StringPoolView exposes view and operator[] reads");
+
+    // The make_rows_typed bulk door: mint from string_view, then survive a
+    // mark whose seen vector covers every fresh slot.
+    const std::size_t bulk_start = h.size();
+    std::vector<std::uint64_t> bulk;
+    bulk.reserve(1000);
+    for (int i = 0; i < 1000; ++i)
+        bulk.push_back(h.mint_locked_bulk(std::string_view(stamp)));
+    CHECK(h.view_at(bulk.front()) == stamp && h.view_at(bulk.back()) == stamp,
+          "5856: bulk string_view mints are readable");
+    std::vector<std::uint8_t> bulk_seen(h.size(), 1);
+    std::vector<std::uint8_t> bulk_free(h.size(), 0);
+    (void)h.release_unmarked(bulk_seen, bulk_free);
+    CHECK(h.view_at(bulk.front()) == stamp && h.view_at(bulk.back()) == stamp,
+          "5856: bulk strings survive a mark that sees them");
+    std::fill(bulk_seen.begin() + static_cast<std::ptrdiff_t>(bulk_start), bulk_seen.end(), 0);
+    (void)h.release_unmarked(bulk_seen, bulk_free);
+    CHECK(h.slot_is_free(bulk.front()) && h.slot_is_free(bulk.back()),
+          "5856: an unmarked bulk is reclaimed");
+}
+
 } // namespace
 
 int main() {
@@ -463,6 +548,7 @@ int main() {
     ac5_code_point_index();
     ac6_content_index_5146();
     ac7_duplicate_content_5335();
+    ac8_inline_slots_5856();
     std::println("\n=== test_locked_string_heap: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

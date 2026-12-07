@@ -83,7 +83,7 @@ namespace {
         if (is_string(key)) {
             const auto idx = as_string_idx(key);
             if (idx < heap.size())
-                return "\"" + heap[idx] + "\"";
+                return "\"" + std::string(heap.view_at(idx)) + "\"";
         }
         if (is_int(key))
             return std::to_string(as_int(key));
@@ -2466,8 +2466,9 @@ namespace {
                     for (const auto& item : vector_heap[vid]) {
                         if (is_string(item)) {
                             const auto sidx = as_string_idx(item);
-                            owned.push_back(sidx < string_heap.size() ? string_heap[sidx]
-                                                                      : std::string{});
+                            owned.push_back(sidx < string_heap.size()
+                                                ? std::string(string_heap.view_at(sidx))
+                                                : std::string{});
                         } else {
                             owned.emplace_back();
                         }
@@ -2481,8 +2482,9 @@ namespace {
                         const auto hd = pairs[pid].car;
                         if (is_string(hd)) {
                             const auto sidx = as_string_idx(hd);
-                            owned.push_back(sidx < string_heap.size() ? string_heap[sidx]
-                                                                      : std::string{});
+                            owned.push_back(sidx < string_heap.size()
+                                                ? std::string(string_heap.view_at(sidx))
+                                                : std::string{});
                         } else {
                             owned.emplace_back();
                         }

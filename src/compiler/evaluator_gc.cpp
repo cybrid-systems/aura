@@ -369,7 +369,9 @@ std::size_t Evaluator::compact_strings(const std::vector<bool>& live_mask) {
             live_mask.empty() ? true : (i < live_mask.size() ? live_mask[i] : false);
         if (is_live) {
             string_remap_.push_back(new_idx);
-            new_strings.push_back(std::move(mutable_string_at(i)));
+            // Issue #5856: move the slot's content out without a lazy
+            // materialization of an inline (short) slot.
+            new_strings.push_back(string_heap_.take_string(i));
             // Issue #4428: the owner record is index-parallel. Move it with
             // the live slot (missing tail stays never-stamped).
             const std::uint64_t stamp =
@@ -6289,6 +6291,16 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
         aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_rows", t0_us, w0_ms, old_cap,
                                                 pairs_.capacity());
     }
+    // Issue #5856: claim the append tail in ONE PairHeap lock instead of a
+    // lock per pair. The guard holds the block lock across the fill and
+    // publishes only at commit(), so no reader or marker sees a half-built
+    // pair and no concurrent writer can take the range.
+    std::optional<PairHeap::BulkAppend> bulk;
+    if (appended != 0)
+        bulk.emplace(pairs_.begin_bulk(appended));
+    const std::size_t bulk_start = bulk ? bulk->begin() : 0;
+    const std::size_t bulk_count = bulk ? bulk->size() : 0;
+    std::size_t bulk_next = 0;
     const bool stamps = tenant_stamps_observable();
     if (stamps && pair_slot_tenants_.size() < need)
         pair_slot_tenants_.resize(need, 0);
@@ -6327,8 +6339,14 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
             finish(id);
             return types::make_pair(id);
         }
-        const auto id = pairs_.size();
-        pairs_.push_back({car, cdr});
+        std::size_t id = 0;
+        if (bulk_next < bulk_count) {
+            id = bulk_start + bulk_next++;
+            pairs_[id] = Pair{car, cdr};
+        } else {
+            id = pairs_.size();
+            pairs_.push_back({car, cdr});
+        }
         pair_on_freelist_.clear(id);
         finish(id);
         return types::make_pair(id);
@@ -6340,6 +6358,8 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
             row = mint1(cells[r * ncols + c], row);
         out = mint1(row, out);
     }
+    if (bulk)
+        bulk->commit();               // one release publishes the batch
     inc_gc_note_pair_reuse_n(reused); // still under alloc_storage_lock_
     return out;
 }

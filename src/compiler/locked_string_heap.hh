@@ -113,7 +113,7 @@ namespace aura::compiler {
 //     construction and never moved;
 //   * a page is a fixed array of atomic block pointers, allocated on the
 //     first slot that needs it and never moved;
-//   * a block is kBlockSlots std::string slots, allocated on demand.
+//   * a block is kBlockSlots StringSlot slots, allocated on demand.
 //
 // Publication: a block pointer is stored with release AFTER its elements
 // exist, and size_ is stored with release after the element write. A
@@ -126,9 +126,279 @@ namespace aura::compiler {
 // The shared heap serializes writers on its bound mutex; a per-fiber arena
 // is unbound and owned by one fiber. destroy paths (clear / replace /
 // resize-shrink) require quiescence (world stopped), same as before.
+// Issue #5856: one string slot without a per-value heap allocation for
+// short content. A slot is 40 bytes and a block stays one contiguous
+// array (512 slots = 20 KiB):
+//
+//   bytes 0 .. 7   atomic std::string* (null = inline mode)
+//   bytes 8 .. 38  inline content (30 bytes max) + NUL terminator
+//   byte 39        inline length 0..30
+//
+// Content of at most kInlineBytes bytes — every 19-char timestamp, PG
+// text value, symbol and key that used to cost a malloc because libstdc++
+// SSO stops at 15 — lives inside the slot. A longer value gets one
+// std::string object (its buffer is the content), which also gives
+// mutable_string_at() an address to hand out for in-place writes.
+// materialize() is the only path that turns an inline slot into a long one;
+// reads through view() never allocate.
+class StringSlot {
+public:
+    static constexpr std::size_t kInlineBytes = 30;
+    static constexpr std::size_t kStorageBytes = 40;
+
+    StringSlot() noexcept = default;
+    explicit StringSlot(std::string_view s) { assign(s); }
+    explicit StringSlot(const std::string& s) { assign(std::string_view(s)); }
+    explicit StringSlot(std::string&& s) { assign(std::move(s)); }
+    explicit StringSlot(const char* s) { assign(std::string_view(s == nullptr ? "" : s)); }
+    StringSlot(const StringSlot& o) { assign(o.view()); }
+    StringSlot& operator=(const StringSlot& o) {
+        if (this != &o)
+            assign(o.view());
+        return *this;
+    }
+    ~StringSlot() { delete long_.load(std::memory_order_acquire); }
+
+    // True while the content lives in a lazily allocated std::string.
+    [[nodiscard]] bool is_long() const noexcept {
+        return long_.load(std::memory_order_acquire) != nullptr;
+    }
+    [[nodiscard]] std::size_t size() const noexcept {
+        if (const std::string* p = long_.load(std::memory_order_acquire))
+            return p->size();
+        return len_;
+    }
+    [[nodiscard]] bool empty() const noexcept { return size() == 0; }
+    [[nodiscard]] const char* data() const noexcept {
+        if (const std::string* p = long_.load(std::memory_order_acquire))
+            return p->data();
+        return &inl_[0];
+    }
+    [[nodiscard]] const char* c_str() const noexcept {
+        if (const std::string* p = long_.load(std::memory_order_acquire))
+            return p->c_str();
+        return &inl_[0];
+    }
+    // The allocation-free read door. The view points either at the slot's
+    // inline bytes (stable for the slot's lifetime) or at the long string
+    // object; both survive a concurrent mint of another slot.
+    [[nodiscard]] std::string_view view() const noexcept {
+        if (const std::string* p = long_.load(std::memory_order_acquire))
+            return std::string_view(*p);
+        return std::string_view(&inl_[0], len_);
+    }
+    operator std::string_view() const noexcept { return view(); }
+    operator std::string() const { return {view().data(), view().size()}; }
+
+    char& operator[](std::size_t i) noexcept {
+        if (std::string* p = long_.load(std::memory_order_acquire))
+            return (*p)[i];
+        return inl_[i];
+    }
+    char operator[](std::size_t i) const noexcept { return view()[i]; }
+    static constexpr std::size_t npos = static_cast<std::size_t>(-1);
+    [[nodiscard]] std::size_t find(std::string_view pat, std::size_t pos = 0) const noexcept {
+        return view().find(pat, pos);
+    }
+    [[nodiscard]] std::size_t rfind(std::string_view pat, std::size_t pos = npos) const noexcept {
+        return view().rfind(pat, pos);
+    }
+    [[nodiscard]] std::size_t find_first_of(std::string_view set,
+                                            std::size_t pos = 0) const noexcept {
+        return view().find_first_of(set, pos);
+    }
+    [[nodiscard]] std::size_t find_last_of(std::string_view set,
+                                           std::size_t pos = npos) const noexcept {
+        return view().find_last_of(set, pos);
+    }
+    [[nodiscard]] std::size_t find_first_not_of(std::string_view set,
+                                                std::size_t pos = 0) const noexcept {
+        return view().find_first_not_of(set, pos);
+    }
+    [[nodiscard]] std::size_t find_last_not_of(std::string_view set,
+                                               std::size_t pos = npos) const noexcept {
+        return view().find_last_not_of(set, pos);
+    }
+    [[nodiscard]] std::string substr(std::size_t pos = 0, std::size_t n = npos) const {
+        const auto part = view().substr(pos, n);
+        return {part.data(), part.size()};
+    }
+    [[nodiscard]] bool starts_with(std::string_view p) const noexcept {
+        return view().starts_with(p);
+    }
+    [[nodiscard]] bool ends_with(std::string_view p) const noexcept { return view().ends_with(p); }
+    [[nodiscard]] bool contains(std::string_view p) const noexcept { return view().contains(p); }
+    [[nodiscard]] int compare(std::string_view o) const noexcept { return view().compare(o); }
+    [[nodiscard]] char* begin() noexcept {
+        if (std::string* p = long_.load(std::memory_order_acquire))
+            return p->data();
+        return &inl_[0];
+    }
+    [[nodiscard]] char* end() noexcept { return begin() + size(); }
+    [[nodiscard]] const char* begin() const noexcept { return data(); }
+    [[nodiscard]] const char* end() const noexcept { return data() + size(); }
+
+    [[nodiscard]] bool operator==(std::string_view o) const noexcept { return view() == o; }
+    [[nodiscard]] bool operator!=(std::string_view o) const noexcept { return view() != o; }
+    [[nodiscard]] bool operator==(const StringSlot& o) const noexcept { return view() == o.view(); }
+    [[nodiscard]] bool operator!=(const StringSlot& o) const noexcept { return view() != o.view(); }
+    friend bool operator==(std::string_view a, const StringSlot& b) noexcept {
+        return a == b.view();
+    }
+    friend bool operator!=(std::string_view a, const StringSlot& b) noexcept {
+        return a != b.view();
+    }
+
+    void assign() noexcept { clear(); }
+    void assign(std::string_view s) {
+        if (std::string* p = long_.load(std::memory_order_acquire)) {
+            if (s.size() <= kInlineBytes) {
+                // s may name the long object itself: copy before deleting.
+                char tmp[kInlineBytes + 1];
+                std::memcpy(&tmp[0], s.data(), s.size());
+                tmp[s.size()] = '\0';
+                delete p;
+                long_.store(nullptr, std::memory_order_release);
+                copy_inline(std::string_view(&tmp[0], s.size()));
+                return;
+            }
+            p->assign(s.data(), s.size());
+            return;
+        }
+        if (s.size() <= kInlineBytes) {
+            copy_inline(s);
+            return;
+        }
+        auto* np = new std::string(s);
+        long_.store(np, std::memory_order_release);
+    }
+    void assign(const std::string& s) { assign(std::string_view(s)); }
+    void assign(const StringSlot& s) { assign(s.view()); }
+    void assign(const char* s) { assign(std::string_view(s == nullptr ? "" : s)); }
+    void assign(std::string&& s) {
+        if (s.size() <= kInlineBytes) {
+            copy_inline(std::string_view(s));
+            s.clear();
+            return;
+        }
+        if (std::string* p = long_.load(std::memory_order_acquire)) {
+            *p = std::move(s);
+            return;
+        }
+        auto* np = new std::string(std::move(s));
+        long_.store(np, std::memory_order_release);
+    }
+    StringSlot& operator=(std::string_view s) {
+        assign(s);
+        return *this;
+    }
+    StringSlot& operator=(const std::string& s) {
+        assign(std::string_view(s));
+        return *this;
+    }
+    StringSlot& operator=(const char* s) {
+        assign(s);
+        return *this;
+    }
+    StringSlot& operator=(std::string&& s) {
+        assign(std::move(s));
+        return *this;
+    }
+
+    // Claimed-slot fill: hand over s's bytes (inline copy clears s; a long
+    // value swaps into the slot's own std::string).
+    bool assign_exchange(std::string& s) {
+        if (s.size() <= kInlineBytes) {
+            if (std::string* p = long_.load(std::memory_order_acquire)) {
+                delete p;
+                long_.store(nullptr, std::memory_order_release);
+            }
+            copy_inline(std::string_view(s));
+            s.clear();
+            return true;
+        }
+        if (std::string* p = long_.load(std::memory_order_acquire)) {
+            p->swap(s);
+            return true;
+        }
+        auto* np = new std::string();
+        np->swap(s);
+        long_.store(np, std::memory_order_release);
+        return true;
+    }
+
+    // In-place writer door: publish a std::string object ONCE, then hand
+    // out its address (stable until a structural write). The publish is a
+    // compare-exchange, so concurrent legacy reads materialize at most one
+    // object and never observe a torn slot.
+    std::string& materialize() {
+        if (std::string* p = long_.load(std::memory_order_acquire))
+            return *p;
+        auto* np = new std::string(std::string_view(&inl_[0], len_));
+        std::string* expected = nullptr;
+        if (long_.compare_exchange_strong(expected, np, std::memory_order_acq_rel,
+                                          std::memory_order_acquire))
+            return *np;
+        delete np;
+        return *expected;
+    }
+    [[nodiscard]] const std::string& string_ref() const {
+        return const_cast<StringSlot*>(this)->materialize();
+    }
+    // GC compaction: move the content out into the rebuilt heap and leave
+    // this slot empty (the block is destroyed by assign()).
+    std::string take_string() {
+        if (std::string* p = long_.exchange(nullptr, std::memory_order_acq_rel)) {
+            std::string out = std::move(*p);
+            delete p;
+            len_ = 0;
+            inl_[0] = '\0';
+            return out;
+        }
+        return {view().data(), view().size()};
+    }
+    void clear() noexcept {
+        if (std::string* p = long_.exchange(nullptr, std::memory_order_acq_rel))
+            delete p;
+        len_ = 0;
+        inl_[0] = '\0';
+    }
+    void poison(std::uint8_t byte) noexcept {
+        if (std::string* p = long_.load(std::memory_order_acquire)) {
+            if (!p->empty())
+                std::memset(p->data(), byte, p->size());
+        } else if (len_ != 0) {
+            std::memset(&inl_[0], byte, len_);
+        }
+    }
+    [[nodiscard]] std::size_t heap_bytes() const noexcept {
+        if (const std::string* p = long_.load(std::memory_order_acquire))
+            return sizeof(std::string) + p->capacity();
+        return 0;
+    }
+
+private:
+    void copy_inline(std::string_view s) noexcept {
+        const auto n = s.size();
+        std::memmove(&inl_[0], s.data(), n);
+        inl_[kInlineBytes] = '\0';
+        len_ = static_cast<std::uint8_t>(n);
+    }
+
+    // The pointer is the slot's only mutable metadata; publishing it with a
+    // release store / CAS is what makes a lazy materialize safe when two
+    // readers race (the loser frees its own copy).
+    std::atomic<std::string*> long_{nullptr};
+    char inl_[kInlineBytes + 1]{};
+    std::uint8_t len_ = 0;
+};
+
+static_assert(sizeof(StringSlot) == StringSlot::kStorageBytes,
+              "#5856: slot layout changed unexpectedly");
+
 class StringSlotStore {
 public:
-    using value_type = std::string;
+    using value_type = StringSlot;
     using size_type = std::size_t;
 
     static constexpr std::size_t kBlockSlotBits = 9; // 512 strings / block
@@ -141,7 +411,10 @@ public:
     // 1024 pages * 1024 blocks * 512 slots.
     static constexpr std::size_t kMaxSlots = kRootPages * kPageBlocks * kBlockSlots;
 
-    using Block = std::array<std::string, kBlockSlots>;
+    using Block = std::array<StringSlot, kBlockSlots>;
+
+    static_assert(sizeof(Block) == kBlockSlots * sizeof(StringSlot),
+                  "#5856: block is a plain array of slots");
 
     struct Page {
         std::atomic<Block*> blocks[kPageBlocks];
@@ -168,35 +441,52 @@ public:
     // allocates a block at a time. Kept for the vector-surface callers.
     [[nodiscard]] size_type capacity() const noexcept { return size(); }
 
-    [[nodiscard]] std::string& operator[](size_type i) noexcept {
-        return *const_cast<std::string*>(slot_ptr(i));
+    [[nodiscard]] StringSlot& operator[](size_type i) noexcept {
+        return *const_cast<StringSlot*>(slot_ptr(i));
     }
-    [[nodiscard]] const std::string& operator[](size_type i) const noexcept { return *slot_ptr(i); }
-    std::string& at(size_type i) { return (*this)[i]; }
-    const std::string& at(size_type i) const { return (*this)[i]; }
+    [[nodiscard]] const StringSlot& operator[](size_type i) const noexcept { return *slot_ptr(i); }
+    StringSlot& at(size_type i) { return (*this)[i]; }
+    const StringSlot& at(size_type i) const { return (*this)[i]; }
+    // Issue #5856: allocation-free read door. A slot never moves, so the
+    // view stays valid under the same contract as the old reference.
+    [[nodiscard]] std::string_view view_at(size_type i) const noexcept {
+        return slot_ptr(i)->view();
+    }
+    // Materializing read door for legacy `const std::string&` callers.
+    [[nodiscard]] const std::string& string_ref_at(size_type i) const {
+        const StringSlot* s = slot_ptr(i);
+        if (s == &empty_slot()) [[unlikely]]
+            return empty_string();
+        return s->string_ref();
+    }
+    [[nodiscard]] std::string& mutable_string_at(size_type i) { return (*this)[i].materialize(); }
+    [[nodiscard]] std::string take_string_at(size_type i) { return (*this)[i].take_string(); }
+    void clear_at(size_type i) noexcept { (*this)[i].clear(); }
+    void poison_at(size_type i, std::uint8_t byte) noexcept { (*this)[i].poison(byte); }
     // Issue #4714 Row 2: the slot's own storage, or nullptr when its block
     // was never allocated. A WRITE must use this and never operator[]:
     // operator[] substitutes the process-wide empty sentinel for a missing
     // block, and writing there would corrupt every reader of that sentinel.
-    [[nodiscard]] std::string* writable_slot(size_type i) noexcept {
+    [[nodiscard]] StringSlot* writable_slot(size_type i) noexcept {
         Block* b = find_block(i);
         if (b == nullptr) [[unlikely]]
             return nullptr;
         return &(*b)[i & kBlockMask];
     }
-    std::string& back() noexcept { return (*this)[size() - 1]; }
-    const std::string& back() const noexcept { return (*this)[size() - 1]; }
-    std::string& front() noexcept { return (*this)[0]; }
-    const std::string& front() const noexcept { return (*this)[0]; }
+    StringSlot& back() noexcept { return (*this)[size() - 1]; }
+    const StringSlot& back() const noexcept { return (*this)[size() - 1]; }
+    StringSlot& front() noexcept { return (*this)[0]; }
+    const StringSlot& front() const noexcept { return (*this)[0]; }
 
     // Append one slot. Returns its index. Single writer (the heap lock,
-    // or the owning fiber on an unbound arena heap).
+    // or the owning fiber on an unbound arena heap). Args may be a
+    // string_view: a short value is copied into the slot with no malloc.
     template <class... Args> size_type emplace_back(Args&&... args) {
         const size_type i = size_.load(std::memory_order_relaxed);
         Block* b = ensure_block(i);
         if (b == nullptr) [[unlikely]]
             return kMaxSlots;
-        (*b)[i & kBlockMask] = std::string(std::forward<Args>(args)...);
+        (*b)[i & kBlockMask].assign(std::forward<Args>(args)...);
         size_.store(i + 1, std::memory_order_release);
         return i;
     }
@@ -211,13 +501,13 @@ public:
                     n = i; // slot space exhausted: publish what exists
                     break;
                 }
-                std::string().swap((*b)[i & kBlockMask]);
+                (*b)[i & kBlockMask].clear();
             }
         } else {
             for (size_type i = n; i < cur; ++i) {
                 Block* b = find_block(i);
                 if (b != nullptr)
-                    std::string().swap((*b)[i & kBlockMask]);
+                    (*b)[i & kBlockMask].clear();
             }
         }
         size_.store(n, std::memory_order_release);
@@ -271,8 +561,9 @@ public:
     void reserve(size_type) noexcept {}
     [[nodiscard]] std::pmr::memory_resource* resource() const noexcept { return res_; }
 
-    // Issue #5636: resident-side bytes of pages, blocks, and string buffers.
-    // Snapshot only. SSO strings contribute their small capacity.
+    // Issue #5636: resident-side bytes of pages, blocks, and long-string
+    // buffers. Snapshot only. An inline slot contributes no extra bytes:
+    // its content lives in the block itself (Issue #5856).
     [[nodiscard]] std::size_t account_bytes() const noexcept {
         std::size_t bytes = 0;
         const size_type n = size();
@@ -288,15 +579,17 @@ public:
                 bytes += sizeof(Block);
             }
         }
-        for (size_type i = 0; i < n; ++i) {
-            if (const std::string* s = slot_ptr(i); s != nullptr)
-                bytes += s->capacity();
-        }
+        for (size_type i = 0; i < n; ++i)
+            bytes += slot_ptr(i)->heap_bytes();
         return bytes;
     }
 
 private:
-    static const std::string& empty_slot() noexcept {
+    static const StringSlot& empty_slot() noexcept {
+        static const StringSlot kEmpty;
+        return kEmpty;
+    }
+    static const std::string& empty_string() noexcept {
         static const std::string kEmpty;
         return kEmpty;
     }
@@ -314,7 +607,7 @@ private:
             return nullptr;
         return page->blocks[blk & kPageBlockMask].load(std::memory_order_acquire);
     }
-    [[nodiscard]] const std::string* slot_ptr(size_type i) const noexcept {
+    [[nodiscard]] const StringSlot* slot_ptr(size_type i) const noexcept {
         Block* b = find_block(i);
         if (b == nullptr) [[unlikely]]
             return &empty_slot();
@@ -386,16 +679,19 @@ private:
 class LockedStringHeap {
 public:
     using Vec = std::pmr::vector<std::string>;
-    using value_type = std::string;
+    using value_type = StringSlot;
     using size_type = std::size_t;
-    using reference = std::string&;
-    using const_reference = const std::string&;
+    using reference = StringSlot&;
+    using const_reference = const StringSlot&;
     // Issue #4717: slots are stable but not contiguous, so iteration is
     // index-based (the range-for surface only ever read the slots).
+    // Issue #5856: dereference still yields a std::string reference for the
+    // legacy surface (materializing a short slot on first use); the
+    // allocation-free door is view_at().
     struct iterator {
         LockedStringHeap* h = nullptr;
         std::size_t i = 0;
-        std::string& operator*() const { return (*h)[i]; }
+        std::string& operator*() const { return (*h)[i].materialize(); }
         iterator& operator++() {
             ++i;
             return *this;
@@ -405,7 +701,7 @@ public:
     struct const_iterator {
         const LockedStringHeap* h = nullptr;
         std::size_t i = 0;
-        const std::string& operator*() const { return (*h)[i]; }
+        const std::string& operator*() const { return h->string_ref_at(i); }
         const_iterator& operator++() {
             ++i;
             return *this;
@@ -519,7 +815,7 @@ public:
             // A free slot is already unindexed. Drop a stale entry before
             // the bytes are cleared so a later publish cannot alias them.
             unindex_slot_locked(idx);
-            std::string().swap(v_[idx]); // already empty; defensive
+            v_.clear_at(idx); // already empty; defensive
             out.push_back(static_cast<std::uint64_t>(idx));
         }
         // (2) Then the append tail. ensure_block() runs under this lock, so
@@ -546,11 +842,10 @@ public:
         const auto i = static_cast<size_type>(idx);
         if (i >= v_.size()) [[unlikely]]
             return false;
-        std::string* slot = v_.writable_slot(i);
+        StringSlot* slot = v_.writable_slot(i);
         if (slot == nullptr) [[unlikely]]
             return false;
-        slot->swap(s);
-        return true;
+        return slot->assign_exchange(s);
     }
 
     // Close a claimed batch, ONE lock for the whole batch:
@@ -592,7 +887,7 @@ private:
             if (i == 0 || i >= v_.size()) [[unlikely]]
                 continue;
             unindex_slot_locked(i);
-            std::string().swap(v_[i]);
+            v_.clear_at(i);
             invalidate_cp_index_locked(i);
             if (slot_free_.size() < v_.size())
                 slot_free_.resize(v_.size(), 0);
@@ -646,10 +941,7 @@ private:
             // bytes change (#5146). A free slot is normally already
             // unindexed; this covers a slot that was freed without one.
             unindex_slot_locked(idx);
-            {
-                std::string tmp(std::forward<Args>(args)...);
-                v_[idx].swap(tmp);
-            }
+            v_[idx].assign(std::forward<Args>(args)...);
             // Issue #4608 + #4548: the reused slot is a fresh content
             // write, so the cached code-point index for that slot
             // must go (the same obligation note_write carries for an
@@ -664,7 +956,7 @@ private:
             if (index && aura::req_arena::active_frame_id() == 0)
                 index_slot_locked(idx);
             aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
-                                         sizeof(std::string) + v_[idx].size());
+                                         sizeof(StringSlot) + v_.view_at(idx).size());
             return static_cast<std::uint64_t>(idx);
         }
         const auto idx = v_.size();
@@ -675,7 +967,7 @@ private:
         if (index && aura::req_arena::active_frame_id() == 0)
             index_slot_locked(idx);
         aura::perf_obs::record_alloc(aura::perf_obs::AllocType::String,
-                                     sizeof(std::string) + v_[idx].size());
+                                     sizeof(StringSlot) + v_.view_at(idx).size());
         return static_cast<std::uint64_t>(idx);
     }
 
@@ -734,7 +1026,7 @@ public:
             if (slot_is_claimed(i))
                 continue;
             unindex_slot_locked(i);
-            std::string().swap(v_[i]);
+            v_.clear_at(i);
             invalidate_cp_index_locked(i);
             if (i < slot_free_.size())
                 slot_free_[i] = 1;
@@ -779,7 +1071,7 @@ public:
             unindex_slot_locked(i);
             // Drop the content: swapping in an empty string releases
             // the old heap buffer with the temporary.
-            std::string().swap(v_[i]);
+            v_.clear_at(i);
             invalidate_cp_index_locked(i);
             if (i < slot_free_.size())
                 slot_free_[i] = 1;
@@ -846,9 +1138,9 @@ public:
             if (slot_is_claimed(i))
                 continue;
             unindex_slot_locked(i);
-            if (do_poison && !v_[i].empty())
-                std::memset(v_[i].data(), aura::req_arena::kPoisonByte, v_[i].size());
-            std::string().swap(v_[i]);
+            if (do_poison && !v_.view_at(i).empty())
+                v_.poison_at(i, aura::req_arena::kPoisonByte);
+            v_.clear_at(i);
             invalidate_cp_index_locked(i);
             if (i < slot_free_.size())
                 slot_free_[i] = 1;
@@ -886,6 +1178,18 @@ public:
     const_reference operator[](size_type i) const noexcept { return v_[i]; }
     reference at(size_type i) { return v_.at(i); }
     const_reference at(size_type i) const { return v_.at(i); }
+    // Issue #5856: the allocation-free payload read. Same lifetime
+    // contract as operator[] (a slot never moves; a write to this slot
+    // invalidates it).
+    [[nodiscard]] std::string_view view_at(size_type i) const noexcept { return v_.view_at(i); }
+    // Legacy `const std::string&` read; materializes an inline slot once.
+    [[nodiscard]] const std::string& string_ref_at(size_type i) const {
+        return v_.string_ref_at(i);
+    }
+    // In-place writer door: materializes an inline slot once, then returns
+    // the slot's own std::string (stable until a structural write).
+    [[nodiscard]] std::string& mutable_string_at(size_type i) { return v_.mutable_string_at(i); }
+    std::string take_string(size_type i) { return v_.take_string_at(i); }
     reference back() noexcept { return v_.back(); }
     const_reference back() const noexcept { return v_.back(); }
     reference front() noexcept { return v_.front(); }
@@ -955,7 +1259,7 @@ public:
         Guard g(mu_, lock_observer_);
         if (i >= v_.size())
             return npos;
-        const auto& s = v_[i];
+        const std::string_view s = v_.view_at(i);
         if (s.size() < kCpIndexMinBytes)
             return utf8_unit_count(s);
         return cp_index(i).cp_len;
@@ -965,7 +1269,7 @@ public:
         Guard g(mu_, lock_observer_);
         if (i >= v_.size())
             return -1;
-        const auto& s = v_[i];
+        const std::string_view s = v_.view_at(i);
         if (s.size() < kCpIndexMinBytes)
             return utf8_code_point_at(s, cp);
         const auto& m = cp_index(i);
@@ -984,7 +1288,7 @@ public:
         Guard g(mu_, lock_observer_);
         if (i >= v_.size())
             return false;
-        const auto& s = v_[i];
+        const std::string_view s = v_.view_at(i);
         std::size_t sb = 0;
         std::size_t eb = 0;
         if (s.size() < kCpIndexMinBytes) {
@@ -998,7 +1302,7 @@ public:
         if (sb >= eb)
             out.clear();
         else
-            out.assign(s, sb, eb - sb);
+            out.assign(s.data() + sb, eb - sb);
         return true;
     }
     // Issue #5341: string-index without copying either slot. Both slots are
@@ -1009,12 +1313,12 @@ public:
     [[nodiscard]] std::size_t find_from_code_point(size_type hay, size_type needle,
                                                    std::size_t start_cp) const {
         Guard g(mu_, lock_observer_);
-        if (needle >= v_.size() || v_[needle].empty())
+        if (needle >= v_.size() || v_.view_at(needle).empty())
             return 0;
         if (hay >= v_.size())
             return npos;
-        const auto& s = v_[hay];
-        const std::string_view pat(v_[needle]);
+        const std::string_view s = v_.view_at(hay);
+        const std::string_view pat = v_.view_at(needle);
         std::size_t sb = 0;
         if (s.size() < kCpIndexMinBytes) {
             sb = utf8_byte_offset(s, start_cp);
@@ -1146,7 +1450,7 @@ private:
 
     // Caller holds the lock and has checked i < size() and the threshold.
     const CpIndex& cp_index(size_type i) const {
-        const auto& s = v_[i];
+        const std::string_view s = v_.view_at(i);
         // Any write since the last build invalidates every entry: drop
         // them all so dead strings' indexes do not linger.
         const auto gen = write_generation();
@@ -1204,7 +1508,7 @@ private:
     // Issue #5341: byte offset -> code-point index through the stride cache.
     // Mirrors utf8_units_before's boundary rule: a byte inside a unit counts
     // the units that start strictly before it, not the straddling unit.
-    static std::size_t code_point_index_locked(const std::string& s, const CpIndex& m,
+    static std::size_t code_point_index_locked(std::string_view s, const CpIndex& m,
                                                std::size_t byte_pos) noexcept {
         if (m.ascii)
             return byte_pos >= s.size() ? s.size() : byte_pos;
@@ -1227,7 +1531,7 @@ private:
         return cp;
     }
     // Byte offset of code point cp < m.cp_len (non-ASCII: stride + walk).
-    static std::size_t byte_offset_locked(const std::string& s, const CpIndex& m,
+    static std::size_t byte_offset_locked(std::string_view s, const CpIndex& m,
                                           std::size_t cp) noexcept {
         if (m.ascii)
             return cp;
@@ -1387,7 +1691,7 @@ private:
             const auto idx = static_cast<size_type>(e.idx);
             if (idx >= v_.size() || slot_is_free(idx) || slot_is_claimed(idx))
                 continue;
-            if (std::string_view(v_[idx]) == s)
+            if (v_.view_at(idx) == s)
                 return const_cast<ContentEnt*>(&e);
         }
         return nullptr;
@@ -1442,7 +1746,7 @@ private:
         if (idx > static_cast<size_type>(std::numeric_limits<std::uint32_t>::max()))
             return;
         try {
-            const auto h = hash::fnv1a_bytes(std::string_view(v_[idx]));
+            const auto h = hash::fnv1a_bytes(v_.view_at(idx));
             if (idx < slot_indexed_.size() && slot_indexed_[idx] != 0)
                 unindex_slot_locked(idx);
             if (slot_hash_.size() <= idx) {
@@ -1452,7 +1756,7 @@ private:
                 dup_next_.resize(idx + 1, kNoSlot32);
                 slot_chain_.resize(idx + 1, 0);
             }
-            const std::string_view content(v_[idx]);
+            const std::string_view content = v_.view_at(idx);
             if (auto* e = find_content_entry_locked(h, content)) {
                 // Duplicate content: append behind the tail of its chain.
                 const auto tail = e->tail;
@@ -1560,10 +1864,20 @@ public:
 
     [[nodiscard]] const std::string& operator[](std::size_t i) const noexcept {
         if (heap_ != nullptr)
-            return (*heap_)[i];
+            return heap_->string_ref_at(i);
         if (vec_ != nullptr)
             return i < vec_->size() ? (*vec_)[i] : empty_ref();
         return i < span_.size() ? span_[i] : empty_ref();
+    }
+    // Issue #5856: allocation-free read door over all three backends. The
+    // view is valid for as long as the underlying string/slot is not
+    // written (the same contract as operator[]).
+    [[nodiscard]] std::string_view view(std::size_t i) const noexcept {
+        if (heap_ != nullptr)
+            return heap_->view_at(i);
+        if (vec_ != nullptr)
+            return i < vec_->size() ? std::string_view((*vec_)[i]) : std::string_view();
+        return i < span_.size() ? std::string_view(span_[i]) : std::string_view();
     }
     [[nodiscard]] std::size_t size() const noexcept {
         if (heap_ != nullptr)

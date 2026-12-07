@@ -421,7 +421,7 @@ EvalValue JsonParser::parse_object() {
                     auto ai = types::as_string_idx(existing_key);
                     auto bi = types::as_string_idx(key_val);
                     eq = (ai < string_heap.size() && bi < string_heap.size()) &&
-                         string_heap[ai] == string_heap[bi];
+                         string_heap[ai].view() == string_heap[bi].view();
                 } else {
                     eq = keys[idx] == key_val.val;
                 }
@@ -788,7 +788,8 @@ void RegSplitParts::register_json_codec_primitives(
                 }
                 if (types::is_string(v)) {
                     auto idx = types::as_string_idx(v);
-                    std::string str = (idx < string_heap.size()) ? string_heap[idx] : "";
+                    std::string str =
+                        (idx < string_heap.size()) ? std::string(string_heap.view_at(idx)) : "";
                     // RFC 8259: every code unit < 0x20 is escaped. std/json
                     // json-escape strips the quotes this emits, so the two
                     // paths share this table.
@@ -928,8 +929,8 @@ void RegSplitParts::register_json_codec_primitives(
                                             "json-get-string: expected two strings",
                                             primitive_error_counter);
             }
-            auto json = string_heap[types::as_string_idx(a[0])];
-            auto field = string_heap[types::as_string_idx(a[1])];
+            const std::string json = string_heap[types::as_string_idx(a[0])];
+            const std::string field = string_heap[types::as_string_idx(a[1])];
 
             // Search for "fieldName":" in the JSON string
             std::string search = "\"" + field + "\":\"";

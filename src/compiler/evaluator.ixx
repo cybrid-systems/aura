@@ -13991,15 +13991,27 @@ public:
             string_space_unknown_reads_.fetch_add(1, std::memory_order_relaxed);
             return string_empty_sentinel();
         }
-        return (*heap)[static_cast<std::size_t>(slot)];
+        return heap->string_ref_at(static_cast<std::size_t>(slot));
     }
     // Payload -> bytes, no lock (an entry is immutable once minted; growth
     // only appends, the same contract every pre-#4714 reader relied on).
     [[nodiscard]] const std::string& string_at(std::uint64_t payload) const {
         const auto space = static_cast<unsigned>(payload >> AURA_STR_SPACE_SHIFT);
         if (space == 0) [[likely]]
-            return string_heap_[static_cast<std::size_t>(payload)];
+            return string_heap_.string_ref_at(static_cast<std::size_t>(payload));
         return string_at_spaced(space, payload & AURA_STR_SLOT_MASK);
+    }
+    // Issue #5856: allocation-free payload read (the read door new code
+    // should use; string_at keeps its `const std::string&` contract).
+    [[nodiscard]] std::string_view string_view_at(std::uint64_t payload) const {
+        const auto space = static_cast<unsigned>(payload >> AURA_STR_SPACE_SHIFT);
+        if (space == 0) [[likely]]
+            return string_heap_.view_at(static_cast<std::size_t>(payload));
+        auto* heap = string_space_heap(space);
+        const auto slot = static_cast<std::size_t>(payload & AURA_STR_SLOT_MASK);
+        if (heap == nullptr || slot >= heap->size()) [[unlikely]]
+            return {};
+        return heap->view_at(slot);
     }
     // Bounds-checked payload -> owned copy: the
     // `string_at_or(idx)` idiom the
@@ -14011,7 +14023,7 @@ public:
             const auto slot = static_cast<std::size_t>(payload);
             if (slot >= string_heap_.size()) [[unlikely]]
                 return std::string(fallback);
-            return string_heap_[slot];
+            return std::string(string_heap_.view_at(slot));
         }
         const auto slot = payload & AURA_STR_SLOT_MASK;
         auto* heap = string_space_heap(space);
@@ -14020,18 +14032,19 @@ public:
             return std::string(fallback);
         }
         string_space_nonzero_reads_.fetch_add(1, std::memory_order_relaxed);
-        return (*heap)[static_cast<std::size_t>(slot)];
+        return std::string(heap->view_at(static_cast<std::size_t>(slot)));
     }
     // In-place content writers (string-fill! / string-set! / agent slot
     // reuse): the caller holds alloc_storage_lock_ or owns the slot, as
     // before #4714.
     [[nodiscard]] std::string& mutable_string_at(std::uint64_t payload) {
-        return string_heap_[static_cast<std::size_t>(payload & AURA_STR_SLOT_MASK)];
+        return string_heap_.mutable_string_at(
+            static_cast<std::size_t>(payload & AURA_STR_SLOT_MASK));
     }
     void set_string_at(std::uint64_t payload, std::string v) {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto slot = static_cast<std::size_t>(payload & AURA_STR_SLOT_MASK);
-        string_heap_[slot] = std::move(v);
+        string_heap_.mutable_string_at(slot) = std::move(v);
         string_heap_.note_write(slot);
     }
 
@@ -14116,7 +14129,7 @@ public:
         auto* a = fiber_string_arenas_.find(fiber_id);
         if (!a || local >= a->size())
             return {};
-        return a->at(local);
+        return std::string(a->at(local));
     }
     // Copy-on-send into shared old space; returns the delta remap
     // (local slot - first_local -> shared string_heap_ index).
@@ -14304,7 +14317,7 @@ public:
         std::scoped_lock lock(alloc_storage_lock_);
         if (idx >= string_heap_.size())
             return {};
-        return string_at(idx);
+        return std::string(string_heap_.view_at(idx));
     }
     // Issue #4320: string-ref reads one byte under the same lock.
     // Copying the whole heap string made a multi-thousand-step walk
@@ -14313,7 +14326,7 @@ public:
         std::scoped_lock lock(alloc_storage_lock_);
         if (idx >= string_heap_.size())
             return -1;
-        const auto& s = string_at(idx);
+        const std::string_view s = string_heap_.view_at(idx);
         if (pos >= s.size())
             return -1;
         return static_cast<int>(static_cast<unsigned char>(s[pos]));
@@ -14339,7 +14352,7 @@ public:
         std::scoped_lock lock(alloc_storage_lock_);
         if (idx >= string_heap_.size())
             return ::aura::compiler::LockedStringHeap::npos;
-        return string_heap_[idx].size();
+        return string_heap_.view_at(idx).size();
     }
     // Issue #4548: substring copies only [start, end) of the slot — the
     // whole source string used to be copied first. False when idx is OOB.
@@ -20153,7 +20166,7 @@ public:
             // slot leaves key_text empty so the message names "<key>".
             if (sidx < string_heap_.size() &&
                 inrange_string_tenant_allows(sidx, /*required_effects=*/0, "hash-ref"))
-                key_text = "\"" + string_heap_[sidx] + "\"";
+                key_text = "\"" + std::string(string_heap_.view_at(sidx)) + "\"";
         } else if (types::is_int(key)) {
             key_text = std::to_string(types::as_int(key));
         }

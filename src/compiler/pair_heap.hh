@@ -82,6 +82,66 @@ public:
         published_.store(idx + 1, std::memory_order_release);
     }
 
+    // Issue #5856: reserve n pair slots under ONE block lock without
+    // publishing them. The guard holds block_mu_ until commit(), so no
+    // other pair writer (even one that bypasses alloc_storage_lock_) can
+    // take the same range; readers/markers keep seeing the old size until
+    // the release store in commit(), which makes the unfilled window
+    // invisible. This removes the per-pair lock a bulk row/list builder
+    // used to pay (10k×8 rows = 90k locks). Fill through operator[].
+    class BulkAppend {
+    public:
+        BulkAppend() noexcept = default;
+        BulkAppend(BulkAppend&& o) noexcept
+            : heap_(o.heap_)
+            , lock_(std::move(o.lock_))
+            , start_(o.start_)
+            , end_(o.end_) {
+            o.heap_ = nullptr;
+        }
+        BulkAppend& operator=(BulkAppend&&) = delete;
+        BulkAppend(const BulkAppend&) = delete;
+        BulkAppend& operator=(const BulkAppend&) = delete;
+        ~BulkAppend() {
+            if (lock_.owns_lock())
+                lock_.unlock(); // not committed: the range stays unpublished
+        }
+
+        [[nodiscard]] std::size_t begin() const noexcept { return start_; }
+        [[nodiscard]] std::size_t end() const noexcept { return end_; }
+        [[nodiscard]] std::size_t size() const noexcept { return end_ - start_; }
+
+        void commit() {
+            if (!lock_.owns_lock())
+                return;
+            heap_->published_.store(end_, std::memory_order_release);
+            lock_.unlock();
+        }
+
+    private:
+        friend class PairHeap;
+        BulkAppend(PairHeap* heap, std::size_t n)
+            : heap_(heap)
+            , lock_(heap->block_mu_) {
+            const std::size_t start = heap_->published_.load(std::memory_order_relaxed);
+            const std::size_t room = (kMaxBlocks << kBlockShift) - start;
+            n = std::min(n, room);
+            start_ = start;
+            end_ = start + n;
+            for (std::size_t idx = start; idx < end_;) {
+                (void)heap_->ensure_block_locked(idx >> kBlockShift);
+                idx += std::min(end_ - idx, kBlockSize - (idx & kBlockMask));
+            }
+        }
+
+        PairHeap* heap_ = nullptr;
+        std::unique_lock<std::mutex> lock_;
+        std::size_t start_ = 0;
+        std::size_t end_ = 0;
+    };
+
+    [[nodiscard]] BulkAppend begin_bulk(std::size_t n) { return BulkAppend(this, n); }
+
     void reserve(std::size_t target_count) {
         const std::scoped_lock lock(block_mu_);
         const std::size_t need_blocks =

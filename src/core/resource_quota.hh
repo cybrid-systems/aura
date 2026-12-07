@@ -533,7 +533,7 @@ struct ResourceQuota {
 
     [[nodiscard]] static std::string tenant_deny_reason(TenantId tenant, Dimension d) {
         return std::string("quota-exceeded:tenant=") + std::to_string(tenant) +
-               ":dim=" + dim_name(d);
+               ":dim=" + std::string(dim_name(d));
     }
 
 private:

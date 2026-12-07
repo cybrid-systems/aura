@@ -461,7 +461,7 @@ static bool eq_str_content(const EvalValue& a, const EvalValue& b,
     if (is_string(a) && is_string(b)) {
         auto ai = as_string_idx(a), bi = as_string_idx(b);
         if (ai < string_heap.size() && bi < string_heap.size())
-            return string_heap[ai] == string_heap[bi];
+            return string_heap[ai].view() == string_heap[bi].view();
         return false;
     }
     return false;

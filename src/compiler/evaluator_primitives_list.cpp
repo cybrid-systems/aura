@@ -1334,8 +1334,10 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
                             !ev.inrange_string_tenant_allows(sidx, /*required_effects=*/0,
                                                              "list-sort"))
                             return fail("list-sort: cross-tenant string slot read denied (#4505)");
-                        keyed.emplace_back(
-                            sidx < string_heap.size() ? string_heap[sidx] : std::string{}, e);
+                        keyed.emplace_back(sidx < string_heap.size()
+                                               ? std::string(string_heap.view_at(sidx))
+                                               : std::string{},
+                                           e);
                     }
                     std::stable_sort(keyed.begin(), keyed.end(), [](const auto& x, const auto& y) {
                         return x.first < y.first;

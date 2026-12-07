@@ -186,7 +186,7 @@ public:
         return idx;
     }
     [[nodiscard]] std::size_t size() const noexcept { return heap_.size(); }
-    [[nodiscard]] const std::string& at(std::size_t i) const { return heap_[i]; }
+    [[nodiscard]] std::string_view at(std::size_t i) const { return heap_.view_at(i); }
     [[nodiscard]] std::uint64_t published() const noexcept { return published_; }
 
     // Copy-on-send: deep-copy every unpublished slot into the shared
@@ -211,7 +211,7 @@ public:
             out.remap.reserve(n - out.first_local);
             for (std::size_t i = out.first_local; i < n; ++i) {
                 // Deep copy: the nursery's buffer dies with the arena.
-                out.remap.push_back(shared.mint_locked(std::string(heap_[i])));
+                out.remap.push_back(shared.mint_locked(heap_.view_at(i)));
             }
         } catch (...) {
             if (mu)
@@ -343,7 +343,7 @@ private:
 class FiberSlabArena {
 public:
     // One StringSlotStore block is 512 slots, so the first batch costs the
-    // same storage a single pre-#4714 mint already paid (16 KiB) and the
+    // same storage a single pre-#4714 mint already paid (20 KiB) and the
     // batch doubles up to kMaxBatch, keeping the amortized claim cost at
     // 1 lock per kMaxBatch mints for a long-lived fiber.
     static constexpr std::size_t kFirstBatch = 512;

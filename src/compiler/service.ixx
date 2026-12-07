@@ -766,8 +766,9 @@ extern "C" std::int64_t aura_hash_callback_key_eq(std::int64_t stored_key,
         if (static_cast<std::size_t>(s_idx) < sh.size()) {
             const char* jit_s = aura_jit_pool_string(static_cast<std::size_t>(s_idx));
             if (jit_s)
-                return (sh[static_cast<std::size_t>(eval_idx)] == jit_s) ? 1 : 0;
-            return (sh[static_cast<std::size_t>(eval_idx)] == sh[static_cast<std::size_t>(s_idx)])
+                return (sh.view_at(static_cast<std::size_t>(eval_idx)) == jit_s) ? 1 : 0;
+            return (sh.view_at(static_cast<std::size_t>(eval_idx)) ==
+                    sh.view_at(static_cast<std::size_t>(s_idx)))
                        ? 1
                        : 0;
         }
@@ -14871,7 +14872,7 @@ extern "C" std::int64_t aura_hash_string_cmp_fn(std::int64_t stored_key, std::in
     auto bi = static_cast<std::size_t>(string_idx_raw_v2(search_key));
     if (ai >= sh.size() || bi >= sh.size())
         return 0;
-    return (sh[ai] == sh[bi]) ? 1 : 0;
+    return (sh.view_at(ai) == sh.view_at(bi)) ? 1 : 0;
 }
 
 } // namespace aura::compiler

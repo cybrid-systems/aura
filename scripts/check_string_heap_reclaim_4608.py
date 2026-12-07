@@ -125,7 +125,10 @@ def main() -> int:
     must("free_slot_snapshot()" in heap, "AC1: the heap exposes the mark-time free snapshot")
     mint = _between(heap, "std::uint64_t mint(Args&&... args)", "// ── reads (vector surface)")
     must("if (!free_slots_.empty())" in mint, "AC1: mint() reuses a released slot")
-    must("v_[idx].swap(tmp);" in mint, "AC1: the reuse drops the old content (and its buffer)")
+    must(
+        "v_[idx].assign(std::forward<Args>(args)...);" in mint,
+        "AC1: the reuse drops the old content (StringSlot::assign)",
+    )
     must("invalidate_cp_index_locked(idx);" in mint, "AC1: the reuse drops the cached code-point index")
     must("hook_(hook_ctx_, idx);" in mint, "AC1: the reuse re-runs the mint hook (the #4428 stamp)")
     must(

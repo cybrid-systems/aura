@@ -438,8 +438,8 @@ void RegSplitParts::register_math_regex_primitives(
             auto pi = as_string_idx(a[0]), si = as_string_idx(a[1]);
             if (pi >= string_heap.size() || si >= string_heap.size())
                 return bump_regex_error("regex-match?", "string index out of range");
-            const auto& pat = string_heap[pi];
-            const auto& sub = string_heap[si];
+            const std::string pat = string_heap[pi];
+            const std::string sub = string_heap[si];
             if (pat.size() > regex_max || sub.size() > regex_max)
                 return bump_regex_error("regex-match?", "regex input exceeds size limit");
             // Issue #2479: timed regex_search (ReDoS budget).
@@ -464,8 +464,8 @@ void RegSplitParts::register_math_regex_primitives(
             auto pi = as_string_idx(a[0]), si = as_string_idx(a[1]);
             if (pi >= string_heap.size() || si >= string_heap.size())
                 return bump_regex_error("regex-find", "string index out of range");
-            const auto& pat = string_heap[pi];
-            const auto& sub = string_heap[si];
+            const std::string pat = string_heap[pi];
+            const std::string sub = string_heap[si];
             if (pat.size() > regex_max || sub.size() > regex_max)
                 return bump_regex_error("regex-find", "regex input exceeds size limit");
             struct FindOut {
@@ -502,9 +502,9 @@ void RegSplitParts::register_math_regex_primitives(
             auto pi = as_string_idx(a[0]), si = as_string_idx(a[1]), ri = as_string_idx(a[2]);
             if (pi >= string_heap.size() || si >= string_heap.size() || ri >= string_heap.size())
                 return bump_regex_error("regex-replace", "string index out of range");
-            const auto& pat = string_heap[pi];
-            const auto& sub = string_heap[si];
-            const auto& rep = string_heap[ri];
+            const std::string pat = string_heap[pi];
+            const std::string sub = string_heap[si];
+            const std::string rep = string_heap[ri];
             if (pat.size() > regex_max || sub.size() > regex_max || rep.size() > regex_max)
                 return bump_regex_error("regex-replace", "regex input exceeds size limit");
             auto [st, result] = run_regex_timed<std::string>(
@@ -529,8 +529,8 @@ void RegSplitParts::register_math_regex_primitives(
             auto pi = as_string_idx(a[0]), si = as_string_idx(a[1]);
             if (pi >= string_heap.size() || si >= string_heap.size())
                 return bump_regex_error("regex-split", "string index out of range");
-            const auto& pat = string_heap[pi];
-            const auto& sub = string_heap[si];
+            const std::string pat = string_heap[pi];
+            const std::string sub = string_heap[si];
             if (pat.size() > regex_max || sub.size() > regex_max)
                 return bump_regex_error("regex-split", "regex input exceeds size limit");
             auto [st, parts] = run_regex_timed<std::vector<std::string>>(

@@ -1763,7 +1763,7 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
             auto to_str = [&string_heap](const EvalValue& v) -> std::string {
                 if (is_string(v)) {
                     auto idx = as_string_idx(v);
-                    return (idx < string_heap.size()) ? string_heap[idx] : "";
+                    return (idx < string_heap.size()) ? std::string(string_heap.view_at(idx)) : "";
                 }
                 if (is_int(v))
                     return std::to_string(as_int(v));
@@ -1792,7 +1792,7 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
             auto to_str = [&string_heap](const EvalValue& v) -> std::string {
                 if (is_string(v)) {
                     auto idx = as_string_idx(v);
-                    return (idx < string_heap.size()) ? string_heap[idx] : "";
+                    return (idx < string_heap.size()) ? std::string(string_heap.view_at(idx)) : "";
                 }
                 if (is_int(v))
                     return std::to_string(as_int(v));
@@ -1835,7 +1835,7 @@ void RegSplitParts::register_string_number_ops(
             auto to_str = [&string_heap](const EvalValue& v) -> std::string {
                 if (is_string(v)) {
                     auto idx = as_string_idx(v);
-                    return (idx < string_heap.size()) ? string_heap[idx] : "";
+                    return (idx < string_heap.size()) ? std::string(string_heap.view_at(idx)) : "";
                 }
                 if (is_int(v))
                     return std::to_string(as_int(v));
@@ -1864,7 +1864,7 @@ void RegSplitParts::register_string_number_ops(
             auto to_str = [&string_heap](const EvalValue& v) -> std::string {
                 if (is_string(v)) {
                     auto idx = as_string_idx(v);
-                    return (idx < string_heap.size()) ? string_heap[idx] : "";
+                    return (idx < string_heap.size()) ? std::string(string_heap.view_at(idx)) : "";
                 }
                 if (is_int(v))
                     return std::to_string(as_int(v));
@@ -1893,7 +1893,7 @@ void RegSplitParts::register_string_number_ops(
             auto to_str = [&string_heap](const EvalValue& v) -> std::string {
                 if (is_string(v)) {
                     auto idx = as_string_idx(v);
-                    return (idx < string_heap.size()) ? string_heap[idx] : "";
+                    return (idx < string_heap.size()) ? std::string(string_heap.view_at(idx)) : "";
                 }
                 if (is_int(v))
                     return std::to_string(as_int(v));

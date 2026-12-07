@@ -2459,12 +2459,11 @@ void register_workspace_query_lookup_nav_parts(WorkspaceQueryPrims& P, PrimRegis
         auto val_idx = as_string_idx(a[1]);
         if (val_idx >= ws.string_heap.size())
             return mev("bad-arg", "value string index out of range");
-        auto value = ws.string_heap[val_idx];
-
         // Issue #1070: reuse the existing keyword index (no duplicate
         // keyword_table push). Predicate is (field-keyword . value-string);
         // drop dead val_sym intern that was never consumed.
-        auto val_string_idx = ws.string_heap.mint(value);
+        // Issue #5856: mint straight from the slot's view (no temporary).
+        auto val_string_idx = ws.string_heap.mint(ws.string_heap.view_at(val_idx));
 
         auto val_pair = ws.pairs.size();
         ws.push_stamped_pair({make_keyword(field_idx), make_string(val_string_idx)});
