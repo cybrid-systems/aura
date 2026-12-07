@@ -1,0 +1,208 @@
+;; Issue #5722 — mixed long-run soak workload.
+;;
+;; One process runs a serve loop, a paced client, a rebind/eval-current
+;; cycle, isolated evo:trial cycles, and a hot-strategy swap/heal cycle.
+;; Python (mixed_soak.py) starts this file, samples RSS/fds from /proc and
+;; records the JSON sample this file writes. The workload itself only
+;; reports its own heap after each sample interval, so the run works the
+;; same for the 2 h nightly form and the 72 h weekly form.
+;;
+;;   SOAK_SECONDS      run length (default 7200)
+;;   SOAK_SAMPLE_MS    sample interval (default 60000)
+;;   SOAK_PORT         serve port (default 18911)
+;;   SOAK_REBIND_MS    rebind + eval-current interval (default 60000)
+;;   SOAK_TRIAL_MS     evo:trial interval (default 300000)
+;;   SOAK_HEAL_MS      hot-strategy swap + heal interval (default 600000)
+;;   SOAK_OUT          latest sample JSON path (required)
+;;
+;; The workload prints SOAK-DONE at the end and exits 0.
+
+(require "std/socket" all:)
+(require "std/evo-core" all:)
+(require "std/hot-strategy" all:)
+
+(define (env-int name fallback)
+  (let ((raw (try (getenv name) (catch (e) ""))))
+    (if (and (string? raw) (> (string-length raw) 0))
+      (let ((v (string->number raw)))
+        (if (number? v) v fallback))
+      fallback)))
+
+(define (env-str name fallback)
+  (let ((raw (try (getenv name) (catch (e) ""))))
+    (if (and (string? raw) (> (string-length raw) 0)) raw fallback)))
+
+(define soak-seconds (env-int "SOAK_SECONDS" 7200))
+(define sample-ms (env-int "SOAK_SAMPLE_MS" 60000))
+(define port (env-int "SOAK_PORT" 18911))
+(define rebind-ms (env-int "SOAK_REBIND_MS" 60000))
+(define trial-ms (env-int "SOAK_TRIAL_MS" 300000))
+(define heal-ms (env-int "SOAK_HEAL_MS" 600000))
+(define out-path (env-str "SOAK_OUT" "soak-latest.json"))
+
+(define run-start (monotonic-ms))
+(define next-sample 0)
+(define next-rebind 0)
+(define next-trial 0)
+(define next-heal 0)
+(define rebinds 0)
+(define trials 0)
+(define keeps 0)
+(define heals 0)
+(define requests 0)
+(define stop #f)
+
+;; A small retained set so every cycle has old objects to mark.
+(define keep
+  (let ((i 0) (acc '()))
+    (while (< i 20000)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+
+(define sample-json
+  "{\"id\":42,\"user\":\"alice\",\"tags\":[\"alpha\",\"beta\",\"gamma\",\"delta\"],\"payload\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}")
+
+;; Allocate temporary strings/pairs per request.
+(define (churn req-id)
+  (let ((i 0) (buf ""))
+    (while (< i 16)
+      (set! buf (string-append buf "req:" (number->string req-id) ":" (number->string i)
+                               ":0123456789abcdef;"))
+      (set! i (+ i 1)))
+    (json-parse sample-json)
+    (string-length buf)))
+
+(define (serve-one sock)
+  (let loop ()
+    (let ((line (tcp-recv-timeout sock 4096 250)))
+      (if (string? line)
+        (begin
+          (set! requests (+ requests 1))
+          (churn requests)
+          (tcp-send sock "OK\n")
+          (loop))
+        (tcp-close sock)))))
+
+(define (serve-loop listener)
+  (let loop ()
+    (let ((sock (tcp-accept listener)))
+      (if (number? sock)
+        (begin
+          (fiber:spawn (lambda () (serve-one sock)))
+          (loop))
+        #f))))
+
+(define (client-loop)
+  (let ((sock (tcp-connect "127.0.0.1" port)))
+    (if (number? sock)
+      (let loop ()
+        (if stop
+          (tcp-close sock)
+          (begin
+            (tcp-send sock "PING\n")
+            (tcp-recv-timeout sock 64 100)
+            ;; Yield for the rest of a 20 ms cadence without a timer thread.
+            (let ((until (+ (monotonic-ms) 20)))
+              (while (< (monotonic-ms) until) (fiber:yield)))
+            (loop))))
+      #f)))
+
+;; One isolated trial, with a rebind inside the child workspace.
+(define (run-trial n)
+  (let* ((cand (hash "id" (string-append "soak-" (number->string n))
+                     "delta" (+ 1 (modulo n 17))))
+         (res (evo:trial
+                cand
+                (hash "apply" (lambda (ctx c)
+                                (mutate :rebind "score"
+                                        (string-append "(lambda (x) (+ x "
+                                                       (number->string (hash-ref c "delta" 1))
+                                                       "))")
+                                        "soak-trial")
+                                (eval-current)
+                                #t)
+                      "evaluate" (lambda (c)
+                                   (hash "objectives" (hash "val" (score 10))
+                                         "constraints" (hash)
+                                         "behavior" (hash)))))))
+    (if (evo:trial-ok? res)
+      (set! keeps (+ keeps 1))
+      #f)))
+
+;; A swap that is healed immediately: the checkpoint/restore path without
+;; leaving the live score changed.
+(define (run-heal n)
+  (let ((body (string-append "(lambda (x) (+ x " (number->string (+ 1 (modulo n 11))) "))")))
+    (hot-strategy:swap! "score" body "soak-heal")
+    (hot-strategy:heal! "score")
+    (set! heals (+ heals 1))))
+
+(define (sample row)
+  (write-file out-path (string-append (json-encode row) "\n")))
+
+(define (emit tag)
+  (let* ((alloc (try (json-parse (stats:get "engine:alloc-stats")) (catch (e) (hash))))
+         (gc (try (json-parse (stats:get "query:gc-pause-stats")) (catch (e) (hash))))
+         (now (monotonic-ms)))
+    (sample (hash "tag" tag
+                  "t_ms" (- now run-start)
+                  "seconds" (env-int "SOAK_SECONDS" 7200)
+                  "rebinds" rebinds "trials" trials "keeps" keeps
+                  "heals" heals "requests" requests
+                  "alloc" alloc
+                  "gc" gc))))
+
+;; Seed the workspace and start the serve/client fibers before sampling.
+(set-code "(define (score x) (+ x 1))")
+(eval-current)
+(define listener (tcp-listen port "127.0.0.1"))
+(if (not (number? listener))
+  (begin (display "listen-failed ") (display port) (newline) (exit 1))
+  #f)
+(fiber:spawn (lambda () (serve-loop listener)))
+(fiber:spawn (lambda () (client-loop)))
+(emit "start")
+
+(let loop ()
+  (let ((now (monotonic-ms)))
+    (if (>= (- now run-start) (* soak-seconds 1000))
+      (begin
+        (set! stop #t)
+        (emit "end")
+        (display "SOAK-DONE ")
+        (display "rebinds=") (display rebinds)
+        (display " trials=") (display trials)
+        (display " keeps=") (display keeps)
+        (display " heals=") (display heals)
+        (display " requests=") (display requests)
+        (newline))
+      (begin
+        (churn requests)
+        (if (>= now next-rebind)
+          (begin
+            (mutate :rebind "score"
+                    (string-append "(lambda (x) (+ x " (number->string (+ 1 (modulo rebinds 13))) "))")
+                    "soak-rebind")
+            (eval-current)
+            (set! rebinds (+ rebinds 1))
+            (set! next-rebind (+ now rebind-ms)))
+          #f)
+        (if (>= now next-trial)
+          (begin
+            (run-trial trials)
+            (set! trials (+ trials 1))
+            (set! next-trial (+ now trial-ms)))
+          #f)
+        (if (>= now next-heal)
+          (begin
+            (run-heal heals)
+            (set! next-heal (+ now heal-ms)))
+          #f)
+        (if (>= now next-sample)
+          (begin
+            (emit "sample")
+            (set! next-sample (+ now sample-ms)))
+          #f)
+        (fiber:yield)
+        (loop)))))

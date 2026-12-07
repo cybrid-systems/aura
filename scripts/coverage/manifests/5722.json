@@ -1,0 +1,21 @@
+{
+  "issue": 5722,
+  "title": "Issue #5722: mixed serve + rebind + evo:trial + heal soak with per-minute RSS and heap sampling, a 2 h nightly form and a 72 h weekly form.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "tests/soak/mixed_soak.aura",
+      "contains": ["evo:trial", "hot-strategy:heal!", "mutate :rebind", "tcp-listen", "engine:alloc-stats"]
+    },
+    {
+      "ac": "AC2",
+      "path": "tests/soak/mixed_soak.py",
+      "contains": ["rss_slope_mib_per_hour", "monotonically growing", "samples.jsonl", "--hours"]
+    },
+    {
+      "ac": "AC3",
+      "path": "tests/soak/README.md",
+      "contains": ["1 MiB/hour", "72", "record-only"]
+    }
+  ]
+}
