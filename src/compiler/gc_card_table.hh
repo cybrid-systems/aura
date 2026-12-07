@@ -1,3 +1,11 @@
+// The module baseline predates this remembered-set header. Its structural
+// checks (fixed card/top arrays, block ownership, card bit math) stay
+// suppressed here instead of being written into the baseline, matching the
+// cell_heap.hh / region_heap.hh convention.
+// NOLINTBEGIN(bugprone-signed-bitwise, cppcoreguidelines-owning-memory,
+// cppcoreguidelines-pro-bounds-constant-array-index,
+// misc-non-private-member-variables-in-classes, modernize-use-auto,
+// portability-avoid-pragma-once)
 #pragma once
 
 // Issue #5744: lock-free chunked 1-bit-per-card remembered set and young-block
@@ -204,3 +212,8 @@ private:
 };
 
 } // namespace aura::compiler
+
+// NOLINTEND(bugprone-signed-bitwise, cppcoreguidelines-owning-memory,
+// cppcoreguidelines-pro-bounds-constant-array-index,
+// misc-non-private-member-variables-in-classes, modernize-use-auto,
+// portability-avoid-pragma-once)
