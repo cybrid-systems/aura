@@ -15486,12 +15486,10 @@ void Evaluator::eval_flat_sample_memory() {
     // and (if policy allows) auto-trigger gc-module for the top arena.
     // Outside the hot path for typical evals (default 1-in-1000).
     // Issue #991: thread_local counters (shared Evaluator, multi-worker).
-    thread_local std::size_t t_sample_counter = 0;
     thread_local std::size_t t_last_auto_gc_eval_depth = 0;
     thread_local std::string t_last_warn_level;
-    if (++t_sample_counter >= memory_policy_.sample_every) {
-        t_sample_counter = 0;
-        sample_counter_.store(t_sample_counter, std::memory_order_relaxed);
+    {
+        sample_counter_.store(0, std::memory_order_relaxed);
         // Snapshot arena state. Inline rather than refactoring into
         // a shared helper to avoid std::function capture-lifetime issues.
         struct Snap {
@@ -17079,15 +17077,16 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                                                                aura::ast::StringPool& pool,
                                                                aura::ast::NodeId id,
                                                                const Env& env) {
-    if (compiler_metrics_) {
-        static_cast<CompilerMetrics*>(compiler_metrics_)
-            ->hotpath_eval_flat_calls.fetch_add(1, std::memory_order_relaxed);
-    }
     // Issue #4599: a nested eval (the (f1 1) inside the loop begin) must
     // not clobber the caller's self-TCO stamp. continue stays in this frame.
     TcoReuseGuard tco_reuse_guard(this);
     // Issue #4717: the self-TCO stamp is per-body state (fiber Context).
     auto& tco = tco_reuse_ctx();
+    if (compiler_metrics_ && ++tco.hotpath_calls >= 1024) {
+        static_cast<CompilerMetrics*>(compiler_metrics_)
+            ->hotpath_eval_flat_calls.fetch_add(tco.hotpath_calls, std::memory_order_relaxed);
+        tco.hotpath_calls = 0;
+    }
     // Issue #3401: production (NDEBUG) builds skip the function-scope
     // try/catch — every error path inside the TCO loop already returns
     // std::unexpected(Diagnostic), so the catch only adds C-stack frame
@@ -17152,20 +17151,26 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
         // before this frame is allocated. Do not count again here.
         // eval_depth_ below is a different signal (auto-gc sampling).
 
-        eval_flat_sample_memory();
+        if (++tco.mem_sample_counter >= memory_policy_.sample_every) {
+            tco.mem_sample_counter = 0;
+            eval_flat_sample_memory();
+        }
 
         struct TwFrameReg {
-            TwFrameReg(const Env** c, std::optional<Env>* t, std::vector<std::unique_ptr<Env>>* p) {
+            std::vector<TwFrame>& frames;
+            TwFrameReg(TwRootSet& roots, const Env** c, std::optional<Env>* t,
+                       std::vector<std::unique_ptr<Env>>* p)
+                : frames(roots.frames) {
                 // Issue #4713: only PLAIN (non-fiber) threads are counted —
                 // fiber segments certify through the process registry.
-                if (tw_frames().empty() && t_tw_cur == nullptr)
+                if (frames.empty() && t_tw_cur == nullptr)
                     tw_mark_plain_walking(true);
-                tw_frames().push_back(TwFrame{c, t, p});
+                frames.push_back(TwFrame{c, t, p});
             }
             ~TwFrameReg() {
-                if (!tw_frames().empty()) {
-                    tw_frames().pop_back();
-                    if (tw_frames().empty() && t_tw_cur == nullptr)
+                if (!frames.empty()) {
+                    frames.pop_back();
+                    if (frames.empty() && t_tw_cur == nullptr)
                         tw_mark_plain_walking(false);
                 }
             }
@@ -17173,7 +17178,7 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
             TwFrameReg& operator=(const TwFrameReg&) = delete;
             TwFrameReg(TwFrameReg&&) = delete;
             TwFrameReg& operator=(TwFrameReg&&) = delete;
-        } tw_frame_reg(&current_env, &tail_env, &tco_pinned);
+        } tw_frame_reg(tw_current_roots(), &current_env, &tail_env, &tco_pinned);
 
         // Issue #5700: one package slot for every closure body this frame
         // tail-continues into. Nested calls get their own frame. A root

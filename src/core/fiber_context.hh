@@ -125,6 +125,10 @@ struct Context {
         std::uint64_t defuse = 0;
         std::uint64_t env_gen = 0;
         std::uint32_t syms[8] = {};
+        // Issue #5740: per-body observability counters live in the same
+        // context as TCO, avoiding a second thread-local lookup per body.
+        std::uint64_t hotpath_calls = 0;
+        std::uint32_t mem_sample_counter = 0;
     };
     TcoReuseState tco;
     // type_impl.cpp: recursive TypeRegistry lock stack (#4404).

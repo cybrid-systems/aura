@@ -56,8 +56,9 @@ def main() -> int:
         ok = ok and good
 
     # AC1: entry soft-gate on the process-wide inventory, before the drain.
-    gate_idx = arena.find("moving_temp_canary_detail::g_inventory.live.load(")
-    drain_idx = arena.find("note_temporary_moving_live_canaries();")
+    gate_anchor = arena.find("// Issue #3857: soft-gate Moving")
+    gate_idx = arena.find("moving_temp_canary_detail::g_inventory.live.load(", gate_anchor) if gate_anchor != -1 else -1
+    drain_idx = arena.find("note_temporary_moving_live_canaries();", gate_idx) if gate_idx != -1 else -1
     gate_span = arena[gate_idx : gate_idx + 2200] if gate_idx != -1 else ""
     good = (
         "Issue #3857" in arena

@@ -192,6 +192,7 @@ inline void reload() {
     auto const next = detail::build();
     auto prev = detail::published().load(std::memory_order_acquire);
     if (prev) {
+        // NOLINTNEXTLINE(misc-const-correctness): assigned through ring.at below
         auto& ring = detail::retired();
         auto& idx = detail::retired_next();
         ring.at(idx % 4) = std::move(prev);

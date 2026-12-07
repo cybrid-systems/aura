@@ -66,7 +66,9 @@ def main() -> int:
     # #ifndef NDEBUG within ~30 lines of the metrics counter. Use the
     # metric counter as the anchor (unique to eval_flat) and scan
     # forward for the try { + #ifndef NDEBUG pattern.
-    metric_pos = flat_stripped.find("hotpath_eval_flat_calls.fetch_add(1, std::memory_order_relaxed)")
+    metric_pos = flat_stripped.find("hotpath_eval_flat_calls.fetch_add(tco.hotpath_calls, std::memory_order_relaxed)")
+    if metric_pos == -1:
+        metric_pos = flat_stripped.find("hotpath_eval_flat_calls.fetch_add(1, std::memory_order_relaxed)")
     if metric_pos == -1:
         fails.append("AC1: eval_flat hotpath_eval_flat_calls.fetch_add not found")
     else:
