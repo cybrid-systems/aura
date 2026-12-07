@@ -12759,15 +12759,32 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // body; a parameter read or integer literal has no effects. Linear
         // captures and a cross-package boundary keep the exact materialize
         // path so the contract and package-depth state stay visible.
+        //
+        // The fast return skips the frame, not the profile: note_call_current
+        // and the callee arg lattice (#4568) are recorded exactly as the
+        // frame path does before it binds. Without this a leaf define called
+        // from a higher-order site reports entries=0 / arg0=none
+        // (CI: test_type_feedback_4568) and the caller's call-target
+        // lattice never sees the callee.
         if (!cl.dotted && cl.flat != nullptr && cl.linear_state == 0 &&
             !cl.must_deopt_before_next_call && cl.package_frame == 0) {
             const auto body = cl.flat->get(cl.body_id);
+            const auto note_leaf_feedback = [&]() {
+                const auto nnote =
+                    std::min(provided.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
+                feedback_enter_call(cid, cl.name, provided.data(),
+                                    static_cast<std::uint32_t>(nnote));
+            };
             if (body.tag == aura::ast::NodeTag::Variable && cl.params.size() == 1 &&
-                provided.size() == 1 && body.sym_id == cl.params[0] && !is_cell(provided[0]))
+                provided.size() == 1 && body.sym_id == cl.params[0] && !is_cell(provided[0])) {
+                note_leaf_feedback();
                 return FlatStep::ret(provided[0]);
+            }
             types::EvalValue literal{};
-            if (fast_literal_value(body, literal))
+            if (fast_literal_value(body, literal)) {
+                note_leaf_feedback();
                 return FlatStep::ret(literal);
+            }
         }
         // Issue #4682 (6b): opt-in native tier (exact; the
         // hook returns nullopt unless the native body ran
