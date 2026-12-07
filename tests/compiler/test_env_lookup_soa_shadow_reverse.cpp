@@ -162,8 +162,8 @@ static void ac6_4595_source_cite_gates() {
               "AC6: consult only for truly-empty captures (symid-only keeps capture order)");
         CHECK(src.find("auto tb4595 = owner_->top_env().bindings();") == std::string::npos,
               "AC11: no by-value copy of the top bindings vector");
-        CHECK(src.find("const auto& tb4595 = owner_->top_env().bindings();") != std::string::npos,
-              "AC11: live-top cell lookups bind the top bindings by reference");
+        CHECK(src.find("owner_->top_env().find_name_slot(n)") != std::string::npos,
+              "AC11: live-top cell lookups use the top O(1) name index");
         break;
     }
     CHECK(found_env_cpp, "AC6: evaluator_env.cpp found from CWD");

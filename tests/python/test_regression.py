@@ -4947,13 +4947,15 @@ def test_file_mode_pair_list_corruption_4629():
         "(bad2 ())",
     ]
     assert rows == expected, f"corrupted rows: {rows!r} != {expected!r}"
-    # Source cite: the cached prim-call path pins its argument buffer with a
-    # live count BEFORE the argument loop, so an argument that is already
-    # evaluated stays a root while a later argument is evaluated.
+    # Source cite: the cached prim-call path arms a live-count pin before a
+    # non-leaf argument can reach a GC safepoint (the lazy ensure_buf_pinned()
+    # #5838 form), so an argument that is already evaluated stays a root while
+    # a later argument is evaluated.
     tw = (REPO / "src/compiler/evaluator_eval_flat.cpp").read_text(encoding="utf-8")
-    assert "TwPinSpan pin(TwPinSpan::Live{}, buf.data(), &buf_n);" in tw, (
-        "the cached prim-call path no longer pins its argument buffer with a live count"
+    assert "pin.emplace(TwPinSpan::Live{}, buf.data(), &buf_n);" in tw, (
+        "the cached prim-call path no longer arms its live-count argument pin"
     )
+    assert "ensure_buf_pinned();" in tw, "the argument pin is no longer armed before a potentially-collecting eval"
     assert "buf_n = i + 1;" in tw, "the pinned buffer no longer publishes each evaluated argument"
     print("  ✅ test_file_mode_pair_list_corruption_4629 (2000-element pair list intact, 0 bad)")
 
@@ -5027,13 +5029,15 @@ def test_file_mode_equal_fresh_list_corruption_4627():
         "(scalars #t #t #t)",
     ]
     assert rows == expected, f"corrupted rows: {rows!r} != {expected!r}"
-    # Source cite: the cached prim-call path pins its argument buffer with a
-    # live count BEFORE the argument loop, so an argument that is already
-    # evaluated stays a root while a later argument is evaluated.
+    # Source cite: the cached prim-call path arms a live-count pin before a
+    # non-leaf argument can reach a GC safepoint (the lazy ensure_buf_pinned()
+    # #5838 form), so an argument that is already evaluated stays a root while
+    # a later argument is evaluated.
     tw = (REPO / "src/compiler/evaluator_eval_flat.cpp").read_text(encoding="utf-8")
-    assert "TwPinSpan pin(TwPinSpan::Live{}, buf.data(), &buf_n);" in tw, (
-        "the cached prim-call path no longer pins its argument buffer with a live count"
+    assert "pin.emplace(TwPinSpan::Live{}, buf.data(), &buf_n);" in tw, (
+        "the cached prim-call path no longer arms its live-count argument pin"
     )
+    assert "ensure_buf_pinned();" in tw, "the argument pin is no longer armed before a potentially-collecting eval"
     assert "buf_n = i + 1;" in tw, "the pinned buffer no longer publishes each evaluated argument"
     print("  ✅ test_file_mode_equal_fresh_list_corruption_4627 (0 wrong of 1000, variants #t)")
 

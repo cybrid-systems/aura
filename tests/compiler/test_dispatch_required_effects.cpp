@@ -3193,7 +3193,7 @@ static void ac4505_inrange_reader_prims() {
         CHECK(win.find("inrange_string_tenant_allows") != std::string::npos,
               "4505: winning string->list consults the intern stamp");
     }
-    const auto eqpos = vec_src.find("bool eval_hash_keys_eq(");
+    const auto eqpos = vec_src.find("eval_hash_keys_eq(const EvalValue& a");
     CHECK(eqpos != std::string::npos, "4505: eval_hash_keys_eq located");
     if (eqpos != std::string::npos) {
         const auto win = vec_src.substr(eqpos, 3200);

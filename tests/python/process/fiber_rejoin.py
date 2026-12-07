@@ -30,8 +30,10 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 from _aura_harness import AURA_BIN  # noqa: E402
 
 # Generous: pre-fix every case below blocked for >= 200 s (or forever).
+# CI dist runners overshoot the old 20 s fast bound by a few percent under load
+# (20.85 s observed); 30 s still separates that from a hang.
 DEADLINE_S = 60.0
-FAST_S = 20.0
+FAST_S = 30.0
 
 
 def _run(source: str) -> tuple[subprocess.CompletedProcess[str], float]:
