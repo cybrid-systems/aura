@@ -1850,6 +1850,8 @@ export struct Pair {
     types::EvalValue cdr;
 };
 
+#include "compiler/pair_heap.hh" // Issue #5740: stable-address PairHeap + PairTlab
+
 // Issue #4744: one channel:send payload. Strings keep the #4714
 // copy-on-send shape (the bytes are copied out of the sender body's string
 // arena and minted into the receiving body's heap), while an IMMEDIATE
@@ -2337,46 +2339,44 @@ namespace primitives_detail {
     void register_type_and_char_primitives(std::function_ref<void(std::string, PrimFn)> add,
                                            Evaluator& ev);
     void register_pair_and_string_primitives(std::function_ref<void(std::string, PrimFn)> add,
-                                             Evaluator& ev, std::pmr::vector<Pair>& pairs,
+                                             Evaluator& ev, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              std::vector<EvalValue>& error_values,
                                              std::atomic<std::uint64_t>* primitive_error_counter);
-    void register_json_primitives(std::function_ref<void(std::string, PrimFn)> add,
-                                  std::pmr::vector<Pair>& pairs,
+    void register_json_primitives(std::function_ref<void(std::string, PrimFn)> add, PairHeap& pairs,
                                   ::aura::compiler::LockedStringHeap& string_heap,
                                   std::vector<EvalValue>& error_values,
                                   std::atomic<std::uint64_t>* primitive_error_counter,
                                   Evaluator& ev);
-    void register_list_primitives(std::function_ref<void(std::string, PrimFn)> add,
-                                  std::pmr::vector<Pair>& pairs,
+    void register_list_primitives(std::function_ref<void(std::string, PrimFn)> add, PairHeap& pairs,
                                   ::aura::compiler::LockedStringHeap& string_heap,
                                   std::vector<EvalValue>& error_values, Evaluator& ev);
     void register_vector_and_hash_primitives(std::function_ref<void(std::string, PrimFn)> add,
-                                             std::pmr::vector<Pair>& pairs,
+                                             PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              std::vector<EvalValue>& error_values,
                                              std::vector<std::vector<EvalValue>>& vector_heap,
                                              std::atomic<std::uint64_t>* primitive_error_counter,
                                              Evaluator& ev);
     void register_math_regex_and_arithmetic_primitives(
-        std::function_ref<void(std::string, PrimFn)> add, std::pmr::vector<Pair>& pairs,
+        std::function_ref<void(std::string, PrimFn)> add, PairHeap& pairs,
         ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
         std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev);
     void register_reflect_and_type_primitives(std::function_ref<void(std::string, PrimFn)> add,
-                                              std::pmr::vector<Pair>& pairs,
+                                              PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               std::vector<std::string>& keyword_table,
                                               void*& type_registry);
-    void register_query_primitives(
-        std::function_ref<void(std::string, PrimFn)> add, std::pmr::vector<Pair>& pairs,
-        ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-        std::function<std::string(const std::string&)> resolve_module_path, Evaluator& ev);
+    void
+    register_query_primitives(std::function_ref<void(std::string, PrimFn)> add, PairHeap& pairs,
+                              ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
+                              std::function<std::string(const std::string&)> resolve_module_path,
+                              Evaluator& ev);
     void register_workspace_query_primitives(
         std::function_ref<void(std::string, PrimFn)> add, std::shared_mutex& workspace_mtx,
         aura::ast::FlatAST*& workspace_flat, aura::ast::StringPool*& workspace_pool,
-        void*& type_registry, std::vector<std::string>& keyword_table,
-        std::pmr::vector<Pair>& pairs, ::aura::compiler::LockedStringHeap& string_heap,
-        aura::ast::ASTArena*& temp_arena,
+        void*& type_registry, std::vector<std::string>& keyword_table, PairHeap& pairs,
+        ::aura::compiler::LockedStringHeap& string_heap, aura::ast::ASTArena*& temp_arena,
         std::unordered_map<std::uint64_t, std::vector<aura::ast::NodeId>>& tag_arity_index,
         // Issue #371: shared_mutex protecting `tag_arity_index`.
         // query:pattern fast path takes a shared_lock around the
@@ -2849,7 +2849,7 @@ export class Evaluator {
     friend void primitives_detail::register_mutation_primitives(
         std::function_ref<void(std::string, PrimFn)> add, Evaluator& ev);
     friend void primitives_detail::register_list_primitives(
-        std::function_ref<void(std::string, PrimFn)> add, std::pmr::vector<Pair>& pairs,
+        std::function_ref<void(std::string, PrimFn)> add, PairHeap& pairs,
         ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
         Evaluator& ev);
 
@@ -3051,8 +3051,8 @@ public:
     // without exposing a reallocating contiguous buffer.
     const CellHeap& cells() const { return cells_; }
     CellHeap& cells() { return cells_; }
-    std::span<const Pair> pairs() const { return pairs_; }
-    std::pmr::vector<Pair>& pairs() { return pairs_; }
+    const PairHeap& pairs() const { return pairs_; }
+    PairHeap& pairs() { return pairs_; }
     // Issue #5476: the formatting helpers read these from the main thread
     // while a fiber body may intern a new :keyword / symbol. The unlocked
     // span/reference faces race the append; callers that only read take a
@@ -6763,6 +6763,25 @@ public:
     // only — reuse does not change pairs_/vector_heap_ size.
     [[nodiscard]] std::size_t mint_pair(types::EvalValue car, types::EvalValue cdr,
                                         bool check_quota);
+    // Issue #5740: drain all per-thread PairTlab buffers under alloc_storage_lock_
+    // before STW mark/sweep, compaction, truncation, or reset.
+    void drain_all_pair_tlabs_locked() noexcept;
+    void detach_pair_tlabs() noexcept { pair_tlab_registry_.detach_all(); }
+    [[nodiscard]] bool prim_heap_quota_pairs_active() const noexcept {
+        return prim_heap_quota_pairs_.load(std::memory_order_relaxed) != 0;
+    }
+    [[nodiscard]] std::uint64_t gc_tlab_hits_total() const noexcept {
+        return gc_tlab_hits_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_tlab_refills_total() const noexcept {
+        return gc_tlab_refills_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_satb_overflow_fallbacks_total() const noexcept {
+        return gc_satb_overflow_fallbacks_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_parallel_mark_packets_total() const noexcept {
+        return gc_parallel_mark_packets_total_.load(std::memory_order_relaxed);
+    }
     // Issue #5856: the proper list items[0] .. items[n-1] consed onto tail,
     // one lock / req_arena probe / perf record / quota probe for the run
     // instead of one per pair. Each slot gets the same bookkeeping as
@@ -8000,8 +8019,7 @@ public:
             (void)graduate_fiber_private_heap(f);
     }
     [[nodiscard]] std::uint64_t arena_owner_for_pair(std::size_t idx) const noexcept {
-        std::scoped_lock lock(alloc_storage_lock_);
-        return idx < pair_arena_owner_.size() ? pair_arena_owner_[idx] : 0;
+        return pair_arena_owner_.get(idx);
     }
     [[nodiscard]] std::uint64_t arena_owner_for_vector(std::size_t idx) const noexcept {
         std::scoped_lock lock(alloc_storage_lock_);
@@ -8083,11 +8101,7 @@ public:
             vector_workspace_reachable_.resize(id + 1, 0);
         vector_workspace_reachable_[id] = 0;
     }
-    void clear_pair_workspace_bit(std::size_t id) {
-        if (pair_workspace_reachable_.size() <= id)
-            pair_workspace_reachable_.resize(id + 1, 0);
-        pair_workspace_reachable_[id] = 0;
-    }
+    void clear_pair_workspace_bit(std::size_t id) { pair_workspace_reachable_.clear(id); }
     [[nodiscard]] bool cell_nil_assigned(std::size_t ci) const {
         return cell_nil_assigned_.get(ci);
     }
@@ -8769,16 +8783,18 @@ private:
     // shrink; reuse stops cells_.size() from tracking the loop.
     std::vector<std::size_t> cell_reuse_eval_;
     std::vector<std::uint8_t> cell_on_freelist_eval_;
-    std::pmr::vector<Pair> pairs_{&runtime_resource_};
+    PairHeap pairs_;
     // Issue #4298: owner record parallel to pairs_. 0 = never stamped
     // (internal push, not a cons/list mint). A mint stores tenant+1 so
     // tenant 0 is distinct from that hole. Not process-global — g_pair_slot_tenants
     // stays the JIT tail (#4057).
     std::vector<std::uint64_t> pair_slot_tenants_;
-    // Issue #4459: dead pair slots reused in place. pairs_ stays on the
-    // monotonic resource; compacting it abandons blocks (#4453).
+    // Issue #4459 / #5740: dead pair slots reused in place via stable-block
+    // CellBitmap + per-thread PairTlabRegistry.
     std::vector<std::size_t> pair_reuse_freelist_;
-    std::vector<std::uint8_t> pair_on_freelist_;
+    CellBitmap pair_on_freelist_;
+    PairTlabRegistry pair_tlab_registry_;
+    std::atomic<std::uint64_t> pair_tlab_epoch_{1};
 
 public:
     // Issue #5700: push the package that owns the module or closure about to
@@ -10921,9 +10937,9 @@ private:
     // Containers already reachable from a workspace. A later in-place write
     // publishes the value being stored. Fresh mints clear the bit.
     std::vector<std::uint8_t> vector_workspace_reachable_;
-    std::vector<std::uint8_t> pair_workspace_reachable_;
-    // Issue #5714: per-slot request-arena owner frame id (0 = global heap).
-    std::vector<std::uint64_t> pair_arena_owner_;
+    CellBitmap pair_workspace_reachable_;
+    // Issue #5714 / #5740: per-slot request-arena owner frame id (0 = global heap).
+    PairOwnerHeap pair_arena_owner_;
     std::vector<std::uint64_t> vector_arena_owner_;
     std::vector<std::uint64_t> string_arena_owner_;
     std::vector<std::uint64_t> cell_arena_owner_;
@@ -11035,6 +11051,11 @@ private:
     std::atomic<std::uint64_t> gc_sched_idle_slices_total_{0};
     std::atomic<std::uint64_t> gc_sched_idle_reclaimed_total_{0};
     std::atomic<std::uint64_t> gc_pacer_ewma_cycle_us_{0};
+    // Issue #5740: PairTlab + work-packet parallel mark + SATB overflow counters.
+    aura::core::ShardedCounter gc_tlab_hits_total_{0};
+    aura::core::ShardedCounter gc_tlab_refills_total_{0};
+    std::atomic<std::uint64_t> gc_satb_overflow_fallbacks_total_{0};
+    std::atomic<std::uint64_t> gc_parallel_mark_packets_total_{0};
     // Issue #4580: shared across registering threads — register_active_closure
     // and the flat-eval sites draw the id BEFORE taking the closures shard
     // lock, and evaluator_primitives_memory reads it for gc_safe_closure_id_.
@@ -12011,7 +12032,7 @@ public:
     void shade_arena_pair_strings(std::vector<std::uint8_t>& seen_string) noexcept {
         const auto pair_limit = std::min(pairs_.size(), pair_arena_owner_.size());
         for (std::size_t pair_index = 0; pair_index < pair_limit; ++pair_index) {
-            if (pair_arena_owner_[pair_index] == 0)
+            if (pair_arena_owner_.get(pair_index) == 0)
                 continue;
             if (types::is_string(pairs_[pair_index].car)) {
                 const auto car_index =
@@ -22521,12 +22542,13 @@ inline std::string escape_code_string(std::string_view text) {
     return out;
 }
 
-export inline std::string
-format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
-             std::span<const Pair> pairs, int depth = 0, const Primitives* primitives = nullptr,
-             std::span<const std::string> keywords = {},
-             std::span<const std::vector<types::EvalValue>> vectors = {},
-             std::span<const std::string> symbols = {}, bool escape_strings = false) {
+export inline std::string format_value(const types::EvalValue& v,
+                                       ::aura::compiler::StringPoolView heap, const PairHeap& pairs,
+                                       int depth = 0, const Primitives* primitives = nullptr,
+                                       std::span<const std::string> keywords = {},
+                                       std::span<const std::vector<types::EvalValue>> vectors = {},
+                                       std::span<const std::string> symbols = {},
+                                       bool escape_strings = false) {
     const int max_depth = 64;
     if (depth > max_depth)
         return "...";

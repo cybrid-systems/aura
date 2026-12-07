@@ -167,7 +167,7 @@ public:
     static constexpr std::size_t kBlockSize = std::size_t{1} << kBlockShift;
     static constexpr std::size_t kBlockMask = kBlockSize - 1;
     static constexpr std::size_t kWordsPerBlock = kBlockSize / 64;
-    static constexpr std::size_t kMaxBlocks = 4096; // 16M cells
+    static constexpr std::size_t kMaxBlocks = 8192; // 32M slots
 
     struct Block {
         std::array<std::atomic<std::uint64_t>, kWordsPerBlock> w;
@@ -251,6 +251,63 @@ public:
 
     [[nodiscard]] std::size_t high_water() const noexcept {
         return high_water_.load(std::memory_order_acquire);
+    }
+
+    void clear_all() noexcept { clear_from(0); }
+
+    std::size_t release_unused_tail_blocks(std::size_t keep_slots) noexcept {
+        const std::scoped_lock lock(mu_);
+        const std::size_t keep_blocks = (keep_slots + kBlockSize - 1) >> kBlockShift;
+        std::size_t freed = 0;
+        for (std::size_t block_index = keep_blocks; block_index < kMaxBlocks; ++block_index) {
+            const Block* block = blocks_[block_index].load(std::memory_order_relaxed);
+            if (block != nullptr) {
+                blocks_[block_index].store(nullptr, std::memory_order_release);
+                delete block;
+                ++freed;
+            }
+        }
+        if (high_water_.load(std::memory_order_relaxed) > keep_slots)
+            high_water_.store(keep_slots, std::memory_order_release);
+        return freed;
+    }
+
+    void snapshot_to(std::vector<std::uint8_t>& dest, std::size_t count) const {
+        dest.assign(count, 0);
+        const std::size_t limit = std::min(count, high_water_.load(std::memory_order_acquire));
+        std::size_t idx = 0;
+        while (idx < limit) {
+            const std::size_t block_idx = idx >> kBlockShift;
+            const Block* block = block_idx < kMaxBlocks
+                                     ? blocks_[block_idx].load(std::memory_order_acquire)
+                                     : nullptr;
+            const std::size_t block_end = std::min(limit, (block_idx + 1) << kBlockShift);
+            if (block == nullptr) {
+                idx = block_end;
+                continue;
+            }
+            while (idx < block_end) {
+                const std::size_t word_idx = (idx & kBlockMask) >> 6;
+                const std::uint64_t bits = block->w[word_idx].load(std::memory_order_relaxed);
+                const std::size_t word_end = std::min(block_end, (idx | 63) + 1);
+                if (bits != 0) {
+                    for (std::size_t slot = idx; slot < word_end; ++slot) {
+                        if ((bits & (std::uint64_t{1} << (slot & 63))) != 0)
+                            dest[slot] = 1;
+                    }
+                }
+                idx = word_end;
+            }
+        }
+    }
+
+    [[nodiscard]] std::size_t account_bytes() const noexcept {
+        std::size_t total = 0;
+        for (const auto& ptr : blocks_) {
+            if (ptr.load(std::memory_order_acquire) != nullptr)
+                total += sizeof(Block);
+        }
+        return total;
     }
 
 private:

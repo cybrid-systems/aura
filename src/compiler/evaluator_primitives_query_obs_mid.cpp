@@ -174,7 +174,7 @@ extern std::atomic<std::uint32_t> g_occurrence_goals_live_wired;
 // are unchanged.
 
 // Issue #5031: pattern index / safety / rebuild / hash stats registration phase.
-void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, PairHeap& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 void*& type_registry,
                                                 ModulePathResolver resolve_module_path,
@@ -417,7 +417,7 @@ void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, std::pmr::vec
 }
 
 // Issue #5031: pattern hygiene + hygiene counters registration phase.
-void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, PairHeap& pairs,
                                                   ::aura::compiler::LockedStringHeap& string_heap,
                                                   void*& type_registry,
                                                   ModulePathResolver resolve_module_path,
@@ -642,7 +642,7 @@ void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, std::pmr::v
 }
 
 // Issue #5031: node / mutation provenance registration phase.
-void register_query_obs_mid_provenance_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_provenance_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -831,7 +831,7 @@ void register_query_obs_mid_provenance_parts(PrimRegistrar add, std::pmr::vector
 }
 
 // Issue #5031: macro hygiene stats registration phase.
-void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 void*& type_registry,
                                                 ModulePathResolver resolve_module_path,
@@ -1102,7 +1102,7 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, std::pmr::vec
 }
 
 // Issue #5031: panic checkpoint lifecycle / workspace snapshot registration phase.
-void register_query_obs_mid_checkpoint_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_checkpoint_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -1248,9 +1248,8 @@ void register_query_obs_mid_checkpoint_parts(PrimRegistrar add, std::pmr::vector
 
 // Issue #5031: runtime orchestration / aot hot reload registration phase.
 void register_query_obs_mid_runtime_orchestration_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #512: query:runtime-orchestration-stats. Hash view of runtime
     // production orchestration gaps (work-stealing outermost enforcement,
     // EnvFrame/GC safepoint coordination, fiber migration) — non-duplicative
@@ -1377,7 +1376,7 @@ void register_query_obs_mid_runtime_orchestration_parts(
 }
 
 // Issue #5031: aot production reload / envframe safety registration phase.
-void register_query_obs_mid_aot_reload_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_aot_reload_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -1517,7 +1516,7 @@ void register_query_obs_mid_aot_reload_parts(PrimRegistrar add, std::pmr::vector
 }
 
 // Issue #5031: macro production hygiene / guard impact registration phase.
-void register_query_obs_mid_production_guard_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_production_guard_parts(PrimRegistrar add, PairHeap& pairs,
                                                    ::aura::compiler::LockedStringHeap& string_heap,
                                                    void*& type_registry,
                                                    ModulePathResolver resolve_module_path,
@@ -1657,7 +1656,7 @@ void register_query_obs_mid_production_guard_parts(PrimRegistrar add, std::pmr::
 }
 
 // Issue #5031: pattern production index / incremental relower registration phase.
-void register_query_obs_mid_production_index_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_production_index_parts(PrimRegistrar add, PairHeap& pairs,
                                                    ::aura::compiler::LockedStringHeap& string_heap,
                                                    void*& type_registry,
                                                    ModulePathResolver resolve_module_path,
@@ -1832,7 +1831,7 @@ void register_query_obs_mid_production_index_parts(PrimRegistrar add, std::pmr::
 }
 
 // Issue #5031: jit consistency registration phase.
-void register_query_obs_mid_jit_consistency_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_jit_consistency_parts(PrimRegistrar add, PairHeap& pairs,
                                                   ::aura::compiler::LockedStringHeap& string_heap,
                                                   void*& type_registry,
                                                   ModulePathResolver resolve_module_path,
@@ -1999,7 +1998,7 @@ void register_query_obs_mid_jit_consistency_parts(PrimRegistrar add, std::pmr::v
 }
 
 // Issue #5031: soa columnar production registration phase.
-void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                void*& type_registry,
                                                ModulePathResolver resolve_module_path,
@@ -2275,7 +2274,7 @@ void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, std::pmr::vect
 }
 
 // Issue #5031: children stable / replace subtree registration phase.
-void register_query_obs_mid_children_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_children_parts(PrimRegistrar add, PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            void*& type_registry,
                                            ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -2457,7 +2456,7 @@ void register_query_obs_mid_children_parts(PrimRegistrar add, std::pmr::vector<P
 }
 
 // Issue #5031: remove node / impact scope registration phase.
-void register_query_obs_mid_edit_scope_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_edit_scope_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -2607,7 +2606,7 @@ void register_query_obs_mid_edit_scope_parts(PrimRegistrar add, std::pmr::vector
 }
 
 // Issue #5031: children column / shape arena compact registration phase.
-void register_query_obs_mid_children_column_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_children_column_parts(PrimRegistrar add, PairHeap& pairs,
                                                   ::aura::compiler::LockedStringHeap& string_heap,
                                                   void*& type_registry,
                                                   ModulePathResolver resolve_module_path,
@@ -2750,7 +2749,7 @@ void register_query_obs_mid_children_column_parts(PrimRegistrar add, std::pmr::v
 }
 
 // Issue #5031: arena compaction / contracts hotpath registration phase.
-void register_query_obs_mid_arena_contracts_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_arena_contracts_parts(PrimRegistrar add, PairHeap& pairs,
                                                   ::aura::compiler::LockedStringHeap& string_heap,
                                                   void*& type_registry,
                                                   ModulePathResolver resolve_module_path,
@@ -2926,7 +2925,7 @@ void register_query_obs_mid_arena_contracts_parts(PrimRegistrar add, std::pmr::v
 }
 
 // Issue #5031: sv verification / eda stability registration phase.
-void register_query_obs_mid_sv_verification_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_sv_verification_parts(PrimRegistrar add, PairHeap& pairs,
                                                   ::aura::compiler::LockedStringHeap& string_heap,
                                                   void*& type_registry,
                                                   ModulePathResolver resolve_module_path,
@@ -3079,7 +3078,7 @@ void register_query_obs_mid_sv_verification_parts(PrimRegistrar add, std::pmr::v
 }
 
 // Issue #5031: pattern sv verification registration phase.
-void register_query_obs_mid_pattern_sv_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_pattern_sv_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -3190,9 +3189,8 @@ void register_query_obs_mid_pattern_sv_parts(PrimRegistrar add, std::pmr::vector
 
 // Issue #5031: commercial coverage / consolidated p0 registration phase.
 void register_query_obs_mid_commercial_coverage_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #557: query:top5-commercial-coverage-stats. Commercial P0 hash
     // view of the Top 5 test-coverage cluster (#531 closure-env, #530
     // incremental relower, #532 JIT consistency, #556 EDSL concurrency,
@@ -3389,7 +3387,7 @@ void register_query_obs_mid_commercial_coverage_parts(
 }
 
 // Issue #5031: typed mutation / constraint / type incremental tail registration phase.
-void register_query_obs_mid_type_incremental_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_type_incremental_parts(PrimRegistrar add, PairHeap& pairs,
                                                    ::aura::compiler::LockedStringHeap& string_heap,
                                                    void*& type_registry,
                                                    ModulePathResolver resolve_module_path,
@@ -3664,7 +3662,7 @@ void register_query_obs_mid_type_incremental_parts(PrimRegistrar add, std::pmr::
     //   - schema == 1617 (lineage 798)
 }
 
-void register_query_obs_mid_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_obs_mid_primitives(PrimRegistrar add, PairHeap& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,
                                        void*& type_registry, ModulePathResolver resolve_module_path,
                                        Evaluator& ev) {

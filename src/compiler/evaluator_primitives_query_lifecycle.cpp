@@ -170,9 +170,8 @@ extern std::atomic<std::uint32_t> g_occurrence_goals_live_wired;
 
 // Issue #5031: sunk macro provenance chain probe registration phase.
 void register_query_lifecycle_macro_provenance_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     sink_query_prim(
         "query:macro-provenance-chain", [&ev, &string_heap, &pairs](const auto& a) -> EvalValue {
             // Issue #4106: the production read takes the workspace shared lock
@@ -345,7 +344,7 @@ void register_query_lifecycle_macro_provenance_parts(
 }
 
 // Issue #5031: ir hygiene stats builder / registration registration phase.
-void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                void*& type_registry,
                                                ModulePathResolver resolve_module_path,
@@ -623,9 +622,8 @@ void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, std::pmr::vect
 
 // Issue #5031: consolidated production priority / roadmap registration phase.
 void register_query_lifecycle_production_priority_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #517: query:consolidated-production-priority-stats.
     // Returns the sum of 9 counter groups spanning the 3 P0 foundational
     // pillars from the consolidated meta tracker (non-duplicative with
@@ -737,7 +735,7 @@ void register_query_lifecycle_production_priority_parts(
 }
 
 // Issue #5031: task6 / compiler-runtime / commercial readiness registration phase.
-void register_query_lifecycle_readiness_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_readiness_parts(PrimRegistrar add, PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               void*& type_registry,
                                               ModulePathResolver resolve_module_path,
@@ -865,9 +863,8 @@ void register_query_lifecycle_readiness_parts(PrimRegistrar add, std::pmr::vecto
 
 // Issue #5031: macro-reflect self-evo commercial / edsl query-mutate commercial registration phase.
 void register_query_lifecycle_commercial_self_evo_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #635: query:macro-reflect-self-evo-commercial-stats.
     // Returns the sum of 10 counters spanning the July 2026
     // macro + static reflection + self-evolution commercial
@@ -978,7 +975,7 @@ void register_query_lifecycle_commercial_self_evo_parts(
 }
 
 // Issue #5031: self-evo followup / self-evo / self-evolution loop registration phase.
-void register_query_lifecycle_self_evo_loop_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_self_evo_loop_parts(PrimRegistrar add, PairHeap& pairs,
                                                   ::aura::compiler::LockedStringHeap& string_heap,
                                                   void*& type_registry,
                                                   ModulePathResolver resolve_module_path,
@@ -1524,7 +1521,7 @@ EvalValue SelfEvoStats::emit() {
 }
 
 // Issue #5031: self-evo dashboard registration phase.
-void register_query_lifecycle_self_evo_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_self_evo_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -1544,9 +1541,8 @@ void register_query_lifecycle_self_evo_parts(PrimRegistrar add, std::pmr::vector
 
 // Issue #5031: stable-refs batch health registration phase.
 void register_query_lifecycle_stable_ref_batch_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #1912: query:stable-refs-batch-health — batch StableNodeRef
     // refresh/pin observability for AI multi-round COW/sub-workspace loops.
     // Schema **1912**. AC metrics:
@@ -1665,8 +1661,7 @@ void register_query_lifecycle_stable_ref_batch_parts(
 }
 
 // Issue #5031: primitives / primitive-meta / prompt6 counts registration phase.
-void register_query_lifecycle_primitives_meta_parts(PrimRegistrar add,
-                                                    std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_primitives_meta_parts(PrimRegistrar add, PairHeap& pairs,
                                                     ::aura::compiler::LockedStringHeap& string_heap,
                                                     void*& type_registry,
                                                     ModulePathResolver resolve_module_path,
@@ -1815,7 +1810,7 @@ void register_query_lifecycle_primitives_meta_parts(PrimRegistrar add,
 }
 
 // Issue #5031: prompt6 memory safety registration phase.
-void register_query_lifecycle_prompt6_memory_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_prompt6_memory_parts(PrimRegistrar add, PairHeap& pairs,
                                                    ::aura::compiler::LockedStringHeap& string_heap,
                                                    void*& type_registry,
                                                    ModulePathResolver resolve_module_path,
@@ -1937,7 +1932,7 @@ void register_query_lifecycle_prompt6_memory_parts(PrimRegistrar add, std::pmr::
 }
 
 // Issue #5031: edsl eda sv closedloop registration phase.
-void register_query_lifecycle_edsl_eda_sv_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_edsl_eda_sv_parts(PrimRegistrar add, PairHeap& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 void*& type_registry,
                                                 ModulePathResolver resolve_module_path,
@@ -2070,9 +2065,8 @@ void register_query_lifecycle_edsl_eda_sv_parts(PrimRegistrar add, std::pmr::vec
 
 // Issue #5031: multi-fiber orchestration / soa hotpath / dirty propagation registration phase.
 void register_query_lifecycle_multi_fiber_orchestration_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #521: query:multi-fiber-orchestration-stats. Hash view of
     // commercial multi-fiber orchestration + MutationBoundary + work-
     // stealing safety (non-duplicative synthesis of #500 work-steal-stats,
@@ -2285,7 +2279,7 @@ void register_query_lifecycle_multi_fiber_orchestration_parts(
 
 // Issue #5031: dirty columnar / generation epoch / ast column compaction / boundary invariant /
 // envframe stale / defuse registration phase.
-void register_query_lifecycle_dirty_columnar_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_dirty_columnar_parts(PrimRegistrar add, PairHeap& pairs,
                                                    ::aura::compiler::LockedStringHeap& string_heap,
                                                    void*& type_registry,
                                                    ModulePathResolver resolve_module_path,
@@ -2513,9 +2507,8 @@ void register_query_lifecycle_dirty_columnar_parts(PrimRegistrar add, std::pmr::
 // Issue #5031: evolution snapshot / macro contract / pattern filter / hygiene violation /
 // structural index / workspace tree registration phase.
 void register_query_lifecycle_evolution_snapshot_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #2860: query:evolution-epoch-snapshot. Unified fiber-scoped
     // "evolution epoch" view for Agent self-evo loops. Reduces the
     // multi-primitive stitch (query:macro-fiber-hygiene +
@@ -2779,7 +2772,7 @@ void register_query_lifecycle_evolution_snapshot_parts(
 
 // Issue #5031: shape deopt burst / pass contracts / arena compaction / ir soa / ir metadata / task4
 // hotpath registration phase.
-void register_query_lifecycle_shape_deopt_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_shape_deopt_parts(PrimRegistrar add, PairHeap& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 void*& type_registry,
                                                 ModulePathResolver resolve_module_path,
@@ -3051,8 +3044,7 @@ void register_query_lifecycle_shape_deopt_parts(PrimRegistrar add, std::pmr::vec
 }
 
 // Issue #5031: shape stability / shape profiler registration phase.
-void register_query_lifecycle_shape_stability_parts(PrimRegistrar add,
-                                                    std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_shape_stability_parts(PrimRegistrar add, PairHeap& pairs,
                                                     ::aura::compiler::LockedStringHeap& string_heap,
                                                     void*& type_registry,
                                                     ModulePathResolver resolve_module_path,
@@ -3215,7 +3207,7 @@ void register_query_lifecycle_shape_stability_parts(PrimRegistrar add,
 }
 
 // Issue #5031: shape storm health / shape stability jit registration phase.
-void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, PairHeap& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 void*& type_registry,
                                                 ModulePathResolver resolve_module_path,
@@ -3458,8 +3450,7 @@ void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, std::pmr::vec
 }
 
 // Issue #5031: task4 mutation stability / hotpath contracts registration phase.
-void register_query_lifecycle_task4_contracts_parts(PrimRegistrar add,
-                                                    std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_task4_contracts_parts(PrimRegistrar add, PairHeap& pairs,
                                                     ::aura::compiler::LockedStringHeap& string_heap,
                                                     void*& type_registry,
                                                     ModulePathResolver resolve_module_path,
@@ -3683,9 +3674,8 @@ void register_query_lifecycle_task4_contracts_parts(PrimRegistrar add,
 // Issue #5031: edsl stability / stable-ref cow fiber / atomic batch / mutation log stats
 // registration phase.
 void register_query_lifecycle_stability_surface_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #552: query:edsl-stability-stats. Returns
     // the sum of 5 EDSL long-running stability counters
     // from across the workspace + Evaluator:
@@ -3909,7 +3899,7 @@ void register_query_lifecycle_stability_surface_parts(
 }
 
 // Issue #5031: mutation rollback coverage / mutation log / mutation provenance registration phase.
-void register_query_lifecycle_mutation_log_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_mutation_log_parts(PrimRegistrar add, PairHeap& pairs,
                                                  ::aura::compiler::LockedStringHeap& string_heap,
                                                  void*& type_registry,
                                                  ModulePathResolver resolve_module_path,
@@ -4379,8 +4369,7 @@ EvalValue mutation_memory_impl(std::span<const EvalValue> a) {
 }
 
 // Issue #5031: mutation memory / blame-of registration phase.
-void register_query_lifecycle_mutation_memory_parts(PrimRegistrar add,
-                                                    std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_mutation_memory_parts(PrimRegistrar add, PairHeap& pairs,
                                                     ::aura::compiler::LockedStringHeap& string_heap,
                                                     void*& type_registry,
                                                     ModulePathResolver resolve_module_path,
@@ -4390,7 +4379,7 @@ void register_query_lifecycle_mutation_memory_parts(PrimRegistrar add,
     ObservabilityPrims::register_stats_impl("query:blame-of", mutation_memory_impl);
 }
 
-void register_query_lifecycle_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_lifecycle_primitives(PrimRegistrar add, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          void*& type_registry,
                                          ModulePathResolver resolve_module_path, Evaluator& ev) {

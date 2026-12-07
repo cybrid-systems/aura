@@ -88,7 +88,7 @@ namespace {
 
 } // namespace
 
-void register_reflect_and_type_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_reflect_and_type_primitives(PrimRegistrar add, PairHeap& pairs,
                                           ::aura::compiler::LockedStringHeap& string_heap,
                                           std::vector<std::string>& keyword_table,
                                           void*& type_registry) {

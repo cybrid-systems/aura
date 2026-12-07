@@ -315,7 +315,7 @@ EvalValue RegSplitParts::apply_n(Evaluator& ev, const EvalValue& fn,
 }
 // Snapshot the cars of every list argument, then apply the procedure to
 // the k-th tuple. Returns the mapped list (collect) or void (for-each).
-EvalValue RegSplitParts::walk_lists(Evaluator& ev, std::pmr::vector<Pair>& pairs,
+EvalValue RegSplitParts::walk_lists(Evaluator& ev, PairHeap& pairs,
                                     ::aura::compiler::LockedStringHeap& string_heap,
                                     std::vector<EvalValue>& error_values,
                                     std::span<const EvalValue> a, const char* op, bool collect) {
@@ -399,8 +399,7 @@ EvalValue RegSplitParts::walk_lists(Evaluator& ev, std::pmr::vector<Pair>& pairs
     return result;
 }
 
-void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev,
-                                         std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          std::vector<EvalValue>& error_values) {
     using aura::compiler::impure_general;
@@ -610,8 +609,7 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev,
     // Not-found is #f (R7RS, Issue #4491). Malformed input is an error (#2998).
 }
 
-void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
-                                               std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                std::vector<EvalValue>& error_values) {
     using aura::compiler::impure_general;
@@ -832,8 +830,7 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
         pure_general(255, "(...lists) -> list", "Concatenate lists into one proper list."));
 }
 
-void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev,
-                                        std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         std::vector<EvalValue>& error_values) {
     using aura::compiler::impure_general;
@@ -909,8 +906,7 @@ void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev,
     // shortest one (R7RS).
 }
 
-void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev,
-                                       std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,
                                        std::vector<EvalValue>& error_values) {
     using aura::compiler::impure_general;
@@ -1122,8 +1118,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev,
                      "Prefix of n elements; errors when the list is shorter than n."));
 }
 
-void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev,
-                                       std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,
                                        std::vector<EvalValue>& error_values) {
     using aura::compiler::impure_general;
@@ -1381,7 +1376,7 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev,
                      "(less? a b) comparator (stable)."));
 }
 
-void register_list_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_list_primitives(PrimRegistrar add, PairHeap& pairs,
                               ::aura::compiler::LockedStringHeap& string_heap,
                               std::vector<EvalValue>& error_values, Evaluator& ev) {
     RegSplitParts::register_list_basics(add, ev, pairs, string_heap, error_values);

@@ -242,7 +242,7 @@ namespace {
     // absent (void), never raise a "key not found" error on it.
     [[nodiscard]] bool eval_hash_keys_eq(const EvalValue& a, const EvalValue& b,
                                          ::aura::compiler::StringPoolView sh,
-                                         const std::pmr::vector<Pair>* pairs = nullptr,
+                                         const PairHeap* pairs = nullptr,
                                          const std::vector<std::vector<EvalValue>>* vh = nullptr,
                                          int depth = 0, Evaluator* tenant_ev = nullptr,
                                          std::string_view tenant_op = {},
@@ -346,7 +346,7 @@ namespace {
     // Returns the slot index of the match, or kNoHashSlot for a miss.
     [[nodiscard]] std::size_t
     eval_hash_probe(const FlatHashTable* ht, std::uint64_t kh, const EvalValue& key,
-                    ::aura::compiler::StringPoolView sh, const std::pmr::vector<Pair>* pairs,
+                    ::aura::compiler::StringPoolView sh, const PairHeap* pairs,
                     const std::vector<std::vector<EvalValue>>* vh, Evaluator* tenant_ev,
                     std::string_view tenant_op, bool* denied_out = nullptr) noexcept {
         const auto* meta = ht->metadata();
@@ -916,9 +916,8 @@ std::uint64_t RegSplitParts::immutable_vector_arena_bytes() {
 }
 
 void RegSplitParts::register_vector_core_primitives(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::vector<std::vector<EvalValue>>& vector_heap,
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1195,9 +1194,8 @@ void RegSplitParts::register_vector_core_primitives(
 }
 
 void RegSplitParts::register_vector_seq_primitives(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::vector<std::vector<EvalValue>>& vector_heap,
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1398,9 +1396,8 @@ void RegSplitParts::register_vector_seq_primitives(
 }
 
 void RegSplitParts::register_vector_mutate_primitives(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::vector<std::vector<EvalValue>>& vector_heap,
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1714,9 +1711,8 @@ void RegSplitParts::register_vector_mutate_primitives(
 }
 
 void RegSplitParts::register_hash_basic_primitives(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::vector<std::vector<EvalValue>>& vector_heap,
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -1982,9 +1978,8 @@ void RegSplitParts::register_hash_basic_primitives(
 
 
 void RegSplitParts::register_hash_mutate_primitives(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::vector<std::vector<EvalValue>>& vector_heap,
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::vector<std::vector<EvalValue>>& vector_heap,
     std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
     using aura::compiler::mutate_general;
     using aura::compiler::pure_general;
@@ -2210,7 +2205,7 @@ namespace {
     }
 
     [[nodiscard]] std::uint32_t hot_parse_ac_flags(const EvalValue& v, Evaluator& ev,
-                                                   const std::pmr::vector<Pair>& pairs,
+                                                   const PairHeap& pairs,
                                                    const ::aura::compiler::LockedStringHeap& sh,
                                                    const std::vector<std::vector<EvalValue>>& vh) {
         if (is_int(v))
@@ -2270,7 +2265,7 @@ namespace {
         return AURA_METRIC_COSINE;
     }
 
-    [[nodiscard]] bool hot_extract_1d_f64(const EvalValue& v, const std::pmr::vector<Pair>& pairs,
+    [[nodiscard]] bool hot_extract_1d_f64(const EvalValue& v, const PairHeap& pairs,
                                           const std::vector<std::vector<EvalValue>>& vh,
                                           std::vector<double>& out) {
         out.clear();
@@ -2304,8 +2299,7 @@ namespace {
         return false;
     }
 
-    [[nodiscard]] bool hot_extract_matrix_f64(const EvalValue& v,
-                                              const std::pmr::vector<Pair>& pairs,
+    [[nodiscard]] bool hot_extract_matrix_f64(const EvalValue& v, const PairHeap& pairs,
                                               const std::vector<std::vector<EvalValue>>& vh,
                                               std::vector<double>& out, std::size_t& out_rows,
                                               std::size_t& out_dim) {
@@ -2406,7 +2400,7 @@ namespace {
     }
 
     // Elements of a vector (borrowed) or a proper list (copied into scratch).
-    [[nodiscard]] bool hot_elems(const EvalValue& v, const std::pmr::vector<Pair>& pairs,
+    [[nodiscard]] bool hot_elems(const EvalValue& v, const PairHeap& pairs,
                                  const std::vector<std::vector<EvalValue>>& vh,
                                  std::vector<EvalValue>& scratch, std::span<const EvalValue>& out) {
         if (is_vector(v)) {
@@ -2449,7 +2443,7 @@ namespace {
         return HotNumRc::Ok;
     }
 
-    void register_hot_native_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    void register_hot_native_primitives(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         std::vector<std::vector<EvalValue>>& vector_heap,
                                         Evaluator& ev) {
@@ -2804,7 +2798,7 @@ namespace {
 
 } // namespace
 
-void register_vector_and_hash_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_vector_and_hash_primitives(PrimRegistrar add, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          std::vector<EvalValue>& error_values,
                                          std::vector<std::vector<EvalValue>>& vector_heap,

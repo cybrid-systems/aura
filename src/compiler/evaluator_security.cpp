@@ -3880,8 +3880,7 @@ bool Evaluator::vector_is_workspace_reachable(std::size_t idx) const noexcept {
 }
 
 bool Evaluator::pair_is_workspace_reachable(std::size_t idx) const noexcept {
-    std::scoped_lock lock(alloc_storage_lock_);
-    return idx < pair_workspace_reachable_.size() && pair_workspace_reachable_[idx] != 0;
+    return pair_workspace_reachable_.get(idx);
 }
 
 void Evaluator::note_workspace_binding(const types::EvalValue& v) {
@@ -4025,11 +4024,9 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
                 // O(list length), i.e. a closure-capture loop O(n^2): #5057's
                 // 1.2M live closures never reached arena exhaustion and
                 // build-test sat in the 900s subprocess timeout.
-                if (pair_workspace_reachable_.size() > idx && pair_workspace_reachable_[idx] != 0)
+                if (pair_workspace_reachable_.get(idx))
                     continue;
-                if (pair_workspace_reachable_.size() <= idx)
-                    pair_workspace_reachable_.resize(idx + 1, 0);
-                pair_workspace_reachable_[idx] = 1;
+                pair_workspace_reachable_.set(idx);
                 if (idx < pairs_.size()) {
                     car = pairs_[idx].car;
                     cdr = pairs_[idx].cdr;

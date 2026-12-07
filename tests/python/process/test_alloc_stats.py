@@ -152,6 +152,21 @@ CASES = (
         "sticky counters stay zero without the switch",
         "alloc_stats.Issue5744StickyEvalTests.test_counters_are_zero_without_switch",
     ),
+    (
+        5740,
+        "pair tlab multifiber stress and kill switch",
+        "alloc_stats.Issue5740TlabAndParallelMarkTests.test_pair_tlab_multifiber_stress_and_kill_switch",
+    ),
+    (
+        5740,
+        "satb overflow fallback preserves live graph",
+        "alloc_stats.Issue5740TlabAndParallelMarkTests.test_satb_overflow_fallback_preserves_live_graph",
+    ),
+    (
+        5740,
+        "work packet parallel mark large heap",
+        "alloc_stats.Issue5740TlabAndParallelMarkTests.test_work_packet_parallel_mark_large_heap",
+    ),
 )
 
 

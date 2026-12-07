@@ -72,7 +72,7 @@ inline constexpr std::size_t kJsonParseMaxNesting = 512;
 struct JsonParser {
     std::string json_str;
     std::size_t pos = 0;
-    std::pmr::vector<Pair>& pairs;
+    PairHeap& pairs;
     ::aura::compiler::LockedStringHeap& string_heap;
     std::vector<EvalValue>& error_values;
     std::atomic<std::uint64_t>* primitive_error_counter;
@@ -536,9 +536,9 @@ EvalValue JsonParser::parse_value() {
 }
 
 void RegSplitParts::register_json_evo_primitives(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::atomic<std::uint64_t>* primitive_error_counter,
+    Evaluator& ev) {
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
 
@@ -746,9 +746,9 @@ void RegSplitParts::register_json_evo_primitives(
 }
 
 void RegSplitParts::register_json_codec_primitives(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::atomic<std::uint64_t>* primitive_error_counter,
+    Evaluator& ev) {
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
 
@@ -967,9 +967,9 @@ void RegSplitParts::register_json_codec_primitives(
 }
 
 void RegSplitParts::register_json_parse_primitive(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
-    std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    std::vector<EvalValue>& error_values, std::atomic<std::uint64_t>* primitive_error_counter,
+    Evaluator& ev) {
     using aura::compiler::pure_general;
     using aura::compiler::register_prim;
 
@@ -998,7 +998,7 @@ void RegSplitParts::register_json_parse_primitive(
                      "returns json-parse: nesting too deep."));
 }
 
-void register_json_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_json_primitives(PrimRegistrar add, PairHeap& pairs,
                               ::aura::compiler::LockedStringHeap& string_heap,
                               std::vector<EvalValue>& error_values,
                               std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev) {

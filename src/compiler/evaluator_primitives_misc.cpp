@@ -142,7 +142,7 @@ namespace {
         if (!is_pair(v))
             return false;
         const auto oi = as_pair_idx(v);
-        const auto pairs = ev.pairs();
+        const auto& pairs = ev.pairs();
         if (oi >= pairs.size())
             return false;
         const auto& outer = pairs[oi];
@@ -167,7 +167,7 @@ namespace {
             return "raised error " + std::to_string(as_error_idx(v));
         if (is_pair(v)) {
             const auto oi = as_pair_idx(v);
-            const auto pairs = ev.pairs();
+            const auto& pairs = ev.pairs();
             if (oi < pairs.size() && is_string(pairs[oi].car)) {
                 std::string msg = str(pairs[oi].car);
                 if (is_pair(pairs[oi].cdr)) {
@@ -220,7 +220,7 @@ namespace {
             if (!is_pair(cur))
                 return false;
             const auto idx = as_pair_idx(cur);
-            const auto pairs = ev.pairs();
+            const auto& pairs = ev.pairs();
             if (idx >= pairs.size())
                 return false;
             if (i == index)
@@ -1935,7 +1935,7 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     config.calm_samples = static_cast<std::uint64_t>(calm);
                     // The keys: a list of key ids, and the ones where a
                     // rise is the degradation.
-                    const auto pairs = ev.pairs();
+                    const auto& pairs = ev.pairs();
                     const auto read_keys = [&](std::size_t index,
                                                std::vector<aura::bus::DegradeKeyBody>* out) {
                         EvalValue cur = index < a.size() ? a[index] : make_void();
@@ -2409,7 +2409,7 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 gev.control = static_cast<std::uint64_t>(control);
                 gev.verdict = static_cast<std::uint64_t>(verdict);
                 // The held-out windows: a list of signed metric deltas.
-                const auto pairs = ev.pairs();
+                const auto& pairs = ev.pairs();
                 EvalValue cur = a[11];
                 std::size_t n = 0;
                 while (n < aura::bus::kGateMaxWindows && is_pair(cur)) {

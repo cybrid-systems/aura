@@ -17,6 +17,7 @@ module;
 #include "core/gc_hooks.h"
 #include "core/gc_pause_trace.hh"        // Issue #5713: runtime STW & >1 ms grow pause trace
 #include "core/request_arena.hh"         // Issue #5714: request-level bump arena
+#include "compiler/gc_work_packet.hh"    // Issue #5740: work-packet parallel mark
 #include "compiler/value_tags.h"         // Issue #4532: is_ffi_closure_id
 #include "core/provenance_tracker.hh"    // Issue #2026 / #2197: validate_linear_provenance
 #include "coercion_provenance_policy.hh" // Issue #2197: note_provenance_miss force-audit
@@ -42,6 +43,7 @@ extern "C" std::uint64_t aura_pair_roots_total_depth();
 extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" std::uint32_t aura_pair_roots_depth();
 extern "C" std::uint64_t aura_pair_jit_base();
+extern "C" int aura_fiber_bodies_running_other() noexcept;
 extern "C" std::uint64_t aura_pair_jit_high_water();
 // Issue #5561: host-frame snapshot. begin returns false when this thread is
 // already collecting or another collector holds the pause.
@@ -160,13 +162,13 @@ using types::opaque_slot_index;
 // index is) or freed (-1).
 std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
     inc_gc_abort();
+    {
+        std::scoped_lock lock(alloc_storage_lock_);
+        drain_all_pair_tlabs_locked();
+    }
     const std::size_t n_old = pairs_.size();
     pair_remap_.clear();
     pair_remap_.reserve(n_old);
-    // Build a new vector with only the live pairs. Use
-    // move-semantics to avoid copies where possible.
-    std::pmr::vector<Pair> new_pairs{&runtime_resource_};
-    new_pairs.reserve(n_old); // upper bound
     std::vector<std::uint64_t> new_pair_tenants;
     new_pair_tenants.reserve(n_old);
     std::int64_t new_idx = 0; // remap entries are signed (-1 = dead)
@@ -179,7 +181,9 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
             live_mask.empty() ? true : (i < live_mask.size() ? live_mask[i] : false);
         if (is_live) {
             pair_remap_.push_back(new_idx);
-            new_pairs.push_back(std::move(pairs_[i]));
+            const auto dst = static_cast<std::size_t>(new_idx);
+            if (dst != i)
+                pairs_[dst] = pairs_[i];
             // Issue #4298: the owner record is index-parallel. Move it with
             // the live slot (missing tail stays never-stamped).
             const std::uint64_t stamp = (i < pair_slot_tenants_.size()) ? pair_slot_tenants_[i] : 0;
@@ -189,7 +193,8 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
             pair_remap_.push_back(-1);
         }
     }
-    pairs_ = std::move(new_pairs);
+    pairs_.resize(static_cast<std::size_t>(new_idx));
+    (void)pairs_.release_unused_tail_blocks();
     pair_slot_tenants_ = std::move(new_pair_tenants);
     // Issue #3742: compact_pairs only densifies the pairs_ vector.
     // Live Closure/EnvFrame/cell/vector EvalValues still hold old pair
@@ -218,7 +223,8 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
             else if (static_cast<std::uint64_t>(np) != old)
                 v = make_pair(static_cast<std::uint64_t>(np));
         };
-        for (auto& p : pairs_) {
+        for (std::size_t idx = 0, limit = pairs_.size(); idx < limit; ++idx) {
+            auto& p = pairs_[idx];
             rewrite(p.car);
             rewrite(p.cdr);
         }
@@ -290,41 +296,21 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_
     pairs_.resize(keep);
     if (pair_slot_tenants_.size() > keep)
         pair_slot_tenants_.resize(keep);
-    if (pair_on_freelist_.size() > keep)
-        pair_on_freelist_.resize(keep);
-    if (pair_workspace_reachable_.size() > keep)
-        pair_workspace_reachable_.resize(keep);
-    if (pair_arena_owner_.size() > keep)
-        pair_arena_owner_.resize(keep);
+    pair_on_freelist_.clear_from(keep);
+    pair_workspace_reachable_.clear_from(keep);
+    pair_arena_owner_.clear_from(keep);
     std::erase_if(pair_reuse_freelist_, [keep](std::size_t id) { return id >= keep; });
-    // Issue #5738: pairs_ is now backed by RegionMemoryResource (not
-    // monotonic_buffer_resource), so shrinking an oversized capacity genuinely
-    // returns its L3Large mmap block to the OS with zero #5668 leak. For
-    // moderate tails we return unused tail pages in-place via MADV_NOHUGEPAGE +
-    // MADV_DONTNEED without reallocating.
-    const std::size_t cap_bytes = pairs_.capacity() * sizeof(Pair);
-    if (cap_bytes >= 1024uz * 1024 && keep * 4 <= pairs_.capacity()) {
-        std::pmr::vector<Pair> shrunk{&runtime_resource_};
-        shrunk.reserve(std::max<std::size_t>(keep * 2, 4096));
-        shrunk.assign(pairs_.begin(), pairs_.end());
-        pairs_.swap(shrunk);
-        if (pair_slot_tenants_.capacity() > std::max<std::size_t>(keep * 4, 65536))
-            pair_slot_tenants_.shrink_to_fit();
-        if (pair_on_freelist_.capacity() > std::max<std::size_t>(keep * 4, 65536))
-            pair_on_freelist_.shrink_to_fit();
-        if (pair_workspace_reachable_.capacity() > std::max<std::size_t>(keep * 4, 65536))
-            pair_workspace_reachable_.shrink_to_fit();
-        if (pair_arena_owner_.capacity() > std::max<std::size_t>(keep * 4, 65536))
-            pair_arena_owner_.shrink_to_fit();
-        if (pair_reuse_freelist_.capacity() > std::max<std::size_t>(keep * 4, 65536))
-            pair_reuse_freelist_.shrink_to_fit();
-    } else if (pairs_.capacity() > keep) {
-        const std::size_t tail_bytes = (pairs_.capacity() - keep) * sizeof(Pair);
-        if (tail_bytes >= 256uz * 1024) {
-            (void)aura::region_heap::global_heap().decommit_tail_pages(pairs_.data() + keep,
-                                                                       tail_bytes);
-        }
-    }
+    // Issue #5738 + #5740: PairHeap and its side tables are chunked into
+    // fixed 4096-slot blocks, so releasing unused tail blocks returns memory
+    // directly under STW quiescence without reallocating or copying live pairs.
+    (void)pairs_.release_unused_tail_blocks();
+    (void)pair_on_freelist_.release_unused_tail_blocks(keep);
+    (void)pair_workspace_reachable_.release_unused_tail_blocks(keep);
+    (void)pair_arena_owner_.release_unused_tail_blocks(keep);
+    if (pair_slot_tenants_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+        pair_slot_tenants_.shrink_to_fit();
+    if (pair_reuse_freelist_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+        pair_reuse_freelist_.shrink_to_fit();
 }
 
 void Evaluator::trim_vector_tail_after_reclaim(std::span<const std::uint8_t> seen_vec,
@@ -1829,6 +1815,16 @@ static std::size_t sweep_unreachable_channels_4854(ChannelVec& channels, FreeVec
     return dying.size(); // Channel dtors run here, outside the registry lock
 }
 
+namespace {
+    [[nodiscard]] bool gc_concurrent_mark_enabled_5740() noexcept;
+    std::uint64_t parallel_mark_pair_packets_5740(
+        std::vector<EvalValue>& work, const PairHeap& pairs, const CellHeap& cells,
+        const std::vector<std::vector<EvalValue>>& vecs, std::vector<std::uint8_t>& seen_pair,
+        std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
+        std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
+        std::uint64_t jit_base, std::size_t& out_marked_count);
+} // namespace
+
 // Issue #5433: the mark is called once per live value. Its state used to
 // travel as 20 separate arguments, which the compiler spilled and rebuilt
 // at every call (about 20% of reclaim self time in the live runner). One
@@ -1847,7 +1843,7 @@ struct FileModeMarkContext {
     std::unordered_set<std::uint64_t>& seen_ir;
     std::unordered_set<std::uint64_t>& live_tw;
     const Evaluator::FileModeReclaimView& view;
-    const std::pmr::vector<Pair>& pairs;
+    const PairHeap& pairs;
     const std::vector<std::vector<EvalValue>>& vector_heap;
     const CellHeap& cells;
     const std::vector<EvalValue>& error_values;
@@ -1858,9 +1854,8 @@ struct FileModeMarkContext {
     std::unordered_set<std::int64_t>& live_channel_ids;
     // Issue #5535: ids that became live during this mark.
     std::vector<std::uint64_t>* pending_closures = nullptr;
-    // Issue #5737: cached raw pointers & out-of-band layout arrays for
+    // Issue #5737 / #5740: cached raw pointers & out-of-band layout arrays for
     // single-step bit-tag dispatch, inline cdr tail-chasing, and O(1) NoPointers skip.
-    const Pair* pairs_ptr = nullptr;
     std::uint8_t* seen_pair_ptr = nullptr;
     std::size_t seen_pair_n = 0;
     std::uint8_t* seen_string_ptr = nullptr;
@@ -1881,14 +1876,13 @@ struct FileModeMarkContext {
     // Issue #5736: AURA_GC_VERIFY shared -> private edge detection. Null
     // unless the verify bit is armed, so the default mark loop is unchanged.
     std::atomic<std::uint64_t>* verify_counter = nullptr;
-    const std::vector<std::uint64_t>* pair_owner = nullptr;
+    const PairOwnerHeap* pair_owner = nullptr;
     const std::vector<std::uint64_t>* vec_owner = nullptr;
     const std::vector<std::uint64_t>* cell_owner = nullptr;
     const std::vector<std::uint64_t>* string_owner = nullptr;
 
     void init_fast_ptrs(const std::vector<std::uint8_t>& vec_layout,
                         const std::vector<std::uint8_t>& hash_layout) noexcept {
-        pairs_ptr = pairs.data();
         seen_pair_ptr = seen_pair.data();
         seen_pair_n = std::min(seen_pair.size(), pairs.size());
         seen_string_ptr = seen_string.data();
@@ -1930,8 +1924,7 @@ static inline void gc_verify_owned_child(const EvalValue v, FileModeMarkContext&
         const auto rtype = (u >> 2) & 0xFULL;
         const auto idx = static_cast<std::size_t>(u >> 6);
         if (rtype == aura::compiler::types::RefPair) {
-            owned = ctx.pair_owner != nullptr && idx < ctx.pair_owner->size() &&
-                    (*ctx.pair_owner)[idx] != 0;
+            owned = ctx.pair_owner != nullptr && ctx.pair_owner->get(idx) != 0;
             child_kind = "pair";
         } else if (rtype == aura::compiler::types::RefVector) {
             owned = ctx.vec_owner != nullptr && idx < ctx.vec_owner->size() &&
@@ -2044,10 +2037,10 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                     return;
                 }
                 ctx.seen_pair_ptr[id] = 1;
-                const Pair& p = ctx.pairs_ptr[id];
+                const Pair& p = ctx.pairs[id];
                 if (ctx.verify_counter != nullptr) {
                     const bool parent_owned =
-                        id < ctx.pair_owner->size() && (*ctx.pair_owner)[id] != 0;
+                        ctx.pair_owner != nullptr && ctx.pair_owner->get(id) != 0;
                     if (!parent_owned) {
                         gc_verify_owned_child(p.car, ctx, "pair");
                         gc_verify_owned_child(p.cdr, ctx, "pair");
@@ -2575,6 +2568,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         float_mint_limit = aura_float_pool_mint_limit();
         {
             std::scoped_lock lock(alloc_storage_lock_);
+            drain_all_pair_tlabs_locked();
             n_pairs = pairs_.size();
             n_vecs = vector_heap_.size();
         }
@@ -2827,20 +2821,18 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto voidv = types::make_void();
-        if (pair_on_freelist_.size() < n_pairs)
-            pair_on_freelist_.resize(n_pairs, 0);
         pair_reuse_freelist_.clear();
         const auto pair_n = std::min(n_pairs, pairs_.size());
         // Issue #4474: reachable counts drive the dynamic reclaim triggers.
         std::size_t live_pairs = 0;
         for (std::size_t i = 0; i < pair_n; ++i) {
-            if (seen_pair[i] || (i < pair_arena_owner_.size() && pair_arena_owner_[i] != 0)) {
+            if (seen_pair[i] || pair_arena_owner_.get(i) != 0) {
                 seen_pair[i] = 1;
-                pair_on_freelist_[i] = 0;
+                pair_on_freelist_.clear(i);
                 ++live_pairs;
                 continue;
             }
-            if (!pair_on_freelist_[i]) {
+            if (!pair_on_freelist_.get(i)) {
                 pairs_[i].car = voidv;
                 pairs_[i].cdr = voidv;
                 if (i < g_pair_slots.size() && g_pair_slots[i]) {
@@ -2852,7 +2844,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                     g_pair_slots[i]->cdr = voidv.val;
                 }
             }
-            pair_on_freelist_[i] = 1;
+            pair_on_freelist_.set(i);
             pair_reuse_freelist_.push_back(i);
         }
         trim_pair_tail_after_reclaim(seen_pair, n_pairs);
@@ -3002,6 +2994,13 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     if (mints_since_mark >= file_heap_allocs_trigger_ &&
         static_cast<std::uint64_t>(live_objects) * 2 < mints_since_mark)
         next = std::max(next, static_cast<std::uint64_t>(file_heap_allocs_trigger_) * 2);
+    // Issue #5740: when concurrent fibers are growing a >87.5%-live heap,
+    // amortize STW pauses up to the documented live/4 ceiling instead of
+    // halting all worker threads every live/16 mints to reclaim <1% garbage.
+    if (live_objects >= 16384 && dead_high_water * 8 < live_objects &&
+        aura_fiber_bodies_running_other() > 0) {
+        next = std::max(next, static_cast<std::uint64_t>(live_objects) / 4);
+    }
     const auto ceiling = reclaim_trigger_ceiling_for(live_objects);
     const auto clamped = static_cast<std::uint32_t>(std::min<std::uint64_t>(next, ceiling));
     tw_closure_allocs_trigger_ = clamped;
@@ -3223,6 +3222,7 @@ struct Evaluator::IncGcState {
     // Leaf-locked SATB buffer populated by mutators between mark slices.
     std::mutex satb_mtx;
     std::vector<EvalValue> satb_buf;
+    std::atomic<bool> satb_overflowed{false};
 
     // Incremental sweep cursor & running totals.
     int sweep_stage = 0;
@@ -3493,6 +3493,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         float_mint_limit = aura_float_pool_mint_limit();
         {
             std::scoped_lock lock(alloc_storage_lock_);
+            drain_all_pair_tlabs_locked();
             n_pairs = pairs_.size();
             n_vecs = vector_heap_.size();
         }
@@ -3652,6 +3653,16 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // between the mark and the release is left alone.
     std::vector<FlatHashTable*> hash_at_mark;
     bool hash_snapshot_taken = false;
+    if (gc_concurrent_mark_enabled_5740() && !gc_verify_enabled() && pairs_.size() >= 65536) {
+        std::size_t parallel_marked = 0;
+        const auto pkts = parallel_mark_pair_packets_5740(
+            work, pairs_, cells_, vector_heap_, seen_pair, seen_ev_cell, seen_vec, seen_string,
+            seen_float, mark_ctx.jit_base, parallel_marked);
+        if (pkts > 0) {
+            gc_parallel_mark_packets_total_.fetch_add(pkts, std::memory_order_relaxed);
+            marked_count += parallel_marked;
+        }
+    }
     for (int guard = 0; guard < 1000000; ++guard) {
         {
             std::scoped_lock hash_lock(hash_tables_mtx_);
@@ -3847,18 +3858,16 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             cell_on_freelist_eval_[i] = 1;
             cell_reuse_eval_.push_back(i);
         }
-        if (pair_on_freelist_.size() < n_pairs)
-            pair_on_freelist_.resize(n_pairs, 0);
         pair_reuse_freelist_.clear();
         const auto pair_n = std::min(n_pairs, pairs_.size());
         for (std::size_t i = 0; i < pair_n; ++i) {
-            if (seen_pair[i] || (i < pair_arena_owner_.size() && pair_arena_owner_[i] != 0)) {
+            if (seen_pair[i] || pair_arena_owner_.get(i) != 0) {
                 seen_pair[i] = 1;
-                pair_on_freelist_[i] = 0;
+                pair_on_freelist_.clear(i);
                 ++live_pairs;
                 continue;
             }
-            if (!pair_on_freelist_[i]) {
+            if (!pair_on_freelist_.get(i)) {
                 pairs_[i].car = voidv;
                 pairs_[i].cdr = voidv;
                 if (i < g_pair_slots.size() && g_pair_slots[i]) {
@@ -3870,7 +3879,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     g_pair_slots[i]->cdr = voidv.val;
                 }
             }
-            pair_on_freelist_[i] = 1;
+            pair_on_freelist_.set(i);
             pair_reuse_freelist_.push_back(i);
         }
         trim_pair_tail_after_reclaim(seen_pair, n_pairs);
@@ -4015,6 +4024,294 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     return true;
 }
 
+namespace {
+
+    // Issue #5740: runtime config helpers for TLAB, work-packet parallel mark,
+    // and SATB overflow fallback.
+    [[nodiscard]] bool gc_tlab_enabled_5740() noexcept {
+        static const bool enabled = []() {
+            const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_TLAB);
+            if (!raw || raw[0] == '\0')
+                return true;
+            const std::string_view val(raw);
+            return val != "0" && val != "false" && val != "FALSE" && val != "off" && val != "OFF";
+        }();
+        return enabled;
+    }
+
+    [[nodiscard]] bool gc_concurrent_mark_enabled_5740() noexcept {
+        static const bool enabled = []() {
+            const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_CONCURRENT);
+            if (!raw || raw[0] == '\0')
+                return true;
+            const std::string_view val(raw);
+            return val != "0" && val != "false" && val != "FALSE" && val != "off" && val != "OFF";
+        }();
+        return enabled;
+    }
+
+    [[nodiscard]] std::size_t gc_satb_max_entries_5740() noexcept {
+        static const std::size_t cap = []() {
+            const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_SATB_MAX);
+            if (!raw || raw[0] == '\0')
+                return std::size_t{262144};
+            const unsigned long long parsed = std::strtoull(raw, nullptr, 10);
+            return parsed == 0 ? std::size_t{262144} : static_cast<std::size_t>(parsed);
+        }();
+        return cap;
+    }
+
+    // Issue #5740: thread-local PairTlab holder supporting up to 4 live
+    // Evaluators per thread. Marks nodes as thread_exited on thread exit so
+    // Evaluator::drain_all_pair_tlabs_locked can reclaim leftovers without UAF.
+    struct PairTlabTls5740 {
+        struct Entry {
+            const Evaluator* eval = nullptr;
+            std::shared_ptr<PairTlabNode> node;
+        };
+        std::array<Entry, 4> entries{};
+        std::size_t count = 0;
+
+        ~PairTlabTls5740() {
+            for (std::size_t idx = 0; idx < count; ++idx) {
+                if (entries[idx].node)
+                    entries[idx].node->thread_exited.store(true, std::memory_order_release);
+            }
+        }
+
+        PairTlabNode* get_or_create(const Evaluator* eval, PairTlabRegistry& reg) {
+            for (std::size_t idx = 0; idx < count; ++idx) {
+                if (entries[idx].eval == eval) {
+                    if (entries[idx].node &&
+                        !entries[idx].node->detached.load(std::memory_order_acquire))
+                        return entries[idx].node.get();
+                    entries[idx].node = reg.register_node();
+                    return entries[idx].node.get();
+                }
+            }
+            auto node = reg.register_node();
+            PairTlabNode* raw = node.get();
+            if (count < entries.size()) {
+                entries[count++] = Entry{eval, std::move(node)};
+            } else {
+                // Evict slot 0 safely.
+                if (entries[0].node)
+                    entries[0].node->thread_exited.store(true, std::memory_order_release);
+                entries[0] = Entry{eval, std::move(node)};
+            }
+            return raw;
+        }
+    };
+
+    thread_local PairTlabTls5740 tls_pair_tlab_5740{};
+
+    // Issue #5740: parallel WorkPacket pair-chain pre-mark for large heaps.
+    // Processes pure RefPair items across bounded worker threads using atomic
+    // seen_pair / seen_string / seen_float flags and feeds non-pair children
+    // back into `work` so complex objects (vectors, hashes, closures) stay on
+    // the exact main mark path.
+    std::uint64_t parallel_mark_pair_packets_5740(
+        std::vector<EvalValue>& work, const PairHeap& pairs, const CellHeap& cells,
+        const std::vector<std::vector<EvalValue>>& vecs, std::vector<std::uint8_t>& seen_pair,
+        std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
+        std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
+        std::uint64_t jit_base, std::size_t& out_marked_count) {
+        const std::size_t pair_n = std::min(seen_pair.size(), pairs.size());
+        const std::size_t cell_n = std::min(seen_ev_cell.size(), cells.size());
+        const std::size_t vec_n = std::min(seen_vec.size(), vecs.size());
+        const std::size_t str_n = seen_string.size();
+        const std::size_t flt_n = seen_float.size();
+        const unsigned int hw = std::thread::hardware_concurrency();
+        const std::size_t num_workers = hw >= 4 ? std::min<std::size_t>(hw / 2, 4) : 1;
+        if (num_workers <= 1 || work.size() < 4 || pair_n < 65536)
+            return 0;
+
+        std::vector<std::int64_t> pair_roots;
+        pair_roots.reserve(work.size());
+        std::vector<EvalValue> non_pairs;
+        non_pairs.reserve(work.size());
+        auto classify_val = [&](EvalValue val) {
+            const std::int64_t raw = val.val;
+            if ((raw & 3) == 1) {
+                const auto u = static_cast<std::uint64_t>(raw);
+                const auto rtype = (u >> 2) & 0xFULL;
+                const auto idx = static_cast<std::size_t>(u >> 6);
+                if (rtype == aura::compiler::types::RefPair && idx < jit_base && idx < pair_n) {
+                    pair_roots.push_back(raw);
+                    return;
+                }
+            }
+            non_pairs.push_back(val);
+        };
+        std::vector<EvalValue> expanded_cells;
+        expanded_cells.reserve(work.size());
+        for (const EvalValue val : work) {
+            const std::int64_t raw = val.val;
+            if ((raw & 3) == 1) {
+                const auto u = static_cast<std::uint64_t>(raw);
+                const auto rtype = (u >> 2) & 0xFULL;
+                const auto idx = static_cast<std::size_t>(u >> 6);
+                if (rtype == aura::compiler::types::RefCell && idx < cell_n) {
+                    if (!seen_ev_cell[idx]) {
+                        seen_ev_cell[idx] = 1;
+                        expanded_cells.push_back(cells[idx]);
+                    }
+                    continue;
+                }
+            }
+            expanded_cells.push_back(val);
+        }
+        for (const EvalValue val : expanded_cells) {
+            const std::int64_t raw = val.val;
+            if ((raw & 3) == 1) {
+                const auto u = static_cast<std::uint64_t>(raw);
+                const auto rtype = (u >> 2) & 0xFULL;
+                const auto idx = static_cast<std::size_t>(u >> 6);
+                if (rtype == aura::compiler::types::RefVector && idx < vec_n &&
+                    vecs[idx].size() >= 64) {
+                    if (!seen_vec[idx]) {
+                        seen_vec[idx] = 1;
+                        for (const EvalValue elem : vecs[idx])
+                            classify_val(elem);
+                    }
+                    continue;
+                }
+            }
+            classify_val(val);
+        }
+        if (pair_roots.size() < 2) {
+            non_pairs.reserve(non_pairs.size() + pair_roots.size());
+            for (const std::int64_t raw : pair_roots)
+                non_pairs.push_back(EvalValue(raw));
+            work.swap(non_pairs);
+            return 0;
+        }
+        const std::size_t target_per_pkt = std::clamp<std::size_t>(
+            pair_roots.size() / (num_workers * 2), 1, gc_packets::WorkPacket::kCapacity);
+        gc_packets::WorkPacketQueue queue;
+        gc_packets::WorkPacket cur_pkt;
+        for (const std::int64_t raw : pair_roots) {
+            cur_pkt.push(raw);
+            if (cur_pkt.count >= target_per_pkt) {
+                queue.push(std::move(cur_pkt));
+                cur_pkt.clear();
+            }
+        }
+        if (!cur_pkt.empty())
+            queue.push(std::move(cur_pkt));
+        if (queue.approx_size() < 2)
+            return 0;
+        work.swap(non_pairs);
+
+        std::mutex spill_mu;
+        std::vector<EvalValue> spilled;
+        std::atomic<std::size_t> total_marked{0};
+        std::uint8_t* const seen_pair_ptr = seen_pair.data();
+        std::uint8_t* const seen_str_ptr = seen_string.data();
+        std::uint8_t* const seen_flt_ptr = seen_float.data();
+
+        const std::uint64_t packets_done = gc_packets::run_parallel_packets(
+            queue, num_workers, [&](gc_packets::WorkPacket& pkt, gc_packets::WorkPacketQueue& q) {
+                std::vector<EvalValue> local_spill;
+                gc_packets::WorkPacket out_pkt;
+                std::size_t local_marked = 0;
+
+                auto handle_child = [&](std::int64_t child_raw) {
+                    if ((child_raw & 1) == 0) {
+                        if ((child_raw >> 1) >= aura::compiler::channel_id::kBase)
+                            local_spill.push_back(EvalValue(child_raw));
+                        return;
+                    }
+                    if ((child_raw & 3) == 3) {
+                        const auto low8 = child_raw & 0xFF;
+                        if (low8 == aura::compiler::types::kStringLow8) {
+                            const auto idx = static_cast<std::size_t>(
+                                static_cast<std::uint64_t>(child_raw) >> 8);
+                            if (idx < str_n)
+                                std::atomic_ref<std::uint8_t>(seen_str_ptr[idx])
+                                    .store(1, std::memory_order_relaxed);
+                            return;
+                        }
+                        if (low8 == aura::compiler::types::kFloatLow8) {
+                            const auto idx = static_cast<std::size_t>(
+                                static_cast<std::uint64_t>(child_raw) >> 8);
+                            if (idx < flt_n)
+                                std::atomic_ref<std::uint8_t>(seen_flt_ptr[idx])
+                                    .store(1, std::memory_order_relaxed);
+                            return;
+                        }
+                        return;
+                    }
+                    if ((child_raw & 0x3F) ==
+                        static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
+                        const auto cpid =
+                            static_cast<std::size_t>(static_cast<std::uint64_t>(child_raw) >> 6);
+                        if (cpid < jit_base && cpid < pair_n) {
+                            if (std::atomic_ref<std::uint8_t>(seen_pair_ptr[cpid])
+                                    .load(std::memory_order_relaxed) == 0) {
+                                out_pkt.push(child_raw);
+                                if (out_pkt.full()) {
+                                    q.push(std::move(out_pkt));
+                                    out_pkt.clear();
+                                }
+                            }
+                            return;
+                        }
+                    }
+                    local_spill.push_back(EvalValue(child_raw));
+                };
+
+                for (std::uint16_t idx = 0; idx < pkt.count; ++idx) {
+                    std::size_t pid =
+                        static_cast<std::size_t>(static_cast<std::uint64_t>(pkt.items[idx]) >> 6);
+                    for (std::size_t step = 0; step < 256; ++step) {
+                        if (pid >= pair_n)
+                            break;
+                        if (std::atomic_ref<std::uint8_t>(seen_pair_ptr[pid])
+                                .exchange(1, std::memory_order_relaxed) != 0)
+                            break;
+                        ++local_marked;
+                        const Pair& pair_ref = pairs[pid];
+                        handle_child(pair_ref.car.val);
+                        const std::int64_t cdr_raw = pair_ref.cdr.val;
+                        if ((cdr_raw & 0x3F) ==
+                            static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
+                            const auto next_pid =
+                                static_cast<std::size_t>(static_cast<std::uint64_t>(cdr_raw) >> 6);
+                            if (next_pid < jit_base && next_pid < pair_n) {
+                                if (step + 1 < 256) {
+                                    pid = next_pid;
+                                    continue;
+                                }
+                                out_pkt.push(cdr_raw);
+                                if (out_pkt.full()) {
+                                    q.push(std::move(out_pkt));
+                                    out_pkt.clear();
+                                }
+                                break;
+                            }
+                        }
+                        handle_child(cdr_raw);
+                        break;
+                    }
+                }
+                if (!out_pkt.empty())
+                    q.push(std::move(out_pkt));
+                if (!local_spill.empty()) {
+                    const std::scoped_lock lock(spill_mu);
+                    spilled.insert(spilled.end(), local_spill.begin(), local_spill.end());
+                }
+                total_marked.fetch_add(local_marked, std::memory_order_relaxed);
+            });
+
+        if (!spilled.empty())
+            work.insert(work.end(), spilled.begin(), spilled.end());
+        out_marked_count += total_marked.load(std::memory_order_relaxed);
+        return packets_done;
+    }
+
+} // namespace
+
 void Evaluator::IncGcDeleter::operator()(IncGcState* state) const noexcept {
     delete state;
 }
@@ -4028,13 +4325,18 @@ void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
     try {
         std::scoped_lock lock(st->satb_mtx);
         if (inc_gc_marking_.load(std::memory_order_relaxed)) {
+            if (st->satb_buf.size() >= gc_satb_max_entries_5740()) {
+                st->satb_overflowed.store(true, std::memory_order_release);
+                return;
+            }
             st->satb_buf.push_back(old_val);
             inc_gc_satb_writes_total_.fetch_add(1, std::memory_order_relaxed);
         }
     } catch (...) {
         // [SILENCE-PRIM-#5715] noexcept SATB barrier: an allocation failure
-        // in the recording buffer drops the old value; the incremental cycle
-        // keeps it live conservatively rather than aborting the mutator.
+        // in the recording buffer triggers SATB overflow fallback so the
+        // remark phase re-scans roots conservatively rather than aborting.
+        st->satb_overflowed.store(true, std::memory_order_release);
     }
 }
 
@@ -4049,12 +4351,19 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
         return;
     try {
         std::scoped_lock lock(st->satb_mtx);
+        if (st->phase == IncGcState::Phase::Marking &&
+            st->satb_buf.size() >= gc_satb_max_entries_5740()) {
+            st->satb_overflowed.store(true, std::memory_order_release);
+            return;
+        }
         st->satb_buf.push_back(value);
         inc_gc_satb_writes_total_.fetch_add(1, std::memory_order_relaxed);
     } catch (...) {
         // [SILENCE-PRIM-#5784] same contract as gc_satb_record_slow: a failed
         // push must not abort the mutator. The next sweep slice also
         // re-reads active frames, so a dropped leaf still has that root.
+        if (st->phase == IncGcState::Phase::Marking)
+            st->satb_overflowed.store(true, std::memory_order_release);
     }
 }
 
@@ -4098,20 +4407,30 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
     };
     try {
         std::scoped_lock lock(st->satb_mtx);
+        const std::size_t satb_cap = gc_satb_max_entries_5740();
+        const bool marking = st->phase == IncGcState::Phase::Marking;
         std::uint64_t n = 0;
         for (const auto index : ids) {
             if (index >= pairs_.size())
                 continue;
             for (const auto v : {pairs_[index].car, pairs_[index].cdr}) {
                 if (keep(v)) {
+                    if (marking && st->satb_buf.size() >= satb_cap) {
+                        st->satb_overflowed.store(true, std::memory_order_release);
+                        break;
+                    }
                     st->satb_buf.push_back(v);
                     ++n;
                 }
             }
+            if (marking && st->satb_overflowed.load(std::memory_order_relaxed))
+                break;
         }
         inc_gc_satb_writes_total_.fetch_add(n, std::memory_order_relaxed);
     } catch (...) {
         // [SILENCE-PRIM-#5784] same contract as inc_gc_satb_push.
+        if (st->phase == IncGcState::Phase::Marking)
+            st->satb_overflowed.store(true, std::memory_order_release);
     }
 }
 
@@ -4177,6 +4496,7 @@ void Evaluator::inc_gc_abort() noexcept {
     {
         std::scoped_lock lock(st->satb_mtx);
         st->satb_buf.clear();
+        st->satb_overflowed.store(false, std::memory_order_release);
     }
 }
 
@@ -4388,6 +4708,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.float_mint_limit = aura_float_pool_mint_limit();
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
+                    drain_all_pair_tlabs_locked();
                     st.n_pairs = pairs_.size();
                     st.sticky_prev_pair_hi = sticky_pair_hi_.load(std::memory_order_relaxed);
                     sticky_pair_hi_.store(st.n_pairs, std::memory_order_relaxed);
@@ -4400,7 +4721,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.n_vecs = vector_heap_.size();
                     st.n_cells = cells_.size();
                     st.n_errs = error_values_.size();
-                    st.pair_free_at_mark.assign(pair_on_freelist_.begin(), pair_on_freelist_.end());
+                    pair_on_freelist_.snapshot_to(st.pair_free_at_mark, st.n_pairs);
                     st.vec_free_at_mark.assign(vector_on_freelist_.begin(),
                                                vector_on_freelist_.end());
                     st.cell_free_at_mark.assign(cell_on_freelist_eval_.begin(),
@@ -4506,6 +4827,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         {
             std::scoped_lock lock(st.satb_mtx);
             st.satb_buf.clear();
+            st.satb_overflowed.store(false, std::memory_order_release);
         }
         {
             std::vector<std::int64_t> stale_satb;
@@ -4657,10 +4979,29 @@ bool Evaluator::reclaim_tw_incremental_step(
         mark_ctx.pending_closures = &st.pending_closures;
 
         const PendingClosurePins pending_pins(*this);
+        // Issue #5740: SATB queue overflow fallback — degrade cleanly to STW
+        // Remark which re-scans all roots so no dropped SATB edge is lost.
+        if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel)) {
+            gc_satb_overflow_fallbacks_total_.fetch_add(1, std::memory_order_relaxed);
+            st.phase = IncGcState::Phase::Remark;
+        }
+        // Issue #5740: parallel WorkPacket pair-chain pre-mark on large heaps.
+        if (st.phase == IncGcState::Phase::Marking && gc_concurrent_mark_enabled_5740() &&
+            !gc_verify_enabled() && st.work.size() >= 4 && pairs_.size() >= 65536) {
+            std::size_t parallel_marked = 0;
+            const auto pkts = parallel_mark_pair_packets_5740(
+                st.work, pairs_, cells_, vector_heap_, st.seen_pair, st.seen_ev_cell, st.seen_vec,
+                st.seen_string, st.seen_float, mark_ctx.jit_base, parallel_marked);
+            if (pkts > 0) {
+                gc_parallel_mark_packets_total_.fetch_add(pkts, std::memory_order_relaxed);
+                slice_marked += parallel_marked;
+                st.marked_count += parallel_marked;
+            }
+        }
         constexpr std::size_t kMarkCheckBatch = 1024;
         bool budget_exhausted = false;
 
-        for (int guard = 0; guard < 1000000; ++guard) {
+        for (int guard = 0; st.phase == IncGcState::Phase::Marking && guard < 1000000; ++guard) {
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 if (st.seen_hash.size() < g_hash_tables.size())
@@ -4771,6 +5112,8 @@ bool Evaluator::reclaim_tw_incremental_step(
         mark_ctx.pending_closures = &st.pending_closures;
 
         const PendingClosurePins remark_pins(*this);
+        if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel))
+            gc_satb_overflow_fallbacks_total_.fetch_add(1, std::memory_order_relaxed);
         collect_roots_into(/*initial_snapshot=*/false, remark_pins);
         drain_satb();
         aura_pair_roots_scan_all(
@@ -5008,15 +5351,14 @@ bool Evaluator::reclaim_tw_incremental_step(
             if (st.sweep_stage == 0) {
                 // Stage 0: pairs_
                 std::scoped_lock lock(alloc_storage_lock_);
+                if (st.sweep_cursor == 0)
+                    drain_all_pair_tlabs_locked();
                 const std::size_t pair_n = std::min(st.n_pairs, pairs_.size());
-                if (pair_on_freelist_.size() < pair_n)
-                    pair_on_freelist_.resize(pair_n, 0);
                 const std::size_t end = std::min(pair_n, st.sweep_cursor + kSweepChunk);
                 for (std::size_t i = st.sweep_cursor; i < end; ++i) {
-                    if (st.seen_pair[i] ||
-                        (i < pair_arena_owner_.size() && pair_arena_owner_[i] != 0)) {
+                    if (st.seen_pair[i] || pair_arena_owner_.get(i) != 0) {
                         st.seen_pair[i] = 1;
-                        pair_on_freelist_[i] = 0;
+                        pair_on_freelist_.clear(i);
                         ++st.live_pairs;
                         if (sticky_eval_enabled()) {
                             const bool reused =
@@ -5029,7 +5371,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         continue;
                     }
                     if ((i < st.pair_free_at_mark.size() && st.pair_free_at_mark[i]) ||
-                        pair_on_freelist_[i])
+                        pair_on_freelist_.get(i))
                         continue;
                     pairs_[i].car = voidv;
                     pairs_[i].cdr = voidv;
@@ -5037,7 +5379,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         g_pair_slots[i]->car = voidv.val;
                         g_pair_slots[i]->cdr = voidv.val;
                     }
-                    pair_on_freelist_[i] = 1;
+                    pair_on_freelist_.set(i);
                     pair_reuse_freelist_.push_back(i);
                     ++st.freed_pairs;
                 }
@@ -5436,8 +5778,9 @@ bool Evaluator::reclaim_tw_incremental_step(
 void Evaluator::abandon_file_heap_freelists() {
     inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
+    drain_all_pair_tlabs_locked();
     pair_reuse_freelist_.clear();
-    pair_on_freelist_.clear();
+    pair_on_freelist_.clear_all();
     vector_reuse_freelist_.clear();
     vector_on_freelist_.clear();
     cell_reuse_eval_.clear();
@@ -5454,19 +5797,19 @@ void Evaluator::abandon_vector_reuse_freelist() {
 void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_n) {
     inc_gc_abort();
     std::scoped_lock lock(alloc_storage_lock_);
-    if (pair_on_freelist_.size() > pairs_n)
-        pair_on_freelist_.resize(pairs_n);
+    drain_all_pair_tlabs_locked();
+    pair_on_freelist_.clear_from(pairs_n);
+    pair_workspace_reachable_.clear_from(pairs_n);
+    pair_arena_owner_.clear_from(pairs_n);
     std::erase_if(pair_reuse_freelist_, [pairs_n](std::size_t id) { return id >= pairs_n; });
     if (cell_on_freelist_eval_.size() > cells_n)
         cell_on_freelist_eval_.resize(cells_n);
     std::erase_if(cell_reuse_eval_, [cells_n](std::size_t id) { return id >= cells_n; });
 }
 
-// Issue #5781: native car/cdr of an interpreter pair. Ids below the JIT
-// base are pairs_ indexes and the segment cell is left empty (#5631), so
-// aura_pair_car / aura_pair_cdr used to return fixnum 0. A real field of 0
-// is success (*out = 0, return 1). No evaluator, an id past pairs_, or a
-// production-face tenant deny returns 0 and the caller keeps the miss.
+// Issue #5781 / #5740: native car/cdr of an interpreter pair. PairHeap blocks
+// never reallocate, so in-range reads without production tenant stamps run
+// lock-free.
 extern "C" void aura_set_eval_pair_field_fn(int (*fn)(std::uint64_t, int, std::int64_t*)) noexcept;
 
 extern "C" int aura_eval_pair_field(std::uint64_t id, int want_car, std::int64_t* out) {
@@ -5475,19 +5818,20 @@ extern "C" int aura_eval_pair_field(std::uint64_t id, int want_car, std::int64_t
     auto* ev = Evaluator::get_query_evaluator();
     if (ev == nullptr)
         return 0;
-    // Same critical section as the car/cdr primitives (#5561): pairs_
-    // reallocates under a fiber cons. The mutex is recursive.
-    std::scoped_lock lock(ev->alloc_storage_lock_);
     auto& pairs = ev->pairs();
+    if (id < pairs.size() && !ev->tenant_stamps_observable()) {
+        *out = want_car ? pairs.load_car_relaxed(static_cast<std::size_t>(id)).val
+                        : pairs.load_cdr_relaxed(static_cast<std::size_t>(id)).val;
+        return 1;
+    }
+    std::scoped_lock lock(ev->alloc_storage_lock_);
     if (id >= pairs.size())
         return 0;
-    // Issue #4298: the in-range stamp, not g_pair_slot_tenants (that array
-    // is the JIT cell's owner). Soft/Off returns before the stamp load.
     if (!ev->inrange_slot_tenant_allows(static_cast<std::size_t>(id), /*vector_heap=*/false,
                                         /*required_effects=*/0, want_car ? "car" : "cdr"))
         return 0;
-    const auto& slot = pairs[static_cast<std::size_t>(id)];
-    *out = want_car ? slot.car.val : slot.cdr.val;
+    *out = want_car ? pairs.load_car_relaxed(static_cast<std::size_t>(id)).val
+                    : pairs.load_cdr_relaxed(static_cast<std::size_t>(id)).val;
     return 1;
 }
 
@@ -5498,25 +5842,202 @@ namespace {
     const EvalPairFieldInstall g_eval_pair_field_install{};
 } // namespace
 
+void Evaluator::drain_all_pair_tlabs_locked() noexcept {
+    const auto next_epoch = pair_tlab_epoch_.fetch_add(1, std::memory_order_acq_rel) + 1;
+    const auto voidv = types::make_void();
+    const auto cur_size = pairs_.size();
+    pair_tlab_registry_.drain_all(
+        next_epoch,
+        [&](std::size_t slot_id) {
+            if (slot_id >= cur_size)
+                return;
+            if (!pair_on_freelist_.get(slot_id)) {
+                pairs_[slot_id].car = voidv;
+                pairs_[slot_id].cdr = voidv;
+                pair_workspace_reachable_.clear(slot_id);
+                pair_arena_owner_.set(slot_id, 0);
+                pair_on_freelist_.set(slot_id);
+                pair_reuse_freelist_.push_back(slot_id);
+            }
+        },
+        [&](std::size_t alloc_count, std::size_t hit_count) {
+            if (alloc_count > 0) {
+                file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(alloc_count),
+                                                          std::memory_order_relaxed);
+                file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair) * alloc_count,
+                                                         std::memory_order_relaxed);
+            }
+            if (hit_count > 0)
+                gc_tlab_hits_total_.fetch_add(hit_count, std::memory_order_relaxed);
+        });
+}
+
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {
-    std::scoped_lock lock(alloc_storage_lock_);
     auto* req_frame = aura::req_arena::current_frame();
+    const bool pace_shared = (req_frame == nullptr || req_frame->fiber_private);
+    const std::uint64_t owner_id = req_frame != nullptr ? req_frame->id : 0;
+
+    // Issue #5740: per-thread 256-slot PairTlab lock-free bump / freelist-batch
+    // fast path over stable-block PairHeap + PairOwnerHeap. Takes
+    // alloc_storage_lock_ only once every 256 pairs on refill.
+    if (gc_tlab_enabled_5740() && !inc_gc_active_.load(std::memory_order_relaxed) &&
+        !tenant_stamps_observable() && (!check_quota || !prim_heap_quota_pairs_active())) {
+        PairTlabNode* tlab = tls_pair_tlab_5740.get_or_create(this, pair_tlab_registry_);
+        tlab->lock();
+        if (!tlab->detached.load(std::memory_order_relaxed)) {
+            const auto cur_epoch = pair_tlab_epoch_.load(std::memory_order_acquire);
+            if (tlab->epoch == cur_epoch) {
+                if (tlab->free_n > 0) {
+                    const std::size_t id = tlab->free_buf[--tlab->free_n];
+                    pairs_[id].car = car;
+                    pairs_[id].cdr = cdr;
+                    pair_arena_owner_.set(id, owner_id);
+                    if (pace_shared)
+                        ++tlab->pending_shared_allocs;
+                    ++tlab->pending_tlab_hits;
+                    tlab->unlock();
+                    if (req_frame != nullptr) {
+                        req_frame->push_slot(req_frame->pairs_head, id);
+                        req_frame->note_alloc(sizeof(Pair));
+                    }
+                    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair, sizeof(Pair));
+                    return id;
+                }
+                if (tlab->cur_id < tlab->end_id) {
+                    const std::size_t id = tlab->cur_id++;
+                    const std::size_t offset = id & PairHeap::kBlockMask;
+                    tlab->block_base[offset].car = car;
+                    tlab->block_base[offset].cdr = cdr;
+                    if (tlab->owner_block != nullptr)
+                        tlab->owner_block[offset].store(owner_id, std::memory_order_relaxed);
+                    if (pace_shared)
+                        ++tlab->pending_shared_allocs;
+                    ++tlab->pending_tlab_hits;
+                    tlab->unlock();
+                    if (req_frame != nullptr) {
+                        req_frame->push_slot(req_frame->pairs_head, id);
+                        req_frame->note_alloc(sizeof(Pair));
+                    }
+                    aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair, sizeof(Pair));
+                    return id;
+                }
+            }
+            // Refill TLAB under alloc_storage_lock_ (once per 256 pairs).
+            // Lock order: release tlab->busy before acquiring alloc_storage_lock_
+            // to match drain_all_pair_tlabs_locked (alloc_storage_lock_ -> reg_mu_ -> tlab->busy).
+            tlab->unlock();
+            {
+                std::scoped_lock lock(alloc_storage_lock_);
+                if (!inc_gc_active_.load(std::memory_order_relaxed) &&
+                    !tenant_stamps_observable() &&
+                    (!check_quota || !prim_heap_quota_pairs_active())) {
+                    tlab->lock();
+                    if (!tlab->detached.load(std::memory_order_relaxed)) {
+                        if (tlab->pending_shared_allocs > 0) {
+                            file_heap_allocs_since_reclaim_.fetch_add(
+                                static_cast<std::uint32_t>(tlab->pending_shared_allocs),
+                                std::memory_order_relaxed);
+                            file_heap_bytes_since_reclaim_.fetch_add(
+                                sizeof(Pair) * tlab->pending_shared_allocs,
+                                std::memory_order_relaxed);
+                            tlab->pending_shared_allocs = 0;
+                        }
+                        if (tlab->pending_tlab_hits > 0) {
+                            gc_tlab_hits_total_.fetch_add(tlab->pending_tlab_hits,
+                                                          std::memory_order_relaxed);
+                            tlab->pending_tlab_hits = 0;
+                        }
+                        const auto ref_epoch = pair_tlab_epoch_.load(std::memory_order_acquire);
+                        tlab->epoch = ref_epoch;
+                        // Batch-pop up to 256 non-JIT-mirrored freelist ids first.
+                        std::size_t popped = 0;
+                        const std::size_t cur_pairs_n = pairs_.size();
+                        while (popped < PairTlabNode::kBatchSize && !pair_reuse_freelist_.empty()) {
+                            const auto fid = pair_reuse_freelist_.back();
+                            if (fid < cur_pairs_n && fid < g_pair_slots.size() &&
+                                g_pair_slots[fid] != nullptr)
+                                break;
+                            pair_reuse_freelist_.pop_back();
+                            if (fid >= cur_pairs_n)
+                                continue;
+                            pair_on_freelist_.clear(fid);
+                            pair_workspace_reachable_.clear(fid);
+                            tlab->free_buf[popped++] = fid;
+                        }
+                        tlab->free_n = popped;
+                        if (popped > 0) {
+                            gc_tlab_refills_total_.fetch_add(1, std::memory_order_relaxed);
+                            const std::size_t id = tlab->free_buf[--tlab->free_n];
+                            pairs_[id].car = car;
+                            pairs_[id].cdr = cdr;
+                            pair_arena_owner_.set(id, owner_id);
+                            if (pace_shared)
+                                ++tlab->pending_shared_allocs;
+                            ++tlab->pending_tlab_hits;
+                            tlab->unlock();
+                            if (req_frame != nullptr) {
+                                req_frame->push_slot(req_frame->pairs_head, id);
+                                req_frame->note_alloc(sizeof(Pair));
+                            }
+                            aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair,
+                                                         sizeof(Pair));
+                            return id;
+                        }
+                        // Otherwise reserve a fresh 256-slot contiguous bump slice.
+                        std::size_t slice_begin = 0;
+                        std::size_t slice_end = 0;
+                        Pair* slice_blk = nullptr;
+                        if (pairs_.reserve_tlab_range(PairTlabNode::kBatchSize, slice_begin,
+                                                      slice_end, slice_blk)) {
+                            (void)prim_heap_quota_allow(PrimHeapDim::Pairs, slice_end);
+                            std::atomic<std::uint64_t>* owner_blk =
+                                pair_arena_owner_.ensure_block_for(slice_begin);
+                            pair_arena_owner_.note_range_bound(slice_end);
+                            tlab->block_base = slice_blk;
+                            tlab->owner_block = owner_blk;
+                            tlab->cur_id = slice_begin + 1;
+                            tlab->end_id = slice_end;
+                            gc_tlab_refills_total_.fetch_add(1, std::memory_order_relaxed);
+                            const std::size_t id = slice_begin;
+                            const std::size_t offset = id & PairHeap::kBlockMask;
+                            slice_blk[offset].car = car;
+                            slice_blk[offset].cdr = cdr;
+                            if (owner_blk != nullptr)
+                                owner_blk[offset].store(owner_id, std::memory_order_relaxed);
+                            if (pace_shared)
+                                ++tlab->pending_shared_allocs;
+                            ++tlab->pending_tlab_hits;
+                            tlab->unlock();
+                            if (req_frame != nullptr) {
+                                req_frame->push_slot(req_frame->pairs_head, id);
+                                req_frame->note_alloc(sizeof(Pair));
+                            }
+                            aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair,
+                                                         sizeof(Pair));
+                            return id;
+                        }
+                    }
+                    tlab->unlock();
+                }
+            }
+        } else {
+            tlab->unlock();
+        }
+    }
+
+    std::scoped_lock lock(alloc_storage_lock_);
     // Issue #5761: a fiber-private frame is long-lived; its mints still pace
     // the shared collector (env frames and other untagged garbage need it).
-    if (req_frame == nullptr || req_frame->fiber_private) {
+    if (pace_shared) {
         ++file_heap_allocs_since_reclaim_;
         file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair), std::memory_order_relaxed);
     }
     aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair, sizeof(Pair));
     auto finish_pair_owner = [&](std::size_t id) {
-        if (pair_arena_owner_.size() <= id)
-            pair_arena_owner_.resize(id + 1, 0);
+        pair_arena_owner_.set(id, owner_id);
         if (req_frame) {
-            pair_arena_owner_[id] = req_frame->id;
             req_frame->push_slot(req_frame->pairs_head, id);
             req_frame->note_alloc(sizeof(Pair));
-        } else {
-            pair_arena_owner_[id] = 0;
         }
     };
     while (!pair_reuse_freelist_.empty()) {
@@ -5524,8 +6045,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
         pair_reuse_freelist_.pop_back();
         if (id >= pairs_.size())
             continue;
-        if (id < pair_on_freelist_.size())
-            pair_on_freelist_[id] = 0;
+        pair_on_freelist_.clear(id);
         pairs_[id].car = car;
         pairs_[id].cdr = cdr;
         if (id < g_pair_slots.size() && g_pair_slots[id]) {
@@ -5552,8 +6072,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     } else {
         pairs_.push_back({car, cdr});
     }
-    if (pair_on_freelist_.size() < pairs_.size())
-        pair_on_freelist_.resize(pairs_.size(), 0);
+    pair_on_freelist_.clear(id);
     clear_pair_workspace_bit(id);
     note_inrange_pair_mint(id);
     finish_pair_owner(id);
@@ -5573,14 +6092,10 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
     }
     aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::Pair, sizeof(Pair), n);
     auto finish_pair_owner = [&](std::size_t id) {
-        if (pair_arena_owner_.size() <= id)
-            pair_arena_owner_.resize(id + 1, 0);
+        pair_arena_owner_.set(id, req_frame ? req_frame->id : 0);
         if (req_frame) {
-            pair_arena_owner_[id] = req_frame->id;
             req_frame->push_slot(req_frame->pairs_head, id);
             req_frame->note_alloc(sizeof(Pair));
-        } else {
-            pair_arena_owner_[id] = 0;
         }
     };
     types::EvalValue out = tail;
@@ -5591,8 +6106,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
         pair_reuse_freelist_.pop_back();
         if (id >= pairs_.size())
             continue;
-        if (id < pair_on_freelist_.size())
-            pair_on_freelist_[id] = 0;
+        pair_on_freelist_.clear(id);
         const types::EvalValue car = items[i - 1];
         pairs_[id].car = car;
         pairs_[id].cdr = out;
@@ -5620,21 +6134,11 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
         const std::size_t old_cap = pairs_.capacity();
         const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
         const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
-        pairs_.reserve(std::max(need, old_cap * 2));
+        pairs_.reserve(need);
         aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_run", t0_us, w0_ms, old_cap,
                                                 pairs_.capacity());
     }
-    if (whole_ok && pair_on_freelist_.size() < need)
-        pair_on_freelist_.resize(need, 0);
-    if (whole_ok && pair_arena_owner_.size() < need)
-        pair_arena_owner_.resize(need, 0);
     if (whole_ok) {
-        // Every side array sized once for the run; the loop below is what
-        // clear_pair_workspace_bit / note_inrange_pair_mint / finish_pair_owner
-        // do per pair, with the stamp gate read once (it cannot change while
-        // alloc_storage_lock_ is held by this run).
-        if (pair_workspace_reachable_.size() < need)
-            pair_workspace_reachable_.resize(need, 0);
         const bool stamps = tenant_stamps_observable();
         if (stamps && pair_slot_tenants_.size() < need)
             pair_slot_tenants_.resize(need, 0);
@@ -5642,15 +6146,14 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
         for (; i > 0; --i) {
             const auto id = pairs_.size();
             pairs_.push_back({items[i - 1], out});
-            pair_workspace_reachable_[id] = 0;
+            pair_on_freelist_.clear(id);
+            pair_workspace_reachable_.clear(id);
             if (stamps)
                 pair_slot_tenants_[id] = stamp;
+            pair_arena_owner_.set(id, req_frame ? req_frame->id : 0);
             if (req_frame) {
-                pair_arena_owner_[id] = req_frame->id;
                 req_frame->push_slot(req_frame->pairs_head, id);
                 req_frame->note_alloc(sizeof(Pair));
-            } else {
-                pair_arena_owner_[id] = 0;
             }
             out = types::make_pair(id);
         }
@@ -5670,8 +6173,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
         } else {
             pairs_.push_back({items[i - 1], out});
         }
-        if (pair_on_freelist_.size() < pairs_.size())
-            pair_on_freelist_.resize(pairs_.size(), 0);
+        pair_on_freelist_.clear(id);
         clear_pair_workspace_bit(id);
         note_inrange_pair_mint(id);
         finish_pair_owner(id);
@@ -5783,16 +6285,10 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
         const std::size_t old_cap = pairs_.capacity();
         const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
         const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
-        pairs_.reserve(std::max(need, old_cap * 2));
+        pairs_.reserve(need);
         aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pair_rows", t0_us, w0_ms, old_cap,
                                                 pairs_.capacity());
     }
-    if (pair_on_freelist_.size() < need)
-        pair_on_freelist_.resize(need, 0);
-    if (pair_arena_owner_.size() < need)
-        pair_arena_owner_.resize(need, 0);
-    if (pair_workspace_reachable_.size() < need)
-        pair_workspace_reachable_.resize(need, 0);
     const bool stamps = tenant_stamps_observable();
     if (stamps && pair_slot_tenants_.size() < need)
         pair_slot_tenants_.resize(need, 0);
@@ -5804,10 +6300,10 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
     // what mint_pair does for one pair, with the gates read once (they
     // cannot change while alloc_storage_lock_ is held)
     auto finish = [&](std::size_t id) {
-        pair_workspace_reachable_[id] = 0;
+        pair_workspace_reachable_.clear(id);
         if (stamps)
             pair_slot_tenants_[id] = stamp;
-        pair_arena_owner_[id] = arena_id;
+        pair_arena_owner_.set(id, arena_id);
         if (req_frame != nullptr) {
             req_frame->push_slot(req_frame->pairs_head, id);
             req_frame->note_alloc(sizeof(Pair));
@@ -5819,7 +6315,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
             pair_reuse_freelist_.pop_back();
             if (id >= pairs_.size())
                 continue;
-            pair_on_freelist_[id] = 0;
+            pair_on_freelist_.clear(id);
             pairs_[id].car = car;
             pairs_[id].cdr = cdr;
             if (id < g_pair_slots.size() && g_pair_slots[id]) {
@@ -5833,7 +6329,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
         }
         const auto id = pairs_.size();
         pairs_.push_back({car, cdr});
-        pair_on_freelist_[id] = 0;
+        pair_on_freelist_.clear(id);
         finish(id);
         return types::make_pair(id);
     };
@@ -6091,10 +6587,6 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
     const auto need = pairs_.size() + npairs;
     if (pairs_.capacity() < need)
         pairs_.reserve(need);
-    if (pair_on_freelist_.size() < need)
-        pair_on_freelist_.resize(need, 0);
-    if (pair_workspace_reachable_.size() < need)
-        pair_workspace_reachable_.resize(need, 0);
     file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(npairs),
                                               std::memory_order_relaxed);
 
@@ -6105,8 +6597,7 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
             pair_reuse_freelist_.pop_back();
             if (id >= pairs_.size())
                 continue;
-            if (id < pair_on_freelist_.size())
-                pair_on_freelist_[id] = 0;
+            pair_on_freelist_.clear(id);
             pairs_[id].car = car;
             pairs_[id].cdr = cdr;
             if (id < g_pair_slots.size() && g_pair_slots[id]) {
@@ -6119,8 +6610,7 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
         }
         const auto id = pairs_.size();
         pairs_.push_back({car, cdr});
-        if (pair_on_freelist_.size() < pairs_.size())
-            pair_on_freelist_.resize(pairs_.size(), 0);
+        pair_on_freelist_.clear(id);
         clear_pair_workspace_bit(id);
         note_inrange_pair_mint(id);
         return make_pair(static_cast<std::uint64_t>(id));
@@ -6187,7 +6677,15 @@ std::uint64_t Evaluator::graduate_fiber_private_heap(aura::req_arena::RequestAre
         // Lock order: hash_tables_mtx_ before alloc_storage_lock_.
         std::scoped_lock hlock(hash_tables_mtx_);
         std::scoped_lock lock(alloc_storage_lock_);
-        clear_tags(frame->pairs_head, pair_arena_owner_);
+        for (const auto* c = frame->pairs_head; c != nullptr; c = c->prev) {
+            for (std::uint32_t i = 0; i < c->count; ++i) {
+                const auto id = static_cast<std::size_t>(c->ids[i]);
+                if (pair_arena_owner_.get(id) == fid) {
+                    pair_arena_owner_.set(id, 0);
+                    ++objs;
+                }
+            }
+        }
         clear_tags(frame->vectors_head, vector_arena_owner_);
         clear_tags(frame->cells_head, cell_arena_owner_);
         clear_tags(frame->strings_head, string_arena_owner_);
@@ -6286,8 +6784,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
             bool walk_children = false;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
-                if (idx < pair_arena_owner_.size() && pair_arena_owner_[idx] != 0) {
-                    pair_arena_owner_[idx] = 0;
+                if (pair_arena_owner_.get(idx) != 0) {
+                    pair_arena_owner_.set(idx, 0);
                     ++promoted_objs;
                     promoted_bytes += sizeof(Pair);
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
@@ -6472,8 +6970,8 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
         for (auto* c = frame->pairs_head; c != nullptr; c = c->prev) {
             for (std::uint32_t i = 0; i < c->count; ++i) {
                 const auto id = static_cast<std::size_t>(c->ids[i]);
-                if (id < pair_arena_owner_.size() && pair_arena_owner_[id] == fid) {
-                    pair_arena_owner_[id] = 0;
+                if (pair_arena_owner_.get(id) == fid) {
+                    pair_arena_owner_.set(id, 0);
                     if (id < pairs_.size()) {
                         pairs_[id].car = voidv;
                         pairs_[id].cdr = voidv;
@@ -6481,10 +6979,8 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                             g_pair_slots[id]->car = voidv.val;
                             g_pair_slots[id]->cdr = voidv.val;
                         }
-                        if (pair_on_freelist_.size() <= id)
-                            pair_on_freelist_.resize(id + 1, 0);
-                        if (!pair_on_freelist_[id]) {
-                            pair_on_freelist_[id] = 1;
+                        if (!pair_on_freelist_.get(id)) {
+                            pair_on_freelist_.set(id);
                             pair_reuse_freelist_.push_back(id);
                             ++reclaimed;
                         }

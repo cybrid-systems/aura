@@ -168,7 +168,7 @@ extern std::atomic<std::uint32_t> g_occurrence_goals_live_wired;
 // delegation so registration order, primitive names and lambda capture
 // lifetimes are unchanged.
 
-void register_query_tail_feedback_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_feedback_parts(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         void*& type_registry,
                                         ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -258,7 +258,7 @@ void register_query_tail_feedback_parts(PrimRegistrar add, std::pmr::vector<Pair
 }
 
 
-void register_query_tail_adt_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_adt_parts(PrimRegistrar add, PairHeap& pairs,
                                    ::aura::compiler::LockedStringHeap& string_heap,
                                    void*& type_registry, ModulePathResolver resolve_module_path,
                                    Evaluator& ev) {
@@ -367,7 +367,7 @@ void register_query_tail_adt_parts(PrimRegistrar add, std::pmr::vector<Pair>& pa
 }
 
 
-void register_query_tail_typed_budget_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_typed_budget_parts(PrimRegistrar add, PairHeap& pairs,
                                             ::aura::compiler::LockedStringHeap& string_heap,
                                             void*& type_registry,
                                             ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -604,7 +604,7 @@ void register_query_tail_typed_budget_parts(PrimRegistrar add, std::pmr::vector<
 }
 
 
-void register_query_tail_propagation_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_propagation_parts(PrimRegistrar add, PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            void*& type_registry,
                                            ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -887,7 +887,7 @@ void register_query_tail_propagation_parts(PrimRegistrar add, std::pmr::vector<P
 }
 
 
-void register_query_tail_hot_update_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_hot_update_parts(PrimRegistrar add, PairHeap& pairs,
                                           ::aura::compiler::LockedStringHeap& string_heap,
                                           void*& type_registry,
                                           ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -1078,7 +1078,7 @@ void register_query_tail_hot_update_parts(PrimRegistrar add, std::pmr::vector<Pa
 }
 
 
-void register_query_tail_schema_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_schema_parts(PrimRegistrar add, PairHeap& pairs,
                                       ::aura::compiler::LockedStringHeap& string_heap,
                                       void*& type_registry, ModulePathResolver resolve_module_path,
                                       Evaluator& ev) {
@@ -1260,7 +1260,7 @@ void register_query_tail_schema_parts(PrimRegistrar add, std::pmr::vector<Pair>&
 }
 
 
-void register_query_tail_occurrence_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_occurrence_parts(PrimRegistrar add, PairHeap& pairs,
                                           ::aura::compiler::LockedStringHeap& string_heap,
                                           void*& type_registry,
                                           ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -1451,7 +1451,7 @@ void register_query_tail_occurrence_parts(PrimRegistrar add, std::pmr::vector<Pa
 }
 
 
-void register_query_tail_pass_pipeline_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_pass_pipeline_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -1575,7 +1575,7 @@ void register_query_tail_pass_pipeline_parts(PrimRegistrar add, std::pmr::vector
         });
 }
 
-void register_query_tail_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_tail_primitives(PrimRegistrar add, PairHeap& pairs,
                                     ::aura::compiler::LockedStringHeap& string_heap,
                                     void*& type_registry, ModulePathResolver resolve_module_path,
                                     Evaluator& ev) {

@@ -7235,7 +7235,9 @@ struct CompilerMetrics {
     // (which primitives are hottest) is a follow-up —
     // requires a vector of atomics indexed by slot, which
     // is invasive to the Primitives class.
-    std::atomic<std::uint64_t> primitive_call_total{0};
+    // Issue #5740: ShardedCounter eliminates cross-core cache-line bouncing on
+    // every primitive call across multi-fiber loops while keeping exact load().
+    aura::core::ShardedCounter primitive_call_total{0};
 
     // Issue #614: primitives hot-path memory-stability counters.
     //   - pair_alloc_total:       # of pairs.push_back calls in
@@ -7253,8 +7255,8 @@ struct CompilerMetrics {
     //                             observed (high-water mark). Useful
     //                             for detecting pathological list
     //                             chains in production agent loops.
-    std::atomic<std::uint64_t> pair_alloc_total{0};
-    std::atomic<std::uint64_t> linear_traverse_total{0};
+    aura::core::ShardedCounter pair_alloc_total{0};
+    aura::core::ShardedCounter linear_traverse_total{0};
     std::atomic<std::uint64_t> cdr_depth_max{0};
 
     // Issue #2916: soft heap quotas for multi-fiber Agent self-evo loops.

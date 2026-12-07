@@ -3123,6 +3123,13 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(ev.gc_sched_idle_reclaimed_total()));
             insert_kv("gc-pacer-ewma-cycle-us",
                       static_cast<std::int64_t>(ev.gc_pacer_ewma_cycle_us()));
+            // Issue #5740: PairTlab, SATB overflow fallback, and parallel mark packets.
+            insert_kv("gc-tlab-hits", static_cast<std::int64_t>(ev.gc_tlab_hits_total()));
+            insert_kv("gc-tlab-refills", static_cast<std::int64_t>(ev.gc_tlab_refills_total()));
+            insert_kv("gc-satb-overflow-fallbacks",
+                      static_cast<std::int64_t>(ev.gc_satb_overflow_fallbacks_total()));
+            insert_kv("gc-parallel-mark-packets",
+                      static_cast<std::int64_t>(ev.gc_parallel_mark_packets_total()));
             insert_kv("grow-events-over-1ms",
                       static_cast<std::int64_t>(summary.grow_events_over_1ms));
             insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));

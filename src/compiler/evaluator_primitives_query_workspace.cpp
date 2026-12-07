@@ -81,7 +81,7 @@ struct WorkspaceQueryState {
     aura::ast::StringPool*& workspace_pool;
     void*& type_registry;
     std::vector<std::string>& keyword_table;
-    std::pmr::vector<Pair>& pairs;
+    PairHeap& pairs;
     ::aura::compiler::LockedStringHeap& string_heap;
     aura::ast::ASTArena*& temp_arena;
     std::unordered_map<std::uint64_t, std::vector<aura::ast::NodeId>>& tag_arity_index;
@@ -5714,7 +5714,7 @@ void register_workspace_query_epoch_stats_parts(WorkspaceQueryPrims& P, PrimRegi
 void register_workspace_query_primitives(
     PrimRegistrar add, std::shared_mutex& workspace_mtx, aura::ast::FlatAST*& workspace_flat,
     aura::ast::StringPool*& workspace_pool, void*& type_registry,
-    std::vector<std::string>& keyword_table, std::pmr::vector<Pair>& pairs,
+    std::vector<std::string>& keyword_table, PairHeap& pairs,
     ::aura::compiler::LockedStringHeap& string_heap, aura::ast::ASTArena*& temp_arena,
     std::unordered_map<std::uint64_t, std::vector<aura::ast::NodeId>>& tag_arity_index,
     // Issue #371: shared_mutex around tag_arity_index. See

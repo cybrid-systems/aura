@@ -1093,7 +1093,7 @@ std::int64_t eval_hot_val_to_jit(aura::compiler::types::EvalValue v,
         return convert_str_for_jit(v.val, prims);
     if (aura::compiler::types::is_pair(v)) {
         std::vector<std::int64_t> items;
-        const auto ps = owner->pairs();
+        const auto& ps = owner->pairs();
         auto cur = v;
         while (aura::compiler::types::is_pair(cur)) {
             const auto pid = aura::compiler::types::as_pair_idx(cur);

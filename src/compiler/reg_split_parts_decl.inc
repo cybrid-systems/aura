@@ -59,7 +59,7 @@ struct RegSplitParts {
     static void register_fiber_overlay_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_fiber_atomic_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_git_policy_primitive(Evaluator& ev);
-    static void register_math_regex_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_math_regex_primitives(PrimRegistrar add, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                std::vector<EvalValue>& error_values,
                                                std::atomic<std::uint64_t>* primitive_error_counter,
@@ -78,17 +78,17 @@ struct RegSplitParts {
                                                 std::vector<EvalValue>& error_values,
                                                 std::atomic<std::uint64_t>* primitive_error_counter,
                                                 Evaluator& ev);
-    static void register_json_evo_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_json_evo_primitives(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              std::vector<EvalValue>& error_values,
                                              std::atomic<std::uint64_t>* primitive_error_counter,
                                              Evaluator& ev);
-    static void register_json_codec_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_json_codec_primitives(PrimRegistrar add, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                std::vector<EvalValue>& error_values,
                                                std::atomic<std::uint64_t>* primitive_error_counter,
                                                Evaluator& ev);
-    static void register_json_parse_primitive(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_json_parse_primitive(PrimRegistrar add, PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               std::vector<EvalValue>& error_values,
                                               std::atomic<std::uint64_t>* primitive_error_counter,
@@ -114,36 +114,36 @@ struct RegSplitParts {
                             const unsigned char* p, std::size_t n);
     static void register_crypto_primitives(Evaluator& ev); // Issue #5701 (std/crypto)
     static void register_string_basics(PrimRegistrar add, Evaluator& ev,
-                                       std::pmr::vector<Pair>& pairs,
+                                       PairHeap& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,
                                        std::vector<EvalValue>& error_values,
                                        std::atomic<std::uint64_t>* primitive_error_counter);
     static void register_pair_constructor(PrimRegistrar add, Evaluator& ev,
-                                          std::pmr::vector<Pair>& pairs,
+                                          PairHeap& pairs,
                                           ::aura::compiler::LockedStringHeap& string_heap,
                                           std::vector<EvalValue>& error_values,
                                           std::atomic<std::uint64_t>* primitive_error_counter);
     static void register_pair_shorthands_first(PrimRegistrar add, Evaluator& ev,
-                                               std::pmr::vector<Pair>& pairs,
+                                               PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                std::vector<EvalValue>& error_values,
                                                std::atomic<std::uint64_t>* primitive_error_counter);
     static void register_pair_shorthands_rest(PrimRegistrar add, Evaluator& ev,
-                                              std::pmr::vector<Pair>& pairs,
+                                              PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               std::vector<EvalValue>& error_values,
                                               std::atomic<std::uint64_t>* primitive_error_counter);
     static void register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
-                                          std::pmr::vector<Pair>& pairs,
+                                          PairHeap& pairs,
                                           ::aura::compiler::LockedStringHeap& string_heap,
                                           std::vector<EvalValue>& error_values,
                                           std::atomic<std::uint64_t>* primitive_error_counter);
-    static void register_string_ops(PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    static void register_string_ops(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                     ::aura::compiler::LockedStringHeap& string_heap,
                                     std::vector<EvalValue>& error_values,
                                     std::atomic<std::uint64_t>* primitive_error_counter);
     static void register_string_number_ops(PrimRegistrar add, Evaluator& ev,
-                                           std::pmr::vector<Pair>& pairs,
+                                           PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            std::vector<EvalValue>& error_values,
                                            std::atomic<std::uint64_t>* primitive_error_counter);
@@ -157,25 +157,25 @@ struct RegSplitParts {
                                   const EvalValue& arg, bool list_hotpath = false);
     static EvalValue apply_n(Evaluator& ev, const EvalValue& fn, std::span<const EvalValue> args,
                              bool list_hotpath = false);
-    static EvalValue walk_lists(Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    static EvalValue walk_lists(Evaluator& ev, PairHeap& pairs,
                                 ::aura::compiler::LockedStringHeap& string_heap,
                                 std::vector<EvalValue>& error_values, std::span<const EvalValue> a,
                                 const char* op, bool collect);
     static void register_list_basics(PrimRegistrar add, Evaluator& ev,
-                                     std::pmr::vector<Pair>& pairs,
+                                     PairHeap& pairs,
                                      ::aura::compiler::LockedStringHeap& string_heap,
                                      std::vector<EvalValue>& error_values);
     static void register_list_higher_order(PrimRegistrar add, Evaluator& ev,
-                                           std::pmr::vector<Pair>& pairs,
+                                           PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            std::vector<EvalValue>& error_values);
-    static void register_list_extra(PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    static void register_list_extra(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                     ::aura::compiler::LockedStringHeap& string_heap,
                                     std::vector<EvalValue>& error_values);
-    static void register_list_walk(PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    static void register_list_walk(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                    ::aura::compiler::LockedStringHeap& string_heap,
                                    std::vector<EvalValue>& error_values);
-    static void register_list_sort(PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    static void register_list_sort(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                    ::aura::compiler::LockedStringHeap& string_heap,
                                    std::vector<EvalValue>& error_values);
 
@@ -191,30 +191,30 @@ struct RegSplitParts {
     static std::uint64_t immutable_hash_arena_bytes();
     static std::uint64_t immutable_vector_arena_bytes();
 
-    static void register_vector_core_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_vector_core_primitives(PrimRegistrar add, PairHeap& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 std::vector<EvalValue>& error_values,
                                                 std::vector<std::vector<EvalValue>>& vector_heap,
                                                 std::atomic<std::uint64_t>* primitive_error_counter,
                                                 Evaluator& ev);
-    static void register_vector_seq_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_vector_seq_primitives(PrimRegistrar add, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                std::vector<EvalValue>& error_values,
                                                std::vector<std::vector<EvalValue>>& vector_heap,
                                                std::atomic<std::uint64_t>* primitive_error_counter,
                                                Evaluator& ev);
     static void register_vector_mutate_primitives(
-        PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+        PrimRegistrar add, PairHeap& pairs,
         ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
         std::vector<std::vector<EvalValue>>& vector_heap,
         std::atomic<std::uint64_t>* primitive_error_counter, Evaluator& ev);
-    static void register_hash_basic_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_hash_basic_primitives(PrimRegistrar add, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                std::vector<EvalValue>& error_values,
                                                std::vector<std::vector<EvalValue>>& vector_heap,
                                                std::atomic<std::uint64_t>* primitive_error_counter,
                                                Evaluator& ev);
-    static void register_hash_mutate_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+    static void register_hash_mutate_primitives(PrimRegistrar add, PairHeap& pairs,
                                                 ::aura::compiler::LockedStringHeap& string_heap,
                                                 std::vector<EvalValue>& error_values,
                                                 std::vector<std::vector<EvalValue>>& vector_heap,

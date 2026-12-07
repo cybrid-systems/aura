@@ -140,7 +140,7 @@ namespace {
     // The returned index is the first pair of the cycle. display/write both
     // use it so they stop on the same pair, after that pair's car has been
     // handled once.
-    static bool inrange_pair_index(const EvalValue& v, std::span<const Pair> pairs,
+    static bool inrange_pair_index(const EvalValue& v, const PairHeap& pairs,
                                    std::size_t& idx) noexcept {
         if (!is_pair(v))
             return false;
@@ -148,7 +148,7 @@ namespace {
         return idx < pairs.size();
     }
     static std::optional<std::size_t> list_spine_cycle_index(const EvalValue& head,
-                                                             std::span<const Pair> pairs) noexcept {
+                                                             const PairHeap& pairs) noexcept {
         std::size_t head_idx = 0;
         if (!inrange_pair_index(head, pairs, head_idx))
             return std::nullopt;
@@ -209,7 +209,7 @@ namespace {
     // on the FIRST foreign slot (the helper already recorded the one
     // IsolationDeny); the caller converts to the primitive error.
     static bool fmt_payload_denied(Evaluator& ev, ::aura::compiler::StringPoolView heap,
-                                   std::span<const Pair> pairs,
+                                   const PairHeap& pairs,
                                    std::span<const std::vector<EvalValue>> vectors,
                                    const EvalValue& v, int depth) {
         if (depth > 64)
@@ -250,7 +250,7 @@ namespace {
     }
 
     static std::string fmt_val_to_string(const EvalValue& v, ::aura::compiler::StringPoolView heap,
-                                         std::span<const Pair> pairs, bool quote, int depth,
+                                         const PairHeap& pairs, bool quote, int depth,
                                          std::span<const std::vector<EvalValue>> vectors,
                                          std::span<const std::string> symbols,
                                          std::span<const std::string> keywords = {}) {
@@ -354,7 +354,7 @@ namespace {
     }
 
     static void io_print_val(const EvalValue& v, ::aura::compiler::StringPoolView heap,
-                             std::span<const Pair> pairs, bool quote, int depth,
+                             const PairHeap& pairs, bool quote, int depth,
                              std::span<const std::string> keywords,
                              std::span<const std::vector<EvalValue>> vectors,
                              std::span<const std::string> symbols) {
@@ -564,8 +564,7 @@ namespace {
     // writes "..." and does not read a byte. Heaps arrive as spans from
     // the friend registration lambdas.
     static bool io_walk_tenant_allows(const EvalValue& v, Evaluator& ev,
-                                      ::aura::compiler::StringPoolView heap,
-                                      std::span<const Pair> pairs,
+                                      ::aura::compiler::StringPoolView heap, const PairHeap& pairs,
                                       std::span<const std::vector<EvalValue>> vectors,
                                       std::string_view op, int depth) {
         if (depth > 64)

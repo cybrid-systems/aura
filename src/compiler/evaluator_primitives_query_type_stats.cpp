@@ -3374,8 +3374,7 @@ void register_query_type_stats_incremental_fidelity(PrimRegistrar add,
 }
 
 // Issue #5031: lifetime proof registration phase.
-void register_query_type_stats_lifetime_proof_parts(PrimRegistrar add,
-                                                    std::pmr::vector<Pair>& pairs,
+void register_query_type_stats_lifetime_proof_parts(PrimRegistrar add, PairHeap& pairs,
                                                     ::aura::compiler::LockedStringHeap& string_heap,
                                                     void*& type_registry,
                                                     ModulePathResolver resolve_module_path,
@@ -3517,9 +3516,8 @@ void register_query_type_stats_lifetime_proof_parts(PrimRegistrar add,
 
 // Issue #5031: dep partial merge registration phase.
 void register_query_type_stats_dep_partial_merge_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     (void)add;
     (void)pairs;
     (void)string_heap;
@@ -3800,8 +3798,7 @@ void register_query_type_stats_dep_partial_merge_parts(
 }
 
 // Issue #5031: timeout repair registration phase.
-void register_query_type_stats_timeout_repair_parts(PrimRegistrar add,
-                                                    std::pmr::vector<Pair>& pairs,
+void register_query_type_stats_timeout_repair_parts(PrimRegistrar add, PairHeap& pairs,
                                                     ::aura::compiler::LockedStringHeap& string_heap,
                                                     void*& type_registry,
                                                     ModulePathResolver resolve_module_path,
@@ -4086,9 +4083,8 @@ void register_query_type_stats_timeout_repair_parts(PrimRegistrar add,
 
 // Issue #5031: type propagation registration phase.
 void register_query_type_stats_type_propagation_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     (void)add;
     (void)pairs;
     (void)string_heap;
@@ -4139,9 +4135,8 @@ void register_query_type_stats_type_propagation_parts(
 
 // Issue #5031: dead coercion zerooverhead registration phase.
 void register_query_type_stats_dead_coercion_zerooverhead_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     (void)add;
     (void)pairs;
     (void)string_heap;
@@ -4553,9 +4548,8 @@ EvalValue QueryDeadCoercionLayeredStats::publish() {
 
 // Issue #5031: dead coercion layered registration phase.
 void register_query_type_stats_dead_coercion_layered_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     (void)add;
     (void)pairs;
     (void)string_heap;
@@ -4577,9 +4571,8 @@ void register_query_type_stats_dead_coercion_layered_parts(
 
 // Issue #5031: coercion provenance health registration phase.
 void register_query_type_stats_coercion_provenance_health_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     (void)add;
     (void)pairs;
     (void)string_heap;
@@ -4713,9 +4706,8 @@ void register_query_type_stats_coercion_provenance_health_parts(
 
 // Issue #5031: lock order audit registration phase.
 void register_query_type_stats_lock_order_audit_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     (void)add;
     (void)pairs;
     (void)string_heap;
@@ -4783,9 +4775,8 @@ void register_query_type_stats_lock_order_audit_parts(
 
 // Issue #5031: coercion zerooverhead registration phase.
 void register_query_type_stats_coercion_zerooverhead_parts(
-    PrimRegistrar add, std::pmr::vector<Pair>& pairs,
-    ::aura::compiler::LockedStringHeap& string_heap, void*& type_registry,
-    ModulePathResolver resolve_module_path, Evaluator& ev) {
+    PrimRegistrar add, PairHeap& pairs, ::aura::compiler::LockedStringHeap& string_heap,
+    void*& type_registry, ModulePathResolver resolve_module_path, Evaluator& ev) {
     (void)add;
     (void)pairs;
     (void)string_heap;
@@ -4819,7 +4810,7 @@ void register_query_type_stats_coercion_zerooverhead_parts(
         });
 }
 
-void register_query_type_stats_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_type_stats_primitives(PrimRegistrar add, PairHeap& pairs,
                                           ::aura::compiler::LockedStringHeap& string_heap,
                                           void*& type_registry,
                                           ModulePathResolver resolve_module_path, Evaluator& ev) {

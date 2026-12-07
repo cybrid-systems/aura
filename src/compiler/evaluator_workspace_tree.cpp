@@ -454,6 +454,10 @@ bool Evaluator::restore_panic_checkpoint() {
                 truncate_cell_nil_marks(cells_.size()); // Issue #4789
             }
             if (panic_safe_pairs_size_ > 0 && panic_safe_pairs_size_ <= pairs_.size()) {
+                {
+                    std::scoped_lock storage_lock(alloc_storage_lock_);
+                    drain_all_pair_tlabs_locked();
+                }
                 pairs_.resize(panic_safe_pairs_size_);
                 // Issue #4298: a reused index must not keep the truncated slot's owner.
                 if (pair_slot_tenants_.size() > pairs_.size())

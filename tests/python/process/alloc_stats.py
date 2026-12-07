@@ -1972,3 +1972,179 @@ class Issue5744StickyEvalTests(unittest.TestCase):
         self.assertEqual(int(data["new_live_pairs"]), 0, data)
         self.assertEqual(int(data["old_live_pairs"]), 0, data)
         self.assertEqual(int(data["old_fraction_pct"]), 0, data)
+
+
+class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
+    """Issue #5740: PairTlab scaling/stress, SATB overflow fallback, and WorkPacket parallel mark."""
+
+    def _run_aura(
+        self, prog: str, *, extra_env: dict[str, str] | None = None, argv_prefix: list[str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        if extra_env:
+            env.update(extra_env)
+        cmd = [str(AURA_BIN), *(argv_prefix or []), "--load", src_path]
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180)
+        finally:
+            os.unlink(src_path)
+
+    def test_pair_tlab_multifiber_stress_and_kill_switch(self) -> None:
+        prog = r"""
+(define (worker seed)
+  (define i 0)
+  (define xs '())
+  (while (< i 20000)
+    (begin
+      (set! xs (cons (+ i seed) xs))
+      (set! i (+ i 1))))
+  (set-car! xs (+ (car xs) 1))
+  (list (length xs) (car xs)))
+(define (spawn-all n)
+  (let loop ((k 0) (fids '()))
+    (if (>= k n) fids (loop (+ k 1) (cons (fiber:spawn (lambda () (worker k))) fids)))))
+(define fids (spawn-all 8))
+(define tot-len 0)
+(define tot-head 0)
+(let loop ((fs fids))
+  (if (not (null? fs))
+      (begin
+        (let ((res (fiber:join (car fs))))
+          (set! tot-len (+ tot-len (car res)))
+          (set! tot-head (+ tot-head (car (cdr res)))))
+        (loop (cdr fs)))))
+(define m (engine:metrics 'gc))
+(display (format "OK=1 LEN=~a HEAD=~a HITS=~a REFILLS=~a\n"
+  tot-len tot-head
+  (hash-ref m "gc-tlab-hits" 0)
+  (hash-ref m "gc-tlab-refills" 0)))
+"""
+        r_on = self._run_aura(prog, argv_prefix=["--worker-threads", "8"])
+        self.assertEqual(r_on.returncode, 0, r_on.stderr[-800:])
+        self.assertIn("OK=1 LEN=160000 ", r_on.stdout, r_on.stdout[-400:])
+        m_on = {k: int(v) for k, v in (tok.split("=") for tok in r_on.stdout.strip().splitlines()[-1].split())}
+        self.assertGreater(m_on["HITS"], 100000, m_on)
+        self.assertGreater(m_on["REFILLS"], 100, m_on)
+
+        r_off = self._run_aura(
+            prog,
+            extra_env={"AURA_GC_TLAB": "0", "AURA_GC_CONCURRENT": "0"},
+            argv_prefix=["--worker-threads", "8"],
+        )
+        self.assertEqual(r_off.returncode, 0, r_off.stderr[-800:])
+        m_off = {k: int(v) for k, v in (tok.split("=") for tok in r_off.stdout.strip().splitlines()[-1].split())}
+        self.assertEqual(m_off["LEN"], m_on["LEN"], (m_on, m_off))
+        self.assertEqual(m_off["HEAD"], m_on["HEAD"], (m_on, m_off))
+        self.assertEqual(m_off["HITS"], 0, m_off)
+
+    def test_satb_overflow_fallback_preserves_live_graph(self) -> None:
+        prog = r"""
+(define anchor (make-vector 800 '()))
+(define i 0)
+(while (< i 800)
+  (define chain '())
+  (define k 0)
+  (while (< k 50)
+    (set! chain (cons (+ i k) chain))
+    (set! k (+ k 1)))
+  (vector-set! anchor i chain)
+  (set! i (+ i 1)))
+(define keep (make-vector 200 '()))
+(set! i 0)
+(while (< i 200)
+  (vector-set! keep i (cons i (cons (+ i 1000) '())))
+  (set! i (+ i 1)))
+(define round 0)
+(while (< round 16)
+  (define trash '())
+  (define j 0)
+  (while (< j 9000)
+    (set! trash (cons j trash))
+    (if (= (modulo j 45) 0)
+      (let ((idx (modulo j 200)))
+        (let ((p (vector-ref keep idx)))
+          (set-car! p (cons (+ round idx) (cdr p)))))
+      #f)
+    (set! j (+ j 1)))
+  (set! j 0)
+  (while (< j 200)
+    (let ((p (vector-ref keep j)))
+      (set-car! p (cons (+ round j) (cdr p))))
+    (set! j (+ j 1)))
+  (set! round (+ round 1)))
+(define sum 0)
+(set! i 0)
+(while (< i 200)
+  (set! sum (+ sum (car (car (vector-ref keep i)))))
+  (set! i (+ i 1)))
+(define m (engine:metrics 'gc))
+(display (format "OK=1 SUM=~a OVERFLOWS=~a\n"
+  sum (hash-ref m "gc-satb-overflow-fallbacks" 0)))
+"""
+        r = self._run_aura(
+            prog,
+            extra_env={
+                "AURA_GC_INCREMENTAL": "1",
+                "AURA_GC_SLICE_US": "50",
+                "AURA_GC_SATB_MAX": "4",
+                "AURA_GC_PACE": "off",
+            },
+        )
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        m = {k: int(v) for k, v in (tok.split("=") for tok in r.stdout.strip().splitlines()[-1].split())}
+        # sum_{j=0..199} (15 + j) = 200*15 + 199*200/2 = 3000 + 19900 = 22900
+        self.assertEqual(m["SUM"], 22900, m)
+        self.assertGreater(m["OVERFLOWS"], 0, m)
+
+    def test_work_packet_parallel_mark_large_heap(self) -> None:
+        prog = r"""
+(define roots (make-vector 1200 '()))
+(define i 0)
+(while (< i 1200)
+  (define chain '())
+  (define j 0)
+  (while (< j 60)
+    (set! chain (cons (+ (* i 100) j) chain))
+    (set! j (+ j 1)))
+  (vector-set! roots i chain)
+  (set! i (+ i 1)))
+(define round 0)
+(while (< round 10)
+  (define trash '())
+  (define k 0)
+  (while (< k 12000)
+    (set! trash (cons k trash))
+    (set! k (+ k 1)))
+  (set! round (+ round 1)))
+(define total 0)
+(set! i 0)
+(while (< i 1200)
+  (set! total (+ total (length (vector-ref roots i))))
+  (set! i (+ i 1)))
+(define m (engine:metrics 'gc))
+(display (format "OK=1 TOTAL=~a PKTS=~a\n"
+  total (hash-ref m "gc-parallel-mark-packets" 0)))
+"""
+        r_on = self._run_aura(
+            prog,
+            extra_env={"AURA_GC_CONCURRENT": "1", "AURA_GC_PACE": "off"},
+        )
+        self.assertEqual(r_on.returncode, 0, r_on.stderr[-800:])
+        m_on = {k: int(v) for k, v in (tok.split("=") for tok in r_on.stdout.strip().splitlines()[-1].split())}
+        self.assertEqual(m_on["TOTAL"], 72000, m_on)
+
+        r_off = self._run_aura(
+            prog,
+            extra_env={"AURA_GC_CONCURRENT": "0", "AURA_GC_PACE": "off"},
+        )
+        self.assertEqual(r_off.returncode, 0, r_off.stderr[-800:])
+        m_off = {k: int(v) for k, v in (tok.split("=") for tok in r_off.stdout.strip().splitlines()[-1].split())}
+        self.assertEqual(m_off["TOTAL"], 72000, m_off)
+        self.assertEqual(m_off["PKTS"], 0, m_off)
+

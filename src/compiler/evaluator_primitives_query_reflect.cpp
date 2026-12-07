@@ -253,7 +253,7 @@ template <typename Kv> void commit_health_insert_audit_faces(Kv& insert_kv) {
 }
 
 // Issue #5031: castop registration phase.
-void register_query_castop_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_castop_parts(PrimRegistrar add, PairHeap& pairs,
                                  ::aura::compiler::LockedStringHeap& string_heap,
                                  void*& type_registry, ModulePathResolver resolve_module_path,
                                  Evaluator& ev) {
@@ -379,7 +379,7 @@ void register_query_castop_parts(PrimRegistrar add, std::pmr::vector<Pair>& pair
 }
 
 // Issue #5031: commit_health registration phase.
-void register_query_commit_health_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_commit_health_parts(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         void*& type_registry,
                                         ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -610,7 +610,7 @@ void register_query_commit_health_parts(PrimRegistrar add, std::pmr::vector<Pair
 }
 
 // Issue #5031: evolution registration phase.
-void register_query_evolution_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_evolution_parts(PrimRegistrar add, PairHeap& pairs,
                                     ::aura::compiler::LockedStringHeap& string_heap,
                                     void*& type_registry, ModulePathResolver resolve_module_path,
                                     Evaluator& ev) {
@@ -759,7 +759,7 @@ void register_query_evolution_parts(PrimRegistrar add, std::pmr::vector<Pair>& p
 }
 
 // Issue #5031: type_health registration phase.
-void register_query_type_health_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_type_health_parts(PrimRegistrar add, PairHeap& pairs,
                                       ::aura::compiler::LockedStringHeap& string_heap,
                                       void*& type_registry, ModulePathResolver resolve_module_path,
                                       Evaluator& ev) {
@@ -1001,7 +1001,7 @@ void register_query_type_health_parts(PrimRegistrar add, std::pmr::vector<Pair>&
 }
 
 // Issue #5031: concurrency_health registration phase.
-void register_query_concurrency_health_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_concurrency_health_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -1206,7 +1206,7 @@ void register_query_concurrency_health_parts(PrimRegistrar add, std::pmr::vector
 }
 
 // Issue #5031: hot_update_health registration phase.
-void register_query_hot_update_health_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_hot_update_health_parts(PrimRegistrar add, PairHeap& pairs,
                                             ::aura::compiler::LockedStringHeap& string_heap,
                                             void*& type_registry,
                                             ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -1422,7 +1422,7 @@ void register_query_hot_update_health_parts(PrimRegistrar add, std::pmr::vector<
 }
 
 // Issue #5031: compact_policy registration phase.
-void register_query_compact_policy_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_compact_policy_parts(PrimRegistrar add, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          void*& type_registry,
                                          ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -1632,7 +1632,7 @@ void register_query_compact_policy_parts(PrimRegistrar add, std::pmr::vector<Pai
 }
 
 // Issue #5031: linear_ownership registration phase.
-void register_query_linear_ownership_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_linear_ownership_parts(PrimRegistrar add, PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            void*& type_registry,
                                            ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -1853,7 +1853,7 @@ void register_query_linear_ownership_parts(PrimRegistrar add, std::pmr::vector<P
 }
 
 // Issue #5031: gc_root_audit registration phase.
-void register_query_gc_root_audit_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_gc_root_audit_parts(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         void*& type_registry,
                                         ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -2022,7 +2022,7 @@ void register_query_gc_root_audit_parts(PrimRegistrar add, std::pmr::vector<Pair
 }
 
 // Issue #5031: boundary_consistency registration phase.
-void register_query_boundary_consistency_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_boundary_consistency_parts(PrimRegistrar add, PairHeap& pairs,
                                                ::aura::compiler::LockedStringHeap& string_heap,
                                                void*& type_registry,
                                                ModulePathResolver resolve_module_path,
@@ -2184,7 +2184,7 @@ void register_query_boundary_consistency_parts(PrimRegistrar add, std::pmr::vect
 }
 
 // Issue #5031: postmutate registration phase.
-void register_query_postmutate_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_postmutate_parts(PrimRegistrar add, PairHeap& pairs,
                                      ::aura::compiler::LockedStringHeap& string_heap,
                                      void*& type_registry, ModulePathResolver resolve_module_path,
                                      Evaluator& ev) {
@@ -2364,7 +2364,7 @@ void register_query_postmutate_parts(PrimRegistrar add, std::pmr::vector<Pair>& 
 }
 
 // Issue #5031: selfmod registration phase.
-void register_query_selfmod_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_selfmod_parts(PrimRegistrar add, PairHeap& pairs,
                                   ::aura::compiler::LockedStringHeap& string_heap,
                                   void*& type_registry, ModulePathResolver resolve_module_path,
                                   Evaluator& ev) {
@@ -2562,7 +2562,7 @@ void register_query_selfmod_parts(PrimRegistrar add, std::pmr::vector<Pair>& pai
 }
 
 // Issue #5031: hygiene_stats registration phase.
-void register_query_hygiene_stats_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_hygiene_stats_parts(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         void*& type_registry,
                                         ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -2793,7 +2793,7 @@ void register_query_hygiene_stats_parts(PrimRegistrar add, std::pmr::vector<Pair
 }
 
 // Issue #5031: provenance_blame registration phase.
-void register_query_provenance_blame_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_provenance_blame_parts(PrimRegistrar add, PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            void*& type_registry,
                                            ModulePathResolver resolve_module_path, Evaluator& ev) {
@@ -2875,7 +2875,7 @@ void register_query_provenance_blame_parts(PrimRegistrar add, std::pmr::vector<P
 }
 
 // Issue #5031: hygiene_diagnostic registration phase.
-void register_query_hygiene_diagnostic_parts(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_hygiene_diagnostic_parts(PrimRegistrar add, PairHeap& pairs,
                                              ::aura::compiler::LockedStringHeap& string_heap,
                                              void*& type_registry,
                                              ModulePathResolver resolve_module_path,
@@ -3114,7 +3114,7 @@ void register_query_hygiene_diagnostic_parts(PrimRegistrar add, std::pmr::vector
     });
 }
 
-void register_query_reflect_primitives(PrimRegistrar add, std::pmr::vector<Pair>& pairs,
+void register_query_reflect_primitives(PrimRegistrar add, PairHeap& pairs,
                                        ::aura::compiler::LockedStringHeap& string_heap,
                                        void*& type_registry, ModulePathResolver resolve_module_path,
                                        Evaluator& ev) {

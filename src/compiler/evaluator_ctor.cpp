@@ -634,6 +634,7 @@ Evaluator::~Evaluator() {
     bump_closures_apply_epoch(); // Issue #3832
     for (auto& cl_sh : closures_shards_)
         cl_sh.map.clear();
+    detach_pair_tlabs();
     cells_.clear();
     pairs_.clear();
     pair_slot_tenants_.clear(); // Issue #4298: drop owner records with the slots
@@ -709,9 +710,15 @@ void Evaluator::discard_offload_job_state() {
         cl_sh.map.clear();
     {
         std::scoped_lock<std::mutex> heap(heap_mutex());
+        std::scoped_lock storage_lock(alloc_storage_lock_);
+        drain_all_pair_tlabs_locked();
         cells_.clear();
         truncate_cell_nil_marks(0);
         pairs_.clear();
+        pair_reuse_freelist_.clear();
+        pair_on_freelist_.clear_all();
+        pair_workspace_reachable_.clear_all();
+        pair_arena_owner_.clear();
         pair_slot_tenants_.clear();
         vector_heap_.clear();
         vector_slot_tenants_.clear();

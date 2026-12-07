@@ -401,8 +401,16 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             ev.string_heap_.shrink_to_fit();
             ev.string_slot_tenants_.clear(); // Issue #4428
             ev.string_slot_tenants_.shrink_to_fit();
+            ev.drain_all_pair_tlabs_locked();
             ev.pairs_.clear();
             ev.pairs_.shrink_to_fit();
+            ev.pair_reuse_freelist_.clear();
+            ev.pair_on_freelist_.clear_all();
+            (void)ev.pair_on_freelist_.release_unused_tail_blocks(0);
+            ev.pair_workspace_reachable_.clear_all();
+            (void)ev.pair_workspace_reachable_.release_unused_tail_blocks(0);
+            ev.pair_arena_owner_.clear();
+            (void)ev.pair_arena_owner_.release_unused_tail_blocks(0);
             ev.pair_slot_tenants_.clear(); // Issue #4298
             ev.pair_slot_tenants_.shrink_to_fit();
             // Issue #2486: cells_ was skipped — gc-stats reports cells:N but

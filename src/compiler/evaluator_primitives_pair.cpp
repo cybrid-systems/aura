@@ -79,7 +79,7 @@ namespace {
     // gate as cadr/caddr (#4505) before the field read. A missing or
     // non-pair spine is void, matching caar/cadr; the final field is
     // returned even when it is not a pair.
-    EvalValue cxr_walk(Evaluator& ev, std::pmr::vector<Pair>& pairs, std::span<const EvalValue> a,
+    EvalValue cxr_walk(Evaluator& ev, PairHeap& pairs, std::span<const EvalValue> a,
                        const char* name, const char* steps) {
         if (a.empty() || !is_pair(a[0]) || steps == nullptr)
             return make_void();
@@ -185,8 +185,7 @@ namespace {
 
 } // namespace
 
-void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev,
-                                           std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                            ::aura::compiler::LockedStringHeap& string_heap,
                                            std::vector<EvalValue>& error_values,
                                            std::atomic<std::uint64_t>* primitive_error_counter) {
@@ -369,8 +368,7 @@ void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev,
         pure_general(2, "(list string) -> string", "Join string list with a separator."));
 }
 
-void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
-                                              std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               std::vector<EvalValue>& error_values,
                                               std::atomic<std::uint64_t>* primitive_error_counter) {
@@ -445,12 +443,12 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
                 // #5241: a pair-shape mismatch is a type error at creation.
                 return ev.make_typed_error("car: not a pair", aura::diag::ErrorKind::TypeError);
             }
-            // Issue #5561: idx, the bounds check, and the slot read share
-            // alloc_storage_lock_ with mint_pair's push_back. A fiber's
-            // host cons otherwise reallocates pairs_ under this read
-            // (#1399). The lock drops on every return below.
+            // Issue #5740: PairHeap blocks never reallocate, so in-range reads
+            // when tenant stamps are inactive need no alloc_storage_lock_.
+            const auto id = as_pair_idx(a[0]);
+            if (id < pairs.size() && !ev.tenant_stamps_observable())
+                return pairs.load_car_relaxed(id);
             std::scoped_lock lock(ev.alloc_storage_lock_);
-            auto id = as_pair_idx(a[0]);
             if (id < pairs.size()) {
                 // Issue #4298: mailbox of an in-range pair index. Prod face
                 // compares the mint stamp and does not return the payload.
@@ -459,7 +457,7 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
                     return ev.make_typed_error("car: cross-tenant pair slot read denied (#4298)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
-                return pairs[id].car;
+                return pairs.load_car_relaxed(id);
             }
             // Fallback to shared pair storage (JIT/arena pairs)
             if (id < g_pair_slots.size() && g_pair_slots[id]) {
@@ -508,10 +506,12 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
                 // #5241: same kind at creation as car.
                 return ev.make_typed_error("cdr: not a pair", aura::diag::ErrorKind::TypeError);
             }
-            // Issue #5561: same critical section as car. cdr is the other
-            // unlocked pairs_ read on the host-reload fiber worker.
+            // Issue #5740: PairHeap blocks never reallocate, so in-range reads
+            // when tenant stamps are inactive need no alloc_storage_lock_.
+            const auto id = as_pair_idx(a[0]);
+            if (id < pairs.size() && !ev.tenant_stamps_observable())
+                return pairs.load_cdr_relaxed(id);
             std::scoped_lock lock(ev.alloc_storage_lock_);
-            auto id = as_pair_idx(a[0]);
             if (id < pairs.size()) {
                 // Issue #4298: same in-range read gate as car.
                 if (!ev.inrange_slot_tenant_allows(id, /*vector_heap=*/false,
@@ -519,7 +519,7 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
                     return ev.make_typed_error("cdr: cross-tenant pair slot read denied (#4298)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
-                return pairs[id].cdr;
+                return pairs.load_cdr_relaxed(id);
             }
             // Fallback to shared pair storage (JIT/arena pairs)
             if (id < g_pair_slots.size() && g_pair_slots[id]) {
@@ -578,7 +578,7 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev,
 }
 
 void RegSplitParts::register_pair_shorthands_first(
-    PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
     ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
     std::atomic<std::uint64_t>* primitive_error_counter) {
     using aura::compiler::mutate_general;
@@ -800,7 +800,7 @@ void RegSplitParts::register_pair_shorthands_first(
 }
 
 void RegSplitParts::register_pair_shorthands_rest(
-    PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
     ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
     std::atomic<std::uint64_t>* primitive_error_counter) {
     using aura::compiler::mutate_general;
@@ -1085,8 +1085,7 @@ void RegSplitParts::register_pair_shorthands_rest(
         pure_general(1, "(pair) -> any", "cdr of cdddr."));
 }
 
-void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev,
-                                              std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                               ::aura::compiler::LockedStringHeap& string_heap,
                                               std::vector<EvalValue>& error_values,
                                               std::atomic<std::uint64_t>* primitive_error_counter) {
@@ -1310,8 +1309,7 @@ struct ShareFiberPrivateString {
     }
 };
 
-void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev,
-                                        std::pmr::vector<Pair>& pairs,
+void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
                                         std::vector<EvalValue>& error_values,
                                         std::atomic<std::uint64_t>* primitive_error_counter) {
@@ -1806,7 +1804,7 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev,
 }
 
 void RegSplitParts::register_string_number_ops(
-    PrimRegistrar add, Evaluator& ev, std::pmr::vector<Pair>& pairs,
+    PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
     ::aura::compiler::LockedStringHeap& string_heap, std::vector<EvalValue>& error_values,
     std::atomic<std::uint64_t>* primitive_error_counter) {
     using aura::compiler::mutate_general;
@@ -1990,8 +1988,7 @@ void RegSplitParts::register_string_number_ops(
                      "Parse a string as a number. Optional radix 2..36."));
 }
 
-void register_pair_and_string_primitives(PrimRegistrar add, Evaluator& ev,
-                                         std::pmr::vector<Pair>& pairs,
+void register_pair_and_string_primitives(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
                                          ::aura::compiler::LockedStringHeap& string_heap,
                                          std::vector<EvalValue>& error_values,
                                          std::atomic<std::uint64_t>* primitive_error_counter) {
