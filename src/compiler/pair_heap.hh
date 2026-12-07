@@ -1,3 +1,13 @@
+// The module baseline predates these stable-address heaps. Their structural
+// checks (raw block pointers, fixed arrays, bump offsets, TLAB fields) stay
+// suppressed here instead of being written into the baseline, matching the
+// region_heap.hh convention.
+// NOLINTBEGIN(bugprone-easily-swappable-parameters, bugprone-signed-bitwise,
+// cppcoreguidelines-owning-memory, cppcoreguidelines-pro-bounds-constant-array-index,
+// cppcoreguidelines-special-member-functions, misc-const-correctness,
+// misc-definitions-in-headers, misc-non-private-member-variables-in-classes,
+// modernize-return-braced-init-list, portability-avoid-pragma-once,
+// readability-identifier-length)
 #pragma once
 
 // Issue #5740: stable-address chunked PairHeap, PairOwnerHeap, and per-thread
@@ -523,3 +533,10 @@ private:
     bool destroyed_ = false;
     std::vector<std::shared_ptr<PairTlabNode>> nodes_;
 };
+
+// NOLINTEND(bugprone-easily-swappable-parameters, bugprone-signed-bitwise,
+// cppcoreguidelines-owning-memory, cppcoreguidelines-pro-bounds-constant-array-index,
+// cppcoreguidelines-special-member-functions, misc-const-correctness,
+// misc-definitions-in-headers, misc-non-private-member-variables-in-classes,
+// modernize-return-braced-init-list, portability-avoid-pragma-once,
+// readability-identifier-length)

@@ -110,7 +110,7 @@ inline EscapeSite escape_site_from_name(std::string_view name) noexcept {
 
 inline bool auto_wrap_enabled() noexcept {
     const char* raw = ::aura::config::raw(::aura::config::Key::AURA_REQUEST_ARENA);
-    if (!raw || raw[0] == '\0')
+    if (raw == nullptr || raw[0] == '\0')
         return true; // Default ON (#5714)
     const std::string_view v(raw);
     return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
@@ -121,7 +121,7 @@ inline bool auto_wrap_enabled() noexcept {
 // heap, so the default is off until those interactions are fixed.
 inline bool fiber_private_heap_enabled() noexcept {
     const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FIBER_PRIVATE_HEAP);
-    if (!raw || raw[0] == '\0')
+    if (raw == nullptr || raw[0] == '\0')
         return false;
     const std::string_view v(raw);
     return v != "0" && v != "false" && v != "FALSE" && v != "off" && v != "OFF";
@@ -130,7 +130,7 @@ inline bool fiber_private_heap_enabled() noexcept {
 // Issue #5761: objects a fiber-private frame may hold before it graduates.
 inline std::uint64_t fiber_private_window() noexcept {
     const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FIBER_PRIVATE_WINDOW);
-    if (!raw || raw[0] == '\0')
+    if (raw == nullptr || raw[0] == '\0')
         return kFiberPrivateGraduateObjs;
     char* end = nullptr;
     const unsigned long long v = std::strtoull(raw, &end, 10);
@@ -179,7 +179,7 @@ struct BumpChunk {
         }
         const std::size_t total = hdr + cap_bytes;
         auto* chunk = static_cast<BumpChunk*>(std::malloc(total));
-        if (!chunk)
+        if (chunk == nullptr)
             return nullptr;
         chunk->prev = prev_chunk;
         chunk->l1_region = nullptr;
@@ -189,7 +189,7 @@ struct BumpChunk {
     }
 
     static void release(BumpChunk* chunk) noexcept {
-        if (!chunk)
+        if (chunk == nullptr)
             return;
         if (auto* reg = chunk->l1_region) {
             aura::region_heap::global_heap().release_l1_region(reg);
@@ -254,10 +254,10 @@ struct RequestArenaFrame {
         if (align == 0)
             align = 8;
         BumpChunk* cur = extra_chunks ? extra_chunks : head_chunk;
-        if (!cur) {
+        if (cur == nullptr) {
             head_chunk = BumpChunk::create(kDefaultChunkBytes, nullptr);
             cur = head_chunk;
-            if (!cur)
+            if (cur == nullptr)
                 return nullptr;
         }
         const std::size_t aligned = (cur->used + align - 1) & ~(align - 1);
@@ -268,7 +268,7 @@ struct RequestArenaFrame {
         }
         const std::size_t next_cap = bytes > kDefaultChunkBytes ? bytes + 4096 : kDefaultChunkBytes;
         BumpChunk* nc = BumpChunk::create(next_cap, extra_chunks);
-        if (!nc)
+        if (nc == nullptr)
             return nullptr;
         extra_chunks = nc;
         nc->used = bytes;
@@ -276,9 +276,9 @@ struct RequestArenaFrame {
     }
 
     void push_slot(SlotChunk*& head, std::uint64_t slot_id) noexcept {
-        if (!head || head->count >= SlotChunk::kCap) {
+        if (head == nullptr || head->count >= SlotChunk::kCap) {
             auto* sc = static_cast<SlotChunk*>(bump_alloc(sizeof(SlotChunk), alignof(SlotChunk)));
-            if (!sc)
+            if (sc == nullptr)
                 return;
             sc->prev = head;
             sc->count = 0;
@@ -291,10 +291,10 @@ struct RequestArenaFrame {
     // of the frame's slot lists without a per-id call.
     void push_slot_range(SlotChunk*& head, std::uint64_t first, std::uint64_t count) noexcept {
         while (count != 0) {
-            if (!head || head->count >= SlotChunk::kCap) {
+            if (head == nullptr || head->count >= SlotChunk::kCap) {
                 auto* sc =
                     static_cast<SlotChunk*>(bump_alloc(sizeof(SlotChunk), alignof(SlotChunk)));
-                if (!sc)
+                if (sc == nullptr)
                     return;
                 sc->prev = head;
                 sc->count = 0;
@@ -485,7 +485,7 @@ inline RequestArenaStack*& tls_active_stack_slot() noexcept {
 
 inline RequestArenaStack& active_stack() noexcept {
     auto*& ptr = tls_active_stack_slot();
-    if (!ptr)
+    if (ptr == nullptr)
         ptr = &thread_default_stack();
     return *ptr;
 }
@@ -523,7 +523,7 @@ inline RequestArenaFrame* push_frame() noexcept {
 inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_objs,
                                  std::uint64_t promote_dur_us) noexcept {
     auto& st = active_stack();
-    if (!f || st.depth == 0 || &st.frames[st.depth - 1] != f)
+    if (f == nullptr || st.depth == 0 || &st.frames[st.depth - 1] != f)
         return;
 
     auto& g = global_state();

@@ -1545,12 +1545,15 @@ static void ac4611_prim_call_arg_rooting() {
     CHECK(ev.file_heap_reclaim_runs_for_test() > 0,
           "4611 AC5: the periodic reclaim fired during the 1000-element build");
 
-    // AC6: the anchor — the cached prim-call path pins its argument buffer
-    // with a live count BEFORE the argument loop, so an argument that is
-    // already evaluated stays a root while a later argument is evaluated.
+    // AC6: the anchor — the cached prim-call path arms a live-count pin
+    // before a non-leaf argument can reach a GC safepoint (the lazy
+    // ensure_buf_pinned() #5838 form), so an argument that is already
+    // evaluated stays a root while a later argument is evaluated.
     const auto src = read_file("src/compiler/evaluator_eval_flat.cpp");
-    CHECK(src.find("TwPinSpan pin(TwPinSpan::Live{}, buf.data(), &buf_n);") != std::string::npos,
-          "4611 AC6: the cached prim-call path pins its argument buffer before the loop");
+    CHECK(src.find("pin.emplace(TwPinSpan::Live{}, buf.data(), &buf_n);") != std::string::npos,
+          "4611 AC6: the cached prim-call path arms its live-count argument pin");
+    CHECK(src.find("ensure_buf_pinned();") != std::string::npos,
+          "4611 AC6: the argument pin is armed before a potentially-collecting eval");
     CHECK(src.find("buf_n = i + 1;") != std::string::npos,
           "4611 AC6: the pinned buffer publishes each evaluated argument");
 }

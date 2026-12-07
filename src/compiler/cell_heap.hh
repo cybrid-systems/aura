@@ -1,3 +1,14 @@
+// The module baseline predates these stable-address heaps. Their structural
+// checks (raw block pointers, fixed atomic arrays, bit offsets) stay
+// suppressed here instead of being written into the baseline, matching the
+// region_heap.hh convention.
+// NOLINTBEGIN(bugprone-signed-bitwise, bugprone-unhandled-self-assignment,
+// cert-oop54-cpp, cppcoreguidelines-owning-memory,
+// cppcoreguidelines-pro-bounds-constant-array-index,
+// cppcoreguidelines-special-member-functions, misc-const-correctness,
+// misc-definitions-in-headers, misc-explicit-constructor,
+// modernize-return-braced-init-list, portability-avoid-pragma-once,
+// readability-identifier-length)
 #pragma once
 
 #include <array>
@@ -369,3 +380,11 @@ private:
 };
 
 } // namespace aura::compiler
+
+// NOLINTEND(bugprone-signed-bitwise, bugprone-unhandled-self-assignment,
+// cert-oop54-cpp, cppcoreguidelines-owning-memory,
+// cppcoreguidelines-pro-bounds-constant-array-index,
+// cppcoreguidelines-special-member-functions, misc-const-correctness,
+// misc-definitions-in-headers, misc-explicit-constructor,
+// modernize-return-braced-init-list, portability-avoid-pragma-once,
+// readability-identifier-length)

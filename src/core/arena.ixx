@@ -69,7 +69,7 @@ export inline void set_arena_mutation_boundary_depth_fn(ArenaMutationBoundaryDep
 
 [[nodiscard]] inline std::size_t arena_mutation_boundary_depth() noexcept {
     auto* fn = g_arena_mutation_boundary_depth_fn.load(std::memory_order_relaxed);
-    return fn ? fn() : 0;
+    return fn != nullptr ? fn() : 0;
 }
 
 // Issue #3739: production auto-arm live_compact(Moving) restamp. Compact-hook
@@ -432,7 +432,7 @@ public:
     void* try_allocate(std::size_t size) pre(size > 0) pre(size <= kMaxSmallSize) {
         // Issue #4415: peer allocate_raw must not pop a slot this pool is
         // recycling. Soft / Off: guard is a predicate load, no mutex.
-        MovingFreelistGuard freelist_guard(*this);
+        const MovingFreelistGuard freelist_guard(*this);
         if (freelist_guard.denied())
             return nullptr;
         const auto* buf_end = buffer_.data() + buffer_.size();
@@ -476,7 +476,7 @@ public:
                 }
             }
             // Hard cap: bump must stay within both tier.end and buffer.
-            std::byte* hard_end = c.end < buf_end ? c.end : const_cast<std::byte*>(buf_end);
+            const std::byte* hard_end = c.end < buf_end ? c.end : buf_end;
             void* ptr = c.bump;
             auto* next = c.bump + c.obj_sz;
             if (next <= hard_end && next >= c.start) {
@@ -506,10 +506,10 @@ public:
     // Returns true if the pointer was owned by this pool and recycled.
     bool recycle(void* p, std::size_t size) noexcept {
         // Issue #4415: a missed exclusion does not link the slot.
-        MovingFreelistGuard freelist_guard(*this);
+        const MovingFreelistGuard freelist_guard(*this);
         if (freelist_guard.denied())
             return false;
-        if (!p || size == 0 || size > kMaxSmallSize)
+        if (p == nullptr || size == 0 || size > kMaxSmallSize)
             return false;
         auto* bp = static_cast<std::byte*>(p);
         if (buffer_.empty() || bp < buffer_.data() || bp >= buffer_.data() + buffer_.size())
@@ -553,7 +553,7 @@ public:
     }
 
     [[nodiscard]] bool owns(const void* p) const noexcept {
-        if (!p || buffer_.empty())
+        if (p == nullptr || buffer_.empty())
             return false;
         auto* bp = static_cast<const std::byte*>(p);
         return bp >= buffer_.data() && bp < buffer_.data() + buffer_.size();

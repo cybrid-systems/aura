@@ -184,8 +184,8 @@ public:
     // object; both survive a concurrent mint of another slot.
     [[nodiscard]] std::string_view view() const noexcept {
         if (const std::string* p = long_.load(std::memory_order_acquire))
-            return std::string_view(*p);
-        return std::string_view(&inl_[0], len_);
+            return std::string_view{*p};
+        return std::string_view{&inl_[0], len_};
     }
     operator std::string_view() const noexcept { return view(); }
     operator std::string() const { return {view().data(), view().size()}; }
@@ -395,6 +395,7 @@ private:
     void copy_inline(std::string_view s) noexcept {
         const auto n = s.size();
         std::memmove(&inl_[0], s.data(), n);
+        inl_[n] = '\0';
         inl_[kInlineBytes] = '\0';
         len_ = static_cast<std::uint8_t>(n);
     }
@@ -515,7 +516,7 @@ public:
         if (n == 0)
             return 0;
         Block* b = nullptr;
-        size_type cur_blk = static_cast<size_type>(-1);
+        auto cur_blk = static_cast<size_type>(-1);
         for (size_type k = 0; k < n; ++k) {
             const size_type i = start + k;
             const size_type blk = i >> kBlockSlotBits;

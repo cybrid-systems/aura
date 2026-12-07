@@ -627,60 +627,61 @@ export class Env final {
 public:
     Env()
         : arena_frame_id_(aura::req_arena::active_frame_id()) {}
-    explicit Env(const Env* p)
-        : parent_(p)
-        , owner_(p ? p->owner_ : nullptr)
-        , parent_id_(p ? p->parent_id_ : NULL_ENV_ID)
+    explicit Env(const Env* parent)
+        : parent_(parent)
+        , owner_(parent ? parent->owner_ : nullptr)
+        , parent_id_(parent ? parent->parent_id_ : NULL_ENV_ID)
         , arena_frame_id_(aura::req_arena::active_frame_id()) {}
     // Issue #4717: pool_/pool_epoch_ are published atomics (the shared top
     // env's pool is flipped by set_pool while bodies read pool()), and the
     // legacy-use counter is a relaxed atomic, so copy/assign are explicit.
     // KEEP IN SYNC with the member list at the bottom of this class.
-    Env(const Env& o)
-        : parent_(o.parent_)
-        , primitives_(o.primitives_)
-        , pool_(o.pool_.load(std::memory_order_acquire))
-        , cap_snap_(o.cap_snap_)
-        , capture_index_(o.capture_index_)
-        , pool_epoch_(o.pool_epoch_.load(std::memory_order_acquire))
-        , bindings_(o.bindings_)
-        , binding_index_(o.binding_index_)
-        , bindings_symid_(o.bindings_symid_)
-        , symid_index_(o.symid_index_)
-        , rekey_memo_4682_{o.rekey_memo_4682_[0], o.rekey_memo_4682_[1]}
-        , rekey_memo_next_4682_(o.rekey_memo_next_4682_)
-        , bindings_linear_ownership_state_(o.bindings_linear_ownership_state_)
-        , owner_(o.owner_)
-        , workspace_root_(o.workspace_root_)
-        , name_mirror_deferred_(o.name_mirror_deferred_)
-        , parent_id_(o.parent_id_)
-        , env_version_(o.env_version_)
-        , arena_frame_id_(o.arena_frame_id_)
-        , bindings_legacy_uses_(o.bindings_legacy_uses_.load(std::memory_order_relaxed)) {}
-    Env& operator=(const Env& o) {
-        if (this == &o)
+    Env(const Env& other)
+        : parent_(other.parent_)
+        , primitives_(other.primitives_)
+        , pool_(other.pool_.load(std::memory_order_acquire))
+        , cap_snap_(other.cap_snap_)
+        , capture_index_(other.capture_index_)
+        , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
+        , bindings_(other.bindings_)
+        , binding_index_(other.binding_index_)
+        , bindings_symid_(other.bindings_symid_)
+        , symid_index_(other.symid_index_)
+        , rekey_memo_4682_{other.rekey_memo_4682_[0], other.rekey_memo_4682_[1]}
+        , rekey_memo_next_4682_(other.rekey_memo_next_4682_)
+        , bindings_linear_ownership_state_(other.bindings_linear_ownership_state_)
+        , owner_(other.owner_)
+        , workspace_root_(other.workspace_root_)
+        , name_mirror_deferred_(other.name_mirror_deferred_)
+        , parent_id_(other.parent_id_)
+        , env_version_(other.env_version_)
+        , arena_frame_id_(other.arena_frame_id_)
+        , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed)) {}
+    Env& operator=(const Env& other) {
+        if (this == &other)
             return *this;
-        parent_ = o.parent_;
-        primitives_ = o.primitives_;
-        pool_.store(o.pool_.load(std::memory_order_acquire), std::memory_order_release);
-        cap_snap_ = o.cap_snap_;
-        capture_index_ = o.capture_index_;
-        pool_epoch_.store(o.pool_epoch_.load(std::memory_order_acquire), std::memory_order_release);
-        bindings_ = o.bindings_;
-        binding_index_ = o.binding_index_;
-        bindings_symid_ = o.bindings_symid_;
-        symid_index_ = o.symid_index_;
-        rekey_memo_4682_[0] = o.rekey_memo_4682_[0];
-        rekey_memo_4682_[1] = o.rekey_memo_4682_[1];
-        rekey_memo_next_4682_ = o.rekey_memo_next_4682_;
-        bindings_linear_ownership_state_ = o.bindings_linear_ownership_state_;
-        owner_ = o.owner_;
-        workspace_root_ = o.workspace_root_;
-        name_mirror_deferred_ = o.name_mirror_deferred_;
-        parent_id_ = o.parent_id_;
-        env_version_ = o.env_version_;
-        arena_frame_id_ = o.arena_frame_id_;
-        bindings_legacy_uses_.store(o.bindings_legacy_uses_.load(std::memory_order_relaxed),
+        parent_ = other.parent_;
+        primitives_ = other.primitives_;
+        pool_.store(other.pool_.load(std::memory_order_acquire), std::memory_order_release);
+        cap_snap_ = other.cap_snap_;
+        capture_index_ = other.capture_index_;
+        pool_epoch_.store(other.pool_epoch_.load(std::memory_order_acquire),
+                          std::memory_order_release);
+        bindings_ = other.bindings_;
+        binding_index_ = other.binding_index_;
+        bindings_symid_ = other.bindings_symid_;
+        symid_index_ = other.symid_index_;
+        rekey_memo_4682_[0] = other.rekey_memo_4682_[0];
+        rekey_memo_4682_[1] = other.rekey_memo_4682_[1];
+        rekey_memo_next_4682_ = other.rekey_memo_next_4682_;
+        bindings_linear_ownership_state_ = other.bindings_linear_ownership_state_;
+        owner_ = other.owner_;
+        workspace_root_ = other.workspace_root_;
+        name_mirror_deferred_ = other.name_mirror_deferred_;
+        parent_id_ = other.parent_id_;
+        env_version_ = other.env_version_;
+        arena_frame_id_ = other.arena_frame_id_;
+        bindings_legacy_uses_.store(other.bindings_legacy_uses_.load(std::memory_order_relaxed),
                                     std::memory_order_relaxed);
         return *this;
     }
@@ -739,8 +740,8 @@ public:
         return *this;
     }
     ~Env() = default;
-    void set_parent(const Env* p) { parent_ = p; }
-    void set_primitives(const Primitives* p) { primitives_ = p; }
+    void set_parent(const Env* parent) { parent_ = parent; }
+    void set_primitives(const Primitives* prims) { primitives_ = prims; }
     // P0 step 2 (EnvFrame SoA migration, symmetric to EnvFrame): removed
     // set_cells and internal cells_ pointer. Legacy Env now also pure
     // for bindings (returns raw sentinels from lookups); cell deref
@@ -761,7 +762,7 @@ public:
     // transition; once all walk sites are migrated and the
     // legacy pointer is dead, `parent_` will be deleted (Phase
     // 2.6 — the rename).
-    void set_owner(Evaluator* e) { owner_ = e; }
+    void set_owner(Evaluator* eval) { owner_ = eval; }
     [[nodiscard]] Evaluator* owner() const { return owner_; }
     // Issue #5532: workspace roots (top_, a loaded module, a require-inject
     // target) are marked when they are registered. Call frames stay clear,
@@ -1549,8 +1550,9 @@ export struct EnvFrame {
     [[nodiscard]] bool ensure_dual_path_consistent() const noexcept;
     // Local-only lookup (no parent walk). Phase 2.2 will add
     // walk-aware variants alongside `Evaluator::walk_env_frames`.
-    std::optional<types::EvalValue> lookup_local(const std::string& n) const pre(!n.empty());
-    std::optional<types::EvalValue> lookup_local_by_symid(aura::ast::SymId s) const;
+    [[nodiscard]] std::optional<types::EvalValue> lookup_local(const std::string& n) const
+        pre(!n.empty());
+    [[nodiscard]] std::optional<types::EvalValue> lookup_local_by_symid(aura::ast::SymId s) const;
 };
 
 // ── Issue #4717 step 2: stable-address EnvFrame arena ──────────────
@@ -1630,8 +1632,8 @@ public:
         return *const_cast<EnvFrame*>(slot_ptr(i));
     }
     [[nodiscard]] const EnvFrame& operator[](size_type i) const noexcept { return *slot_ptr(i); }
-    EnvFrame& at(size_type i) { return (*this)[i]; }
-    const EnvFrame& at(size_type i) const { return (*this)[i]; }
+    [[nodiscard]] EnvFrame& at(size_type i) { return (*this)[i]; }
+    [[nodiscard]] const EnvFrame& at(size_type i) const { return (*this)[i]; }
     EnvFrame& back() noexcept { return (*this)[size() - 1]; }
     const EnvFrame& back() const noexcept { return (*this)[size() - 1]; }
     EnvFrame& front() noexcept { return (*this)[0]; }
@@ -1862,37 +1864,37 @@ public:
     template <class It> SmallVector(It first, It last) { assign(first, last); }
     SmallVector(std::initializer_list<T> init) { assign(init.begin(), init.end()); }
     SmallVector(std::size_t n, const T& init) { assign(n, init); }
-    SmallVector(const SmallVector& o) { assign(o.begin(), o.end()); }
-    SmallVector& operator=(const SmallVector& o) {
-        if (this != &o)
-            assign(o.begin(), o.end());
+    SmallVector(const SmallVector& other) { assign(other.begin(), other.end()); }
+    SmallVector& operator=(const SmallVector& other) {
+        if (this != &other)
+            assign(other.begin(), other.end());
         return *this;
     }
-    SmallVector(SmallVector&& o) noexcept
-        : ptr_(o.ptr_)
-        , size_(o.size_)
-        , cap_(o.cap_) {
-        if (!o.heap()) {
-            for (std::size_t i = 0; i < o.size_; ++i)
-                inl_[i] = o.inl_[i];
+    SmallVector(SmallVector&& other) noexcept
+        : ptr_(other.ptr_)
+        , size_(other.size_)
+        , cap_(other.cap_) {
+        if (!other.heap()) {
+            for (std::size_t index = 0; index < other.size_; ++index)
+                inl_[index] = other.inl_[index];
         }
-        o.ptr_ = nullptr;
-        o.size_ = 0;
-        o.cap_ = N;
+        other.ptr_ = nullptr;
+        other.size_ = 0;
+        other.cap_ = N;
     }
-    SmallVector& operator=(SmallVector&& o) noexcept {
-        if (this != &o) {
+    SmallVector& operator=(SmallVector&& other) noexcept {
+        if (this != &other) {
             release();
-            ptr_ = o.ptr_;
-            size_ = o.size_;
-            cap_ = o.cap_;
-            if (!o.heap()) {
-                for (std::size_t i = 0; i < o.size_; ++i)
-                    inl_[i] = o.inl_[i];
+            ptr_ = other.ptr_;
+            size_ = other.size_;
+            cap_ = other.cap_;
+            if (!other.heap()) {
+                for (std::size_t index = 0; index < other.size_; ++index)
+                    inl_[index] = other.inl_[index];
             }
-            o.ptr_ = nullptr;
-            o.size_ = 0;
-            o.cap_ = N;
+            other.ptr_ = nullptr;
+            other.size_ = 0;
+            other.cap_ = N;
         }
         return *this;
     }
@@ -1901,42 +1903,44 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
     [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
     [[nodiscard]] std::size_t capacity() const noexcept { return cap_; }
-    [[nodiscard]] T* data() noexcept { return heap() ? ptr_ : inl_; }
-    [[nodiscard]] const T* data() const noexcept { return heap() ? ptr_ : inl_; }
+    [[nodiscard]] T* data() noexcept { return heap() ? ptr_ : &inl_[0]; }
+    [[nodiscard]] const T* data() const noexcept { return heap() ? ptr_ : &inl_[0]; }
     T* begin() noexcept { return data(); }
     T* end() noexcept { return data() + size_; }
     const T* begin() const noexcept { return data(); }
     const T* end() const noexcept { return data() + size_; }
-    T& operator[](std::size_t i) noexcept { return data()[i]; }
-    const T& operator[](std::size_t i) const noexcept { return data()[i]; }
+    T& operator[](std::size_t index) noexcept { return data()[index]; }
+    const T& operator[](std::size_t index) const noexcept { return data()[index]; }
     T& back() noexcept { return data()[size_ - 1]; }
     const T& back() const noexcept { return data()[size_ - 1]; }
 
-    void reserve(std::size_t n) {
-        if (n <= cap_)
+    void reserve(std::size_t count) {
+        if (count <= cap_)
             return;
-        auto* next = new T[n];
-        for (std::size_t i = 0; i < size_; ++i)
-            next[i] = data()[i];
-        release();
-        ptr_ = next;
-        cap_ = n;
+        std::unique_ptr<T[]> next(new T[count]);
+        const std::size_t kept = size_;
+        for (std::size_t index = 0; index < kept; ++index)
+            next[index] = data()[index];
+        release(); // resets size_/cap_ to the inline state; restore both below
+        ptr_ = next.release();
+        cap_ = count;
+        size_ = kept;
     }
-    void push_back(const T& v) {
+    void push_back(const T& value) {
         if (size_ == cap_)
             reserve(cap_ * 2);
-        data()[size_++] = v;
+        data()[size_++] = value;
     }
     template <class It> void assign(It first, It last) {
         size_ = 0;
         for (; first != last; ++first)
             push_back(*first);
     }
-    void assign(std::size_t n, const T& v) {
+    void assign(std::size_t count, const T& value) {
         clear();
-        reserve(n);
-        for (std::size_t i = 0; i < n; ++i)
-            data()[size_++] = v;
+        reserve(count);
+        for (std::size_t index = 0; index < count; ++index)
+            data()[size_++] = value;
     }
     void clear() noexcept { size_ = 0; }
     // Reclaim a large heap block (GC reclaim of an oversized vector) while

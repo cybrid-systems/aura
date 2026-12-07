@@ -266,8 +266,8 @@ static std::vector<std::string> audit_lines_4664(aura::compiler::CompilerService
     if (!q)
         return out;
     auto& ev = cs.evaluator();
-    const auto pairs = ev.pairs();
-    const auto heap = ev.string_heap();
+    const auto& pairs = ev.pairs();
+    const auto& heap = ev.string_heap();
     auto cur = *q;
     int guard = 0;
     while (is_pair(cur) && guard++ < 64) {

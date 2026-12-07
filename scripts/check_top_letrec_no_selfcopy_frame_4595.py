@@ -34,16 +34,17 @@ ACs:
        HEAD's #2566 root-frame order (frame scan first, live top after —
        reordering broke module-closure scoping, CI #4373 face);
        lookup_cell_ptr / lookup_cell_index match frame string
-       bindings in REVERSE (SoA walk, legacy parent_ walk, live top_
-       consult) so set! writes the newest cell after a top-level rebind;
-       cites #4595.
+       bindings in REVERSE (SoA walk, legacy parent_ walk) while the live
+       top_ consult uses its O(1) newest-binding index (find_name_slot), so
+       set! writes the newest cell after a top-level rebind; cites #4595.
   AC2  evaluator_env.cpp: lookup_cell_ptr and lookup_cell_index match
-       frame string bindings in REVERSE — SoA walk (f.bindings_.rbegin()),
-       legacy parent_ walk (p->bindings_.rbegin()), and live top_
-       consult (const auto& tb = owner_->top_env().bindings(); reverse) — so
-       set! writes the newest (shadowing) cell after a top-level let/
-       define rebind leaves [old binding, fresh binding] in one env;
-       cites #4595. The symid scans were already reverse; the string
+       frame string bindings in REVERSE — SoA walk (f.bindings_.rbegin())
+       and legacy parent_ walk (p->bindings_.rbegin()) — while the live
+       top_ consult uses owner_->top_env().find_name_slot(n), whose index
+       tracks the newest (shadowing) binding, so set! writes the newest
+       cell after a top-level let/define rebind leaves [old binding, fresh
+       binding] in one env; cites #4595. The symid scans were already
+       reverse; the string
        scans matched Env::lookup's #4353 reverse semantics.
   AC3  Runtime door extends the existing #4353 family test (per #81934):
        tests/compiler/test_env_lookup_soa_shadow_reverse.cpp defines
@@ -135,8 +136,8 @@ def main() -> int:
         "AC2: fiber-gate rationale documented",
     )
     must(
-        env.count("const auto& tb4595 = owner_->top_env().bindings();") == 2,
-        "AC2: cell-lookup empty-capture consults bind top bindings by reference",
+        env.count("owner_->top_env().find_name_slot(n)") == 4,
+        "AC2: cell lookups consult the live top env through its O(1) index",
     )
     must(
         env.count("auto tb4595 = owner_->top_env().bindings();") == 0,

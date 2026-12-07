@@ -650,7 +650,11 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     // (2) grew the C++ stack one frame per hop. Hop count is
     // bounded by MAX_ENV_DEPTH (same cycle budget as parent_
     // pointer walk; #1858: one hop per frame, not 2×).
-    if (parent_id_ != NULL_ENV_ID && owner_) {
+    // Issue #5838: the shared top env is the live authority; its parent_id_
+    // points at the module-load frame 0 snapshot, which is stale relative to
+    // it. Walking that 4002-binding frame on every primitive miss is the
+    // O(K)-per-visit cliff for K top-level defines.
+    if (parent_id_ != NULL_ENV_ID && owner_ && !is_shared_top_env()) {
         // Issue #4558: per-hop shard lock instead of all 16 shards per
         // lookup (32 atomic RMWs on every primitive reference — the
         // dominant cost in the interpreter-baseline gdb profile).
@@ -5405,14 +5409,20 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
         }
         return nullptr;
     }
-    for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
-        if (it->first == n) {
-            if (is_cell(it->second)) {
-                auto ci = as_cell_id(it->second);
-                if (ci < cells->size())
-                    return &(*cells)[ci];
+    // Issue #5838: find_name_slot already reverse-scanned when it owns no
+    // index (small frame). With an index present, a miss is authoritative —
+    // the #894/#4350 contract — so do not rescan K top-level defines for
+    // every primitive reference.
+    if (binding_index_.empty()) {
+        for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
+            if (it->first == n) {
+                if (is_cell(it->second)) {
+                    auto ci = as_cell_id(it->second);
+                    if (ci < cells->size())
+                        return &(*cells)[ci];
+                }
+                return nullptr;
             }
-            return nullptr;
         }
     }
     // Issue #4350: set! writes the capture-snapshot cell.
@@ -5439,20 +5449,17 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
         (!cap_snap_ || (cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) ||
          cap_snap_->live_safe_top)) {
         auto top_bind_guard = owner_->top_env().lock_bindings_shared(); // #4717
-        // Issue #5480: bind by reference — top_env() is the non-const
-        // overload, so auto copied the whole top-level bindings vector on
-        // every zero-capture set! lookup (40 B per top define).
-        const auto& tb4595 = owner_->top_env().bindings();
-        for (auto it = tb4595.rbegin(); it != tb4595.rend(); ++it) {
-            auto& b = *it;
-            if (b.first == n) {
-                if (is_cell(b.second)) {
-                    auto ci = as_cell_id(b.second);
-                    if (ci < cells->size())
-                        return &(*cells)[ci];
-                }
-                return nullptr;
+        // Issue #5838: the live top env answers from its O(1) name index;
+        // a reverse scan here made every zero-capture free-var lookup O(K)
+        // in the number of top-level defines.
+        if (auto slot = owner_->top_env().find_name_slot(n)) {
+            const auto& b = owner_->top_env().bindings_[*slot].second;
+            if (is_cell(b)) {
+                auto ci = as_cell_id(b);
+                if (ci < cells->size())
+                    return &(*cells)[ci];
             }
+            return nullptr;
         }
     }
     // 2. Walk parent chain — prefer SoA walk via env_frames_
@@ -5467,7 +5474,9 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
     //    the snapshot (the stale-frames check from #242). This
     //    keeps lookup behavior consistent with
     //    lookup_by_symid_chain (which already does the check).
-    if (owner_ && parent_id_ != NULL_ENV_ID) {
+    // Issue #5838: the shared top env is the live authority; its frame-0
+    // parent is the stale module snapshot (see Env::lookup).
+    if (owner_ && parent_id_ != NULL_ENV_ID && !is_shared_top_env()) {
         const auto version_snap = owner_->get_defuse_version();
         EvalValue* result = nullptr;
         // Issue #355: take the shared lock for the duration of
@@ -5537,15 +5546,15 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
     //    (named-let free-var set! of top-level define; empty materialize).
     if (owner_) {
         auto top_bind_guard = owner_->top_env().lock_bindings_shared(); // #4717
-        for (auto& b : owner_->top_env().bindings()) {
-            if (b.first == n) {
-                if (is_cell(b.second)) {
-                    auto ci = as_cell_id(b.second);
-                    if (ci < cells->size())
-                        return &(*cells)[ci];
-                }
-                return nullptr;
+        // Issue #5838: O(1) top name index instead of a K-binding scan.
+        if (auto slot = owner_->top_env().find_name_slot(n)) {
+            const auto& b = owner_->top_env().bindings_[*slot].second;
+            if (is_cell(b)) {
+                auto ci = as_cell_id(b);
+                if (ci < cells->size())
+                    return &(*cells)[ci];
             }
+            return nullptr;
         }
     }
     return nullptr;
@@ -5595,11 +5604,14 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
             return as_cell_id(bindings_[*slot].second);
         return std::nullopt;
     }
-    for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
-        if (it->first == n) {
-            if (is_cell(it->second))
-                return as_cell_id(it->second);
-            return std::nullopt;
+    // Issue #5838: see lookup_cell_ptr — an indexed miss is authoritative.
+    if (binding_index_.empty()) {
+        for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
+            if (it->first == n) {
+                if (is_cell(it->second))
+                    return as_cell_id(it->second);
+                return std::nullopt;
+            }
         }
     }
     // 1b. Issue #1482: SymId PRIMARY when string bindings empty
@@ -5613,11 +5625,13 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
                 return as_cell_id(bindings_symid_[*slot].second);
             return std::nullopt;
         }
-        for (auto it = bindings_symid_.rbegin(); it != bindings_symid_.rend(); ++it) {
-            if (it->first == s) {
-                if (is_cell(it->second))
-                    return as_cell_id(it->second);
-                return std::nullopt;
+        if (symid_index_.empty()) {
+            for (auto it = bindings_symid_.rbegin(); it != bindings_symid_.rend(); ++it) {
+                if (it->first == s) {
+                    if (is_cell(it->second))
+                        return as_cell_id(it->second);
+                    return std::nullopt;
+                }
             }
         }
     }
@@ -5642,19 +5656,18 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
         (!cap_snap_ || (cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) ||
          cap_snap_->live_safe_top)) {
         auto top_bind_guard = owner_->top_env().lock_bindings_shared(); // #4717
-        // Issue #5480: bind by reference — no per-lookup bindings copy.
-        const auto& tb4595 = owner_->top_env().bindings();
-        for (auto it = tb4595.rbegin(); it != tb4595.rend(); ++it) {
-            auto& b = *it;
-            if (b.first == n) {
-                if (is_cell(b.second))
-                    return as_cell_id(b.second);
-                return std::nullopt;
-            }
+        // Issue #5838: the live top env answers from its O(1) name index.
+        if (auto slot = owner_->top_env().find_name_slot(n)) {
+            const auto& b = owner_->top_env().bindings_[*slot].second;
+            if (is_cell(b))
+                return as_cell_id(b);
+            return std::nullopt;
         }
     }
     // 2. SoA walk via env_frames_ when registered
-    if (owner_ && parent_id_ != NULL_ENV_ID) {
+    // Issue #5838: the shared top env is the live authority; its frame-0
+    // parent is the stale module snapshot (see Env::lookup).
+    if (owner_ && parent_id_ != NULL_ENV_ID && !is_shared_top_env()) {
         const auto version_snap = owner_->get_defuse_version();
         // Issue #5523: intern once for the whole SoA walk (the #4558
         // Env::lookup pattern) instead of once per hop under the shard locks.
@@ -5730,23 +5743,21 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     //    let* locals shadow same-named top_ defines.
     if (owner_) {
         auto top_bind_guard = owner_->top_env().lock_bindings_shared(); // #4717
-        for (auto& b : owner_->top_env().bindings()) {
-            if (b.first == n) {
-                if (is_cell(b.second))
-                    return as_cell_id(b.second);
-                return std::nullopt;
-            }
+        // Issue #5838: O(1) top name/symid indexes instead of K-binding scans.
+        if (auto slot = owner_->top_env().find_name_slot(n)) {
+            const auto& b = owner_->top_env().bindings_[*slot].second;
+            if (is_cell(b))
+                return as_cell_id(b);
+            return std::nullopt;
         }
         if (pool_) {
             auto s = const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))
                          ->intern(n);
-            for (auto it = owner_->top_env().bindings_symid().rbegin();
-                 it != owner_->top_env().bindings_symid().rend(); ++it) {
-                if (it->first == s) {
-                    if (is_cell(it->second))
-                        return as_cell_id(it->second);
-                    return std::nullopt;
-                }
+            if (auto slot = owner_->top_env().find_symid_slot(s)) {
+                const auto& b = owner_->top_env().bindings_symid_[*slot].second;
+                if (is_cell(b))
+                    return as_cell_id(b);
+                return std::nullopt;
             }
         }
     }

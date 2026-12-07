@@ -240,13 +240,11 @@ namespace {
     // the cross-tenant isolation gate (#4505). A denied probe is NOT a
     // "missing key" in the diagnostic sense: the caller must read it as
     // absent (void), never raise a "key not found" error on it.
-    [[nodiscard]] bool eval_hash_keys_eq(const EvalValue& a, const EvalValue& b,
-                                         ::aura::compiler::StringPoolView sh,
-                                         const PairHeap* pairs = nullptr,
-                                         const std::vector<EvalVector>* vh = nullptr,
-                                         int depth = 0, Evaluator* tenant_ev = nullptr,
-                                         std::string_view tenant_op = {},
-                                         bool* denied_out = nullptr) noexcept {
+    [[nodiscard]] bool
+    eval_hash_keys_eq(const EvalValue& a, const EvalValue& b, ::aura::compiler::StringPoolView sh,
+                      const PairHeap* pairs = nullptr, const std::vector<EvalVector>* vh = nullptr,
+                      int depth = 0, Evaluator* tenant_ev = nullptr,
+                      std::string_view tenant_op = {}, bool* denied_out = nullptr) noexcept {
         if (a.val == b.val)
             return true;
         if (is_int(a) && is_int(b))
@@ -2409,8 +2407,8 @@ namespace {
 
     // Elements of a vector (borrowed) or a proper list (copied into scratch).
     [[nodiscard]] bool hot_elems(const EvalValue& v, const PairHeap& pairs,
-                                 const std::vector<EvalVector>& vh,
-                                 std::vector<EvalValue>& scratch, std::span<const EvalValue>& out) {
+                                 const std::vector<EvalVector>& vh, std::vector<EvalValue>& scratch,
+                                 std::span<const EvalValue>& out) {
         if (is_vector(v)) {
             const auto vid = as_vector_idx(v);
             if (vid >= vh.size())
@@ -2453,8 +2451,7 @@ namespace {
 
     void register_hot_native_primitives(PrimRegistrar add, PairHeap& pairs,
                                         ::aura::compiler::LockedStringHeap& string_heap,
-                                        std::vector<EvalVector>& vector_heap,
-                                        Evaluator& ev) {
+                                        std::vector<EvalVector>& vector_heap, Evaluator& ev) {
         // (ac:build patterns [flags ...]) -> handle:int | ()
         register_prim(
             add, ev, "ac:build",

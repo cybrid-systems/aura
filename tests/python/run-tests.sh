@@ -1460,10 +1460,12 @@ _file_4931_small_stack() {
 (main)
 '
     # ASAN's instrumentation inflates stack frames enough that even `main`
-    # overflows a 512K stack at startup (seen in asan-build). Keep the 512K
-    # regression on the release binary; under ASAN use a normal stack — ASAN
-    # still reports the UAF this case was written for.
-    local stack_kb=512
+    # overflows a small stack at startup (seen in asan-build). Under ASAN use
+    # a normal stack — ASAN still reports the UAF this case was written for.
+    # Release x86/arm builds now sit ~527K (a 512K limit faults inside the
+    # loader before the script runs); 768K stays a small-stack regression
+    # with enough headroom for compiler frame differences.
+    local stack_kb=768
     [ "$AURA_ASAN" = 1 ] && stack_kb=16384
     soft=$( ( ulimit -s "$stack_kb"
               AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 timeout 25 "$AURA" -e "$src" ) 2>"$dir/err" )
