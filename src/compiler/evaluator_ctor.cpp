@@ -681,6 +681,7 @@ void Evaluator::discard_offload_job_state() {
         module_base_dirs_.clear();
         loading_stack_.clear();
         macros_.clear();
+        bump_macro_gen();
         macro_history_4901_.clear();
         current_flat_.store(nullptr, std::memory_order_relaxed);
         current_pool_.store(nullptr, std::memory_order_relaxed);

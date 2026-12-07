@@ -18,6 +18,7 @@ module;
 
 #include <cstdlib> // Issue #2930: getenv AURA_BRIDGE_EPOCH_LEGACY_TRUST
 
+#include "core/request_arena.hh"
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
 
@@ -840,6 +841,7 @@ void Env::set_pool(const aura::ast::StringPool* p) {
     // Only a real rekey touches the arrays/indexes: serialize with readers
     // of the shared top env (empty guard for private envs).
     auto bind_guard = lock_bindings_exclusive();
+    ensure_name_mirror();
     if (p == pool_.load(std::memory_order_acquire) &&
         pool_epoch_.load(std::memory_order_acquire) == gen)
         return; // another body completed the same rekey
@@ -1040,6 +1042,94 @@ std::optional<std::size_t> Env::find_symid_slot(aura::ast::SymId s) const {
     return std::nullopt;
 }
 
+void Env::materialize_name_mirror_slow() const {
+    if (!name_mirror_deferred_)
+        return;
+    name_mirror_deferred_ = false;
+    const auto* resolved_pool = pool_.load(std::memory_order_acquire);
+    if (resolved_pool == nullptr || bindings_symid_.empty())
+        return;
+    auto* self = const_cast<Env*>(this);
+    if (bindings_.size() > bindings_symid_.size()) {
+        bindings_.clear();
+        binding_index_.clear();
+    }
+    bindings_.reserve(bindings_symid_.size());
+    for (std::size_t idx = bindings_.size(); idx < bindings_symid_.size(); ++idx) {
+        const auto name = resolved_pool->resolve(bindings_symid_[idx].first);
+        if (!name.empty()) {
+            bindings_.emplace_back(std::piecewise_construct, std::forward_as_tuple(name),
+                                   std::forward_as_tuple(bindings_symid_[idx].second));
+            self->note_name_index_after_append(bindings_.back().first);
+        }
+    }
+}
+
+void Env::reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prims_table,
+                                   std::shared_ptr<const CapSnapshot> snap_ptr,
+                                   const aura::ast::StringPool* pool_ptr, EnvId parent_frame_id,
+                                   std::uint64_t version_stamp) noexcept {
+    parent_ = nullptr;
+    primitives_ = prims_table;
+    pool_.store(pool_ptr, std::memory_order_release);
+    pool_epoch_.store(pool_ptr ? pool_ptr->intern_epoch() : 0, std::memory_order_release);
+    cap_snap_ = std::move(snap_ptr);
+    capture_index_.reset();
+    bindings_.clear();
+    if (!binding_index_.empty())
+        binding_index_.clear();
+    bindings_symid_.clear();
+    if (!symid_index_.empty())
+        symid_index_.clear();
+    bindings_linear_ownership_state_.clear();
+    owner_ = owner_eval;
+    workspace_root_ = false;
+    shared_top_ = false;
+    name_mirror_deferred_ = false;
+    parent_id_ = parent_frame_id;
+    env_version_ = version_stamp;
+    arena_frame_id_ = aura::req_arena::active_frame_id();
+}
+
+void Env::bind_params_symid_deferred(std::span<const aura::ast::SymId> param_syms,
+                                     std::span<const types::EvalValue> arg_vals) {
+    const std::size_t count = std::min(param_syms.size(), arg_vals.size());
+    bindings_symid_.clear();
+    bindings_linear_ownership_state_.clear();
+    bindings_.clear();
+    if (!binding_index_.empty())
+        binding_index_.clear();
+    if (!symid_index_.empty())
+        symid_index_.clear();
+    if (count > 0) {
+        bindings_symid_.reserve(count);
+        for (std::size_t idx = 0; idx < count; ++idx)
+            bindings_symid_.emplace_back(param_syms[idx], arg_vals[idx]);
+        bindings_linear_ownership_state_.assign(count, linear_rt::Untracked);
+        if (count > 8) {
+            for (std::size_t idx = 0; idx < count; ++idx)
+                symid_index_[param_syms[idx]] = idx;
+        }
+        name_mirror_deferred_ = true;
+    } else {
+        name_mirror_deferred_ = false;
+    }
+}
+
+void Env::release_call_frame_refs() noexcept {
+    bindings_symid_.clear();
+    bindings_linear_ownership_state_.clear();
+    if (!bindings_.empty())
+        bindings_.clear();
+    if (!binding_index_.empty())
+        binding_index_.clear();
+    if (!symid_index_.empty())
+        symid_index_.clear();
+    cap_snap_.reset();
+    capture_index_.reset();
+    name_mirror_deferred_ = false;
+}
+
 std::optional<std::size_t> Env::find_name_slot(std::string_view n) const {
     ensure_name_mirror();
     const auto len = bindings_.size();
@@ -1089,31 +1179,11 @@ void Env::bind_symid_fast(aura::ast::SymId s, types::EvalValue v) {
     bindings_symid_.emplace_back(s, std::move(v));
     note_symid_index_after_append(s);
     bindings_linear_ownership_state_.push_back(linear_rt::Untracked);
-    name_mirror_pending_ = true;
+    name_mirror_deferred_ = true;
     if (owner_ != nullptr && this == &owner_->top_env())
         owner_->note_top_binding_changed();
     if (owner_ != nullptr && owner_->env_is_workspace_root(this) && !bindings_symid_.empty())
         owner_->note_workspace_binding(bindings_symid_.back().second);
-}
-
-void Env::ensure_name_mirror() const {
-    if (!name_mirror_pending_)
-        return;
-    auto* self = const_cast<Env*>(this);
-    self->name_mirror_pending_ = false;
-    if (!self->pool_)
-        return;
-    const auto* pool = self->pool_.load(std::memory_order_acquire);
-    if (pool == nullptr)
-        return;
-    for (std::size_t i = self->bindings_.size(); i < self->bindings_symid_.size(); ++i) {
-        const auto name = pool->resolve(self->bindings_symid_[i].first);
-        if (name.empty())
-            continue;
-        self->bindings_.emplace_back(std::piecewise_construct, std::forward_as_tuple(name),
-                                     std::forward_as_tuple(self->bindings_symid_[i].second));
-        self->note_name_index_after_append(self->bindings_.back().first);
-    }
 }
 
 // Issue #1862 (writer side of lookup_by_symid race): multi-step write
@@ -1121,7 +1191,6 @@ void Env::ensure_name_mirror() const {
 // — same Env single-writer contract as bind_with_linear_state (#1861).
 // Concurrent lookup_by_symid during this write is unsupported.
 void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, std::uint8_t state) {
-    ensure_name_mirror();
     // Issue #4717: a top-level `define` appends here on the mutating thread
     // while bodies read the same arrays/indexes. Exclusive guard on the
     // shared top env; empty (no cost) on every call frame.
@@ -1142,7 +1211,7 @@ void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, s
     // Update-in-place left outer let ((i …)) values on the parent after
     // the body exited AND made while free-captures of i see the wrong cell
     // (pred i=8 while local display i=0 → infinite/zero sum).
-    if (pool_) {
+    if (!name_mirror_deferred_ && pool_) {
         const auto name = pool_.load(std::memory_order_acquire)->resolve(s);
         if (!name.empty()) {
             // Issue #5532: construct the mirror string in the slot. The
@@ -1170,8 +1239,8 @@ void Env::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, s
 // unsupported; do not add env_mtx_ on this hot path.
 void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::uint8_t state,
                                  bool seal) {
-    ensure_name_mirror();
     auto bind_guard = lock_bindings_exclusive(); // #4717 shared top env
+    ensure_name_mirror();
     bindings_.emplace_back(std::string(n), std::move(v));
     note_name_index_after_append(bindings_.back().first);
     // Keep SymId SoA + linear state in lockstep when pool is set.
@@ -1202,6 +1271,7 @@ void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::ui
 // (call unbind_local_symid separately so dual-write bind can roll back both).
 bool Env::unbind_local(std::string_view n) {
     auto bind_guard = lock_bindings_exclusive(); // #4717 shared top env
+    ensure_name_mirror();
     bool removed = false;
     for (std::size_t i = bindings_.size(); i > 0; --i) {
         if (bindings_[i - 1].first == n) {
@@ -2168,6 +2238,54 @@ void Evaluator::drop_call_env_memo_5521() noexcept {
         tls_call_env_memo_5521.owner = nullptr;
         tls_call_env_memo_5521.snap.reset();
     }
+}
+
+bool Evaluator::try_init_delegated_call_env(const Closure& closure_ref, Env& target_env) {
+    ensure_mutation_invariants();
+    if (closure_is_epoch_or_env_stale(closure_ref))
+        return false;
+    const std::uint64_t memo_defuse = defuse_version_.load(std::memory_order_acquire);
+    const std::uint64_t memo_snap_epoch = cap_snap_epoch_5521_.load(std::memory_order_acquire);
+    auto& memo = tls_call_env_memo_5521;
+    bool len_diverges = false;
+    std::shared_ptr<const CapSnapshot> snap;
+    const bool memo_hit = memo.owner == this && closure_ref.env_id == memo.env_id &&
+                          memo_defuse == memo.defuse && env_generation_ == memo.gen &&
+                          memo_snap_epoch == memo.snap_epoch;
+    if (memo_hit) {
+        len_diverges = memo.len_diverges;
+        snap = memo.snap;
+    } else {
+        if (closure_ref.env_id != NULL_ENV_ID &&
+            static_cast<std::size_t>(closure_ref.env_id) <
+                env_frames_published_size_.load(std::memory_order_acquire)) {
+            std::shared_lock<std::shared_mutex> rlock(
+                env_frame_shards_[env_frame_shard_index(closure_ref.env_id)].mu);
+            if (static_cast<std::size_t>(closure_ref.env_id) < env_frames_.size()) {
+                const EnvFrame& fr = env_frames_[closure_ref.env_id];
+                len_diverges =
+                    fr.bindings_.size() != fr.bindings_symid_.size() ||
+                    fr.bindings_linear_ownership_state_.size() != fr.bindings_symid_.size();
+            }
+        }
+        if (!len_diverges && closure_ref.env_id != NULL_ENV_ID &&
+            closure_ref.env_id < env_frames_published_size_.load(std::memory_order_acquire))
+            snap = cap_snap_for_frame(closure_ref.env_id);
+        memo.owner = this;
+        memo.env_id = closure_ref.env_id;
+        memo.defuse = memo_defuse;
+        memo.gen = env_generation_;
+        memo.snap_epoch = memo_snap_epoch;
+        memo.len_diverges = len_diverges;
+        memo.snap = snap;
+    }
+    if (!snap || snap->has_linear)
+        return false;
+    const auto* pool_ptr = closure_ref.pool ? closure_ref.pool : canonical_pool();
+    const EnvId pid = snap->parent_id != NULL_ENV_ID ? snap->parent_id : EnvId{0};
+    target_env.reset_for_delegated_call(this, &primitives_, std::move(snap), pool_ptr, pid,
+                                        memo_defuse);
+    return true;
 }
 
 Env Evaluator::materialize_call_env(const Closure& cl) {

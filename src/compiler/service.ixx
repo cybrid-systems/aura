@@ -8035,14 +8035,20 @@ public:
         auto slot_ref = e.slot; // the map may rehash under a nested call
         auto& slot = *slot_ref;
         if (!slot.fn.load(std::memory_order_acquire)) {
-            if (slot.state.load(std::memory_order_acquire) != 0)
+            if (const int tier_state = slot.state.load(std::memory_order_acquire);
+                tier_state != 0) {
+                if (tier_state == 3 && types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 return std::nullopt;
+            }
             if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
             const std::string nm(name);
             auto job = tw_tier_lower_4682_(nm, fnv, slot, flat, pool, body_id);
             if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
                 slot.state.store(3, std::memory_order_release);
+                if (types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
                 if (tier_jit_trace_4682_())
                     std::fprintf(stderr, "[tier4682] tw %s ineligible\n", nm.c_str());

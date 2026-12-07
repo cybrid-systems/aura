@@ -635,6 +635,7 @@ std::optional<EvalValue> RegSplitParts::set_code_install_workspace(
                                               flat_ptr,
                                               pool_ptr,
                                               body_id};
+            ev.bump_macro_gen();
             ev.note_macro_def_4901(macro_name); // Issue #4901
             ev.macros_epoch_4894_.fetch_add(1, std::memory_order_acq_rel);
         }

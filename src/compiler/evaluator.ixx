@@ -302,9 +302,14 @@ public:
     // Issue #1357: wrap hot PrimFn so IR + tree-walker paths both record latency.
     void finalize_hot_table() {
         // Issue #4599: size once so hot fills are in-place stores, including
-        // a cached 0 (pure prims). Known bits start clear.
+        // a cached 0 (pure prims). Issue #5838: pre-fill effect mask and
+        // per-slot hot classification flags once after registration.
         effect_cache_.clear();
-        effect_cache_.resize(ordered_names_.size());
+        effect_cache_.resize(ordered_names_.size(), 0u);
+        for (std::size_t slot_idx = 0; slot_idx < ordered_names_.size() && slot_idx < meta_.size();
+             ++slot_idx) {
+            effect_cache_[slot_idx] = compute_effect_word(slot_idx);
+        }
         hot_map_.clear();
         hot_entries_.clear();
         hot_timing_held_.clear();
@@ -404,6 +409,48 @@ public:
             return false;
         return is_render_critical_meta(meta_[slot]);
     }
+    // Issue #5838: hot primitive classification bits packed into effect_cache_.
+    static constexpr std::uint32_t kEffectsKnownBit = 0x0001'0000u;
+    static constexpr std::uint32_t kPrimHotErrorQ = 0x0002'0000u;
+    static constexpr std::uint32_t kPrimHotDisplay = 0x0004'0000u;
+    static constexpr std::uint32_t kPrimHotFloatArith = 0x0008'0000u;
+    static constexpr std::uint32_t kPrimHotHashMut = 0x0010'0000u;
+    static constexpr std::uint32_t kPrimHotVecMut = 0x0020'0000u;
+    static constexpr std::uint32_t kPrimHotDirectSafe = 0x0040'0000u;
+
+    [[nodiscard]] std::uint32_t compute_effect_word(std::size_t slot_idx) const noexcept {
+        if (slot_idx >= meta_.size() || slot_idx >= ordered_names_.size())
+            return 0u;
+        const std::string_view prim_name = ordered_names_[slot_idx];
+        const auto& meta_ref = meta_[slot_idx];
+        const auto req = effective_required_effects(prim_name, meta_ref.required_effects,
+                                                    meta_ref.security_exempt);
+        std::uint32_t word = static_cast<std::uint32_t>(req) | kEffectsKnownBit;
+        if (prim_name == "error?")
+            word |= kPrimHotErrorQ;
+        else if (prim_name == "display")
+            word |= kPrimHotDisplay;
+        else if (prim_name == "+" || prim_name == "-" || prim_name == "*")
+            word |= kPrimHotFloatArith;
+        else if (prim_name == "hash-set!" || prim_name == "hash-remove!")
+            word |= kPrimHotHashMut;
+        else if (prim_name == "vector-set!" || prim_name == "vector-fill!")
+            word |= kPrimHotVecMut;
+        const bool direct_safe = req == 0 && !meta_ref.requires_mutation_guard &&
+                                 !meta_ref.deprecated && meta_ref.security_level == kPrimSecSafe &&
+                                 !is_render_critical_meta(meta_ref);
+        if (direct_safe)
+            word |= kPrimHotDirectSafe;
+        return word;
+    }
+
+    [[nodiscard]] inline std::uint32_t effect_word_fast(std::size_t slot_idx) const noexcept {
+        if (slot_idx >= effect_cache_.size())
+            return 0u;
+        return std::atomic_ref<const std::uint32_t>(effect_cache_[slot_idx])
+            .load(std::memory_order_acquire);
+    }
+
     // Issue #4599: effective_required_effects per slot, including 0.
     // A 0 meta used to re-infer (~40 prefix tests) on every dispatch.
     // Non-const: the first miss fills the slot. Past the sized table,
@@ -416,17 +463,14 @@ public:
         // kEffectsKnownBit marks a filled slot in the same word (no second
         // flag to tear); a duplicate fill stores the same value, so the race
         // is benign by construction rather than by timing.
-        static constexpr std::uint32_t kEffectsKnownBit = 0x1'0000u;
         if (slot < effect_cache_.size()) {
             const std::atomic_ref<std::uint32_t> word(effect_cache_[slot]);
             const auto cached = word.load(std::memory_order_acquire);
             if ((cached & kEffectsKnownBit) != 0)
                 return static_cast<std::uint16_t>(cached & 0xFFFFu);
-            const auto req = effective_required_effects(
-                ordered_names_[slot], meta_[slot].required_effects, meta_[slot].security_exempt);
-            word.store(static_cast<std::uint32_t>(req) | kEffectsKnownBit,
-                       std::memory_order_release);
-            return req;
+            const auto full_word = compute_effect_word(slot);
+            word.store(full_word, std::memory_order_release);
+            return static_cast<std::uint16_t>(full_word & 0xFFFFu);
         }
         return effective_required_effects(ordered_names_[slot], meta_[slot].required_effects,
                                           meta_[slot].security_exempt);
@@ -607,6 +651,7 @@ public:
         , bindings_linear_ownership_state_(o.bindings_linear_ownership_state_)
         , owner_(o.owner_)
         , workspace_root_(o.workspace_root_)
+        , name_mirror_deferred_(o.name_mirror_deferred_)
         , parent_id_(o.parent_id_)
         , env_version_(o.env_version_)
         , arena_frame_id_(o.arena_frame_id_)
@@ -630,6 +675,7 @@ public:
         bindings_linear_ownership_state_ = o.bindings_linear_ownership_state_;
         owner_ = o.owner_;
         workspace_root_ = o.workspace_root_;
+        name_mirror_deferred_ = o.name_mirror_deferred_;
         parent_id_ = o.parent_id_;
         env_version_ = o.env_version_;
         arena_frame_id_ = o.arena_frame_id_;
@@ -658,6 +704,7 @@ public:
         , bindings_linear_ownership_state_(std::move(other.bindings_linear_ownership_state_))
         , owner_(other.owner_)
         , workspace_root_(other.workspace_root_)
+        , name_mirror_deferred_(other.name_mirror_deferred_)
         , parent_id_(other.parent_id_)
         , env_version_(other.env_version_)
         , arena_frame_id_(other.arena_frame_id_)
@@ -682,6 +729,7 @@ public:
         bindings_linear_ownership_state_ = std::move(other.bindings_linear_ownership_state_);
         owner_ = other.owner_;
         workspace_root_ = other.workspace_root_;
+        name_mirror_deferred_ = other.name_mirror_deferred_;
         parent_id_ = other.parent_id_;
         env_version_ = other.env_version_;
         arena_frame_id_ = other.arena_frame_id_;
@@ -750,6 +798,7 @@ public:
     // pool was set). Rebuilds binding_index_ for O(1) lookup.
     void replace_string_bindings(std::span<const std::pair<std::string, types::EvalValue>> bs) {
         const auto guard = lock_bindings_exclusive(); // Issue #4717: top_ rewrite
+        name_mirror_deferred_ = false;
         if ((aura_gc_barrier_load() & kAuraGcBarrierSatb) != 0) [[unlikely]] {
             for (const auto& old_b : bindings_)
                 aura_gc_satb_record_slow(old_b.second.val);
@@ -768,10 +817,6 @@ public:
     // SymId slot. bindings_ stays empty, so binding_mirrors_aligned() remains
     // true and Env::lookup(name) resolves through the SymId primary path.
     void bind_symid_fast(aura::ast::SymId s, types::EvalValue v);
-    // Issue #5838 phase 3: materialize the string mirror for a frame whose
-    // parameters were bound SymId-only, in slot order, at the first name
-    // lookup / capture. No-op once aligned.
-    void ensure_name_mirror() const;
     // Issue #1539: bind with linear ownership state (defaults via bind_symid = Untracked).
     void bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v, std::uint8_t state);
     // Issue #5374: `seal` = false skips the per-bind workspace seal (see
@@ -950,13 +995,31 @@ public:
     // are also read on the shared env; the SPAN they return is only
     // stable while the caller holds lock_bindings_shared()).
     std::vector<std::pair<std::string, types::EvalValue>>& bindings() {
+        ensure_name_mirror();
         bindings_legacy_uses_.fetch_add(1, std::memory_order_relaxed);
         return bindings_;
     }
     std::span<const std::pair<std::string, types::EvalValue>> bindings() const {
+        ensure_name_mirror();
         bindings_legacy_uses_.fetch_add(1, std::memory_order_relaxed);
         return bindings_;
     }
+    // Issue #5838 phase 3: lazy string-mirror materialization for private
+    // call frames bound purely by SymId slots. Never set on shared_top_.
+    inline void ensure_name_mirror() const {
+        if (name_mirror_deferred_) [[unlikely]]
+            materialize_name_mirror_slow();
+    }
+    void materialize_name_mirror_slow() const;
+    // Issue #5838 phase 3: reset a private call frame in place (retaining
+    // vector capacities) and bind parameters purely by SymId slots.
+    void reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prims_table,
+                                  std::shared_ptr<const CapSnapshot> snap_ptr,
+                                  const aura::ast::StringPool* pool_ptr, EnvId parent_frame_id,
+                                  std::uint64_t version_stamp) noexcept;
+    void bind_params_symid_deferred(std::span<const aura::ast::SymId> param_syms,
+                                    std::span<const types::EvalValue> arg_vals);
+    void release_call_frame_refs() noexcept;
     // Issue #207: bindings_symid_iter() — preferred accessor
     // for new code. Returns a span over the SymId-keyed
     // bindings_symid_ array (the migration's primary storage
@@ -1003,6 +1066,8 @@ public:
         // Issue #4717: reads two array sizes of the shared top env while a
         // body's set_pool rekey / bind rewrites them (TSan: binding_mirrors_
         // aligned vs _Vector_base move in set_pool).
+        if (name_mirror_deferred_)
+            return true;
         const auto guard = lock_bindings_shared();
         return bindings_.empty() || bindings_.size() == bindings_symid_.size();
     }
@@ -1052,17 +1117,16 @@ private:
     // sentinel if applicable); deref centralized via Evaluator
     // or passed cells to lookup_cell helpers. This + EnvFrame
     // change eliminates one class of pointer-to-reallocatable-heap.
-    std::vector<std::pair<std::string, types::EvalValue>> bindings_;
+    mutable std::vector<std::pair<std::string, types::EvalValue>> bindings_;
     // Issue #894 / #914: name → last local index; transparent hash for
     // string_view lookups without temporary std::string.
-    std::unordered_map<std::string, std::size_t, Primitives::StringHash, std::equal_to<>>
+    mutable std::unordered_map<std::string, std::size_t, Primitives::StringHash, std::equal_to<>>
         binding_index_;
     // Issue #145: parallel SymId-keyed store. Both arrays
     // share the same length and order. lookup_by_symid reads
     // bindings_symid_ (integer compare). bind_symid writes to
     // both (and resolves SymId→string via pool_ to mirror).
     std::vector<std::pair<aura::ast::SymId, types::EvalValue>> bindings_symid_;
-    mutable bool name_mirror_pending_ = false; // #5838 phase 3 lazy mirror
     // Issue #4343: SymId → last local index into bindings_symid_ (O(1)
     // global lookup; reverse-scan semantics preserved — bind appends are
     // last-wins so the map tracks the newest index for shadowing).
@@ -1098,6 +1162,10 @@ private:
     // Issue #5838: identity bit, set only by mark_shared_top(). NOT copied
     // or moved (see the copy/move members above).
     bool shared_top_ = false;
+    // Issue #5838 phase 3: private call frame has SymId bindings in
+    // bindings_symid_ with string mirror bindings_ deferred until a string
+    // lookup or capture requests it via ensure_name_mirror().
+    mutable bool name_mirror_deferred_ = false;
     EnvId parent_id_ = NULL_ENV_ID;
     // Issue #286: snapshot of `owner_->defuse_version_` at the
     // time this Env was materialized (for envs created via
@@ -1154,6 +1222,7 @@ public:
         rekey_memo_4682_[0] = {};
         rekey_memo_4682_[1] = {};
         rekey_memo_next_4682_ = 0;
+        name_mirror_deferred_ = false;
     }
 };
 
@@ -3091,6 +3160,10 @@ public:
             tw_tier_ctx_4682_ = nullptr;
         }
     }
+    // Issue #5838: record that a closure id is permanently ineligible for
+    // TW tier-up (state == 3 in CompilerService::tw_tier_try_4682_) so hot
+    // call sites bypass the tier hook after the initial probe.
+    void note_tw_tier_ineligible_5838(std::uint64_t closure_id) noexcept;
     // Issue #4705: a hard process exit does NOT unwind the stack, so the
     // owning CompilerService is never destroyed and its background
     // workers are never joined. The tier-JIT worker then keeps running
@@ -6835,6 +6908,9 @@ public:
     // runtime support pointers the body needs to see, not part
     // of the captured scope itself.
     Env materialize_call_env(const Closure& cl);
+    // Issue #5838 phase 3: in-place delegated call-frame init reusing an
+    // existing Env's vector capacities (returns false for linear/stale frames).
+    [[nodiscard]] bool try_init_delegated_call_env(const Closure& closure_ref, Env& target_env);
     // Issue #5521: drop this Evaluator's thread-local call-env memo so a
     // later Evaluator reused at the same address cannot hit it.
     void drop_call_env_memo_5521() noexcept;
@@ -7755,6 +7831,10 @@ private:
                                               const aura::ast::StringPool* pool,
                                               const aura::ast::NodeView& v, const Env& eval_env,
                                               types::EvalValue& out) const;
+    [[nodiscard]] bool try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
+                                                  const aura::ast::StringPool* pool,
+                                                  aura::ast::SymId sym_id, const Env& eval_env,
+                                                  types::EvalValue& out) const;
     [[nodiscard]] bool try_fast_call_arg(const aura::ast::FlatAST* flat,
                                          const aura::ast::StringPool* pool, aura::ast::NodeId id,
                                          const Env& eval_env, types::EvalValue& out) const;
@@ -8504,6 +8584,13 @@ private:
     ModuleLoadedFn module_loaded_cb_;
     std::unordered_map<std::string, MacroDef, aura::core::TransparentStringHash, std::equal_to<>>
         macros_;
+    // Issue #5838: monotonic macro-table generation so cached CallNoPrim
+    // call-site descriptors invalidate immediately on any macro define/clear.
+    std::atomic<std::uint64_t> macro_gen_{0};
+    inline void bump_macro_gen() noexcept { macro_gen_.fetch_add(1, std::memory_order_release); }
+    [[nodiscard]] inline std::uint32_t macro_gen_tag() const noexcept {
+        return static_cast<std::uint32_t>(macro_gen_.load(std::memory_order_relaxed));
+    }
     // Issue #5195: >0 while a lib/std module body is being loaded. A
     // defmacro registered in that window is stdlib-owned (see
     // MacroDef::stdlib_module).
@@ -10674,8 +10761,8 @@ private:
     // unbind could flip the decision to the prim), or when the top SymId
     // scan collides cross-pool with a different value.
     void remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym, const Env& env,
-                               const std::optional<types::EvalValue>& bound,
-                               std::string_view cname);
+                               const std::optional<types::EvalValue>& bound, std::string_view cname,
+                               std::span<const aura::ast::NodeId> children = {});
     // Issue #4599: cache an and/or clause list so the short-circuit
     // branch stops resolving the callee name per visit.
     void remember_short_circuit(aura::ast::NodeId id, aura::ast::SymId sym, bool is_and,
@@ -12755,6 +12842,14 @@ public:
     inline types::EvalValue invoke_prim_with_telemetry_at(std::string_view name, std::size_t slot,
                                                           Call&& call) {
         bump_primitive_call_count();
+
+        // Issue #5838: pure safe primitives with pre-verified zero effects
+        // skip HeapMutateGuardHandle construction and all 10 metadata branches.
+        if (!name.empty() && slot < primitives_.slot_count() &&
+            (primitives_.effect_word_fast(slot) & Primitives::kPrimHotDirectSafe) != 0 &&
+            !aura::core::arena_policy::in_render_hotpath()) [[likely]] {
+            return call();
+        }
 
         HeapMutateGuardHandle heap_guard;
         // Issue #4599: effective_required_effects is cached per slot (including 0).

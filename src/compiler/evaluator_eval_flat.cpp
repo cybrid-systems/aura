@@ -1592,7 +1592,9 @@ namespace {
         std::uint64_t instance_id = 0;
         std::uint64_t cid = 0;
         std::uint64_t epoch = 0;
+        std::uint64_t fb_cooled_epoch = 0;
         bool ok = false;
+        bool tier_ineligible = false;
         TwCallMeta cl;
     };
 
@@ -1611,6 +1613,8 @@ namespace {
                 continue;
             if (s.epoch != epoch) {
                 s.ok = false;
+                s.tier_ineligible = false;
+                s.fb_cooled_epoch = 0;
                 // A stale slot must not keep a reclaimed (eval ...) program.
                 s.cl.program.reset();
                 continue;
@@ -1624,6 +1628,8 @@ namespace {
         for (auto& s : tls_tw_meta_5066.slots) {
             if (s.instance_id == instance && s.cid == cid) {
                 s.ok = false;
+                s.tier_ineligible = false;
+                s.fb_cooled_epoch = 0;
                 s.cl.program.reset();
             }
         }
@@ -1636,6 +1642,8 @@ namespace {
             if (s.ok && s.instance_id == instance && s.cid == cid) {
                 s.cl.assign(src);
                 s.epoch = epoch;
+                s.tier_ineligible = false;
+                s.fb_cooled_epoch = 0;
                 return;
             }
         }
@@ -1654,6 +1662,8 @@ namespace {
         slot->instance_id = instance;
         slot->cid = cid;
         slot->epoch = epoch;
+        slot->tier_ineligible = false;
+        slot->fb_cooled_epoch = 0;
         slot->ok = true;
     }
 
@@ -1728,6 +1738,14 @@ void Evaluator::flush_tw_meta_5066_counts() noexcept {
         note_tw_meta_5066_lookup_n(c.lookups);
     c.hits = 0;
     c.lookups = 0;
+}
+
+void Evaluator::note_tw_tier_ineligible_5838(std::uint64_t closure_id) noexcept {
+    const auto inst = instance_id();
+    for (auto& slot : tls_tw_meta_5066.slots) {
+        if (slot.ok && slot.instance_id == inst && slot.cid == closure_id)
+            slot.tier_ineligible = true;
+    }
 }
 
 // Issue #4480: public root for primitive-local EvalValue vectors (map's
@@ -3416,6 +3434,23 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
             lat = feedback::kFloat;
         feedback::note_arg(fb.row, 0, i, 0, lat);
     }
+}
+
+// Issue #5838 + #4568: fast epoch-gated feedback check for hot closures.
+// Once both caller and callee rows have cooled (after the 64-entry warmup),
+// hot calls skip feedback_enter_call with one epoch load + TLS pointer check.
+static inline void feedback_enter_call_hot_5838(std::uint64_t cid, std::string_view name,
+                                                const EvalValue* args, std::uint32_t nargs,
+                                                std::uint64_t& fb_cooled_epoch) {
+    const std::uint64_t ep = feedback::detail::table().epoch.load(std::memory_order_acquire);
+    const auto* cur = feedback::detail::tls_slot().cur;
+    if (fb_cooled_epoch == ep && (cur == nullptr || cur->known_off)) [[likely]]
+        return;
+    feedback_enter_call(cid, name, args, nargs);
+    const auto* key =
+        aura::core::pointer_from_address_bits<const void*>(static_cast<std::uintptr_t>(cid) + 1u);
+    if (feedback::known_off(key))
+        fb_cooled_epoch = ep;
 }
 
 namespace {
@@ -7734,6 +7769,7 @@ namespace {
     struct TopCellSite5066 {
         const aura::ast::FlatAST* flat = nullptr;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
+        const void* cap = nullptr;
         std::uint64_t top_gen = 0;
         std::uint64_t bind_n = 0;
         std::uint64_t cells_n = 0;
@@ -7742,9 +7778,106 @@ namespace {
         // SymIds, so a pointer match would read the previous form's cell.
         std::uint64_t flat_uid = 0;
         std::uint64_t cell = 0;
+        // Issue #5838: also cache immutable direct top-level bindings (e.g.
+        // top-level define closures / aura_ext) validated by top_gen + bind_n.
+        bool is_direct = false;
+        types::EvalValue direct_val{};
     };
     thread_local TopCellSite5066 tls_top_cell_var_5066[16];
     thread_local std::uint32_t tls_top_cell_next_5066 = 0;
+
+    // Issue #5838 phase 3/4: direct-mapped 64-entry TLS call-site cache for
+    // user closures. Indexed by (NodeId & 63) for O(1) dispatch without
+    // scanning tls_top_cell_var_5066, tls_tw_meta_5066, or name_res_by_node().
+    struct CallClosureSite5838 {
+        const aura::ast::FlatAST* flat = nullptr;
+        std::uint64_t flat_uid = 0;
+        aura::ast::NodeId call_id = aura::ast::NULL_NODE;
+        aura::ast::SymId sym = aura::ast::INVALID_SYM;
+        const void* cap = nullptr;
+        std::uint64_t top_gen = 0;
+        std::uint64_t cells_n = 0;
+        std::uint64_t flat_gen = 0;
+        std::uint32_t macro_gen = 0;
+        std::uint32_t top_cell = 0;
+        bool is_direct = false;
+        types::EvalValue direct_val{};
+        std::uint8_t nchild = 0;
+        std::uint8_t meta_slot = 0xFF;
+        std::array<aura::ast::NodeId, 8> child{};
+    };
+    thread_local std::array<CallClosureSite5838, 64> tls_call_closure_5838{};
+
+    inline void tls_call_closure_clear_5838() noexcept {
+        for (auto& s : tls_call_closure_5838)
+            s.flat = nullptr;
+    }
+
+    // Issue #5838 phase 3: thread-local reusable Env call-frame pool.
+    // Retains vector capacities across non-TCO closure calls (zero malloc/free,
+    // zero unordered_map ctor/dtor on the call path).
+    struct CallEnvPool5838 {
+        static constexpr std::size_t kCap = 16;
+        std::array<Env, kCap> slots;
+        std::size_t depth = 0;
+    };
+    thread_local CallEnvPool5838 tls_call_env_pool_5838;
+
+    struct CallEnvLease5838 {
+        Env* env = nullptr;
+        CallEnvLease5838() noexcept {
+            if (tls_call_env_pool_5838.depth < CallEnvPool5838::kCap)
+                env = &tls_call_env_pool_5838.slots[tls_call_env_pool_5838.depth++];
+        }
+        ~CallEnvLease5838() noexcept {
+            if (env != nullptr) {
+                env->release_call_frame_refs();
+                --tls_call_env_pool_5838.depth;
+            }
+        }
+        CallEnvLease5838(const CallEnvLease5838&) = delete;
+        CallEnvLease5838& operator=(const CallEnvLease5838&) = delete;
+    };
+
+    thread_local std::uint32_t tls_hot_arg_depth_5838 = 0;
+
+    struct HotArgDepthGuard5838 {
+        bool ok = false;
+        HotArgDepthGuard5838() noexcept {
+            if (tls_hot_arg_depth_5838 < 64) {
+                ++tls_hot_arg_depth_5838;
+                ok = true;
+            }
+        }
+        ~HotArgDepthGuard5838() noexcept {
+            if (ok)
+                --tls_hot_arg_depth_5838;
+        }
+        HotArgDepthGuard5838(const HotArgDepthGuard5838&) = delete;
+        HotArgDepthGuard5838& operator=(const HotArgDepthGuard5838&) = delete;
+    };
+
+    inline bool eval_val_is_immediate_5838(const types::EvalValue& v) noexcept {
+        return types::is_int(v) || types::is_bool(v) || types::is_void(v);
+    }
+
+    // Issue #5838 phase 3: inline SymId scan for small private frames (<= 8
+    // bindings, covering virtually every closure/let call frame) — avoids the
+    // cross-TU call into Env::local_symid_last -> find_symid_slot (~150 Ir).
+    inline std::optional<types::EvalValue> local_symid_fast_5838(const Env& env,
+                                                                 aura::ast::SymId sym) {
+        if (!env.is_shared_top_env()) {
+            const auto bs = env.bindings_symid();
+            if (bs.size() <= 8) {
+                for (std::size_t idx = bs.size(); idx > 0; --idx) {
+                    if (bs[idx - 1].first == sym)
+                        return bs[idx - 1].second;
+                }
+                return std::nullopt;
+            }
+        }
+        return env.local_symid_last(sym);
+    }
     // Issue #5740: fiber-safe primitive call cache. A fiber body skips the
     // host-only NameResEntry PrimCall memo, so (< i n) and (+ s i) resolved
     // the callee through Env::lookup + StringPool::intern on every call.
@@ -9937,7 +10070,8 @@ void Evaluator::remember_prim_call(aura::ast::NodeId call_id, aura::ast::NodeId 
 
 void Evaluator::remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym, const Env& env,
                                       const std::optional<types::EvalValue>& bound,
-                                      std::string_view cname) {
+                                      std::string_view cname,
+                                      std::span<const aura::ast::NodeId> children) {
     // Host only; the vector is not synchronized.
     if (aura::serve::g_current_fiber != nullptr || sym == aura::ast::INVALID_SYM)
         return;
@@ -9988,10 +10122,18 @@ void Evaluator::remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym
         return;
     e.kind = NameResEntry::Kind::CallNoPrim;
     e.sym = sym;
-    e.aux = 0;
+    // Issue #5838: record macro_gen_tag() + child ids so try_eval_flat_hot
+    // and eval_flat_on_call can bypass special-form/macro/prim probes safely.
+    e.aux = macro_gen_tag();
     e.top_gen = top_bind_gen_;
     e.cap = env.cap_snapshot().get();
-    e.nchild = 0;
+    if (!children.empty() && children.size() <= 8) {
+        e.nchild = static_cast<std::uint8_t>(children.size());
+        for (std::uint8_t i = 0; i < e.nchild; ++i)
+            e.child[i] = children[i];
+    } else {
+        e.nchild = 0;
+    }
 }
 
 void Evaluator::remember_short_circuit(aura::ast::NodeId id, aura::ast::SymId sym, bool is_and,
@@ -10055,7 +10197,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         // different name (the next snippet's `(garbage 2000)` resolved
         // as `fb`).
         if (env.pool() == &pool && &env != &top_) {
-            if (const auto loc = env.local_symid_last(sym)) {
+            if (const auto loc = local_symid_fast_5838(env, sym)) {
                 if (!is_cell(*loc))
                     return EvalResult(*loc);
                 const auto ci = as_cell_id(*loc);
@@ -10092,6 +10234,9 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                 return EvalResult(cells_[e.aux]);
             return std::nullopt;
         }
+        types::EvalValue fast_v{};
+        if (try_fast_variable_read_sym(&flat, &pool, sym, env, fast_v))
+            return EvalResult(fast_v);
         return std::nullopt;
     }
     if (tag != aura::ast::NodeTag::Call)
@@ -10099,6 +10244,228 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
     // A clean node that already has a result must not re-run (display).
     if (!(flat.is_dirty(id) || flat.get_cached_value(id) == aura::ast::FlatAST::kNotCached))
         return std::nullopt;
+    // Issue #5838 phase 3/4: O(1) direct-mapped TLS closure call-site probe.
+    // Runs before tls_fast_i_n_5066 and name_res_by_node() (eval_ctx lookup),
+    // with direct O(1) top_cell read and direct O(1) TwMetaSlot5066 index.
+    if (aura::serve::g_current_fiber == nullptr && env.parent() == nullptr &&
+        primitives_detail::t_fiber_cow_overlay_depth == 0) {
+        const auto& cs = tls_call_closure_5838[id & 63u];
+        if (cs.flat == &flat && cs.call_id == id && cs.flat_uid == flat.name_res_uid() &&
+            cs.flat_gen == flat.generation() &&
+            cs.top_gen == top_bind_gen_.load(std::memory_order_relaxed) &&
+            cs.cap == env.cap_snapshot().get() && cs.macro_gen == macro_gen_tag() &&
+            cs.cells_n == cells_.size() && env.binding_mirrors_aligned() &&
+            !local_symid_fast_5838(env, cs.sym)) {
+            types::EvalValue fn_val{};
+            bool got_fn = false;
+            if (cs.is_direct) {
+                fn_val = cs.direct_val;
+                got_fn = true;
+            } else if (cs.top_cell < cells_.size()) {
+                const auto cv = cells_[cs.top_cell];
+                if (!is_void(cv) || cell_nil_assigned(cs.top_cell)) {
+                    fn_val = cv;
+                    got_fn = true;
+                }
+            }
+            if (got_fn && is_closure(fn_val)) {
+                const auto cid = as_closure_id(fn_val);
+                const auto nargs = static_cast<std::size_t>(cs.nchild - 1);
+                if (cs.meta_slot < std::size(tls_tw_meta_5066.slots)) {
+                    auto& mslot = tls_tw_meta_5066.slots[cs.meta_slot];
+                    if (mslot.ok && mslot.cid == cid && mslot.instance_id == instance_id() &&
+                        mslot.epoch == closures_apply_epoch()) {
+                        const TwCallMeta& cl_ref = mslot.cl;
+                        if (!cl_ref.dotted && cl_ref.flat != nullptr &&
+                            cl_ref.body_id != aura::ast::NULL_NODE &&
+                            cl_ref.body_id < cl_ref.flat->size() && cl_ref.params.size() == nargs &&
+                            cl_ref.linear_state == 0 && !cl_ref.must_deopt_before_next_call &&
+                            cl_ref.package_frame == 0 && !aura_host_any_arity_noted() &&
+                            !production_eval_flat_commit_readiness_refuse(
+                                static_cast<CompilerMetrics*>(compiler_metrics_)) &&
+                            (cl_ref.flat != workspace_flat_ ||
+                             cl_ref.workspace_epoch == Closure::kNoWorkspaceEpoch ||
+                             any_active_mutation_boundary() || eval_current_holds_shared_pin() ||
+                             cl_ref.workspace_epoch ==
+                                 workspace_mutation_epoch_.load(std::memory_order_acquire))) {
+                            const auto body_tag = cl_ref.flat->tag(cl_ref.body_id);
+                            const bool tier_ok =
+                                mslot.tier_ineligible || body_tag == aura::ast::NodeTag::Variable ||
+                                body_tag == aura::ast::NodeTag::LiteralInt ||
+                                !(tw_tier_hook_4682_ && tw_tier_ctx_4682_ != nullptr);
+                            if (tier_ok) {
+                                // Fast 1-arg identity leaf closure: zero stack buffers, zero Env.
+                                if (nargs == 1 && body_tag == aura::ast::NodeTag::Variable &&
+                                    cl_ref.params[0] == cl_ref.flat->sym_id(cl_ref.body_id)) {
+                                    const auto arg_id = cs.child[1];
+                                    types::EvalValue av{};
+                                    if (!try_fast_call_arg(&flat, &pool, arg_id, env, av)) {
+                                        std::optional<EvalResult> hot_arg;
+                                        if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
+                                            flat.node_gen_for(arg_id) == flat.generation()) {
+                                            HotArgDepthGuard5838 dg;
+                                            if (dg.ok)
+                                                hot_arg =
+                                                    try_eval_flat_hot(flat, pool, arg_id, env);
+                                        }
+                                        if (hot_arg) {
+                                            if (!*hot_arg)
+                                                return std::move(*hot_arg);
+                                            av = **hot_arg;
+                                        } else {
+                                            auto ar = eval_flat(flat, pool, arg_id, env);
+                                            if (!ar)
+                                                return ar;
+                                            av = *ar;
+                                        }
+                                    }
+                                    if (is_error(av))
+                                        return EvalResult(av);
+                                    if (!is_cell(av)) {
+                                        if (mslot.ok && mslot.cid == cid &&
+                                            mslot.instance_id == instance_id()) {
+                                            feedback_enter_call_hot_5838(cid, mslot.cl.name, &av,
+                                                                         1u, mslot.fb_cooled_epoch);
+                                        }
+                                        if (compiler_metrics_)
+                                            note_tw_closure_call_5066(
+                                                static_cast<CompilerMetrics*>(compiler_metrics_));
+                                        note_tw_meta_probe_5066(*this, true);
+                                        return EvalResult(av);
+                                    }
+                                } else if (cl_ref.flat == &flat && cl_ref.pool == &pool &&
+                                           flat.node_gen_for(cl_ref.body_id) == flat.generation()) {
+                                    ast::NodeId cl_body_id = cl_ref.body_id;
+                                    EnvId cl_env_id = cl_ref.env_id;
+                                    std::uint64_t cl_bridge_epoch = cl_ref.bridge_epoch;
+                                    std::uint64_t cl_lifetime_version = cl_ref.lifetime_version;
+                                    std::uint64_t cl_workspace_epoch = cl_ref.workspace_epoch;
+                                    std::array<aura::ast::SymId, 8> cl_params;
+                                    for (std::size_t pi = 0; pi < nargs; ++pi)
+                                        cl_params[pi] = cl_ref.params[pi];
+                                    std::array<aura::ast::NodeId, 8> arg_nodes;
+                                    for (std::size_t pi = 0; pi < nargs; ++pi)
+                                        arg_nodes[pi] = cs.child[pi + 1];
+                                    std::array<types::EvalValue, 9> pin_buf;
+                                    pin_buf[0] = fn_val;
+                                    std::size_t pin_n = 1;
+                                    std::optional<TwPinSpan> pin_guard;
+                                    auto ensure_pinned = [&]() {
+                                        if (!pin_guard)
+                                            pin_guard.emplace(TwPinSpan::Live{}, pin_buf.data(),
+                                                              &pin_n);
+                                    };
+                                    for (std::size_t i = 0; i < nargs; ++i) {
+                                        types::EvalValue av{};
+                                        const auto arg_id = arg_nodes[i];
+                                        if (!try_fast_call_arg(&flat, &pool, arg_id, env, av)) {
+                                            ensure_pinned();
+                                            std::optional<EvalResult> hot_arg;
+                                            if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
+                                                flat.node_gen_for(arg_id) == flat.generation()) {
+                                                HotArgDepthGuard5838 dg;
+                                                if (dg.ok)
+                                                    hot_arg =
+                                                        try_eval_flat_hot(flat, pool, arg_id, env);
+                                            }
+                                            if (hot_arg) {
+                                                if (!*hot_arg)
+                                                    return std::move(*hot_arg);
+                                                av = **hot_arg;
+                                            } else {
+                                                auto ar = eval_flat(flat, pool, arg_id, env);
+                                                if (!ar)
+                                                    return ar;
+                                                av = *ar;
+                                            }
+                                        }
+                                        if (is_error(av))
+                                            return EvalResult(av);
+                                        pin_buf[i + 1] = av;
+                                        pin_n = i + 2;
+                                        if (!eval_val_is_immediate_5838(av))
+                                            ensure_pinned();
+                                    }
+                                    if (mslot.ok && mslot.cid == cid &&
+                                        mslot.instance_id == instance_id()) {
+                                        const auto nnote = std::min(
+                                            nargs,
+                                            static_cast<std::size_t>(feedback::kMaxUserArgs));
+                                        feedback_enter_call_hot_5838(
+                                            cid, mslot.cl.name, pin_buf.data() + 1,
+                                            static_cast<std::uint32_t>(nnote),
+                                            mslot.fb_cooled_epoch);
+                                    }
+                                    if (compiler_metrics_)
+                                        note_tw_closure_call_5066(
+                                            static_cast<CompilerMetrics*>(compiler_metrics_));
+                                    note_tw_meta_probe_5066(*this, true);
+                                    if (body_tag == aura::ast::NodeTag::Variable) {
+                                        const auto bsym = flat.sym_id(cl_body_id);
+                                        for (std::size_t pi = 0; pi < nargs; ++pi) {
+                                            if (cl_params[pi] == bsym) {
+                                                if (!is_cell(pin_buf[pi + 1]))
+                                                    return EvalResult(pin_buf[pi + 1]);
+                                                break;
+                                            }
+                                        }
+                                    } else if (body_tag == aura::ast::NodeTag::LiteralInt) {
+                                        const auto bmark = flat.marker(cl_body_id);
+                                        if (bmark == aura::ast::SyntaxMarker::BoolLiteral)
+                                            return EvalResult(
+                                                make_bool(flat.int_val(cl_body_id) != 0));
+                                        if (bmark == aura::ast::SyntaxMarker::EmptyList)
+                                            return EvalResult(make_void());
+                                        return EvalResult(
+                                            make_int_or_promote(flat.int_val(cl_body_id)));
+                                    }
+                                    static constexpr std::size_t kHotMaxDepth = 512;
+                                    std::size_t& c_depth =
+                                        aura::serve::aura_eval_c_stack_depth_slot();
+                                    if (c_depth < kHotMaxDepth) {
+                                        Closure cl_view;
+                                        cl_view.flat = &flat;
+                                        cl_view.pool = &pool;
+                                        cl_view.body_id = cl_body_id;
+                                        cl_view.env_id = cl_env_id;
+                                        cl_view.bridge_epoch = cl_bridge_epoch;
+                                        cl_view.lifetime_version = cl_lifetime_version;
+                                        cl_view.workspace_epoch = cl_workspace_epoch;
+                                        CallEnvLease5838 lease;
+                                        if (lease.env != nullptr &&
+                                            try_init_delegated_call_env(cl_view, *lease.env)) {
+                                            lease.env->bind_params_symid_deferred(
+                                                std::span<const aura::ast::SymId>(cl_params.data(),
+                                                                                  nargs),
+                                                std::span<const types::EvalValue>(
+                                                    pin_buf.data() + 1, nargs));
+                                            ensure_pinned();
+                                            ++c_depth;
+                                            struct HotDepthPop {
+                                                std::size_t& d;
+                                                ~HotDepthPop() { --d; }
+                                            } depth_pop{c_depth};
+                                            if (auto body_hot = try_eval_flat_hot(
+                                                    flat, pool, cl_body_id, *lease.env))
+                                                return body_hot;
+                                            try {
+                                                return eval_flat_body(flat, pool, cl_body_id,
+                                                                      *lease.env);
+                                            } catch (const env_frame_arena::Exhausted& ex) {
+                                                return EvalResult(std::unexpected(
+                                                    Diagnostic{ErrorKind::OutOfMemory,
+                                                               std::string(ex.what())}));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // #5066: CLI integer calls, including ones inside a fiber body. Scheduler
     // fibers stay on the lookup below (g_current_fiber != nullptr).
     if (aura::serve::g_current_fiber == nullptr && !env.is_shared_top_env()) {
@@ -10118,12 +10485,284 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
     if (!env.binding_mirrors_aligned())
         return std::nullopt;
     const auto uid = static_cast<std::uint32_t>(id);
-    if (uid >= name_res_by_node().size())
+    const auto& nrb = name_res_by_node();
+    if (uid >= nrb.size())
         return std::nullopt;
-    const auto e = name_res_by_node()[uid];
-    if (e.kind != NameResEntry::Kind::PrimCall || e.nchild == 0 || e.nchild > 8)
+    const auto e = nrb[uid];
+    if (e.nchild == 0 || e.nchild > 8)
         return std::nullopt;
     if (e.top_gen != top_bind_gen_ || e.cap != env.cap_snapshot().get())
+        return std::nullopt;
+    if (e.kind == NameResEntry::Kind::CallNoPrim) {
+        // Issue #5838 phase 3/4: direct closure & PURE aura_ext dispatch from
+        // the cached CallNoPrim descriptor, bypassing eval_flat_body,
+        // eval_flat_prepare_visit, special-form/macro probes, and Env mallocs.
+        if (e.aux != macro_gen_tag())
+            return std::nullopt;
+        const auto nchild = e.nchild;
+        const auto sym = e.sym;
+        std::array<aura::ast::NodeId, 8> children{};
+        for (std::uint8_t i = 0; i < nchild; ++i) {
+            children[i] = e.child[i];
+            if (children[i] >= flat.size())
+                return std::nullopt;
+        }
+        if (flat.tag(children[0]) != aura::ast::NodeTag::Variable ||
+            flat.sym_id(children[0]) != sym)
+            return std::nullopt;
+        if (local_symid_fast_5838(env, sym))
+            return std::nullopt;
+        // Direct top-cell/top-value lookup (local shadow already ruled out above).
+        types::EvalValue fn_val{};
+        bool got_fn = false;
+        bool fn_is_direct = false;
+        std::uint32_t fn_top_cell = 0;
+        if (primitives_detail::t_fiber_cow_overlay_depth == 0) {
+            const void* cap = env.cap_snapshot().get();
+            const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
+            const auto bn = top_env().bindings_symid().size();
+            const auto cn = cells_.size();
+            const auto fg = flat.generation();
+            const auto fuid = flat.name_res_uid();
+            for (std::size_t i = 0; i < 16; ++i) {
+                const auto& s = tls_top_cell_var_5066[i];
+                if (s.flat == &flat && s.flat_uid == fuid && s.sym == sym && s.cap == cap &&
+                    s.top_gen == tg && s.bind_n == bn && s.cells_n == cn && s.flat_gen == fg) {
+                    if (s.is_direct) {
+                        fn_val = s.direct_val;
+                        fn_is_direct = true;
+                        got_fn = true;
+                    } else if (s.cell < cells_.size()) {
+                        const auto cv = cells_[s.cell];
+                        if (!is_void(cv) || cell_nil_assigned(s.cell)) {
+                            fn_val = cv;
+                            fn_top_cell = static_cast<std::uint32_t>(s.cell);
+                            got_fn = true;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (!got_fn || !is_closure(fn_val))
+            return std::nullopt;
+        const auto cid = as_closure_id(fn_val);
+        const auto nargs = static_cast<std::size_t>(nchild - 1);
+        // Subcase A: PURE aura_ext direct call (no eval_flat_body, no std::vector).
+        if (types::is_ffi_closure_id(cid)) {
+            if (auto ext = ext_inline_callee(cid); ext && ext->nargs == nargs && nargs <= 4) {
+                std::array<types::EvalValue, 5> pin_buf{};
+                pin_buf[0] = fn_val;
+                std::size_t pin_n = 1;
+                std::optional<TwPinSpan> pin_guard;
+                auto ensure_pinned = [&]() {
+                    if (!pin_guard)
+                        pin_guard.emplace(TwPinSpan::Live{}, pin_buf.data(), &pin_n);
+                };
+                std::array<std::int64_t, 4> words{};
+                for (std::size_t i = 0; i < nargs; ++i) {
+                    types::EvalValue av{};
+                    const auto arg_id = children[i + 1];
+                    if (!try_fast_call_arg(&flat, &pool, arg_id, env, av)) {
+                        ensure_pinned();
+                        std::optional<EvalResult> hot_arg;
+                        if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
+                            flat.node_gen_for(arg_id) == flat.generation()) {
+                            HotArgDepthGuard5838 depth_guard;
+                            if (depth_guard.ok)
+                                hot_arg = try_eval_flat_hot(flat, pool, arg_id, env);
+                        }
+                        if (hot_arg) {
+                            if (!*hot_arg)
+                                return std::move(*hot_arg);
+                            av = **hot_arg;
+                        } else {
+                            auto ar = eval_flat(flat, pool, arg_id, env);
+                            if (!ar)
+                                return ar;
+                            av = *ar;
+                        }
+                    }
+                    if (is_error(av) && !is_string(av))
+                        return EvalResult(av);
+                    pin_buf[i + 1] = av;
+                    pin_n = i + 2;
+                    if (!eval_val_is_immediate_5838(av))
+                        ensure_pinned();
+                    words[i] = av.val;
+                }
+                std::int64_t raw = 0;
+                std::array<char, 8> err{};
+                if (aura_ext_invoke(ext->fn, words.data(), nargs, 0, &raw, err.data(),
+                                    err.size()) == 0) {
+                    if (auto* cm = static_cast<CompilerMetrics*>(compiler_metrics_))
+                        cm->closure_ffi_calls.fetch_add(1, std::memory_order_relaxed);
+                    return EvalResult(EvalValue{raw});
+                }
+            }
+            return std::nullopt;
+        }
+        // Subcase B: tree-walker user closure from TLS TwCallMeta cache.
+        auto* mslot = tw_meta_lookup_5066(instance_id(), cid, closures_apply_epoch());
+        if (mslot == nullptr)
+            return std::nullopt;
+        const TwCallMeta& cl_ref = mslot->cl;
+        if (cl_ref.dotted || cl_ref.flat == nullptr || cl_ref.body_id == aura::ast::NULL_NODE ||
+            cl_ref.body_id >= cl_ref.flat->size() || cl_ref.params.size() != nargs ||
+            cl_ref.linear_state != 0 || cl_ref.must_deopt_before_next_call ||
+            cl_ref.package_frame != 0 || aura_host_any_arity_noted() ||
+            production_eval_flat_commit_readiness_refuse(
+                static_cast<CompilerMetrics*>(compiler_metrics_)))
+            return std::nullopt;
+        const auto cl_body_tag_check = cl_ref.flat->tag(cl_ref.body_id);
+        if ((tw_tier_hook_4682_ && tw_tier_ctx_4682_ != nullptr) && !mslot->tier_ineligible &&
+            cl_body_tag_check != aura::ast::NodeTag::Variable &&
+            cl_body_tag_check != aura::ast::NodeTag::LiteralInt)
+            return std::nullopt;
+        if (cl_ref.flat == workspace_flat_ &&
+            cl_ref.workspace_epoch != Closure::kNoWorkspaceEpoch &&
+            !any_active_mutation_boundary() && !eval_current_holds_shared_pin() &&
+            cl_ref.workspace_epoch != workspace_mutation_epoch_.load(std::memory_order_acquire))
+            return std::nullopt;
+        // Populate O(1) direct-mapped CallClosureSite5838 slot for future calls.
+        {
+            const std::size_t mslot_idx =
+                static_cast<std::size_t>(mslot - &tls_tw_meta_5066.slots[0]);
+            if (mslot_idx < std::size(tls_tw_meta_5066.slots)) {
+                auto& dslot = tls_call_closure_5838[id & 63u];
+                dslot.flat = &flat;
+                dslot.flat_uid = flat.name_res_uid();
+                dslot.call_id = id;
+                dslot.sym = sym;
+                dslot.cap = env.cap_snapshot().get();
+                dslot.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                dslot.cells_n = cells_.size();
+                dslot.flat_gen = flat.generation();
+                dslot.macro_gen = macro_gen_tag();
+                dslot.top_cell = fn_top_cell;
+                dslot.is_direct = fn_is_direct;
+                dslot.direct_val = fn_val;
+                dslot.nchild = nchild;
+                dslot.meta_slot = static_cast<std::uint8_t>(mslot_idx);
+                dslot.child = children;
+            }
+        }
+        // Copy only lightweight scalar fields + inline param SymIds before
+        // evaluating arguments (nested calls may evict TLS slots; no std::string
+        // or std::vector copy!).
+        ast::FlatAST* const cl_flat = cl_ref.flat;
+        ast::StringPool* const cl_pool = cl_ref.pool;
+        const ast::NodeId cl_body_id = cl_ref.body_id;
+        const EnvId cl_env_id = cl_ref.env_id;
+        const std::uint64_t cl_bridge_epoch = cl_ref.bridge_epoch;
+        const std::uint64_t cl_lifetime_version = cl_ref.lifetime_version;
+        const std::uint64_t cl_workspace_epoch = cl_ref.workspace_epoch;
+        std::array<aura::ast::SymId, 8> cl_params{};
+        for (std::size_t pi = 0; pi < nargs; ++pi)
+            cl_params[pi] = cl_ref.params[pi];
+        // Evaluate arguments (leaf fast path -> nested try_eval_flat_hot -> eval_flat).
+        std::array<types::EvalValue, 9> pin_buf{};
+        pin_buf[0] = fn_val;
+        std::size_t pin_n = 1;
+        std::optional<TwPinSpan> pin_guard;
+        auto ensure_pinned = [&]() {
+            if (!pin_guard)
+                pin_guard.emplace(TwPinSpan::Live{}, pin_buf.data(), &pin_n);
+        };
+        for (std::size_t i = 0; i < nargs; ++i) {
+            types::EvalValue av{};
+            const auto arg_id = children[i + 1];
+            if (!try_fast_call_arg(&flat, &pool, arg_id, env, av)) {
+                ensure_pinned();
+                std::optional<EvalResult> hot_arg;
+                if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
+                    flat.node_gen_for(arg_id) == flat.generation())
+                    hot_arg = try_eval_flat_hot(flat, pool, arg_id, env);
+                if (hot_arg) {
+                    if (!*hot_arg)
+                        return std::move(*hot_arg);
+                    av = **hot_arg;
+                } else {
+                    auto ar = eval_flat(flat, pool, arg_id, env);
+                    if (!ar)
+                        return ar;
+                    av = *ar;
+                }
+            }
+            if (is_error(av))
+                return EvalResult(av);
+            pin_buf[i + 1] = av;
+            pin_n = i + 2;
+            if (!eval_val_is_immediate_5838(av))
+                ensure_pinned();
+        }
+        if (mslot->ok && mslot->cid == cid && mslot->instance_id == instance_id()) {
+            const auto nnote = std::min(nargs, static_cast<std::size_t>(feedback::kMaxUserArgs));
+            feedback_enter_call_hot_5838(cid, mslot->cl.name, pin_buf.data() + 1,
+                                         static_cast<std::uint32_t>(nnote), mslot->fb_cooled_epoch);
+        }
+        if (compiler_metrics_)
+            note_tw_closure_call_5066(static_cast<CompilerMetrics*>(compiler_metrics_));
+        note_tw_meta_probe_5066(*this, true);
+        // Leaf-bodied closure: zero Env, zero eval_flat_body.
+        const auto body_tag = cl_flat->tag(cl_body_id);
+        if (body_tag == aura::ast::NodeTag::Variable) {
+            const auto bsym = cl_flat->sym_id(cl_body_id);
+            for (std::size_t pi = 0; pi < nargs; ++pi) {
+                if (cl_params[pi] == bsym) {
+                    if (!is_cell(pin_buf[pi + 1]))
+                        return EvalResult(pin_buf[pi + 1]);
+                    break;
+                }
+            }
+        } else if (body_tag == aura::ast::NodeTag::LiteralInt) {
+            const auto bmark = cl_flat->marker(cl_body_id);
+            if (bmark == aura::ast::SyntaxMarker::BoolLiteral)
+                return EvalResult(make_bool(cl_flat->int_val(cl_body_id) != 0));
+            if (bmark == aura::ast::SyntaxMarker::EmptyList)
+                return EvalResult(make_void());
+            return EvalResult(make_int_or_promote(cl_flat->int_val(cl_body_id)));
+        }
+        // Non-leaf same-flat, same-pool closure: pooled lazy-mirror call frame
+        // + direct try_eval_flat_hot body entry (falls through to eval_flat_body).
+        if (cl_flat == &flat && cl_pool == &pool &&
+            flat.node_gen_for(cl_body_id) == flat.generation()) {
+            static constexpr std::size_t kHotMaxDepth = 512;
+            std::size_t& c_depth = aura::serve::aura_eval_c_stack_depth_slot();
+            if (c_depth >= kHotMaxDepth)
+                return std::nullopt;
+            Closure cl_view;
+            cl_view.flat = cl_flat;
+            cl_view.pool = cl_pool;
+            cl_view.body_id = cl_body_id;
+            cl_view.env_id = cl_env_id;
+            cl_view.bridge_epoch = cl_bridge_epoch;
+            cl_view.lifetime_version = cl_lifetime_version;
+            cl_view.workspace_epoch = cl_workspace_epoch;
+            CallEnvLease5838 lease;
+            if (lease.env != nullptr && try_init_delegated_call_env(cl_view, *lease.env)) {
+                lease.env->bind_params_symid_deferred(
+                    std::span<const aura::ast::SymId>(cl_params.data(), nargs),
+                    std::span<const types::EvalValue>(pin_buf.data() + 1, nargs));
+                ensure_pinned();
+                ++c_depth;
+                struct HotDepthPop {
+                    std::size_t& d;
+                    ~HotDepthPop() { --d; }
+                } depth_pop{c_depth};
+                if (auto body_hot = try_eval_flat_hot(flat, pool, cl_body_id, *lease.env))
+                    return body_hot;
+                try {
+                    return eval_flat_body(flat, pool, cl_body_id, *lease.env);
+                } catch (const env_frame_arena::Exhausted& ex) {
+                    return EvalResult(std::unexpected(
+                        Diagnostic{ErrorKind::OutOfMemory, std::string(ex.what())}));
+                }
+            }
+        }
+        return std::nullopt;
+    }
+    if (e.kind != NameResEntry::Kind::PrimCall)
         return std::nullopt;
     if (e.aux >= primitives_.slot_count())
         return std::nullopt;
@@ -10133,9 +10772,10 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
     }
     if (flat.tag(e.child[0]) != aura::ast::NodeTag::Variable || flat.sym_id(e.child[0]) != e.sym)
         return std::nullopt;
-    if (env.local_symid_last(e.sym))
+    if (local_symid_fast_5838(env, e.sym))
         return std::nullopt;
     const std::string& cname = primitives_.name_for_slot(e.aux);
+    const std::uint32_t pflags = primitives_.effect_word_fast(e.aux);
     // Issue #4599 follow-up: remember_prim_call never stores if/and/or
     // (the eager path must not run them), so the per-visit name compares
     // here were dead weight on every cached primitive call.
@@ -10145,35 +10785,54 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         return std::nullopt;
     const auto nargs = static_cast<std::size_t>(e.nchild - 1);
     std::array<types::EvalValue, 8> buf{};
-    // Issue #4611: the argument buffer must be a ROOT from the first
-    // argument on. Pinning it after the loop left the already-evaluated
-    // arguments unrooted while a later argument was evaluated: the
-    // nested eval reaches the top of its own TCO loop, where the
-    // periodic reclaim (maybe_reclaim_tw_unreachable) marks and sweeps
-    // the file heap. An earlier argument's freshly minted pair was not
-    // reachable from any root (env frame / pinned vector / pinned
-    // result) and the sweep freed it, so the call continued with a
-    // dangling pair. The pin now carries a LIVE count so the rooted
-    // prefix grows with the buffer.
+    // Issue #4611 / #5838: pin lazily — immediate leaf arguments (fixnums,
+    // bools, void) require no GC rooting, while any non-leaf eval or heap ref
+    // engages TwPinSpan immediately before a potential GC safepoint.
     std::size_t buf_n = 0;
-    TwPinSpan pin(TwPinSpan::Live{}, buf.data(), &buf_n);
+    std::optional<TwPinSpan> pin;
+    auto ensure_buf_pinned = [&]() {
+        if (!pin)
+            pin.emplace(TwPinSpan::Live{}, buf.data(), &buf_n);
+    };
+    const bool is_err_q = (pflags & Primitives::kPrimHotErrorQ) != 0;
+    const bool is_disp = (pflags & Primitives::kPrimHotDisplay) != 0;
     for (std::size_t i = 0; i < nargs; ++i) {
-        auto ar = eval_flat(flat, pool, e.child[i + 1], env);
-        if (!ar)
-            return ar;
+        types::EvalValue av{};
+        const auto arg_id = e.child[i + 1];
+        if (!try_fast_call_arg(&flat, &pool, arg_id, env, av)) {
+            ensure_buf_pinned();
+            std::optional<EvalResult> hot_arg;
+            if (flat.tag(arg_id) == aura::ast::NodeTag::Call &&
+                flat.node_gen_for(arg_id) == flat.generation()) {
+                HotArgDepthGuard5838 depth_guard;
+                if (depth_guard.ok)
+                    hot_arg = try_eval_flat_hot(flat, pool, arg_id, env);
+            }
+            if (hot_arg) {
+                if (!*hot_arg)
+                    return std::move(*hot_arg);
+                av = **hot_arg;
+            } else {
+                auto ar = eval_flat(flat, pool, arg_id, env);
+                if (!ar)
+                    return ar;
+                av = *ar;
+            }
+        }
         // Issue #4596 / #4456: error? observes; display escapes only in try.
-        if (is_error(*ar) && !is_string(*ar) && cname != "error?" &&
-            (cname != "display" || try_body_depth_ctx() > 0))
-            return ar;
-        buf[i] = std::move(*ar);
+        if (is_error(av) && !is_string(av) && !is_err_q && (!is_disp || try_body_depth_ctx() > 0))
+            return EvalResult(av);
+        buf[i] = av;
         // Publish the freshly rooted argument before the next argument
         // can trigger a reclaim.
         buf_n = i + 1;
+        if (!eval_val_is_immediate_5838(av))
+            ensure_buf_pinned();
     }
     // Issue #4524: the named-let step `(+ i 1)` is the armed node. Integer
     // arithmetic still goes through the prim (overflow promotes).
-    if (nargs == 2 && g_float_local_arm.matches(id) &&
-        (cname == "+" || cname == "-" || cname == "*")) {
+    if (nargs == 2 && (pflags & Primitives::kPrimHotFloatArith) != 0 &&
+        g_float_local_arm.matches(id)) {
         const types::EvalValue& x = buf[0];
         const types::EvalValue& y = buf[1];
         const bool xi = is_int(x);
@@ -10201,7 +10860,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
     // Issue #5190: the remembered prim call skips the slow path's operand
     // push. The second hash-set! in a loop would otherwise still demand Mutate.
     const bool track_hash =
-        (cname == "hash-set!" || cname == "hash-remove!") && nargs > 0 && is_hash(buf[0]);
+        (pflags & Primitives::kPrimHotHashMut) != 0 && nargs > 0 && is_hash(buf[0]);
     if (track_hash)
         aura_hash_mutate_operand_push(buf[0].val);
     struct HashOperandPop {
@@ -10214,7 +10873,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
     // Issue #5195: the remembered prim call needs the vector operand too —
     // the second vector-set! of a loop runs here, not on the slow path.
     const bool track_vec =
-        (cname == "vector-set!" || cname == "vector-fill!") && nargs > 0 && is_vector(buf[0]);
+        (pflags & Primitives::kPrimHotVecMut) != 0 && nargs > 0 && is_vector(buf[0]);
     if (track_vec)
         aura_vector_mutate_operand_push(
             vector_is_workspace_reachable(static_cast<std::size_t>(as_vector_idx(buf[0]))) ? 0 : 1);
@@ -10234,6 +10893,23 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
                                 aura::ast::NodeId id, const Env& env, bool allow_file_diag_arm) {
     static constexpr std::size_t MAX_C_STACK_DEPTH = 512;
     std::size_t& c_stack_depth = aura::serve::aura_eval_c_stack_depth_slot();
+    // Issue #5838 phase 4: nested sub-expressions on the active flat & pool
+    // attempt try_eval_flat_hot BEFORE constructing eval_flat_body's TCO/root
+    // guards and running eval_flat_prepare_visit.
+    if (c_stack_depth > 0 && c_stack_depth < MAX_C_STACK_DEPTH && tls_fast_flat_5066 == &flat &&
+        current_pool_.load(std::memory_order_relaxed) == &pool &&
+        (!allow_file_diag_arm || !require_failure_is_diagnostic_ ||
+         file_diag_root_flat() != nullptr) &&
+        !aura::perf_obs::alloc_sampling_enabled() && id < flat.size() &&
+        flat.node_gen_for(id) == flat.generation()) {
+        ++c_stack_depth;
+        struct NestedHotDepthPop {
+            std::size_t& d;
+            ~NestedHotDepthPop() { --d; }
+        } nested_pop{c_stack_depth};
+        if (auto hot = try_eval_flat_hot(flat, pool, id, env))
+            return std::move(*hot);
+    }
     struct FastFlatScope5066 {
         const aura::ast::FlatAST* prev;
         explicit FastFlatScope5066(const aura::ast::FlatAST* f)
@@ -10247,12 +10923,16 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
     aura::perf_obs::AllocSiteTrampolineGuard alloc_site_guard_5720;
     if (c_stack_depth == 0) {
         tls_fast_i_clear_5066();
+        tls_call_closure_clear_5838();
         // Closure ids and the apply epoch restart per CompilerService. A
         // thread-local meta hit would run another service's body.
         // Issue #5532: clear every slot. The hit/lookup burst stays — the
         // caller flushes it after this eval returns.
-        for (auto& s : tls_tw_meta_5066.slots)
+        for (auto& s : tls_tw_meta_5066.slots) {
             s.ok = false;
+            s.tier_ineligible = false;
+            s.fb_cooled_epoch = 0;
+        }
     }
     // Issue #4745 follow-up: the #4599 per-node memo is keyed by NodeId and
     // scoped to one flat. A workspace/rebuilt flat can keep the same address
@@ -10438,6 +11118,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_macrodef(EvalFlatCursor& cur,
         MacroDef{std::move(param_names),        is_dotted, is_hygienic, is_preserved, f, p, body_id,
                  eval_program_for_pool(p),
                  /*stdlib_module=*/stdlib_owned};
+    bump_macro_gen();
     note_macro_def_4901(std::string(name)); // Issue #4901
     macros_epoch_4894_.fetch_add(1, std::memory_order_acq_rel);
     return FlatStep::ret(EvalResult(make_void()));
@@ -11746,16 +12427,20 @@ namespace {
     }
 } // namespace
 
-bool Evaluator::try_fast_variable_read(const aura::ast::FlatAST* flat,
-                                       const aura::ast::StringPool* pool,
-                                       const aura::ast::NodeView& v, const Env& eval_env,
-                                       types::EvalValue& out) const {
+bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
+                                           const aura::ast::StringPool* pool,
+                                           aura::ast::SymId sym_id, const Env& eval_env,
+                                           types::EvalValue& out) const {
     if (primitives_detail::t_fiber_cow_overlay_depth != 0 || flat == nullptr || pool == nullptr ||
-        v.sym_id == aura::ast::INVALID_SYM)
+        sym_id == aura::ast::INVALID_SYM)
         return false;
-    if (eval_env.pool() == pool && eval_env.binding_mirrors_aligned()) {
-        if (auto local_ci = eval_env.lookup_local_cell_index_symid(v.sym_id)) {
-            const auto ci = static_cast<std::size_t>(*local_ci);
+    if (eval_env.pool() == pool && &eval_env != &top_ && eval_env.binding_mirrors_aligned()) {
+        if (auto loc = local_symid_fast_5838(eval_env, sym_id)) {
+            if (!is_cell(*loc)) {
+                out = *loc;
+                return true;
+            }
+            const auto ci = static_cast<std::size_t>(as_cell_id(*loc));
             if (ci < cells_.size()) {
                 const auto cv = cells_[ci];
                 if (!is_void(cv) || cell_nil_assigned(ci)) {
@@ -11763,16 +12448,26 @@ bool Evaluator::try_fast_variable_read(const aura::ast::FlatAST* flat,
                     return true;
                 }
             }
+            // Local shadow exists (uninitialized cell): never fall through to top_.
+            return false;
         }
     }
+    if (eval_env.parent() != nullptr)
+        return false;
+    const void* cap = eval_env.cap_snapshot().get();
     const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
     const auto bn = top_env().bindings_symid().size();
     const auto cn = cells_.size();
     const auto fg = flat->generation();
+    const auto fuid = flat->name_res_uid();
     for (std::size_t i = 0; i < 16; ++i) {
         const auto& s = tls_top_cell_var_5066[i];
-        if (s.flat == flat && s.flat_uid == flat->name_res_uid() && s.sym == v.sym_id &&
+        if (s.flat == flat && s.flat_uid == fuid && s.sym == sym_id && s.cap == cap &&
             s.top_gen == tg && s.bind_n == bn && s.cells_n == cn && s.flat_gen == fg) {
+            if (s.is_direct) {
+                out = s.direct_val;
+                return true;
+            }
             if (s.cell < cells_.size()) {
                 const auto cv = cells_[s.cell];
                 if (!is_void(cv) || cell_nil_assigned(s.cell)) {
@@ -11786,15 +12481,32 @@ bool Evaluator::try_fast_variable_read(const aura::ast::FlatAST* flat,
     return false;
 }
 
+bool Evaluator::try_fast_variable_read(const aura::ast::FlatAST* flat,
+                                       const aura::ast::StringPool* pool,
+                                       const aura::ast::NodeView& v, const Env& eval_env,
+                                       types::EvalValue& out) const {
+    return try_fast_variable_read_sym(flat, pool, v.sym_id, eval_env, out);
+}
+
 bool Evaluator::try_fast_call_arg(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
                                   aura::ast::NodeId id, const Env& eval_env,
                                   types::EvalValue& out) const {
-    if (flat == nullptr)
+    if (flat == nullptr || id >= flat->size())
         return false;
-    const auto v = flat->get(id);
-    if (v.tag == aura::ast::NodeTag::Variable)
-        return try_fast_variable_read(flat, pool, v, eval_env, out);
-    return fast_literal_value(v, out);
+    const auto tag = flat->tag(id);
+    if (tag == aura::ast::NodeTag::Variable)
+        return try_fast_variable_read_sym(flat, pool, flat->sym_id(id), eval_env, out);
+    if (tag == aura::ast::NodeTag::LiteralInt) {
+        const auto mark = flat->marker(id);
+        if (mark == aura::ast::SyntaxMarker::BoolLiteral)
+            out = types::make_bool(flat->int_val(id) != 0);
+        else if (mark == aura::ast::SyntaxMarker::EmptyList)
+            out = types::make_void();
+        else
+            out = types::make_int_or_promote(flat->int_val(id));
+        return true;
+    }
+    return false;
 }
 
 Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
@@ -11851,7 +12563,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 if (auto loc = start.local_symid_last(sym))
                     return loc;
             }
-            const bool frame_empty = start.bindings().empty() && start.bindings_symid().empty();
+            const bool frame_empty = start.bindings_symid().empty() && start.bindings().empty();
             const bool live_safe_empty = cs ? (frame_empty && cs->live_safe_top)
                                             : (frame_empty && start.parent_id() != NULL_ENV_ID);
             if (live_safe_empty)
@@ -11945,6 +12657,39 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         if (cval) {
             if (!is_cell(*cval)) {
                 remember_resolved_var(current_id, v.sym_id, eval_env, *cval);
+                if (eval_env.parent() == nullptr && !is_void(*cval)) {
+                    const auto cname_sv = p->resolve(v.sym_id);
+                    if (!cname_sv.empty()) {
+                        if (auto top_ci = top_env().lookup_cell_index(cname_sv);
+                            top_ci && *top_ci < cells_.size() && cells_[*top_ci] == *cval) {
+                            auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                            s.flat = f;
+                            s.flat_uid = f->name_res_uid();
+                            s.sym = v.sym_id;
+                            s.cap = eval_env.cap_snapshot().get();
+                            s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                            s.bind_n = top_env().bindings_symid().size();
+                            s.cells_n = cells_.size();
+                            s.flat_gen = f->generation();
+                            s.cell = static_cast<std::uint64_t>(*top_ci);
+                            s.is_direct = false;
+                        } else if (auto top_b = top_env().lookup_local_binding(cname_sv);
+                                   top_b && !is_cell(*top_b) && *top_b == *cval) {
+                            auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                            s.flat = f;
+                            s.flat_uid = f->name_res_uid();
+                            s.sym = v.sym_id;
+                            s.cap = eval_env.cap_snapshot().get();
+                            s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                            s.bind_n = top_env().bindings_symid().size();
+                            s.cells_n = cells_.size();
+                            s.flat_gen = f->generation();
+                            s.cell = 0;
+                            s.is_direct = true;
+                            s.direct_val = *cval;
+                        }
+                    }
+                }
                 return FlatStep::ret(EvalResult(*cval));
             }
             const auto ci = as_cell_id(*cval);
@@ -11952,6 +12697,26 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             // is a value, not an uninitialized placeholder.
             if (ci < cells_.size() && (!is_void(cells_[ci]) || cell_nil_assigned(ci))) {
                 remember_resolved_var(current_id, v.sym_id, eval_env, *cval);
+                if (eval_env.parent() == nullptr) {
+                    const auto cname_sv = p->resolve(v.sym_id);
+                    if (!cname_sv.empty()) {
+                        if (auto top_ci = top_env().lookup_cell_index(cname_sv);
+                            top_ci &&
+                            static_cast<std::uint64_t>(*top_ci) == static_cast<std::uint64_t>(ci)) {
+                            auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                            s.flat = f;
+                            s.flat_uid = f->name_res_uid();
+                            s.sym = v.sym_id;
+                            s.cap = eval_env.cap_snapshot().get();
+                            s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                            s.bind_n = top_env().bindings_symid().size();
+                            s.cells_n = cells_.size();
+                            s.flat_gen = f->generation();
+                            s.cell = static_cast<std::uint64_t>(ci);
+                            s.is_direct = false;
+                        }
+                    }
+                }
                 return FlatStep::ret(EvalResult(cells_[ci]));
             }
             // void cell / OOB: the prim-reexport decision
@@ -12017,10 +12782,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         // but uninitialized — do not report unbound).
         if (is_cell(*val)) {
             auto ci = as_cell_id(*val);
-            // Issue #5740: remember the top cell index for the fiber read
-            // cache. Only a top_ binding is cached; a capture of the same
-            // name resolves to a different cell and fails the compare.
-            if (v.sym_id != aura::ast::INVALID_SYM && !name.empty()) {
+            // Issue #5740/#5838: remember the top cell index for the fast read
+            // cache. Only a top_ binding is cached; a capture of the same name
+            // resolves to a different cell and fails the compare.
+            if (v.sym_id != aura::ast::INVALID_SYM && !name.empty() &&
+                eval_env.parent() == nullptr) {
                 if (auto top_ci = top_env().lookup_cell_index(name);
                     top_ci &&
                     static_cast<std::uint64_t>(*top_ci) == static_cast<std::uint64_t>(ci)) {
@@ -12028,11 +12794,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     s.flat = f;
                     s.flat_uid = f->name_res_uid();
                     s.sym = v.sym_id;
+                    s.cap = eval_env.cap_snapshot().get();
                     s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                     s.bind_n = top_env().bindings_symid().size();
                     s.cells_n = cells_.size();
                     s.flat_gen = f->generation();
                     s.cell = static_cast<std::uint64_t>(ci);
+                    s.is_direct = false;
                 }
             }
             if (ci < cells_.size() && !is_void(cells_[ci]))
@@ -12049,6 +12817,39 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             if (auto ctor = adt_runtime_.find_ctor(var_name))
                 return FlatStep::ret(make_primitive(*ctor));
             return FlatStep::ret(make_void());
+        }
+        // Issue #5838: Env::lookup already dereferences top_ cells on live-top
+        // consults, so match either top_ cell (live deref) or direct top_ value.
+        if (v.sym_id != aura::ast::INVALID_SYM && !name.empty() && eval_env.parent() == nullptr &&
+            !is_void(*val)) {
+            if (auto top_ci = top_env().lookup_cell_index(name);
+                top_ci && *top_ci < cells_.size() && cells_[*top_ci] == *val) {
+                auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                s.flat = f;
+                s.flat_uid = f->name_res_uid();
+                s.sym = v.sym_id;
+                s.cap = eval_env.cap_snapshot().get();
+                s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                s.bind_n = top_env().bindings_symid().size();
+                s.cells_n = cells_.size();
+                s.flat_gen = f->generation();
+                s.cell = static_cast<std::uint64_t>(*top_ci);
+                s.is_direct = false;
+            } else if (auto top_b = top_env().lookup_local_binding(name);
+                       top_b && !is_cell(*top_b) && *top_b == *val) {
+                auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                s.flat = f;
+                s.flat_uid = f->name_res_uid();
+                s.sym = v.sym_id;
+                s.cap = eval_env.cap_snapshot().get();
+                s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                s.bind_n = top_env().bindings_symid().size();
+                s.cells_n = cells_.size();
+                s.flat_gen = f->generation();
+                s.cell = 0;
+                s.is_direct = true;
+                s.direct_val = *val;
+            }
         }
         return FlatStep::ret(*val);
     }
@@ -12563,10 +13364,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         const auto closure_epoch = closures_apply_epoch();
         const auto tw_instance = instance_id();
         bool tw_cache_hit = false;
+        bool tw_tier_ineligible = false;
         if (auto* slot = tw_meta_lookup_5066(tw_instance, cid, closure_epoch)) {
             copy_tw_meta_5066(cl, slot->cl);
             tw_closure = true;
             tw_cache_hit = true;
+            tw_tier_ineligible = slot->tier_ineligible;
         } else {
             std::shared_lock<std::shared_mutex> rlock(
                 closures_shards_[closures_shard_index(cid)].mu);
@@ -12733,11 +13536,22 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // Issue #5838 phase 2: same leaf argument fast path as the
             // primitive branch; expressions keep the recursive eval.
             types::EvalValue av{};
-            if (!try_fast_call_arg(f, p, v.child(i), eval_env, av)) {
-                auto ar = eval_flat(*f, *p, v.child(i), eval_env);
-                if (!ar)
-                    return FlatStep::ret(ar);
-                av = *ar;
+            const auto arg_id = v.child(i);
+            if (!try_fast_call_arg(f, p, arg_id, eval_env, av)) {
+                std::optional<EvalResult> hot_arg;
+                if (arg_id < f->size() && f->tag(arg_id) == aura::ast::NodeTag::Call &&
+                    f->node_gen_for(arg_id) == f->generation())
+                    hot_arg = try_eval_flat_hot(*f, *p, arg_id, eval_env);
+                if (hot_arg) {
+                    if (!*hot_arg)
+                        return FlatStep::ret(std::move(*hot_arg));
+                    av = **hot_arg;
+                } else {
+                    auto ar = eval_flat(*f, *p, arg_id, eval_env);
+                    if (!ar)
+                        return FlatStep::ret(ar);
+                    av = *ar;
+                }
             }
             if (is_error(av))
                 return FlatStep::ret(av);
@@ -12767,23 +13581,34 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // (CI: test_type_feedback_4568) and the caller's call-target
         // lattice never sees the callee.
         if (!cl.dotted && cl.flat != nullptr && cl.linear_state == 0 &&
-            !cl.must_deopt_before_next_call && cl.package_frame == 0) {
-            const auto body = cl.flat->get(cl.body_id);
+            !cl.must_deopt_before_next_call && cl.package_frame == 0 &&
+            cl.body_id != aura::ast::NULL_NODE && cl.body_id < cl.flat->size()) {
             const auto note_leaf_feedback = [&]() {
                 const auto nnote =
                     std::min(provided.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
                 feedback_enter_call(cid, cl.name, provided.data(),
                                     static_cast<std::uint32_t>(nnote));
             };
-            if (body.tag == aura::ast::NodeTag::Variable && cl.params.size() == 1 &&
-                provided.size() == 1 && body.sym_id == cl.params[0] && !is_cell(provided[0])) {
+            const auto body_tag = cl.flat->tag(cl.body_id);
+            if (body_tag == aura::ast::NodeTag::Variable && cl.params.size() == provided.size()) {
+                const auto bsym = cl.flat->sym_id(cl.body_id);
+                for (std::size_t pi = 0; pi < cl.params.size(); ++pi) {
+                    if (cl.params[pi] == bsym) {
+                        if (!is_cell(provided[pi])) {
+                            note_leaf_feedback();
+                            return FlatStep::ret(provided[pi]);
+                        }
+                        break;
+                    }
+                }
+            } else if (body_tag == aura::ast::NodeTag::LiteralInt) {
                 note_leaf_feedback();
-                return FlatStep::ret(provided[0]);
-            }
-            types::EvalValue literal{};
-            if (fast_literal_value(body, literal)) {
-                note_leaf_feedback();
-                return FlatStep::ret(literal);
+                const auto bmark = cl.flat->marker(cl.body_id);
+                if (bmark == aura::ast::SyntaxMarker::BoolLiteral)
+                    return FlatStep::ret(make_bool(cl.flat->int_val(cl.body_id) != 0));
+                if (bmark == aura::ast::SyntaxMarker::EmptyList)
+                    return FlatStep::ret(make_void());
+                return FlatStep::ret(make_int_or_promote(cl.flat->int_val(cl.body_id)));
             }
         }
         // Issue #4682 (6b): opt-in native tier (exact; the
@@ -12803,7 +13628,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // the call head is the name the slot was frozen under. Use it for
             // the tier key so a file-mode hot define can reach the hook.
             // Issue #5838: the name is resolved only when the hook can run.
-            const bool tier_armed = tw_tier_hook_4682_ && tw_tier_ctx != nullptr && !cl.dotted &&
+            const bool tier_armed = !tw_tier_ineligible && tw_tier_hook_4682_ &&
+                                    tw_tier_ctx != nullptr && !cl.dotted &&
                                     !cl.must_deopt_before_next_call;
             std::string_view tw_tier_name = cl.name;
             if (tier_armed && tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
@@ -12888,27 +13714,52 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         if (!reused) {
             // Drop the stamp before materialize re-enters eval.
             tco.live = false;
-            tail_env = materialize_call_env(cl.call_env_view());
-            tail_env->set_primitives(&primitives_);
-
-            // Issue #145: set the pool so bind_symid can mirror
-            if (cl.pool)
-                tail_env->set_pool(cl.pool);
-            for (std::size_t i = 0; i < cargs.size(); ++i) {
-                tail_env->bind_symid_fast(cl.params[i], std::move(cargs[i]));
-            }
-            if (cl.dotted && !cl.params.empty()) {
-                // Issue #4733: the hot dotted-call spine used
-                // a raw unlocked push_back; two bodies could
-                // land on the same index (wrong rest list) or
-                // race the vector growth. mint_pair locks the
-                // size+append.
-                types::EvalValue rest = make_void();
-                for (std::size_t i = rest_args.size(); i > 0; --i) {
-                    const auto pid = mint_pair(rest_args[i - 1], rest, /*check_quota=*/false);
-                    rest = make_pair(pid);
+            bool fast_bound = false;
+            if (!cl.dotted && cl.linear_state == 0 && cargs.size() == named_count &&
+                named_count <= cl.params.size()) {
+                if (tail_env.has_value() && current_env != &*tail_env) {
+                    fast_bound = try_init_delegated_call_env(cl.call_env_view(), *tail_env);
+                } else if (!tail_env.has_value()) {
+                    tail_env.emplace();
+                    fast_bound = try_init_delegated_call_env(cl.call_env_view(), *tail_env);
+                    if (!fast_bound)
+                        tail_env.reset();
                 }
-                tail_env->bind_symid_fast(cl.params.back(), rest);
+                if (fast_bound) {
+                    tail_env->bind_params_symid_deferred(
+                        std::span<const aura::ast::SymId>(cl.params.data(), named_count), cargs);
+                }
+            }
+            if (!fast_bound) {
+                tail_env = materialize_call_env(cl.call_env_view());
+                tail_env->set_primitives(&primitives_);
+
+                // Issue #145: set the pool so bind_symid can mirror
+                if (cl.pool)
+                    tail_env->set_pool(cl.pool);
+                if (!cl.dotted && cl.linear_state == 0 && cargs.size() == named_count &&
+                    named_count <= cl.params.size() && tail_env->bindings_symid().empty()) {
+                    tail_env->bind_params_symid_deferred(
+                        std::span<const aura::ast::SymId>(cl.params.data(), named_count), cargs);
+                } else {
+                    for (std::size_t i = 0; i < cargs.size(); ++i) {
+                        tail_env->bind_symid_fast(cl.params[i], std::move(cargs[i]));
+                    }
+                    if (cl.dotted && !cl.params.empty()) {
+                        // Issue #4733: the hot dotted-call spine used
+                        // a raw unlocked push_back; two bodies could
+                        // land on the same index (wrong rest list) or
+                        // race the vector growth. mint_pair locks the
+                        // size+append.
+                        types::EvalValue rest = make_void();
+                        for (std::size_t i = rest_args.size(); i > 0; --i) {
+                            const auto pid =
+                                mint_pair(rest_args[i - 1], rest, /*check_quota=*/false);
+                            rest = make_pair(pid);
+                        }
+                        tail_env->bind_symid_fast(cl.params.back(), rest);
+                    }
+                }
             }
             bool can_stamp = !cl.dotted && named_count <= 8 && cargs.size() == named_count &&
                              tail_env->bindings_symid().size() == named_count &&
@@ -13092,7 +13943,8 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 // refuses prim-table names and top SymId
                 // collisions.
                 if (!prim) {
-                    remember_call_no_prim(current_id, callee.sym_id, eval_env, bound, cname);
+                    remember_call_no_prim(current_id, callee.sym_id, eval_env, bound, cname,
+                                          v.children);
                 }
             }
         }
@@ -15190,9 +16042,28 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     // per-call std::string. The owned copy is materialized only for a
     // special form or a macro hit, whose handlers take a std::string.
     const bool callee_is_var = callee.tag == aura::ast::NodeTag::Variable;
-    const std::string_view callee_sv =
-        callee_is_var ? p->resolve(callee.sym_id) : std::string_view{};
-    const bool callee_special = callee_is_var && is_flat_walker_special_form(callee_sv);
+    // Issue #5838: if this call site is already cached as CallNoPrim under
+    // current macro_gen / top_gen / cap, skip pool resolve, special-form
+    // classification, macro table probe, and/or, and primitive lookup.
+    bool fast_known_closure_call = false;
+    if (callee_is_var && aura::serve::g_current_fiber == nullptr &&
+        callee.sym_id != aura::ast::INVALID_SYM && eval_env.binding_mirrors_aligned()) {
+        const auto cc_uid = static_cast<std::uint32_t>(current_id);
+        const auto& nrb = name_res_by_node();
+        if (cc_uid < nrb.size()) {
+            const auto& cc = nrb[cc_uid];
+            if (cc.kind == NameResEntry::Kind::CallNoPrim && cc.sym == callee.sym_id &&
+                cc.aux == macro_gen_tag() && cc.top_gen == top_bind_gen_ &&
+                cc.cap == eval_env.cap_snapshot().get()) {
+                fast_known_closure_call = true;
+            }
+        }
+    }
+    const std::string_view callee_sv = (callee_is_var && !fast_known_closure_call)
+                                           ? p->resolve(callee.sym_id)
+                                           : std::string_view{};
+    const bool callee_special =
+        callee_is_var && !fast_known_closure_call && is_flat_walker_special_form(callee_sv);
     std::string callee_name;
     if (callee_special)
         callee_name = std::string(callee_sv);
@@ -15209,7 +16080,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
     // Issue #4599 follow-up: an empty registry cannot match.
     // Every call used to pay a pool resolve + std::string +
     // hash-table probe here before the prim/closure paths.
-    if (callee_is_var && !macros_.empty()) {
+    if (callee_is_var && !fast_known_closure_call && !macros_.empty()) {
         auto macro_it = macros_.find(callee_sv);
         if (macro_it != macros_.end()) {
             if (!callee_special)
@@ -15399,35 +16270,43 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
         }
     }
 
-    {
-        auto step = eval_flat_on_and_or(cur, v, eval_env, callee);
-        if (step.kind == FlatStep::Kind::Cont)
-            return FlatStep::cont();
-        if (step.kind == FlatStep::Kind::Ret)
-            return FlatStep::ret(std::move(*step.value));
-    }
+    if (!fast_known_closure_call) {
+        {
+            auto step = eval_flat_on_and_or(cur, v, eval_env, callee);
+            if (step.kind == FlatStep::Kind::Cont)
+                return FlatStep::cont();
+            if (step.kind == FlatStep::Kind::Ret)
+                return FlatStep::ret(std::move(*step.value));
+        }
 
-    // Primitive call (all arg evals are recursive).
-    // Issue #2873: only take the prim fast-path when the name is
-    // not shadowed by an env binding. Env::lookup returns a
-    // PrimitiveRef for bare prim names (fallback) and cells/
-    // closures for user bindings — so `(let take …)` / named-let
-    // loop names that collide with list prims (take/drop/map/…)
-    // must fall through to the closure TCO path, not invoke the
-    // prim. Multi-frame load-sim patterns used `let take` and
-    // silently returned empty instead of iterating.
-    {
-        // Issue #5838: hand over the resolved name only when it was
-        // materialized; otherwise the prim probe resolves on a memo miss.
-        auto step = eval_flat_on_primitive(cur, v, eval_env, callee, callee_id,
-                                           callee_name.empty() ? nullptr : &callee_name);
-        if (step.kind == FlatStep::Kind::Cont)
-            return FlatStep::cont();
-        if (step.kind == FlatStep::Kind::Ret)
-            return FlatStep::ret(std::move(*step.value));
+        // Primitive call (all arg evals are recursive).
+        // Issue #2873: only take the prim fast-path when the name is
+        // not shadowed by an env binding. Env::lookup returns a
+        // PrimitiveRef for bare prim names (fallback) and cells/
+        // closures for user bindings — so `(let take …)` / named-let
+        // loop names that collide with list prims (take/drop/map/…)
+        // must fall through to the closure TCO path, not invoke the
+        // prim. Multi-frame load-sim patterns used `let take` and
+        // silently returned empty instead of iterating.
+        {
+            // Issue #5838: hand over the resolved name only when it was
+            // materialized; otherwise the prim probe resolves on a memo miss.
+            auto step = eval_flat_on_primitive(cur, v, eval_env, callee, callee_id,
+                                               callee_name.empty() ? nullptr : &callee_name);
+            if (step.kind == FlatStep::Kind::Cont)
+                return FlatStep::cont();
+            if (step.kind == FlatStep::Kind::Ret)
+                return FlatStep::ret(std::move(*step.value));
+        }
     }
     // Closure call (eval func + arg evals are recursive; body is tail)
-    auto fn = eval_flat(*f, *p, callee_id, eval_env);
+    // Issue #5838 phase 3: resolve Variable callee through try_fast_variable_read_sym
+    // without entering a nested eval_flat / eval_flat_body frame.
+    types::EvalValue fn_fast{};
+    EvalResult fn =
+        (callee_is_var && try_fast_variable_read_sym(f, p, callee.sym_id, eval_env, fn_fast))
+            ? EvalResult(fn_fast)
+            : eval_flat(*f, *p, callee_id, eval_env);
     if (!fn)
         return FlatStep::ret(fn);
     TwPinResult pin_fn(fn);
