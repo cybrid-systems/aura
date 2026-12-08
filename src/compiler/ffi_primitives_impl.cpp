@@ -811,33 +811,28 @@ namespace {
             if (nrows == 0)
                 return AURA_V_VOID;
             const std::size_t n = nrows * ncols;
-            // Issue #5856: one pass validates and sizes the side buffers.
-            std::size_t nf = 0, nb = 0, ns = 0, nitems = 0;
-            for (std::size_t i = 0; i < n; ++i) {
-                const auto& c = cells[i];
-                switch (c.kind) {
-                    case AURA_CELL_VALUE:
-                        break;
-                    case AURA_CELL_INT:
-                    case AURA_CELL_FLOAT:
-                        ++nf;
-                        break;
-                    case AURA_CELL_STRING:
-                    case AURA_CELL_BYTES:
-                    case AURA_CELL_FLOATS:
-                        if (c.len != 0 && c.u.p == nullptr)
-                            return ext_host_error("make_rows_typed: null data");
-                        ns += c.kind == AURA_CELL_STRING ? 1 : 0;
-                        nb += c.kind == AURA_CELL_BYTES ? 1 : 0;
-                        nitems += c.kind == AURA_CELL_FLOATS ? c.len : 0;
-                        break;
-                    default:
-                        return ext_host_error("make_rows_typed: unknown cell kind");
-                }
-            }
             const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
                               g_ext_runtime != nullptr && g_ext_runtime->has_ext_rows_typed();
             if (!fast) {
+                // BLOCKING / --jit / bare-runtime path: one validation pass,
+                // then the per-cell conversion used by make_rows.
+                for (std::size_t i = 0; i < n; ++i) {
+                    const auto& c = cells[i];
+                    switch (c.kind) {
+                        case AURA_CELL_VALUE:
+                        case AURA_CELL_INT:
+                        case AURA_CELL_FLOAT:
+                            break;
+                        case AURA_CELL_STRING:
+                        case AURA_CELL_BYTES:
+                        case AURA_CELL_FLOATS:
+                            if (c.len != 0 && c.u.p == nullptr)
+                                return ext_host_error("make_rows_typed: null data");
+                            break;
+                        default:
+                            return ext_host_error("make_rows_typed: unknown cell kind");
+                    }
+                }
                 std::vector<aura_v> values(n);
                 for (std::size_t i = 0; i < n; ++i) {
                     values[i] = ext_cell_value(cells[i]);
@@ -846,19 +841,24 @@ namespace {
                 }
                 return aura_ext_host_make_rows(values.data(), nrows, ncols);
             }
+            // Issue #5856 stage 11: one fused pass validates and fills. The
+            // old path walked every cell twice (count, then fill); for a
+            // 10k x 8 row batch that is 80k extra switch iterations.
             std::vector<types::EvalValue> values(n);
             std::vector<double> floats;
             std::vector<std::size_t> float_at; // cell index, or n + item index
             std::vector<std::size_t> bytes_at;
             std::vector<FFIRuntime::ExtTypedString> strs;
             std::vector<FFIRuntime::ExtTypedVector> vecs;
-            // the vector items: pre-minted floats in one buffer
-            std::vector<types::EvalValue> items(nitems);
-            floats.reserve(nf + nitems);
-            float_at.reserve(nf + nitems);
-            bytes_at.reserve(nb);
-            strs.reserve(ns);
-            std::size_t item_at = 0;
+            std::vector<types::EvalValue> items; // vector items, pre-minted floats
+            // index / items base / item count, resolved to spans after items
+            // no longer grows.
+            std::vector<std::array<std::size_t, 3>> vec_desc;
+            floats.reserve(n);
+            float_at.reserve(n);
+            bytes_at.reserve(n / 8 + 1);
+            strs.reserve(n / 4 + 1);
+            vec_desc.reserve(n / 8 + 1);
             for (std::size_t i = 0; i < n; ++i) {
                 const auto& c = cells[i];
                 switch (c.kind) {
@@ -879,23 +879,31 @@ namespace {
                         float_at.push_back(i);
                         break;
                     case AURA_CELL_STRING:
+                        if (c.len != 0 && c.u.p == nullptr)
+                            return ext_host_error("make_rows_typed: null data");
                         strs.push_back(
                             {i, std::string_view(static_cast<const char*>(c.u.p), c.len)});
                         break;
                     case AURA_CELL_BYTES:
+                        if (c.len != 0 && c.u.p == nullptr)
+                            return ext_host_error("make_rows_typed: null data");
                         bytes_at.push_back(i);
                         break;
-                    default: { // AURA_CELL_FLOATS
+                    case AURA_CELL_FLOATS: {
+                        if (c.len != 0 && c.u.p == nullptr)
+                            return ext_host_error("make_rows_typed: null data");
                         const auto* d = static_cast<const double*>(c.u.p);
+                        const std::size_t base = items.size();
                         for (std::uint32_t k = 0; k < c.len; ++k) {
                             floats.push_back(d[k]);
-                            float_at.push_back(n + item_at + k);
+                            float_at.push_back(n + base + k);
+                            items.push_back(types::make_void());
                         }
-                        vecs.push_back(
-                            {i, std::span<const types::EvalValue>(items.data() + item_at, c.len)});
-                        item_at += c.len;
+                        vec_desc.push_back({i, base, c.len});
                         break;
                     }
+                    default:
+                        return ext_host_error("make_rows_typed: unknown cell kind");
                 }
             }
             if (!floats.empty()) {
@@ -906,6 +914,10 @@ namespace {
                     (at < n ? values[at] : items[at - n]) = types::EvalValue{boxed[k]};
                 }
             }
+            vecs.reserve(vec_desc.size());
+            for (const auto& d : vec_desc)
+                vecs.push_back(
+                    {d[0], std::span<const types::EvalValue>(items.data() + d[1], d[2])});
             if (!bytes_at.empty()) {
                 std::vector<types::EvalValue> minted(bytes_at.size());
                 if (!ext_mint_bytes_batch(cells, bytes_at, minted))

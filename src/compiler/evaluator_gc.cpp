@@ -194,6 +194,11 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
         }
     }
     pairs_.resize(static_cast<std::size_t>(new_idx));
+    // Issue #5856 stage 11: every shrink clears the dropped tail, so the
+    // next bulk append knows its fresh range is zero and can skip the
+    // per-batch CellBitmap::clear_range.
+    pair_on_freelist_.clear_from(static_cast<std::size_t>(new_idx));
+    pair_workspace_reachable_.clear_from(static_cast<std::size_t>(new_idx));
     (void)pairs_.release_unused_tail_blocks();
     pair_slot_tenants_ = std::move(new_pair_tenants);
     // Issue #3742: compact_pairs only densifies the pairs_ vector.
@@ -6885,8 +6890,11 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
     // request frame. Clear its GC bitmaps and stamp owners/stamps in one
     // pass instead of per pair.
     if (bulk_count != 0) {
-        pair_workspace_reachable_.clear_range(bulk_start, bulk_count);
-        pair_on_freelist_.clear_range(bulk_start, bulk_count);
+        // Issue #5856 stage 11: the bulk range is the fresh tail above
+        // pairs_.size(); blocks are zero-initialized and every shrink path
+        // clears the dropped tail (compact_pairs, trim_pair_tail_after_reclaim,
+        // panic restore, gc-heap). Clearing it again per batch cost ~225
+        // Ir/row on the 10k x 8 pg benchmark.
         pair_arena_owner_.set_range(bulk_start, bulk_count, arena_id);
         if (sticky_eval_enabled()) [[unlikely]] {
             const std::size_t blk_beg = bulk_start >> 12;
@@ -6899,6 +6907,43 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
                         bulk_count, stamp);
     }
     std::vector<std::size_t> reused; // freed pairs taken while a cycle runs
+    // Issue #5856 stage 11: no valid reuse slot and the whole batch fits the
+    // fresh tail. Fill the rows directly instead of calling mint1 per pair:
+    // no freelist probe, no finish() call, no per-pair bulk cursor check.
+    if (reusable == 0 && bulk && bulk_count == total) {
+        if (!pair_reuse_freelist_.empty())
+            pair_reuse_freelist_.clear(); // every entry was stale
+        std::size_t next = 0;
+        std::size_t block_base = ~std::size_t{0};
+        Pair* entries = nullptr;
+        auto fill = [&](types::EvalValue car, types::EvalValue cdr) -> types::EvalValue {
+            const std::size_t id = bulk_start + next++;
+            if (entries == nullptr || id - block_base >= PairHeap::kBlockSize) {
+                block_base = id & ~(PairHeap::kBlockSize - 1);
+                entries = bulk->entries_at(id);
+            }
+            if (entries != nullptr)
+                entries[id & PairHeap::kBlockMask] = Pair{car, cdr};
+            else
+                pairs_[id] = Pair{car, cdr};
+            return types::make_pair(id);
+        };
+        types::EvalValue out = types::make_void();
+        for (std::size_t r = nrows; r-- > 0;) {
+            types::EvalValue row = types::make_void();
+            const std::size_t base = r * ncols;
+            for (std::size_t c = ncols; c-- > 0;)
+                row = fill(cells[base + c], row);
+            out = fill(row, out);
+        }
+        if (req_frame != nullptr) {
+            req_frame->push_slot_range(req_frame->pairs_head, bulk_start, bulk_count);
+            req_frame->note_alloc_n(sizeof(Pair), bulk_count);
+        }
+        bulk->commit();
+        inc_gc_note_pair_reuse_n(reused); // empty
+        return out;
+    }
     // what mint_pair does for one pair, with the gates read once (they
     // cannot change while alloc_storage_lock_ is held)
     auto finish = [&](std::size_t id, bool bulk_slot) {
@@ -7019,7 +7064,10 @@ bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalVal
     if (vector_reuse_freelist_.empty()) {
         const std::size_t start = vector_heap_.size();
         const std::size_t end = start + n;
-        vector_heap_.resize(end);
+        // Issue #5856 stage 11: construct each SmallVector in place from the
+        // batch instead of default-constructing the tail with resize() and
+        // then overwriting it with assign().
+        vector_heap_.reserve(end);
         std::fill(vector_on_freelist_.begin() + static_cast<std::ptrdiff_t>(start),
                   vector_on_freelist_.begin() + static_cast<std::ptrdiff_t>(end), 0);
         std::fill(vector_workspace_reachable_.begin() + static_cast<std::ptrdiff_t>(start),
@@ -7040,7 +7088,7 @@ bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalVal
                 }
             }
             const std::size_t id = start + k;
-            vector_heap_[id].assign(elems.begin(), elems.end());
+            vector_heap_.emplace_back(elems.begin(), elems.end());
             vector_layout_[id] = vlayout;
             ids[k] = id;
             frame_bytes += sizeof(EvalVector) + elems.size() * sizeof(types::EvalValue);

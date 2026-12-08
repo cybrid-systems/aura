@@ -459,6 +459,10 @@ bool Evaluator::restore_panic_checkpoint() {
                     drain_all_pair_tlabs_locked();
                 }
                 pairs_.resize(panic_safe_pairs_size_);
+                // Issue #5856 stage 11: clear the dropped tail so a bulk
+                // append over it starts from zero bits.
+                pair_on_freelist_.clear_from(pairs_.size());
+                pair_workspace_reachable_.clear_from(pairs_.size());
                 // Issue #4298: a reused index must not keep the truncated slot's owner.
                 if (pair_slot_tenants_.size() > pairs_.size())
                     pair_slot_tenants_.resize(pairs_.size());
