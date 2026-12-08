@@ -735,13 +735,22 @@ static void ac5282_discarded_trial_keeps_inline() {
     const char* time_src = R"((let ((t0 (monotonic-ms))
                                     (u (hot 40000)))
                                (if (= u 40000) (- (monotonic-ms) t0) -1)))";
+    // Issue #5282: one wall-clock sample on a shared runner can be
+    // delayed past the 1.5x band even though the live flat stayed inline
+    // (observed before=61ms after=102ms locally). Take the best of five
+    // so the check measures the path, not scheduler noise; the 1.5x
+    // acceptance band itself is unchanged.
     auto millis = [&](const char* label) -> std::int64_t {
-        auto r = cs.eval(time_src);
-        if (!r || !is_int(*r)) {
-            CHECK(false, label);
-            return -1;
+        std::int64_t best = std::numeric_limits<std::int64_t>::max();
+        for (int sample = 0; sample < 5; ++sample) {
+            auto r = cs.eval(time_src);
+            if (!r || !is_int(*r)) {
+                CHECK(false, label);
+                return -1;
+            }
+            best = std::min(best, as_int(*r));
         }
-        return as_int(*r);
+        return best;
     };
     // Issue #5282 follow-up: the band compares two wall-clock calls, so a
     // single preempted sample on a loaded runner reads the walker ratio
