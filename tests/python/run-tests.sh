@@ -1180,6 +1180,11 @@ EOF
     # tens of ms, so 5 still separates the fast path from a regression.
     if [ "$AURA_ASAN" != 1 ] && [ -n "${CI:-}" ]; then
         rebind_budget=5
+        # The loop is only a few milliseconds at the millisecond clock's
+        # resolution; on a loaded runner hot and file tie (build-test
+        # 2026-12-08: file=5 hot=5). A relower storm is tens of ms, so a
+        # 2 ms envelope still separates the fast path from a regression.
+        perf_slack=2
     fi
     file_ms=$(printf '%s\n' "$out" | sed -n 's/^file=//p' | head -1)
     cold_ms=$(printf '%s\n' "$out" | sed -n 's/^cold=//p' | head -1)
