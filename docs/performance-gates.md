@@ -14,6 +14,7 @@ PR 复用本次构建的 `aura-compiler`。快速子集在一个独立 job 中�
 | PR、nightly | #5717 的原语和 libc `labs` 热循环 | 解释执行每次迭代耗时 / JIT 每次迭代耗时，两种循环各设下限 |
 | PR、nightly | 将同一原语循环编译成 C 并用 `cc -O2` 链接 | JIT 每次迭代耗时 / AOT-C 每次迭代耗时，下限 |
 | PR、nightly | 同一 JIT 进程内运行 FFI 循环和等价原语循环 | FFI 每次迭代耗时 / 原语每次迭代耗时，上限 |
+| PR、nightly | 同一 JIT 进程内运行注册的 `aura_ext` `id` 循环和等价原语循环（`tests/bench/ext_bench.c`） | `aura_ext` 每次迭代耗时 / 原语每次迭代耗时，上限 |
 | nightly | 完整 S1，20 万存活对象、500 批分配 | 独立记录完整负载的三项上限 |
 | nightly | #5637 的 1/2/4/8 fiber 逃逸 pair 负载 | 8 × 单 fiber 耗时 / 8 fiber 耗时，下限，校验分配总数 |
 | nightly | #5716 的单 worker 调度器，1 万个本地 TCP 连接各有一个挂起的 fiber | 全部挂起后，15 次 20 ms 心跳中最大间隔偏差 / 20 ms，上限，同时检查线程数和连接排空 |
@@ -57,6 +58,6 @@ python3 tests/bench/perf_gate.py --calibrate qualification/*.json
 
 ## 后续依赖
 
-- `aura_ext` 注册原语的同进程调用开销依赖 #5699 的公开 ABI。报告将该项列为 pending。ABI 落地后，以注册的等价一元函数替换 FFI 调用，复用原语对照、结果校验与上限判定。
+- `aura_ext` 注册原语的同进程调用开销已接入（#5699 的 ABI 已落地）：`ext.call_ratio` 在同一个 JIT 进程内比较注册的 `id` 与等价内建原语循环，按上限判定。
 - #5739 / S4 提供每 tick 的停顿次数和停顿 p50 增长率。#5735、#5736 提供私有堆提升率和编译期消除写入的比例。#5738 提供 region 碎片率和空闲后的 RSS 回落。各生产者落地后加入 nightly 的指标集与平台基线。
 - 8 fiber 扩展比、S2 计量延迟（开环到达、100 ms 窗口）与 LBO（`AURA_GC_ALLOC_ONLY` 基线）已接入。口径来自 #5743 的 W1–W5 套件；JVM 对照值只进报告，不进门禁。

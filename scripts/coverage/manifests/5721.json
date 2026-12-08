@@ -10,28 +10,42 @@
         "measure_lbo",
         "s2.metered_p99_ms",
         "s2.gc_cpu_overrun_windows",
-        "s2.lbo_cpu_ratio"
+        "s2.lbo_cpu_ratio",
+        "ext.call_ratio"
       ]
     },
     {
       "ac": "AC2",
       "path": "tests/bench/metered_s2.aura",
-      "contains": ["SAMPLE", "gc_overrun_windows", "S2_GC_TARGET_PCT"]
+      "contains": [
+        "SAMPLE",
+        "gc_overrun_windows",
+        "S2_GC_TARGET_PCT"
+      ]
     },
     {
       "ac": "AC3",
       "path": "tests/bench/pause_bench.py",
-      "contains": ["cpu_s"]
+      "contains": [
+        "cpu_s"
+      ]
     },
     {
       "ac": "AC4",
       "path": "docs/performance-gates.md",
-      "contains": ["计量延迟 p99", "AURA_GC_ALLOC_ONLY", "LBO"]
+      "contains": [
+        "\u8ba1\u91cf\u5ef6\u8fdf p99",
+        "AURA_GC_ALLOC_ONLY",
+        "LBO"
+      ]
     },
     {
       "ac": "AC5",
       "path": "tests/bench/test_perf_gate.py",
-      "contains": ["metered_stats", "measure_lbo"]
+      "contains": [
+        "metered_stats",
+        "measure_lbo"
+      ]
     }
   ]
 }

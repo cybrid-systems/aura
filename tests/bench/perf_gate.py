@@ -21,7 +21,7 @@ PAUSE_KEYS = ("p99_to_ref", "max_to_ref", "pause_fraction")
 REQUEST_KEYS = ("request_p99_pause_to_ref", "collections_per_request")
 METERED_KEYS = ("s2.metered_p99_ms", "s2.gc_cpu_overrun_windows", "s2.lbo_cpu_ratio")
 FLOORS = {"jit.primitive_speedup", "jit.ffi_speedup", "aot.speedup_over_jit", "alloc.speedup_8"}
-PENDING = {"ext.call_ratio": 5699}
+PENDING = {}
 METERED_SCRIPT = Path(__file__).resolve().parent / "metered_s2.aura"
 
 
@@ -204,6 +204,7 @@ def calibrated_platform(reports):
             "jit.ffi_speedup",
             "aot.speedup_over_jit",
             "ffi.call_ratio",
+            "ext.call_ratio",
             *METERED_KEYS,
         )
     )

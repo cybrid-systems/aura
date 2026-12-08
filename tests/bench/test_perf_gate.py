@@ -56,6 +56,7 @@ class PerfGateTests(unittest.TestCase):
             "jit.ffi_speedup",
             "aot.speedup_over_jit",
             "ffi.call_ratio",
+            "ext.call_ratio",
             *gate.METERED_KEYS,
         ]
         fast = {
