@@ -4339,7 +4339,9 @@ namespace {
                         if (out_budget_hit)
                             out_budget_hit->store(true, std::memory_order_relaxed);
                         if (!out_pkt.empty()) {
-                            q.push(std::move(out_pkt));
+                            // WorkPacket is trivially copyable, so std::move
+                            // is a no-op the linter rejects; pass a copy.
+                            q.push(gc_packets::WorkPacket(out_pkt));
                             out_pkt.clear();
                         }
                         for (std::uint16_t j = idx; j < pkt.count; ++j)
