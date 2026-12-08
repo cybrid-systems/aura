@@ -701,7 +701,11 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       needs.changes.outputs.code == 'true'
-    timeout-minutes: 30
+    # The first step polls for the aura-bin artifact, whose own budget is
+    # 45 min. The job budget must therefore cover that build plus the
+    # package test; 30 min cancelled it while aura-bin was still running
+    # (run 47951801632: cancelled at 30 min, aura-bin finished at 43 min).
+    timeout-minutes: 60
     permissions:
       actions: write
       contents: read
