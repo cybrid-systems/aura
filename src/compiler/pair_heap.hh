@@ -298,6 +298,25 @@ public:
         return blk->owners[idx & kBlockMask].load(std::memory_order_relaxed);
     }
 
+    // Issue #5739 follow-up: visit only slots that carry a non-zero owner.
+    // A block exists only when a non-zero owner was stored into it, so a
+    // heap with no arena pairs costs a scan of the (mostly null) block
+    // pointers, not size() atomics per sweep slice. The owner array of a
+    // block that was since cleared is still scanned; that is proportional
+    // to the arena's pair blocks.
+    template <class Fn> void for_each_owned(Fn&& fn) const noexcept {
+        for (std::size_t b = 0; b < kMaxBlocks; ++b) {
+            const Block* blk = blocks_[b].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            for (std::size_t i = 0; i < kBlockSize; ++i) {
+                const std::uint64_t owner = blk->owners[i].load(std::memory_order_relaxed);
+                if (owner != 0)
+                    fn((b << kBlockShift) + i, owner);
+            }
+        }
+    }
+
     void set(std::size_t idx, std::uint64_t owner_id) {
         const std::size_t blk_idx = idx >> kBlockShift;
         if (blk_idx >= kMaxBlocks)

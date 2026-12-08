@@ -626,12 +626,12 @@ class AllocStats(unittest.TestCase):
 
         off = _run_s2(False)
         on = _run_s2(True)
-        self.assertGreater(off["req_gc_pauses"], 5)
-        # Issue #5739's pacer already collapses the off baseline (6-7
-        # request pauses per 250 requests, was ~10 before the pacer), so
-        # the original >=80% ratio is no longer the right yardstick. The
-        # serving contract is now absolute: a handful of request pauses in
-        # the window, and the arena must still halve the pacer-gated count.
+        # Issue #5739's pacer already collapses the off baseline, and the
+        # #5739 follow-up (deadline-bounded parallel pre-mark + one shade per
+        # sweep slice) cut it further: 3-5 request pauses per 250 requests on
+        # arm64 (was 6-7, ~10 before the pacer), with the arena at 1. Keep a
+        # floor so the halving assertion still measures a live baseline.
+        self.assertGreaterEqual(off["req_gc_pauses"], 3)
         # 3, not 2: the pacer schedules by slice budget, and a runner that
         # is also building/other-testing stretches one slice into an extra
         # pause (dist x86 saw 3 with off=6). The halving assertion below is

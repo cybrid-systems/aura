@@ -12267,10 +12267,14 @@ public:
     // keep the strings that pair names even when the mark did not reach it.
     // Caller holds alloc_storage_lock_.
     void shade_arena_pair_strings(std::vector<std::uint8_t>& seen_string) noexcept {
-        const auto pair_limit = std::min(pairs_.size(), pair_arena_owner_.size());
-        for (std::size_t pair_index = 0; pair_index < pair_limit; ++pair_index) {
-            if (pair_arena_owner_.get(pair_index) == 0)
-                continue;
+        // Issue #5739 follow-up: only an arena-owned pair can name a shared
+        // string the arena keeps alive (#5790). Walking every pair slot made
+        // each sweep slice pay size() owner-atomics on heaps with no arena
+        // pairs at all; the owner heap visits its non-zero slots directly.
+        const auto pair_limit = pairs_.size();
+        pair_arena_owner_.for_each_owned([&](std::size_t pair_index, std::uint64_t) {
+            if (pair_index >= pair_limit)
+                return;
             if (types::is_string(pairs_[pair_index].car)) {
                 const auto car_index =
                     static_cast<std::size_t>(types::as_string_idx(pairs_[pair_index].car));
@@ -12283,7 +12287,7 @@ public:
                 if (cdr_index > 0 && cdr_index < seen_string.size())
                     seen_string[cdr_index] = 1;
             }
-        }
+        });
     }
     // Issue #4608: release the string slots the reclaim proved
     // unreachable. seen_string[i] != 0 means slot i is still
