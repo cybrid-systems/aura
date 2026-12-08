@@ -383,6 +383,13 @@ def _stream_prefixed(fd: int, prefix: str, deadline: float, lock: threading.Lock
     while True:
         left = deadline - time.monotonic()
         if left <= 0:
+            # A theme that hangs prints nothing until its first newline
+            # (unittest writes dots without one), so the partial line is
+            # the only clue about where it stopped. Keep it in the log.
+            if buf:
+                text = buf.decode(errors="replace").rstrip("\r")
+                with lock:
+                    print(f"{prefix}: {text}", flush=True)
             return True
         try:
             ready, _, _ = select.select([fd], [], [], left)

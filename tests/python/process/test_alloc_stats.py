@@ -6,9 +6,13 @@ import unittest
 
 PROCESS_THEME = "alloc-stats"
 PROCESS_TIER = "fast"
-# CI runs this file beside three other process files; the unloaded run is
-# ~150 s, so the old 180 s budget timed out under load (rc=124, cross-mode).
-PROCESS_TIMEOUT = 300
+# CI runs this file beside three other process files. Measured on the CI
+# runner (x86_64, release binary): 161.7 s unloaded at 95edc5f03, and the
+# 300 s budget still lost at 20493d423 on a loaded runner (rc=124,
+# cross-mode). This theme is dominated by GC pause probes that retry three
+# times, so a slow runner multiplies rather than adds: keep 2x headroom
+# over the worst observed run. Job budget is 50 min; the job runs ~20 min.
+PROCESS_TIMEOUT = 600
 PARTS = ("alloc_stats",)
 CASES = (
     (5636, "default cli reads arena and alloc stats", "alloc_stats.AllocStats.test_default_cli_reads_stats"),
@@ -197,4 +201,6 @@ def load_tests(loader, tests, pattern):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    # Verbose: the runner streams finished lines, so a timeout leaves the
+    # in-progress test name in the log instead of a lost run of dots.
+    unittest.main(verbosity=2)
