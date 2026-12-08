@@ -143,10 +143,10 @@
                                                    (append items nil))
                                                   ((listp items) items)
                                                   (t (list items)))
-                               collect (cons (gethash "message" item)
+                               collect (cons (lsp-get item :message)
                                              (ignore-errors
                                                (lsp--range-text
-                                                (gethash "range" item)))))))))
+                                                (lsp-get item :range)))))))))
 
 (defun aura-lang-lsp-test--diagnostics ()
   "Return the buffer's (MESSAGE . TEXT) diagnostics for this client."
@@ -188,7 +188,7 @@ armed; this calls the same sender the timer calls."
      (or (eglot-server-capable :documentFormattingProvider) :absent))
     ('lsp-mode
      (let ((caps (lsp--workspace-server-capabilities (car (lsp-workspaces)))))
-       (or (gethash "documentFormattingProvider" caps) :absent)))))
+       (or (lsp-get caps :documentFormattingProvider) :absent)))))
 
 (defun aura-lang-lsp-test--jump (context name)
   "Jump to the definition of NAME, which follows CONTEXT.
@@ -442,8 +442,8 @@ textDocument.diagnostic; lsp-mode does not declare it and keeps the push."
                                                    (append items nil))
                                                   ((listp items) items)
                                                   (t (list items)))
-                                when (string-match-p regexp (gethash "message" item))
-                                return (gethash "severity" item))))))
+                                when (string-match-p regexp (lsp-get item :message))
+                                return (lsp-get item :severity))))))
 
 ;; #5358: lsp-mode sends the aura section it is configured with.
 (ert-deftest aura-lang-lsp-custom-settings-are-sent ()
@@ -470,15 +470,15 @@ never reached the server."
                             "textDocument/diagnostic"
                             (list :textDocument (list :uri uri)))))
                    (items (lambda (result)
-                            (append (and result (gethash "items" result)) nil))))
+                            (append (and result (lsp-get result :items)) nil))))
               (let ((first (funcall items (funcall pull))))
                 (should (seq-find (lambda (item)
                                     (string-match-p "unbound variable: memq"
-                                                    (gethash "message" item)))
+                                                    (lsp-get item :message)))
                                   first))
                 (should-not (seq-find (lambda (item)
                                         (string-match-p "expected Int"
-                                                        (gethash "message" item)))
+                                                        (lsp-get item :message)))
                                       first)))
               ;; Promote the same key: didChangeConfiguration must reanalyze.
               (lsp-register-custom-settings '(("aura.typeDiagnostics" "error")))
@@ -488,10 +488,10 @@ never reached the server."
                      (promoted (seq-find
                                 (lambda (item)
                                   (string-match-p "expected Int"
-                                                  (gethash "message" item)))
+                                                  (lsp-get item :message)))
                                 second)))
                 (should promoted)
-                (should (equal 1 (gethash "severity" promoted))))))))
+                (should (equal 1 (lsp-get promoted :severity))))))))
     ;; Leave the default registered for the tests that follow.
     (lsp-register-custom-settings '(("aura.typeDiagnostics" "warning")))))
 
