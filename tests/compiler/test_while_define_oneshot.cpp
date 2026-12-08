@@ -743,7 +743,25 @@ static void ac5282_discarded_trial_keeps_inline() {
         }
         return as_int(*r);
     };
-    const auto before = millis("5282: before time");
+    // Issue #5282 follow-up: the band compares two wall-clock calls, so a
+    // single preempted sample on a loaded runner reads the walker ratio
+    // (~1.6x) even though the live defines stayed specialised. Judge the
+    // best of three samples on each side (the #4357/#4568 probe pattern);
+    // a lost specialisation is slow on all three.
+    auto sample3 = [&](const char* label, std::int64_t (&out)[3]) -> std::int64_t {
+        std::int64_t best = -1;
+        for (int i = 0; i < 3; ++i) {
+            out[i] = millis(label);
+            if (out[i] <= 0)
+                return out[i];
+            if (best < 0 || out[i] < best)
+                best = out[i];
+        }
+        return best;
+    };
+    std::int64_t before_samples[3]{};
+    std::int64_t after_samples[3]{};
+    const auto before = sample3("5282: before time", before_samples);
     auto trial = cs.eval(
         R"ev((let ((cand (evo:candidate "(lambda (n) 0)"
                                         (hash "id" "discard-1" "target" "hot")))
@@ -767,8 +785,10 @@ static void ac5282_discarded_trial_keeps_inline() {
                        (eq? (hash-ref trial "trial-applied") #t))
                   1 0)))ev");
     CHECK(trial && is_int(*trial) && as_int(*trial) == 1, "5282: trial discarded, live unchanged");
-    const auto after = millis("5282: after time");
-    std::println("5282: before {}ms after {}ms", before, after);
+    const auto after = sample3("5282: after time", after_samples);
+    std::println("5282: before {}/{}/{}ms after {}/{}/{}ms (best {} / {})", before_samples[0],
+                 before_samples[1], before_samples[2], after_samples[0], after_samples[1],
+                 after_samples[2], before, after);
     CHECK(before > 0 && after > 0 && after * 2 <= before * 3,
           "5282: discarded trial stays in the same time band");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
