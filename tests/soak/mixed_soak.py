@@ -73,29 +73,35 @@ def flatten(value: Any, prefix: str = "") -> dict[str, float]:
     return out
 
 
-# Heap fields from engine:alloc-stats that may only grow if something is
-# retained. Counters (requests, reclaims, pauses) are intentionally absent:
-# they grow by design.
+# Live heap fields from engine:alloc-stats that may only grow if something
+# is retained. Counters (requests, reclaims, pauses) are intentionally
+# absent: they grow by design.
 HEAP_KEYS = (
     "env_frames",
     "switch_snaps",
     "hash_tables",
-    "flat_total_nodes",
     "flat_live_nodes",
+    "subsystems.ast_arena.used",
+    "subsystems.runtime_pairs.used",
+    "subsystems.runtime_cells.used",
+    "subsystems.string_heap.used",
+    "subsystems.name_res_by_node.used",
+    "subsystems.type_registry.used",
+)
+
+# alloc_account.hh documents these bytes as monotonic on purpose ("a free on
+# another thread cannot subtract from a uint64 shard"), so they always grow
+# with allocation. They are reported for context, never gated as a leak.
+CUMULATIVE_KEYS = (
+    "flat_total_nodes",
     "flat_free_slots",
     "tag_arity_buckets",
     "tag_arity_keys",
-    "subsystems.ast_arena.used",
     "subsystems.runtime_heap.used",
     "subsystems.flat_ast_columns.used",
     "subsystems.pcv_heap.used",
     "subsystems.ir_soa_slab.used",
-    "subsystems.runtime_pairs.used",
-    "subsystems.runtime_cells.used",
-    "subsystems.string_heap.used",
     "subsystems.fiber_nursery.used",
-    "subsystems.name_res_by_node.used",
-    "subsystems.type_registry.used",
 )
 
 
@@ -221,6 +227,7 @@ def main() -> int:
         {key: value for key, value in row.items() if key in HEAP_KEYS} for row in rows if row.get("t", 0.0) >= warmup
     ]
     growing = growth_fields(heap_rows, HEAP_KEYS)
+    cumulative = growth_fields(heap_rows, CUMULATIVE_KEYS)
     final = samples[-1] if samples else {}
     workload = final.get("workload", {})
     # The issue's verdict is defined for the 2 h nightly and 72 h weekly
@@ -245,6 +252,7 @@ def main() -> int:
         "rss_slope_mib_per_hour": rss_slope,
         "rss_limit_mib_per_hour": args.rss_limit_mib_per_hour,
         "growing_heaps": growing,
+        "cumulative_growth": cumulative,
         "final": {
             "rebinds": workload.get("rebinds"),
             "trials": workload.get("trials"),
@@ -274,7 +282,17 @@ def main() -> int:
         for key, info in sorted(growing.items()):
             lines.append(f"- `{key}`: {info['first']:.0f} -> {info['last']:.0f}")
     else:
-        lines += ["No monotonic heap growth after warmup.", ""]
+        lines += ["No monotonic live-heap growth after warmup.", ""]
+    if cumulative:
+        lines += [
+            "## Cumulative accounting (monotonic by design, not gated)",
+            "",
+            "`src/core/alloc_account.hh` keeps these byte counters monotonic; they are context only.",
+            "",
+        ]
+        for key, info in sorted(cumulative.items()):
+            lines.append(f"- `{key}`: {info['first']:.0f} -> {info['last']:.0f}")
+        lines.append("")
     verdict = "RECORD-ONLY (shorter than 2 h)" if record_only else ("PASS" if report["ok"] else "FAIL")
     lines += ["## Verdict", "", verdict, ""]
     if record_only:

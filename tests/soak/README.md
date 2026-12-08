@@ -5,7 +5,10 @@ checks the issue's acceptance rule:
 
 - RSS slope after warmup < **1 MiB/hour** (OLS over `/proc/<pid>/status`
   `VmRSS`, first 30 minutes or 25% of a shorter run discarded);
-- no heap field from `engine:alloc-stats` only grows after warmup.
+- no live heap field from `engine:alloc-stats` only grows after warmup.
+  The `alloc_account.hh` byte counters (`fiber_nursery`, `ir_soa_slab`,
+  `pcv_heap`, `flat_ast_columns`, `runtime_heap`, tag/arity capacity) are
+  monotonic by design and are reported separately, never gated.
 
 The workload mixes, in one process:
 
