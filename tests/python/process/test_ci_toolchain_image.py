@@ -23,10 +23,11 @@ RUNTIME = "ghcr.io/cybrid-systems/aura:"
 # cross-mode, emacs-ert, and contrib-packages install a downloaded aura
 # and do not compile.
 PINNED = {
-    # 15: the compile jobs, plus deployment-health, cross-mode (#5650),
-    # emacs-ert, aura-bin-arm64, aot-arch (#5564), perf-gate (#5721), and
-    # contrib-packages (#5817).
-    ".github/workflows/ci.yml": 15,
+    # 16: the compile jobs, plus deployment-health, cross-mode (#5650),
+    # emacs-ert, aura-bin-arm64, aot-arch (#5564), perf-gate (#5721),
+    # contrib-packages (#5817), and issue-shard-cost (#4819 follow-up: it
+    # saves the cache from the shard container's workspace path).
+    ".github/workflows/ci.yml": 16,
     ".github/workflows/dist.yml": 1,
     # 10 with the spec-JIT/hotpath arm64 job (#5429/#5430), alloc-bench (#5637)
     # and the performance matrix (#5721).

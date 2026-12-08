@@ -1094,6 +1094,13 @@ jobs:
       github.ref == 'refs/heads/main' &&
       needs.issue-farm.result == 'success'
     runs-on: ubuntu-latest
+    # Issue #4819 follow-up: this job must save the cache from the same
+    # workspace path the shards restore from. The actions/cache version is a
+    # hash of the resolved path; a host job (/home/runner/work/...) never
+    # matched the container shards (/__w/aura/aura), so every shard restore
+    # missed and the split used the committed table forever.
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
     timeout-minutes: 10
     permissions:
       actions: write

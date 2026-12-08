@@ -3640,7 +3640,14 @@ add_dependencies(all_test_issue_targets test_aot_reload_primitive)
 # Issue #5549: IRModule to one C17 translation unit (--emit-c).
 aura_add_issue_test(test_aot_c_emit)
 add_dependencies(all_test_issue_targets test_aot_c_emit)
-add_dependencies(test_aot_c_emit aura)
+# Issue #4819 follow-up: the CI issue shards (AURA_SKIP_AURA_BUILD=1) install
+# build/aura from the aura-bin artifact before their test step, so a shard that
+# owns this target must not compile the whole compiler for it. Without the
+# guard the owning shard paid ~200 extra objects and ran 42-55 min against
+# 18-26 min for the other shards. Local/full builds keep the dependency.
+if(NOT "$ENV{AURA_SKIP_AURA_BUILD}" STREQUAL "1")
+  add_dependencies(test_aot_c_emit aura)
+endif()
 
 
 
