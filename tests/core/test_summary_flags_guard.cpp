@@ -49,12 +49,14 @@ int run_test_summary_flags_guard() {
         (void)flat.add_node(NodeTag::MacroDef);
         flat.summary_recompute(nullptr);
 
+        std::atomic<bool> reader_started{false};
         std::atomic<bool> stop{false};
         std::atomic<std::uint64_t> reads{0};
         std::atomic<std::uint64_t> saw_macro{0};
         std::atomic<std::uint64_t> saw_zero{0};
 
         std::thread reader([&]() {
+            reader_started.store(true, std::memory_order_release);
             while (!stop.load(std::memory_order_acquire)) {
                 const auto v = flat.summary_flags();
                 reads.fetch_add(1, std::memory_order_relaxed);
@@ -65,6 +67,14 @@ int run_test_summary_flags_guard() {
             }
         });
 
+        // A loaded runner can park the reader for the whole 2 ms window;
+        // wait until it has started and completed one read before the
+        // writer loop, or the smoke check measures scheduling, not the
+        // atomic flag.
+        while (!reader_started.load(std::memory_order_acquire))
+            std::this_thread::yield();
+        while (reads.load(std::memory_order_relaxed) == 0)
+            std::this_thread::yield();
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
         for (int i = 0; i < 50; ++i) {
             flat.summary_clear();

@@ -11027,6 +11027,8 @@ public:
 
     // Issue #2122: mark a node for wrap-window incremental restamp.
     void note_restamp_touched(NodeId id) noexcept;
+    // Same, with dirty_column_mtx_ already held exclusively (mark_dirty).
+    void note_restamp_touched_locked(NodeId id) noexcept;
 
 
     // Issue #2019: restamp only MacroIntroduced live nodes so expand →

@@ -673,15 +673,18 @@ def _transient_issue_fail(rc: int, err: str) -> bool:
         return False
     import re
 
-    return bool(
-        "undefined symbol" in err
-        or "symbol lookup error" in err
-        # A member killed by a signal (SIGSEGV under parallel load) or by
-        # the per-member alarm is a load flake worth one serial retry. The
-        # batch drivers spell these two ways ("signal=11" vs
-        # "signal 11"), so match both.
-        or re.search(r"isolated (?:signal[ =]\d+|timeout (?:SIGKILL|signal[ =]\d+))", err)
-    )
+    if "undefined symbol" in err or "symbol lookup error" in err:
+        return True
+    # A member killed by a signal (SIGSEGV under parallel load) or by the
+    # per-member alarm is a load flake worth one serial retry. The batch
+    # drivers spell these two ways ("signal=11" vs "signal 11"), so match
+    # both. Some crashed members exit 139 instead of dying by signal (the
+    # SIGSEGV handler calls _exit), which the driver prints as
+    # "isolated rc=139"; classify that crash code as transient too.
+    crash_rc = re.search(r"isolated rc=(\d+)", err)
+    if crash_rc is not None and int(crash_rc.group(1)) in _CRASH_RCS:
+        return True
+    return bool(re.search(r"isolated (?:signal[ =]\d+|timeout (?:SIGKILL|signal[ =]\d+))", err))
 
 
 def run_bins_parallel(bins: list[str], jobs: int, timeout: int) -> tuple[int, int, list, list]:

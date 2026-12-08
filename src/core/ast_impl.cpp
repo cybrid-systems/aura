@@ -673,9 +673,14 @@ void FlatAST::mark_dirty(NodeId id, std::uint8_t reasons) {
             dirty_column_writes_total_.fetch_add(1, std::memory_order_relaxed);
         // Issue #1519: post — requested reason bits are set after stamp.
         contract_assert(reasons == 0 || (dirty_[id] & reasons) == reasons);
+        // Issue #2122: seed wrap-window touched set for incremental restamp.
+        // This column is resized here, so it must stay under the same
+        // exclusive lock as the dirty_ resize: concurrent mark_dirty calls
+        // from verification/orch threads otherwise race the resize and
+        // crash in note_restamp_touched (test_flatast_atomic_lock_batch,
+        // 2026-12-08 build-test).
+        note_restamp_touched_locked(id);
     }
-    // Issue #2122: seed wrap-window touched set for incremental restamp.
-    note_restamp_touched(id);
     aura::core::cpp26::record_hotpath_invariant_hit();
     clear_cached_value(id); // invalidate result cache
     // Issue #1455: kOccurrenceDirty implies the occurrence-
@@ -830,13 +835,20 @@ void FlatAST::restamp_all_node_generations() {
             note_restamp_touched(rec.parent_id);
         }
     }
+    // Concurrent mark_dirty may resize/touch the column; walk a snapshot so
+    // this restamp cannot read a vector mid-resize.
+    std::vector<std::uint8_t> touched_snapshot;
+    {
+        std::shared_lock<std::shared_mutex> rlock(dirty_column_mtx_.mutable_get());
+        touched_snapshot = restamp_touched_;
+    }
     std::uint64_t live = 0;
     std::uint64_t touched_live = 0;
     for (NodeId id = 0; id < size(); ++id) {
         if (on_free[id] || id >= node_gen_.size())
             continue;
         ++live;
-        if (id < restamp_touched_.size() && restamp_touched_[id])
+        if (id < touched_snapshot.size() && touched_snapshot[id])
             ++touched_live;
     }
     const RestampPolicy policy = restamp_policy();
@@ -913,7 +925,7 @@ void FlatAST::restamp_all_node_generations() {
         for (NodeId id = 0; id < size(); ++id) {
             if (on_free[id] || id >= node_gen_.size())
                 continue;
-            if (id < restamp_touched_.size() && restamp_touched_[id]) {
+            if (id < touched_snapshot.size() && touched_snapshot[id]) {
                 node_gen_[id] = generation_;
                 if (id < restamp_eager_.size())
                     restamp_eager_[id] = 1;
@@ -942,8 +954,10 @@ void FlatAST::restamp_all_node_generations() {
                                   std::memory_order_relaxed);
     }
     // Clear touched window after wrap recovery consume.
-    if (wrap_recovery && !restamp_touched_.empty())
+    if (wrap_recovery) {
+        std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
         std::fill(restamp_touched_.begin(), restamp_touched_.end(), 0);
+    }
     const auto t1 = std::chrono::steady_clock::now();
     const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
     const auto us_u = static_cast<std::uint64_t>(us);
@@ -1053,10 +1067,15 @@ std::size_t FlatAST::restamp_hot_cone_after_budget(std::uint32_t max_nodes,
             }
         }
     } else {
+        std::vector<std::uint8_t> touched_snapshot;
+        {
+            std::shared_lock<std::shared_mutex> rlock(dirty_column_mtx_.mutable_get());
+            touched_snapshot = restamp_touched_;
+        }
         for (NodeId id = 0; id < size() && restamped < max_nodes; ++id) {
             if (id == NULL_NODE || is_free_slot(id) || !is_live_node(id))
                 continue;
-            const bool touched = id < restamp_touched_.size() && restamp_touched_[id] != 0;
+            const bool touched = id < touched_snapshot.size() && touched_snapshot[id] != 0;
             if (!touched && !is_dirty(id))
                 continue;
             walk_seed(id);
@@ -1082,6 +1101,14 @@ std::size_t FlatAST::restamp_hot_cone_after_budget(std::uint32_t max_nodes,
 
 // --- FlatAST::note_restamp_touched ---
 void FlatAST::note_restamp_touched(NodeId id) noexcept {
+    if (id == NULL_NODE || id >= size())
+        return;
+    std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+    note_restamp_touched_locked(id);
+}
+
+// Assumes dirty_column_mtx_ is held exclusively (mark_dirty's write block).
+void FlatAST::note_restamp_touched_locked(NodeId id) noexcept {
     if (id == NULL_NODE || id >= size())
         return;
     if (restamp_touched_.size() < size())

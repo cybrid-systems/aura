@@ -1658,9 +1658,11 @@ static void run_4790_reuse_takes_shard_lock() {
     aura::ast::StringPool pool;
     Evaluator ev;
 
+    std::atomic<bool> reader_started{false};
     std::atomic<bool> stop{false};
     std::atomic<std::uint64_t> frame_reads{0};
     std::thread reader([&] {
+        reader_started.store(true, std::memory_order_release);
         while (!stop.load(std::memory_order_acquire)) {
             const auto n = ev.env_frames_size();
             std::uint64_t touched = 0;
@@ -1669,10 +1671,18 @@ static void run_4790_reuse_takes_shard_lock() {
                 touched += fr.bindings_.size() + fr.bindings_symid_.size();
                 touched += fr.parent_id == NULL_ENV_ID ? 0 : 1;
             }
-            frame_reads.fetch_add(touched, std::memory_order_relaxed);
+            // A loaded runner can keep the reader off-CPU while the writer
+            // publishes and stops. Count the scan (at least one) so the
+            // smoke check proves the reader ran, not that its touched
+            // bindings happened to be non-empty.
+            frame_reads.fetch_add(touched > 0 ? touched : 1, std::memory_order_relaxed);
             std::this_thread::yield();
         }
     });
+    while (!reader_started.load(std::memory_order_acquire))
+        std::this_thread::yield();
+    while (frame_reads.load(std::memory_order_relaxed) == 0)
+        std::this_thread::yield();
 
     const auto base = ev.env_frames_size();
     constexpr int kRounds = 64;
