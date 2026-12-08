@@ -1,7 +1,40 @@
 # Changelog
 
-## 0.3.8 (unreleased)
+## 0.3.9
 
+The v0.3.9 performance batch on top of the subset-c AOT compiler. The
+interpreter's leaf call path drops the name probe and the Closure copy when no
+host slot is involved, closure call sites are cached, and non-leaf frames are
+SymId-only. Pairs move to a chunked heap with per-thread TLABs, sharded
+counters and work-packet parallel marking, and a sticky-mark-bit minor GC with
+a lock-free card table joins the full collector. `aura_ext` row decoding
+batches type-cell minting, string slots and vector side tables, taking a real
+pg decode to 2.65k Ir/row. The API is still not stable.
+
+- Perf/Interp (#5838): the call path no longer probes for a host slot or copies
+  the Closure when it has none, leaf-bodied closures take their arguments
+  directly, non-leaf frames carry only SymIds (the name mirror is lazy), and a
+  bound flat/pool enters the closure body without re-checking; call sites are
+  cached O(1) per closure.
+- Perf/GC (#5740, #5744): a chunked PairHeap with per-thread TLABs, sharded
+  counters and a work-packet parallel mark, plus the sticky-mark-bit minor GC,
+  a lock-free card table and the #5736 card barrier across the mutable
+  containers.
+- Perf/Ext (#5856 stages 1-11): `make_rows_typed` mints cells in batches,
+  string slots are inlined, vector side tables and pair/opaque/request-frame
+  accounting are batched, and the FFI call overhead is gated by `ext.call_ratio`.
+- Fix/GC (#5722): CellHeap rejects a block index past `kMaxBlocks` and a
+  `push_back`/`resize` past `kMaxCells` instead of indexing out of bounds, and a
+  deferred reclaim window that accumulates 512 MiB or 8M unreclaimed
+  allocations becomes a catchable OutOfMemory instead of an unbounded heap.
+- Perf/Eval: the cell-store global lock is gone, replaced by fiber-safe read
+  caches; eval-flat body counters live in the fiber context.
+- Runtime/GC (#5720, #5735, #5737, #5738, #5739): `engine:metrics (quote perf)`
+  reports per-type allocation counts/bytes with sampled call sites and fiber
+  blocking, the health port serves Prometheus, escape analysis has three dump
+  tiers and an S2 shared-heap drop, the precise scan marks NoPointers vectors
+  and hashes in O(1), the region heap returns spike RSS, and a Go-style pacer
+  bounds pause bursts and CPU.
 - Bench/GC (#5743): the vs-JVM suite runs in a 1C2G container (`--memory=2g --cpus=1`) and records the cgroup limits, with a 1 GiB tuned heap tier beside the default and 128 MiB tiers. Two medians-of-5 runs: RSS is stable (max 7.7%), W1/W3 wall and W2/W4 Aura wall are within 10%; short JVM rows and millisecond p99 are noisy and reported as such. W1/W3 latency ties, Aura RSS 47.8/43.8 MiB vs 57-78 MiB; W5 cold start 18 ms vs 21-79 ms; W2/W4 remain the JVM gap (358 ms vs 13-19 ms; 12.7 s vs 103-201 ms). Pause p99 stays decomposition-only (Aura 1.8-2.5 ms, G1 7-20 ms at default/128 MiB, ZGC 0).
 - Runtime/GC (#5742): the 1C2G container fixture (`--memory=2g --cpus=1`) closes the small-machine AC: cold start 18.8 ms to READY/first request, idle RSS 40.6 MiB, S2 peak 24.9 MiB, pressure peak 728.9 MiB under the 1228.8 MiB budget, and RSS back to 42.1 MiB 60 s after the load stops. Above half the budget the visit sampler arms a full idle reclaim at most every 5 s; a cycle that returns at least 10% of RSS publishes a watermark so a large live set is not collected repeatedly, and a no-return cycle backs the next check off to 10 s. Over-budget allocation stays a caught `try`/`catch` diagnostic (exit 0), not a kernel OOM kill. `query:gc-pause-stats` adds `gc-budget-idle-triggers` / `-reclaims` / `-standdowns`; the platform block is under `gc_1c2g` in `tests/bench/benchmark_baseline.json`.
 - Compiler/AOT-C (#5574, #5575–#5583, #5628–#5630): `aura --emit-c --no-runtime` compiles a statically typed Aura subset (`require "std/csub"`: `c-sig`, `c-struct`, `c-export`, `with-region`) to plain C17 with no GC, no boxing, no libaura_rt and no malloc; the same source still runs in the interpreter. Out-of-subset code is a `file:line:col: error[Sxxx title]` diagnostic (S001–S023, also `--error-format=json`) and nothing is written. Memory comes only from stack regions whose pointers cannot escape (S010–S014). Structs, fixed arrays and pointers map to C with `_Static_assert` layout checks; exports get a C/C++ header; `--freestanding` objects need only `aura_sub_trap`; `c-export-runtime` plus `--bridge` lets the runtime call the C through std/ffi (Int/Float only). Int keeps Aura's 62-bit fixnum semantics (overflow traps, abs/quotient/float->int saturate). `#line` and `out.map.json` (lines, kinds, functions, contracts, layout) trace C back to `.aura`. `scripts/subset_c_misra.py` checks a MISRA C:2012 rule subset against `docs/subset-c-misra-deviations.json`. Examples: `examples/subset_c/{ringbuf,checksum,pid}`; spec in `docs/subset-c.md`; tests in `tests/python/process/test_subset_c.py`.
