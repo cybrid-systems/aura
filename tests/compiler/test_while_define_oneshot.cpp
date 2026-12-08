@@ -716,7 +716,9 @@ static void ac5282_discarded_trial_keeps_inline() {
 
     const char* src = "(define (inc n) (+ n 1))\n"
                       "(define (hot n) (let loop ((i 0) (s 0)) "
-                      "(if (< i n) (loop (+ i 1) (inc s)) s)))\n";
+                      "(if (< i n) (loop (+ i 1) (inc s)) s)))\n"
+                      "(define (calib n) (let loop ((i 0) (s 0)) "
+                      "(if (< i n) (loop (+ i 1) (+ s (* i 3))) s)))\n";
     std::string escaped;
     escaped.reserve(std::char_traits<char>::length(src) + 8);
     for (char c : std::string_view(src)) {
@@ -735,33 +737,37 @@ static void ac5282_discarded_trial_keeps_inline() {
     const char* time_src = R"((let ((t0 (monotonic-ms))
                                     (u (hot 40000)))
                                (if (= u 40000) (- (monotonic-ms) t0) -1)))";
-    auto millis = [&](const char* label) -> std::int64_t {
-        auto r = cs.eval(time_src);
+    const char* calib_src = R"((let ((t0 (monotonic-ms))
+                                     (u (calib 60000)))
+                                (if (> u 0) (- (monotonic-ms) t0) -1)))";
+    auto millis = [&](const char* source, const char* label) -> std::int64_t {
+        auto r = cs.eval(source);
         if (!r || !is_int(*r)) {
             CHECK(false, label);
             return -1;
         }
         return as_int(*r);
     };
-    // Issue #5282 follow-up: the band compares two wall-clock calls, so a
-    // single preempted sample on a loaded runner reads the walker ratio
-    // (~1.6x) even though the live defines stayed specialised. Judge the
-    // best of three samples on each side (the #4357/#4568 probe pattern);
-    // a lost specialisation is slow on all three.
-    auto sample3 = [&](const char* label, std::int64_t (&out)[3]) -> std::int64_t {
+    // Issue #5282 follow-up: the band compares two wall-clock calls, and a
+    // shared runner can preempt every sample of one phase (issue-farm 4/4
+    // saw three after-samples in a row stretched). Normalise each side by a
+    // fixnum calibration loop measured next to it: a stall adds the same
+    // wall time to both, while a live define that fell back to the walker
+    // still reads ~1.6x. The 1.5x band is unchanged; each measurement keeps
+    // the best of three so one preempted pair cannot decide the result.
+    auto best_millis = [&](const char* source, const char* label) -> std::int64_t {
         std::int64_t best = -1;
         for (int i = 0; i < 3; ++i) {
-            out[i] = millis(label);
-            if (out[i] <= 0)
-                return out[i];
-            if (best < 0 || out[i] < best)
-                best = out[i];
+            const auto ms = millis(source, label);
+            if (ms <= 0)
+                return ms;
+            if (best < 0 || ms < best)
+                best = ms;
         }
         return best;
     };
-    std::int64_t before_samples[3]{};
-    std::int64_t after_samples[3]{};
-    const auto before = sample3("5282: before time", before_samples);
+    const auto before_hot = best_millis(time_src, "5282: before time");
+    const auto before_cal = best_millis(calib_src, "5282: before calib");
     auto trial = cs.eval(
         R"ev((let ((cand (evo:candidate "(lambda (n) 0)"
                                         (hash "id" "discard-1" "target" "hot")))
@@ -785,11 +791,14 @@ static void ac5282_discarded_trial_keeps_inline() {
                        (eq? (hash-ref trial "trial-applied") #t))
                   1 0)))ev");
     CHECK(trial && is_int(*trial) && as_int(*trial) == 1, "5282: trial discarded, live unchanged");
-    const auto after = sample3("5282: after time", after_samples);
-    std::println("5282: before {}/{}/{}ms after {}/{}/{}ms (best {} / {})", before_samples[0],
-                 before_samples[1], before_samples[2], after_samples[0], after_samples[1],
-                 after_samples[2], before, after);
-    CHECK(before > 0 && after > 0 && after * 2 <= before * 3,
+    const auto after_hot = best_millis(time_src, "5282: after time");
+    const auto after_cal = best_millis(calib_src, "5282: after calib");
+    const auto before = before_hot * 1000 / std::max<std::int64_t>(before_cal, 1);
+    const auto after = after_hot * 1000 / std::max<std::int64_t>(after_cal, 1);
+    std::println("5282: before {}/{}ms after {}/{}ms (hot/calib; ratio {} / {})", before_hot,
+                 before_cal, after_hot, after_cal, before, after);
+    CHECK(before_hot > 0 && before_cal > 0 && after_hot > 0 && after_cal > 0 &&
+              after * 2 <= before * 3,
           "5282: discarded trial stays in the same time band");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #5282") != std::string::npos, "5282: cite");
