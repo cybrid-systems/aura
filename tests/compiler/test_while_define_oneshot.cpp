@@ -716,9 +716,7 @@ static void ac5282_discarded_trial_keeps_inline() {
 
     const char* src = "(define (inc n) (+ n 1))\n"
                       "(define (hot n) (let loop ((i 0) (s 0)) "
-                      "(if (< i n) (loop (+ i 1) (inc s)) s)))\n"
-                      "(define (calib n) (let loop ((i 0) (s 0)) "
-                      "(if (< i n) (loop (+ i 1) (+ s (* i 3))) s)))\n";
+                      "(if (< i n) (loop (+ i 1) (inc s)) s)))\n";
     std::string escaped;
     escaped.reserve(std::char_traits<char>::length(src) + 8);
     for (char c : std::string_view(src)) {
@@ -734,13 +732,26 @@ static void ac5282_discarded_trial_keeps_inline() {
     CHECK(cs.eval("(require \"std/evo-core\" all:)").has_value(), "5282: require evo-core");
     CHECK(cs.eval(std::format("(set-code \"{}\")", escaped)).has_value(), "5282: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "5282: eval-current");
-    const char* time_src = R"((let ((t0 (monotonic-ms))
-                                    (u (hot 40000)))
-                               (if (= u 40000) (- (monotonic-ms) t0) -1)))";
-    const char* calib_src = R"((let ((t0 (monotonic-ms))
-                                     (u (calib 60000)))
-                                (if (> u 0) (- (monotonic-ms) t0) -1)))";
-    auto millis = [&](const char* source, const char* label) -> std::int64_t {
+    // Issue #5282 follow-up: wall-clock bands cannot survive a shared
+    // runner. Best-of-three (d35ee1db7, 3b083dbe3, 06814f5ed) and then a
+    // calibration loop (95edc5f03) all still lost issue-farm 4/4, so assert
+    // the mechanism instead of its speed: count which dispatcher serves one
+    // call. A define kept specialised runs (hot 40000) through IR closures
+    // (ir-calls rises, tw-calls stays 0); the tree-walker fallback reinstalls
+    // a per-step tree-walker closure instead (tw-calls rises to 80000 for
+    // this loop, ir-calls stays 0 — measured with the #5282 fix reverted).
+    // Dispatch counting does not depend on machine speed or load.
+    const char* ir_delta_src =
+        R"((let* ((s0 (hash-ref (stats:get "closure:stats") "ir-calls"))
+                  (u (hot 40000))
+                  (s1 (hash-ref (stats:get "closure:stats") "ir-calls")))
+             (if (= u 40000) (- s1 s0) -1)))";
+    const char* tw_delta_src =
+        R"((let* ((s0 (hash-ref (stats:get "closure:stats") "tw-calls"))
+                  (u (hot 40000))
+                  (s1 (hash-ref (stats:get "closure:stats") "tw-calls")))
+             (if (= u 40000) (- s1 s0) -1)))";
+    auto dispatches = [&](const char* source, const char* label) -> std::int64_t {
         auto r = cs.eval(source);
         if (!r || !is_int(*r)) {
             CHECK(false, label);
@@ -748,26 +759,9 @@ static void ac5282_discarded_trial_keeps_inline() {
         }
         return as_int(*r);
     };
-    // Issue #5282 follow-up: the band compares two wall-clock calls, and a
-    // shared runner can preempt every sample of one phase (issue-farm 4/4
-    // saw three after-samples in a row stretched). Normalise each side by a
-    // fixnum calibration loop measured next to it: a stall adds the same
-    // wall time to both, while a live define that fell back to the walker
-    // still reads ~1.6x. The 1.5x band is unchanged; each measurement keeps
-    // the best of three so one preempted pair cannot decide the result.
-    auto best_millis = [&](const char* source, const char* label) -> std::int64_t {
-        std::int64_t best = -1;
-        for (int i = 0; i < 3; ++i) {
-            const auto ms = millis(source, label);
-            if (ms <= 0)
-                return ms;
-            if (best < 0 || ms < best)
-                best = ms;
-        }
-        return best;
-    };
-    const auto before_hot = best_millis(time_src, "5282: before time");
-    const auto before_cal = best_millis(calib_src, "5282: before calib");
+    const auto before_ir = dispatches(ir_delta_src, "5282: before ir dispatch");
+    const auto before_tw = dispatches(tw_delta_src, "5282: before tw dispatch");
+    CHECK(before_ir > 0 && before_tw == 0, "5282: live source runs on IR closures");
     auto trial = cs.eval(
         R"ev((let ((cand (evo:candidate "(lambda (n) 0)"
                                         (hash "id" "discard-1" "target" "hot")))
@@ -791,15 +785,12 @@ static void ac5282_discarded_trial_keeps_inline() {
                        (eq? (hash-ref trial "trial-applied") #t))
                   1 0)))ev");
     CHECK(trial && is_int(*trial) && as_int(*trial) == 1, "5282: trial discarded, live unchanged");
-    const auto after_hot = best_millis(time_src, "5282: after time");
-    const auto after_cal = best_millis(calib_src, "5282: after calib");
-    const auto before = before_hot * 1000 / std::max<std::int64_t>(before_cal, 1);
-    const auto after = after_hot * 1000 / std::max<std::int64_t>(after_cal, 1);
-    std::println("5282: before {}/{}ms after {}/{}ms (hot/calib; ratio {} / {})", before_hot,
-                 before_cal, after_hot, after_cal, before, after);
-    CHECK(before_hot > 0 && before_cal > 0 && after_hot > 0 && after_cal > 0 &&
-              after * 2 <= before * 3,
-          "5282: discarded trial stays in the same time band");
+    const auto after_ir = dispatches(ir_delta_src, "5282: after ir dispatch");
+    const auto after_tw = dispatches(tw_delta_src, "5282: after tw dispatch");
+    std::println("5282: dispatches for (hot 40000): before ir={} tw={} after ir={} tw={}",
+                 before_ir, before_tw, after_ir, after_tw);
+    CHECK(after_ir > 0 && after_tw == 0,
+          "5282: discarded trial keeps live defines specialised (no tree-walker dispatch)");
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(flat.find("Issue #5282") != std::string::npos, "5282: cite");
 }
