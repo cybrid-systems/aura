@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <stdexcept>
 
 // Issue #5476: stable-address, atomically readable cell heap.
 //
@@ -35,6 +36,7 @@ public:
     static constexpr std::size_t kBlockSize = std::size_t{1} << kBlockShift;
     static constexpr std::size_t kBlockMask = kBlockSize - 1;
     static constexpr std::size_t kMaxBlocks = 4096; // 16M cells
+    static constexpr std::size_t kMaxCells = kMaxBlocks * kBlockSize;
 
     struct Block {
         std::array<std::atomic<std::int64_t>, kBlockSize> v;
@@ -87,6 +89,8 @@ public:
     void push_back(types::EvalValue v) {
         std::scoped_lock lock(mu_);
         const std::size_t i = published_.load(std::memory_order_relaxed);
+        if (i >= kMaxCells) [[unlikely]]
+            throw std::length_error("CellHeap: cell capacity exceeded (kMaxBlocks * kBlockSize)");
         Block* b = ensure_block(i);
         b->v[i & kBlockMask].store(v.val, std::memory_order_relaxed);
         published_.store(i + 1, std::memory_order_release);
@@ -98,6 +102,8 @@ public:
             published_.store(n - 1, std::memory_order_release);
     }
     void resize(std::size_t n) {
+        if (n > kMaxCells) [[unlikely]]
+            throw std::length_error("CellHeap: cell capacity exceeded (kMaxBlocks * kBlockSize)");
         std::scoped_lock lock(mu_);
         const std::size_t old = published_.load(std::memory_order_relaxed);
         if (n > old) {
@@ -145,6 +151,8 @@ private:
     }
     Block* ensure_block(std::size_t i) {
         const std::size_t bi = i >> kBlockShift;
+        if (bi >= kMaxBlocks) [[unlikely]]
+            throw std::length_error("CellHeap: cell capacity exceeded (kMaxBlocks * kBlockSize)");
         Block* b = blocks_[bi].load(std::memory_order_acquire);
         if (b != nullptr)
             return b;

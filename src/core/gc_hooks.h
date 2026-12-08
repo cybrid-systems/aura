@@ -1042,6 +1042,32 @@ inline std::atomic<std::uint64_t> g_gc_defer_bit_reconcile_aborted_total{0};
     return 1;
 }
 
+// Issue #5722: clear a reason bit whose depth is zero. A concurrent arm
+// increments its depth before setting the bit, so CAS 0->0 fences the
+// stale-bit case; if the depth becomes non-zero after the clear, re-arm
+// the bit (the same repair as reconcile_gc_defer_bits_after_clear).
+[[nodiscard]] inline std::uint32_t reconcile_stale_gc_defer_bits() noexcept {
+    std::uint32_t cleared = reconcile_gc_defer_bits_after_clear();
+    auto clear_if_depth_zero = [&cleared](std::atomic<std::uint32_t>& depth, GcDeferReason reason) {
+        auto expected = std::uint32_t{0};
+        if (!depth.compare_exchange_strong(expected, std::uint32_t{0}, std::memory_order_acq_rel,
+                                           std::memory_order_acquire))
+            return;
+        const auto bit = static_cast<std::uint32_t>(reason);
+        if ((g_gc_defer_reasons.load(std::memory_order_acquire) & bit) == 0)
+            return;
+        (void)release_defer(reason);
+        if (depth.load(std::memory_order_acquire) > 0)
+            (void)arm_defer(reason);
+        else
+            ++cleared;
+    };
+    clear_if_depth_zero(g_ffi_pin_defer_depth, GcDeferReason::FfiPin);
+    clear_if_depth_zero(g_render_pin_defer_depth, GcDeferReason::RenderPin);
+    clear_if_depth_zero(g_mutation_hold_defer_depth, GcDeferReason::MutationHold);
+    return cleared;
+}
+
 // Issue #2296: Phase-5 Clear / multi-eval force-clear for one evaluator.
 // Clears per-eval panic table + process depth, then reconciles the
 // process-wide bitmask. MutationHold is process-wide (not per-eval) —

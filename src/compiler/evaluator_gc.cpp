@@ -2322,6 +2322,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // Same destructive-GC predicate as compact_sweep. Do not also skip on
     // mutation_boundary_depth: a boundary held across cs.eval would disable
     // file-mode reclaim for the whole program.
+    if (aura::gc_hooks::should_defer_destructive_gc())
+        (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
         has_panic_checkpoint() || codec_inflight_roots::active())
         return false;
@@ -3031,6 +3033,8 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
                     tw_closure_allocs_trigger_.load(std::memory_order_relaxed) <= ceiling);
     contract_assert(file_heap_allocs_trigger_ ==
                     tw_closure_allocs_trigger_.load(std::memory_order_relaxed));
+    // Issue #5722: a successful mark cleared the deferred-reclaim debt.
+    reset_gc_defer_backpressure();
 }
 
 // Issue #5761: take every closure shard lock for the sweep armed by
@@ -3341,9 +3345,12 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // EnvFrameLifetimeGuard: freelist reuse would alias a held index.
     // A whole-eval mutation boundary is NOT a skip — file mode holds
     // none on this path, and treating one as fatal would disable reclaim.
+    if (aura::gc_hooks::should_defer_destructive_gc())
+        (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
         has_panic_checkpoint() || codec_inflight_roots::active() ||
         aura::core::envframe_lifetime::should_block_compact_for_guards()) {
+        note_deferred_reclaim_window();
         tw_closure_allocs_.store(0, std::memory_order_relaxed);
         reset_file_heap_allocs_since_reclaim();
         // Issue #4474: nothing was learned about the heap — back to the
@@ -4619,11 +4626,14 @@ bool Evaluator::reclaim_tw_incremental_step(
     out_cycle_done = false;
     out_cycle_gc_us = 0;
 
+    if (aura::gc_hooks::should_defer_destructive_gc())
+        (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
         has_panic_checkpoint() ||
         aura::core::envframe_lifetime::should_block_compact_for_guards()) {
         if (has_panic_checkpoint())
             inc_gc_abort();
+        note_deferred_reclaim_window();
         if (!inc_gc_active_.load(std::memory_order_relaxed)) {
             tw_closure_allocs_.store(0, std::memory_order_relaxed);
             reset_file_heap_allocs_since_reclaim();

@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-07 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-08 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 967 | Preferred destination suites |
-| **Total scanned** | **967** | |
+| `tests/core/test_*.cpp` | 969 | Preferred destination suites |
+| **Total scanned** | **969** | |
 
 ### Related artifacts
 
@@ -36,14 +36,14 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 98 | 98 | P0 — well-contained, batch drivers already exist |
-| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 284 | 284 | P0 — high volume; strong domain suite foothold |
+| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 285 | 285 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 119 | 119 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 33 | 33 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 90 | 90 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 135 | 135 | P2 — often thin schema probes; collapse into obs matrix |
-| `uncategorized` | Uncategorized / mixed | 0 | 0 | 89 | 89 | P3 — review case-by-case |
+| `uncategorized` | Uncategorized / mixed | 0 | 0 | 90 | 90 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
 
@@ -350,6 +350,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_castop_density_closed_loop.cpp`
 - `tests/compiler/test_castop_density_hard.cpp`
 - `tests/compiler/test_castop_typed_meta.cpp`
+- `tests/core/test_cell_heap_capacity.cpp`
 - `tests/compiler/test_channel_rendezvous.cpp`
 - `tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp`
 - `tests/serve/test_chaos_steal_mutation_gc.cpp`
@@ -530,6 +531,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_gc_defer_arm_fetch_or.cpp`
 - `tests/core/test_gc_defer_mutation_hold.cpp`
 - `tests/core/test_gc_defer_overflow_policy_atomic.cpp`
+- `tests/core/test_gc_defer_reconcile.cpp`
 - `tests/core/test_gc_defer_reconcile_cas.cpp`
 - `tests/core/test_gc_evaluator_integration.cpp`
 - `tests/compiler/test_gc_heap_cells_clear.cpp`
@@ -1296,13 +1298,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_type_registry_checkpoint.cpp` (—) [domain_suite, theme_compiler] — Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
-### `mutation_dirty` — Mutation / dirty propagation / provenance (284)
+### `mutation_dirty` — Mutation / dirty propagation / provenance (285)
 
 **Target:** tests/core/test_mutation_boundary_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P0 — high volume; strong domain suite foothold
 
-#### domain/ (284)
+#### domain/ (285)
 
 - `tests/compiler/test_abort_ir_cache_fence_first.cpp` (—) [large, domain_suite, theme_compiler] — AC1: All 3 abort entry points in evaluator_mutation_boundary.cpp
 - `tests/core/test_add_node_builder_contract.cpp` (—) [domain_suite, theme_core] — AC1: single-threaded add_* path unchanged (builders work)
@@ -1404,6 +1406,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_followups.cpp` (—) [followup, domain_suite, theme_compiler] — (query :mutation-log-diff / dirty:summary /
 - `tests/compiler/test_full_strategy_partial_recovery.cpp` (—) [domain_suite, theme_compiler] — AC1: source cites #2029; partial_recovery_* counters + boundary path
 - `tests/core/test_gc_defer_mutation_hold.cpp` (—) [domain_suite, theme_core] — AC1: During outermost Guard body, should_defer_destructive_gc()==true
+- `tests/core/test_gc_defer_reconcile.cpp` (—) [small, domain_suite, theme_core] — Issue #5722: a stale GcDeferReason bit with a zero depth must not gate
 - `tests/compiler/test_grant_bound_mid_force.cpp` (—) [domain_suite, theme_compiler] — AC1: Restricted grant → bound_mutation_id != 0
 - `tests/compiler/test_grant_epoch_fiber_bind.cpp` (—) [domain_suite, theme_compiler] — AC1: Grant always carries non-zero grant_epoch matching mutation epoch
 - `tests/compiler/test_grant_epoch_invalidation.cpp` (—) [domain_suite, theme_compiler] — Issue #2074 — mutation-bound CapabilityGrant + epoch invalidation
@@ -2139,13 +2142,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_verify_parse_shared_helper.cpp` (—) [domain_suite, theme_compiler] — Issue #1771 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_workspace_mtx_contention.cpp` (—) [domain_suite, theme_compiler] — AC1: Source cites #2523; residual strategy documented
 
-### `uncategorized` — Uncategorized / mixed (89)
+### `uncategorized` — Uncategorized / mixed (90)
 
 **Target:** manual triage before domain placement
 
 **Priority:** P3 — review case-by-case
 
-#### domain/ (89)
+#### domain/ (90)
 
 - `tests/core/test_address_bits_scratch.cpp` (—) [domain_suite, theme_core] — AC1: bit_cast round-trips a pointer and an integer address
 - `tests/compiler/test_and_or_error_value.cpp` (—) [domain_suite, theme_compiler] — (#4535 contract: only the UNCAUGHT face prints).
@@ -2176,6 +2179,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_bus_stdlib.cpp` (—) [domain_suite, theme_compiler] — Issue #5127: std/bus two-process attach/subscribe/publish/query.
 - `tests/compiler/test_bus_transport.cpp` (—) [domain_suite, theme_compiler] — Issue #5123: local bus transport — handshake, SCM_RIGHTS image, seals,
 - `tests/compiler/test_cascade_impact_batch.cpp` (—) [small, batch_driver, domain_suite, theme_compiler] — test_cascade_impact_batch.cpp — thematic multi-TU batch
+- `tests/core/test_cell_heap_capacity.cpp` (—) [small, domain_suite, theme_core] — Regression for the #5722 soak crash: CellHeap::ensure_block used to index
 - `tests/compiler/test_chunk_io.cpp` (—) [domain_suite, theme_compiler] — AC1: append_fd matches a file larger than one chunk, including 0 and 0xFF
 - `tests/compiler/test_closure_free.cpp` (—) [domain_suite, theme_compiler] — test_closure_free.cpp — Issue #1361: aura_free_closure + ID reuse
 - `tests/compiler/test_compile02_no_dup_imports.cpp` (—) [domain_suite, theme_compiler] — Issue #1857 (#1978 renamed): issue# moved from filename to header.

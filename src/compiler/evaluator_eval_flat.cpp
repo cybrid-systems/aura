@@ -16588,6 +16588,14 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
                         gc_heap_rss_bytes_.load(std::memory_order_relaxed) >> 20,
                         gc_heap_budget_bytes_.load(std::memory_order_relaxed) >> 20)});
     }
+    // Issue #5722: a deferred reclaim window accumulated more than the
+    // backpressure cap. Return a catchable OOM instead of growing to 17 GiB
+    // (and then indexing CellHeap's fixed block array out of bounds).
+    if (take_gc_defer_backpressure()) [[unlikely]] {
+        return std::unexpected(
+            Diagnostic{ErrorKind::OutOfMemory,
+                       "GC deferred while unreclaimed allocations exceeded the backpressure cap"});
+    }
     if (aura::serve::g_current_fiber == nullptr && f != nullptr && p != nullptr &&
         !eval_env.is_shared_top_env()) {
         for (int i = 0; i < tls_fast_i_n_5066; ++i) {

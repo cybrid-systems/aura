@@ -6785,6 +6785,34 @@ public:
     [[nodiscard]] bool take_gc_heap_budget_exceeded() noexcept {
         return gc_heap_budget_exceeded_.exchange(false, std::memory_order_relaxed);
     }
+    // Issue #5722: while a reclaim is deferred, allocation keeps growing but
+    // the ordinary allocation window is reset on every defer. Accumulate that
+    // debt and turn an unbounded deferred window into a catchable OOM instead
+    // of a 17 GiB heap (and the CellHeap cap crash).
+    static constexpr std::uint64_t kGcDeferBackpressureBytes = 512ull * 1024 * 1024;
+    static constexpr std::uint64_t kGcDeferBackpressureAllocs = 8ull * 1024 * 1024;
+    void note_deferred_reclaim_window() noexcept {
+        const auto bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+        const auto allocs = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+        if (bytes != 0)
+            (void)gc_defer_unreclaimed_bytes_.fetch_add(bytes, std::memory_order_relaxed);
+        if (allocs != 0)
+            (void)gc_defer_unreclaimed_allocs_.fetch_add(allocs, std::memory_order_relaxed);
+        if (gc_defer_unreclaimed_bytes_.load(std::memory_order_relaxed) >=
+                kGcDeferBackpressureBytes ||
+            gc_defer_unreclaimed_allocs_.load(std::memory_order_relaxed) >=
+                kGcDeferBackpressureAllocs) {
+            gc_defer_backpressure_.store(true, std::memory_order_relaxed);
+        }
+    }
+    void reset_gc_defer_backpressure() noexcept {
+        gc_defer_unreclaimed_bytes_.store(0, std::memory_order_relaxed);
+        gc_defer_unreclaimed_allocs_.store(0, std::memory_order_relaxed);
+        gc_defer_backpressure_.store(false, std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool take_gc_defer_backpressure() noexcept {
+        return gc_defer_backpressure_.exchange(false, std::memory_order_relaxed);
+    }
     [[nodiscard]] std::uint64_t gc_heap_budget_exceeded_total() const noexcept {
         return gc_heap_budget_exceeded_total_.load(std::memory_order_relaxed);
     }
@@ -11234,6 +11262,10 @@ private:
     std::atomic<std::uint64_t> gc_budget_pressure_events_{0};
     std::atomic<bool> gc_heap_budget_exceeded_{false};
     std::atomic<std::uint64_t> gc_heap_budget_exceeded_total_{0};
+    // Issue #5722: deferred-reclaim allocation debt and its one-shot latch.
+    std::atomic<std::uint64_t> gc_defer_unreclaimed_bytes_{0};
+    std::atomic<std::uint64_t> gc_defer_unreclaimed_allocs_{0};
+    std::atomic<bool> gc_defer_backpressure_{false};
     std::atomic<bool> gc_budget_pressure_pending_{false};
     // Issue #5742: idle reclamation at >=50% of the budget, with a 5 s check
     // interval and a post-reclaim watermark so a genuinely large live set is

@@ -5497,6 +5497,17 @@ aura_add_issue_test(test_locked_string_heap)
 aura_issue_test_link_light(test_locked_string_heap)
 add_dependencies(all_test_issue_targets test_locked_string_heap)
 
+# Issue #5722: CellHeap must reject the 16M-cell cap with length_error before
+# ensure_block indexes blocks_[kMaxBlocks] (the soak's 0x1000000 SIGSEGV).
+aura_add_issue_test_standalone(test_cell_heap_capacity)
+aura_issue_test_link_light(test_cell_heap_capacity)
+add_dependencies(all_test_issue_targets test_cell_heap_capacity)
+
+# Issue #5722: stale reason bits with zero per-reason depth must not gate GC.
+aura_add_issue_test(test_gc_defer_reconcile)
+aura_issue_test_link_light(test_gc_defer_reconcile)
+add_dependencies(all_test_issue_targets test_gc_defer_reconcile)
+
 # Issue #2654: language (hash) / hash-set! grow past fixed capacity 8.
 aura_add_issue_test(test_hash_table_grow)
 aura_issue_test_link_light(test_hash_table_grow)
