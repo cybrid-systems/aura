@@ -615,6 +615,15 @@ bool test_ws_deque() {
 
     CHECK(dq.empty_approx(), "deque is empty after all operations");
 
+    // 2026-12-09 review: WorkerThread::run() arms the debug owner latch on
+    // the thread that actually owns the deque. Same-thread push/pop must
+    // keep working after arming.
+    aura::serve::WorkStealingDeque<void*> owned;
+    owned.assume_owner_thread();
+    owned.push(v1);
+    CHECK(owned.pop() == v1, "armed owner latch allows owner push/pop");
+    CHECK(owned.pop() == nullptr, "armed owner latch keeps empty pop semantics");
+
     return true;
 }
 

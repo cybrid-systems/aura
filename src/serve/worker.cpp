@@ -716,6 +716,9 @@ void WorkerThread::run() {
 #endif
     // Set up thread-local worker context for fiber yield/resume
     g_worker_ctx = &ctx_;
+    // 2026-12-09 review: latch this dispatch thread as the deque owner so a
+    // cross-thread push/pop (silent Chase-Lev corruption) trips in debug.
+    local_queue_.assume_owner_thread();
     ctx_.gc_state = &gc_state_; // link GC state for safepoint check
 
     // Grab metrics pointer (set by scheduler before start)

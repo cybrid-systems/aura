@@ -27,9 +27,13 @@
 
 #include <atomic>
 #include "core/atomic_fence_port.h"
+#include <concepts>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <memory>
+#include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace aura::serve {
@@ -38,6 +42,12 @@ namespace aura::serve {
 static constexpr std::size_t kCacheLine = 64;
 
 template <typename T> class alignas(kCacheLine) WorkStealingDeque {
+    // 2026-12-09 review: the deque reports "empty" as nullptr, so a
+    // non-pointer T would make an empty pop indistinguishable from a valid
+    // element. Constrain the shape instead of documenting it.
+    static_assert(std::is_pointer_v<T>,
+                  "WorkStealingDeque uses nullptr as the empty sentinel; T must be a pointer");
+
 public:
     WorkStealingDeque()
         : bottom_(0) {
@@ -52,8 +62,19 @@ public:
     WorkStealingDeque(WorkStealingDeque&&) = delete;
     WorkStealingDeque& operator=(WorkStealingDeque&&) = delete;
 
+    // 2026-12-09 review: arm the debug owner latch. Chase-Lev only allows
+    // push/pop on the owner thread; a cross-thread pop corrupts the ring
+    // silently. WorkerThread::run() arms this once on its dispatch thread.
+    // Unarmed deques (unit tests, one-thread use) skip the check.
+    void assume_owner_thread() noexcept {
+#if !defined(NDEBUG)
+        owner_check_armed_.store(true, std::memory_order_relaxed);
+#endif
+    }
+
     // ── push (owner only) ────────────────────────────
     void push(T item) {
+        note_owner_thread_();
         int64_t b = bottom_.load(std::memory_order_relaxed);
         int64_t t = top_.load(std::memory_order_acquire);
         Ring* r = ring_.load(std::memory_order_relaxed);
@@ -70,6 +91,7 @@ public:
 
     // ── pop (owner only) ─────────────────────────────
     T pop() {
+        note_owner_thread_();
         int64_t b = bottom_.load(std::memory_order_relaxed) - 1;
         bottom_.store(b, std::memory_order_relaxed);
 
@@ -131,12 +153,33 @@ public:
     }
 
 private:
+    // 2026-12-09 review: debug-only owner latch. Armed by
+    // assume_owner_thread(); the first owner-side operation wins and every
+    // later push/pop must come from that thread. std::thread::id is hashed
+    // into an atomic word so the check is a single load on the hot path and
+    // the object stays trivially copyable-free of std::atomic<std::thread::id>.
+    void note_owner_thread_() const noexcept {
+#if !defined(NDEBUG)
+        if (!owner_check_armed_.load(std::memory_order_relaxed))
+            return;
+        const std::uint64_t me =
+            static_cast<std::uint64_t>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+        std::uint64_t expected = 0;
+        if (owner_thread_.load(std::memory_order_relaxed) == 0)
+            owner_thread_.compare_exchange_strong(expected, me, std::memory_order_relaxed);
+        contract_assert(owner_thread_.load(std::memory_order_relaxed) == me);
+#endif
+    }
+
     static constexpr int64_t INITIAL_CAPACITY = 64;
+    static_assert((INITIAL_CAPACITY & (INITIAL_CAPACITY - 1)) == 0,
+                  "WS deque ring capacity must be a power of two (index & mask)");
 
     struct Ring {
         explicit Ring(int64_t cap)
             : mask(cap - 1)
             , slots(std::make_unique<std::atomic<T>[]>(static_cast<size_t>(cap))) {
+            contract_assert(cap > 0 && (cap & (cap - 1)) == 0);
             for (int64_t i = 0; i < cap; ++i)
                 slots[static_cast<size_t>(i)].store(nullptr, std::memory_order_relaxed);
         }
@@ -169,6 +212,12 @@ private:
     }
 
     // ── Layout (cache-line aware) ────────────────────
+
+#if !defined(NDEBUG)
+    // Debug-only owner latch (see note_owner_thread_).
+    mutable std::atomic<std::uint64_t> owner_thread_{0};
+    mutable std::atomic<bool> owner_check_armed_{false};
+#endif
 
     // Cache line 0: modified by stealers (other threads)
     alignas(kCacheLine) std::atomic<int64_t> top_{0};
