@@ -5,6 +5,11 @@
 ; request stream on stdin and newline-delimited JSON-RPC replies on
 ; stdout. This is the MCP stdio transport, scoped to the list/call MVP.
 ;
+; (mcp:client CMD [TIMEOUT-S]): CMD is a command line string or an argv
+; list/vector of strings. Use the argv form whenever the command is built
+; from ingested text (a tool description, a model reply): an argv element
+; reaches the child as one argument, never through a shell.
+;
 ; Tool descriptions and results are ingested data (Bastion): this module
 ; returns plain strings/hashes and never turns them into a capability,
 ; a --grant or a task permission. The child runs under the caller's
@@ -25,14 +30,47 @@
 (define *mcp-protocol-version* "2024-11-05")
 
 (define (mcp:help)
-  "std/mcp: (mcp:client CMD [TIMEOUT-S]) -> client; (mcp:list-tools c); (mcp:call-tool c name args)")
+  "std/mcp: (mcp:client CMD [TIMEOUT-S]) -> client, CMD = command-line string or argv list; (mcp:list-tools c); (mcp:call-tool c name args)")
+
+; 2026-12-09 review: CMD is either a command LINE (a string, legacy) or an
+; ARGV (a list/vector of strings). A line runs through `sh -c` as ONE
+; argument - it keeps the shell semantics the caller asked for, and nothing
+; of it can reach the transport script. An argv element reaches the child
+; verbatim: no word splitting, no globbing, no operators. Callers that
+; build the command from ingested (tool or model) text must use the argv
+; form - the transport never re-parses an argv.
+(define (mcp-command-argv command)
+  (cond
+    ((string? command)
+     (if (> (string-length command) 0) (list "sh" "-c" command) #f))
+    ((vector? command) (mcp-command-argv (vector->list command)))
+    ((pair? command)
+     (let loop ((xs command) (acc '()))
+       (cond ((null? xs) (reverse acc))
+             ((and (string? (car xs)) (> (string-length (car xs)) 0))
+              (loop (cdr xs) (cons (car xs) acc)))
+             (else #f))))
+    (else #f)))
+
+; One shell word per element; std/process's single-quote form ('\'' for a
+; quote) is the only quoting this file does, and it is applied to every
+; word of the transport invocation.
+(define (mcp-join-quoted words)
+  (if (null? words)
+    ""
+    (let loop ((ws (cdr words)) (acc (shell-quote (car words))))
+      (if (null? ws) acc (loop (cdr ws) (string-append acc " " (shell-quote (car ws))))))))
 
 (define (mcp:client command . rest)
-  (let ((timeout (if (and (pair? rest) (number? (car rest)) (> (car rest) 0))
+  (let* ((timeout (if (and (pair? rest) (number? (car rest)) (> (car rest) 0))
                    (car rest)
-                   15)))
-    (if (and (string? command) (> (string-length command) 0))
-      (hash "kind" "mcp-client" "command" command "timeout" timeout)
+                   15))
+         (argv (mcp-command-argv command)))
+    (if argv
+      (hash "kind" "mcp-client"
+            "command" (if (string? command) command (mcp-join-quoted argv))
+            "argv" argv
+            "timeout" timeout)
       (hash "kind" "mcp-client-error" "error" "bad-command"))))
 
 (define (mcp-client? c)
@@ -58,11 +96,12 @@
 ; ── one-shot transport ─────────────────────────────────────────
 
 (define (mcp-run c messages target-id)
-  (let* ((cmd (hash-ref c "command"))
+  (let* ((argv (hash-ref c "argv" '()))
          (timeout (hash-ref c "timeout" 15))
          (dir (try (command-output "mktemp -d /tmp/aura-mcp.XXXXXX") (catch (e) #f))))
     (cond
       ((not (mcp-client? c)) (hash "ok" #f "error" "bad-client"))
+      ((not (pair? argv)) (hash "ok" #f "error" "bad-command"))
       ((not (string? dir)) (hash "ok" #f "error" "mcp-exec-unavailable"))
       (else
        (let* ((dir (string-trim dir))
@@ -75,16 +114,20 @@
               ; after the reply we asked for. Run the child in the
               ; background, poll the response file for the target id, and
               ; stop it once that reply is on disk (or on its own exit).
+              ; 2026-12-09 review: nothing is spliced into the script. The
+              ; command arrives as positional parameters, so an argv element
+              ; (or a legacy command line) never reaches this parser; the
+              ; invocation below quotes every word it appends.
               (script (string-append
                         "#!/bin/sh\n"
-                        "timeout " (number->string timeout) "s " cmd
-                        " < " req " > " resp " 2> " err " &\n"
+                        "to=$1; req=$2; resp=$3; err=$4; tid=$5\n"
+                        "shift 5\n"
+                        "timeout \"${to}s\" \"$@\" <\"$req\" >\"$resp\" 2>\"$err\" &\n"
                         "pid=$!\n"
                         "i=0\n"
                         "while [ \"$i\" -lt " (number->string (* timeout 100))
                         " ]; do\n"
-                        "  if grep -qE '\"id\"[[:space:]]*:[[:space:]]*"
-                        (number->string target-id) "([^0-9]|$)' " resp
+                        "  if grep -qE \"\\\"id\\\"[[:space:]]*:[[:space:]]*${tid}([^0-9]|$)\" \"$resp\""
                         " 2>/dev/null; then sleep 0.05; break; fi\n"
                         "  if ! kill -0 \"$pid\" 2>/dev/null; then break; fi\n"
                         "  sleep 0.02\n"
@@ -95,11 +138,15 @@
                         "exit $?\n"))
               (w1 (try (file-write req body) (catch (e) #f)))
               (w2 (try (file-write runner script) (catch (e) #f)))
+              (words (append (list runner (number->string timeout) req resp err
+                                   (number->string target-id))
+                             argv))
               (rc (if (and (not (error? w1)) (not (error? w2)))
-                    (try (shell (string-append "sh " runner)) (catch (e) -1))
+                    (try (shell (string-append "sh " (mcp-join-quoted words)))
+                         (catch (e) -1))
                     -1))
               (out (try (read-file resp) (catch (e) #f))))
-         (try (shell (string-append "rm -rf " dir)) (catch (e) #f))
+         (try (shell (string-append "rm -rf -- " (shell-quote dir))) (catch (e) #f))
          (cond
            ((not (string? out))
             (hash "ok" #f "error" "mcp-server-failed" "exit" rc))

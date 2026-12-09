@@ -12,3 +12,19 @@
 (newline)
 (display (string-prefix? (mcp:help) "std/mcp:"))
 (newline)
+
+; 2026-12-09 review: the argv form keeps one element per argument and
+; rejects a non-string element; a string stays a command line.
+(define a (mcp:client (list "true" "-x" "a b; touch /tmp/mcp-pwned")))
+(display (hash-ref a "kind"))
+(newline)
+(display (length (hash-ref a "argv" '())))
+(newline)
+(display (list-ref (hash-ref a "argv" '()) 2))
+(newline)
+(display (hash-ref (mcp:client (list "true" 1)) "error"))
+(newline)
+(display (hash-ref (mcp:client 42) "error"))
+(newline)
+(display (hash-ref (mcp:client (vector "true" "-y")) "kind"))
+(newline)

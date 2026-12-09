@@ -3,3 +3,9 @@ true
 3
 bad-command
 #t
+mcp-client
+3
+a b; touch /tmp/mcp-pwned
+bad-command
+bad-command
+mcp-client

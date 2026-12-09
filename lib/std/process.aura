@@ -7,7 +7,7 @@
 ; the existing deferred host prim (installed when std/process loads);
 ; get-environment-variable(s) are host prims registered in
 ; evaluator_primitives_file.cpp and gated by io-read at the call.
-(export sh sh-ok? which
+(export sh sh-ok? which shell-quote
         command-line get-environment-variable get-environment-variables)
 
 (define (sh cmd) (shell cmd))
