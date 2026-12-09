@@ -71,6 +71,8 @@ static void ac3_phase_table() {
     CHECK(aura_gc_phase_move_legal(3, 4), "Remark -> Sweeping");
     CHECK(aura_gc_phase_move_legal(4, 0), "Sweeping -> Idle");
     CHECK(aura_gc_phase_move_legal(2, 0), "Marking -> Idle (abort)");
+    CHECK(aura_gc_phase_move_legal(0, 0), "Idle -> Idle (abort with no cycle running)");
+    CHECK(aura_gc_phase_move_legal(4, 4), "Sweeping -> Sweeping (idempotent re-entry)");
     CHECK(!aura_gc_phase_move_legal(0, 4), "Idle -> Sweeping rejected");
     CHECK(!aura_gc_phase_move_legal(2, 4), "Marking -> Sweeping rejected");
     CHECK(!aura_gc_phase_move_legal(4, 2), "Sweeping -> Marking rejected");
@@ -86,6 +88,7 @@ static void ac5_sweep_stage_table() {
     CHECK(aura_gc_sweep_stage_move_legal(5, 6), "Floats -> Finalize");
     CHECK(aura_gc_sweep_stage_move_legal(4, 6), "skipping an empty stage is legal");
     CHECK(aura_gc_sweep_stage_move_legal(6, 0), "Finalize -> Pairs restarts a cycle");
+    CHECK(aura_gc_sweep_stage_move_legal(3, 3), "Cells -> Cells (idempotent re-entry)");
     CHECK(!aura_gc_sweep_stage_move_legal(2, 1), "backwards stage rejected");
     CHECK(!aura_gc_sweep_stage_move_legal(6, 3), "restart to a middle stage rejected");
     CHECK(!aura_gc_sweep_stage_move_legal(0, 7), "out-of-range stage rejected");

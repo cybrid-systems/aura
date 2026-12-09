@@ -3263,6 +3263,12 @@ namespace {
     };
 
     constexpr bool inc_gc_phase_legal(IncGcPhase from, IncGcPhase to) noexcept {
+        // A no-op transition is always legal: inc_gc_abort() publishes Idle
+        // from whatever phase is current, including Idle (panic checkpoint
+        // with no cycle running). Rejecting it made the abort path itself a
+        // contract violation.
+        if (from == to)
+            return true;
         switch (from) {
             case IncGcPhase::Idle:
                 return to == IncGcPhase::RootScan || to == IncGcPhase::Marking;
@@ -3310,6 +3316,8 @@ namespace {
     };
 
     constexpr bool inc_gc_sweep_stage_legal(SweepStage from, SweepStage to) noexcept {
+        if (from == to)
+            return true; // idempotent re-entry
         if (to == SweepStage::Pairs)
             return true; // only a new cycle may restart the pass
         return static_cast<std::uint8_t>(to) >= static_cast<std::uint8_t>(from);
