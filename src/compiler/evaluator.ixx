@@ -28,7 +28,6 @@ module;
 #include "render_telemetry.hh"
 #include "core/arena_auto_policy_stats.h"
 #include "core/gc_hooks.h"
-#include "core/heap_budget.hh"               // 2026-12-09: scale the name-res cache
 #include "core/region_heap.hh"               // Issue #5738: regionized heap & page return
 #include "core/densify_consistency_report.h" // Issue #2368: DensifyRemapPairingResult
 #include "core/resource_quota.hh"            // Issue #1579
@@ -10955,15 +10954,15 @@ private:
     [[nodiscard]] std::size_t name_res_cap_bytes() const noexcept { return name_res_max_bytes(); }
 
     [[nodiscard]] std::size_t name_res_max_bytes() const noexcept {
-        // Cached: limit_bytes() reads the env/cgroup once per Evaluator.
-        if (name_res_max_bytes_ == 0) {
-            const std::uint64_t limit = aura::heap_budget::limit_bytes();
-            std::size_t cap = static_cast<std::size_t>(limit / 16);
-            cap = cap < kNameResMinBytes ? kNameResMinBytes : cap;
-            name_res_max_bytes_ = cap > kNameResMaxBytesCeiling ? kNameResMaxBytesCeiling : cap;
-        }
-        return name_res_max_bytes_;
+        // The sample lives in evaluator_eval_flat.cpp: reading the budget
+        // needs core/heap_budget.hh, and pulling that header into this
+        // interface would add its diagnostics to the clang-tidy module scan
+        // (the gate keys are per source file). Cached after the first call.
+        if (name_res_max_bytes_ == 0)
+            sample_name_res_cap_once();
+        return name_res_max_bytes_ != 0 ? name_res_max_bytes_ : kNameResMaxBytesCeiling;
     }
+    void sample_name_res_cap_once() const noexcept;
     mutable std::size_t name_res_max_bytes_ = 0;
     void name_res_evict_if_needed(NameResStore& store) {
         std::size_t bytes = 0;

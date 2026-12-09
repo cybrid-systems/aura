@@ -1042,6 +1042,21 @@ static void store_apply_closure_tls(Evaluator& ev, ClosureId cid, const Closure&
     s.occupied = true;
 }
 
+// 2026-12-09 review: the name-resolution memo cap scales with the process
+// heap budget (budget/16 clamped to [8 MiB, 32 MiB]). Defined here rather
+// than in the interface: reading the budget needs core/heap_budget.hh, and
+// including that header in evaluator.ixx would add its diagnostics to the
+// clang-tidy module scan (the gate keys are per source file).
+void Evaluator::sample_name_res_cap_once() const noexcept {
+    const std::uint64_t limit = aura::heap_budget::limit_bytes();
+    std::size_t cap = static_cast<std::size_t>(limit / 16);
+    if (cap < kNameResMinBytes)
+        cap = kNameResMinBytes;
+    if (cap > kNameResMaxBytesCeiling)
+        cap = kNameResMaxBytesCeiling;
+    name_res_max_bytes_ = cap;
+}
+
 void Evaluator::drop_apply_closure_tls() noexcept {
     auto& cache = apply_closure_tls_cache();
     const auto iid = instance_id();
@@ -16528,6 +16543,8 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // Issue #5742: sample the process budget on the visit back-edge (one
     // /proc read per 1024 visits). >=90% asks the reclaim path for a cycle;
     // >=100% latches the catchable OutOfMemory below.
+    // (2026-12-09 review: Evaluator::sample_name_res_cap_once also samples
+    // limit_bytes(), once per Evaluator, for the memo cap.)
     if ((++t_gc_budget_poll_tick & 0x3FF) == 0) {
         const auto budget = aura::heap_budget::snapshot();
         gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
