@@ -13,6 +13,10 @@
 #   AURA_LSP_DEBOUNCE_MS        server debounce for the unsaved-edit test
 set -u
 
+# #5725: the package lives in cybrid-systems/aura-lang; find its source file
+# through AURA_LANG_TEST_LOAD_PATH so the byte-compiled leg still runs.
+pkg_src=
+
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(dirname "$here")
 
@@ -38,8 +42,14 @@ if [ -n "${AURA_LANG_TEST_LOAD_PATH:-}" ]; then
   IFS=:
   for dir in $AURA_LANG_TEST_LOAD_PATH; do
     load_args="$load_args -L $dir"
+    if [ -z "$pkg_src" ] && [ -f "$dir/aura-lang.el" ]; then
+      pkg_src="$dir/aura-lang.el"
+    fi
   done
   IFS=$old_ifs
+fi
+if [ -z "$pkg_src" ] && [ -f "$root"/aura-lang.el ]; then
+  pkg_src="$root"/aura-lang.el
 fi
 
 init=
@@ -89,13 +99,18 @@ done
 # before the test file so its `require' is a no-op.
 case " $clients " in
   *" lsp-mode "*)
+    if [ -z "$pkg_src" ]; then
+      echo "run-ert: no aura-lang.el (point AURA_LANG_TEST_LOAD_PATH at a cybrid-systems/aura-lang checkout)" >&2
+      status=1
+      break
+    fi
     echo "===== ERT: LSP client=lsp-mode (byte-compiled aura-lang) ====="
     elc_dir=$(mktemp -d)
     if "$emacs" -Q --batch \
          --eval "(setq byte-compile-error-on-warn t)" \
          --eval "(setq byte-compile-dest-file-function
                        (lambda (_) (expand-file-name \"aura-lang.elc\" \"$elc_dir\")))" \
-         --eval "(byte-compile-file \"$root/aura-lang.el\")"; then
+         --eval "(byte-compile-file \"$pkg_src\")"; then
       # shellcheck disable=SC2086
       AURA_LANG_EMACS_CLIENT=lsp-mode \
       AURA_LSP_DEBOUNCE_MS=${AURA_LSP_DEBOUNCE_MS:-250} \
