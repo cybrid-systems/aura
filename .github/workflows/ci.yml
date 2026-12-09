@@ -1260,9 +1260,19 @@ jobs:
     - name: Install aura binary
       run: bash scripts/ci/install_aura_compiler.sh
 
+    # #5725: the Elisp package lives in its own repository (MELPA).  The
+    # ERT suite here is the integration side; it loads aura-lang from this
+    # checkout instead of a copy under editors/emacs.
+    - name: Checkout aura-lang
+      uses: actions/checkout@v7
+      with:
+        repository: cybrid-systems/aura-lang
+        path: .aura-lang
+
     - name: ERT through eglot and lsp-mode
       env:
         AURA_LANG_TEST_BIN: ${{ github.workspace }}/build/aura
+        AURA_LANG_TEST_LOAD_PATH: ${{ github.workspace }}/.aura-lang
         AURA_LSP_DEBOUNCE_MS: "250"
         HOME: ${{ runner.temp }}
       run: |

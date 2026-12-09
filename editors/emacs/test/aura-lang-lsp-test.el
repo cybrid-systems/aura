@@ -1,4 +1,4 @@
-;;; aura-lang-lsp-test.el --- ERT: aura-mode through lsp-mode and eglot  -*- lexical-binding: t; -*-
+;;; aura-lang-lsp-test.el --- ERT: aura-lang-mode through lsp-mode and eglot  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 

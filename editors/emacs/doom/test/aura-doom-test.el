@@ -259,21 +259,21 @@ OUTPUT nil means no executable at all."
   "The +lsp flag adds \`lsp!' to the mode's local-vars hook, and only with the flag."
   (aura-doom-test--with-binary "aura 0.2.7"
     (let ((aura-doom-test--enabled '((:tools lsp))))
-      (setq aura-mode-local-vars-hook nil)
+      (setq aura-lang-mode-local-vars-hook nil)
       (aura-doom-test--load-config)
-      (should-not (memq 'lsp! aura-mode-local-vars-hook)))
+      (should-not (memq 'lsp! aura-lang-mode-local-vars-hook)))
     (let ((aura-doom-test--enabled '((+lsp) (:tools lsp))))
-      (setq aura-mode-local-vars-hook nil)
+      (setq aura-lang-mode-local-vars-hook nil)
       (aura-doom-test--load-config)
-      (should (memq 'lsp! aura-mode-local-vars-hook)))))
+      (should (memq 'lsp! aura-lang-mode-local-vars-hook)))))
 
 (ert-deftest aura-doom-handlers ()
-  "REPL, eval and lookup are registered for aura-mode."
+  "REPL, eval and lookup are registered for aura-lang-mode."
   (aura-doom-test--with-binary "aura 0.2.7"
     (aura-doom-test--load-config)
-    (should (eq 'aura-mode (car (aura-doom-test--last 'set-repl-handler!))))
+    (should (eq 'aura-lang-mode (car (aura-doom-test--last 'set-repl-handler!))))
     (should (eq 'run-aura (cadr (aura-doom-test--last 'set-repl-handler!))))
-    (should (eq 'aura-mode (car (aura-doom-test--last 'set-eval-handler!))))
+    (should (eq 'aura-lang-mode (car (aura-doom-test--last 'set-eval-handler!))))
     (should (eq '+aura-eval-region (cadr (aura-doom-test--last 'set-eval-handler!))))
     (should (aura-doom-test--somewhere '+aura-lookup-definition
                                        (aura-doom-test--last 'set-lookup-handlers!)))
@@ -538,7 +538,7 @@ The array arrives as a vector of plists; every part's value counts."
     (aura-doom-test--load-config)
     (with-temp-buffer
       (insert "(define (b) 3) (define (c) 4)\n  (define (indented-top) 2)\n")
-      (aura-mode)
+      (aura-lang-mode)
       (let ((sent nil))
         (cl-letf (((symbol-function '+aura--send)
                    (lambda (text) (setq sent text) "ok")))

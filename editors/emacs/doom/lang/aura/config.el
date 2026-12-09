@@ -200,7 +200,7 @@ The patterns are the REPL's own, from `aura-lang-repl-font-lock-keywords'."
 
 (defun +aura-eval-region (beg end)
   "Send BEG..END to the Aura REPL and show what it answered.
-This is the :tools eval handler for `aura-mode'; it never evaluates in
+This is the :tools eval handler for `aura-lang-mode'; it never evaluates in
 process, so the REPL's workspace is the one that changes."
   (interactive "r")
   (let ((output (+aura--send (buffer-substring-no-properties beg end))))
@@ -328,7 +328,7 @@ REPL's `:doc` is the only source."
 (defun +aura-lookup-definition (&optional identifier)
   "Jump to the definition of IDENTIFIER.
 The LSP server answers through xref when it is running (lsp-mode or eglot);
-without one this falls back to the buffer's imenu, which aura-mode fills
+without one this falls back to the buffer's imenu, which aura-lang-mode fills
 from its definition forms.  A primitive has no source definition, so it
 stops the lookup instead of letting the generic fallback jump elsewhere."
   (interactive)
@@ -379,9 +379,9 @@ since the symbol layer landed.  Without a client it asks the REPL, whose
 (use-package! aura-lang
   :defer t
   :config
-  (set-repl-handler! 'aura-mode #'run-aura :persist t)
-  (set-eval-handler! 'aura-mode #'+aura-eval-region)
-  (set-lookup-handlers! 'aura-mode
+  (set-repl-handler! 'aura-lang-mode #'run-aura :persist t)
+  (set-eval-handler! 'aura-lang-mode #'+aura-eval-region)
+  (set-lookup-handlers! 'aura-lang-mode
     :definition #'+aura-lookup-definition
     :documentation #'+aura-lookup-documentation)
 
@@ -390,12 +390,12 @@ since the symbol layer landed.  Without a client it asks the REPL, whose
   (when (eq 'ok (plist-get (+aura-formatter-state) :state))
     (set-formatter! '+aura-fmt
       (list (aura-lang-executable) "--fmt")
-      :modes '(aura-mode)))
+      :modes '(aura-lang-mode)))
 
   (when (modulep! +lsp)
     ;; doom-run-local-var-hooks-h creates MODE-local-vars-hook on demand, so
     ;; this needs no definition here.
-    (add-hook 'aura-mode-local-vars-hook #'lsp! 'append))
+    (add-hook 'aura-lang-mode-local-vars-hook #'lsp! 'append))
 
   (when (modulep! :ui popup)
     (set-popup-rule! "^\\*aura\\*$"
@@ -407,11 +407,11 @@ since the symbol layer landed.  Without a client it asks the REPL, whose
     ;; [m / ]m follow the same top-level sexp stops as C-M-a (#5482).
     ;; :nm is evil normal and motion.  Doom's own [m uses a column-0
     ;; search, which skips an indented form and a second form on a line.
-    (map! :map aura-mode-map
+    (map! :map aura-lang-mode-map
           :nm "[m" #'beginning-of-defun
           :nm "]m" #'aura-lang-next-defun)
     (map! (:localleader
-           :map aura-mode-map
+           :map aura-lang-mode-map
            "'" #'run-aura
            "h" #'+aura-lookup-documentation
            "r" #'aura-lang-reload-file

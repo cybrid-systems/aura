@@ -23,16 +23,16 @@
   (get-text-property (+ (match-beginning 0) offset) 'face))
 
 (defun aura-lang-test--buffer (text)
-  "Return a buffer with TEXT in aura-mode."
+  "Return a buffer with TEXT in aura-lang-mode."
   (let ((buffer (generate-new-buffer " *aura-test*")))
     (with-current-buffer buffer
       (insert text)
       (setq buffer-file-name (make-temp-file "aura-test" nil ".aura"))
-      (aura-mode)
+      (aura-lang-mode)
       buffer)))
 
 (defun aura-lang-test--in-buffer (text function)
-  "Call FUNCTION in a temporary aura-mode buffer holding TEXT."
+  "Call FUNCTION in a temporary aura-lang-mode buffer holding TEXT."
   (let ((buffer (aura-lang-test--buffer text)))
     (unwind-protect
         (with-current-buffer buffer (funcall function))
@@ -41,9 +41,9 @@
 (ert-deftest aura-lang-loads ()
   "The package loads and the mode is available."
   (should (featurep 'aura-lang))
-  (should (fboundp 'aura-mode))
+  (should (fboundp 'aura-lang-mode))
   (should (fboundp 'run-aura))
-  (should (fboundp 'inferior-aura-mode)))
+  (should (fboundp 'aura-lang-inferior-mode)))
 
 (ert-deftest aura-lang-grammar-is-the-source ()
   "Keywords come from the TextMate grammar, not a second hand copy."
@@ -63,12 +63,12 @@
                    nil))))
 
 (ert-deftest aura-lang-mode-activates-for-aura-files ()
-  "Opening a .aura file selects aura-mode, derived from lisp-data-mode."
+  "Opening a .aura file selects aura-lang-mode, derived from lisp-data-mode."
   (with-temp-buffer
     (setq buffer-file-name (make-temp-file "mode" nil ".aura"))
     (insert "(define x 1)\n")
     (set-auto-mode)
-    (should (eq major-mode 'aura-mode))
+    (should (eq major-mode 'aura-lang-mode))
     (should (derived-mode-p 'lisp-data-mode))
     (should (equal comment-start ";"))
     (should imenu-generic-expression)
@@ -273,7 +273,7 @@ that load, `aura-lang-project-root' is on the list."
                  (cons (aura-lang-executable) '("lsp"))))
   (should-not (featurep 'lsp-mode))
   (require 'eglot)
-  (let ((entry (assq 'aura-mode eglot-server-programs)))
+  (let ((entry (assq 'aura-lang-mode eglot-server-programs)))
     (should entry)
     (should (equal (funcall (cdr entry) nil)
                    (aura-lang-lsp-command)))))
@@ -281,7 +281,7 @@ that load, `aura-lang-project-root' is on the list."
 (ert-deftest aura-lang-repl-error-face ()
   "The REPL's - : unknown = output is shown as an error."
   (with-temp-buffer
-    (inferior-aura-mode)
+    (aura-lang-inferior-mode)
     (insert "- : unknown = car: not a pair\n")
     (font-lock-ensure)
     (goto-char (point-min))
@@ -694,7 +694,7 @@ starting at the opening parenthesis does not skip the sexp."
          (should-not (string-prefix-p "(" sent)))))))
 
 (ert-deftest aura-lang-defun-advice-leaves-other-modes ()
-  "The bol adjustment stays in place outside `aura-mode'."
+  "The bol adjustment stays in place outside `aura-lang-mode'."
   (with-temp-buffer
     (emacs-lisp-mode)
     (setq-local open-paren-in-column-0-is-defun-start nil)

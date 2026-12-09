@@ -33,8 +33,8 @@ with the module:
 ```elisp
 (package! aura-lang
   :recipe (:host github
-           :repo "cybrid-systems/aura"
-           :files ("editors/emacs/*.el")))
+           :repo "cybrid-systems/aura-lang"
+           :files ("*.el")))
 ```
 
 In `init.el`, inside the existing `doom!` form:

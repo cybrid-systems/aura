@@ -5,9 +5,9 @@
 #+since:    0.2.7
 
 * Description :unfold:
-Doom Emacs support for Aura on top of ~aura-lang~
-(~editors/emacs/aura-lang.el~): ~aura-mode~, an inferior REPL, and ~aura lsp~
-through lsp-mode or eglot.
+Doom Emacs support for Aura on top of the ~aura-lang~ package
+([[https://github.com/cybrid-systems/aura-lang][cybrid-systems/aura-lang]]):
+~aura-lang-mode~, an inferior REPL, and ~aura lsp~ through lsp-mode or eglot.
 
 Install, keys, configuration, and troubleshooting:
 [[https://github.com/cybrid-systems/aura/blob/main/docs/editor.md][docs/editor.md]].
