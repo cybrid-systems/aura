@@ -12365,15 +12365,15 @@ public:
         pair_arena_owner_.for_each_owned([&](std::size_t pair_index, std::uint64_t) {
             if (pair_index >= pair_limit)
                 return;
-            if (types::is_string(pairs_[pair_index].car)) {
-                const auto car_index =
-                    static_cast<std::size_t>(types::as_string_idx(pairs_[pair_index].car));
+            if (types::is_string(pairs_.load_car(PairSlotId::from_size(pair_index)))) {
+                const auto car_index = static_cast<std::size_t>(
+                    types::as_string_idx(pairs_.load_car(PairSlotId::from_size(pair_index))));
                 if (car_index > 0 && car_index < seen_string.size())
                     seen_string[car_index] = 1;
             }
-            if (types::is_string(pairs_[pair_index].cdr)) {
-                const auto cdr_index =
-                    static_cast<std::size_t>(types::as_string_idx(pairs_[pair_index].cdr));
+            if (types::is_string(pairs_.load_cdr(PairSlotId::from_size(pair_index)))) {
+                const auto cdr_index = static_cast<std::size_t>(
+                    types::as_string_idx(pairs_.load_cdr(PairSlotId::from_size(pair_index))));
                 if (cdr_index > 0 && cdr_index < seen_string.size())
                     seen_string[cdr_index] = 1;
             }

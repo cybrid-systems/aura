@@ -843,8 +843,8 @@ std::optional<std::string> RegSplitParts::datum_print(Evaluator& ev, const EvalV
                 const auto idx = types::as_pair_idx(cur);
                 if (idx >= ev.pairs_.size())
                     return std::nullopt;
-                car_v = ev.pairs_[idx].car;
-                cdr_v = ev.pairs_[idx].cdr;
+                car_v = ev.pairs_.load_car(PairSlotId::from_size(idx));
+                cdr_v = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
             }
             auto car_s = datum_print(ev, car_v, depth + 1);
             if (!car_s)
@@ -2352,8 +2352,8 @@ void RegSplitParts::register_offload_primitives(PrimRegistrar add, Evaluator& ev
                     const auto idx = as_pair_idx(cur);
                     if (idx >= ev.pairs_.size())
                         break;
-                    collect_stage(ev.pairs_[idx].car);
-                    cur = ev.pairs_[idx].cdr;
+                    collect_stage(ev.pairs_.load_car(PairSlotId::from_size(idx)));
+                    cur = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
                 }
             } else if (is_vector(a[1])) {
                 const auto idx = as_vector_idx(a[1]);

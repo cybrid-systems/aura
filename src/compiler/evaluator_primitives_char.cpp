@@ -412,10 +412,10 @@ void RegSplitParts::register_char_core_primitives(PrimRegistrar add, Evaluator& 
                 return ev.make_typed_error(
                     "list->string: cross-tenant pair slot read denied (#4505)",
                     aura::diag::ErrorKind::EffectDenied);
-            auto car = ev.pairs_[idx].car;
+            auto car = ev.pairs_.load_car(PairSlotId::from_size(idx));
             if (is_int(car))
                 utf8_append(result, as_int(car)); // Issue #4472
-            v = ev.pairs_[idx].cdr;
+            v = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
         }
         auto sid = ev.string_heap_.mint(std::move(result));
         return make_string(sid);

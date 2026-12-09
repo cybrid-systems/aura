@@ -4028,8 +4028,8 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
                     continue;
                 pair_workspace_reachable_.set(idx);
                 if (idx < pairs_.size()) {
-                    car = pairs_[idx].car;
-                    cdr = pairs_[idx].cdr;
+                    car = pairs_.load_car(PairSlotId::from_size(idx));
+                    cdr = pairs_.load_cdr(PairSlotId::from_size(idx));
                     have = true;
                 }
             }

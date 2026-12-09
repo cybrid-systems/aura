@@ -966,19 +966,18 @@ void RegSplitParts::register_apply_primitive(PrimRegistrar add, Evaluator& ev) {
                 current = EvalValue{g_pair_slots[idx]->cdr};
                 continue;
             }
-            // Issue #4518: apply copies pairs_[idx].car into the callee arg
-            // vector, but infer_required_effects_from_name infers kEffectNone
-            // for it, so dispatch never choked a foreign mailbox ref. Compare
-            // the mint stamp BEFORE any car is copied and before the arg
-            // vector is built; the helper records the IsolationDeny and
+            // Issue #4518: apply copies pairs_.load_car(PairSlotId::from_size(idx)) into the callee
+            // arg vector, but infer_required_effects_from_name infers kEffectNone for it, so
+            // dispatch never choked a foreign mailbox ref. Compare the mint stamp BEFORE any car is
+            // copied and before the arg vector is built; the helper records the IsolationDeny and
             // Soft/Off / record 0 / short stamps stay allow. Same reader
             // contract as list-ref (#4505); source slot unchanged.
             if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
                                                /*required_effects=*/0, "apply"))
                 return ev.make_typed_error("apply: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
-            args.push_back(ev.pairs_[idx].car);
-            current = ev.pairs_[idx].cdr;
+            args.push_back(ev.pairs_.load_car(PairSlotId::from_size(idx)));
+            current = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
         }
         if (is_primitive(fn)) {
             auto slot = as_primitive_slot(fn);

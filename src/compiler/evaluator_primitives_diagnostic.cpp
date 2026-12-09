@@ -248,14 +248,15 @@ void RegSplitParts::register_apply_fix_primitive(PrimRegistrar add, Evaluator& e
         auto get_elem = [&](auto p, int n) -> std::string {
             for (int i = 0; i < n && is_pair(p); ++i) {
                 if (i == n - 1) {
-                    if (is_string(ev.pairs_[as_pair_idx(p)].car)) {
-                        auto si = as_string_idx(ev.pairs_[as_pair_idx(p)].car);
+                    if (is_string(ev.pairs_.load_car(PairSlotId::from_size(as_pair_idx(p))))) {
+                        auto si = as_string_idx(
+                            ev.pairs_.load_car(PairSlotId::from_size(as_pair_idx(p))));
                         if (si < ev.string_heap_.size())
                             return ev.string_at(si);
                     }
                     return "";
                 }
-                p = ev.pairs_[as_pair_idx(p)].cdr;
+                p = ev.pairs_.load_cdr(PairSlotId::from_size(as_pair_idx(p)));
             }
             return "";
         };
@@ -567,14 +568,15 @@ void RegSplitParts::register_agent_recover_primitive(PrimRegistrar add, Evaluato
         auto get_elem = [&](EvalValue p, int n) -> std::string {
             for (int i = 0; i < n && is_pair(p); ++i) {
                 if (i == n - 1) {
-                    if (is_string(ev.pairs_[as_pair_idx(p)].car)) {
-                        auto si = as_string_idx(ev.pairs_[as_pair_idx(p)].car);
+                    if (is_string(ev.pairs_.load_car(PairSlotId::from_size(as_pair_idx(p))))) {
+                        auto si = as_string_idx(
+                            ev.pairs_.load_car(PairSlotId::from_size(as_pair_idx(p))));
                         if (si < ev.string_heap_.size())
                             return ev.string_at(si);
                     }
                     return "";
                 }
-                p = ev.pairs_[as_pair_idx(p)].cdr;
+                p = ev.pairs_.load_cdr(PairSlotId::from_size(as_pair_idx(p)));
             }
             return "";
         };

@@ -789,7 +789,7 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
                 auto idx = as_pair_idx(current);
                 if (idx >= ev.pairs_.size())
                     break;
-                auto gap = ev.pairs_[idx].car;
+                auto gap = ev.pairs_.load_car(PairSlotId::from_size(idx));
                 if (!agent_cid_live(ev, fix_cid)) {
                     agent_note_closure_freed_tick(ev);
                     break;
@@ -797,7 +797,7 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
                 auto fix_result = ev.apply_closure(fix_cid, {gap});
                 if (fix_result && is_bool(*fix_result) && as_bool(*fix_result))
                     ++fixed;
-                current = ev.pairs_[idx].cdr;
+                current = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
             }
             return make_int(fixed);
         };
@@ -824,7 +824,7 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
                 auto idx = as_pair_idx(current);
                 if (idx >= ev.pairs_.size())
                     break;
-                auto gap = ev.pairs_[idx].car;
+                auto gap = ev.pairs_.load_car(PairSlotId::from_size(idx));
                 if (!agent_cid_live(ev, ev.auto_evolve_fix_closure_)) {
                     ev.auto_evolve_running_ = false;
                     ev.auto_evolve_detect_closure_ = 0;
@@ -835,7 +835,7 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
                 auto fix_result = ev.apply_closure(ev.auto_evolve_fix_closure_, {gap});
                 if (fix_result && is_bool(*fix_result) && as_bool(*fix_result))
                     ++ev.auto_evolve_total_fixed_;
-                current = ev.pairs_[idx].cdr;
+                current = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
             }
             return make_bool(true);
         }
@@ -1413,7 +1413,7 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
                     if (is_pair(choices)) {
                         auto cidx = as_pair_idx(choices);
                         if (cidx < ev.pairs_.size()) {
-                            auto choice0 = ev.pairs_[cidx].car;
+                            auto choice0 = ev.pairs_.load_car(PairSlotId::from_size(cidx));
                             if (is_hash(choice0)) {
                                 auto message = (*href_fn)({choice0, push_key("message")});
                                 if (is_hash(message)) {
@@ -3134,14 +3134,14 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
             auto pidx = types::as_pair_idx(cur);
             if (pidx >= ev.pairs_.size())
                 break;
-            auto& e = ev.pairs_[pidx].car;
+            auto e = ev.pairs_.load_car(PairSlotId::from_size(pidx));
             if (!types::is_closure(e)) {
                 return make_primitive_error(ev.string_heap_, ev.error_values_,
                                             "parallel-intend: tasks must be closures",
                                             ev.primitive_error_counter_ptr());
             }
             cids.push_back(types::as_closure_id(e));
-            cur = ev.pairs_[pidx].cdr;
+            cur = ev.pairs_.load_cdr(PairSlotId::from_size(pidx));
         }
     } else {
         return make_primitive_error(ev.string_heap_, ev.error_values_,
@@ -6931,14 +6931,17 @@ void RegSplitParts::register_agent_reply_primitive(Evaluator& ev, AddFn& add) {
                 const auto outer = types::as_pair_idx(a[1]);
                 bool is_stable_shape = false;
                 aura::ast::FlatAST::StableNodeRef held{};
-                if (outer < ev.pairs_.size() && types::is_int(ev.pairs_[outer].car)) {
-                    held.id = static_cast<aura::ast::NodeId>(types::as_int(ev.pairs_[outer].car));
-                    const auto cdr = ev.pairs_[outer].cdr;
+                if (outer < ev.pairs_.size() &&
+                    types::is_int(ev.pairs_.load_car(PairSlotId::from_size(outer)))) {
+                    held.id = static_cast<aura::ast::NodeId>(
+                        types::as_int(ev.pairs_.load_car(PairSlotId::from_size(outer))));
+                    const auto cdr = ev.pairs_.load_cdr(PairSlotId::from_size(outer));
                     if (types::is_pair(cdr)) {
                         const auto inner = types::as_pair_idx(cdr);
-                        if (inner < ev.pairs_.size() && types::is_int(ev.pairs_[inner].car)) {
-                            held.gen =
-                                static_cast<std::uint16_t>(types::as_int(ev.pairs_[inner].car));
+                        if (inner < ev.pairs_.size() &&
+                            types::is_int(ev.pairs_.load_car(PairSlotId::from_size(inner)))) {
+                            held.gen = static_cast<std::uint16_t>(
+                                types::as_int(ev.pairs_.load_car(PairSlotId::from_size(inner))));
                             is_stable_shape = true;
                         }
                     } else if (types::is_int(cdr)) {
@@ -7097,14 +7100,17 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                 const auto outer = types::as_pair_idx(a[1]);
                 bool is_stable_shape = false;
                 aura::ast::FlatAST::StableNodeRef held{};
-                if (outer < ev.pairs_.size() && types::is_int(ev.pairs_[outer].car)) {
-                    held.id = static_cast<aura::ast::NodeId>(types::as_int(ev.pairs_[outer].car));
-                    const auto cdr = ev.pairs_[outer].cdr;
+                if (outer < ev.pairs_.size() &&
+                    types::is_int(ev.pairs_.load_car(PairSlotId::from_size(outer)))) {
+                    held.id = static_cast<aura::ast::NodeId>(
+                        types::as_int(ev.pairs_.load_car(PairSlotId::from_size(outer))));
+                    const auto cdr = ev.pairs_.load_cdr(PairSlotId::from_size(outer));
                     if (types::is_pair(cdr)) {
                         const auto inner = types::as_pair_idx(cdr);
-                        if (inner < ev.pairs_.size() && types::is_int(ev.pairs_[inner].car)) {
-                            held.gen =
-                                static_cast<std::uint16_t>(types::as_int(ev.pairs_[inner].car));
+                        if (inner < ev.pairs_.size() &&
+                            types::is_int(ev.pairs_.load_car(PairSlotId::from_size(inner)))) {
+                            held.gen = static_cast<std::uint16_t>(
+                                types::as_int(ev.pairs_.load_car(PairSlotId::from_size(inner))));
                             is_stable_shape = true;
                         }
                     } else if (types::is_int(cdr)) {
@@ -7763,10 +7769,10 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
                     auto pidx = types::as_pair_idx(cur);
                     if (pidx >= ev.pairs_.size())
                         break;
-                    auto& e = ev.pairs_[pidx].car;
+                    auto e = ev.pairs_.load_car(PairSlotId::from_size(pidx));
                     if (types::is_closure(e))
                         cids.push_back(types::as_closure_id(e));
-                    cur = ev.pairs_[pidx].cdr;
+                    cur = ev.pairs_.load_cdr(PairSlotId::from_size(pidx));
                 }
             }
 
@@ -8257,8 +8263,8 @@ void RegSplitParts::register_run_workflow_primitive(Evaluator& ev, AddFn& add) {
                     auto pidx = types::as_pair_idx(cur);
                     if (pidx >= ev.pairs_.size())
                         break;
-                    stage_hashes.push_back(ev.pairs_[pidx].car);
-                    cur = ev.pairs_[pidx].cdr;
+                    stage_hashes.push_back(ev.pairs_.load_car(PairSlotId::from_size(pidx)));
+                    cur = ev.pairs_.load_cdr(PairSlotId::from_size(pidx));
                 }
             }
             return RegSplitParts::run_workflow_stages(ev, stage_hashes, residual, build_orch_hash,

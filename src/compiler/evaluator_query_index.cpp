@@ -648,11 +648,11 @@ void Evaluator::verify_pattern_result_hygiene(const aura::ast::FlatAST& flat, Ev
             const auto pidx = as_pair_idx(cur);
             if (pidx >= pairs_.size())
                 break;
-            auto item = pairs_[pidx].car;
+            auto item = pairs_.load_car(PairSlotId::from_size(pidx));
             if (with_markers && is_pair(item)) {
                 const auto iidx = as_pair_idx(item);
                 if (iidx < pairs_.size())
-                    item = pairs_[iidx].car;
+                    item = pairs_.load_car(PairSlotId::from_size(iidx));
             }
             if (is_int(item)) {
                 const auto id = static_cast<aura::ast::NodeId>(as_int(item));
@@ -664,7 +664,7 @@ void Evaluator::verify_pattern_result_hygiene(const aura::ast::FlatAST& flat, Ev
                             1, std::memory_order_relaxed);
                 }
             }
-            cur = pairs_[pidx].cdr;
+            cur = pairs_.load_cdr(PairSlotId::from_size(pidx));
         }
     };
     walk(result);

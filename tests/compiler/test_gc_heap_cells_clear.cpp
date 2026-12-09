@@ -22,6 +22,7 @@ namespace {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_bool;
+using aura::compiler::types::as_int;
 using aura::compiler::types::is_bool;
 using aura::compiler::types::is_void;
 using aura::compiler::types::make_int;
@@ -116,6 +117,20 @@ static void ac5_pair_slot_bounds() {
     CHECK(pairs.block_entries_at(far) == nullptr, "AC5: OOB block_entries_at is null");
 }
 
+// AC6 (2026-12-09 review): the typed pair reads (load_car / load_cdr) are the
+// only path the interpreter uses now. Exercise cons/car/cdr end to end so a
+// bad slot conversion fails here, not only in the recovery tests.
+static void ac6_pair_read_path() {
+    std::println("\n--- review: cons/car/cdr through the typed read path ---");
+    CompilerService cs;
+    auto car = cs.eval("(car (cons 41 42))");
+    CHECK(car.has_value() && as_int(*car) == 41, "AC6: car");
+    auto cdr = cs.eval("(cdr (cons 41 42))");
+    CHECK(cdr.has_value() && as_int(*cdr) == 42, "AC6: cdr");
+    auto nested = cs.eval("(car (cdr (cons 1 (cons 2 3))))");
+    CHECK(nested.has_value() && as_int(*nested) == 2, "AC6: nested cdr/car");
+}
+
 // AC4: gate
 static void ac4_gate() {
     std::println("\n--- #2486 AC4: gate wiring ---");
@@ -138,6 +153,7 @@ int run_test_gc_heap_cells_clear() {
     ac3_source();
     ac4_gate();
     ac5_pair_slot_bounds();
+    ac6_pair_read_path();
     std::println("\n=== #2486 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

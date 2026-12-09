@@ -1269,8 +1269,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_pin_primitives(Ctx& 
                 auto idx = as_pair_idx(cur);
                 if (static_cast<std::size_t>(idx) >= ev.pairs_.size())
                     break;
-                push_one(ev.pairs_[idx].car);
-                cur = ev.pairs_[idx].cdr;
+                push_one(ev.pairs_.load_car(PairSlotId::from_size(idx)));
+                cur = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
             }
             return;
         }
@@ -6802,11 +6802,12 @@ RegSplitParts::mutate_unpack_stable_ref_arg(Evaluator& ev, const EvalValue& arg)
     if (!is_pair(arg))
         return std::nullopt;
     const auto outer = as_pair_idx(arg);
-    if (!is_int(ev.pairs_[outer].car))
+    if (!is_int(ev.pairs_.load_car(PairSlotId::from_size(outer))))
         return std::nullopt;
     StableNodeRef ref{};
-    ref.id = static_cast<aura::ast::NodeId>(as_int(ev.pairs_[outer].car));
-    const auto cdr = ev.pairs_[outer].cdr;
+    ref.id =
+        static_cast<aura::ast::NodeId>(as_int(ev.pairs_.load_car(PairSlotId::from_size(outer))));
+    const auto cdr = ev.pairs_.load_cdr(PairSlotId::from_size(outer));
     // Issue #3396: v2 spine walker. Fills gen + wrap + tenant + cow from
     // the nested pair spine (fiber + boundary if the next pair is also
     // a pair). Returns true iff at least gen + wrap + tenant + cow were
@@ -6815,34 +6816,38 @@ RegSplitParts::mutate_unpack_stable_ref_arg(Evaluator& ev, const EvalValue& arg)
         if (!is_pair(start))
             return false;
         const auto p_gen = as_pair_idx(start);
-        if (!is_int(ev.pairs_[p_gen].car))
+        if (!is_int(ev.pairs_.load_car(PairSlotId::from_size(p_gen))))
             return false;
-        ref.gen = static_cast<std::uint16_t>(as_int(ev.pairs_[p_gen].car));
-        auto rest = ev.pairs_[p_gen].cdr;
+        ref.gen =
+            static_cast<std::uint16_t>(as_int(ev.pairs_.load_car(PairSlotId::from_size(p_gen))));
+        auto rest = ev.pairs_.load_cdr(PairSlotId::from_size(p_gen));
         // wrap
         if (!is_pair(rest))
             return false;
         const auto p_wrap = as_pair_idx(rest);
-        if (!is_int(ev.pairs_[p_wrap].car))
+        if (!is_int(ev.pairs_.load_car(PairSlotId::from_size(p_wrap))))
             return false;
-        ref.wrap_epoch = static_cast<std::uint32_t>(as_int(ev.pairs_[p_wrap].car));
-        rest = ev.pairs_[p_wrap].cdr;
+        ref.wrap_epoch =
+            static_cast<std::uint32_t>(as_int(ev.pairs_.load_car(PairSlotId::from_size(p_wrap))));
+        rest = ev.pairs_.load_cdr(PairSlotId::from_size(p_wrap));
         // tenant
         if (!is_pair(rest))
             return false;
         const auto p_tenant = as_pair_idx(rest);
-        if (!is_int(ev.pairs_[p_tenant].car))
+        if (!is_int(ev.pairs_.load_car(PairSlotId::from_size(p_tenant))))
             return false;
-        ref.tenant_id = static_cast<std::uint64_t>(as_int(ev.pairs_[p_tenant].car));
-        rest = ev.pairs_[p_tenant].cdr;
+        ref.tenant_id =
+            static_cast<std::uint64_t>(as_int(ev.pairs_.load_car(PairSlotId::from_size(p_tenant))));
+        rest = ev.pairs_.load_cdr(PairSlotId::from_size(p_tenant));
         // cow
         if (!is_pair(rest))
             return false;
         const auto p_cow = as_pair_idx(rest);
-        if (!is_int(ev.pairs_[p_cow].car))
+        if (!is_int(ev.pairs_.load_car(PairSlotId::from_size(p_cow))))
             return false;
-        ref.cow_epoch_at_capture = static_cast<std::uint64_t>(as_int(ev.pairs_[p_cow].car));
-        rest = ev.pairs_[p_cow].cdr;
+        ref.cow_epoch_at_capture =
+            static_cast<std::uint64_t>(as_int(ev.pairs_.load_car(PairSlotId::from_size(p_cow))));
+        rest = ev.pairs_.load_cdr(PairSlotId::from_size(p_cow));
         // fiber (int), boundary (bool), install id (int). The first int
         // is fiber. A later int is the #4315 install id. A bool is the
         // boundary pin and is skipped.
@@ -6851,8 +6856,8 @@ RegSplitParts::mutate_unpack_stable_ref_arg(Evaluator& ev, const EvalValue& arg)
             const auto p = as_pair_idx(rest);
             if (static_cast<std::size_t>(p) >= ev.pairs_.size())
                 break;
-            if (is_int(ev.pairs_[p].car)) {
-                const auto n = as_int(ev.pairs_[p].car);
+            if (is_int(ev.pairs_.load_car(PairSlotId::from_size(p)))) {
+                const auto n = as_int(ev.pairs_.load_car(PairSlotId::from_size(p)));
                 if (!saw_fiber) {
                     ref.fiber_id = static_cast<std::uint32_t>(n);
                     saw_fiber = true;
@@ -6860,7 +6865,7 @@ RegSplitParts::mutate_unpack_stable_ref_arg(Evaluator& ev, const EvalValue& arg)
                     ref.install_id_at_capture = static_cast<std::uint32_t>(n);
                 }
             }
-            rest = ev.pairs_[p].cdr;
+            rest = ev.pairs_.load_cdr(PairSlotId::from_size(p));
         }
         return true;
     };
@@ -6874,8 +6879,9 @@ RegSplitParts::mutate_unpack_stable_ref_arg(Evaluator& ev, const EvalValue& arg)
         // Soft: existing v1 unpack (id . gen) or (id . (gen . _))
         if (is_pair(cdr)) {
             const auto inner = as_pair_idx(cdr);
-            if (is_int(ev.pairs_[inner].car))
-                ref.gen = static_cast<std::uint16_t>(as_int(ev.pairs_[inner].car));
+            if (is_int(ev.pairs_.load_car(PairSlotId::from_size(inner))))
+                ref.gen = static_cast<std::uint16_t>(
+                    as_int(ev.pairs_.load_car(PairSlotId::from_size(inner))));
         } else if (is_int(cdr)) {
             ref.gen = static_cast<std::uint16_t>(as_int(cdr));
         }
@@ -7163,18 +7169,18 @@ std::vector<EvalValue> RegSplitParts::mutate_atomic_batch_list_to_vec(Evaluator&
         auto pidx = as_pair_idx(list);
         if (pidx >= ev.pairs_.size())
             break;
-        out.push_back(ev.pairs_[pidx].car);
-        list = ev.pairs_[pidx].cdr;
+        out.push_back(ev.pairs_.load_car(PairSlotId::from_size(pidx)));
+        list = ev.pairs_.load_cdr(PairSlotId::from_size(pidx));
     }
     return out;
 }
 
 EvalValue RegSplitParts::mutate_atomic_batch_pair_car(Evaluator& ev, EvalValue v) {
-    return ev.pairs_[as_pair_idx(v)].car;
+    return ev.pairs_.load_car(PairSlotId::from_size(as_pair_idx(v)));
 }
 
 EvalValue RegSplitParts::mutate_atomic_batch_pair_cdr(Evaluator& ev, EvalValue v) {
-    return ev.pairs_[as_pair_idx(v)].cdr;
+    return ev.pairs_.load_cdr(PairSlotId::from_size(as_pair_idx(v)));
 }
 
 // Issue #737: parse kwargs before the Guard (mutate :snapshot also takes
@@ -8093,10 +8099,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
                 auto p = as_pair_idx(cur);
                 if (p >= ev.pairs_.size())
                     return mev("bad-arg", "typed-mutate-atomic: malformed mutations list");
-                if (!push_str(ev.pairs_[p].car))
+                if (!push_str(ev.pairs_.load_car(PairSlotId::from_size(p))))
                     return mev("bad-arg",
                                "typed-mutate-atomic: each mutation must be a string sexpr");
-                cur = ev.pairs_[p].cdr;
+                cur = ev.pairs_.load_cdr(PairSlotId::from_size(p));
             }
         } else {
             for (const auto& v : a) {
@@ -8262,9 +8268,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_structural_insert_pr
                     if (idx >= ev.pairs_.size())
                         break;
                     auto ridx = ev.pairs_.size();
-                    ev.pairs_.push_back({ev.pairs_[idx].car, reversed});
+                    ev.pairs_.push_back({ev.pairs_.load_car(PairSlotId::from_size(idx)), reversed});
                     reversed = make_pair(ridx);
-                    cur = ev.pairs_[idx].cdr;
+                    cur = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
                 }
             }
             return reversed;
@@ -11579,12 +11585,15 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
             } else if (is_pair(r)) {
                 // make_merr: (kind-string . (message-string . 0)).
                 const auto p = as_pair_idx(r);
-                if (p < ev.pairs_.size() && is_string(ev.pairs_[p].car) &&
-                    is_pair(ev.pairs_[p].cdr)) {
-                    const auto q = as_pair_idx(ev.pairs_[p].cdr);
-                    if (q < ev.pairs_.size() && is_string(ev.pairs_[q].car)) {
+                if (p < ev.pairs_.size() &&
+                    is_string(ev.pairs_.load_car(PairSlotId::from_size(p))) &&
+                    is_pair(ev.pairs_.load_cdr(PairSlotId::from_size(p)))) {
+                    const auto q = as_pair_idx(ev.pairs_.load_cdr(PairSlotId::from_size(p)));
+                    if (q < ev.pairs_.size() &&
+                        is_string(ev.pairs_.load_car(PairSlotId::from_size(q)))) {
                         decision = "ROLLBACK";
-                        reason = str_arg(ev.pairs_[p].car) + ": " + str_arg(ev.pairs_[q].car);
+                        reason = str_arg(ev.pairs_.load_car(PairSlotId::from_size(p))) + ": " +
+                                 str_arg(ev.pairs_.load_car(PairSlotId::from_size(q)));
                     }
                 }
             }

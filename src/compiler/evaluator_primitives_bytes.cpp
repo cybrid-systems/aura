@@ -318,8 +318,8 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                         const auto pid = static_cast<std::size_t>(as_pair_idx(cur));
                         if (pid >= ev.pairs_.size())
                             return err("make-bytes: invalid list");
-                        const auto car = ev.pairs_[pid].car;
-                        const auto cdr = ev.pairs_[pid].cdr;
+                        const auto car = ev.pairs_.load_car(PairSlotId::from_size(pid));
+                        const auto cdr = ev.pairs_.load_cdr(PairSlotId::from_size(pid));
                         if (!take(car))
                             return err("make-bytes: every element must be an integer in [0, 255]");
                         cur = cdr;

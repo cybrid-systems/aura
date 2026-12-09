@@ -4668,8 +4668,8 @@ void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
     // record them or an old string reachable only through the reused cell
     // is swept (the slot itself stays, its bytes do not).
     if (index < pairs_.size()) {
-        inc_gc_satb_push(pairs_[index].car);
-        inc_gc_satb_push(pairs_[index].cdr);
+        inc_gc_satb_push(pairs_.load_car(PairSlotId::from_size(index)));
+        inc_gc_satb_push(pairs_.load_cdr(PairSlotId::from_size(index)));
     }
 }
 
@@ -4707,7 +4707,8 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
         for (const auto index : ids) {
             if (index >= pairs_.size())
                 continue;
-            for (const auto v : {pairs_[index].car, pairs_[index].cdr}) {
+            for (const auto v : {pairs_.load_car(PairSlotId::from_size(index)),
+                                 pairs_.load_cdr(PairSlotId::from_size(index))}) {
                 if (keep(v)) {
                     if (marking && st->satb_buf.size() >= satb_cap) {
                         st->satb_overflowed.store(true, std::memory_order_release);
@@ -7760,8 +7761,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
                 }
                 if (idx < pairs_.size()) {
-                    car = pairs_[idx].car;
-                    cdr = pairs_[idx].cdr;
+                    car = pairs_.load_car(PairSlotId::from_size(idx));
+                    cdr = pairs_.load_cdr(PairSlotId::from_size(idx));
                     walk_children = true;
                 } else if (idx < g_pair_slots.size() && g_pair_slots[idx] != nullptr) {
                     car = types::EvalValue(g_pair_slots[idx]->car);

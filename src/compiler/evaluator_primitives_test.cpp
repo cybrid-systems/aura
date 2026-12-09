@@ -93,22 +93,22 @@ void register_test_primitives(PrimRegistrar add, Evaluator& ev) {
 
             // Suite name
             std::string suite_name;
-            if (is_string(ev.pairs_[idx].car)) {
-                auto sid = as_string_idx(ev.pairs_[idx].car);
+            if (is_string(ev.pairs_.load_car(PairSlotId::from_size(idx)))) {
+                auto sid = as_string_idx(ev.pairs_.load_car(PairSlotId::from_size(idx)));
                 if (sid < ev.string_heap_.size())
                     suite_name = ev.string_at(sid);
             }
 
             // Walk and evaluate each stored check form
-            auto forms = ev.pairs_[idx].cdr;
+            auto forms = ev.pairs_.load_cdr(PairSlotId::from_size(idx));
             int sp = 0, sf = 0;
 
             while (is_pair(forms)) {
                 auto fi = as_pair_idx(forms);
                 if (fi >= ev.pairs_.size())
                     break;
-                auto check_form = ev.pairs_[fi].car;
-                forms = ev.pairs_[fi].cdr;
+                auto check_form = ev.pairs_.load_car(PairSlotId::from_size(fi));
+                forms = ev.pairs_.load_cdr(PairSlotId::from_size(fi));
 
                 // Convert check_form data back to AST and evaluate.
                 // Use ev.temp_arena_ so (gc-temp) reclaims parse state after
