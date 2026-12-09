@@ -62,8 +62,15 @@ public:
     }
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
 
+    // Fail-closed slot access (2026-12-09 review). A cell id can arrive
+    // stale (slot released by GC), from another body's heap, or corrupted;
+    // block_at now range-checks the directory and this path tolerates a
+    // null block instead of dereferencing it. CellBitmap::get already
+    // returns false for the same two cases; the payload heap was the outlier.
     [[nodiscard]] types::EvalValue get(std::size_t i) const noexcept {
         const Block* b = block_at(i);
+        if (b == nullptr) [[unlikely]]
+            return types::make_void();
         return types::EvalValue(b->v[i & kBlockMask].load(std::memory_order_relaxed));
     }
     [[nodiscard]] types::EvalValue operator[](std::size_t i) const noexcept { return get(i); }
@@ -147,6 +154,8 @@ public:
 private:
     [[nodiscard]] Block* block_at(std::size_t i) const noexcept {
         const std::size_t b = i >> kBlockShift;
+        if (b >= kMaxBlocks) [[unlikely]]
+            return nullptr;
         return blocks_[b].load(std::memory_order_acquire);
     }
     Block* ensure_block(std::size_t i) {
@@ -164,8 +173,12 @@ private:
     }
     void write(std::size_t i, types::EvalValue v) noexcept {
         // The slot was published before this reader got its id; the block
-        // pointer is stable, so an atomic store is enough.
+        // pointer is stable, so an atomic store is enough. An unpublished or
+        // foreign slot has no block: drop the write instead of dereferencing
+        // null (fail-closed, same policy as get).
         Block* b = block_at(i);
+        if (b == nullptr) [[unlikely]]
+            return;
         b->v[i & kBlockMask].store(v.val, std::memory_order_release);
     }
 

@@ -16,12 +16,14 @@
 import std;
 import aura.compiler.service;
 import aura.compiler.value;
+import aura.compiler.evaluator;
 
 namespace {
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_bool;
 using aura::compiler::types::is_bool;
+using aura::compiler::types::is_void;
 using aura::compiler::types::make_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
@@ -92,6 +94,28 @@ static void ac3_source() {
     }
 }
 
+// AC5 (2026-12-09 review): a stale / foreign pair slot must fail closed
+// instead of indexing the block directory out of bounds and dereferencing a
+// null block. PairHeap::operator[] / load_car_relaxed / load_cdr_relaxed /
+// block_entries_at used to have no range or null check; PairOwnerHeap::get
+// and CellBitmap::get already returned a safe value for the same case.
+static void ac5_pair_slot_bounds() {
+    std::println("\n--- review: PairHeap out-of-range slot fails closed ---");
+    CompilerService cs;
+    auto& pairs = cs.evaluator().pairs();
+    const auto far = aura::compiler::PairHeap::kMaxSlots + 7;
+
+    auto& slot = pairs[far];
+    CHECK(is_void(slot.car) && is_void(slot.cdr), "AC5: OOB pair slot is void");
+
+    const auto& cslot = static_cast<const aura::compiler::PairHeap&>(pairs)[far];
+    CHECK(is_void(cslot.car), "AC5: const OOB pair slot is void");
+
+    CHECK(is_void(pairs.load_car_relaxed(far)), "AC5: OOB car load is void");
+    CHECK(is_void(pairs.load_cdr_relaxed(far)), "AC5: OOB cdr load is void");
+    CHECK(pairs.block_entries_at(far) == nullptr, "AC5: OOB block_entries_at is null");
+}
+
 // AC4: gate
 static void ac4_gate() {
     std::println("\n--- #2486 AC4: gate wiring ---");
@@ -113,6 +137,7 @@ int run_test_gc_heap_cells_clear() {
     ac2_fresh_after_reset();
     ac3_source();
     ac4_gate();
+    ac5_pair_slot_bounds();
     std::println("\n=== #2486 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -28,6 +28,7 @@ public:
     static constexpr std::size_t kBlockSize = std::size_t{1} << kBlockShift;
     static constexpr std::size_t kBlockMask = kBlockSize - 1;
     static constexpr std::size_t kMaxBlocks = 8192; // 33.5M pairs
+    static constexpr std::size_t kMaxSlots = kMaxBlocks << kBlockShift;
 
     struct Block {
         std::array<Pair, kBlockSize> entries;
@@ -57,28 +58,64 @@ public:
         return allocated_blocks_.load(std::memory_order_acquire) * kBlockSize;
     }
 
+    // Fail-closed slot access (2026-12-09 review). A pair id can arrive
+    // stale (a slot released by GC), from another body's heap, or corrupted;
+    // the accessors below used to index `blocks_` with no range check and
+    // dereference a possibly-null block pointer -- an out-of-bounds read of
+    // the block directory followed by an arbitrary dereference. The compare
+    // sits next to the block-pointer load it guards (one predictable
+    // not-taken branch), and the invalid path returns a void slot instead of
+    // reading memory. PairOwnerHeap::get / CellBitmap::get already follow
+    // this fail-closed policy; the front accessors were the outliers.
+    [[nodiscard]] static constexpr bool slot_in_range(std::size_t idx) noexcept {
+        return idx < kMaxSlots;
+    }
+    [[nodiscard]] static Pair& invalid_pair_slot() noexcept {
+        static Pair zero{types::make_void(), types::make_void()};
+        return zero;
+    }
+    [[nodiscard]] static types::EvalValue invalid_cell() noexcept { return types::make_void(); }
+
     [[nodiscard]] Pair& operator[](std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return invalid_pair_slot();
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return invalid_pair_slot();
         return blk->entries[idx & kBlockMask];
     }
     [[nodiscard]] const Pair& operator[](std::size_t idx) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return invalid_pair_slot();
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return invalid_pair_slot();
         return blk->entries[idx & kBlockMask];
     }
 
     [[nodiscard]] Pair* block_entries_at(std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return nullptr;
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
         return blk != nullptr ? blk->entries.data() : nullptr;
     }
 
     [[nodiscard]] types::EvalValue load_car_relaxed(std::size_t idx) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return invalid_cell();
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return invalid_cell();
         const auto raw = std::atomic_ref<const std::int64_t>(blk->entries[idx & kBlockMask].car.val)
                              .load(std::memory_order_relaxed);
         return types::EvalValue(raw);
     }
     [[nodiscard]] types::EvalValue load_cdr_relaxed(std::size_t idx) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return invalid_cell();
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return invalid_cell();
         const auto raw = std::atomic_ref<const std::int64_t>(blk->entries[idx & kBlockMask].cdr.val)
                              .load(std::memory_order_relaxed);
         return types::EvalValue(raw);

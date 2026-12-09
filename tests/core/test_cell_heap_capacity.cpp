@@ -29,6 +29,7 @@ inline EvalValue make_void() noexcept {
 
 int main() {
     using aura::compiler::CellHeap;
+    using aura::compiler::types::EvalValue;
     using aura::compiler::types::make_void;
 
     CellHeap heap;
@@ -61,6 +62,31 @@ int main() {
         std::println("FAIL: cap push_back did not raise length_error");
         return 1;
     }
+    // 2026-12-09 review: a stale / foreign cell id must fail closed.
+    // CellHeap::block_at used to index blocks_ with no upper bound, and
+    // get()/write() dereferenced a possibly-null block. Both now return a
+    // void value / drop the write, matching CellBitmap::get's policy.
+    {
+        CellHeap small;
+        small.resize(4);
+        // Ref is the public write surface (CellHeap::write is private).
+        CellHeap::Ref(small, 2) = EvalValue{7};
+        const std::size_t far = CellHeap::kMaxCells + 12345;
+        if (small.get(far).val != 0) {
+            std::println("FAIL: out-of-range cell read did not fail closed");
+            return 1;
+        }
+        CellHeap::Ref(small, far) = EvalValue{99}; // dropped, must not touch a live slot
+        if (small.get(2).val != 7) {
+            std::println("FAIL: out-of-range cell write clobbered a live slot");
+            return 1;
+        }
+        if (small.get(CellHeap::kMaxBlocks << CellHeap::kBlockShift).val != 0) {
+            std::println("FAIL: block-directory boundary read did not fail closed");
+            return 1;
+        }
+    }
+
     std::println("PASS: CellHeap cap raises length_error");
     return 0;
 }
