@@ -375,11 +375,20 @@ namespace {
 // overlay must survive until commit / rollback drops the entry.
 std::size_t collect_pending_overlay_roots(std::vector<std::int64_t>& out) {
     std::vector<EvalValue> values;
-    cow::registry<EvalValue>().collect_pending(values);
+    std::vector<std::uint64_t> cells;
+    auto& reg = cow::registry<EvalValue>();
+    reg.collect_pending(values);
+    // 2026-12-09 issue-farm 4/4: a captured private cell is addressed by
+    // index, so rooting only its payload left the slot sweepable. Publish
+    // each id as a cell value; the marker then keeps the slot alive and
+    // traces the payload through it.
+    reg.collect_pending_cells(cells);
     const auto before = out.size();
-    out.reserve(out.size() + values.size());
+    out.reserve(out.size() + values.size() + cells.size());
     for (const auto& v : values)
         out.push_back(v.val);
+    for (const auto c : cells)
+        out.push_back(make_cell(c).val);
     return out.size() - before;
 }
 

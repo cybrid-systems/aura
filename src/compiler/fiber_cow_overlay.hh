@@ -739,6 +739,29 @@ public:
         }
     }
 
+    // 2026-12-09 issue-farm 4/4: the private CELLS the overlay captured
+    // (define / set! interception) are roots in their own right. The write
+    // values above keep the payload alive, but a cell is addressed by id: a
+    // sweep that only saw the payload still frees the slot, reuses it for a
+    // newborn, and the next read through read_cell()/overlay_cell_value()
+    // answers whatever now sits there (observed: the overlay body read a
+    // loop temporary instead of its own rebind, and at CI scale a recycled
+    // void -> "expected Int, got Void"). The caller turns each id into a
+    // cell value so the existing cell marking covers it.
+    void collect_pending_cells(std::vector<std::uint64_t>& out) const {
+        std::scoped_lock lk(mu_);
+        for (const auto& owner_entry : owners_) {
+            for (const auto& overlay_entry : owner_entry.second.overlays) {
+                const auto& ov = overlay_entry.second;
+                if (!ov.active)
+                    continue;
+                out.reserve(out.size() + ov.cells.size());
+                for (const auto& c : ov.cells)
+                    out.push_back(c.second);
+            }
+        }
+    }
+
 private:
     struct OwnerState {
         std::unordered_map<std::uint64_t, FiberOverlay<V>> overlays;

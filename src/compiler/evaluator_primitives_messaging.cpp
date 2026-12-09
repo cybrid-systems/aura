@@ -3063,7 +3063,16 @@ EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t f
             return make_void();
         if (!it->second.ready || !it->second.value || !it->second.value->has_value()) {
             s_fiber_results.erase(it);
-            return make_void();
+            // 2026-12-09 issue-farm 4/4: "the body produced no value" must not be silent.
+            // Returning void here bound the caller to () and the loss only
+            // surfaced later as an unrelated type error (issue-farm 4/4,
+            // AC21: "expected Int, got Void"). Name the fiber instead, so a
+            // dropped body is diagnosable at the join.
+            return make_primitive_error(ev.string_heap_, ev.error_values_,
+                                        std::format("fiber:join: fiber {} produced no result "
+                                                    "(body did not run, or the join timed out)",
+                                                    fid),
+                                        ev.primitive_error_counter_ptr());
         }
         result_ptr = std::move(it->second.value);
         s_fiber_results.erase(it);

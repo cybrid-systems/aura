@@ -998,6 +998,48 @@ void ac27_cow_overlay_prepare_cancel_no_ghost() {
           "AC27: rollback released the reservation");
 }
 
+// ── AC28: 2026-12-09 issue-farm 4/4 — an overlay's captured private cell is
+// a GC root ──────────────────────────────────────────────────────────────
+// (mutate :rebind + eval-current) under an open overlay materializes the
+// define as a private CELL; the body then reads it back through read_cell().
+// Rooting only the write VALUE left the cell slot sweepable: a reclaim during
+// the body freed it (`cells_[id] = void`), a newborn reused the id, and the
+// next read answered whatever landed there. CI saw the recycled slot as void
+// (issue-farm 4/4, AC21: "expected Int, got Void (in =, argument 1)"); the
+// same shape with allocation churn in between deterministically reads a
+// churn temporary. The registry now publishes the captured cell ids so the
+// marker keeps those slots alive.
+static void ac28_cow_overlay_private_cell_gc_root() {
+    std::println("\n--- issue-farm 4/4 AC28: overlay private cell survives a reclaim ---");
+    CompilerService cs;
+    auto seed = cs.eval(R"AURA((begin
+  (set-code "(define cow-gc-n 5)")
+  (eval-current)
+  #t))AURA");
+    CHECK(seed && is_bool(*seed) && as_bool(*seed), "AC28: workspace define seeded");
+    // 250k pair allocations across the capture: enough churn for the
+    // incremental reclaim to sweep and reuse a slot that is not rooted.
+    auto r = cs.eval(R"AURA(
+(let* ((open (mutate :overlay-begin))
+       (m (try (mutate :rebind "cow-gc-n" "9" "cow") (catch (e) #f)))
+       (ec (if (eq? m #t) (try (begin (eval-current) #t) (catch (e) #f)) #f))
+       (churn (length (let loop ((i 0) (acc (list)))
+                        (if (= i 250000) acc (loop (+ i 1) (cons i acc))))))
+       (own cow-gc-n)
+       (cm (mutate :overlay-commit))
+       (after cow-gc-n))
+  (and (eq? m #t)
+       (eq? ec #t)
+       (= churn 250000)
+       (= own 9)          ; pre-fix: a recycled slot -> a churn value or void
+       (not (error? cm))
+       (= after 9)))
+)AURA");
+    CHECK(r && is_bool(*r) && as_bool(*r),
+          "AC28: the overlay body reads its own captured cell after heap churn");
+}
+
+
 // ── #4717: the evaluator split cite ─────────────────────────────────
 // P4 splits the shared body state: the thread-backend body no longer takes
 // the CLI body/commit lock (the lock shrinks to the CLI main's commit
@@ -1340,6 +1382,7 @@ int run_test_fiber_spawn_cli() {
     ac25_cow_overlay_begin_at_historical_base();
     ac26_cow_overlay_two_phase_commit();
     ac27_cow_overlay_prepare_cancel_no_ghost();
+    ac28_cow_overlay_private_cell_gc_root();
     std::println(
         "\n=== #2656/#2685/#2686/#3394/#4131/#4720/#4717/#4715/#4733/#4734/#4745/#4771: {} "
         "passed, {} failed ===",
