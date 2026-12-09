@@ -1,0 +1,41 @@
+name: Mixed runtime soak
+
+on:
+  schedule:
+    - cron: "27 1 * * *"
+    - cron: "47 1 * * 1"
+  workflow_dispatch:
+    inputs:
+      duration:
+        type: choice
+        options: ["2", "72"]
+        default: "2"
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    # A continuous 72-hour process needs a long-lived self-hosted Linux runner.
+    runs-on: ${{ (github.event.schedule == '47 1 * * 1' || inputs.duration == '72') && fromJSON('["self-hosted","linux","soak-72h"]') || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ (github.event.schedule == '47 1 * * 1' || inputs.duration == '72') && 4500 || 240 }}
+    container:
+      image: ghcr.io/cybrid-systems/aura-ci:latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-krb5
+      - name: Build workload binary
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DAURA_REQUIRE_LLVM=ON "-DAURA_BUILD_GIT_SHA=${GITHUB_SHA}"
+          ninja -C build -j3 aura
+      - name: Run mixed soak
+        env:
+          HOURS: ${{ (github.event.schedule == '47 1 * * 1' || inputs.duration == '72') && '72' || '2' }}
+        run: python3 tests/soak/mixed_soak.py --hours "$HOURS"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mixed-soak-${{ github.run_id }}
+          path: tests/soak/out/mixed/

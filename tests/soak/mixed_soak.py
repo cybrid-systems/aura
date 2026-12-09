@@ -79,7 +79,9 @@ def flatten(value: Any, prefix: str = "") -> dict[str, float]:
 HEAP_KEYS = (
     "env_frames",
     "switch_snaps",
-    "hash_tables",
+    "closures",
+    "live_hash_tables",
+    "subsystems.ast_arena.live_objects",
     "flat_live_nodes",
     "subsystems.ast_arena.used",
     "subsystems.runtime_pairs.used",
@@ -143,7 +145,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=18911)
     parser.add_argument("--output", type=Path, default=SOAK / "out" / "mixed")
     parser.add_argument("--rss-limit-mib-per-hour", type=float, default=1.0)
-    parser.add_argument("--no-gate", action="store_true", help="report only, exit 0")
+    parser.add_argument("--no-gate", action="store_true", help="report threshold failures without failing a completed workload")
     args = parser.parse_args()
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -169,7 +171,8 @@ def main() -> int:
         }
     )
 
-    cmd = [aura_bin(), "--preset", "dev", "--grant", "network", str(SOAK / "mixed_soak.aura")]
+    cmd = [aura_bin(), "--preset", "dev", "--grant", "network", "--grant", "ffi", str(SOAK / "mixed_soak.aura")]
+    binary_version = subprocess.check_output([cmd[0], "--version"], text=True).strip()
     started = time.monotonic()
     with stdout_path.open("w") as log:
         proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env)
@@ -204,6 +207,8 @@ def main() -> int:
                 else:
                     samples.append(record)
                 flat = flatten(record.get("workload", {}).get("alloc", {}))
+                if "hash_tables" in flat and "hash_free" in flat:
+                    flat["live_hash_tables"] = flat["hash_tables"] - flat["hash_free"]
                 flat["rss"] = float(record["rss"])
                 flat["fds"] = float(record["fds"])
                 flat["t"] = float(record["t"])
@@ -223,27 +228,44 @@ def main() -> int:
 
     rss_points = [(float(row["t"]), row["rss"]) for row in rows if row.get("rss", 0) > 0]
     rss_slope = slope_per_hour(rss_points, warmup) / (1024 * 1024)
-    heap_rows = [
-        {key: value for key, value in row.items() if key in HEAP_KEYS} for row in rows if row.get("t", 0.0) >= warmup
-    ]
+    heap_rows = [row for row in rows if row["t"] >= warmup]
     growing = growth_fields(heap_rows, HEAP_KEYS)
     cumulative = growth_fields(heap_rows, CUMULATIVE_KEYS)
-    final = samples[-1] if samples else {}
-    workload = final.get("workload", {})
+    try:
+        workload = json.loads(latest.read_text())
+    except (OSError, json.JSONDecodeError):
+        workload = {}
     # The issue's verdict is defined for the 2 h nightly and 72 h weekly
     # forms. A shorter run validates the workload and the sampler; it is
     # reported as record-only, not as a pass.
     record_only = args.hours < 2.0
     failures: list[str] = []
+    if proc.returncode != 0:
+        failures.append(f"workload exited with status {proc.returncode}")
+    if workload.get("tag") != "end" or workload.get("t_ms", 0) < int(args.hours * 3600) * 1000:
+        failures.append("missing full-duration final workload sample")
+    if workload.get("requests", 0) <= 0:
+        failures.append("no served requests")
+    if workload.get("keeps") != (workload.get("trials", 0) + 1) // 2:
+        failures.append("unexpected accepted/discarded trial counts")
+    if not record_only:
+        if not all(workload.get(k, 0) > 0 for k in ("rebinds", "trials", "heals")):
+            failures.append("missing scheduled workload operation")
+        sampled = [r for r in heap_rows if r.get("rss", 0) > 0 and all(k in r for k in HEAP_KEYS)]
+        expected = (args.hours * 3600 - warmup) / args.sample_seconds
+        if len(sampled) < max(3, 0.9 * expected):
+            failures.append("insufficient complete post-warmup RSS and live-heap samples")
+    workload_failed = bool(failures) or not workload_done
     if not workload_done:
         failures.append("workload did not reach SOAK-DONE")
-    if rss_slope > args.rss_limit_mib_per_hour:
+    if rss_slope >= args.rss_limit_mib_per_hour:
         failures.append(f"RSS slope {rss_slope:.3f} MiB/h exceeds {args.rss_limit_mib_per_hour:.3f}")
     if growing:
         failures.append("monotonically growing heap fields: " + ", ".join(sorted(growing)))
 
     report = {
         "issue": 5722,
+        "binary_version": binary_version,
         "hours_requested": args.hours,
         "wall_hours": wall_hours,
         "samples": len(samples),
@@ -262,7 +284,7 @@ def main() -> int:
         },
         "record_only": record_only,
         "failures": failures,
-        "ok": not failures or record_only,
+        "ok": not workload_failed and (not failures or record_only),
     }
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
@@ -293,7 +315,7 @@ def main() -> int:
         for key, info in sorted(cumulative.items()):
             lines.append(f"- `{key}`: {info['first']:.0f} -> {info['last']:.0f}")
         lines.append("")
-    verdict = "RECORD-ONLY (shorter than 2 h)" if record_only else ("PASS" if report["ok"] else "FAIL")
+    verdict = "FAIL" if not report["ok"] else ("RECORD-ONLY (shorter than 2 h)" if record_only else "PASS")
     lines += ["## Verdict", "", verdict, ""]
     if record_only:
         lines.append("Run at least 2 h for a gated verdict (72 h is the weekly form).")
@@ -302,7 +324,7 @@ def main() -> int:
         lines.append(f"- {failure}")
     (args.output / "report.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
-    if failures and not record_only and not args.no_gate:
+    if workload_failed or (failures and not record_only and not args.no_gate):
         return 1
     return 0
 

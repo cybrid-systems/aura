@@ -15,8 +15,9 @@ The workload mixes, in one process:
 - a TCP serve loop and a paced client (`std/socket`),
 - `mutate :rebind` + `eval-current` every minute,
 - an isolated `evo:trial` (child workspace, rebind, eval, delete) every
-  5 minutes,
+  5 minutes, alternating feasible and infeasible candidates,
 - `hot-strategy:swap!` followed by `hot-strategy:heal!` every 10 minutes,
+- a libc FFI call checked at each sample,
 - temporary JSON/string/pair churn on every tick.
 
 Intervals are configurable for a smoke run.
@@ -43,11 +44,15 @@ A run shorter than 2 hours is **record-only**: it verifies the workload,
 sampler and report, but does not claim a pass. Only the 2-hour nightly and
 72-hour weekly forms produce a gated verdict.
 
-## Current result
+## Scheduled runs
 
-The first 72-hour attempt (2026-12-07) failed on a binary built at
-`8004cc70` (2026-11-27), ten days before the run: the EnvFrame arena
-reached `kMaxSlots`. A 20,000-tick replay on the current build keeps
-`env_frames_size_total` at ~1.6k while reclaiming ~613k frames, so that
-failure was stale-binary evidence, not a regression. The 72-hour form
-still has to be run on the current build for the issue's report.
+The Mixed runtime soak workflow runs the 2-hour workload daily and the
+72-hour workload weekly. The weekly job requires a self-hosted Linux
+runner labeled `soak-72h` with Docker. Both jobs upload the workload log,
+samples and report even on failure. The report records the binary version.
+A short run still fails on a workload error or missing final sample.
+
+The previous long run stopped after about seven hours. Commit
+`20493d423` guards CellHeap capacity and deferred reclaim debt. The
+72-hour acceptance criterion requires a completed report from a build
+containing that fix.

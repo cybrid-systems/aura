@@ -1607,14 +1607,14 @@ namespace {
         out.reserve(1400);
         const auto mi = mallinfo2();
         out += std::format(
-            "{{\"switch_snaps\":{},\"env_frames\":{},\"hash_tables\":{},\"hash_free\":{},"
+            "{{\"switch_snaps\":{},\"env_frames\":{},\"closures\":{},\"hash_tables\":{},\"hash_free\":{},"
             "\"escape_gate_entries\":{},\"malloc_live_bytes\":{},\"malloc_mmap_bytes\":{},"
             "\"malloc_total_live_bytes\":{},\"malloc_free_bytes\":{},"
             "\"flat_total_nodes\":{},\"flat_live_nodes\":{},\"flat_free_slots\":{},"
             "\"tag_arity_buckets\":{},\"tag_arity_keys\":{},"
             "\"rss_bytes\":{},\"minor_faults\":{},\"capacity_bytes\":{},"
             "\"used_bytes\":{},\"waste_ratio\":{:.6f},\"subsystems\":{{",
-            ev.switch_define_snap_count(), ev.env_frame_count(),
+            ev.switch_define_snap_count(), ev.env_frame_count(), ev.closures_size(),
             static_cast<unsigned long long>(g_hash_tables.size()),
             static_cast<unsigned long long>(ev.hash_table_free_slots()),
             static_cast<unsigned long long>(aura_escape_move_gate_entry_count()), mi.uordblks,

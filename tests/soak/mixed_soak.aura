@@ -18,6 +18,8 @@
 ;; The workload prints SOAK-DONE at the end and exits 0.
 
 (require "std/socket" all:)
+(require "std/ffi" all:)
+(define c-abs (c-func (c-load "libc.so.6") "labs" "(Int) -> Int"))
 (require "std/evo-core" all:)
 (require "std/hot-strategy" all:)
 
@@ -124,11 +126,12 @@
                                 #t)
                       "evaluate" (lambda (c)
                                    (hash "objectives" (hash "val" (score 10))
-                                         "constraints" (hash)
+                                         "constraints" (hash "alternating" (modulo n 2))
                                          "behavior" (hash)))))))
     (if (evo:trial-ok? res)
       (set! keeps (+ keeps 1))
-      #f)))
+      (if (not (equal? (hash-ref res "status" "") "infeasible"))
+        (error "unexpected evo:trial failure") #f))))
 
 ;; A swap that is healed immediately: the checkpoint/restore path without
 ;; leaving the live score changed.
@@ -143,8 +146,9 @@
 
 (define (emit tag)
   (let* ((alloc (try (json-parse (stats:get "engine:alloc-stats")) (catch (e) (hash))))
-         (gc (try (json-parse (stats:get "query:gc-pause-stats")) (catch (e) (hash))))
+         (gc (engine:metrics "query:gc-pause-stats"))
          (now (monotonic-ms)))
+    (if (not (= (c-abs (- 0 now)) now)) (error "foreign call returned an invalid value") #f)
     (sample (hash "tag" tag
                   "t_ms" (- now run-start)
                   "seconds" (env-int "SOAK_SECONDS" 7200)
