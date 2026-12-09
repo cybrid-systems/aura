@@ -25,6 +25,7 @@ class PerfGateTests(unittest.TestCase):
         summary = {"start_ms": 10, "wall_ms": 10, "ref_ms": 20, "gc_pauses": 2, "req_gc_pauses": 1}
         values = window_metrics(events, summary, [(12, 2)] * 100)
         self.assertEqual(values["p99_to_ref"], 1.5 / 20)
+        self.assertEqual(values["p999_ms"], 1.5)
         self.assertEqual(values["max_to_ref"], 1.5 / 20)
         self.assertEqual(values["pause_fraction"], 3 / 10)
         self.assertEqual(values["request_p99_pause_to_ref"], 1 / 20)
@@ -132,6 +133,13 @@ class PerfGateTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("S2", report["errors"])
             self.assertEqual(report["results"][-1]["metric"], "s3.rss_mib_per_hour")
+
+    def test_truncated_metered_run_is_rejected_in_both_modes(self):
+        partial = {"returncode": 0, "stdout": "SAMPLE 1 2\n" * 499 + 'S2M {"reqs": 500}\n'}
+        with patch.object(gate.pause, "run_aura_measured", return_value=partial):
+            for alloc_only in (False, True):
+                with self.assertRaisesRegex(ValueError, "incomplete metered S2"):
+                    gate.checked_metered_run(None, alloc_only=alloc_only)
 
     def test_metered_stats_uses_due_windows(self):
         samples = [(0, 5), (10, 10), (100, 120), (150, 150)]

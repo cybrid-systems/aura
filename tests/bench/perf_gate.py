@@ -36,6 +36,8 @@ def measure_pauses(name, core, details, full=False):
     details[name] = [
         {
             "ref_ms": r["ref_ms"],
+            "p999_ms": r["p999_ms"],
+            "pause_fraction": r["pause_fraction"],
             "p99_ms": r["p99_to_ref"] * r["ref_ms"],
             "max_ms": r["max_to_ref"] * r["ref_ms"],
             **({"request_p99_pause_ms": r["request_p99_pause_to_ref"] * r["ref_ms"]} if name == "s2" else {}),
@@ -86,11 +88,19 @@ def _parse_metered(stdout: str) -> tuple[list[tuple[int, int]], dict]:
     return samples, summary
 
 
-def measure_metered(core, details):
-    res = pause.run_aura_measured(METERED_SCRIPT, extra_env={"S2_REQS": "500"}, pin_core=core)
+def checked_metered_run(core, *, alloc_only=False):
+    env = {"S2_REQS": "500"}
+    if alloc_only:
+        env["AURA_GC_ALLOC_ONLY"] = "1"
+    res = pause.run_aura_measured(METERED_SCRIPT, extra_env=env, pin_core=core)
     samples, summary = _parse_metered(res["stdout"])
-    if res["returncode"] or summary == {} or len(samples) < 100:
+    if res["returncode"] or summary.get("reqs") != 500 or len(samples) != 500:
         raise ValueError(f"incomplete metered S2: rc={res['returncode']} samples={len(samples)}")
+    return res, samples, summary
+
+
+def measure_metered(core, details):
+    res, samples, summary = checked_metered_run(core)
     stats = metered_stats(samples)
     details["metered"] = {"samples": stats, "summary": summary, "cpu_s": res["cpu_s"]}
     return {
@@ -101,13 +111,9 @@ def measure_metered(core, details):
 
 def measure_lbo(core, details):
     """Aura CPU relative to the allocate-only baseline (#5743 definition)."""
-    normal = pause.run_aura_measured(METERED_SCRIPT, extra_env={"S2_REQS": "500"}, pin_core=core)
-    baseline = pause.run_aura_measured(
-        METERED_SCRIPT,
-        extra_env={"S2_REQS": "500", "AURA_GC_ALLOC_ONLY": "1"},
-        pin_core=core,
-    )
-    if normal["returncode"] or baseline["returncode"] or baseline["cpu_s"] <= 0:
+    normal, _, _ = checked_metered_run(core)
+    baseline, _, _ = checked_metered_run(core, alloc_only=True)
+    if normal["cpu_s"] <= 0 or baseline["cpu_s"] <= 0:
         raise ValueError(
             f"incomplete LBO pair: rc={normal['returncode']}/{baseline['returncode']} cpu={baseline['cpu_s']}"
         )

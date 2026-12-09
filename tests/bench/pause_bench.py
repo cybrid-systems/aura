@@ -274,6 +274,7 @@ def window_metrics(events: list[dict], summary: dict, requests: list[tuple[int, 
     ref_us = summary["ref_ms"] * 1000
     result = {
         "p99_to_ref": percentile(pauses, 0.99) / ref_us,
+        "p999_ms": percentile(pauses, 0.999) / 1000,
         "max_to_ref": max(pauses, default=0) / ref_us,
         "pause_fraction": sum(right - left for left, right in merged) / (end - begin),
     }
