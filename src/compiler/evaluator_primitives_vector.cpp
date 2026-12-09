@@ -1171,8 +1171,8 @@ void RegSplitParts::register_vector_core_primitives(
                             "list->vector: cross-tenant pair slot read denied (#4505)",
                             aura::diag::ErrorKind::EffectDenied);
                     }
-                    elems.push_back(pairs[idx].car);
-                    v = pairs[idx].cdr;
+                    elems.push_back(pairs.load_car(PairSlotId::from_size(idx)));
+                    v = pairs.load_cdr(PairSlotId::from_size(idx));
                 }
             }
             // Issue #4613: mint the result vector through the
@@ -2223,8 +2223,8 @@ namespace {
                 const auto pid = as_pair_idx(cur);
                 if (pid >= pairs.size())
                     break;
-                flags |= hot_parse_ac_flag_atom(pairs[pid].car, ev, sh);
-                cur = pairs[pid].cdr;
+                flags |= hot_parse_ac_flag_atom(pairs.load_car(PairSlotId::from_size(pid)), ev, sh);
+                cur = pairs.load_cdr(PairSlotId::from_size(pid));
             }
             return flags;
         }
@@ -2295,10 +2295,10 @@ namespace {
                 if (pid >= pairs.size())
                     return false;
                 double d = 0.0;
-                if (!hot_as_double(pairs[pid].car, d))
+                if (!hot_as_double(pairs.load_car(PairSlotId::from_size(pid)), d))
                     return false;
                 out.push_back(d);
-                cur = pairs[pid].cdr;
+                cur = pairs.load_cdr(PairSlotId::from_size(pid));
             }
             return !out.empty();
         }
@@ -2324,8 +2324,8 @@ namespace {
                 const auto pid = as_pair_idx(cur);
                 if (pid >= pairs.size())
                     return false;
-                row_vals.push_back(pairs[pid].car);
-                cur = pairs[pid].cdr;
+                row_vals.push_back(pairs.load_car(PairSlotId::from_size(pid)));
+                cur = pairs.load_cdr(PairSlotId::from_size(pid));
             }
             if (row_vals.empty())
                 return false;
@@ -2424,8 +2424,8 @@ namespace {
             const auto pid = as_pair_idx(cur);
             if (pid >= pairs.size())
                 return false;
-            scratch.push_back(pairs[pid].car);
-            cur = pairs[pid].cdr;
+            scratch.push_back(pairs.load_car(PairSlotId::from_size(pid)));
+            cur = pairs.load_cdr(PairSlotId::from_size(pid));
         }
         out = std::span<const EvalValue>(scratch);
         return true;
@@ -2484,7 +2484,7 @@ namespace {
                         const auto pid = as_pair_idx(cur);
                         if (pid >= pairs.size())
                             break;
-                        const auto hd = pairs[pid].car;
+                        const auto hd = pairs.load_car(PairSlotId::from_size(pid));
                         if (is_string(hd)) {
                             const auto sidx = as_string_idx(hd);
                             owned.push_back(sidx < string_heap.size()
@@ -2493,7 +2493,7 @@ namespace {
                         } else {
                             owned.emplace_back();
                         }
-                        cur = pairs[pid].cdr;
+                        cur = pairs.load_cdr(PairSlotId::from_size(pid));
                     }
                 } else if (!is_void(a[0])) {
                     return make_void();

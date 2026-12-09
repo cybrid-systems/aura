@@ -629,8 +629,9 @@ void RegSplitParts::register_json_evo_primitives(
                                                 primitive_error_counter);
                 const EvalValue ks = (*hkeys)({a[7]});
                 std::vector<std::string> names;
-                for (EvalValue cur = ks; is_pair(cur); cur = pairs[as_pair_idx(cur)].cdr) {
-                    const EvalValue k = pairs[as_pair_idx(cur)].car;
+                for (EvalValue cur = ks; is_pair(cur);
+                     cur = pairs.load_cdr(PairSlotId::from_size(as_pair_idx(cur)))) {
+                    const EvalValue k = pairs.load_car(PairSlotId::from_size(as_pair_idx(cur)));
                     if (!is_string(k))
                         continue;
                     const auto ki = as_string_idx(k);
@@ -846,8 +847,8 @@ void RegSplitParts::register_json_codec_primitives(
                         if (!first)
                             r += ",";
                         first = false;
-                        r += to_json(pairs[pidx].car);
-                        cur = pairs[pidx].cdr;
+                        r += to_json(pairs.load_car(PairSlotId::from_size(pidx)));
+                        cur = pairs.load_cdr(PairSlotId::from_size(pidx));
                     }
                     if (!types::is_void(cur)) {
                         r += ",";

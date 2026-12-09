@@ -195,7 +195,10 @@ def main() -> int:
         gated = win.find("prod_pair_face")
         if local == -1 or gated == -1 or local > gated:
             fails.append(f"AC3: {nm} local pairs_ branch is not the first arm")
-        if f"pairs[idx].{field} = a[1]" not in win:
+        # The local write moved to the typed PairHeap surface (load/store with
+        # PairSlotId); accept either face so this stays a behavior check.
+        typed = f"pairs.store_{field}(PairSlotId::from_size(idx), a[1])"
+        if f"pairs[idx].{field} = a[1]" not in win and typed not in win:
             fails.append(f"AC3: {nm} local pairs_ write regressed")
 
     # ── AC4: Soft/Off never reads the tenant array ──

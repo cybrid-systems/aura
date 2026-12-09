@@ -348,8 +348,8 @@ EvalValue RegSplitParts::walk_lists(Evaluator& ev, PairHeap& pairs,
                                                    ": cross-tenant pair slot read denied (#4505)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
-                flat.push_back(pairs[idx].car);
-                current = pairs[idx].cdr;
+                flat.push_back(pairs.load_car(PairSlotId::from_size(idx)));
+                current = pairs.load_cdr(PairSlotId::from_size(idx));
                 ev.bump_list_chain_traversals();
                 ev.bump_list_estimated_cache_misses();
             }
@@ -462,7 +462,7 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
                     v = slot.value;
                     continue;
                 }
-                v = pairs[idx].cdr; // follow cdr chain
+                v = pairs.load_cdr(PairSlotId::from_size(idx)); // follow cdr chain
             }
             // Issue #2026-07-17 (commercial-readiness audit): predicates must
             // return make_bool(true), not make_int(1). Several stdlib sites
@@ -514,7 +514,7 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
                     return ev.make_typed_error("length: cross-tenant pair slot read denied (#4505)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
-                v = pairs[idx].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
                 n++;
             }
             // Issue #614: surface the cdr-walk cost so AI agents can
@@ -569,7 +569,7 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
                         string_heap, error_values,
                         "list-ref: cross-tenant pair slot read denied (#4505)", counter);
                 }
-                v = pairs[idx].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             // Issue #614: surface the cdr-walk depth for list-ref so the
             // high-water tracks worst-case positional access cost.
@@ -598,7 +598,7 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
                         string_heap, error_values,
                         "list-ref: cross-tenant pair slot read denied (#4505)", counter);
                 }
-                return pairs[idx].car;
+                return pairs.load_car(PairSlotId::from_size(idx));
             }
             // Issue #2998: empty list at the landing index is OOB, not silent 0/void.
             return make_primitive_error(string_heap, error_values, "list-ref: index out of bounds",
@@ -655,7 +655,8 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                 // The shared comparison is the one equal? uses.
                 bool denied = false;
                 bool overflow = false;
-                const bool hit = values_equal(ev, pairs[idx].car, val, "member", denied, overflow);
+                const bool hit = values_equal(ev, pairs.load_car(PairSlotId::from_size(idx)), val,
+                                              "member", denied, overflow);
                 if (denied) {
                     return make_primitive_error(string_heap, error_values,
                                                 "member: cross-tenant slot read denied (#4505)",
@@ -668,7 +669,7 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                 }
                 if (hit)
                     return v;
-                v = pairs[idx].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             return make_bool(false); // Issue #4491: not-found is #f (R7RS)
         },
@@ -714,9 +715,9 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                                                 "memv: cross-tenant pair slot read denied (#4505)",
                                                 counter);
                 }
-                if (values_eqv(pairs[idx].car, val))
+                if (values_eqv(pairs.load_car(PairSlotId::from_size(idx)), val))
                     return v;
-                v = pairs[idx].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             return make_bool(false); // Issue #4491
         },
@@ -752,7 +753,7 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                                                 "assv: cross-tenant pair slot read denied (#4505)",
                                                 counter);
                 }
-                auto entry = pairs[idx].car;
+                auto entry = pairs.load_car(PairSlotId::from_size(idx));
                 if (!is_pair(entry)) {
                     return ev.make_typed_error("assv: not a pair",
                                                aura::diag::ErrorKind::TypeError);
@@ -768,9 +769,9 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                                                 "assv: cross-tenant pair slot read denied (#4505)",
                                                 counter);
                 }
-                if (values_eqv(pairs[eidx].car, key))
+                if (values_eqv(pairs.load_car(PairSlotId::from_size(eidx)), key))
                     return entry;
-                v = pairs[idx].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             return make_bool(false); // Issue #4491
         },
@@ -803,8 +804,8 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                             "append: cross-tenant pair slot read denied (#4505)",
                             aura::diag::ErrorKind::EffectDenied);
                     }
-                    cars.push_back(pairs[idx].car);
-                    v = pairs[idx].cdr;
+                    cars.push_back(pairs.load_car(PairSlotId::from_size(idx)));
+                    v = pairs.load_cdr(PairSlotId::from_size(idx));
                 }
             }
             const auto n = cars.size();
@@ -874,8 +875,8 @@ void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHe
                         string_heap, error_values,
                         "reverse: cross-tenant pair slot read denied (#4505)", counter);
                 }
-                cars.push_back(pairs[idx].car);
-                v = pairs[idx].cdr;
+                cars.push_back(pairs.load_car(PairSlotId::from_size(idx)));
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             const auto n = cars.size();
             if (n == 0)
@@ -966,8 +967,8 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                             "filter: cross-tenant pair slot read denied (#4505)",
                             aura::diag::ErrorKind::EffectDenied);
                     }
-                    cars.push_back(pairs[idx].car);
-                    current = pairs[idx].cdr;
+                    cars.push_back(pairs.load_car(PairSlotId::from_size(idx)));
+                    current = pairs.load_cdr(PairSlotId::from_size(idx));
                     ev.bump_list_chain_traversals();
                     ev.bump_list_estimated_cache_misses();
                 }
@@ -1067,7 +1068,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                     if (pidx >= pairs.size())
                         break;
                     ++len;
-                    probe = pairs[pidx].cdr;
+                    probe = pairs.load_cdr(PairSlotId::from_size(pidx));
                 }
                 if (n > len) {
                     return make_primitive_error(string_heap, error_values,
@@ -1082,7 +1083,8 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 auto idx = as_pair_idx(v);
                 if (idx >= pairs.size())
                     return result;
-                const auto new_id = ev.mint_pair(pairs[idx].car, result, /*check_quota=*/true);
+                const auto new_id = ev.mint_pair(pairs.load_car(PairSlotId::from_size(idx)), result,
+                                                 /*check_quota=*/true);
                 if (new_id == Evaluator::kFileHeapMintDenied) {
                     return make_primitive_error(
                         string_heap, error_values,
@@ -1091,7 +1093,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 }
                 ev.bump_pair_alloc_count(); // Issue #614
                 result = make_pair(new_id);
-                v = pairs[idx].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             // Reverse to get correct order
             EvalValue final = make_void();
@@ -1101,7 +1103,8 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 auto idx = as_pair_idx(result);
                 if (idx >= pairs.size())
                     break;
-                const auto nid = ev.mint_pair(pairs[idx].car, final, /*check_quota=*/true);
+                const auto nid = ev.mint_pair(pairs.load_car(PairSlotId::from_size(idx)), final,
+                                              /*check_quota=*/true);
                 if (nid == Evaluator::kFileHeapMintDenied) {
                     return make_primitive_error(
                         string_heap, error_values,
@@ -1110,7 +1113,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 }
                 ev.bump_pair_alloc_count(); // Issue #614
                 final = make_pair(nid);
-                result = pairs[idx].cdr;
+                result = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             return final;
         },
@@ -1161,7 +1164,7 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
                     return make_primitive_error(string_heap, error_values, "drop: corrupted pair",
                                                 counter);
                 }
-                v = pairs[idx].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             return v;
         },
@@ -1183,8 +1186,8 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
                     break;
                 ev.bump_list_chain_traversals();
                 ev.bump_list_estimated_cache_misses();
-                acc = apply_binary(ev, a[0], acc, pairs[idx].car, true);
-                lst = pairs[idx].cdr;
+                acc = apply_binary(ev, a[0], acc, pairs.load_car(PairSlotId::from_size(idx)), true);
+                lst = pairs.load_cdr(PairSlotId::from_size(idx));
                 ++steps;
             }
             // Issue #614: bump the cdr-walk count once at the end.
@@ -1254,8 +1257,8 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
                 if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
                                                    /*required_effects=*/0, "list-sort"))
                     return fail("list-sort: cross-tenant pair slot read denied (#4505)");
-                buf.push_back(pairs[idx].car);
-                v = pairs[idx].cdr;
+                buf.push_back(pairs.load_car(PairSlotId::from_size(idx)));
+                v = pairs.load_cdr(PairSlotId::from_size(idx));
                 ev.bump_list_chain_traversals();
             }
 

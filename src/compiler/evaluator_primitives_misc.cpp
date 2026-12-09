@@ -145,13 +145,13 @@ namespace {
         const auto& pairs = ev.pairs();
         if (oi >= pairs.size())
             return false;
-        const auto& outer = pairs[oi];
+        const auto outer = pairs.load_slot(PairSlotId::from_size(oi));
         if (!is_string(outer.car) || !is_pair(outer.cdr))
             return false;
         const auto ii = as_pair_idx(outer.cdr);
         if (ii >= pairs.size())
             return false;
-        const auto& inner = pairs[ii];
+        const auto inner = pairs.load_slot(PairSlotId::from_size(ii));
         return is_string(inner.car) && is_int(inner.cdr) && as_int(inner.cdr) == 0;
     }
 
@@ -168,12 +168,12 @@ namespace {
         if (is_pair(v)) {
             const auto oi = as_pair_idx(v);
             const auto& pairs = ev.pairs();
-            if (oi < pairs.size() && is_string(pairs[oi].car)) {
-                std::string msg = str(pairs[oi].car);
-                if (is_pair(pairs[oi].cdr)) {
-                    const auto ii = as_pair_idx(pairs[oi].cdr);
-                    if (ii < pairs.size() && is_string(pairs[ii].car))
-                        msg += ": " + str(pairs[ii].car);
+            if (oi < pairs.size() && is_string(pairs.load_car(PairSlotId::from_size(oi)))) {
+                std::string msg = str(pairs.load_car(PairSlotId::from_size(oi)));
+                if (is_pair(pairs.load_cdr(PairSlotId::from_size(oi)))) {
+                    const auto ii = as_pair_idx(pairs.load_cdr(PairSlotId::from_size(oi)));
+                    if (ii < pairs.size() && is_string(pairs.load_car(PairSlotId::from_size(ii))))
+                        msg += ": " + str(pairs.load_car(PairSlotId::from_size(ii)));
                 }
                 return msg;
             }
@@ -224,8 +224,8 @@ namespace {
             if (idx >= pairs.size())
                 return false;
             if (i == index)
-                return bus_int(pairs[idx].car, out);
-            cur = pairs[idx].cdr;
+                return bus_int(pairs.load_car(PairSlotId::from_size(idx)), out);
+            cur = pairs.load_cdr(PairSlotId::from_size(idx));
         }
         return false;
     }
@@ -1944,12 +1944,12 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                             if (idx >= pairs.size())
                                 break;
                             std::int64_t key = 0;
-                            if (!bus_int(pairs[idx].car, &key))
+                            if (!bus_int(pairs.load_car(PairSlotId::from_size(idx)), &key))
                                 break;
                             aura::bus::DegradeKeyBody wire{};
                             wire.key = static_cast<std::uint64_t>(key);
                             out->push_back(wire);
-                            cur = pairs[idx].cdr;
+                            cur = pairs.load_cdr(PairSlotId::from_size(idx));
                         }
                     };
                     std::vector<aura::bus::DegradeKeyBody> down;
@@ -2417,10 +2417,10 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     if (idx >= pairs.size())
                         break;
                     std::int64_t w = 0;
-                    if (!bus_int(pairs[idx].car, &w))
+                    if (!bus_int(pairs.load_car(PairSlotId::from_size(idx)), &w))
                         break;
                     gev.windows[n++] = static_cast<std::uint64_t>(w);
-                    cur = pairs[idx].cdr;
+                    cur = pairs.load_cdr(PairSlotId::from_size(idx));
                 }
                 if (n != static_cast<std::size_t>(folds) || folds <= 0)
                     return bus_error(ev, "validation-failed",

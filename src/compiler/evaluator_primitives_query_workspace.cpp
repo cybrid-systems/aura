@@ -393,7 +393,7 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
                 const auto outer = as_pair_idx(cur);
                 if (static_cast<std::size_t>(outer) >= ws.pairs.size())
                     break;
-                const auto car = ws.pairs[outer].car;
+                const auto car = ws.pairs.load_car(PairSlotId::from_size(outer));
                 std::uint32_t node_id = 0;
                 std::uint16_t gen = 0;
                 bool got = false;
@@ -404,12 +404,12 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
                 } else if (is_pair(car)) {
                     const auto inner = as_pair_idx(car);
                     if (static_cast<std::size_t>(inner) < ws.pairs.size()) {
-                        const auto id_ev = ws.pairs[inner].car;
+                        const auto id_ev = ws.pairs.load_car(PairSlotId::from_size(inner));
                         if (is_int(id_ev)) {
                             node_id = static_cast<std::uint32_t>(as_int(id_ev));
                             got = true;
                         }
-                        const auto cdr_ev = ws.pairs[inner].cdr;
+                        const auto cdr_ev = ws.pairs.load_cdr(PairSlotId::from_size(inner));
                         if (is_int(cdr_ev))
                             gen = static_cast<std::uint16_t>(as_int(cdr_ev));
                     }
@@ -435,7 +435,7 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
                     }
                     pushed = true;
                 }
-                cur = ws.pairs[outer].cdr;
+                cur = ws.pairs.load_cdr(PairSlotId::from_size(outer));
             }
             if (pushed) {
                 aura::ast::FlatAST::StableNodeRef scratch_ref{};
@@ -564,11 +564,12 @@ void build_workspace_query_finish_prims(WorkspaceQueryPrims& P) {
         const auto outer = as_pair_idx(arg);
         if (static_cast<std::size_t>(outer) >= ws.pairs.size())
             return std::nullopt;
-        if (!is_int(ws.pairs[outer].car))
+        if (!is_int(ws.pairs.load_car(PairSlotId::from_size(outer))))
             return std::nullopt;
         StableNodeRef ref{};
-        ref.id = static_cast<aura::ast::NodeId>(as_int(ws.pairs[outer].car));
-        const auto cdr = ws.pairs[outer].cdr;
+        ref.id =
+            static_cast<aura::ast::NodeId>(as_int(ws.pairs.load_car(PairSlotId::from_size(outer))));
+        const auto cdr = ws.pairs.load_cdr(PairSlotId::from_size(outer));
         // Issue #3396: v2 spine walker. Fills gen + wrap + tenant + cow from
         // the nested pair spine (fiber + boundary if the next pair is also
         // a pair). Mirrors the v2 contract in unpack_stable_ref_arg
@@ -579,40 +580,44 @@ void build_workspace_query_finish_prims(WorkspaceQueryPrims& P) {
             const auto p_gen = as_pair_idx(start);
             if (static_cast<std::size_t>(p_gen) >= ws.pairs.size())
                 return false;
-            if (!is_int(ws.pairs[p_gen].car))
+            if (!is_int(ws.pairs.load_car(PairSlotId::from_size(p_gen))))
                 return false;
-            ref.gen = static_cast<std::uint16_t>(as_int(ws.pairs[p_gen].car));
-            auto rest = ws.pairs[p_gen].cdr;
+            ref.gen =
+                static_cast<std::uint16_t>(as_int(ws.pairs.load_car(PairSlotId::from_size(p_gen))));
+            auto rest = ws.pairs.load_cdr(PairSlotId::from_size(p_gen));
             // wrap
             if (!is_pair(rest))
                 return false;
             const auto p_wrap = as_pair_idx(rest);
             if (static_cast<std::size_t>(p_wrap) >= ws.pairs.size())
                 return false;
-            if (!is_int(ws.pairs[p_wrap].car))
+            if (!is_int(ws.pairs.load_car(PairSlotId::from_size(p_wrap))))
                 return false;
-            ref.wrap_epoch = static_cast<std::uint32_t>(as_int(ws.pairs[p_wrap].car));
-            rest = ws.pairs[p_wrap].cdr;
+            ref.wrap_epoch = static_cast<std::uint32_t>(
+                as_int(ws.pairs.load_car(PairSlotId::from_size(p_wrap))));
+            rest = ws.pairs.load_cdr(PairSlotId::from_size(p_wrap));
             // tenant
             if (!is_pair(rest))
                 return false;
             const auto p_tenant = as_pair_idx(rest);
             if (static_cast<std::size_t>(p_tenant) >= ws.pairs.size())
                 return false;
-            if (!is_int(ws.pairs[p_tenant].car))
+            if (!is_int(ws.pairs.load_car(PairSlotId::from_size(p_tenant))))
                 return false;
-            ref.tenant_id = static_cast<std::uint64_t>(as_int(ws.pairs[p_tenant].car));
-            rest = ws.pairs[p_tenant].cdr;
+            ref.tenant_id = static_cast<std::uint64_t>(
+                as_int(ws.pairs.load_car(PairSlotId::from_size(p_tenant))));
+            rest = ws.pairs.load_cdr(PairSlotId::from_size(p_tenant));
             // cow
             if (!is_pair(rest))
                 return false;
             const auto p_cow = as_pair_idx(rest);
             if (static_cast<std::size_t>(p_cow) >= ws.pairs.size())
                 return false;
-            if (!is_int(ws.pairs[p_cow].car))
+            if (!is_int(ws.pairs.load_car(PairSlotId::from_size(p_cow))))
                 return false;
-            ref.cow_epoch_at_capture = static_cast<std::uint64_t>(as_int(ws.pairs[p_cow].car));
-            rest = ws.pairs[p_cow].cdr;
+            ref.cow_epoch_at_capture =
+                static_cast<std::uint64_t>(as_int(ws.pairs.load_car(PairSlotId::from_size(p_cow))));
+            rest = ws.pairs.load_cdr(PairSlotId::from_size(p_cow));
             // fiber (int), boundary (bool), install id (int). The first int
             // is fiber. A later int is the #4315 install id.
             bool saw_fiber = false;
@@ -620,8 +625,8 @@ void build_workspace_query_finish_prims(WorkspaceQueryPrims& P) {
                 const auto p = as_pair_idx(rest);
                 if (static_cast<std::size_t>(p) >= ws.pairs.size())
                     break;
-                if (is_int(ws.pairs[p].car)) {
-                    const auto n = as_int(ws.pairs[p].car);
+                if (is_int(ws.pairs.load_car(PairSlotId::from_size(p)))) {
+                    const auto n = as_int(ws.pairs.load_car(PairSlotId::from_size(p)));
                     if (!saw_fiber) {
                         ref.fiber_id = static_cast<std::uint32_t>(n);
                         saw_fiber = true;
@@ -629,7 +634,7 @@ void build_workspace_query_finish_prims(WorkspaceQueryPrims& P) {
                         ref.install_id_at_capture = static_cast<std::uint32_t>(n);
                     }
                 }
-                rest = ws.pairs[p].cdr;
+                rest = ws.pairs.load_cdr(PairSlotId::from_size(p));
             }
             return true;
         };
@@ -645,8 +650,9 @@ void build_workspace_query_finish_prims(WorkspaceQueryPrims& P) {
                 const auto inner = as_pair_idx(cdr);
                 if (static_cast<std::size_t>(inner) >= ws.pairs.size())
                     return std::nullopt;
-                if (is_int(ws.pairs[inner].car))
-                    ref.gen = static_cast<std::uint16_t>(as_int(ws.pairs[inner].car));
+                if (is_int(ws.pairs.load_car(PairSlotId::from_size(inner))))
+                    ref.gen = static_cast<std::uint16_t>(
+                        as_int(ws.pairs.load_car(PairSlotId::from_size(inner))));
             } else if (is_int(cdr)) {
                 ref.gen = static_cast<std::uint16_t>(as_int(cdr));
             }
@@ -1374,11 +1380,16 @@ void register_workspace_query_tree_parts(WorkspaceQueryPrims& P, PrimRegistrar a
             const auto list_idx = static_cast<int>(base + 3 * i + 2);
             // Issue #3695: pack node_gen_ from the stamped ref, not
             // workspace generation_ (occupancy identity).
-            ws.pairs[gen_idx] = {make_int(static_cast<std::int64_t>(ref.gen)), make_void()};
-            ws.pairs[pair_idx] = {make_int(static_cast<std::int64_t>(ref.id)), make_pair(gen_idx)};
+            (void)ws.pairs.store_slot(
+                PairSlotId::from_size(gen_idx),
+                Pair{make_int(static_cast<std::int64_t>(ref.gen)), make_void()});
+            (void)ws.pairs.store_slot(
+                PairSlotId::from_size(pair_idx),
+                Pair{make_int(static_cast<std::int64_t>(ref.id)), make_pair(gen_idx)});
             // The list-node cdr is filled below (we don't know
             // the next list-node index until the loop ends).
-            ws.pairs[list_idx] = {make_pair(pair_idx), make_void()};
+            (void)ws.pairs.store_slot(PairSlotId::from_size(list_idx),
+                                      Pair{make_pair(pair_idx), make_void()});
             ++i;
         });
         if (!stamp_ok)
@@ -1392,7 +1403,7 @@ void register_workspace_query_tree_parts(WorkspaceQueryPrims& P, PrimRegistrar a
         for (std::size_t j = 0; j + 1 < n; ++j) {
             const auto list_idx = static_cast<int>(base + 3 * j + 2);
             const auto next_idx = static_cast<int>(base + 3 * (j + 1) + 2);
-            ws.pairs[list_idx].cdr = make_pair(next_idx);
+            (void)ws.pairs.store_cdr(PairSlotId::from_size(list_idx), make_pair(next_idx));
         }
         // The final result is the first list-node.
         // Issue #2933: children_stable is the SafePCVSpan pin path → pinned=1.
@@ -1821,10 +1832,10 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
                 held = ev.make_stamped_safe_ref(node, layer, cur_fiber);
             } else if (is_pair(a[0])) {
                 from_packed = true;
-                auto& outer = ws.pairs[as_pair_idx(a[0])];
+                auto outer = ws.pairs.load_slot(PairSlotId::from_size(as_pair_idx(a[0])));
                 if (!is_int(outer.car) || !is_pair(outer.cdr))
                     return mev("bad-arg", "stable-ref shape: (id . (gen . _))");
-                auto& inner = ws.pairs[as_pair_idx(outer.cdr)];
+                auto inner = ws.pairs.load_slot(PairSlotId::from_size(as_pair_idx(outer.cdr)));
                 if (!is_int(inner.car))
                     return mev("bad-arg", "stable-ref gen must be int");
                 held.id = static_cast<aura::ast::NodeId>(as_int(outer.car));
@@ -2037,13 +2048,13 @@ void register_workspace_query_ref_valid_parts(WorkspaceQueryPrims& P, PrimRegist
             }
             if (!is_pair(a[0]))
                 return mev("bad-arg", "usage: (query :ref-valid? (id . gen))");
-            auto& outer = ws.pairs[as_pair_idx(a[0])];
+            auto outer = ws.pairs.load_slot(PairSlotId::from_size(as_pair_idx(a[0])));
             if (!is_int(outer.car))
                 return mev("bad-arg", "stable-ref car must be a node id (int)");
             auto id = static_cast<aura::ast::NodeId>(as_int(outer.car));
             if (!is_pair(outer.cdr))
                 return mev("bad-arg", "stable-ref cdr must be a pair (gen . nil)");
-            auto& inner = ws.pairs[as_pair_idx(outer.cdr)];
+            auto inner = ws.pairs.load_slot(PairSlotId::from_size(as_pair_idx(outer.cdr)));
             if (!is_int(inner.car))
                 return mev("bad-arg", "stable-ref gen must be an int");
             auto gen = static_cast<std::uint16_t>(as_int(inner.car));
@@ -2575,8 +2586,8 @@ workspace_filter_parse_args(std::span<const EvalValue> a, const WorkspaceQuerySt
         if (!is_pair(a[ai]))
             return mev("bad-arg", "each predicate must be a (where ...) pair");
         auto pair_idx = as_pair_idx(a[ai]);
-        auto car = ws.pairs[pair_idx].car;
-        auto cdr = ws.pairs[pair_idx].cdr;
+        auto car = ws.pairs.load_car(PairSlotId::from_size(pair_idx));
+        auto cdr = ws.pairs.load_cdr(PairSlotId::from_size(pair_idx));
         if (!is_keyword(car) || !is_string(cdr))
             return mev("bad-arg", "malformed predicate");
         auto kidx = as_keyword_idx(car);
@@ -3171,18 +3182,19 @@ void register_workspace_query_node_shape_parts(WorkspaceQueryPrims& P, PrimRegis
                     if (ref.boundary_pinned) {
                         const auto p_boundary = ws.pairs.size();
                         ws.push_stamped_pair({make_bool(ref.boundary_pinned), make_void()});
-                        ws.pairs[p_fiber].cdr = make_pair(p_boundary);
+                        (void)ws.pairs.store_cdr(PairSlotId::from_size(p_fiber),
+                                                 make_pair(p_boundary));
                     }
-                    ws.pairs[p_cow].cdr = make_pair(p_fiber);
+                    (void)ws.pairs.store_cdr(PairSlotId::from_size(p_cow), make_pair(p_fiber));
                 } else if (ref.boundary_pinned) {
                     const auto p_boundary = ws.pairs.size();
                     ws.push_stamped_pair({make_bool(ref.boundary_pinned), make_void()});
-                    ws.pairs[p_cow].cdr = make_pair(p_boundary);
+                    (void)ws.pairs.store_cdr(PairSlotId::from_size(p_cow), make_pair(p_boundary));
                 }
-                ws.pairs[p_tenant].cdr = make_pair(p_cow);
-                ws.pairs[p_wrap].cdr = make_pair(p_tenant);
-                ws.pairs[p_gen].cdr = make_pair(p_wrap);
-                ws.pairs[p_id].cdr = make_pair(p_gen);
+                (void)ws.pairs.store_cdr(PairSlotId::from_size(p_tenant), make_pair(p_cow));
+                (void)ws.pairs.store_cdr(PairSlotId::from_size(p_wrap), make_pair(p_tenant));
+                (void)ws.pairs.store_cdr(PairSlotId::from_size(p_gen), make_pair(p_wrap));
+                (void)ws.pairs.store_cdr(PairSlotId::from_size(p_id), make_pair(p_gen));
                 return make_pair(p_id);
             };
 

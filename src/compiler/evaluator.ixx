@@ -22958,9 +22958,10 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
             if (cidx >= pairs.size()) {
                 break;
             }
-            elements.push_back(format_value(pairs[cidx].car, heap, pairs, depth + 1, primitives,
-                                            keywords, vectors, symbols, escape_strings));
-            current = pairs[cidx].cdr;
+            elements.push_back(format_value(pairs.load_car(PairSlotId::from_size(cidx)), heap,
+                                            pairs, depth + 1, primitives, keywords, vectors,
+                                            symbols, escape_strings));
+            current = pairs.load_cdr(PairSlotId::from_size(cidx));
             if (elements.size() > 256) {
                 elements.push_back("...");
                 break;

@@ -148,8 +148,8 @@ EvalValue pso_advance_5543(Evaluator& ev, std::span<const EvalValue> a) {
         if (!ev.inrange_slot_tenant_allows(id, /*vector_heap=*/false,
                                            /*required_effects=*/0, "%pso-advance"))
             return false;
-        car = pairs[id].car;
-        cdr = pairs[id].cdr;
+        car = pairs.load_car(PairSlotId::from_size(id));
+        cdr = pairs.load_cdr(PairSlotId::from_size(id));
         return true;
     };
     auto read_nums = [&](EvalValue lst) {

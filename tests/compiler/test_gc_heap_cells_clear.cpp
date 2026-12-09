@@ -135,6 +135,12 @@ static void ac6_pair_read_path() {
     CHECK(len.has_value() && as_int(*len) == 4, "AC6: length over a walked list");
     auto rev = cs.eval("(car (reverse (list 7 8 9)))");
     CHECK(rev.has_value() && as_int(*rev) == 9, "AC6: reverse/ car");
+    // set-car! / set-cdr! are the only in-place pair mutations; they now write
+    // through store_car / store_cdr under the same barrier check.
+    auto sc = cs.eval("(let ((p (cons 1 2))) (set-car! p 9) (car p))");
+    CHECK(sc.has_value() && as_int(*sc) == 9, "AC6: set-car! typed store");
+    auto sd = cs.eval("(let ((p (cons 1 2))) (set-cdr! p 8) (cdr p))");
+    CHECK(sd.has_value() && as_int(*sd) == 8, "AC6: set-cdr! typed store");
 }
 
 // AC4: gate

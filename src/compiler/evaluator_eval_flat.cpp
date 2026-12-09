@@ -9220,7 +9220,7 @@ namespace {
             const auto& pairs = owner->pairs();
             if (id >= pairs.size())
                 return std::nullopt;
-            const auto& car = pairs[id].car;
+            const auto& car = pairs.load_car(PairSlotId::from_size(id));
             Invar5304 inv;
             inv.call = node;
             if (is_float(car)) {

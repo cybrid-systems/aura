@@ -2056,7 +2056,7 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                     return;
                 }
                 ctx.seen_pair_ptr[id] = ctx.mark_val;
-                const Pair& p = ctx.pairs[id];
+                const Pair p = ctx.pairs.load_slot(PairSlotId::from_size(id));
                 if (ctx.verify_counter != nullptr) {
                     const bool parent_owned =
                         ctx.pair_owner != nullptr && ctx.pair_owner->get(id) != 0;
@@ -4552,7 +4552,7 @@ namespace {
                         if (!seen_pair_t.test_and_set(pid))
                             break;
                         ++local_marked;
-                        const Pair& pair_ref = pairs[pid];
+                        const Pair pair_ref = pairs.load_slot(PairSlotId::from_size(pid));
                         handle_child(pair_ref.car.val);
                         const std::int64_t cdr_raw = pair_ref.cdr.val;
                         if ((cdr_raw & 0x3F) ==

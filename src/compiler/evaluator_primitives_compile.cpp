@@ -135,24 +135,25 @@ CompileNodeArg parse_compile_node_arg(Evaluator& ev, const EvalValue& v) {
         return out;
     const auto outer = as_pair_idx(v);
     auto& pairs = ev.pairs();
-    if (outer >= pairs.size() || !is_int(pairs[outer].car))
+    if (outer >= pairs.size() || !is_int(pairs.load_car(PairSlotId::from_size(outer))))
         return out;
-    const auto n = as_int(pairs[outer].car);
+    const auto n = as_int(pairs.load_car(PairSlotId::from_size(outer)));
     if (n < 0)
         return out;
     out.id = static_cast<aura::ast::NodeId>(n);
     out.valid = true;
-    const auto cdr = pairs[outer].cdr;
+    const auto cdr = pairs.load_cdr(PairSlotId::from_size(outer));
     if (!is_pair(cdr))
         return out;
     const auto inner = as_pair_idx(cdr);
     if (inner >= pairs.size())
         return out;
-    const auto c2 = pairs[inner].cdr;
+    const auto c2 = pairs.load_cdr(PairSlotId::from_size(inner));
     if (is_pair(c2)) {
         const auto tidx = as_pair_idx(c2);
-        if (tidx < pairs.size() && is_int(pairs[tidx].car))
-            out.tenant = static_cast<std::uint64_t>(as_int(pairs[tidx].car));
+        if (tidx < pairs.size() && is_int(pairs.load_car(PairSlotId::from_size(tidx))))
+            out.tenant =
+                static_cast<std::uint64_t>(as_int(pairs.load_car(PairSlotId::from_size(tidx))));
     } else if (is_int(c2) && (as_int(c2) <= 0 || as_int(c2) >= 65536)) {
         out.tenant = static_cast<std::uint64_t>(as_int(c2));
     }

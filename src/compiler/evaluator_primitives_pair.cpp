@@ -93,7 +93,8 @@ namespace {
                                                ": cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            const auto field = (*s == 'a') ? pairs[idx].car : pairs[idx].cdr;
+            const auto field = (*s == 'a') ? pairs.load_car(PairSlotId::from_size(idx))
+                                           : pairs.load_cdr(PairSlotId::from_size(idx));
             if (s[1] == '\0')
                 return field;
             if (!is_pair(field))
@@ -286,7 +287,7 @@ void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, Pai
                     auto p = as_pair_idx(v);
                     if (p >= pairs.size())
                         break;
-                    auto car = pairs[p].car;
+                    auto car = pairs.load_car(PairSlotId::from_size(p));
                     if (is_int(car)) {
                         // Issue #4472: encode a code point. ASCII stays one byte.
                         utf8_append(result, as_int(car));
@@ -295,7 +296,7 @@ void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, Pai
                         if (sidx < string_heap.size())
                             result += string_heap[sidx];
                     }
-                    v = pairs[p].cdr;
+                    v = pairs.load_cdr(PairSlotId::from_size(p));
                 }
                 if (!ev.prim_heap_quota_allow(PrimHeapDim::Strings, string_heap.size() + 1)) {
                     return make_primitive_error(
@@ -339,7 +340,7 @@ void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, Pai
                     return ev.make_typed_error(
                         "string-join: cross-tenant pair slot read denied (#4505)",
                         aura::diag::ErrorKind::EffectDenied);
-                auto car = pairs[p].car;
+                auto car = pairs.load_car(PairSlotId::from_size(p));
                 if (is_string(car)) {
                     auto sidx = as_string_idx(car);
                     if (sidx < string_heap.size()) {
@@ -354,7 +355,7 @@ void RegSplitParts::register_string_basics(PrimRegistrar add, Evaluator& ev, Pai
                         first = false;
                     }
                 }
-                v = pairs[p].cdr;
+                v = pairs.load_cdr(PairSlotId::from_size(p));
             }
             if (!ev.prim_heap_quota_allow(PrimHeapDim::Strings, string_heap.size() + 1)) {
                 return make_primitive_error(
@@ -431,10 +432,12 @@ void RegSplitParts::register_pair_constructor(PrimRegistrar add, Evaluator& ev, 
                     auto matches = lookup("matches");
                     if (is_int(tag) && as_int(tag) == 1 && is_pair(matches)) {
                         auto mid = as_pair_idx(matches);
-                        if (mid < pairs.size() && is_pair(pairs[mid].car)) {
-                            auto inner = as_pair_idx(pairs[mid].car);
-                            if (inner < pairs.size() && is_int(pairs[inner].car))
-                                return pairs[inner].car;
+                        if (mid < pairs.size() &&
+                            is_pair(pairs.load_car(PairSlotId::from_size(mid)))) {
+                            auto inner = as_pair_idx(pairs.load_car(PairSlotId::from_size(mid)));
+                            if (inner < pairs.size() &&
+                                is_int(pairs.load_car(PairSlotId::from_size(inner))))
+                                return pairs.load_car(PairSlotId::from_size(inner));
                         }
                     }
                 }
@@ -602,7 +605,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].car;
+            auto c = pairs.load_car(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -611,7 +614,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[ci].car;
+            return pairs.load_car(PairSlotId::from_size(ci));
         },
         pure_general(1, "(pair) -> any", "car of car."));
     register_prim(
@@ -628,7 +631,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].cdr;
+            auto c = pairs.load_cdr(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -637,7 +640,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[ci].car;
+            return pairs.load_car(PairSlotId::from_size(ci));
         },
         pure_general(1, "(pair) -> any", "car of cdr."));
     register_prim(
@@ -654,7 +657,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cdar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].car;
+            auto c = pairs.load_car(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -663,7 +666,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cdar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[ci].cdr;
+            return pairs.load_cdr(PairSlotId::from_size(ci));
         },
         pure_general(1, "(pair) -> any", "cdr of car."));
     register_prim(
@@ -680,7 +683,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].cdr;
+            auto c = pairs.load_cdr(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -689,7 +692,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[ci].cdr;
+            return pairs.load_cdr(PairSlotId::from_size(ci));
         },
         pure_general(1, "(pair) -> any", "cdr of cdr."));
     register_prim(
@@ -706,7 +709,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caaar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].car;
+            auto c = pairs.load_car(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -715,7 +718,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caaar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].car;
+            auto d = pairs.load_car(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -724,7 +727,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caaar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].car;
+            return pairs.load_car(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "car of caar."));
     register_prim(
@@ -741,7 +744,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].cdr;
+            auto c = pairs.load_cdr(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -750,7 +753,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].car;
+            auto d = pairs.load_car(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -759,7 +762,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("caadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].car;
+            return pairs.load_car(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "car of cadr."));
     register_prim(
@@ -776,7 +779,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cadar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].car;
+            auto c = pairs.load_car(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -785,7 +788,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cadar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].cdr;
+            auto d = pairs.load_cdr(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -794,7 +797,7 @@ void RegSplitParts::register_pair_shorthands_first(
                 return ev.make_typed_error("cadar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].car;
+            return pairs.load_car(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "car of cdar."));
 }
@@ -821,7 +824,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("caddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].cdr;
+            auto c = pairs.load_cdr(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -830,7 +833,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("caddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].cdr;
+            auto d = pairs.load_cdr(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -839,7 +842,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("caddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].car;
+            return pairs.load_car(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "car of cddr."));
     register_prim(
@@ -856,7 +859,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdaar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].car;
+            auto c = pairs.load_car(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -865,7 +868,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdaar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].car;
+            auto d = pairs.load_car(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -874,7 +877,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdaar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].cdr;
+            return pairs.load_cdr(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "cdr of caar."));
     register_prim(
@@ -891,7 +894,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].cdr;
+            auto c = pairs.load_cdr(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -900,7 +903,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].car;
+            auto d = pairs.load_car(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -909,7 +912,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdadr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].cdr;
+            return pairs.load_cdr(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "cdr of cadr."));
     register_prim(
@@ -926,7 +929,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cddar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].car;
+            auto c = pairs.load_car(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -935,7 +938,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cddar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].cdr;
+            auto d = pairs.load_cdr(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -944,7 +947,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cddar: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].cdr;
+            return pairs.load_cdr(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "cdr of cdar."));
     register_prim(
@@ -961,7 +964,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto c = pairs[idx].cdr;
+            auto c = pairs.load_cdr(PairSlotId::from_size(idx));
             if (!is_pair(c))
                 return make_void();
             auto ci = as_pair_idx(c);
@@ -970,7 +973,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            auto d = pairs[ci].cdr;
+            auto d = pairs.load_cdr(PairSlotId::from_size(ci));
             if (!is_pair(d))
                 return make_void();
             auto di = as_pair_idx(d);
@@ -979,7 +982,7 @@ void RegSplitParts::register_pair_shorthands_rest(
                 return ev.make_typed_error("cdddr: cross-tenant pair slot read denied (#4505)",
                                            aura::diag::ErrorKind::EffectDenied);
             }
-            return pairs[di].cdr;
+            return pairs.load_cdr(PairSlotId::from_size(di));
         },
         pure_general(1, "(pair) -> any", "cdr of cddr."));
 
@@ -1157,8 +1160,8 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                 // #5736: one flag-word load covers SATB, card barrier, and arena promotion.
                 const auto barrier = aura_gc_barrier_load();
                 if ((barrier & kAuraGcBarrierSatb) != 0)
-                    ev.gc_satb_write_slow(pairs[idx].car);
-                pairs[idx].car = a[1];
+                    ev.gc_satb_write_slow(pairs.load_car(PairSlotId::from_size(idx)));
+                (void)pairs.store_car(PairSlotId::from_size(idx), a[1]);
                 if ((barrier & kAuraGcBarrierCard) != 0)
                     ev.gc_card_mark_pair(idx, a[1]);
                 if (ev.pair_is_workspace_reachable(idx))
@@ -1252,8 +1255,8 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                 }
                 const auto barrier = aura_gc_barrier_load();
                 if ((barrier & kAuraGcBarrierSatb) != 0)
-                    ev.gc_satb_write_slow(pairs[idx].cdr);
-                pairs[idx].cdr = a[1];
+                    ev.gc_satb_write_slow(pairs.load_cdr(PairSlotId::from_size(idx)));
+                (void)pairs.store_cdr(PairSlotId::from_size(idx), a[1]);
                 if ((barrier & kAuraGcBarrierCard) != 0)
                     ev.gc_card_mark_pair(idx, a[1]);
                 if (ev.pair_is_workspace_reachable(idx))

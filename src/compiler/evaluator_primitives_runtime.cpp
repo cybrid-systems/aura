@@ -156,7 +156,7 @@ namespace {
             std::size_t i = 0;
             if (!inrange_pair_index(v, pairs, i))
                 return std::nullopt;
-            return pairs[i].cdr;
+            return pairs.load_cdr(PairSlotId::from_size(i));
         };
         EvalValue slow = head;
         EvalValue fast = head;
@@ -223,16 +223,18 @@ namespace {
             auto idx = as_pair_idx(v);
             if (idx >= pairs.size())
                 return false;
-            if (fmt_payload_denied(ev, heap, pairs, vectors, pairs[idx].car, depth + 1))
+            if (fmt_payload_denied(ev, heap, pairs, vectors,
+                                   pairs.load_car(PairSlotId::from_size(idx)), depth + 1))
                 return true;
-            auto cdr = pairs[idx].cdr;
+            auto cdr = pairs.load_cdr(PairSlotId::from_size(idx));
             while (is_pair(cdr)) {
                 auto nidx = as_pair_idx(cdr);
                 if (nidx >= pairs.size())
                     break;
-                if (fmt_payload_denied(ev, heap, pairs, vectors, pairs[nidx].car, depth + 1))
+                if (fmt_payload_denied(ev, heap, pairs, vectors,
+                                       pairs.load_car(PairSlotId::from_size(nidx)), depth + 1))
                     return true;
-                cdr = pairs[nidx].cdr;
+                cdr = pairs.load_cdr(PairSlotId::from_size(nidx));
             }
             if (!is_end_of_list(cdr))
                 return fmt_payload_denied(ev, heap, pairs, vectors, cdr, depth + 1);
@@ -300,9 +302,9 @@ namespace {
             if (idx >= pairs.size())
                 return "<pair>";
             out = "(";
-            out += fmt_val_to_string(pairs[idx].car, heap, pairs, quote, depth + 1, vectors,
-                                     symbols, keywords);
-            auto cdr = pairs[idx].cdr;
+            out += fmt_val_to_string(pairs.load_car(PairSlotId::from_size(idx)), heap, pairs, quote,
+                                     depth + 1, vectors, symbols, keywords);
+            auto cdr = pairs.load_cdr(PairSlotId::from_size(idx));
             while (is_pair(cdr)) {
                 out += " ";
                 auto nidx = as_pair_idx(cdr);
@@ -310,9 +312,9 @@ namespace {
                     out += "<pair>";
                     break;
                 }
-                out += fmt_val_to_string(pairs[nidx].car, heap, pairs, quote, depth + 1, vectors,
-                                         symbols, keywords);
-                cdr = pairs[nidx].cdr;
+                out += fmt_val_to_string(pairs.load_car(PairSlotId::from_size(nidx)), heap, pairs,
+                                         quote, depth + 1, vectors, symbols, keywords);
+                cdr = pairs.load_cdr(PairSlotId::from_size(nidx));
             }
             if (!is_end_of_list(cdr)) {
                 out += " . ";
@@ -458,12 +460,12 @@ namespace {
                 return;
             }
             // Check if it's a proper list (cdr chain ends in void)
-            auto cdr = pairs[idx].cdr;
+            auto cdr = pairs.load_cdr(PairSlotId::from_size(idx));
             if (is_end_of_list(cdr) && !quote) {
                 // Single-element list: (x)
                 std::print(stdout, "(");
-                io_print_val(pairs[idx].car, heap, pairs, quote, depth + 1, keywords, vectors,
-                             symbols);
+                io_print_val(pairs.load_car(PairSlotId::from_size(idx)), heap, pairs, quote,
+                             depth + 1, keywords, vectors, symbols);
                 std::print(stdout, ")");
                 return;
             }
@@ -474,7 +476,7 @@ namespace {
             // spelling is unchanged. Every car is still printed at depth+1.
             const auto cycle_at = list_spine_cycle_index(v, pairs);
             std::vector<EvalValue> elements;
-            elements.push_back(pairs[idx].car);
+            elements.push_back(pairs.load_car(PairSlotId::from_size(idx)));
             auto next = cdr;
             bool cycle = false;
             bool lap = cycle_at && *cycle_at == idx;
@@ -490,8 +492,8 @@ namespace {
                 }
                 if (cycle_at && nidx == *cycle_at)
                     lap = true;
-                elements.push_back(pairs[nidx].car);
-                next = pairs[nidx].cdr;
+                elements.push_back(pairs.load_car(PairSlotId::from_size(nidx)));
+                next = pairs.load_cdr(PairSlotId::from_size(nidx));
             }
             std::print(stdout, "(");
             for (std::size_t i = 0; i < elements.size(); ++i) {
@@ -590,11 +592,12 @@ namespace {
                 if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
                                                    /*required_effects=*/0, op))
                     return false;
-                if (!io_walk_tenant_allows(pairs[idx].car, ev, heap, pairs, vectors, op, depth + 1))
+                if (!io_walk_tenant_allows(pairs.load_car(PairSlotId::from_size(idx)), ev, heap,
+                                           pairs, vectors, op, depth + 1))
                     return false;
                 if (cycle_at && idx == *cycle_at)
                     lap = true;
-                node = pairs[idx].cdr;
+                node = pairs.load_cdr(PairSlotId::from_size(idx));
             }
             if (!is_end_of_list(node))
                 return io_walk_tenant_allows(node, ev, heap, pairs, vectors, op, depth + 1);
