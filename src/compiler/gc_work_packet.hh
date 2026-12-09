@@ -25,23 +25,40 @@ enum class Kernel : std::uint8_t {
     ReclaimArena = 3,
 };
 
-enum class Constraint : std::uint8_t {
-    AnyWorker = 0,
-    StwOnly = 1,
-    MutatorAssist = 2,
-};
-
+// Review R3 (2026-12-09): the scheduling Constraint enum was never read —
+// the collector decides STW vs mutator-assist before it enqueues, and a
+// packet is never re-scheduled across that boundary. Dead safety metadata is
+// worse than none (it reads like an enforced rule), so it is gone; the kernel
+// tag stays because it is the one piece the worker checks.
 struct WorkPacket {
     static constexpr std::size_t kCapacity = 256;
 
     std::array<std::int64_t, kCapacity> items{};
     std::uint16_t count = 0;
     Kernel kernel = Kernel::MarkSpan;
-    Constraint constraint = Constraint::AnyWorker;
 
     [[nodiscard]] bool empty() const noexcept { return count == 0; }
     [[nodiscard]] bool full() const noexcept { return count >= kCapacity; }
-    void push(std::int64_t raw_word) noexcept { items[count++] = raw_word; }
+
+    // Review R3: every call site used to push and then ask full(), so a
+    // forgotten check wrote past items[] (and count is a uint16_t, so it
+    // kept counting). The checked entry point returns false instead.
+    [[nodiscard]] bool try_push(std::int64_t raw_word) noexcept {
+        if (count >= kCapacity) [[unlikely]]
+            return false;
+        items[count++] = raw_word;
+        return true;
+    }
+
+    // For callers that flush as soon as the packet fills: the contract is the
+    // invariant, the branch keeps a no-contract build from writing past end.
+    void push(std::int64_t raw_word) noexcept {
+        contract_assert(count < kCapacity);
+        if (count >= kCapacity) [[unlikely]]
+            return;
+        items[count++] = raw_word;
+    }
+
     void clear() noexcept { count = 0; }
 };
 

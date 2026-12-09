@@ -3246,14 +3246,75 @@ void Evaluator::tw_cap_snap_sweep_run(TwSweepDeferred& d) {
 // objects). Buffers retain capacity across cycles to eliminate per-cycle mmap/page-fault
 // latency, and the gray worklist uses a LIFO stack so deep linked lists consume O(1)
 // scratch space instead of O(N).
-struct Evaluator::IncGcState {
-    enum class Phase : std::uint8_t {
+namespace {
+
+    // Review R4 (2026-12-09): the phase graph lives beside the state instead of
+    // being implied by the order of the assignments. A cycle starts at Idle and
+    // walks RootScan (optional, only when the root snapshot is chunked) -> Marking
+    // -> Remark -> Sweeping -> Idle. Idle is legal from every phase because it is
+    // also the abort/reset target; a transition that is not on this graph is a
+    // collector bug, not something to paper over at run time.
+    enum class IncGcPhase : std::uint8_t {
         Idle = 0,
         RootScan = 1,
         Marking = 2,
         Remark = 3,
         Sweeping = 4,
     };
+
+    constexpr bool inc_gc_phase_legal(IncGcPhase from, IncGcPhase to) noexcept {
+        switch (from) {
+            case IncGcPhase::Idle:
+                return to == IncGcPhase::RootScan || to == IncGcPhase::Marking;
+            case IncGcPhase::RootScan:
+                return to == IncGcPhase::Marking || to == IncGcPhase::Idle;
+            case IncGcPhase::Marking:
+                return to == IncGcPhase::Remark || to == IncGcPhase::Idle;
+            case IncGcPhase::Remark:
+                return to == IncGcPhase::Sweeping || to == IncGcPhase::Idle;
+            case IncGcPhase::Sweeping:
+                return to == IncGcPhase::Idle;
+        }
+        return false;
+    }
+
+    std::atomic<std::uint64_t> g_gc_phase_transitions{0};
+    std::atomic<std::uint64_t> g_gc_phase_violations{0};
+
+    inline void inc_gc_move_phase(IncGcPhase& slot, IncGcPhase to) noexcept {
+        // Observe-first: the counter makes a violation visible even in a build
+        // with contract checking compiled out; the assertion is the fail-stop.
+        contract_assert(inc_gc_phase_legal(slot, to));
+        if (!inc_gc_phase_legal(slot, to)) [[unlikely]] {
+            g_gc_phase_violations.fetch_add(1, std::memory_order_relaxed);
+            if (slot == to)
+                return;
+        }
+        slot = to;
+        g_gc_phase_transitions.fetch_add(1, std::memory_order_relaxed);
+    }
+
+} // namespace
+
+// Review R4: observability for the phase graph (tests + query surface). The
+// counters are process-wide like the other GC accessors.
+extern "C" std::uint64_t aura_gc_phase_transitions_total() noexcept {
+    return g_gc_phase_transitions.load(std::memory_order_relaxed);
+}
+extern "C" std::uint64_t aura_gc_phase_violations_total() noexcept {
+    return g_gc_phase_violations.load(std::memory_order_relaxed);
+}
+extern "C" bool aura_gc_phase_move_legal(std::uint8_t from, std::uint8_t to) noexcept {
+    if (from > static_cast<std::uint8_t>(IncGcPhase::Sweeping) ||
+        to > static_cast<std::uint8_t>(IncGcPhase::Sweeping))
+        return false;
+    return inc_gc_phase_legal(static_cast<IncGcPhase>(from), static_cast<IncGcPhase>(to));
+}
+
+struct Evaluator::IncGcState {
+    // The public shape of the enum is preserved for the ~30 existing
+    // IncGcState::Phase::X uses; the graph and helper live at file scope.
+    using Phase = IncGcPhase;
 
     Phase phase = Phase::Idle;
     bool satb_registered = false;
@@ -4354,6 +4415,10 @@ namespace {
 
         const std::uint64_t packets_done = gc_packets::run_parallel_packets(
             queue, num_workers, [&](gc_packets::WorkPacket& pkt, gc_packets::WorkPacketQueue& q) {
+                // Review R3: the loop below decodes every item as a pair id.
+                // A packet tagged for another kernel would be silently
+                // reinterpreted, so the tag is checked at the worker edge.
+                contract_assert(pkt.kernel == gc_packets::Kernel::MarkSpan);
                 std::vector<EvalValue> local_spill;
                 gc_packets::WorkPacket out_pkt;
                 std::size_t local_marked = 0;
@@ -4679,7 +4744,7 @@ void Evaluator::inc_gc_abort() noexcept {
     st->sticky_valid = false;
     st->minor_cycle = false;
     st->sticky_minor_streak = 0;
-    st->phase = IncGcState::Phase::Idle;
+    inc_gc_move_phase(st->phase, IncGcPhase::Idle);
     st->work.clear();
     st->pending_closures.clear();
     {
@@ -5302,7 +5367,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             },
             &init_ctx);
 
-        st.phase = more_root_chunks ? IncGcState::Phase::RootScan : IncGcState::Phase::Marking;
+        inc_gc_move_phase(st.phase, more_root_chunks ? IncGcPhase::RootScan : IncGcPhase::Marking);
         st.set_satb_active(true);
         inc_gc_marking_.store(true, std::memory_order_release);
         inc_gc_active_.store(true, std::memory_order_release);
@@ -5372,7 +5437,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.work.push_back(h);
         absorb_frames(pending);
         if (!more_root_chunks)
-            st.phase = IncGcState::Phase::Marking;
+            inc_gc_move_phase(st.phase, IncGcPhase::Marking);
         aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0,
                                          aura::gc_trace::now_steady_us(), roots_w0,
                                          aura::gc_trace::now_wall_ms());
@@ -5412,7 +5477,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         // Remark which re-scans all roots so no dropped SATB edge is lost.
         if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel)) {
             gc_satb_overflow_fallbacks_total_.fetch_add(1, std::memory_order_relaxed);
-            st.phase = IncGcState::Phase::Remark;
+            inc_gc_move_phase(st.phase, IncGcPhase::Remark);
         }
         // Issue #5740: parallel WorkPacket pair-chain pre-mark on large full heaps.
         // Issue #5739 follow-up: it honours the slice deadline (the serial
@@ -5511,7 +5576,7 @@ bool Evaluator::reclaim_tw_incremental_step(
 
         if (st.work.empty() && st.pending_closures.empty() &&
             (!budget_exhausted || slice_marked == 0)) {
-            st.phase = IncGcState::Phase::Remark;
+            inc_gc_move_phase(st.phase, IncGcPhase::Remark);
         }
     }
 
@@ -5625,7 +5690,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         if (remark_done) {
             inc_gc_marking_.store(false, std::memory_order_release);
             st.set_satb_active(false);
-            st.phase = IncGcState::Phase::Sweeping;
+            inc_gc_move_phase(st.phase, IncGcPhase::Sweeping);
             st.sweep_stage = 0;
             st.sweep_cursor = 0;
             st.live_pairs = 0;
@@ -6199,7 +6264,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 ++st.sticky_minor_streak;
                 st.sticky_valid = true;
                 st.minor_cycle = false;
-                st.phase = IncGcState::Phase::Idle;
+                inc_gc_move_phase(st.phase, IncGcPhase::Idle);
                 inc_gc_active_.store(false, std::memory_order_release);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
                 gc_sticky_minor_cycles_.fetch_add(1, std::memory_order_relaxed);
@@ -6460,7 +6525,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 }
                 gc_sticky_last_cycle_minor_.store(false, std::memory_order_relaxed);
                 st.minor_cycle = false;
-                st.phase = IncGcState::Phase::Idle;
+                inc_gc_move_phase(st.phase, IncGcPhase::Idle);
                 inc_gc_active_.store(false, std::memory_order_release);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
                 gc_sticky_new_live_pairs_.store(st.sticky_new_live_pairs,
