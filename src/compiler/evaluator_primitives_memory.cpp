@@ -1607,7 +1607,8 @@ namespace {
         out.reserve(1400);
         const auto mi = mallinfo2();
         out += std::format(
-            "{{\"switch_snaps\":{},\"env_frames\":{},\"closures\":{},\"hash_tables\":{},\"hash_free\":{},"
+            "{{\"switch_snaps\":{},\"env_frames\":{},\"closures\":{},\"hash_tables\":{},\"hash_"
+            "free\":{},"
             "\"escape_gate_entries\":{},\"malloc_live_bytes\":{},\"malloc_mmap_bytes\":{},"
             "\"malloc_total_live_bytes\":{},\"malloc_free_bytes\":{},"
             "\"flat_total_nodes\":{},\"flat_live_nodes\":{},\"flat_free_slots\":{},"
