@@ -79,9 +79,32 @@ def run(src: str, private_heap: str, jit: bool = False) -> tuple[int, str, str]:
         env["AURA_SANDBOX"] = "off"
         env["AURA_GC_TRACE"] = "1"
         env["AURA_FIBER_PRIVATE_HEAP"] = private_heap
+        # The assertion below needs one complete collect after the stop. The
+        # slice budget is wall-clock (default 1.5 ms), so a starved runner
+        # finishes less work per slice and can end the program mid-cycle,
+        # which is how dist x86/4-vCPU went red with an empty sweep list.
+        # Give the collector the largest slice the knob allows so the same
+        # allocation volume still completes cycles on a slow machine.
+        env["AURA_GC_SLICE_US"] = "10000"
         argv = [str(AURA_BIN)] + (["--jit"] if jit else []) + [str(path)]
         r = subprocess.run(argv, cwd=td, env=env, capture_output=True, text=True, timeout=PROCESS_RUN_TIMEOUT)
         return r.returncode, r.stdout, r.stderr
+
+
+def phase_histogram(stderr: str) -> str:
+    counts: dict[str, int] = {}
+    for line in stderr.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        key = f"{e.get('phase', '?')}/{e.get('event', '?')}"
+        counts[key] = counts.get(key, 0) + 1
+    if not counts:
+        return "none"
+    return ", ".join(f"{k}x{v}" for k, v in sorted(counts.items()))
 
 
 def phase_events(stderr: str, phase: str) -> list[dict]:
@@ -106,7 +129,11 @@ class TestEnvFrameSweepAfterStw(unittest.TestCase):
                 rc, out, err = run(FRAMES_SRC, k)
                 self.assertEqual((rc, out), (0, FRAMES_OUT), err[-800:])
                 sweeps = phase_events(err, "envframes_after_stw")
-                self.assertTrue(sweeps, "no env-frame sweep ran after the stop")
+                if not sweeps:
+                    self.fail(
+                        "no env-frame sweep ran after the stop "
+                        f"(private_heap={k}); trace phases: {phase_histogram(err)}"
+                    )
                 cleared += sum(e.get("live", 0) for e in sweeps)
         self.assertGreater(cleared, 0, "the after-stop sweeps cleared no frame")
 
