@@ -26,6 +26,7 @@
 #include "compiler/observability_metrics.h"
 #include "compiler/prim_heap_quota.hh"
 #include "compiler/runtime_shared.h" // float-pool high-water (aura_jit_float_pool_size)
+#include "core/runtime_config.hh"    // 2026-12-09: test_setenv for the memo cap
 
 #include <array>
 #include <atomic>
@@ -1017,6 +1018,35 @@ static void ac5658_json_parse_hash_reclaim() {
     const auto mem_src = read_file("src/compiler/evaluator_primitives_memory.cpp");
     CHECK(mem_src.find("ev.mint_hash_table(ht)") != std::string::npos,
           "5658 AC3: gc-heap-stats publishes through the evaluator mint");
+
+    // AC4 (2026-12-09 review): the name-resolution cache ceiling is
+    // budget-scaled (AURA_HEAP_MAX/16 clamped to [8 MiB, 32 MiB]) and the
+    // stats face publishes the effective value, so a small machine cannot
+    // spend most of its budget on one memo. A fresh CompilerService per
+    // budget: the cap is sampled once per Evaluator.
+    {
+        const char* prev = ::getenv("AURA_HEAP_MAX");
+        const std::string prev_val = prev != nullptr ? prev : "";
+        const bool had_prev = prev != nullptr;
+        ::aura::config::test_setenv("AURA_HEAP_MAX", "256M", 1);
+        {
+            CompilerService small;
+            auto r = small.eval("(hash-ref (stats:get \"gc-heap-stats\") \"name-res-cap\" -1)");
+            CHECK(r && is_int(*r) && as_int(*r) == 16 * 1024 * 1024,
+                  "AC4: a 256M budget caps the name-res cache at 16 MiB");
+        }
+        ::aura::config::test_setenv("AURA_HEAP_MAX", "2G", 1);
+        {
+            CompilerService large;
+            auto r = large.eval("(hash-ref (stats:get \"gc-heap-stats\") \"name-res-cap\" -1)");
+            CHECK(r && is_int(*r) && as_int(*r) == 32 * 1024 * 1024,
+                  "AC4: a 2G budget keeps the 32 MiB ceiling");
+        }
+        if (had_prev)
+            ::aura::config::test_setenv("AURA_HEAP_MAX", prev_val.c_str(), 1);
+        else
+            ::aura::config::test_unsetenv("AURA_HEAP_MAX");
+    }
 }
 
 // ── Issue #4525: float allocation pressure vs #4474 whole-heap reclaim ──

@@ -28,6 +28,7 @@ module;
 #include "render_telemetry.hh"
 #include "core/arena_auto_policy_stats.h"
 #include "core/gc_hooks.h"
+#include "core/heap_budget.hh"               // 2026-12-09: scale the name-res cache
 #include "core/region_heap.hh"               // Issue #5738: regionized heap & page return
 #include "core/densify_consistency_report.h" // Issue #2368: DensifyRemapPairingResult
 #include "core/resource_quota.hh"            // Issue #1579
@@ -10942,12 +10943,34 @@ private:
     // room for the live flat plus its module/trial buckets; the current
     // bucket is still exempt from eviction, so a flat larger than this
     // keeps its memo instead of thrashing the rest of the cache.
-    static constexpr std::size_t kNameResMaxBytes = 32u << 20;
+    // 2026-12-09 review: scale the name-resolution cache with the process
+    // heap budget instead of a flat 32 MiB. A live flat's memo measured
+    // 10.7-15.9 MB on the core workload, and the documented 1C2G tier idles
+    // at ~41 MiB RSS - a pathological flat must not add 32 MiB on top of
+    // that. budget/16 clamped to [8 MiB, 32 MiB]: 1C2G (1228 MiB) -> 16 MiB,
+    // default/large boxes keep 32 MiB.
+    static constexpr std::size_t kNameResMaxBytesCeiling = 32u << 20;
+    static constexpr std::size_t kNameResMinBytes = 8u << 20;
+    // Public face of the budget-scaled cap (gc-heap-stats name-res-cap).
+    [[nodiscard]] std::size_t name_res_cap_bytes() const noexcept { return name_res_max_bytes(); }
+
+    [[nodiscard]] std::size_t name_res_max_bytes() const noexcept {
+        // Cached: limit_bytes() reads the env/cgroup once per Evaluator.
+        if (name_res_max_bytes_ == 0) {
+            const std::uint64_t limit = aura::heap_budget::limit_bytes();
+            std::size_t cap = static_cast<std::size_t>(limit / 16);
+            cap = cap < kNameResMinBytes ? kNameResMinBytes : cap;
+            name_res_max_bytes_ = cap > kNameResMaxBytesCeiling ? kNameResMaxBytesCeiling : cap;
+        }
+        return name_res_max_bytes_;
+    }
+    mutable std::size_t name_res_max_bytes_ = 0;
     void name_res_evict_if_needed(NameResStore& store) {
         std::size_t bytes = 0;
         for (const auto& entry : store.by_flat)
             bytes += entry.second.entries.capacity() * sizeof(NameResEntry);
-        while (store.by_flat.size() >= kNameResMaxBuckets || bytes > kNameResMaxBytes) {
+        const std::size_t max_bytes = name_res_max_bytes();
+        while (store.by_flat.size() >= kNameResMaxBuckets || bytes > max_bytes) {
             auto victim = store.by_flat.end();
             std::uint64_t oldest = std::numeric_limits<std::uint64_t>::max();
             for (auto bucket_it = store.by_flat.begin(); bucket_it != store.by_flat.end();
