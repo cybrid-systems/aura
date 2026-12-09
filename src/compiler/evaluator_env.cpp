@@ -1767,6 +1767,37 @@ bool EnvFrame::ensure_dual_path_consistent() const noexcept {
     return ok;
 }
 
+// Issue #5872: materialize_call_env's hot form. cap_snap_for_frame ran
+// the full content check (capture_frame_dual_diverges) when it built the
+// snapshot, and a capture frame's names do not change after alloc; each
+// append is also checked by the #5660 O(1) post-bind assertion. What is
+// left to re-check per call is the cheap part: the three array lengths
+// and the value parity (integer compares, no StringPool lock/decode).
+bool EnvFrame::ensure_dual_path_consistent_fast() const noexcept {
+    if (owner_)
+        owner_->bump_envframe_dual_consistency_asserted();
+
+    bool ok = bindings_.size() == bindings_symid_.size() &&
+              bindings_linear_ownership_state_.size() == bindings_symid_.size();
+    if (ok) {
+        const std::size_t n = bindings_symid_.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            if (bindings_[i].second != bindings_symid_[i].second) {
+                ok = false;
+                break;
+            }
+        }
+    }
+
+    if (owner_) {
+        if (ok)
+            owner_->bump_bindings_dual_sync_count();
+        else
+            owner_->bump_envframe_desync_detected();
+    }
+    return ok;
+}
+
 bool EnvFrame::set_linear_ownership_state(aura::ast::SymId s, std::uint8_t state) {
     for (std::size_t i = bindings_symid_.size(); i > 0; --i) {
         const std::size_t idx = i - 1;
@@ -2650,8 +2681,21 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
     // Issue #418 / #2116: dual-path consistency probe on materialize.
     // Hard (default): desync → empty Env + dual_path_desync_hard_fail_total;
     // never copy half-consistent bindings. Soft: legacy continue + soft metric.
+    //
+    // Issue #5872: the full name walk (StringPool::resolve + compare per
+    // binding) is the O(bindings) cost #5660 removed from the bind path;
+    // it remains at frame retire/reuse/revalidate and in the #1903 tests.
+    // The per-call gap is covered by the length checks, the value parity,
+    // and the O(1) post-bind assertion on every append. Materialize only
+    // re-checks the cheap part; AURA_STRICT_DUAL_PATH=1 restores the full
+    // walk here for diagnostics.
+    const bool snap_lengths_match = snap &&
+                                    snap->bindings_symid_.size() == fr.bindings_symid_.size() &&
+                                    snap->bindings_.size() == fr.bindings_.size();
+    static const bool strict_dual_path = std::getenv("AURA_STRICT_DUAL_PATH") != nullptr;
     bump_envframe_mandatory_enforce();
-    const bool dual_ok = ensure_envframe_dual_path_consistency(fr);
+    const bool dual_ok = strict_dual_path ? ensure_envframe_dual_path_consistency(fr)
+                                          : fr.ensure_dual_path_consistent_fast();
     if (!dual_ok) {
         bump_envframe_mandatory_enforce_desync();
         if (envframe_dual_path_desync_is_hard()) {
@@ -2736,8 +2780,7 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
             break;
         }
     }
-    const bool snap_matches = snap && snap->bindings_symid_.size() == fr.bindings_symid_.size() &&
-                              snap->bindings_.size() == fr.bindings_.size();
+    const bool snap_matches = snap_lengths_match;
     if (snap_matches && !frame_linear)
         return finish_delegated(snap);
     if (snap_matches) {

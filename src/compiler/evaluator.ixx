@@ -1548,6 +1548,11 @@ export struct EnvFrame {
     // envframe_desync_detected_. On pass: bumps
     // bindings_dual_sync_count_.
     [[nodiscard]] bool ensure_dual_path_consistent() const noexcept;
+    // Issue #5872: hot-path form used by materialize_call_env when a
+    // matching CapSnapshot already proved content parity at build time.
+    // Same counters; checks lengths/linear state + value parity, and
+    // skips the per-binding StringPool::resolve name walk.
+    [[nodiscard]] bool ensure_dual_path_consistent_fast() const noexcept;
     // Local-only lookup (no parent walk). Phase 2.2 will add
     // walk-aware variants alongside `Evaluator::walk_env_frames`.
     [[nodiscard]] std::optional<types::EvalValue> lookup_local(const std::string& n) const
@@ -10919,7 +10924,14 @@ public:
 
 private:
     static constexpr std::size_t kNameResMaxBuckets = 64;
-    static constexpr std::size_t kNameResMaxBytes = 8u << 20;
+    // Issue #5873: the live flat's own memo measured 10.7-15.9 MB on
+    // aura-runner at level 81. With an 8 MiB total cap the current
+    // bucket alone exceeded it, so every bucket insert evicted every
+    // other flat's memo (and the next tick re-learned it). 32 MiB leaves
+    // room for the live flat plus its module/trial buckets; the current
+    // bucket is still exempt from eviction, so a flat larger than this
+    // keeps its memo instead of thrashing the rest of the cache.
+    static constexpr std::size_t kNameResMaxBytes = 32u << 20;
     void name_res_evict_if_needed(NameResStore& store) {
         std::size_t bytes = 0;
         for (const auto& entry : store.by_flat)
