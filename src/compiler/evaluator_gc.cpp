@@ -231,9 +231,10 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
                 v = make_pair(static_cast<std::uint64_t>(np));
         };
         for (std::size_t idx = 0, limit = pairs_.size(); idx < limit; ++idx) {
-            auto& p = pairs_[idx];
+            Pair p = pairs_.load_slot(PairSlotId::from_size(idx));
             rewrite(p.car);
             rewrite(p.cdr);
+            (void)pairs_.store_slot(PairSlotId::from_size(idx), p);
         }
         {
             aura::compiler::lock_order::AuditScope lo_env(
@@ -5120,7 +5121,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     for (std::size_t idx = beg; idx < end; ++idx) {
                         if (st.seen_pair[idx] != 1)
                             continue;
-                        const Pair& pr = pairs_[idx];
+                        const Pair pr = pairs_.load_slot(PairSlotId::from_size(idx));
                         if (!gc_raw_is_no_pointer_imm(pr.car.val))
                             st.work.push_back(pr.car);
                         if (!gc_raw_is_no_pointer_imm(pr.cdr.val))

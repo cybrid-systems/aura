@@ -538,13 +538,13 @@ void RegSplitParts::register_persist_deserialize(PrimRegistrar add, Evaluator& e
                     const auto oi = as_pair_idx(v);
                     if (oi >= ev.pairs_.size())
                         return false;
-                    const auto& outer = ev.pairs_[oi];
+                    const auto outer = ev.pairs_.load_slot(PairSlotId::from_size(oi));
                     if (!is_string(outer.car) || !is_pair(outer.cdr))
                         return false;
                     const auto ii = as_pair_idx(outer.cdr);
                     if (ii >= ev.pairs_.size())
                         return false;
-                    const auto& inner = ev.pairs_[ii];
+                    const auto inner = ev.pairs_.load_slot(PairSlotId::from_size(ii));
                     return is_string(inner.car) && is_int(inner.cdr) && as_int(inner.cdr) == 0;
                 };
                 if (is_error(er) || merr(er))

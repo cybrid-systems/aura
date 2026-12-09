@@ -1642,7 +1642,7 @@ std::string RegSplitParts::synth_optimize_classify_probe(Evaluator& ev, const Ev
         auto pi = as_pair_idx(v);
         if (pi >= ev.pairs_.size())
             return "P";
-        const auto& cell = ev.pairs_[pi];
+        const auto cell = ev.pairs_.load_slot(PairSlotId::from_size(pi));
         std::string car_tok;
         if (is_error(cell.car))
             car_tok = "E";

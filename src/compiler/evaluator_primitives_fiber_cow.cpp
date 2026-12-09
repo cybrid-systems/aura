@@ -685,7 +685,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
         const auto pid = as_pair_idx(v);
         if (pid >= ev.pairs_.size())
             return std::nullopt;
-        const auto& pr = ev.pairs_[pid];
+        const auto pr = ev.pairs_.load_slot(PairSlotId::from_size(pid));
         if (!is_string(pr.car) || !is_int(pr.cdr))
             return std::nullopt;
         const auto sidx = as_string_idx(pr.car);

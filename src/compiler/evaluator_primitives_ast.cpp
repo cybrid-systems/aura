@@ -2152,7 +2152,7 @@ void RegSplitParts::register_ast_ref_primitives(PrimRegistrar add, Evaluator& ev
             EvalValue cur = a[0];
             while (is_pair(cur)) {
                 auto cons_idx = as_pair_idx(cur);
-                auto& cons = ev.pairs_[cons_idx];
+                auto cons = ev.pairs_.load_slot(PairSlotId::from_size(cons_idx));
                 // cons.car is the current element; cons.cdr is the rest.
                 elements.push_back(cons.car);
                 cur = cons.cdr;
@@ -2165,7 +2165,7 @@ void RegSplitParts::register_ast_ref_primitives(PrimRegistrar add, Evaluator& ev
                 // (e.g. a non-pair, or a pair of strings), yield #f.
                 if (is_pair(*it)) {
                     auto ref_idx = as_pair_idx(*it);
-                    auto& ref = ev.pairs_[ref_idx];
+                    auto ref = ev.pairs_.load_slot(PairSlotId::from_size(ref_idx));
                     if (is_int(ref.car) && is_int(ref.cdr)) {
                         auto id = static_cast<aura::ast::NodeId>(as_int(ref.car));
                         auto gen = static_cast<std::uint16_t>(as_int(ref.cdr));

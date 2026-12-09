@@ -129,6 +129,12 @@ static void ac6_pair_read_path() {
     CHECK(cdr.has_value() && as_int(*cdr) == 42, "AC6: cdr");
     auto nested = cs.eval("(car (cdr (cons 1 (cons 2 3))))");
     CHECK(nested.has_value() && as_int(*nested) == 2, "AC6: nested cdr/car");
+    // List walkers exercise the whole-slot load path that replaced the
+    // `auto& p = pairs_[i]` aliases.
+    auto len = cs.eval("(length (list 1 2 3 4))");
+    CHECK(len.has_value() && as_int(*len) == 4, "AC6: length over a walked list");
+    auto rev = cs.eval("(car (reverse (list 7 8 9)))");
+    CHECK(rev.has_value() && as_int(*rev) == 9, "AC6: reverse/ car");
 }
 
 // AC4: gate

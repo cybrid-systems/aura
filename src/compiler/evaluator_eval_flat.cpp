@@ -14672,7 +14672,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_with_capability(EvalFlatCursor& cur,
         } else if (is_pair(*cap_result)) {
             auto cidx = as_pair_idx(*cap_result);
             while (cidx < pairs_.size()) {
-                auto& pr = pairs_[cidx];
+                const Pair pr = pairs_.load_slot(PairSlotId::from_size(cidx));
                 if (is_string(pr.car)) {
                     auto sidx2 = as_string_idx(pr.car);
                     if (sidx2 < string_heap_.size())

@@ -1274,7 +1274,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
             const auto idx = as_pair_idx(v);
             if (idx >= ev.pairs_.size())
                 return false;
-            p = ev.pairs_[idx];
+            p = ev.pairs_.load_slot(PairSlotId::from_size(idx));
             return true;
         };
         auto enc = [&](auto& self, const EvalValue& v, int depth) -> bool {

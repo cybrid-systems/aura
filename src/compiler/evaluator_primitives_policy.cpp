@@ -169,7 +169,7 @@ void register_policy_primitives(PrimRegistrar add, Evaluator& ev) {
         } else if (types::is_pair(cap_val)) {
             auto cidx = types::as_pair_idx(cap_val);
             while (cidx < ev.pairs_.size()) {
-                auto& p = ev.pairs_[cidx];
+                auto p = ev.pairs_.load_slot(PairSlotId::from_size(cidx));
                 if (types::is_string(p.car)) {
                     auto sidx2 = types::as_string_idx(p.car);
                     if (sidx2 < ev.string_heap_.size())

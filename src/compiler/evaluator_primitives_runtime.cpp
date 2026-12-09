@@ -1391,7 +1391,7 @@ void RegSplitParts::register_error_primitives(PrimRegistrar add, Evaluator& ev) 
             // Iterate expected list
             auto pair_idx = as_pair_idx(a[1]);
             while (pair_idx < ev.pairs_.size()) {
-                auto& p = ev.pairs_[pair_idx];
+                auto p = ev.pairs_.load_slot(PairSlotId::from_size(pair_idx));
                 if (is_string(p.car)) {
                     auto kw_idx = as_string_idx(p.car);
                     if (kw_idx < ev.string_heap_.size()) {

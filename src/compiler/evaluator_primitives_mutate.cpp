@@ -2235,7 +2235,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_primit
                     ok = false;
                     return mev("bad-arg", "predicate pair index out of range");
                 }
-                auto& p = ev.pairs_[pair_idx];
+                auto p = ev.pairs_.load_slot(PairSlotId::from_size(pair_idx));
                 if (!is_keyword(p.car) || !is_string(p.cdr)) {
                     ok = false;
                     return mev("bad-arg", "malformed predicate");
@@ -2643,7 +2643,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_query_replace_batch_
                 auto pair_idx = as_pair_idx(a[ai]);
                 if (pair_idx >= ev.pairs_.size())
                     return mev("bad-arg", "predicate pair index out of range");
-                auto& p = ev.pairs_[pair_idx];
+                auto p = ev.pairs_.load_slot(PairSlotId::from_size(pair_idx));
                 if (!is_keyword(p.car) || !is_string(p.cdr))
                     return mev("bad-arg", "malformed predicate");
                 auto kidx2 = as_keyword_idx(p.car);
@@ -6610,10 +6610,10 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
                     return true;
                 if (!is_pair(result))
                     return false;
-                const auto p0 = ev.pairs_[as_pair_idx(result)];
+                const auto p0 = ev.pairs_.load_slot(PairSlotId::from_size(as_pair_idx(result)));
                 if (!is_string(p0.car) || !is_pair(p0.cdr))
                     return false;
-                const auto p1 = ev.pairs_[as_pair_idx(p0.cdr)];
+                const auto p1 = ev.pairs_.load_slot(PairSlotId::from_size(as_pair_idx(p0.cdr)));
                 return is_string(p1.car) && is_int(p1.cdr) && as_int(p1.cdr) == 0;
             }();
             // Issue #5164: nested ok=false abort-restores, then this
@@ -6626,7 +6626,7 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
                     return false;
                 if (!is_pair(result))
                     return false;
-                const auto p0 = ev.pairs_[as_pair_idx(result)];
+                const auto p0 = ev.pairs_.load_slot(PairSlotId::from_size(as_pair_idx(result)));
                 if (!is_string(p0.car))
                     return false;
                 const auto ki = as_string_idx(p0.car);
