@@ -1,0 +1,114 @@
+// slot_index.hh — typed heap slot ids and the single mutable-access surface
+// (2026-12-09 design round, follow-up to the fail-closed heap guards).
+//
+// PROBLEM
+// ------
+// The evaluator keeps several slot heaps: pairs (PairHeap), cells (CellHeap),
+// strings (LockedStringHeap), vectors/opaque (plain containers). Every heap
+// indexes with a bare integer, and every heap invents its own access shape:
+//
+//   * PairHeap        operator[] -> Pair&           (raw reference, no hook)
+//   * CellHeap        Ref proxy -> atomic store     (no hook)
+//   * LockedStringHeap note_write(idx) required     (wrapper, but manual)
+//   * opaque_heap_    std::vector<void*>            (no guard at all)
+//
+// Two consequences, both observed as real bugs:
+//   1. A slot id from one heap can be passed to another (all are uint32 /
+//      size_t); the only defence was a per-site bounds check, and most sites
+//      had none. The 2026-12-09 heap round closed the two loudest holes with
+//      fail-closed guards; the type system still cannot tell a pair id from
+//      a cell id.
+//   2. "Every heap write is visible to GC bookkeeping" is a convention
+//      enforced by review. PairHeap hands out Pair&, so a write through it
+//      cannot be observed at all; the card table is stamped by callers of
+//      the mutation pipeline, not by the heap.
+//
+// DESIGN
+// ------
+// SlotIndex<Kind> is a strong id: the only way to build one is from_raw(),
+// which is deliberately named so that each conversion site is a visible
+// claim "this untyped id is a <Kind> slot". Kinds are empty structs; no
+// runtime cost, and a PairSlotId cannot be passed where a CellSlotId is wanted.
+//
+// SlotHeap<H, Kind> is the access-surface concept. It requires:
+//   H::value_type                     — the element type
+//   ch.load_slot(SlotIndex<Kind>)     — total, fail-closed read
+//   h.store_slot(SlotIndex<Kind>, v)  — checked write, false if the slot is
+//                                       not live / out of range
+//   ch.slot_count()                   — published high-water
+// The concept deliberately says nothing about liveness or locking: a caller
+// still has to prove the slot is published and that it holds the heap lock
+// (or is in a stopped-the-world phase) before mutating. Those stay call-site
+// preconditions; the concept only guarantees the shape is uniform so a shared
+// algorithm (mark / sweep / compact / remap) can be written once.
+//
+// MIGRATION POLICY
+// ----------------
+// The raw accessors stay during the migration; they are the legacy path.
+// New code uses the typed surface. Each wave converts one subsystem and is
+// measured separately:
+//   W1  infrastructure + GC pair writes (this change)
+//   W2  eval_flat pair reads (interpreter hot path, measure)
+//   W3  mutate primitive pair/cell writes (decoded language refs)
+//   W4  cells / strings / opaque / vector heaps
+// Do not write a concept over today's three surfaces without this header:
+// `requires { h[i]; }` constrains nothing and is worse than no concept.
+#ifndef AURA_COMPILER_SLOT_INDEX_HH
+#define AURA_COMPILER_SLOT_INDEX_HH
+
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <type_traits>
+#include <utility>
+
+namespace aura::compiler {
+
+// Heap kinds. Empty tags: distinct types, zero size, no runtime meaning.
+struct PairSlotKind {};
+struct CellSlotKind {};
+
+template <class Kind> struct SlotIndex {
+    using kind = Kind;
+    static_assert(std::is_empty_v<Kind>, "slot kind tags are empty structs");
+
+    std::uint32_t value = 0;
+
+    constexpr SlotIndex() noexcept = default;
+
+    // The only conversion from an untyped id. Named so a review can grep
+    // every place that claims to know a slot's kind. The raw constructor is
+    // private, so a bare integer cannot implicitly become a pair slot.
+    [[nodiscard]] static constexpr SlotIndex from_raw(std::uint32_t raw) noexcept {
+        return SlotIndex(raw);
+    }
+    // Same claim, from a std::size_t loop/index variable. All current heap
+    // geometries are capped well below 2^32 (PairHeap 33.5M, CellHeap 16.7M).
+    [[nodiscard]] static constexpr SlotIndex from_size(std::size_t raw) noexcept {
+        return SlotIndex(static_cast<std::uint32_t>(raw));
+    }
+    [[nodiscard]] constexpr std::uint32_t raw() const noexcept { return value; }
+
+    friend constexpr bool operator==(SlotIndex, SlotIndex) = default;
+
+private:
+    constexpr explicit SlotIndex(std::uint32_t raw) noexcept
+        : value(raw) {}
+};
+
+using PairSlotId = SlotIndex<PairSlotKind>;
+using CellSlotId = SlotIndex<CellSlotKind>;
+
+// The mutable-access surface a heap must offer to share mark / remap /
+// compact algorithms. See the header comment for what it does NOT promise.
+template <class H, class Kind>
+concept SlotHeap = requires(H& h, const H& ch, SlotIndex<Kind> slot) {
+    typename H::value_type;
+    { ch.load_slot(slot) } -> std::same_as<typename H::value_type>;
+    { h.store_slot(slot, std::declval<typename H::value_type>()) } -> std::same_as<bool>;
+    { ch.slot_count() } -> std::convertible_to<std::size_t>;
+};
+
+} // namespace aura::compiler
+
+#endif // AURA_COMPILER_SLOT_INDEX_HH

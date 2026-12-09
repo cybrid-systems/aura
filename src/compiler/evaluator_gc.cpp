@@ -184,7 +184,8 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
             pair_remap_.push_back(new_idx);
             const auto dst = static_cast<std::size_t>(new_idx);
             if (dst != i)
-                pairs_[dst] = pairs_[i];
+                (void)pairs_.store_slot(PairSlotId::from_size(dst),
+                                        pairs_.load_slot(PairSlotId::from_size(i)));
             // Issue #4298: the owner record is index-parallel. Move it with
             // the live slot (missing tail stays never-stamped).
             const std::uint64_t stamp = (i < pair_slot_tenants_.size()) ? pair_slot_tenants_[i] : 0;
@@ -2852,8 +2853,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 continue;
             }
             if (!pair_on_freelist_.get(i)) {
-                pairs_[i].car = voidv;
-                pairs_[i].cdr = voidv;
+                (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
                 if (i < g_pair_slots.size() && g_pair_slots[i]) {
                     static const bool trace_void_5518 =
                         std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
@@ -4117,8 +4117,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 continue;
             }
             if (!pair_on_freelist_.get(i)) {
-                pairs_[i].car = voidv;
-                pairs_[i].cdr = voidv;
+                (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
                 if (i < g_pair_slots.size() && g_pair_slots[i]) {
                     static const bool trace_void_5518 =
                         std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
@@ -5982,8 +5981,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                             }
                             if (pair_on_freelist_.get(i))
                                 continue;
-                            pairs_[i].car = voidv;
-                            pairs_[i].cdr = voidv;
+                            (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
                             if (i < g_pair_slots.size() && g_pair_slots[i]) {
                                 g_pair_slots[i]->car = voidv.val;
                                 g_pair_slots[i]->cdr = voidv.val;
@@ -6039,8 +6037,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         if ((i < st.pair_free_at_mark.size() && st.pair_free_at_mark[i]) ||
                             pair_on_freelist_.get(i))
                             continue;
-                        pairs_[i].car = voidv;
-                        pairs_[i].cdr = voidv;
+                        (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
                         if (i < g_pair_slots.size() && g_pair_slots[i]) {
                             g_pair_slots[i]->car = voidv.val;
                             g_pair_slots[i]->cdr = voidv.val;
@@ -6680,8 +6677,7 @@ void Evaluator::drain_all_pair_tlabs_locked() noexcept {
             if (slot_id >= cur_size)
                 return;
             if (!pair_on_freelist_.get(slot_id)) {
-                pairs_[slot_id].car = voidv;
-                pairs_[slot_id].cdr = voidv;
+                (void)pairs_.store_slot(PairSlotId::from_size(slot_id), Pair{voidv, voidv});
                 pair_workspace_reachable_.clear(slot_id);
                 pair_arena_owner_.set(slot_id, 0);
                 pair_on_freelist_.set(slot_id);
@@ -7186,7 +7182,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
             if (entries != nullptr)
                 entries[id & PairHeap::kBlockMask] = Pair{car, cdr};
             else
-                pairs_[id] = Pair{car, cdr};
+                (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
             return types::make_pair(id);
         };
         types::EvalValue out = types::make_void();
@@ -7249,7 +7245,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
             if (bulk_entries != nullptr)
                 bulk_entries[id & PairHeap::kBlockMask] = Pair{car, cdr};
             else
-                pairs_[id] = Pair{car, cdr};
+                (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
             finish(id, true);
             return types::make_pair(id);
         }
@@ -7964,8 +7960,7 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                             --sticky_st->sticky_old_pairs;
                     }
                     if (id < pairs_.size()) {
-                        pairs_[id].car = voidv;
-                        pairs_[id].cdr = voidv;
+                        (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{voidv, voidv});
                         if (id < g_pair_slots.size() && g_pair_slots[id]) {
                             g_pair_slots[id]->car = voidv.val;
                             g_pair_slots[id]->cdr = voidv.val;

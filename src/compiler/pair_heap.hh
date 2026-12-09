@@ -76,6 +76,67 @@ public:
     }
     [[nodiscard]] static types::EvalValue invalid_cell() noexcept { return types::make_void(); }
 
+    // ── typed access surface (SlotHeap, 2026-12-09 design) ──
+    // The single place a pair slot is read or written once callers carry a
+    // PairSlotId. Fail-closed like the raw accessors; writes are release
+    // stores so a concurrent reader never observes a torn 64-bit value.
+    // This is the seam GC bookkeeping (card mark / owner stamp) can move
+    // into; today it only centralizes the write.
+    using value_type = Pair;
+
+    [[nodiscard]] std::size_t slot_count() const noexcept { return size(); }
+
+    [[nodiscard]] Pair load_slot(PairSlotId slot) const noexcept {
+        const std::size_t idx = slot.raw();
+        if (!slot_in_range(idx)) [[unlikely]]
+            return invalid_pair_slot();
+        const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return invalid_pair_slot();
+        const Pair& p = blk->entries[idx & kBlockMask];
+        return Pair{types::EvalValue(std::atomic_ref<const std::int64_t>(p.car.val).load(
+                        std::memory_order_relaxed)),
+                    types::EvalValue(std::atomic_ref<const std::int64_t>(p.cdr.val).load(
+                        std::memory_order_relaxed))};
+    }
+
+    bool store_slot(PairSlotId slot, Pair v) noexcept {
+        const std::size_t idx = slot.raw();
+        if (!slot_in_range(idx)) [[unlikely]]
+            return false;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return false;
+        Pair& dst = blk->entries[idx & kBlockMask];
+        std::atomic_ref<std::int64_t>(dst.car.val).store(v.car.val, std::memory_order_release);
+        std::atomic_ref<std::int64_t>(dst.cdr.val).store(v.cdr.val, std::memory_order_release);
+        return true;
+    }
+
+    bool store_car(PairSlotId slot, types::EvalValue v) noexcept {
+        const std::size_t idx = slot.raw();
+        if (!slot_in_range(idx)) [[unlikely]]
+            return false;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return false;
+        std::atomic_ref<std::int64_t>(blk->entries[idx & kBlockMask].car.val)
+            .store(v.val, std::memory_order_release);
+        return true;
+    }
+
+    bool store_cdr(PairSlotId slot, types::EvalValue v) noexcept {
+        const std::size_t idx = slot.raw();
+        if (!slot_in_range(idx)) [[unlikely]]
+            return false;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return false;
+        std::atomic_ref<std::int64_t>(blk->entries[idx & kBlockMask].cdr.val)
+            .store(v.val, std::memory_order_release);
+        return true;
+    }
+
     [[nodiscard]] Pair& operator[](std::size_t idx) noexcept {
         if (!slot_in_range(idx)) [[unlikely]]
             return invalid_pair_slot();

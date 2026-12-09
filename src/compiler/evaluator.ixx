@@ -98,8 +98,14 @@ export import aura.compiler.evaluator_pure;
 import aura.compiler.root_remap_pass; // Issue #2294: RootRemapPass install
 import aura.compiler.type_checker;    // Issue #4310: abort CS high-water on the checkpoint
 
+#include "compiler/slot_index.hh"    // 2026-12-09: typed heap slot ids + SlotHeap
 #include "compiler/cell_heap.hh"     // Issue #5476: stable-address atomic cell heap
 #include "compiler/gc_card_table.hh" // Issue #5744: sticky-mark-bit card table & young blocks
+
+// 2026-12-09 design: both heaps must satisfy the shared mutable-access
+// surface. Adding a heap that drifts from it is now a compile error at the
+// point of use, not a runtime out-of-bounds months later.
+static_assert(aura::compiler::SlotHeap<aura::compiler::CellHeap, aura::compiler::CellSlotKind>);
 
 // Issue #5636: CLI thread-backend bodies do not set a scheduler fiber id.
 extern "C" int aura_fiber_body_active() noexcept;
@@ -1978,6 +1984,10 @@ private:
 export using EvalVector = SmallVector<types::EvalValue, 2>;
 
 #include "compiler/pair_heap.hh" // Issue #5740: stable-address PairHeap + PairTlab
+
+// 2026-12-09 design: PairHeap is the first typed (SlotHeap) heap. A change
+// that breaks load_slot / store_slot / slot_count fails here.
+static_assert(SlotHeap<PairHeap, PairSlotKind>);
 
 // Issue #4744: one channel:send payload. Strings keep the #4714
 // copy-on-send shape (the bytes are copied out of the sender body's string

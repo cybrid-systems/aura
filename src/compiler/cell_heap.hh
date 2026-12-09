@@ -18,6 +18,8 @@
 #include <mutex>
 #include <stdexcept>
 
+#include "compiler/slot_index.hh"
+
 // Issue #5476: stable-address, atomically readable cell heap.
 //
 // cells_ used to be a pmr::vector<EvalValue>; Env::lookup reads a cell on
@@ -74,6 +76,25 @@ public:
         return types::EvalValue(b->v[i & kBlockMask].load(std::memory_order_relaxed));
     }
     [[nodiscard]] types::EvalValue operator[](std::size_t i) const noexcept { return get(i); }
+
+    // ── typed access surface (SlotHeap, 2026-12-09 design) ──
+    using value_type = types::EvalValue;
+
+    [[nodiscard]] std::size_t slot_count() const noexcept { return size(); }
+    [[nodiscard]] types::EvalValue load_slot(CellSlotId slot) const noexcept {
+        return get(slot.raw());
+    }
+    bool store_slot(CellSlotId slot, types::EvalValue v) noexcept {
+        const std::size_t i = slot.raw();
+        const std::size_t b = i >> kBlockShift;
+        if (b >= kMaxBlocks) [[unlikely]]
+            return false;
+        Block* blk = blocks_[b].load(std::memory_order_acquire);
+        if (blk == nullptr) [[unlikely]]
+            return false;
+        blk->v[i & kBlockMask].store(v.val, std::memory_order_release);
+        return true;
+    }
 
     class Ref {
     public:
