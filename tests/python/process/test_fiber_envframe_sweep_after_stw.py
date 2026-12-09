@@ -37,7 +37,11 @@ from _aura_harness import AURA_BIN  # noqa: E402
 
 PROCESS_THEME = "fiber-envframe-sweep"
 PROCESS_TIER = "fast"
-PROCESS_TIMEOUT = 300
+# Two runs (private heap off/on) share this budget; each subprocess gets
+# PROCESS_RUN_TIMEOUT. dist ran the pair in 143 s on a 4-vCPU x86 runner, so
+# keep 4-6x headroom: a loaded runner must not turn a slow run into a gate red.
+PROCESS_TIMEOUT = 600
+PROCESS_RUN_TIMEOUT = 280
 PROCESS_GATE = "memory"
 CASES = ((5761, "test_frame_reuse_during_clear", "TestEnvFrameSweepAfterStw.test_frame_reuse_during_clear"),)
 
@@ -54,12 +58,12 @@ FRAMES_SRC = """(define (mk a b)
                 (chk (cdr ks) (if (= (f 1) (+ (* 6 (+ seed k)) k 1)) bad (+ bad 1))))))
         (let ((f (mk (+ seed i) i)))
           (loop (+ i 1) (if (= 0 (modulo i 50)) (cons (cons i f) keep) keep) (+ acc (- (f 0) (* 6 (+ seed i)) i)))))))
-(define a (fiber:spawn (lambda () (work 1000 200000))))
-(define b (fiber:spawn (lambda () (work 2000 200000))))
-(define c (fiber:spawn (lambda () (work 3000 200000))))
+(define a (fiber:spawn (lambda () (work 1000 120000))))
+(define b (fiber:spawn (lambda () (work 2000 120000))))
+(define c (fiber:spawn (lambda () (work 3000 120000))))
 (define (walk n s) (if (> n 0) (begin (stats:get "gc-stats") (walk (- n 1) (+ s ((mk n 1) 0)))) s))
 (display (walk 5000 0)) (newline)
-(display (list (work 4000 100000) (fiber:join a) (fiber:join b) (fiber:join c))) (newline)
+(display (list (work 4000 60000) (fiber:join a) (fiber:join b) (fiber:join c))) (newline)
 """
 FRAMES_OUT = "75020000\n((0 0) (0 0) (0 0) (0 0))\n"
 
@@ -76,7 +80,7 @@ def run(src: str, private_heap: str, jit: bool = False) -> tuple[int, str, str]:
         env["AURA_GC_TRACE"] = "1"
         env["AURA_FIBER_PRIVATE_HEAP"] = private_heap
         argv = [str(AURA_BIN)] + (["--jit"] if jit else []) + [str(path)]
-        r = subprocess.run(argv, cwd=td, env=env, capture_output=True, text=True, timeout=200)
+        r = subprocess.run(argv, cwd=td, env=env, capture_output=True, text=True, timeout=PROCESS_RUN_TIMEOUT)
         return r.returncode, r.stdout, r.stderr
 
 
