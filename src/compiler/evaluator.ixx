@@ -3257,6 +3257,22 @@ public:
     // the vector's external representation.
     [[nodiscard]] std::span<const EvalVector> vector_heap() const noexcept { return vector_heap_; }
 
+    // 2026-12-09 W8: typed vector-slot access. vector_heap_ is a flat
+    // std::vector<EvalVector>; an index decoded from a vector ref is a vector
+    // slot, not a pair or cell slot. Range-checked on entry so a stale id is
+    // a debug/enforce abort instead of undefined behavior.
+    [[nodiscard]] EvalVector& vector_slot(VectorSlotId slot) noexcept {
+        const std::size_t i = slot.raw();
+        contract_assert(i < vector_heap_.size());
+        return vector_heap_[i];
+    }
+    [[nodiscard]] const EvalVector& vector_slot(VectorSlotId slot) const noexcept {
+        const std::size_t i = slot.raw();
+        contract_assert(i < vector_heap_.size());
+        return vector_heap_[i];
+    }
+    [[nodiscard]] std::size_t vector_slot_count() const noexcept { return vector_heap_.size(); }
+
     // Issue #5699: an aura_ext primitive the interpreter's integer loop may
     // call in place (PURE, not BLOCKING / FIBER_AWARE). Empty for any other
     // closure; the call then takes apply_closure.

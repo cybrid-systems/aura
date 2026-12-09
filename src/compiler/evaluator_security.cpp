@@ -4060,7 +4060,8 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
                     vector_workspace_reachable_.resize(idx + 1, 0);
                 vector_workspace_reachable_[idx] = 1;
                 if (idx < vector_heap_.size())
-                    elems.assign(vector_heap_[idx].begin(), vector_heap_[idx].end());
+                    elems.assign(vector_slot(VectorSlotId::from_size(idx)).begin(),
+                                 vector_slot(VectorSlotId::from_size(idx)).end());
             }
             for (const auto& el : elems)
                 work.push_back(el);

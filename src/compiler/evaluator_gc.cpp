@@ -2913,10 +2913,10 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 continue;
             }
             if (!vector_on_freelist_[i]) {
-                if (vector_heap_[i].capacity() > 64)
-                    vector_heap_[i].clear_and_release();
+                if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
+                    vector_slot(VectorSlotId::from_size(i)).clear_and_release();
                 else
-                    vector_heap_[i].clear();
+                    vector_slot(VectorSlotId::from_size(i)).clear();
             }
             vector_on_freelist_[i] = 1;
             vector_reuse_freelist_.push_back(i);
@@ -4175,14 +4175,15 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 vector_on_freelist_[i] = 0;
                 ++live_vecs;
                 live_vec_bytes +=
-                    sizeof(std::vector<EvalValue>) + vector_heap_[i].size() * sizeof(EvalValue);
+                    sizeof(std::vector<EvalValue>) +
+                    vector_slot(VectorSlotId::from_size(i)).size() * sizeof(EvalValue);
                 continue;
             }
             if (!vector_on_freelist_[i]) {
-                if (vector_heap_[i].capacity() > 64)
-                    vector_heap_[i].clear_and_release();
+                if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
+                    vector_slot(VectorSlotId::from_size(i)).clear_and_release();
                 else
-                    vector_heap_[i].clear();
+                    vector_slot(VectorSlotId::from_size(i)).clear();
             }
             vector_on_freelist_[i] = 1;
             vector_reuse_freelist_.push_back(i);
@@ -4737,7 +4738,7 @@ void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
     if (index < st->seen_vec.size())
         st->seen_vec[index] = 1;
     if (index < vector_heap_.size()) {
-        for (const auto& element : vector_heap_[index])
+        for (const auto& element : vector_slot(VectorSlotId::from_size(index)))
             inc_gc_satb_push(element);
     }
 }
@@ -5139,7 +5140,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                             vector_layout_[idx] ==
                                 static_cast<std::uint8_t>(GcObjLayout::NoPointers))
                             continue;
-                        for (const auto& el : vector_heap_[idx]) {
+                        for (const auto& el : vector_slot(VectorSlotId::from_size(idx))) {
                             if (!gc_raw_is_no_pointer_imm(el.val))
                                 st.work.push_back(el);
                         }
@@ -6119,17 +6120,18 @@ bool Evaluator::reclaim_tw_incremental_step(
                             st.seen_vec[i] = 1;
                         vector_on_freelist_[i] = 0;
                         ++st.live_vecs;
-                        st.live_vec_bytes += sizeof(std::vector<EvalValue>) +
-                                             vector_heap_[i].size() * sizeof(EvalValue);
+                        st.live_vec_bytes +=
+                            sizeof(std::vector<EvalValue>) +
+                            vector_slot(VectorSlotId::from_size(i)).size() * sizeof(EvalValue);
                         continue;
                     }
                     if ((i < st.vec_free_at_mark.size() && st.vec_free_at_mark[i]) ||
                         vector_on_freelist_[i])
                         continue;
-                    if (vector_heap_[i].capacity() > 64)
-                        vector_heap_[i].clear_and_release();
+                    if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
+                        vector_slot(VectorSlotId::from_size(i)).clear_and_release();
                     else
-                        vector_heap_[i].clear();
+                        vector_slot(VectorSlotId::from_size(i)).clear();
                     vector_on_freelist_[i] = 1;
                     vector_reuse_freelist_.push_back(i);
                     ++st.freed_vecs;
@@ -7056,7 +7058,7 @@ std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool che
             continue;
         if (id < vector_on_freelist_.size())
             vector_on_freelist_[id] = 0;
-        vector_heap_[id].assign(elems.begin(), elems.end());
+        vector_slot(VectorSlotId::from_size(id)).assign(elems.begin(), elems.end());
         clear_vector_workspace_bit(id);
         note_inrange_vector_mint(id);
         if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
@@ -7370,7 +7372,7 @@ bool Evaluator::mint_vectors_bulk(std::span<const std::span<const types::EvalVal
             vector_reuse_freelist_.pop_back();
             if (id >= vector_heap_.size())
                 continue;
-            vector_heap_[id].assign(elems.begin(), elems.end());
+            vector_slot(VectorSlotId::from_size(id)).assign(elems.begin(), elems.end());
             if (inc) [[unlikely]]
                 inc_gc_note_vec_reuse(id);
             reused = true;
@@ -7435,7 +7437,7 @@ std::size_t Evaluator::mint_vector_fill(std::size_t n, types::EvalValue init, bo
             continue;
         if (id < vector_on_freelist_.size())
             vector_on_freelist_[id] = 0;
-        vector_heap_[id].assign(n, init);
+        vector_slot(VectorSlotId::from_size(id)).assign(n, init);
         clear_vector_workspace_bit(id);
         note_inrange_vector_mint(id);
         if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
@@ -7787,13 +7789,16 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                 if (idx < vector_arena_owner_.size() && vector_arena_owner_[idx] != 0) {
                     vector_arena_owner_[idx] = 0;
                     ++promoted_objs;
-                    const std::size_t n = idx < vector_heap_.size() ? vector_heap_[idx].size() : 0;
+                    const std::size_t n = idx < vector_heap_.size()
+                                              ? vector_slot(VectorSlotId::from_size(idx)).size()
+                                              : 0;
                     promoted_bytes +=
                         sizeof(std::vector<types::EvalValue>) + n * sizeof(types::EvalValue);
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
                 }
                 if (idx < vector_heap_.size())
-                    elems.assign(vector_heap_[idx].begin(), vector_heap_[idx].end());
+                    elems.assign(vector_slot(VectorSlotId::from_size(idx)).begin(),
+                                 vector_slot(VectorSlotId::from_size(idx)).end());
             }
             for (const auto& el : elems)
                 work.push_back(el);
@@ -7980,7 +7985,7 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                     if (clear_sticky_idle && id < sticky_st->seen_vec.size())
                         sticky_st->seen_vec[id] = 0;
                     if (id < vector_heap_.size()) {
-                        vector_heap_[id].clear();
+                        vector_slot(VectorSlotId::from_size(id)).clear();
                         if (vector_on_freelist_.size() <= id)
                             vector_on_freelist_.resize(id + 1, 0);
                         if (!vector_on_freelist_[id]) {

@@ -67,6 +67,7 @@ namespace aura::compiler {
 // Heap kinds. Empty tags: distinct types, zero size, no runtime meaning.
 struct PairSlotKind {};
 struct CellSlotKind {};
+struct VectorSlotKind {};
 
 template <class Kind> struct SlotIndex {
     using kind = Kind;
@@ -98,6 +99,7 @@ private:
 
 using PairSlotId = SlotIndex<PairSlotKind>;
 using CellSlotId = SlotIndex<CellSlotKind>;
+using VectorSlotId = SlotIndex<VectorSlotKind>;
 
 // The mutable-access surface a heap must offer to share mark / remap /
 // compact algorithms. See the header comment for what it does NOT promise.

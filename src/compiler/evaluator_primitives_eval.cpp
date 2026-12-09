@@ -876,7 +876,8 @@ std::optional<std::string> RegSplitParts::datum_print(Evaluator& ev, const EvalV
             const auto idx = types::as_vector_idx(v);
             if (idx >= ev.vector_heap_.size())
                 return std::nullopt;
-            elems.assign(ev.vector_heap_[idx].begin(), ev.vector_heap_[idx].end());
+            elems.assign(ev.vector_slot(VectorSlotId::from_size(idx)).begin(),
+                         ev.vector_slot(VectorSlotId::from_size(idx)).end());
         }
         std::string out = "#(";
         for (std::size_t i = 0; i < elems.size(); ++i) {
@@ -2358,7 +2359,7 @@ void RegSplitParts::register_offload_primitives(PrimRegistrar add, Evaluator& ev
             } else if (is_vector(a[1])) {
                 const auto idx = as_vector_idx(a[1]);
                 if (idx < ev.vector_heap_.size())
-                    for (const auto& v : ev.vector_heap_[idx])
+                    for (const auto& v : ev.vector_slot(VectorSlotId::from_size(idx)))
                         collect_stage(v);
             } else {
                 collect_stage(a[1]);

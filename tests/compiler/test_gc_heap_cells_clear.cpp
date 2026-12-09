@@ -141,6 +141,11 @@ static void ac6_pair_read_path() {
     CHECK(sc.has_value() && as_int(*sc) == 9, "AC6: set-car! typed store");
     auto sd = cs.eval("(let ((p (cons 1 2))) (set-cdr! p 8) (cdr p))");
     CHECK(sd.has_value() && as_int(*sd) == 8, "AC6: set-cdr! typed store");
+    // Vector slots have their own kind now; exercise ref/set! through it.
+    auto vr = cs.eval("(vector-ref (vector 10 20 30) 1)");
+    CHECK(vr.has_value() && as_int(*vr) == 20, "AC6: vector-ref");
+    auto vset = cs.eval("(let ((v (vector 1 2))) (vector-set! v 0 9) (vector-ref v 0))");
+    CHECK(vset.has_value() && as_int(*vset) == 9, "AC6: vector-set! typed slot");
 }
 
 // AC4: gate

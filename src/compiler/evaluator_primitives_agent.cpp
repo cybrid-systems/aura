@@ -3120,7 +3120,7 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
                                         "parallel-intend: bad vector",
                                         ev.primitive_error_counter_ptr());
         }
-        for (auto& e : ev.vector_heap_[vidx]) {
+        for (auto& e : ev.vector_slot(VectorSlotId::from_size(vidx))) {
             if (!types::is_closure(e)) {
                 return make_primitive_error(ev.string_heap_, ev.error_values_,
                                             "parallel-intend: tasks must be closures",
@@ -3258,7 +3258,7 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
                 auto rvidx = types::as_vector_idx(val);
                 if (rvidx < ev.vector_heap_.size()) {
                     region_keys.clear();
-                    for (auto& e : ev.vector_heap_[rvidx]) {
+                    for (auto& e : ev.vector_slot(VectorSlotId::from_size(rvidx))) {
                         if (types::is_int(e))
                             region_keys.push_back(static_cast<std::uint64_t>(
                                 std::max<std::int64_t>(0, types::as_int(e))));
@@ -3272,7 +3272,7 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
                 auto cvidx = types::as_vector_idx(val);
                 if (cvidx < ev.vector_heap_.size()) {
                     cone_masks.clear();
-                    for (auto& e : ev.vector_heap_[cvidx]) {
+                    for (auto& e : ev.vector_slot(VectorSlotId::from_size(cvidx))) {
                         if (types::is_int(e))
                             cone_masks.push_back(static_cast<std::uint64_t>(
                                 std::max<std::int64_t>(0, types::as_int(e))));
@@ -7648,7 +7648,7 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
                     auto rvidx = types::as_vector_idx(a[i + 1]);
                     if (rvidx < ev.vector_heap_.size()) {
                         region_keys.clear();
-                        for (auto& e : ev.vector_heap_[rvidx]) {
+                        for (auto& e : ev.vector_slot(VectorSlotId::from_size(rvidx))) {
                             if (types::is_int(e))
                                 region_keys.push_back(static_cast<std::uint64_t>(
                                     std::max<std::int64_t>(0, types::as_int(e))));
@@ -7758,7 +7758,7 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
             if (types::is_vector(a[0])) {
                 auto vidx = types::as_vector_idx(a[0]);
                 if (vidx < ev.vector_heap_.size()) {
-                    for (auto& e : ev.vector_heap_[vidx]) {
+                    for (auto& e : ev.vector_slot(VectorSlotId::from_size(vidx))) {
                         if (types::is_closure(e))
                             cids.push_back(types::as_closure_id(e));
                     }
@@ -8254,7 +8254,7 @@ void RegSplitParts::register_run_workflow_primitive(Evaluator& ev, AddFn& add) {
             if (types::is_vector(a[0])) {
                 auto vidx = types::as_vector_idx(a[0]);
                 if (vidx < ev.vector_heap_.size()) {
-                    for (auto& e : ev.vector_heap_[vidx])
+                    for (auto& e : ev.vector_slot(VectorSlotId::from_size(vidx)))
                         stage_hashes.push_back(e);
                 }
             } else if (types::is_pair(a[0])) {
