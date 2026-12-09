@@ -7,6 +7,7 @@
 //   AC2: push() keeps the same count/items semantics below capacity
 //   AC3: phase legality table (Idle/RootScan/Marking/Remark/Sweeping)
 //   AC4: phase counters are exposed and no violation was observed
+//   AC5: bounded-sweep stage table (forward-only, Pairs restarts a cycle)
 
 #include "test_harness.hpp"
 
@@ -19,6 +20,8 @@
 extern "C" std::uint64_t aura_gc_phase_transitions_total() noexcept;
 extern "C" std::uint64_t aura_gc_phase_violations_total() noexcept;
 extern "C" bool aura_gc_phase_move_legal(std::uint8_t from, std::uint8_t to) noexcept;
+extern "C" std::uint64_t aura_gc_sweep_stage_violations_total() noexcept;
+extern "C" bool aura_gc_sweep_stage_move_legal(std::uint8_t from, std::uint8_t to) noexcept;
 
 namespace {
 
@@ -75,6 +78,21 @@ static void ac3_phase_table() {
     CHECK(!aura_gc_phase_move_legal(0, 9), "out-of-range to rejected");
 }
 
+// 0 Pairs, 1 Strings, 2 Vectors, 3 Cells, 4 Hashes, 5 Floats, 6 Finalize.
+static void ac5_sweep_stage_table() {
+    std::println("\n--- AC5: bounded-sweep stage table ---");
+    CHECK(aura_gc_sweep_stage_move_legal(0, 1), "Pairs -> Strings");
+    CHECK(aura_gc_sweep_stage_move_legal(1, 2), "Strings -> Vectors");
+    CHECK(aura_gc_sweep_stage_move_legal(5, 6), "Floats -> Finalize");
+    CHECK(aura_gc_sweep_stage_move_legal(4, 6), "skipping an empty stage is legal");
+    CHECK(aura_gc_sweep_stage_move_legal(6, 0), "Finalize -> Pairs restarts a cycle");
+    CHECK(!aura_gc_sweep_stage_move_legal(2, 1), "backwards stage rejected");
+    CHECK(!aura_gc_sweep_stage_move_legal(6, 3), "restart to a middle stage rejected");
+    CHECK(!aura_gc_sweep_stage_move_legal(0, 7), "out-of-range stage rejected");
+    CHECK(aura_gc_sweep_stage_violations_total() == 0,
+          "no sweep stage violation observed in this process");
+}
+
 static void ac4_phase_counters() {
     std::println("\n--- AC4: phase counters ---");
     const std::uint64_t transitions = aura_gc_phase_transitions_total();
@@ -90,6 +108,7 @@ int run_test_gc_phase_contracts() {
     ac1_try_push_capacity();
     ac2_push_below_capacity();
     ac3_phase_table();
+    ac5_sweep_stage_table();
     ac4_phase_counters();
     std::println("\n=== R3/R4 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
