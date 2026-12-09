@@ -4934,8 +4934,8 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
         if (pair_idx >= pairs_.size())
             return ast::NULL_NODE;
 
-        auto car_data = pairs_[pair_idx].car;
-        auto cdr_data = pairs_[pair_idx].cdr;
+        auto car_data = pairs_.load_car(PairSlotId::from_size(pair_idx));
+        auto cdr_data = pairs_.load_cdr(PairSlotId::from_size(pair_idx));
 
         // Issue #4727: a quoted form head is an interned symbol; the form
         // dispatch below reads its text, so project it back to the
@@ -4964,7 +4964,7 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
         auto cur = cdr_data;
         while (is_pair(cur)) {
             auto cp = as_pair_idx(cur);
-            auto arg_data = pairs_[cp].car;
+            auto arg_data = pairs_.load_car(PairSlotId::from_size(cp));
             // Direct string arguments (e.g., "hello" in quoted form) → LiteralString
             // Nested expressions → recurse normally
             if (is_string(arg_data)) {
@@ -4990,7 +4990,7 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
                 if (a != ast::NULL_NODE)
                     args.push_back(a);
             }
-            cur = pairs_[cp].cdr;
+            cur = pairs_.load_cdr(PairSlotId::from_size(cp));
         }
         return flat.add_call(func_node, args);
     }
@@ -5128,8 +5128,8 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
     if (pair_idx >= pairs_.size())
         return make_void();
 
-    auto car_val = pairs_[pair_idx].car;
-    auto cdr_val = pairs_[pair_idx].cdr;
+    auto car_val = pairs_.load_car(PairSlotId::from_size(pair_idx));
+    auto cdr_val = pairs_.load_cdr(PairSlotId::from_size(pair_idx));
 
     // Issue #4727: quoted data now carries interned symbols for identifiers.
     // Everything below keys on the operator/name TEXT (string-heap index),
@@ -5192,11 +5192,12 @@ EvalResult Evaluator::eval_data_as_code(const types::EvalValue& data, const Env&
             auto current = cdr_val;
             while (types::is_pair(current)) {
                 auto arg_pair = types::as_pair_idx(current);
-                auto arg_val = eval_data_as_code(pairs_[arg_pair].car, env, flat, pool);
+                auto arg_val = eval_data_as_code(pairs_.load_car(PairSlotId::from_size(arg_pair)),
+                                                 env, flat, pool);
                 if (!arg_val)
                     return arg_val;
                 cargs.push_back(*arg_val);
-                current = pairs_[arg_pair].cdr;
+                current = pairs_.load_cdr(PairSlotId::from_size(arg_pair));
             }
             Env tail_env = materialize_call_env(cl);
             tail_env.set_primitives(&primitives_);
@@ -6852,9 +6853,9 @@ EvalResult Evaluator::eval_flat_apply_mutate_splice(std::span<const types::EvalV
         if (idx >= pairs_.size())
             break;
         auto ridx = pairs_.size();
-        pairs_.push_back({pairs_[idx].car, reversed});
+        pairs_.push_back({pairs_.load_car(PairSlotId::from_size(idx)), reversed});
         reversed = make_pair(ridx);
-        cur = pairs_[idx].cdr;
+        cur = pairs_.load_cdr(PairSlotId::from_size(idx));
     }
     return reversed;
 }
@@ -17094,7 +17095,7 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
     // Quote: (quote expr)
     if (fn_name == "quote" && is_pair(cdr_data)) {
         auto qp = as_pair_idx(cdr_data);
-        auto quoted = pairs_[qp].car;
+        auto quoted = pairs_.load_car(PairSlotId::from_size(qp));
         auto quoted_node = data_to_flat(quoted, flat, pool, depth + 1);
         if (quoted_node != ast::NULL_NODE)
             return flat.add_quote(quoted_node);
@@ -17104,14 +17105,14 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
     // Quasiquote: (quasiquote expr)
     if (fn_name == "quasiquote" && is_pair(cdr_data)) {
         auto qp = as_pair_idx(cdr_data);
-        auto quoted = pairs_[qp].car;
+        auto quoted = pairs_.load_car(PairSlotId::from_size(qp));
         return data_to_flat(quoted, flat, pool, depth + 1);
     }
 
     // Unquote: (unquote expr) — just convert the inner expression
     if (fn_name == "unquote" && is_pair(cdr_data)) {
         auto qp = as_pair_idx(cdr_data);
-        auto inner = pairs_[qp].car;
+        auto inner = pairs_.load_car(PairSlotId::from_size(qp));
         return data_to_flat(inner, flat, pool, depth + 1);
     }
 
@@ -17119,8 +17120,8 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
     if (fn_name == "define-type") {
         if (is_pair(cdr_data)) {
             auto np = as_pair_idx(cdr_data);
-            auto type_name_data = pairs_[np].car;
-            auto ctor_rest = pairs_[np].cdr;
+            auto type_name_data = pairs_.load_car(PairSlotId::from_size(np));
+            auto ctor_rest = pairs_.load_cdr(PairSlotId::from_size(np));
 
             aura::ast::SymId type_name_val = 0;
             std::vector<aura::ast::SymId> params;
@@ -17128,19 +17129,19 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
 
             if (is_pair(type_name_data)) {
                 auto tnp = as_pair_idx(type_name_data);
-                if (is_string(pairs_[tnp].car)) {
-                    auto ti = as_string_idx(pairs_[tnp].car);
+                if (is_string(pairs_.load_car(PairSlotId::from_size(tnp)))) {
+                    auto ti = as_string_idx(pairs_.load_car(PairSlotId::from_size(tnp)));
                     auto ts = string_at_or(ti);
                     type_name_val = pool.intern(ts);
-                    auto rest = pairs_[tnp].cdr;
+                    auto rest = pairs_.load_cdr(PairSlotId::from_size(tnp));
                     while (is_pair(rest)) {
                         auto rp = as_pair_idx(rest);
-                        if (is_string(pairs_[rp].car)) {
-                            auto pi = as_string_idx(pairs_[rp].car);
+                        if (is_string(pairs_.load_car(PairSlotId::from_size(rp)))) {
+                            auto pi = as_string_idx(pairs_.load_car(PairSlotId::from_size(rp)));
                             auto ps = string_at_or(pi);
                             params.push_back(pool.intern(ps));
                         }
-                        rest = pairs_[rp].cdr;
+                        rest = pairs_.load_cdr(PairSlotId::from_size(rp));
                     }
                 }
             } else if (is_string(type_name_data)) {
@@ -17153,20 +17154,22 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
                 auto cur = ctor_rest;
                 while (is_pair(cur)) {
                     auto cp = as_pair_idx(cur);
-                    auto ctor_form = pairs_[cp].car;
-                    cur = pairs_[cp].cdr;
+                    auto ctor_form = pairs_.load_car(PairSlotId::from_size(cp));
+                    cur = pairs_.load_cdr(PairSlotId::from_size(cp));
 
                     if (is_pair(ctor_form)) {
                         auto ctor_pair = as_pair_idx(ctor_form);
-                        auto ctor_car = pairs_[ctor_pair].car;
+                        auto ctor_car = pairs_.load_car(PairSlotId::from_size(ctor_pair));
                         // Handle (quote Name) format
                         if (is_string(ctor_car)) {
                             auto ci = as_string_idx(ctor_car);
                             auto cs = string_at_or(ci);
-                            if (cs == "quote" && is_pair(pairs_[ctor_pair].cdr)) {
+                            if (cs == "quote" &&
+                                is_pair(pairs_.load_cdr(PairSlotId::from_size(ctor_pair)))) {
                                 // (quote Some) — extract "Some" from cdr
-                                auto qcdr = as_pair_idx(pairs_[ctor_pair].cdr);
-                                auto name_val = pairs_[qcdr].car;
+                                auto qcdr =
+                                    as_pair_idx(pairs_.load_cdr(PairSlotId::from_size(ctor_pair)));
+                                auto name_val = pairs_.load_car(PairSlotId::from_size(qcdr));
                                 if (is_string(name_val)) {
                                     auto ni = as_string_idx(name_val);
                                     auto ns = string_at_or(ni);
@@ -17194,10 +17197,11 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
         auto cur = cdr_data;
         while (is_pair(cur)) {
             auto cp = as_pair_idx(cur);
-            auto e = data_to_flat(pairs_[cp].car, flat, pool, depth + 1);
+            auto e =
+                data_to_flat(pairs_.load_car(PairSlotId::from_size(cp)), flat, pool, depth + 1);
             if (e != ast::NULL_NODE)
                 exprs.push_back(e);
-            cur = pairs_[cp].cdr;
+            cur = pairs_.load_cdr(PairSlotId::from_size(cp));
         }
         return flat.add_begin(exprs);
     }
@@ -17208,15 +17212,18 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
                     else_node = ast::NULL_NODE;
         if (is_pair(cdr_data)) {
             auto cp = as_pair_idx(cdr_data);
-            cond_node = data_to_flat(pairs_[cp].car, flat, pool, depth + 1);
-            auto rest = pairs_[cp].cdr;
+            cond_node =
+                data_to_flat(pairs_.load_car(PairSlotId::from_size(cp)), flat, pool, depth + 1);
+            auto rest = pairs_.load_cdr(PairSlotId::from_size(cp));
             if (is_pair(rest)) {
                 auto tp = as_pair_idx(rest);
-                then_node = data_to_flat(pairs_[tp].car, flat, pool, depth + 1);
-                auto erest = pairs_[tp].cdr;
+                then_node =
+                    data_to_flat(pairs_.load_car(PairSlotId::from_size(tp)), flat, pool, depth + 1);
+                auto erest = pairs_.load_cdr(PairSlotId::from_size(tp));
                 if (is_pair(erest)) {
                     auto ep = as_pair_idx(erest);
-                    else_node = data_to_flat(pairs_[ep].car, flat, pool, depth + 1);
+                    else_node = data_to_flat(pairs_.load_car(PairSlotId::from_size(ep)), flat, pool,
+                                             depth + 1);
                 }
             }
         }
@@ -17232,26 +17239,27 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
     if (fn_name == "lambda") {
         if (is_pair(cdr_data)) {
             auto params_pair = as_pair_idx(cdr_data);
-            auto params_data = pairs_[params_pair].car;
-            auto body_rest = pairs_[params_pair].cdr;
+            auto params_data = pairs_.load_car(PairSlotId::from_size(params_pair));
+            auto body_rest = pairs_.load_cdr(PairSlotId::from_size(params_pair));
 
             std::vector<ast::SymId> params;
             auto args_data = params_data;
             while (is_pair(args_data)) {
                 auto ap = as_pair_idx(args_data);
-                auto arg = pairs_[ap].car;
+                auto arg = pairs_.load_car(PairSlotId::from_size(ap));
                 if (is_string(arg)) {
                     auto aidx = as_string_idx(arg);
                     auto astr = string_at_or(aidx);
                     params.push_back(pool.intern(astr));
                 }
-                args_data = pairs_[ap].cdr;
+                args_data = pairs_.load_cdr(PairSlotId::from_size(ap));
             }
 
             ast::NodeId body_node = ast::NULL_NODE;
             if (is_pair(body_rest)) {
                 auto bp = as_pair_idx(body_rest);
-                body_node = data_to_flat(pairs_[bp].car, flat, pool, depth + 1);
+                body_node =
+                    data_to_flat(pairs_.load_car(PairSlotId::from_size(bp)), flat, pool, depth + 1);
             }
             if (body_node == ast::NULL_NODE)
                 body_node = flat.add_literal(0);
@@ -17264,14 +17272,15 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
     if (fn_name == "define") {
         if (is_pair(cdr_data)) {
             auto np = as_pair_idx(cdr_data);
-            auto name_data = pairs_[np].car;
-            auto val_rest = pairs_[np].cdr;
+            auto name_data = pairs_.load_car(PairSlotId::from_size(np));
+            auto val_rest = pairs_.load_cdr(PairSlotId::from_size(np));
 
             if (is_string(name_data) && is_pair(val_rest)) {
                 auto ni = as_string_idx(name_data);
                 auto ns = string_at_or(ni);
                 auto vp = as_pair_idx(val_rest);
-                auto val_node = data_to_flat(pairs_[vp].car, flat, pool, depth + 1);
+                auto val_node =
+                    data_to_flat(pairs_.load_car(PairSlotId::from_size(vp)), flat, pool, depth + 1);
                 return flat.add_define(pool.intern(ns), val_node);
             }
         }
@@ -17300,7 +17309,8 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
     if (fn_name == "performance-region" || fn_name == "evolution-region") {
         if (is_pair(cdr_data)) {
             auto rp = as_pair_idx(cdr_data);
-            auto inner_node = data_to_flat(pairs_[rp].car, flat, pool, depth + 1);
+            auto inner_node =
+                data_to_flat(pairs_.load_car(PairSlotId::from_size(rp)), flat, pool, depth + 1);
             if (inner_node == ast::NULL_NODE)
                 return ast::NULL_NODE;
             // The inner form should be a Define or Lambda.
@@ -17330,13 +17340,14 @@ std::optional<ast::NodeId> Evaluator::data_to_flat_named_form(aura::ast::FlatAST
     if (fn_name == "set!") {
         if (is_pair(cdr_data)) {
             auto np = as_pair_idx(cdr_data);
-            auto name_val = pairs_[np].car;
-            auto val_rest = pairs_[np].cdr;
+            auto name_val = pairs_.load_car(PairSlotId::from_size(np));
+            auto val_rest = pairs_.load_cdr(PairSlotId::from_size(np));
             if (is_string(name_val) && is_pair(val_rest)) {
                 auto ni = as_string_idx(name_val);
                 auto ns = string_at_or(ni);
                 auto vp = as_pair_idx(val_rest);
-                auto val_node = data_to_flat(pairs_[vp].car, flat, pool, depth + 1);
+                auto val_node =
+                    data_to_flat(pairs_.load_car(PairSlotId::from_size(vp)), flat, pool, depth + 1);
                 return flat.add_set(pool.intern(ns), val_node);
             }
         }
@@ -17361,15 +17372,15 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
     if (fn_name == "if") {
         if (types::is_pair(cdr_val)) {
             auto cond_pair = types::as_pair_idx(cdr_val);
-            auto cond_val = pairs_[cond_pair].car;
-            auto rest = pairs_[cond_pair].cdr;
+            auto cond_val = pairs_.load_car(PairSlotId::from_size(cond_pair));
+            auto rest = pairs_.load_cdr(PairSlotId::from_size(cond_pair));
             auto cond_result = eval_data_as_code(cond_val, env, flat, pool);
             if (!cond_result)
                 return cond_result;
             if (types::is_pair(rest)) {
                 auto then_pair = types::as_pair_idx(rest);
-                auto then_val = pairs_[then_pair].car;
-                auto else_rest = pairs_[then_pair].cdr;
+                auto then_val = pairs_.load_car(PairSlotId::from_size(then_pair));
+                auto else_rest = pairs_.load_cdr(PairSlotId::from_size(then_pair));
                 if (aura::compiler::pure::is_truthy(*cond_result)) {
                     auto r = eval_data_as_code(then_val, env, flat, pool);
                     return r;
@@ -17377,7 +17388,7 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
                     // Evaluate else branch
                     if (types::is_pair(else_rest)) {
                         auto else_pair = types::as_pair_idx(else_rest);
-                        auto else_val = pairs_[else_pair].car;
+                        auto else_val = pairs_.load_car(PairSlotId::from_size(else_pair));
                         return eval_data_as_code(else_val, env, flat, pool);
                     }
                     return types::make_unspecified(); // #4502 step 4: no else
@@ -17391,8 +17402,8 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
     if (fn_name == "when" || fn_name == "unless") {
         if (types::is_pair(cdr_val)) {
             auto cond_pair = types::as_pair_idx(cdr_val);
-            auto cond_val = pairs_[cond_pair].car;
-            auto body_rest = pairs_[cond_pair].cdr;
+            auto cond_val = pairs_.load_car(PairSlotId::from_size(cond_pair));
+            auto body_rest = pairs_.load_cdr(PairSlotId::from_size(cond_pair));
             auto cond_result = eval_data_as_code(cond_val, env, flat, pool);
             if (!cond_result)
                 return cond_result;
@@ -17408,7 +17419,8 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
                 TwPinResult pin_last(last);
                 while (types::is_pair(body_rest)) {
                     auto bp = types::as_pair_idx(body_rest);
-                    last = eval_data_as_code(pairs_[bp].car, env, flat, pool);
+                    last = eval_data_as_code(pairs_.load_car(PairSlotId::from_size(bp)), env, flat,
+                                             pool);
                     if (!last)
                         return last;
                     // Issue #4619: an error value in a body form leaves
@@ -17416,7 +17428,7 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
                     // is not a value the body may drop.
                     if (is_error(*last))
                         return last;
-                    body_rest = pairs_[bp].cdr;
+                    body_rest = pairs_.load_cdr(PairSlotId::from_size(bp));
                 }
                 return last;
             }
@@ -17433,28 +17445,29 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
         }
         if (types::is_pair(cdr_val)) {
             auto params_pair = types::as_pair_idx(cdr_val);
-            auto params_data = pairs_[params_pair].car; // (arg1 arg2 ...)
-            auto body_rest = pairs_[params_pair].cdr;   // (body ...)
+            auto params_data =
+                pairs_.load_car(PairSlotId::from_size(params_pair));              // (arg1 arg2 ...)
+            auto body_rest = pairs_.load_cdr(PairSlotId::from_size(params_pair)); // (body ...)
 
             // Extract param names
             std::vector<ast::SymId> param_syms;
             auto args_data = params_data;
             while (types::is_pair(args_data)) {
                 auto ap = types::as_pair_idx(args_data);
-                auto arg_data = pairs_[ap].car;
+                auto arg_data = pairs_.load_car(PairSlotId::from_size(ap));
                 if (types::is_string(arg_data)) {
                     auto aidx = types::as_string_idx(arg_data);
                     auto astr = string_at_or(aidx);
                     param_syms.push_back(pool->intern(astr));
                 }
-                args_data = pairs_[ap].cdr;
+                args_data = pairs_.load_cdr(PairSlotId::from_size(ap));
             }
 
             // Extract and convert body data to FlatAST
             ast::NodeId body_node = ast::NULL_NODE;
             if (types::is_pair(body_rest)) {
                 auto bp = types::as_pair_idx(body_rest);
-                auto body_data = pairs_[bp].car;
+                auto body_data = pairs_.load_car(PairSlotId::from_size(bp));
                 body_node = data_to_flat(body_data, *flat, *pool);
             }
             if (body_node == ast::NULL_NODE)
@@ -17546,10 +17559,11 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
         TwPinResult pin_last(last);
         while (types::is_pair(current)) {
             auto elem_pair = types::as_pair_idx(current);
-            last = eval_data_as_code(pairs_[elem_pair].car, env, flat, pool);
+            last = eval_data_as_code(pairs_.load_car(PairSlotId::from_size(elem_pair)), env, flat,
+                                     pool);
             if (!last)
                 return last;
-            current = pairs_[elem_pair].cdr;
+            current = pairs_.load_cdr(PairSlotId::from_size(elem_pair));
         }
         return last;
     }
@@ -17558,7 +17572,8 @@ Evaluator::eval_data_forms_control(const types::EvalValue& data, const Env& env,
     if (fn_name == "quote") {
         if (types::is_pair(cdr_val)) {
             auto quote_pair = types::as_pair_idx(cdr_val);
-            return pairs_[quote_pair].car; // Return the quoted value as-is
+            return pairs_.load_car(
+                PairSlotId::from_size(quote_pair)); // Return the quoted value as-is
         }
         return make_void();
     }
@@ -17585,13 +17600,14 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
     if (fn_name == "define") {
         if (types::is_pair(cdr_val)) {
             auto name_pair = types::as_pair_idx(cdr_val);
-            auto name_val = ident_text_value(pairs_[name_pair].car);
-            auto val_rest = pairs_[name_pair].cdr;
+            auto name_val = ident_text_value(pairs_.load_car(PairSlotId::from_size(name_pair)));
+            auto val_rest = pairs_.load_cdr(PairSlotId::from_size(name_pair));
 
             // (define name value)
             if (types::is_string(name_val) && types::is_pair(val_rest)) {
                 auto val_pair = types::as_pair_idx(val_rest);
-                auto val = eval_data_as_code(pairs_[val_pair].car, env, flat, pool);
+                auto val = eval_data_as_code(pairs_.load_car(PairSlotId::from_size(val_pair)), env,
+                                             flat, pool);
                 if (val) {
                     auto name_idx = types::as_string_idx(name_val);
                     auto name_str = string_at_or(name_idx);
@@ -17610,8 +17626,9 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                 // interned symbol, so project it to identifier text like
                 // the form head / let / set! above. Without this the
                 // is_string gate below misses and the define is dropped.
-                auto fn_name_data = ident_text_value(pairs_[fn_pair].car);
-                auto fn_args_data = pairs_[fn_pair].cdr;
+                auto fn_name_data =
+                    ident_text_value(pairs_.load_car(PairSlotId::from_size(fn_pair)));
+                auto fn_args_data = pairs_.load_cdr(PairSlotId::from_size(fn_pair));
 
                 if (types::is_string(fn_name_data)) {
                     // Issue #4421: shorthand define add_lambda's a
@@ -17630,20 +17647,21 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                     while (types::is_pair(args_data)) {
                         auto ap = types::as_pair_idx(args_data);
                         // Issue #4727: parameter atoms are symbols too.
-                        auto arg_data = ident_text_value(pairs_[ap].car);
+                        auto arg_data =
+                            ident_text_value(pairs_.load_car(PairSlotId::from_size(ap)));
                         if (types::is_string(arg_data)) {
                             auto aidx = types::as_string_idx(arg_data);
                             auto astr = string_at_or(aidx);
                             param_syms.push_back(pool->intern(astr));
                         }
-                        args_data = pairs_[ap].cdr;
+                        args_data = pairs_.load_cdr(PairSlotId::from_size(ap));
                     }
 
                     // Extract and convert body data
                     ast::NodeId body_node = ast::NULL_NODE;
                     if (types::is_pair(val_rest)) {
                         auto bp = types::as_pair_idx(val_rest);
-                        auto body_data = pairs_[bp].car;
+                        auto body_data = pairs_.load_car(PairSlotId::from_size(bp));
                         body_node = data_to_flat(body_data, *flat, *pool);
                     }
                     if (body_node == ast::NULL_NODE)
@@ -17701,11 +17719,12 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
     if (fn_name == "set!") {
         if (types::is_pair(cdr_val)) {
             auto name_pair = types::as_pair_idx(cdr_val);
-            auto name_val = ident_text_value(pairs_[name_pair].car);
-            auto val_rest = pairs_[name_pair].cdr;
+            auto name_val = ident_text_value(pairs_.load_car(PairSlotId::from_size(name_pair)));
+            auto val_rest = pairs_.load_cdr(PairSlotId::from_size(name_pair));
             if (types::is_string(name_val) && types::is_pair(val_rest)) {
-                auto val =
-                    eval_data_as_code(pairs_[types::as_pair_idx(val_rest)].car, env, flat, pool);
+                auto val = eval_data_as_code(
+                    pairs_.load_car(PairSlotId::from_size(types::as_pair_idx(val_rest))), env, flat,
+                    pool);
                 if (val) {
                     auto name_idx = types::as_string_idx(name_val);
                     auto name_str = string_at_or(name_idx);
@@ -17723,27 +17742,31 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
     // ── let: (let ((x val)) body) ──
     if (fn_name == "let") {
         if (types::is_pair(cdr_val)) {
-            auto bindings_val = pairs_[types::as_pair_idx(cdr_val)].car;
-            auto body_rest = pairs_[types::as_pair_idx(cdr_val)].cdr;
+            auto bindings_val = pairs_.load_car(PairSlotId::from_size(types::as_pair_idx(cdr_val)));
+            auto body_rest = pairs_.load_cdr(PairSlotId::from_size(types::as_pair_idx(cdr_val)));
             // Collect bindings
             std::vector<std::pair<std::string, EvalValue>> bindings;
             auto current = bindings_val;
             while (types::is_pair(current)) {
-                auto binding_pair = pairs_[types::as_pair_idx(current)].car;
+                auto binding_pair =
+                    pairs_.load_car(PairSlotId::from_size(types::as_pair_idx(current)));
                 if (types::is_pair(binding_pair)) {
-                    auto name_val = ident_text_value(pairs_[types::as_pair_idx(binding_pair)].car);
-                    auto val_expr = pairs_[types::as_pair_idx(binding_pair)].cdr;
+                    auto name_val = ident_text_value(
+                        pairs_.load_car(PairSlotId::from_size(types::as_pair_idx(binding_pair))));
+                    auto val_expr =
+                        pairs_.load_cdr(PairSlotId::from_size(types::as_pair_idx(binding_pair)));
                     if (types::is_string(name_val) && types::is_pair(val_expr)) {
                         auto name_idx = types::as_string_idx(name_val);
                         auto name_str = string_at_or(name_idx);
-                        auto val = eval_data_as_code(pairs_[types::as_pair_idx(val_expr)].car, env,
-                                                     flat, pool);
+                        auto val = eval_data_as_code(
+                            pairs_.load_car(PairSlotId::from_size(types::as_pair_idx(val_expr))),
+                            env, flat, pool);
                         if (!val)
                             return val;
                         bindings.emplace_back(name_str, *val);
                     }
                 }
-                current = pairs_[types::as_pair_idx(current)].cdr;
+                current = pairs_.load_cdr(PairSlotId::from_size(types::as_pair_idx(current)));
             }
             // Create new env and bind
             Env new_env(&env);
@@ -17757,10 +17780,11 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
             TwPinResult pin_last(last);
             while (types::is_pair(body_current)) {
                 auto elem_pair = types::as_pair_idx(body_current);
-                last = eval_data_as_code(pairs_[elem_pair].car, new_env, flat, pool);
+                last = eval_data_as_code(pairs_.load_car(PairSlotId::from_size(elem_pair)), new_env,
+                                         flat, pool);
                 if (!last)
                     return last;
-                body_current = pairs_[elem_pair].cdr;
+                body_current = pairs_.load_cdr(PairSlotId::from_size(elem_pair));
             }
             return last;
         }
@@ -17792,11 +17816,12 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
         auto current = cdr_val;
         while (types::is_pair(current)) {
             auto arg_pair = types::as_pair_idx(current);
-            auto arg_val = eval_data_as_code(pairs_[arg_pair].car, env, flat, pool);
+            auto arg_val = eval_data_as_code(pairs_.load_car(PairSlotId::from_size(arg_pair)), env,
+                                             flat, pool);
             if (!arg_val)
                 return arg_val;
             args.push_back(*arg_val);
-            current = pairs_[arg_pair].cdr;
+            current = pairs_.load_cdr(PairSlotId::from_size(arg_pair));
         }
         // Issue #441 / #1357: call count + optional render latency.
         // Issue #4690: a closure-form while parks its thunk's diagnostic.
@@ -17837,8 +17862,8 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
         auto current = cdr_val;
         while (types::is_pair(current)) {
             auto arg_pair = types::as_pair_idx(current);
-            cargs.push_back(pairs_[arg_pair].car);
-            current = pairs_[arg_pair].cdr;
+            cargs.push_back(pairs_.load_car(PairSlotId::from_size(arg_pair)));
+            current = pairs_.load_cdr(PairSlotId::from_size(arg_pair));
         }
         // Build tail env with regular params bound.
         Env tail_env(&env);
@@ -17898,11 +17923,12 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
                 auto current = cdr_val;
                 while (types::is_pair(current)) {
                     auto arg_pair = types::as_pair_idx(current);
-                    auto arg_val = eval_data_as_code(pairs_[arg_pair].car, env, flat, pool);
+                    auto arg_val = eval_data_as_code(
+                        pairs_.load_car(PairSlotId::from_size(arg_pair)), env, flat, pool);
                     if (!arg_val)
                         return arg_val;
                     cargs.push_back(*arg_val);
-                    current = pairs_[arg_pair].cdr;
+                    current = pairs_.load_cdr(PairSlotId::from_size(arg_pair));
                 }
                 // Create tail env and apply
                 Env tail_env = materialize_call_env(cl);

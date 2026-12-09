@@ -100,6 +100,15 @@ public:
                         std::memory_order_relaxed))};
     }
 
+    // Single-field reads with the same fail-closed policy. These are the
+    // typed replacements for `pairs_[i].car` / `.cdr` in the interpreter.
+    [[nodiscard]] types::EvalValue load_car(PairSlotId slot) const noexcept {
+        return load_car_relaxed(slot.raw());
+    }
+    [[nodiscard]] types::EvalValue load_cdr(PairSlotId slot) const noexcept {
+        return load_cdr_relaxed(slot.raw());
+    }
+
     bool store_slot(PairSlotId slot, Pair v) noexcept {
         const std::size_t idx = slot.raw();
         if (!slot_in_range(idx)) [[unlikely]]
