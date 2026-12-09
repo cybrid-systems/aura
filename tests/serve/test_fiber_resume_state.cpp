@@ -38,6 +38,27 @@ using aura::serve::FiberState;
 
 int main() {
     std::println("=== Issue #2468: Fiber::resume() UB guard (Done/Reclaimed pre-check) ===");
+
+    // 2026-12-09 review: FiberState is a closed state machine; pin the edge
+    // table and the terminal-Done rule at compile time so a later scheduler
+    // edit cannot silently widen it. Self-transitions stay legal (a no-op
+    // must never abort).
+    using aura::serve::fiber_state_transition_legal;
+    using aura::serve::FiberState;
+    static_assert(fiber_state_transition_legal(FiberState::Ready, FiberState::Running));
+    static_assert(fiber_state_transition_legal(FiberState::Ready, FiberState::Waiting));
+    static_assert(fiber_state_transition_legal(FiberState::Ready, FiberState::Done));
+    static_assert(fiber_state_transition_legal(FiberState::Running, FiberState::Ready));
+    static_assert(fiber_state_transition_legal(FiberState::Running, FiberState::Waiting));
+    static_assert(fiber_state_transition_legal(FiberState::Running, FiberState::Done));
+    static_assert(fiber_state_transition_legal(FiberState::Waiting, FiberState::Ready));
+    static_assert(fiber_state_transition_legal(FiberState::Waiting, FiberState::Running));
+    static_assert(fiber_state_transition_legal(FiberState::Waiting, FiberState::Done));
+    static_assert(fiber_state_transition_legal(FiberState::Done, FiberState::Done));
+    static_assert(!fiber_state_transition_legal(FiberState::Done, FiberState::Ready));
+    static_assert(!fiber_state_transition_legal(FiberState::Done, FiberState::Running));
+    static_assert(!fiber_state_transition_legal(FiberState::Done, FiberState::Waiting));
+
     CHECK(true, "issue stamp #2468");
 
     // ── AC4: source-cite ─────────────────────────────────────────

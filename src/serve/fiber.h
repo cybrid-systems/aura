@@ -314,6 +314,30 @@ enum class FiberState : uint8_t {
     Done,    // completed
 };
 
+// 2026-12-09 review: the scheduler used to write state_ from ~20 sites with
+// no edge check, so a resurrect (Done -> Running), a duplicate Done, or a
+// rewound Running -> Waiting was only ever caught by a chaos soak. The table
+// is the single source of truth for legal edges.
+//
+// Self-transitions are legal: several paths re-stamp the state they already
+// hold, and a no-op must never abort (the GC phase-graph lesson from the
+// 2026-12-09 contract round).
+inline constexpr bool fiber_state_transition_legal(FiberState from, FiberState to) noexcept {
+    if (from == to)
+        return true;
+    switch (from) {
+        case FiberState::Ready:
+            return to == FiberState::Running || to == FiberState::Waiting || to == FiberState::Done;
+        case FiberState::Running:
+            return to == FiberState::Ready || to == FiberState::Waiting || to == FiberState::Done;
+        case FiberState::Waiting:
+            return to == FiberState::Ready || to == FiberState::Running || to == FiberState::Done;
+        case FiberState::Done:
+            return false; // terminal: no resurrection
+    }
+    return false;
+}
+
 // Issue #1584: structured Fiber::join result.
 enum class JoinStatus : uint8_t {
     Ok = 0,        // target(s) completed
@@ -938,7 +962,16 @@ public:
     std::uint64_t bump_wait_generation() noexcept {
         return wait_gen_.fetch_add(1, std::memory_order_acq_rel) + 1;
     }
-    void set_state(FiberState s) { state_.store(s, std::memory_order_release); }
+    void set_state(FiberState s) {
+        // 2026-12-09 review: a debug-only edge gate. Release keeps the plain
+        // release store (no read, no policy change): a state machine bug then
+        // still surfaces in debug/ASan runs and chaos soaks, but production
+        // cannot newly wedge a worker on a missing edge.
+#if !defined(NDEBUG)
+        contract_assert(fiber_state_transition_legal(state_.load(std::memory_order_acquire), s));
+#endif
+        state_.store(s, std::memory_order_release);
+    }
     // Issue #5528: a deadline park is only woken by the owner
     // scheduler's run loop (Scheduler::take_expired_park_deadlines). A fiber
     // with no owner scheduler (thread backend) has no deadline consumer, so
