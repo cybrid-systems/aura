@@ -73,8 +73,6 @@ template <class Kind> struct SlotIndex {
     using kind = Kind;
     static_assert(std::is_empty_v<Kind>, "slot kind tags are empty structs");
 
-    std::uint32_t value = 0;
-
     constexpr SlotIndex() noexcept = default;
 
     // The only conversion from an untyped id. Named so a review can grep
@@ -88,13 +86,15 @@ template <class Kind> struct SlotIndex {
     [[nodiscard]] static constexpr SlotIndex from_size(std::size_t raw) noexcept {
         return SlotIndex(static_cast<std::uint32_t>(raw));
     }
-    [[nodiscard]] constexpr std::uint32_t raw() const noexcept { return value; }
+    [[nodiscard]] constexpr std::uint32_t raw() const noexcept { return value_; }
 
     friend constexpr bool operator==(SlotIndex, SlotIndex) = default;
 
 private:
+    std::uint32_t value_ = 0;
+
     constexpr explicit SlotIndex(std::uint32_t raw) noexcept
-        : value(raw) {}
+        : value_(raw) {}
 };
 
 using PairSlotId = SlotIndex<PairSlotKind>;
@@ -104,11 +104,11 @@ using VectorSlotId = SlotIndex<VectorSlotKind>;
 // The mutable-access surface a heap must offer to share mark / remap /
 // compact algorithms. See the header comment for what it does NOT promise.
 template <class H, class Kind>
-concept SlotHeap = requires(H& h, const H& ch, SlotIndex<Kind> slot) {
+concept SlotHeap = requires(H& heap, const H& const_heap, SlotIndex<Kind> slot) {
     typename H::value_type;
-    { ch.load_slot(slot) } -> std::same_as<typename H::value_type>;
-    { h.store_slot(slot, std::declval<typename H::value_type>()) } -> std::same_as<bool>;
-    { ch.slot_count() } -> std::convertible_to<std::size_t>;
+    { const_heap.load_slot(slot) } -> std::same_as<typename H::value_type>;
+    { heap.store_slot(slot, std::declval<typename H::value_type>()) } -> std::same_as<bool>;
+    { const_heap.slot_count() } -> std::convertible_to<std::size_t>;
 };
 
 } // namespace aura::compiler
