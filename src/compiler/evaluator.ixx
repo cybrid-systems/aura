@@ -6435,6 +6435,11 @@ public:
             std::unordered_set<std::uint64_t> live_tw;
             std::unordered_set<std::uint64_t> seen_ir;
             std::vector<std::unique_lock<std::shared_mutex>> locks;
+            // 2026-12-09: which shards tw_closure_sweep_lock actually took.
+            // A shard that stays locked (a body parked holding it) is
+            // deferred: its dead closures stay for the next collect instead
+            // of blocking the whole collection inside the epoch.
+            std::vector<char> held;
         } closure_sweep;
         // Issue #5761: the env-frame half of the sweep, same shape. The
         // mark's verdict (which frames died this epoch) and the freelist are
@@ -6447,6 +6452,12 @@ public:
             bool armed = false;
             std::vector<EnvId> dead;
             std::vector<std::unique_lock<std::shared_mutex>> locks;
+            // 2026-12-09: shard locks actually taken (see ClosureSweep::held).
+            // A frame whose shard was deferred keeps its bindings until the
+            // next collect; its id is already on the freelist and an
+            // allocator that reuses it re-initializes the frame, so skipping
+            // the clear is safe.
+            std::vector<char> held;
         } frame_sweep;
         // Issue #5761: capture snapshots of the frames this epoch freelisted.
         // The cache is a pure cache (a miss rebuilds from the live frame, and

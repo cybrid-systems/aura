@@ -3037,6 +3037,56 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     reset_gc_defer_backpressure();
 }
 
+// 2026-12-09: bound the shard-lock acquisition the in-epoch sweeps do.
+//
+// The collector takes the shards while the parked bodies are stopped. A body
+// that parked while holding one (a walker safepoint can be reached from a
+// path that holds a shard lock) would block that acquisition forever: the
+// collector then never releases the epoch, so every parked body waits
+// forever as well. dist saw exactly that shape - the #5761 env-frame
+// regression's child sat >200 s (its fiber:join ceiling is 200 s, as is the
+// harness' per-run cap) while its private_heap sibling finished in 64 s.
+//
+// A shard that does not come within the bound is deferred: nothing of it is
+// swept this epoch, which only retains its dead entries until the next
+// collect (a reused frame id is re-initialized by the allocator; a retained
+// closure is re-judged next cycle). The alternative, blocking, trades a
+// bounded retention for a process-wide stall.
+namespace {
+    constexpr auto kTwSweepShardLockBound = std::chrono::milliseconds(20);
+
+    // libstdc++'s shared_mutex is not TimedLockable (no try_lock_for), so the
+    // bound is a bounded try_lock loop: short sleeps, never a blocking lock().
+    bool tw_sweep_shard_try_lock(std::unique_lock<std::shared_mutex>& lk, const char* what,
+                                 std::size_t shard) noexcept {
+        const auto deadline = std::chrono::steady_clock::now() + kTwSweepShardLockBound;
+        for (;;) {
+            try {
+                if (lk.try_lock())
+                    return true;
+            } catch (...) {
+                // [SILENCE-PRIM-#5761] shared_mutex::try_lock can only report
+                // a system_error here (no owner-deadlock detection on this
+                // path); a failed attempt is the same outcome as a missed
+                // shard - the caller defers it.
+                return false;
+            }
+            if (std::chrono::steady_clock::now() >= deadline)
+                break;
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+        }
+        // One line per process: a deferral is a real signal (the sweep could
+        // not take a shard at the stop) and would otherwise be invisible.
+        static std::atomic<bool> warned{false};
+        if (!warned.exchange(true, std::memory_order_relaxed))
+            std::fprintf(stderr,
+                         "[gc] %s sweep: shard %zu stayed locked for >%lld ms at the "
+                         "stop; deferred to the next collect\n",
+                         what, shard, static_cast<long long>(kTwSweepShardLockBound.count()));
+        return false;
+    }
+} // namespace
+
 // Issue #5761: take every closure shard lock for the sweep armed by
 // reclaim_tw_unreachable. Called while the epoch still holds, so the map
 // the threads see once released is either swept or locked.
@@ -3046,9 +3096,14 @@ void Evaluator::tw_closure_sweep_lock(TwSweepDeferred& d) {
         return;
     aura::compiler::lock_order::AuditScope lo_closures(aura::compiler::lock_order::Level::Closures);
     job.locks.clear();
+    job.held.assign(kClosuresShardCount, 0);
     job.locks.reserve(kClosuresShardCount);
     for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
-        job.locks.emplace_back(closures_shards_[cl_i].mu);
+        job.locks.emplace_back(closures_shards_[cl_i].mu, std::defer_lock);
+    for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i) {
+        if (tw_sweep_shard_try_lock(job.locks[cl_i], "closure", cl_i))
+            job.held[cl_i] = 1;
+    }
 }
 
 // Issue #5761: the closure sweep, after the parked threads were released.
@@ -3076,6 +3131,10 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
         bump_closures_apply_epoch();
         drop_apply_closure_tls();
         for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i) {
+            // 2026-12-09: a shard the in-epoch acquisition could not take is
+            // deferred whole; its dead closures are re-judged next collect.
+            if (cl_i >= job.held.size() || job.held[cl_i] == 0)
+                continue;
             auto& map = closures_shards_[cl_i].map;
             for (auto it = map.begin(); it != map.end();) {
                 const auto id = it->first;
@@ -3093,6 +3152,7 @@ void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
             job.locks[cl_i].unlock();
         }
         job.locks.clear();
+        job.held.clear();
     }
     // Issue #5819: the fallback stamp prune takes closure shard locks, so
     // it runs after the deferred frame sweep has released the env shards;
@@ -3111,9 +3171,14 @@ void Evaluator::tw_frame_sweep_lock(TwSweepDeferred& d) {
     if (!job.armed)
         return;
     job.locks.clear();
+    job.held.assign(kEnvFramesShardCount, 0);
     job.locks.reserve(kEnvFramesShardCount);
     for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-        job.locks.emplace_back(env_frame_shards_[ef_i].mu);
+        job.locks.emplace_back(env_frame_shards_[ef_i].mu, std::defer_lock);
+    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i) {
+        if (tw_sweep_shard_try_lock(job.locks[ef_i], "frame", ef_i))
+            job.held[ef_i] = 1;
+    }
 }
 
 // Issue #5761: clear the frames the mark found dead, after the parked
@@ -3133,6 +3198,11 @@ void Evaluator::tw_frame_sweep_run(TwSweepDeferred& d) {
     for (const EnvId id : job.dead)
         by_shard[env_frame_shard_index(id)].push_back(id);
     for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i) {
+        // 2026-12-09: a deferred shard keeps its dead frames until the next
+        // collect (their ids are already on the freelist and a reuse
+        // re-initializes the frame).
+        if (ef_i >= job.held.size() || job.held[ef_i] == 0)
+            continue;
         for (const EnvId id : by_shard[ef_i]) {
             if (id >= env_frames_.size())
                 continue;
@@ -3147,6 +3217,7 @@ void Evaluator::tw_frame_sweep_run(TwSweepDeferred& d) {
         job.locks[ef_i].unlock();
     }
     job.locks.clear();
+    job.held.clear();
     job.dead.clear();
 }
 
