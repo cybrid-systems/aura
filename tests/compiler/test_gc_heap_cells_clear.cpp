@@ -146,6 +146,9 @@ static void ac6_pair_read_path() {
     CHECK(vr.has_value() && as_int(*vr) == 20, "AC6: vector-ref");
     auto vset = cs.eval("(let ((v (vector 1 2))) (vector-set! v 0 9) (vector-ref v 0))");
     CHECK(vset.has_value() && as_int(*vset) == 9, "AC6: vector-set! typed slot");
+    // String slots keep their payload/space tag; the heap accessor is fail-closed.
+    auto slen = cs.eval("(string-length \"abcd\")");
+    CHECK(slen.has_value() && as_int(*slen) == 4, "AC6: string-length read door");
 }
 
 // AC4: gate

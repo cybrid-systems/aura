@@ -7742,7 +7742,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
             if (sidx < string_arena_owner_.size() && string_arena_owner_[sidx] != 0) {
                 string_arena_owner_[sidx] = 0;
                 ++promoted_objs;
-                const std::size_t slen = sidx < string_heap_.size() ? string_heap_[sidx].size() : 0;
+                const std::size_t slen =
+                    sidx < string_heap_.size() ? string_heap_.string_ref_at(sidx).size() : 0;
                 promoted_bytes += sizeof(std::string) + slen;
                 file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
             }

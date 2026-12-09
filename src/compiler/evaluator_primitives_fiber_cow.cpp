@@ -690,7 +690,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
             return std::nullopt;
         const auto sidx = as_string_idx(pr.car);
         if (sidx >= ev.string_heap_.size() ||
-            std::string_view(ev.string_heap_[sidx]) != kAtomicCounterTag4761)
+            std::string_view(ev.string_heap_.string_ref_at(sidx)) != kAtomicCounterTag4761)
             return std::nullopt;
         const auto idx = as_int(pr.cdr);
         if (idx < 0)
