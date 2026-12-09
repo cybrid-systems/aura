@@ -158,6 +158,9 @@ class EvoTrialLiveHeap(unittest.TestCase):
         self.assertLessEqual(b["escape_gate_entries"] - a["escape_gate_entries"], 8)
         self.assertLessEqual(b["switch_snaps"] - a["switch_snaps"], 8)
         self.assertLessEqual(b["env_frames"] - a["env_frames"], 8)
+        # #5722 added the closures counter to the memory-evidence JSON; it is a
+        # structural count, so a steady-state run may not grow it unboundedly.
+        self.assertLessEqual(b["closures"] - a["closures"], 8)
 
     def test_steady_state_heap_growth_is_noise(self) -> None:
         a = self.samples["S4500"]
