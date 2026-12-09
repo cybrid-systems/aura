@@ -6713,8 +6713,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
             if (tlab->epoch == cur_epoch) {
                 if (tlab->free_n > 0) {
                     const std::size_t id = tlab->free_buf[--tlab->free_n];
-                    pairs_[id].car = car;
-                    pairs_[id].cdr = cdr;
+                    (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
                     pair_arena_owner_.set(id, owner_id);
                     if (pace_shared)
                         ++tlab->pending_shared_allocs;
@@ -6794,8 +6793,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                         if (popped > 0) {
                             gc_tlab_refills_total_.fetch_add(1, std::memory_order_relaxed);
                             const std::size_t id = tlab->free_buf[--tlab->free_n];
-                            pairs_[id].car = car;
-                            pairs_[id].cdr = cdr;
+                            (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
                             pair_arena_owner_.set(id, owner_id);
                             if (pace_shared)
                                 ++tlab->pending_shared_allocs;
@@ -6876,8 +6874,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
         if (id >= pairs_.size())
             continue;
         pair_on_freelist_.clear(id);
-        pairs_[id].car = car;
-        pairs_[id].cdr = cdr;
+        (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
         if (id < g_pair_slots.size() && g_pair_slots[id]) {
             g_pair_slots[id]->car = car.val;
             g_pair_slots[id]->cdr = cdr.val;
@@ -6940,8 +6937,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
             continue;
         pair_on_freelist_.clear(id);
         const types::EvalValue car = items[i - 1];
-        pairs_[id].car = car;
-        pairs_[id].cdr = out;
+        (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, out});
         if (id < g_pair_slots.size() && g_pair_slots[id]) {
             g_pair_slots[id]->car = car.val;
             g_pair_slots[id]->cdr = out.val;
@@ -7224,8 +7220,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
             if (id >= pairs_.size())
                 continue;
             pair_on_freelist_.clear(id);
-            pairs_[id].car = car;
-            pairs_[id].cdr = cdr;
+            (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
             if (id < g_pair_slots.size() && g_pair_slots[id]) {
                 g_pair_slots[id]->car = car.val;
                 g_pair_slots[id]->cdr = cdr.val;
@@ -7569,8 +7564,7 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
             if (id >= pairs_.size())
                 continue;
             pair_on_freelist_.clear(id);
-            pairs_[id].car = car;
-            pairs_[id].cdr = cdr;
+            (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
             if (id < g_pair_slots.size() && g_pair_slots[id]) {
                 g_pair_slots[id]->car = car.val;
                 g_pair_slots[id]->cdr = cdr.val;

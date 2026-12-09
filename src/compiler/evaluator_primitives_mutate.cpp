@@ -3183,18 +3183,19 @@ template <typename Ctx> void RegSplitParts::register_mutate_as_stable_ref_primit
                     const auto p_fiber = ev.pairs_.size();
                     ev.pairs_.push_back(
                         {make_int(static_cast<std::int64_t>(ref.fiber_id)), make_void()});
-                    ev.pairs_[p_cow].cdr = make_pair(p_fiber);
+                    (void)ev.pairs_.store_cdr(PairSlotId::from_size(p_cow), make_pair(p_fiber));
                     tail = p_fiber;
                     if (ref.boundary_pinned) {
                         const auto p_boundary = ev.pairs_.size();
                         ev.pairs_.push_back({make_bool(ref.boundary_pinned), make_void()});
-                        ev.pairs_[p_fiber].cdr = make_pair(p_boundary);
+                        (void)ev.pairs_.store_cdr(PairSlotId::from_size(p_fiber),
+                                                  make_pair(p_boundary));
                         tail = p_boundary;
                     }
                 } else if (ref.boundary_pinned) {
                     const auto p_boundary = ev.pairs_.size();
                     ev.pairs_.push_back({make_bool(ref.boundary_pinned), make_void()});
-                    ev.pairs_[p_cow].cdr = make_pair(p_boundary);
+                    (void)ev.pairs_.store_cdr(PairSlotId::from_size(p_cow), make_pair(p_boundary));
                     tail = p_boundary;
                 }
                 if (ref.install_id_at_capture != 0) {
@@ -3202,16 +3203,16 @@ template <typename Ctx> void RegSplitParts::register_mutate_as_stable_ref_primit
                     ev.pairs_.push_back(
                         {make_int(static_cast<std::int64_t>(ref.install_id_at_capture)),
                          make_void()});
-                    ev.pairs_[tail].cdr = make_pair(p_inst);
+                    (void)ev.pairs_.store_cdr(PairSlotId::from_size(tail), make_pair(p_inst));
                 }
                 // Wire the spine: (tenant . (cow . ...)) ← (cow . ...)
-                ev.pairs_[p_tenant].cdr = make_pair(p_cow);
+                (void)ev.pairs_.store_cdr(PairSlotId::from_size(p_tenant), make_pair(p_cow));
                 // (wrap . (tenant . (cow . ...))) ← (tenant . ...)
-                ev.pairs_[p_wrap].cdr = make_pair(p_tenant);
+                (void)ev.pairs_.store_cdr(PairSlotId::from_size(p_wrap), make_pair(p_tenant));
                 // (gen . (wrap . (tenant . (cow . ...))) ← (wrap . ...)
-                ev.pairs_[p_gen].cdr = make_pair(p_wrap);
+                (void)ev.pairs_.store_cdr(PairSlotId::from_size(p_gen), make_pair(p_wrap));
                 // (id . (gen . (wrap . (tenant . (cow . ...))) ← (gen . ...)
-                ev.pairs_[p_id].cdr = make_pair(p_gen);
+                (void)ev.pairs_.store_cdr(PairSlotId::from_size(p_id), make_pair(p_gen));
                 return make_pair(p_id);
             };
             if (!hard)
