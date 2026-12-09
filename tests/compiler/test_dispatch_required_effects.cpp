@@ -3650,7 +3650,8 @@ static void ac4518_inrange_apply_encoding_f64_readers() {
         if (lend != std::string::npos) {
             const auto win = rt_src.substr(apos, lend - apos);
             const auto gate = win.find("inrange_slot_tenant_allows");
-            const auto copy = win.find("args.push_back(ev.pairs_[idx].car)");
+            const auto copy =
+                win.find("args.push_back(ev.pairs_.load_car(PairSlotId::from_size(idx)))");
             CHECK(gate != std::string::npos && copy != std::string::npos && gate < copy,
                   "4518: apply gate precedes the arg-vector build");
             const auto jit_gate = win.find("check_workspace_isolation");
@@ -3688,7 +3689,7 @@ static void ac4518_inrange_apply_encoding_f64_readers() {
         if (p != std::string::npos) {
             const auto win = char_src.substr(p, 1600);
             const auto gate = win.find("inrange_slot_tenant_allows");
-            const auto copy = win.find(".car");
+            const auto copy = win.find("ev.pairs_.load_car(PairSlotId::from_size(idx))");
             CHECK(gate != std::string::npos && copy != std::string::npos && gate < copy,
                   "4518: list->string gate precedes the car copy");
         }
