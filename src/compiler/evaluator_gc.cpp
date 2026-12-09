@@ -250,9 +250,9 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
             }
         }
         for (std::size_t i = 0; i < cells_.size(); ++i) {
-            EvalValue c = cells_[i];
+            EvalValue c = cells_.load_slot(CellSlotId::from_size(i));
             rewrite(c);
-            cells_[i] = c;
+            (void)cells_.store_slot(CellSlotId::from_size(i), c);
         }
         for (auto& vec : vector_heap_) {
             for (auto& e : vec)
@@ -2383,7 +2383,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         std::scoped_lock lock(alloc_storage_lock_);
         roots.reserve(cells_.size() + 4096);
         for (std::size_t i = 0; i < cells_.size(); ++i)
-            roots.push_back(cells_[i]);
+            roots.push_back(cells_.load_slot(CellSlotId::from_size(i)));
     }
     auto push_env = [&](const Env& e) {
         // Issue #4717: e may be the shared top env, appended by another body.
@@ -4103,7 +4103,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 continue;
             }
             if (!cell_on_freelist_eval_[i])
-                cells_[i] = voidv;
+                (void)cells_.store_slot(CellSlotId::from_size(i), voidv);
             cell_on_freelist_eval_[i] = 1;
             cell_reuse_eval_.push_back(i);
         }
@@ -4747,7 +4747,7 @@ void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
     if (index < st->seen_ev_cell.size())
         st->seen_ev_cell[index] = 1;
     if (index < cells_.size())
-        inc_gc_satb_push(cells_[index]);
+        inc_gc_satb_push(cells_.load_slot(CellSlotId::from_size(index)));
 }
 
 void Evaluator::inc_gc_note_frame_reuse(EnvId index) noexcept {
@@ -5150,7 +5150,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     for (std::size_t idx = beg; idx < end; ++idx) {
                         if (st.seen_ev_cell[idx] != 1)
                             continue;
-                        const EvalValue cv = cells_[idx];
+                        const EvalValue cv = cells_.load_slot(CellSlotId::from_size(idx));
                         if (!gc_raw_is_no_pointer_imm(cv.val))
                             st.work.push_back(cv);
                     }
@@ -6170,7 +6170,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if ((i < st.cell_free_at_mark.size() && st.cell_free_at_mark[i]) ||
                         cell_on_freelist_eval_[i])
                         continue;
-                    cells_[i] = voidv;
+                    (void)cells_.store_slot(CellSlotId::from_size(i), voidv);
                     cell_on_freelist_eval_[i] = 1;
                     cell_reuse_eval_.push_back(i);
                     ++st.freed_cells;
@@ -7850,7 +7850,7 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
                 }
                 if (ci < cells_.size()) {
-                    inner = cells_[ci];
+                    inner = cells_.load_slot(CellSlotId::from_size(ci));
                     have = true;
                 }
             }
@@ -8000,7 +8000,7 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                     if (clear_sticky_idle && id < sticky_st->seen_ev_cell.size())
                         sticky_st->seen_ev_cell[id] = 0;
                     if (id < cells_.size()) {
-                        cells_[id] = voidv;
+                        (void)cells_.store_slot(CellSlotId::from_size(id), voidv);
                         if (cell_on_freelist_eval_.size() <= id)
                             cell_on_freelist_eval_.resize(id + 1, 0);
                         if (!cell_on_freelist_eval_[id]) {

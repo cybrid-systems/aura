@@ -564,14 +564,14 @@ std::optional<std::string> Evaluator::apply_module_export_filter(Env* mod_env) {
             if (ci >= cells_.size())
                 return std::string("export '" + exp + "' has invalid cell");
             cell_idx = ci;
-            actual = cells_[ci];
+            actual = cells_.load_slot(CellSlotId::from_size(ci));
         }
         if (types::is_void(actual)) {
             auto slot = primitives_.slot_for_name(exp);
             if (slot != std::numeric_limits<std::size_t>::max()) {
                 auto prim = types::make_primitive(slot);
                 if (cell_idx)
-                    cells_[*cell_idx] = prim;
+                    (void)cells_.store_slot(CellSlotId::from_size(*cell_idx), prim);
                 continue;
             }
             return std::string("export '" + exp +
@@ -654,7 +654,7 @@ void Evaluator::ingest_loaded_module_type_sigs(const std::string& resolved, Env*
         if (types::is_cell(actual)) {
             auto cid = types::as_cell_id(actual);
             if (cid < cells_.size())
-                actual = cells_[cid];
+                actual = cells_.load_slot(CellSlotId::from_size(cid));
         }
         if (types::is_closure(actual)) {
             auto cid = types::as_closure_id(actual);

@@ -4998,7 +4998,8 @@ ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::Fla
         // Dereference cell and convert the inner value
         auto cid = as_cell_id(data);
         if (cid < cells_.size())
-            return data_to_flat(cells_[cid], flat, pool, depth + 1);
+            return data_to_flat(cells_.load_slot(CellSlotId::from_size(cid)), flat, pool,
+                                depth + 1);
     }
     return ast::NULL_NODE;
 }
@@ -7640,7 +7641,7 @@ void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym
         if (ci > 0xffffffffu)
             return true;
         const auto idx = static_cast<std::size_t>(ci);
-        if (idx < cells_.size() && !is_void(cells_[idx]))
+        if (idx < cells_.size() && !is_void(cells_.load_slot(CellSlotId::from_size(idx))))
             store(NameResEntry::Kind::Cell, static_cast<std::uint32_t>(ci));
         return true;
     };
@@ -7657,7 +7658,7 @@ void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym
         }
         if (is_cell(raw)) {
             const auto ci = as_cell_id(raw);
-            if (ci < cells_.size() && cells_[ci] == bound) {
+            if (ci < cells_.size() && cells_.load_slot(CellSlotId::from_size(ci)) == bound) {
                 store(NameResEntry::Kind::Cell, static_cast<std::uint32_t>(ci));
                 return true;
             }
@@ -7681,14 +7682,14 @@ void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym
         bool agrees = *topv == bound;
         if (!agrees && is_cell(bound)) {
             const auto ci = as_cell_id(bound);
-            if (ci < cells_.size() && cells_[ci] == *topv)
+            if (ci < cells_.size() && cells_.load_slot(CellSlotId::from_size(ci)) == *topv)
                 agrees = true;
         }
         // Issue #4599 follow-up: the SymId side may hold the re-def cell
         // while the string probe already dereferenced it.
         if (!agrees && is_cell(*topv)) {
             const auto ci = as_cell_id(*topv);
-            if (ci < cells_.size() && cells_[ci] == bound)
+            if (ci < cells_.size() && cells_.load_slot(CellSlotId::from_size(ci)) == bound)
                 agrees = true;
         }
         if (agrees) {
@@ -10131,7 +10132,7 @@ void Evaluator::remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym
         bool agrees = bound.has_value() && !is_primitive(*tv) && *tv == *bound;
         if (!agrees && bound && is_cell(*bound)) {
             const auto ci = as_cell_id(*bound);
-            if (ci < cells_.size() && cells_[ci] == *tv)
+            if (ci < cells_.size() && cells_.load_slot(CellSlotId::from_size(ci)) == *tv)
                 agrees = true;
         }
         // Issue #4599 follow-up: the mirror direction. A define-bound cell
@@ -10140,7 +10141,7 @@ void Evaluator::remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym
         // Deref the SymId side before refusing.
         if (!agrees && bound.has_value() && is_cell(*tv)) {
             const auto ci = as_cell_id(*tv);
-            if (ci < cells_.size() && cells_[ci] == *bound)
+            if (ci < cells_.size() && cells_.load_slot(CellSlotId::from_size(ci)) == *bound)
                 agrees = true;
         }
         if (!agrees)
@@ -10233,8 +10234,10 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                 if (!is_cell(*loc))
                     return EvalResult(*loc);
                 const auto ci = as_cell_id(*loc);
-                if (ci < cells_.size() && !is_void(cells_[static_cast<std::size_t>(ci)]))
-                    return EvalResult(cells_[static_cast<std::size_t>(ci)]);
+                if (ci < cells_.size() &&
+                    !is_void(cells_.load_slot(CellSlotId::from_size(static_cast<std::size_t>(ci)))))
+                    return EvalResult(
+                        cells_.load_slot(CellSlotId::from_size(static_cast<std::size_t>(ci))));
                 return std::nullopt;
             }
         }
@@ -10262,8 +10265,8 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         if (e.kind == NameResEntry::Kind::Cell) {
             if (&env != &top_)
                 return std::nullopt;
-            if (e.aux < cells_.size() && !is_void(cells_[e.aux]))
-                return EvalResult(cells_[e.aux]);
+            if (e.aux < cells_.size() && !is_void(cells_.load_slot(CellSlotId::from_size(e.aux))))
+                return EvalResult(cells_.load_slot(CellSlotId::from_size(e.aux)));
             return std::nullopt;
         }
         types::EvalValue fast_v{};
@@ -10294,7 +10297,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                 fn_val = cs.direct_val;
                 got_fn = true;
             } else if (cs.top_cell < cells_.size()) {
-                const auto cv = cells_[cs.top_cell];
+                const auto cv = cells_.load_slot(CellSlotId::from_size(cs.top_cell));
                 if (!is_void(cv) || cell_nil_assigned(cs.top_cell)) {
                     fn_val = cv;
                     got_fn = true;
@@ -10594,7 +10597,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                         fn_is_direct = true;
                         got_fn = true;
                     } else if (s.cell < cells_.size()) {
-                        const auto cv = cells_[s.cell];
+                        const auto cv = cells_.load_slot(CellSlotId::from_size(s.cell));
                         if (!is_void(cv) || cell_nil_assigned(s.cell)) {
                             fn_val = cv;
                             fn_top_cell = static_cast<std::uint32_t>(s.cell);
@@ -11763,7 +11766,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definemodule(EvalFlatCursor& cur,
     auto ci = alloc_cell(make_void());
     auto sidx = push_string_heap("%functor");
     me.bind(mod_name, make_cell(ci));
-    cells_[ci] = make_string(sidx);
+    (void)cells_.store_slot(CellSlotId::from_size(ci), make_string(sidx));
     return FlatStep::ret(make_string(sidx));
 
     return FlatStep::fall();
@@ -12509,7 +12512,7 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
             }
             const auto ci = static_cast<std::size_t>(as_cell_id(*loc));
             if (ci < cells_.size()) {
-                const auto cv = cells_[ci];
+                const auto cv = cells_.load_slot(CellSlotId::from_size(ci));
                 if (!is_void(cv) || cell_nil_assigned(ci)) {
                     out = cv;
                     return true;
@@ -12536,7 +12539,7 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
                 return true;
             }
             if (s.cell < cells_.size()) {
-                const auto cv = cells_[s.cell];
+                const auto cv = cells_.load_slot(CellSlotId::from_size(s.cell));
                 if (!is_void(cv) || cell_nil_assigned(s.cell)) {
                     out = cv;
                     return true;
@@ -12692,7 +12695,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                         if (is_cell(it->second)) {
                             const auto ci = as_cell_id(it->second);
                             if (ci < cells_.size())
-                                return cells_[ci];
+                                return cells_.load_slot(CellSlotId::from_size(ci));
                         }
                         return it->second;
                     }
@@ -12728,7 +12731,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     const auto cname_sv = p->resolve(v.sym_id);
                     if (!cname_sv.empty()) {
                         if (auto top_ci = top_env().lookup_cell_index(cname_sv);
-                            top_ci && *top_ci < cells_.size() && cells_[*top_ci] == *cval) {
+                            top_ci && *top_ci < cells_.size() &&
+                            cells_.load_slot(CellSlotId::from_size(*top_ci)) == *cval) {
                             auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
                             s.flat = f;
                             s.flat_uid = f->name_res_uid();
@@ -12762,7 +12766,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             const auto ci = as_cell_id(*cval);
             // Issue #4789: a cell that explicitly holds '()
             // is a value, not an uninitialized placeholder.
-            if (ci < cells_.size() && (!is_void(cells_[ci]) || cell_nil_assigned(ci))) {
+            if (ci < cells_.size() &&
+                (!is_void(cells_.load_slot(CellSlotId::from_size(ci))) || cell_nil_assigned(ci))) {
                 remember_resolved_var(current_id, v.sym_id, eval_env, *cval);
                 if (eval_env.parent() == nullptr) {
                     const auto cname_sv = p->resolve(v.sym_id);
@@ -12784,7 +12789,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                         }
                     }
                 }
-                return FlatStep::ret(EvalResult(cells_[ci]));
+                return FlatStep::ret(EvalResult(cells_.load_slot(CellSlotId::from_size(ci))));
             }
             // void cell / OOB: the prim-reexport decision
             // needs the name — take the full slow path.
@@ -12870,13 +12875,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     s.is_direct = false;
                 }
             }
-            if (ci < cells_.size() && !is_void(cells_[ci]))
-                return FlatStep::ret(cells_[ci]);
+            if (ci < cells_.size() && !is_void(cells_.load_slot(CellSlotId::from_size(ci))))
+                return FlatStep::ret(cells_.load_slot(CellSlotId::from_size(ci)));
             // Issue #4789: '() stored by let/letrec/define/
             // set! is the binding's value - never replace it
             // with a same-named primitive.
             if (ci < cells_.size() && cell_nil_assigned(ci))
-                return FlatStep::ret(cells_[ci]);
+                return FlatStep::ret(cells_.load_slot(CellSlotId::from_size(ci)));
             std::string var_name(name);
             auto slot = primitives_.slot_for_name(var_name);
             if (slot != std::numeric_limits<std::size_t>::max())
@@ -12890,7 +12895,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         if (v.sym_id != aura::ast::INVALID_SYM && !name.empty() && eval_env.parent() == nullptr &&
             !is_void(*val)) {
             if (auto top_ci = top_env().lookup_cell_index(name);
-                top_ci && *top_ci < cells_.size() && cells_[*top_ci] == *val) {
+                top_ci && *top_ci < cells_.size() &&
+                cells_.load_slot(CellSlotId::from_size(*top_ci)) == *val) {
                 auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
                 s.flat = f;
                 s.flat_uid = f->name_res_uid();
@@ -16918,7 +16924,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             continue;
         lambda_def[i] = 1;
         if (cell_ids[i] < cells_.size())
-            pre_lambda_cell[i] = cells_[cell_ids[i]];
+            pre_lambda_cell[i] = cells_.load_slot(CellSlotId::from_size(cell_ids[i]));
     }
     // Pure sequential multi-define broke module private
     // free-vars when a non-Lambda (*agents*) forced that
@@ -16931,7 +16937,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
         auto& mutable_env = const_cast<Env&>(eval_env);
         for (std::size_t i = 0; i < cell_ids.size() && i < letrec_defs.size(); ++i) {
             auto ci = cell_ids[i];
-            if (ci < cells_.size() && is_void(cells_[ci])) {
+            if (ci < cells_.size() && is_void(cells_.load_slot(CellSlotId::from_size(ci)))) {
                 mutable_env.unbind_local(letrec_defs[i].first);
                 if (p) {
                     auto s = const_cast<aura::ast::StringPool*>(p)->intern(letrec_defs[i].first);
@@ -16954,8 +16960,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
         // callers), so those still rebuild.
 
         if (&eval_env == &top_ && !f->has_dirty_subtree(d.second) && cell_ids[i] < cells_.size() &&
-            is_closure(cells_[cell_ids[i]])) {
-            const auto rcid = as_closure_id(cells_[cell_ids[i]]);
+            is_closure(cells_.load_slot(CellSlotId::from_size(cell_ids[i])))) {
+            const auto rcid = as_closure_id(cells_.load_slot(CellSlotId::from_size(cell_ids[i])));
             const auto dch = f->children(d.second);
             const auto want_body = dch.empty() ? aura::ast::NULL_NODE : dch[0];
             bool reuse = false;
@@ -16980,7 +16986,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             rollback_still_void_defs();
             return FlatStep::ret(val);
         }
-        cells_[cell_ids[i]] = *val;
+        (void)cells_.store_slot(CellSlotId::from_size(cell_ids[i]), *val);
         if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
             gc_card_mark_cell(cell_ids[i], *val);
     }
@@ -17015,7 +17021,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
                 }
             }
             if (later_lambda && !earlier_lambda) {
-                cells_[cell_ids[i]] = snap;
+                (void)cells_.store_slot(CellSlotId::from_size(cell_ids[i]), snap);
                 if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
                     gc_card_mark_cell(cell_ids[i], snap);
                 continue;
@@ -17037,7 +17043,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             return FlatStep::ret(
                 finish_begin_child(std::move(val), v.child(letrec_idx[i]), file_root, f));
         }
-        cells_[cell_ids[i]] = *val;
+        (void)cells_.store_slot(CellSlotId::from_size(cell_ids[i]), *val);
         if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
             gc_card_mark_cell(cell_ids[i], *val);
     }
@@ -17706,7 +17712,7 @@ Evaluator::eval_data_forms_bind(const types::EvalValue& data, const Env& env, as
                     {
                         std::shared_lock<std::shared_mutex> rlock(
                             closures_shards_[closures_shard_index(cid)].mu);
-                        cells_[ci] = make_closure(cid);
+                        (void)cells_.store_slot(CellSlotId::from_size(ci), make_closure(cid));
                         return make_closure(cid);
                     }
                 }
@@ -17900,7 +17906,7 @@ Evaluator::eval_data_forms_apply(const types::EvalValue& data, const Env& env, a
         if (types::is_cell(fn_val)) {
             auto ci = types::as_cell_id(fn_val);
             if (ci < cells_.size())
-                fn_val = cells_[ci];
+                fn_val = cells_.load_slot(CellSlotId::from_size(ci));
         }
         if (types::is_closure(fn_val)) {
             auto cid = types::as_closure_id(fn_val);

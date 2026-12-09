@@ -483,31 +483,31 @@ void RegSplitParts::register_fiber_overlay_primitives(
     // (mutate :overlay-get name default) — overlay value, else the committed
     // env value, else default. The read copies one EvalValue: a concurrent
     // commit/rebind can only be observed before or after, never torn.
-    ev.primitives().add_hidden("mw:overlay-get",
-                               [&ev, &reg, owner, deny](std::span<const EvalValue> a) -> EvalValue {
-                                   if (auto denied = deny(ev, "fiber"))
-                                       return *denied;
-                                   if (a.empty())
-                                       return make_bool(false);
-                                   const std::string name = overlay_arg_name(ev.string_heap_, a[0]);
-                                   if (name.empty())
-                                       return a.size() > 1 ? a[1] : make_bool(false);
-                                   EvalValue local = make_void();
-                                   if (reg.read(owner, fiber_cow_overlay_key(), name, local))
-                                       return local;
-                                   if (auto committed = ev.top_env().lookup(name)) {
-                                       // Top-level defines bind a cell (Env::bind(make_cell(ci)));
-                                       // resolve it so the caller sees the value the evaluator
-                                       // would see.
-                                       if (is_cell(*committed)) {
-                                           const auto ci = as_cell_id(*committed);
-                                           if (ci < ev.cells_.size())
-                                               return ev.cells_[ci];
-                                       }
-                                       return *committed;
-                                   }
-                                   return a.size() > 1 ? a[1] : make_bool(false);
-                               });
+    ev.primitives().add_hidden(
+        "mw:overlay-get", [&ev, &reg, owner, deny](std::span<const EvalValue> a) -> EvalValue {
+            if (auto denied = deny(ev, "fiber"))
+                return *denied;
+            if (a.empty())
+                return make_bool(false);
+            const std::string name = overlay_arg_name(ev.string_heap_, a[0]);
+            if (name.empty())
+                return a.size() > 1 ? a[1] : make_bool(false);
+            EvalValue local = make_void();
+            if (reg.read(owner, fiber_cow_overlay_key(), name, local))
+                return local;
+            if (auto committed = ev.top_env().lookup(name)) {
+                // Top-level defines bind a cell (Env::bind(make_cell(ci)));
+                // resolve it so the caller sees the value the evaluator
+                // would see.
+                if (is_cell(*committed)) {
+                    const auto ci = as_cell_id(*committed);
+                    if (ci < ev.cells_.size())
+                        return ev.cells_.load_slot(CellSlotId::from_size(ci));
+                }
+                return *committed;
+            }
+            return a.size() > 1 ? a[1] : make_bool(false);
+        });
 
     // (mutate :overlay-has name) — overlay-local membership only.
     ev.primitives().add_hidden(
@@ -550,8 +550,8 @@ void RegSplitParts::register_fiber_overlay_primitives(
                     // interleave with a sibling commit of the same env.
                     // Bind a CELL, matching the evaluator top-level define
                     // shape (define binds make_cell(ci) then fills
-                    // cells_[ci]); a raw value binding would read as an
-                    // unboxed value to set!/lookup_cell_index.
+                    // cells_.load_slot(CellSlotId::from_size(ci))); a raw value binding would read
+                    // as an unboxed value to set!/lookup_cell_index.
                     //
                     // #4715 AC2: a define / set! captured by the
                     // interception already owns a private cell - publish
@@ -663,7 +663,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
             const auto ci = as_cell_id(fn);
             if (ci >= ev.cells_.size())
                 return std::nullopt;
-            fn = ev.cells_[ci];
+            fn = ev.cells_.load_slot(CellSlotId::from_size(ci));
         }
         if (is_primitive(fn)) {
             auto prim = ev.primitives_.slot_lookup_fast(as_primitive_slot(fn));
@@ -714,7 +714,7 @@ void RegSplitParts::register_fiber_atomic_primitives(
                 EvalValue old;
                 {
                     std::scoped_lock lk(atomic_rmw_mutex_4761());
-                    old = ev.cells_[ci];
+                    old = ev.cells_.load_slot(CellSlotId::from_size(ci));
                 }
                 const EvalValue arg[1] = {old};
                 auto nv = atomic_apply_4761(ev, a[1], arg);
@@ -725,8 +725,8 @@ void RegSplitParts::register_fiber_atomic_primitives(
                     return *nv;
                 {
                     std::scoped_lock lk(atomic_rmw_mutex_4761());
-                    if (ev.cells_[ci] == old) {
-                        ev.cells_[ci] = *nv;
+                    if (ev.cells_.load_slot(CellSlotId::from_size(ci)) == old) {
+                        (void)ev.cells_.store_slot(CellSlotId::from_size(ci), *nv);
                         if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
                             ev.gc_card_mark_cell(ci, *nv);
                         return *nv;

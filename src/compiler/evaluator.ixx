@@ -8148,7 +8148,7 @@ private:
             // Issue #4789: a reused id is a NEW cell - it must not keep the
             // previous cell's "explicitly holds '()" mark.
             cell_nil_assigned_.clear(id);
-            cells_[id] = v;
+            (void)cells_.store_slot(CellSlotId::from_size(id), v);
             clear_workspace_cell_bit(id);
             if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
                 inc_gc_note_cell_reuse(id);
@@ -8225,13 +8225,13 @@ public:
             // changes. Serializing that with the collector's cell walk is
             // the conservative path; the barrier is off for a pure loop.
             std::scoped_lock lock(alloc_storage_lock_);
-            gc_satb_write_slow(cells_[ci]);
-            cells_[ci] = v;
+            gc_satb_write_slow(cells_.load_slot(CellSlotId::from_size(ci)));
+            (void)cells_.store_slot(CellSlotId::from_size(ci), v);
             if (types::is_void(v))
                 note_cell_nil_assigned(ci);
             root = cell_workspace_root_.get(ci);
         } else {
-            cells_[ci] = v;
+            (void)cells_.store_slot(CellSlotId::from_size(ci), v);
             if (types::is_void(v))
                 note_cell_nil_assigned(ci);
             root = cell_workspace_root_.get(ci);
@@ -8262,7 +8262,7 @@ public:
             // Issue #5740: CellHeap blocks are stable, so the read is safe
             // without alloc_storage_lock_ while another body grows cells_.
             if (cell_index < cells_.size())
-                return cells_[cell_index];
+                return cells_.load_slot(CellSlotId::from_size(cell_index));
         }
         return value;
     }
