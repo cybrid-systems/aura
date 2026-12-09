@@ -145,7 +145,9 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=18911)
     parser.add_argument("--output", type=Path, default=SOAK / "out" / "mixed")
     parser.add_argument("--rss-limit-mib-per-hour", type=float, default=1.0)
-    parser.add_argument("--no-gate", action="store_true", help="report threshold failures without failing a completed workload")
+    parser.add_argument(
+        "--no-gate", action="store_true", help="report threshold failures without failing a completed workload"
+    )
     args = parser.parse_args()
 
     args.output.mkdir(parents=True, exist_ok=True)
