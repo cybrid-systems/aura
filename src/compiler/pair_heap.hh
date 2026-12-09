@@ -9,6 +9,7 @@
 // modernize-return-braced-init-list, portability-avoid-pragma-once,
 // readability-identifier-length)
 #pragma once
+#include <stdexcept>
 
 // Issue #5740: stable-address chunked PairHeap, PairOwnerHeap, and per-thread
 // PairTlab lock-free bump allocator.
@@ -28,6 +29,7 @@ public:
     static constexpr std::size_t kBlockSize = std::size_t{1} << kBlockShift;
     static constexpr std::size_t kBlockMask = kBlockSize - 1;
     static constexpr std::size_t kMaxBlocks = 8192; // 33.5M pairs
+    static constexpr std::size_t kMaxPairs = kMaxBlocks * kBlockSize;
     static constexpr std::size_t kMaxSlots = kMaxBlocks << kBlockShift;
 
     struct Block {
@@ -194,6 +196,8 @@ public:
     void push_back(const Pair& pair_val) {
         const std::scoped_lock lock(block_mu_);
         const std::size_t idx = published_.load(std::memory_order_relaxed);
+        if (idx >= kMaxPairs) [[unlikely]]
+            throw std::length_error("PairHeap: pair capacity exceeded (kMaxBlocks * kBlockSize)");
         Block* blk = ensure_block_locked(idx >> kBlockShift);
         blk->entries[idx & kBlockMask] = pair_val;
         published_.store(idx + 1, std::memory_order_release);
@@ -245,6 +249,8 @@ public:
             , lock_(heap->block_mu_) {
             const std::size_t start = heap_->published_.load(std::memory_order_relaxed);
             const std::size_t room = (kMaxBlocks << kBlockShift) - start;
+            if (n > room) [[unlikely]]
+                throw std::length_error("PairHeap: bulk append exceeds pair capacity");
             n = std::min(n, room);
             start_ = start;
             end_ = start + n;
@@ -271,6 +277,8 @@ public:
     }
 
     void resize(std::size_t target_count) {
+        if (target_count > kMaxPairs) [[unlikely]]
+            throw std::length_error("PairHeap: resize exceeds pair capacity");
         const std::scoped_lock lock(block_mu_);
         const std::size_t old_count = published_.load(std::memory_order_relaxed);
         if (target_count > old_count) {
@@ -343,6 +351,8 @@ public:
 
 private:
     Block* ensure_block_locked(std::size_t blk_idx) {
+        if (blk_idx >= kMaxBlocks) [[unlikely]]
+            throw std::length_error("PairHeap: block index exceeds kMaxBlocks");
         Block* blk = blocks_[blk_idx].load(std::memory_order_relaxed);
         if (blk != nullptr)
             return blk;

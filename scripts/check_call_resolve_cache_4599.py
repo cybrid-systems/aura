@@ -204,7 +204,7 @@ def main() -> int:
             # hold the raw closure while the string probe answers the cell.
             or (
                 "bool agrees = bound.has_value() && !is_primitive(*tv) && *tv == *bound;" in store
-                and "cells_[ci] == *tv" in store
+                and "cells_.load_slot(CellSlotId::from_size(ci)) == *tv" in store
             )
         ),
         "AC5: top SymId hits must agree with the string probe's value",
@@ -279,17 +279,20 @@ def main() -> int:
         and "binding_mirrors_aligned()" in varfast,
         "AC9: fast read is host-only, same-pool, mirror-aligned",
     )
-    must("is_void(cells_[ci])" in varfast, "AC9: live cells deref through the walk; void cells fall to the named path")
+    must(
+        "is_void(cells_.load_slot(CellSlotId::from_size(" in varfast,
+        "AC9: live cells deref through the walk; void cells fall to the named path",
+    )
 
     # ── AC10: phase 3 — deref-aware store agreement (define-bound callees) ──
     rrv = _between(efl, "void Evaluator::remember_resolved_var", "void Evaluator::remember_prim_call")
     must(
-        "cells_[ci] == *topv" in rrv and "(void)note_cell(bound);" in rrv,
+        "cells_.load_slot(CellSlotId::from_size(ci)) == bound" in rrv and "(void)note_cell(raw);" in rrv,
         "AC10: Cell store compares the re-def cell's content (closure-on-SymId-side face)",
     )
     cnp = _between(efl, "void Evaluator::remember_call_no_prim", "void Evaluator::remember_short_circuit")
     must(
-        "cells_[ci] == *tv" in cnp and "!is_primitive(*tv)" in cnp,
+        "cells_.load_slot(CellSlotId::from_size(ci)) == *tv" in cnp and "!is_primitive(*tv)" in cnp,
         "AC10: CallNoPrim store deref-aware; prims still refused",
     )
     must(
@@ -303,12 +306,15 @@ def main() -> int:
     # dereferences it. Without this direction the CallNoPrim store refused
     # on every visit (a pool resolve + env walk + prim probe per call).
     must(
-        "!agrees && bound.has_value() && is_cell(*tv)" in cnp and "cells_[ci] == *bound" in cnp,
+        "!agrees && bound.has_value() && is_cell(*tv)" in cnp
+        and "cells_.load_slot(CellSlotId::from_size(ci)) == *bound" in cnp,
         "AC11: CallNoPrim store derefs the top SymId cell before refusing",
     )
     rrv2 = _between(efl, "void Evaluator::remember_resolved_var", "void Evaluator::remember_prim_call")
     must(
-        "note_agreed" in rrv2 and "if (is_cell(raw))" in rrv2 and "cells_[ci] == bound" in rrv2,
+        "note_agreed" in rrv2
+        and "if (is_cell(raw))" in rrv2
+        and "cells_.load_slot(CellSlotId::from_size(ci)) == bound" in rrv2,
         "AC11: cell-aware variable store accepts either raw face",
     )
 

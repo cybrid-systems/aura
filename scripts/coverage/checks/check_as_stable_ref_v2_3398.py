@@ -75,10 +75,10 @@ def _rows() -> list[tuple[str, str, bool]]:
             all(
                 s in mut
                 for s in [
-                    "ev.pairs_[p_tenant].cdr = make_pair(p_cow)",
-                    "ev.pairs_[p_wrap].cdr = make_pair(p_tenant)",
-                    "ev.pairs_[p_gen].cdr = make_pair(p_wrap)",
-                    "ev.pairs_[p_id].cdr = make_pair(p_gen)",
+                    "ev.pairs_.store_cdr(PairSlotId::from_size(p_tenant), make_pair(p_cow))",
+                    "ev.pairs_.store_cdr(PairSlotId::from_size(p_wrap), make_pair(p_tenant))",
+                    "ev.pairs_.store_cdr(PairSlotId::from_size(p_gen), make_pair(p_wrap))",
+                    "ev.pairs_.store_cdr(PairSlotId::from_size(p_id), make_pair(p_gen))",
                 ]
             ),
         )

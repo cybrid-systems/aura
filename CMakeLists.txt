@@ -5512,6 +5512,9 @@ add_dependencies(all_test_issue_targets test_cell_heap_capacity)
 aura_add_issue_test(test_gc_defer_reconcile)
 aura_issue_test_link_light(test_gc_defer_reconcile)
 add_dependencies(all_test_issue_targets test_gc_defer_reconcile)
+aura_add_issue_test(test_pair_heap_capacity)
+aura_issue_test_link_light(test_pair_heap_capacity)
+add_dependencies(all_test_issue_targets test_pair_heap_capacity)
 
 # Issue #2654: language (hash) / hash-set! grow past fixed capacity 8.
 aura_add_issue_test(test_hash_table_grow)
