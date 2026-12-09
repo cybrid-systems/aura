@@ -9,6 +9,8 @@
 #include "test_harness.hpp"
 #include "serve/gc_coordinator.h"
 
+#include "compiler/gc_mark_table.hh" // Review R1: MarkTable concept
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -170,6 +172,22 @@ static void ac4_concurrent_mark_stress_and_source() {
     CHECK(cpp.find(".reset()") != std::string::npos, "sweep uses reset");
 }
 
+// Review R1 (2026-12-09): the two GC mark-bit implementations now share one
+// concept. MarkBitVector must provide the transition-reporting operation the
+// parallel collector uses, not only the silent set().
+static void ac5_mark_table_conformance() {
+    std::println("\n--- AC5: MarkTable conformance + transition report ---");
+    static_assert(aura::compiler::MarkTable<MarkBitVector>,
+                  "MarkBitVector must satisfy aura::compiler::MarkTable");
+    MarkBitVector bits(130);
+    CHECK(bits.test_and_set(0), "first test_and_set reports the transition");
+    CHECK(!bits.test_and_set(0), "second test_and_set reports no transition");
+    CHECK(bits.is_marked(0), "is_marked agrees with test");
+    CHECK(!bits.is_marked(129), "untouched slot is clear");
+    CHECK(bits.test_and_set(129), "word-boundary slot reports transition");
+    CHECK(bits.test(129), "test sees the mark set through test_and_set");
+}
+
 } // namespace
 
 int run_test_atomic_mark_bitvector() {
@@ -178,6 +196,7 @@ int run_test_atomic_mark_bitvector() {
     ac2_mark_from_roots_api();
     ac3_query_and_docs();
     ac4_concurrent_mark_stress_and_source();
+    ac5_mark_table_conformance();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

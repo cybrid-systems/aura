@@ -11343,7 +11343,10 @@ private:
     StickyCardTable<6> sticky_vec_cards_;
     StickyCardTable<6> sticky_cell_cards_;
     StickyCardTable<4> sticky_hash_cards_;
-    StickyCardTable<12> sticky_pair_young_blocks_;
+    StickyCardTable<PairHeap::kBlockShift> sticky_pair_young_blocks_;
+    // Review R2: the young-block card must equal one published pair block;
+    // the minor sweep derives its slot ranges from that span.
+    static_assert(StickyCardTable<PairHeap::kBlockShift>::kCardSpan == PairHeap::kBlockSize);
     std::atomic<std::uint64_t> sticky_young_string_allocs_{0};
     std::atomic<std::uint64_t> sticky_young_vec_allocs_{0};
     std::atomic<std::uint64_t> sticky_young_cell_allocs_{0};

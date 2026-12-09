@@ -193,15 +193,39 @@ public:
     [[nodiscard]] size_t size() const noexcept { return bit_count_; }
 
     // Mark an index as live. Thread-safe concurrent set via fetch_or.
+    //
+    // Two distinct out-of-range cases, review R1 (2026-12-09):
+    //   * unsized table (no words yet) — setup-boundary no-op, documented
+    //     below in mark_env_frame_roots ("either order is safe");
+    //   * sized table and idx past the extent — a real bug: the heap grew
+    //     after the mark vector was sized, so the mark would be lost and
+    //     the sweep would free a live object. Assert instead of dropping.
     void set(size_t idx) {
-        if (idx >= bit_count_ || !words_)
+        if (!words_)
+            return;
+        contract_assert(idx < bit_count_);
+        if (idx >= bit_count_) [[unlikely]]
             return;
         const size_t w = idx >> 6;
         const std::uint64_t mask = 1ull << (idx & 63);
         words_[w].fetch_or(mask, std::memory_order_relaxed);
     }
 
-    // Check if an index is live (relaxed load).
+    // Reviewed API (MarkTable in compiler/gc_mark_table.hh): true iff this
+    // call performed the 0 -> 1 transition. The parallel collector must not
+    // mark an index it has not sized — that is a bug, not a boundary no-op.
+    [[nodiscard]] bool test_and_set(size_t idx) {
+        contract_assert(words_ != nullptr && idx < bit_count_);
+        if (!words_ || idx >= bit_count_) [[unlikely]]
+            return false;
+        const size_t w = idx >> 6;
+        const std::uint64_t mask = 1ull << (idx & 63);
+        return (words_[w].fetch_or(mask, std::memory_order_relaxed) & mask) == 0;
+    }
+
+    // Check if an index is live (relaxed load). Stays lenient on purpose:
+    // the sweep asks about slots above the mark extent, and "not marked" is
+    // the conservative answer there.
     [[nodiscard]] bool test(size_t idx) const {
         if (idx >= bit_count_ || !words_)
             return false;
@@ -209,6 +233,8 @@ public:
         const auto word = words_[w].load(std::memory_order_relaxed);
         return ((word >> (idx & 63)) & 1ull) != 0;
     }
+
+    [[nodiscard]] bool is_marked(size_t idx) const { return test(idx); }
 
     // Return count of unmarked (dead) entries among [0, bit_count_).
     [[nodiscard]] size_t count_dead() const {

@@ -4826,12 +4826,15 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_epoch_invariant_misc_batch)
 endif()
 
-# Domain batch: GC heap/closures/coord leftover ACs (Stream A10b) (5 members + driver). Stream S2.
+# Domain batch: GC heap/closures/coord leftover ACs (Stream A10b) (6 members + driver). Stream S2.
+# Review R2 (2026-12-09): + test_gc_card_table_sticky (sticky remembered-set
+# drain invariants and card-span ranges).
 add_executable(test_gc_misc_batch
     tests/compiler/test_gc_misc_batch.cpp
     tests/compiler/test_gc_closures_mtx_flush_sweep.cpp
     tests/compiler/test_gc_coord_scope.cpp
     tests/compiler/test_gc_heap_cells_clear.cpp
+    tests/compiler/test_gc_card_table_sticky.cpp
     tests/serve/test_atomic_mark_bitvector.cpp
     tests/serve/test_gc_mark_size_inject.cpp
 )

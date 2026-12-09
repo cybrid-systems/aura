@@ -11,6 +11,7 @@ import std;
 extern int run_test_gc_closures_mtx_flush_sweep();
 extern int run_test_gc_coord_scope();
 extern int run_test_gc_heap_cells_clear();
+extern int run_test_gc_card_table_sticky();
 extern int run_test_atomic_mark_bitvector();
 extern int run_test_gc_mark_size_inject();
 
@@ -19,7 +20,7 @@ int main() {
     using aura::test::g_passed;
     int members_failed = 0;
     int members_passed = 0;
-    std::println("=== test_gc_misc_batch (5 members) ===");
+    std::println("=== test_gc_misc_batch (6 members) ===");
 
     std::println("\n──── test_gc_closures_mtx_flush_sweep ────");
     g_passed = 0;
@@ -52,6 +53,17 @@ int main() {
     } else {
         ++members_passed;
         std::println("OK member test_gc_heap_cells_clear ({} checks)", g_passed);
+    }
+
+    std::println("\n──── test_gc_card_table_sticky ────");
+    g_passed = 0;
+    g_failed = 0;
+    if (run_test_gc_card_table_sticky() != 0 || g_failed != 0) {
+        ++members_failed;
+        std::println("FAIL member test_gc_card_table_sticky ({}/{})", g_passed, g_failed);
+    } else {
+        ++members_passed;
+        std::println("OK member test_gc_card_table_sticky ({} checks)", g_passed);
     }
 
     std::println("\n──── test_atomic_mark_bitvector ────");

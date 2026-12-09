@@ -14,6 +14,7 @@
 //   dirty cards; 1 bit per 2^CardShift objects).
 // - Collector scan: O(dirty summary words + dirty cards) via std::countr_zero.
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -128,37 +129,92 @@ public:
     // Drains every dirty card in ascending card-index order, clearing each card
     // bit before invoking `callback(card_index)`. Returns the number of dirty
     // cards visited.
+    //
+    // Review R2 (2026-12-09): two-level summary bits are retired only after
+    // their child word is observed empty, and the retirement is re-validated
+    // against the child. The old order — summary.exchange(0) first, then
+    // words.exchange(0) — could drop a bit set by a concurrent mark_dirty
+    // between the two exchanges, leaving the summary set with an empty word.
+    // The card was then never scanned and the next cycle saw nothing dirty,
+    // so a young object reachable only through that card was collected.
+    //
+    // Invariant, asserted by verify_invariant(): every non-zero child word
+    // implies its parent summary bit is set. Writers publish the child bit
+    // before the parent bit, which is what makes the re-check sound.
     template <typename CallbackFn> std::size_t drain_dirty_cards(CallbackFn&& callback) noexcept {
         std::size_t visited = 0;
         for (std::size_t top_index = 0; top_index < kTopWords; ++top_index) {
-            std::uint64_t top_bits = top_summary_[top_index].exchange(0, std::memory_order_acq_rel);
+            std::uint64_t top_bits = top_summary_[top_index].load(std::memory_order_acquire);
             while (top_bits != 0) {
                 const unsigned bit_pos = static_cast<unsigned>(std::countr_zero(top_bits));
                 top_bits &= (top_bits - 1);
                 const std::size_t block_index = (top_index << 6) | bit_pos;
                 CardBlock* block_ptr = blocks_[block_index].load(std::memory_order_acquire);
-                if (block_ptr == nullptr)
+                if (block_ptr == nullptr) {
+                    retire_if_empty(top_summary_[top_index], bit_pos, nullptr);
                     continue;
-                std::uint64_t sum_bits = block_ptr->summary.exchange(0, std::memory_order_acq_rel);
+                }
+                std::uint64_t sum_bits = block_ptr->summary.load(std::memory_order_acquire);
                 const std::size_t block_card_base = block_index << 12;
                 while (sum_bits != 0) {
                     const unsigned word_pos = static_cast<unsigned>(std::countr_zero(sum_bits));
                     sum_bits &= (sum_bits - 1);
                     std::uint64_t card_bits =
                         block_ptr->words[word_pos].exchange(0, std::memory_order_acq_rel);
-                    const std::size_t word_card_base =
-                        block_card_base | (static_cast<std::size_t>(word_pos) << 6);
-                    while (card_bits != 0) {
-                        const unsigned card_pos =
-                            static_cast<unsigned>(std::countr_zero(card_bits));
-                        card_bits &= (card_bits - 1);
-                        callback(word_card_base | static_cast<std::size_t>(card_pos));
-                        ++visited;
+                    if (card_bits != 0) {
+                        const std::size_t word_card_base =
+                            block_card_base | (static_cast<std::size_t>(word_pos) << 6);
+                        while (card_bits != 0) {
+                            const unsigned card_pos =
+                                static_cast<unsigned>(std::countr_zero(card_bits));
+                            card_bits &= (card_bits - 1);
+                            callback(word_card_base | static_cast<std::size_t>(card_pos));
+                            ++visited;
+                        }
                     }
+                    retire_if_empty(block_ptr->summary, word_pos, &block_ptr->words[word_pos]);
                 }
+                retire_if_empty(top_summary_[top_index], bit_pos, &block_ptr->summary);
             }
         }
         return visited;
+    }
+
+    // Card-shape aware drain: hands out [begin, end) index ranges instead of
+    // card indices so callers never re-derive `card_index << CardShift`.
+    // Review R2: the scan sites used hard-coded 6 / 4 / 12 shifts; a change
+    // to the table's CardShift silently mis-scanned the heap.
+    template <typename RangeFn>
+    std::size_t drain_dirty_ranges(RangeFn&& on_range, std::size_t limit) noexcept {
+        return drain_dirty_cards([&](std::size_t card_index) {
+            const std::size_t beg = card_index * kCardSpan;
+            const std::size_t end = std::min(beg + kCardSpan, limit);
+            if (beg < end)
+                on_range(beg, end);
+        });
+    }
+
+    // Debug / test hook: the two-level summary must be a superset of the
+    // dirty words, at both levels. Cheap enough for a unit test, never called
+    // from the collector.
+    void verify_invariant() const noexcept {
+        for (std::size_t block_index = 0; block_index < kMaxBlocks; ++block_index) {
+            const CardBlock* block_ptr = blocks_[block_index].load(std::memory_order_acquire);
+            if (block_ptr == nullptr)
+                continue;
+            const std::uint64_t summary = block_ptr->summary.load(std::memory_order_acquire);
+            std::uint64_t union_words = 0;
+            for (std::size_t word_pos = 0; word_pos < kWordsPerBlock; ++word_pos) {
+                if (block_ptr->words[word_pos].load(std::memory_order_acquire) != 0)
+                    union_words |= (std::uint64_t{1} << word_pos);
+            }
+            contract_assert((union_words & ~summary) == 0);
+            if (union_words != 0) {
+                const std::uint64_t top_mask = std::uint64_t{1} << (block_index & 63u);
+                contract_assert((top_summary_[block_index >> 6].load(std::memory_order_acquire) &
+                                 top_mask) != 0);
+            }
+        }
     }
 
     void clear_all() noexcept {
@@ -183,6 +239,21 @@ public:
     }
 
 private:
+    // Retires `bit` from `parent` only when `child` is empty, then re-checks
+    // the child. Writers publish the child bit before the parent bit, so a
+    // child that became non-empty after our clear must restore the parent bit
+    // (otherwise its dirty card would wait for the next cycle — or forever).
+    // A null child means "nothing under this bit" and retires unconditionally.
+    static void retire_if_empty(std::atomic<std::uint64_t>& parent, unsigned bit,
+                                const std::atomic<std::uint64_t>* child) noexcept {
+        if (child != nullptr && child->load(std::memory_order_acquire) != 0)
+            return;
+        const std::uint64_t mask = std::uint64_t{1} << bit;
+        parent.fetch_and(~mask, std::memory_order_acq_rel);
+        if (child != nullptr && child->load(std::memory_order_acquire) != 0)
+            parent.fetch_or(mask, std::memory_order_release);
+    }
+
     struct CardBlock {
         std::atomic<std::uint64_t> summary{0};
         std::array<std::atomic<std::uint64_t>, kWordsPerBlock> words{};

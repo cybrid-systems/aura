@@ -18,6 +18,7 @@ module;
 #include "core/gc_pause_trace.hh"        // Issue #5713: runtime STW & >1 ms grow pause trace
 #include "core/request_arena.hh"         // Issue #5714: request-level bump arena
 #include "compiler/gc_work_packet.hh"    // Issue #5740: work-packet parallel mark
+#include "compiler/gc_mark_table.hh"     // Review R1: MarkTable concept / ByteMarkTable
 #include "compiler/value_tags.h"         // Issue #4532: is_ffi_closure_id
 #include "core/provenance_tracker.hh"    // Issue #2026 / #2197: validate_linear_provenance
 #include "coercion_provenance_policy.hh" // Issue #2197: note_provenance_miss force-audit
@@ -4344,9 +4345,12 @@ namespace {
         std::mutex spill_mu;
         std::vector<EvalValue> spilled;
         std::atomic<std::size_t> total_marked{0};
-        std::uint8_t* const seen_pair_ptr = seen_pair.data();
-        std::uint8_t* const seen_str_ptr = seen_string.data();
-        std::uint8_t* const seen_flt_ptr = seen_float.data();
+        // Review R1: one bounds-checked view per bitmap instead of raw
+        // pointers with a hand-written limit check at every store. A wrong
+        // vector/limit pairing is now a contract violation, not corruption.
+        const ByteMarkTable seen_pair_t{seen_pair, 1};
+        const ByteMarkTable seen_str_t{seen_string, 1};
+        const ByteMarkTable seen_flt_t{seen_float, 1};
 
         const std::uint64_t packets_done = gc_packets::run_parallel_packets(
             queue, num_workers, [&](gc_packets::WorkPacket& pkt, gc_packets::WorkPacketQueue& q) {
@@ -4378,16 +4382,14 @@ namespace {
                             const auto idx = static_cast<std::size_t>(
                                 static_cast<std::uint64_t>(child_raw) >> 8);
                             if (idx < str_n)
-                                std::atomic_ref<std::uint8_t>(seen_str_ptr[idx])
-                                    .store(1, std::memory_order_relaxed);
+                                seen_str_t.mark(idx);
                             return;
                         }
                         if (low8 == aura::compiler::types::kFloatLow8) {
                             const auto idx = static_cast<std::size_t>(
                                 static_cast<std::uint64_t>(child_raw) >> 8);
                             if (idx < flt_n)
-                                std::atomic_ref<std::uint8_t>(seen_flt_ptr[idx])
-                                    .store(1, std::memory_order_relaxed);
+                                seen_flt_t.mark(idx);
                             return;
                         }
                         return;
@@ -4397,8 +4399,7 @@ namespace {
                         const auto cpid =
                             static_cast<std::size_t>(static_cast<std::uint64_t>(child_raw) >> 6);
                         if (cpid < jit_base && cpid < pair_n) {
-                            if (std::atomic_ref<std::uint8_t>(seen_pair_ptr[cpid])
-                                    .load(std::memory_order_relaxed) == 0) {
+                            if (!seen_pair_t.is_marked(cpid)) {
                                 out_pkt.push(child_raw);
                                 if (out_pkt.full()) {
                                     q.push(std::move(out_pkt));
@@ -4433,8 +4434,7 @@ namespace {
                     for (std::size_t step = 0; step < 256; ++step) {
                         if (pid >= pair_n)
                             break;
-                        if (std::atomic_ref<std::uint8_t>(seen_pair_ptr[pid])
-                                .exchange(1, std::memory_order_relaxed) != 0)
+                        if (!seen_pair_t.test_and_set(pid))
                             break;
                         ++local_marked;
                         const Pair& pair_ref = pairs[pid];
@@ -4998,47 +4998,50 @@ bool Evaluator::reclaim_tw_incremental_step(
         {
             std::scoped_lock lock(alloc_storage_lock_);
             const std::size_t pair_limit = std::min(st.seen_pair.size(), pairs_.size());
-            cards_scanned += sticky_pair_cards_.drain_dirty_cards([&](std::size_t card_idx) {
-                const std::size_t beg = card_idx << 6;
-                const std::size_t end = std::min(beg + 64, pair_limit);
-                for (std::size_t idx = beg; idx < end; ++idx) {
-                    if (st.seen_pair[idx] != 1)
-                        continue;
-                    const Pair& pr = pairs_[idx];
-                    if (!gc_raw_is_no_pointer_imm(pr.car.val))
-                        st.work.push_back(pr.car);
-                    if (!gc_raw_is_no_pointer_imm(pr.cdr.val))
-                        st.work.push_back(pr.cdr);
-                }
-            });
-            const std::size_t vec_limit = std::min(st.seen_vec.size(), vector_heap_.size());
-            cards_scanned += sticky_vec_cards_.drain_dirty_cards([&](std::size_t card_idx) {
-                const std::size_t beg = card_idx << 6;
-                const std::size_t end = std::min(beg + 64, vec_limit);
-                for (std::size_t idx = beg; idx < end; ++idx) {
-                    if (st.seen_vec[idx] != 1)
-                        continue;
-                    if (idx < vector_layout_.size() &&
-                        vector_layout_[idx] == static_cast<std::uint8_t>(GcObjLayout::NoPointers))
-                        continue;
-                    for (const auto& el : vector_heap_[idx]) {
-                        if (!gc_raw_is_no_pointer_imm(el.val))
-                            st.work.push_back(el);
+            // Review R2: ranges come from the card table's own span so the
+            // scan cannot drift from the dirty granularity.
+            cards_scanned += sticky_pair_cards_.drain_dirty_ranges(
+                [&](std::size_t beg, std::size_t end) {
+                    for (std::size_t idx = beg; idx < end; ++idx) {
+                        if (st.seen_pair[idx] != 1)
+                            continue;
+                        const Pair& pr = pairs_[idx];
+                        if (!gc_raw_is_no_pointer_imm(pr.car.val))
+                            st.work.push_back(pr.car);
+                        if (!gc_raw_is_no_pointer_imm(pr.cdr.val))
+                            st.work.push_back(pr.cdr);
                     }
-                }
-            });
+                },
+                pair_limit);
+            const std::size_t vec_limit = std::min(st.seen_vec.size(), vector_heap_.size());
+            cards_scanned += sticky_vec_cards_.drain_dirty_ranges(
+                [&](std::size_t beg, std::size_t end) {
+                    for (std::size_t idx = beg; idx < end; ++idx) {
+                        if (st.seen_vec[idx] != 1)
+                            continue;
+                        if (idx < vector_layout_.size() &&
+                            vector_layout_[idx] ==
+                                static_cast<std::uint8_t>(GcObjLayout::NoPointers))
+                            continue;
+                        for (const auto& el : vector_heap_[idx]) {
+                            if (!gc_raw_is_no_pointer_imm(el.val))
+                                st.work.push_back(el);
+                        }
+                    }
+                },
+                vec_limit);
             const std::size_t cell_limit = std::min(st.seen_ev_cell.size(), cells_.size());
-            cards_scanned += sticky_cell_cards_.drain_dirty_cards([&](std::size_t card_idx) {
-                const std::size_t beg = card_idx << 6;
-                const std::size_t end = std::min(beg + 64, cell_limit);
-                for (std::size_t idx = beg; idx < end; ++idx) {
-                    if (st.seen_ev_cell[idx] != 1)
-                        continue;
-                    const EvalValue cv = cells_[idx];
-                    if (!gc_raw_is_no_pointer_imm(cv.val))
-                        st.work.push_back(cv);
-                }
-            });
+            cards_scanned += sticky_cell_cards_.drain_dirty_ranges(
+                [&](std::size_t beg, std::size_t end) {
+                    for (std::size_t idx = beg; idx < end; ++idx) {
+                        if (st.seen_ev_cell[idx] != 1)
+                            continue;
+                        const EvalValue cv = cells_[idx];
+                        if (!gc_raw_is_no_pointer_imm(cv.val))
+                            st.work.push_back(cv);
+                    }
+                },
+                cell_limit);
         }
         std::vector<std::size_t> jit_dirty_hashes;
         aura_gc_card_drain_hashes(jit_dirty_hashes);
@@ -5071,12 +5074,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                         st.work.push_back(EvalValue{vals[slot]});
                 }
             };
-            cards_scanned += sticky_hash_cards_.drain_dirty_cards([&](std::size_t card_idx) {
-                const std::size_t beg = card_idx << 4;
-                const std::size_t end = std::min(beg + 16, hash_limit);
-                for (std::size_t hidx = beg; hidx < end; ++hidx)
-                    scan_one_hash(hidx);
-            });
+            cards_scanned += sticky_hash_cards_.drain_dirty_ranges(
+                [&](std::size_t beg, std::size_t end) {
+                    for (std::size_t hidx = beg; hidx < end; ++hidx)
+                        scan_one_hash(hidx);
+                },
+                hash_limit);
             for (const std::size_t hidx : jit_dirty_hashes) {
                 scan_one_hash(hidx);
                 ++cards_scanned;
@@ -5820,8 +5823,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                         sticky_pair_young_blocks_.drain_dirty_cards(
                             [&](std::size_t blk_idx) { st.minor_pair_blocks.push_back(blk_idx); });
                         if (pair_n > st.sticky_prev_pair_hi) {
-                            const std::size_t tail_beg = st.sticky_prev_pair_hi >> 12;
-                            const std::size_t tail_end = (pair_n - 1) >> 12;
+                            // Review R2: block index derived from the pair
+                            // heap's published block size, not a literal 2^12.
+                            const std::size_t tail_beg =
+                                st.sticky_prev_pair_hi / PairHeap::kBlockSize;
+                            const std::size_t tail_end = (pair_n - 1) / PairHeap::kBlockSize;
                             for (std::size_t blk = tail_beg; blk <= tail_end; ++blk)
                                 st.minor_pair_blocks.push_back(blk);
                         }
@@ -5839,10 +5845,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                                  st.minor_pair_block_idx + minor_blocks_per_chunk);
                     for (std::size_t bi = st.minor_pair_block_idx; bi < blk_end_idx; ++bi) {
                         const std::size_t blk_idx = st.minor_pair_blocks[bi];
-                        const std::size_t slot_beg = blk_idx << 12;
+                        const std::size_t slot_beg = blk_idx * PairHeap::kBlockSize;
                         if (slot_beg >= pair_n)
                             continue;
-                        const std::size_t slot_end = std::min(slot_beg + 4096, pair_n);
+                        const std::size_t slot_end =
+                            std::min(slot_beg + PairHeap::kBlockSize, pair_n);
                         for (std::size_t i = slot_beg; i < slot_end; ++i) {
                             const std::uint8_t mk = st.seen_pair[i];
                             if (mk == 1)
