@@ -464,6 +464,14 @@ export struct Constraint {
     std::uint32_t affected_node = 0;       // NodeId in affected set
 };
 
+// 2026-12-09 review: the numeric Kind values are an on-disk /
+// agent-visible ABI (#2607) — they are copied into
+// UnresolvedGraphEdge::kind and delta-blame payloads. Nothing enforced the
+// "do not reorder" comment; pin it at compile time instead of in prose.
+static_assert(Constraint::EQUAL == 0 && Constraint::CONSISTENT == 1 && Constraint::SUBTYPE == 2 &&
+                  Constraint::INSTANCE == 3,
+              "Constraint::Kind values are ABI (#2607): append, never reorder");
+
 // Issue #2343: one edge of the TIMEOUT/CONFLICT var↔constraint subgraph.
 // Agent-readable: which UF rep still depends on which constraint
 // (kind + lhs/rhs TypeIds) so repair prioritizes by degree.

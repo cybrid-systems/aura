@@ -23,17 +23,19 @@
 //   - infer_with_rules<R> free-function template
 //   - test_issue_162 expanded with Phase 2 assertions
 //
-// Phase 3 (deferred — scoped for fresh-session push):
-//   - Template-ize ConstraintSystem itself so add/solve are
-//     concept-driven rather than over the monolithic
-//     Constraint struct (the existing API stays).
-//   - Migrate existing Constraint{ Kind, lhs, rhs } call
-//     sites in type_checker_impl.cpp to EqualConstraint /
-//     ConsistentConstraint.
-//   - Touch the Union-Find + worklist algorithm to be
-//     template-friendly.
-//   - Add more concrete rule types (CallRule, LambdaRule,
-//     IfRule, LetRule, BeginRule, AnnotationRule).
+// Phase 3 (audited 2026-12-09 review — the migration described as
+// "deferred" here is effectively already in place; a mass rewrite is not
+// justified):
+//   - ConstraintSystem::add / add_delta are the single solve path over
+//     Constraint. type_checker_impl.cpp has ONE raw aggregate construction
+//     (the delta re-key at the CONSISTENT site, line ~2202) and
+//     evaluator_typecheck.cpp adds through add_delta({...}). EqualConstraint /
+//     ConsistentConstraint are the rule-layer extensibility seam, not a
+//     second representation to migrate every call site onto.
+//   - Union-Find / worklist stay concrete: templating them would add
+//     instantiation cost to the hottest solver loop with no safety gain.
+//   - New rule types (CallRule, LambdaRule, IfRule, LetRule, BeginRule,
+//     AnnotationRule) remain the extension point when inference grows.
 
 module;
 #include <cstdint>
