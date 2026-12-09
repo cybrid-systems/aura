@@ -12607,6 +12607,14 @@ public:
         std::scoped_lock lock(alloc_storage_lock_);
         return pair_reuse_freelist_.size();
     }
+    // Issue #5722: pair-arena owner tags are live roots during sweep. Count
+    // them so a leaked request-arena frame is visible before the heap cap.
+    [[nodiscard]] std::size_t pair_arena_owner_count() {
+        std::scoped_lock lock(alloc_storage_lock_);
+        std::size_t n = 0;
+        pair_arena_owner_.for_each_owned([&](std::size_t, std::uint64_t) { ++n; });
+        return n;
+    }
     [[nodiscard]] std::size_t vector_heap_size() const {
         std::scoped_lock lock(alloc_storage_lock_);
         return vector_heap_.size();

@@ -559,6 +559,8 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             {"file-reclaim-runs", u(ev.file_heap_reclaim_runs_for_test())},
             {"pairs", u(ev.pairs_size())},
             {"pairs-free", u(ev.pair_heap_free_slots())},
+            {"pair-arena-owned", u(ev.pair_arena_owner_count())},
+            {"request-arena-depth", u(aura::req_arena::active_stack().depth)},
             {"vectors", u(ev.vector_heap_size())},
             {"vectors-free", u(ev.vector_heap_free_slots())},
             {"strings-live", u(ev.string_heap_live_size())},
@@ -1607,7 +1609,8 @@ namespace {
         out.reserve(1400);
         const auto mi = mallinfo2();
         out += std::format(
-            "{{\"switch_snaps\":{},\"env_frames\":{},\"closures\":{},\"hash_tables\":{},\"hash_"
+            "{{\"switch_snaps\":{},\"env_frames\":{},\"closures\":{},\"pair_arena_owned\":{},"
+            "\"pairs_free\":{},\"req_arena_depth\":{},\"hash_tables\":{},\"hash_"
             "free\":{},"
             "\"escape_gate_entries\":{},\"malloc_live_bytes\":{},\"malloc_mmap_bytes\":{},"
             "\"malloc_total_live_bytes\":{},\"malloc_free_bytes\":{},"
@@ -1616,6 +1619,9 @@ namespace {
             "\"rss_bytes\":{},\"minor_faults\":{},\"capacity_bytes\":{},"
             "\"used_bytes\":{},\"waste_ratio\":{:.6f},\"subsystems\":{{",
             ev.switch_define_snap_count(), ev.env_frame_count(), ev.closures_size(),
+            static_cast<unsigned long long>(ev.pair_arena_owner_count()),
+            static_cast<unsigned long long>(ev.pair_heap_free_slots()),
+            static_cast<unsigned long long>(aura::req_arena::active_stack().depth),
             static_cast<unsigned long long>(g_hash_tables.size()),
             static_cast<unsigned long long>(ev.hash_table_free_slots()),
             static_cast<unsigned long long>(aura_escape_move_gate_entry_count()), mi.uordblks,

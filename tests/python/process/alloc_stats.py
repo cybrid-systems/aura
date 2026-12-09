@@ -116,6 +116,9 @@ class AllocStats(unittest.TestCase):
         for doc in rss_docs:
             self.assertIn("capacity_bytes", doc)
             self.assertIn("minor_faults", doc)
+            self.assertIn("pair_arena_owned", doc)
+            self.assertIn("pairs_free", doc)
+            self.assertIn("req_arena_depth", doc)
             self.assertIn("ast_arena", doc["subsystems"])
 
     def test_capacity_tracks_rss_after_std_load(self) -> None:

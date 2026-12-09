@@ -80,6 +80,7 @@ HEAP_KEYS = (
     "env_frames",
     "switch_snaps",
     "closures",
+    "pair_arena_owned",
     "live_hash_tables",
     "subsystems.ast_arena.live_objects",
     "flat_live_nodes",
