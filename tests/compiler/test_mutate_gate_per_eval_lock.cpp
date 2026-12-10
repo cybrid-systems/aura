@@ -10,10 +10,12 @@
 #include "compiler/mutate_type_gate.hh"
 #include "compiler/observability_metrics.h"
 
+#include <atomic>
 #include <cstdint>
 #include <format>
 #include <print>
 #include <string>
+#include <thread>
 
 import std;
 import aura.compiler.service;
@@ -153,6 +155,37 @@ static int run_test_mutate_gate_per_eval_lock() {
         CHECK(href(cs, "issue-5879") == 5879, "AC5: issue key");
         CHECK(href(cs, "mutate_type_gate_soft_in_production_alarm_total") >= 0,
               "AC5: per-instance alarm mirror key");
+    }
+
+    // -- AC6: a workspace's gate never leaks into another thread's view --
+    {
+        std::println("\n--- AC6: concurrent workspace does not re-gate this thread ---");
+        mtg::set_mode(mtg::MutateTypeGate::Soft);
+        mtg::set_production_locked(false);
+        mtg::set_soft_override_allowed(false);
+        CompilerService cs;
+        install(cs);
+        cs.evaluator().set_mutate_type_gate_override(2);     // Hard
+        cs.evaluator().set_mutate_gate_production_locked(1); // locked
+        std::atomic<bool> done{false};
+        std::thread worker([&] {
+            for (int i = 0; i < 40; ++i)
+                run_rebind(cs);
+            done.store(true, std::memory_order_release);
+        });
+        bool saw_hard = false;
+        bool saw_locked = false;
+        while (!done.load(std::memory_order_acquire)) {
+            if (mtg::mode() != mtg::MutateTypeGate::Soft)
+                saw_hard = true;
+            if (mtg::production_locked())
+                saw_locked = true;
+        }
+        worker.join();
+        CHECK(!saw_hard, "AC6: another thread never observed the workspace's Hard mode");
+        CHECK(!saw_locked, "AC6: another thread never observed the workspace's lock");
+        CHECK(mtg::mode() == mtg::MutateTypeGate::Soft, "AC6: process mode untouched");
+        CHECK(!mtg::production_locked(), "AC6: process lock untouched");
     }
 
     std::println("\n=== #5879 per-eval lock: {} passed, {} failed ===", g_passed, g_failed);

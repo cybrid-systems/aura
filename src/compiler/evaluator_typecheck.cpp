@@ -399,8 +399,11 @@ namespace {
     }
 
     // Issue #5879: per-Evaluator mutate type gate override. Applied around the
-    // whole post-mutate typecheck (which runs under the mutation lock), then the
-    // process state is restored, so two workspaces in one process can differ.
+    // whole post-mutate typecheck (which runs under the mutation lock) and
+    // withdrawn on the way out, so two workspaces in one process can differ.
+    // It is written to the THREAD's view (mutate_type_gate::tl_override), not
+    // to the process atomics: an earlier version swapped the process value,
+    // which re-gated any workspace typechecking concurrently on another thread.
     //
     // Follow-up (#5879 limit): the #2279 production lock and its soft-override
     // opt-out were process-global too, and the per-instance alarm mirror
@@ -424,17 +427,16 @@ namespace {
             alarm_before = mutate_type_gate::soft_in_production_alarm_total();
             if (kind == 0 && locked == 0 && soft == 0)
                 return;
-            prev_mode = static_cast<std::uint8_t>(mutate_type_gate::mode());
-            prev_locked = mutate_type_gate::production_locked() ? 1 : 0;
-            prev_soft = mutate_type_gate::allow_soft_override() ? 1 : 0;
-            if (kind == 1 || kind == 2) {
-                mutate_type_gate::set_mode(kind == 2 ? mutate_type_gate::MutateTypeGate::Hard
-                                                     : mutate_type_gate::MutateTypeGate::Soft);
-            }
+            auto& tl = mutate_type_gate::tl_override();
+            prev_mode = tl.mode;
+            prev_locked = tl.locked;
+            prev_soft = tl.soft;
+            if (kind == 1 || kind == 2)
+                tl.mode = kind;
             if (locked == 1 || locked == 2)
-                mutate_type_gate::set_production_locked(locked == 1);
+                tl.locked = locked;
             if (soft == 1 || soft == 2)
-                mutate_type_gate::set_soft_override_allowed(soft == 1);
+                tl.soft = soft;
             armed = true;
         }
         MutateGateOverrideScope(const MutateGateOverrideScope&) = delete;
@@ -447,9 +449,10 @@ namespace {
             }
             if (!armed)
                 return;
-            mutate_type_gate::set_mode(static_cast<mutate_type_gate::MutateTypeGate>(prev_mode));
-            mutate_type_gate::set_production_locked(prev_locked != 0);
-            mutate_type_gate::set_soft_override_allowed(prev_soft != 0);
+            auto& tl = mutate_type_gate::tl_override();
+            tl.mode = prev_mode;
+            tl.locked = prev_locked;
+            tl.soft = prev_soft;
         }
     };
 

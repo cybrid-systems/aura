@@ -89,11 +89,35 @@ inline std::atomic<std::uint8_t> g_production_locked{0};
 inline std::atomic<std::uint8_t> g_soft_override_allowed{0};
 inline std::atomic<std::uint64_t> g_soft_in_production_alarm_total{0};
 
+// Issue #5879 follow-up: per-THREAD view of the gate.
+//
+// A workspace states its own mode / production lock / soft-override for the
+// duration of its post-mutate typecheck. Expressing that by swapping the
+// process atomics swapped them for every other thread too: two workspaces
+// typechecking concurrently (orch fibers, a test spawning two services) then
+// saw each other's gate for the length of the other's typecheck, and each
+// restored a value captured before the interleaving. The override lives here,
+// thread-local, so the process atomic stays the untouched default and a
+// concurrent workspace cannot be mis-gated.
+struct ThreadOverride {
+    std::uint8_t mode = 0;   // 0 = inherit, 1 = Soft, 2 = Hard
+    std::uint8_t locked = 0; // 0 = inherit, 1 = locked, 2 = not locked
+    std::uint8_t soft = 0;   // 0 = inherit, 1 = allowed, 2 = refused
+};
+
+inline ThreadOverride& tl_override() noexcept {
+    static thread_local ThreadOverride state;
+    return state;
+}
+
 inline void set_mode(MutateTypeGate gate_mode) noexcept {
     g_mode().store(static_cast<std::uint8_t>(gate_mode), std::memory_order_relaxed);
 }
 
 [[nodiscard]] inline MutateTypeGate mode() noexcept {
+    const auto& tl = tl_override();
+    if (tl.mode != 0)
+        return tl.mode == 2 ? MutateTypeGate::Hard : MutateTypeGate::Soft;
     return static_cast<MutateTypeGate>(g_mode().load(std::memory_order_relaxed));
 }
 
@@ -102,6 +126,9 @@ inline void set_mode(MutateTypeGate gate_mode) noexcept {
 }
 
 [[nodiscard]] inline bool production_locked() noexcept {
+    const auto& tl = tl_override();
+    if (tl.locked != 0)
+        return tl.locked == 1;
     return g_production_locked.load(std::memory_order_relaxed) != 0;
 }
 
@@ -110,6 +137,9 @@ inline void set_production_locked(bool locked) noexcept {
 }
 
 [[nodiscard]] inline bool allow_soft_override() noexcept {
+    const auto& tl = tl_override();
+    if (tl.soft != 0)
+        return tl.soft == 1;
     return g_soft_override_allowed.load(std::memory_order_relaxed) != 0;
 }
 
