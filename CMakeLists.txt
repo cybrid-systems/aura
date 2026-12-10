@@ -4665,6 +4665,11 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_mutate_gate_override)
 endif()
 
+# Review 2026-12-10: Guard enter/exit bookkeeping (quota refund on a refused
+# entry, host-only depth slot pairing).
+aura_add_issue_test(test_mutate_guard_accounting)
+aura_issue_test_link_light(test_mutate_guard_accounting)
+
 # Issue #5879 (limit): the #2279 production lock / soft-override pair and its
 # alarm are per workspace.
 aura_add_issue_test(test_mutate_gate_per_eval_lock)

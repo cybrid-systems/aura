@@ -22049,6 +22049,12 @@ public:
         // (no lock, no depth, dtor is a no-op). try_acquire returns AuraError
         // instead of constructing inert.
         bool inert_ = false;
+        // Review 2026-12-10: the quota charge and the TLS depth slot are both
+        // taken by THIS guard, so both must be undone by it — a refused entry
+        // used to keep the charge, and every on-fiber boundary used to
+        // decrement a slot it never incremented.
+        bool quota_charged_ = false;
+        bool on_fiber_enter_ = false;
         // Issue #1764: optional (not default time_point) — dtor must not
         // use time_since_epoch().count() != 0 as a sentinel (impl-defined
         // for steady_clock::time_point default construction).

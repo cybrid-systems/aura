@@ -3550,6 +3550,22 @@ static void exempt_self_healing_cone_latch_admit_(aura::orch::SecurityScheduleIn
 aura::core::AuraResult<std::unique_ptr<Evaluator::MutationBoundaryGuard>>
 Evaluator::MutationBoundaryGuard::try_acquire(Evaluator& ev, std::uint64_t pending_count,
                                               bool* success_flag, bool fine_rollback) noexcept {
+    // Issue #2686 / #2738: nested mutate under the (eval-current) pin fails
+    // closed before anything is charged or degraded. Review 2026-12-10: this
+    // check used to sit after the quota charge (#3739) and the process-dimension
+    // consume (#3748), so a refused entry permanently burned a mutation-quota
+    // unit — the counter is monotone, nothing refunds it. Placed first, the
+    // refusal is also free of the holder-degrade / budget side effects below.
+    // Exempt only when *this thread* already holds a Guard (TLS depth slot).
+    // Process-wide mutation_boundary_held_ / shared g_main_thread_stack size
+    // must not skip the reject (EDEADLK under concurrent CLI fibers).
+    if (Evaluator::eval_current_holds_shared_pin() && !ev.any_active_mutation_boundary()) {
+        if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics_))
+            m->mutation_guard_try_acquire_reject_total.fetch_add(1, std::memory_order_relaxed);
+        return std::unexpected(aura::core::AuraError(
+            aura::core::AuraErrorKind::ResourceQuotaExceeded,
+            std::string("AdmissionRejected: nested-mutate-under-eval-current")));
+    }
     // Issue #2587: agent_throttle_for_mailbox_starvation gate (single
     // relaxed atomic load — zero cost when flag == 0, AC5). Soft path
     // bumps metric only and falls through to quota check; production /
@@ -3751,18 +3767,7 @@ Evaluator::MutationBoundaryGuard::try_acquire(Evaluator& ev, std::uint64_t pendi
         (void)aura::core::resource_quota::process_resource_quota().check_and_consume(
             aura::core::resource_quota::Dimension::Mutations, pending_count, qtid);
     }
-    // Issue #2686 / #2738: nested mutate under (eval-current) pin — fail closed
-    // before Guard ctor so Agents get a structured error (not partial apply).
-    // Exempt only when *this thread* already holds Guard (TLS depth slot).
-    // Process-wide mutation_boundary_held_ / shared g_main_thread_stack size
-    // must not skip the reject (EDEADLK under concurrent CLI fibers).
-    if (Evaluator::eval_current_holds_shared_pin() && !ev.any_active_mutation_boundary()) {
-        if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics_))
-            m->mutation_guard_try_acquire_reject_total.fetch_add(1, std::memory_order_relaxed);
-        return std::unexpected(aura::core::AuraError(
-            aura::core::AuraErrorKind::ResourceQuotaExceeded,
-            std::string("AdmissionRejected: nested-mutate-under-eval-current")));
-    }
+    // (the (eval-current) pin reject now runs first — see the function head.)
     // Issue #2746 / #2990: parallel-intend task body may have stamped a
     // region_key TLS. Redirect to try_acquire_for_region only when
     // ConcurrentMutationPolicy::ScopedParallel is opted in (production
@@ -4369,6 +4374,7 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
             return;
         }
         ev.mutation_quota_used_.fetch_add(1, std::memory_order_relaxed);
+        quota_charged_ = true;
     }
     success_flag_store(flag_, true); // optimistic default
     // Issue #1897: capture exception depth so dtor auto-rollback
@@ -4396,6 +4402,7 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     // SSOT is per-fiber mutation_stack_storage_.size() — TLS write is skipped here
     // because TLS would be the victim worker's after steal (see #3384 AC1).
     const bool on_fiber = (aura::compiler::Evaluator::g_current_fiber_void != nullptr);
+    on_fiber_enter_ = on_fiber;
     if (on_fiber) {
         auto& fiber_stack = Evaluator::active_mutation_stack_static();
         prev = static_cast<int>(fiber_stack.size()) + 1;
@@ -4501,6 +4508,12 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     if (outermost && Evaluator::eval_current_holds_shared_pin()) {
         inert_ = true;
         success_flag_store(flag_, false);
+        // Review 2026-12-10: this boundary never ran, so it must not consume a
+        // mutation-quota unit (the counter is monotone; nothing else refunds it).
+        if (quota_charged_) {
+            ev_->mutation_quota_used_.fetch_sub(1, std::memory_order_relaxed);
+            quota_charged_ = false;
+        }
         if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics())) {
             m->mutation_guard_try_acquire_reject_total.fetch_add(1, std::memory_order_relaxed);
         }
@@ -4584,8 +4597,10 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
         // start_ns). Best-effort CAS; Agents read via query:mutation-hold-live.
         {
             const auto start_ns = aura::compiler::mutation_hold_steady_ns_of(*enter_ts_);
-            // *slot already incremented for this outermost enter (prev==1).
-            const auto depth = static_cast<std::uint32_t>(*slot);
+            // Review 2026-12-10: use the enter-computed depth. On-fiber the
+            // TLS slot is not maintained (fiber stack is the SSOT), so reading
+            // it reported 0 / a stale negative as an unsigned depth.
+            const auto depth = static_cast<std::uint32_t>(prev);
             // Issue #5274: record THIS thread's owner key. aura_fiber_current_id()
             // is 0 on the host and on CLI thread-fibers; folding those onto
             // id 1 made the probe stick or get cleared by the wrong thread.
@@ -6533,8 +6548,11 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         }
         // depth_slot last (paired with ctor ++; was early-decrement pre-#2120).
         // Issue #3118: cancel path already zeroed the slot + process-held.
+        // Review 2026-12-10: only the host enter bumps the TLS slot (on-fiber
+        // the fiber's mutation stack is the SSOT), so only that case may
+        // decrement it — an unconditional -- left the slot negative.
         if (!cancel_force_released_) {
-            if (slot)
+            if (!on_fiber_enter_ && slot)
                 (*slot)--;
             ev_->mutation_boundary_held_.store(false, std::memory_order_release);
             // Issue #2849: process-wide held count exit (paired with enter at
@@ -7923,7 +7941,8 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         }
     } else {
         // Nested: depth_slot-- (outermost deferred this to phase 5).
-        if (slot)
+        // Review 2026-12-10: host-only, same pairing as the ctor ++.
+        if (!on_fiber_enter_ && slot)
             (*slot)--;
     }
     // Issue #241 residual: partial-recovery panic path still needs handling
