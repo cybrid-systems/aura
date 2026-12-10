@@ -3,12 +3,12 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 425,
+    "other": 424,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
   },
-  "count": 439,
+  "count": 438,
   "frozen_count": 452,
   "frozen_names": [
     "arena:adaptive-stats",
@@ -727,7 +727,6 @@
     "orch:join",
     "orch:join-via-token",
     "orch:recv",
-    "orch:reset-metrics",
     "orch:run-workflow",
     "orch:scope-cancel-all",
     "orch:scope-child",

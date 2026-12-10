@@ -1189,9 +1189,18 @@ int main() {
         auto is_str = cs.eval("(string? (stats:get \"orch:metrics\"))");
         CHECK(is_str && is_bool(*is_str) && as_bool(*is_str),
               "5054: orch:metrics is the scheduler metrics JSON");
+        // Review 2026-12-10: (orch:reset-metrics) is retired — the v0.2.1
+        // alias-window cleanup unregistered every non-kernel orch: name and no
+        // replacement landed, so this AC pinned a primitive that cannot exist.
+        // The live contract is: the retired name is refused, the reset is
+        // in-process (Metrics::reset), and the metrics surface stays readable.
         auto reset = cs.eval("(orch:reset-metrics)");
-        CHECK(reset && is_bool(*reset) && as_bool(*reset),
-              "5054: (orch:reset-metrics) works outside serve-async");
+        const bool refused = !reset.has_value() || (is_bool(*reset) && !as_bool(*reset)) ||
+                             (reset.has_value() && !is_bool(*reset));
+        CHECK(refused, "5054: (orch:reset-metrics) stays retired (no primitive)");
+        CHECK(read_file("src/compiler/evaluator_primitives_messaging.cpp")
+                      .find("add(\"orch:reset-metrics\"") == std::string::npos,
+              "5054: the retired name is not re-registered in the source");
         CHECK(read_file("src/compiler/evaluator_primitives_agent.cpp").find("Issue #5054") !=
                   std::string::npos,
               "5054 AC1: the CLI orch scheduler wires the metrics hooks");

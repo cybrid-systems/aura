@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 439,
+  "count": 438,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 425,
+    "other": 424,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 425,
+    "other": 424,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -23,7 +23,7 @@
   "progress": {
     "by_class": {
       "native": 186,
-      "reject-nontarget": 95,
+      "reject-nontarget": 94,
       "todo": 158
     },
     "by_batch": {
@@ -48,7 +48,7 @@
       "llm": 0,
       "mutate": 5,
       "offload": 5,
-      "orch": 32,
+      "orch": 31,
       "query": 4,
       "uuid": 2,
       "workspace": 4
@@ -71,7 +71,7 @@
       },
       "other": {
         "native": 186,
-        "reject-nontarget": 91,
+        "reject-nontarget": 90,
         "todo": 148
       },
       "query": {
@@ -1746,11 +1746,6 @@
     },
     {
       "name": "orch:recv",
-      "class": "reject-nontarget",
-      "category": "orch"
-    },
-    {
-      "name": "orch:reset-metrics",
       "class": "reject-nontarget",
       "category": "orch"
     },

@@ -3236,17 +3236,11 @@ void RegSplitParts::register_messaging_scheduler_primitives(PrimRegistrar add, E
                                    return make_bool(false);
                                });
 
-    // ── orch:reset-metrics — reset scheduler counters (Issue #32) ─
-    // (orch:reset-metrics) → Resets all metrics to zero.
-    // Returns #t when done, #f when not in serve-async mode.
-    if (false)
-        add("orch:reset-metrics", [&ev](const auto&) -> EvalValue {
-            if (aura::messaging::g_reset_scheduler_metrics) {
-                aura::messaging::g_reset_scheduler_metrics();
-                return types::make_bool(true);
-            }
-            return types::make_bool(false);
-        });
+    // (orch:reset-metrics) is retired: the namespace cleanup that closed the
+    // v0.2.1 primitive alias window unregistered every non-kernel orch: name,
+    // and no replacement was added. Scheduler metrics are reset in-process via
+    // Metrics::reset() (src/serve/metrics.h); the observable Aura surface is
+    // (stats:get "orch:metrics"), which this registration block still wires.
 }
 
 void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Evaluator& ev,

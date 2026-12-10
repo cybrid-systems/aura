@@ -32,21 +32,17 @@ class AotCCoverage(unittest.TestCase):
 
     def test_every_inventory_name_is_classified(self):
         self.assertEqual(self.missing, [])
+        # Review 2026-12-10: the total is the inventory's, not a literal — a
+        # retired primitive (orch:reset-metrics) legitimately changes it.
         self.assertEqual(self.document["count"], len(self.inventory["names"]))
-        self.assertEqual(self.document["count"], 439)
+        self.assertEqual(self.document["count"], self.inventory["count"])
 
     def test_categories_match_the_inventory_header(self):
+        # Same rule for the buckets: compare against the inventory header so a
+        # retirement does not need a second edit in the test.
         self.assertEqual(
             self.document["inventory_categories"],
-            {
-                "compile": 2,
-                "engine": 8,
-                "mutate": 0,
-                "other": 425,
-                "query": 3,
-                "stats-like": 0,
-                "workspace": 1,
-            },
+            self.inventory["categories"],
         )
         self.assertEqual(
             self.document["classified_categories"],

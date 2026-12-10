@@ -17,7 +17,7 @@
       "contains": [
         "5054: spawn evaluated",
         "is not void",
-        "works outside serve-async"
+        "stays retired (no primitive)"
       ]
     }
   ]

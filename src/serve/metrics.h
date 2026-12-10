@@ -57,9 +57,10 @@ struct WorkerMetrics {
     std::atomic<uint64_t> qdepth_samples{0};
     std::atomic<uint64_t> qdepth_sum{0};
 
-    // Issue #4827: reset counters in place. Callers (e.g.
-    // (orch:reset-metrics)) must never destroy the object a live
-    // worker thread points at.
+    // Issue #4827: reset counters in place. Callers must never destroy
+    // the object a live worker thread points at. (The Aura spellings that
+    // used to call this — (orch:reset-metrics) — were retired with the
+    // non-kernel orch: names; the reset is in-process only.)
     void reset() {
         fibers_executed.store(0, std::memory_order_relaxed);
         fibers_yielded.store(0, std::memory_order_relaxed);
@@ -167,7 +168,8 @@ struct GlobalMetrics {
     }
 
     // Zero every counter without replacing the objects, so worker
-    // threads keep valid pointers. Used by (orch:reset-metrics).
+    // threads keep valid pointers. In-process callers only (the Aura
+    // (orch:reset-metrics) spelling is retired).
     void reset_workers() {
         for (auto& w : workers) {
             if (w)
