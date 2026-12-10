@@ -75,7 +75,9 @@
 #ifndef AURA_COMPILER_SLOT_INDEX_HH
 #define AURA_COMPILER_SLOT_INDEX_HH
 
+#include <array>
 #include <atomic>
+#include <charconv>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -122,10 +124,6 @@ using PairSlotId = SlotIndex<PairSlotKind>;
 using CellSlotId = SlotIndex<CellSlotKind>;
 using VectorSlotId = SlotIndex<VectorSlotKind>;
 
-using PairSlotId = SlotIndex<PairSlotKind>;
-using CellSlotId = SlotIndex<CellSlotKind>;
-using VectorSlotId = SlotIndex<VectorSlotKind>;
-
 // -- reject accounting (review 2026-12-10) --
 // store_slot / store_car / store_cdr are fail-closed: an out-of-range id or
 // an unallocated block returns false and nothing is written. That is the
@@ -136,26 +134,38 @@ using VectorSlotId = SlotIndex<VectorSlotKind>;
 namespace heap_slot_reject {
 
     inline std::atomic<std::uint64_t>& store_total() noexcept {
-        static std::atomic<std::uint64_t> v{0};
-        return v;
+        static std::atomic<std::uint64_t> total{0};
+        return total;
     }
     inline std::atomic<std::uint64_t>& load_total() noexcept {
-        static std::atomic<std::uint64_t> v{0};
-        return v;
+        static std::atomic<std::uint64_t> total{0};
+        return total;
     }
 
     // Only the fail branch reaches this, so the hot path pays nothing. One stderr
     // line per process points at the bug; the counters carry the volume.
+    //
+    // No varargs and no allocation: this runs under the heap choke points'
+    // noexcept contract. The decimal slot id is rendered by hand for the same
+    // reason the format string is not: the clang-tidy gate rejects new
+    // cppcoreguidelines-pro-type-vararg / cert-err33-c findings.
     inline void note(bool is_store, std::size_t slot) noexcept {
         auto& total = is_store ? store_total() : load_total();
-        const auto n = total.fetch_add(1, std::memory_order_relaxed) + 1;
+        const auto count = total.fetch_add(1, std::memory_order_relaxed) + 1;
         static std::atomic<bool> reported{false};
-        if (n == 1 && !reported.exchange(true, std::memory_order_relaxed)) {
-            std::fprintf(stderr,
-                         "[heap] %s rejected: slot %zu not live in this heap "
-                         "(counted as heap-slot-reject-*-total)\n",
-                         is_store ? "store" : "load", slot);
-        }
+        if (count != 1 || reported.exchange(true, std::memory_order_relaxed))
+            return;
+        std::array<char, 32> digits{};
+        // 32 bytes hold any 64-bit decimal id (20 digits max), so the full
+        // range is safe and no pointer arithmetic is needed.
+        const auto converted = std::to_chars(digits.begin(), digits.end(), slot);
+        if (converted.ec == std::errc{})
+            *converted.ptr = '\0'; // digits stays NUL-filled on failure
+        (void)std::fputs("[heap] ", stderr);
+        (void)std::fputs(is_store ? "store" : "load", stderr);
+        (void)std::fputs(" rejected: slot ", stderr);
+        (void)std::fputs(digits.data(), stderr);
+        (void)std::fputs(" not live in this heap (counted as heap-slot-reject-*-total)\n", stderr);
     }
 
 } // namespace heap_slot_reject

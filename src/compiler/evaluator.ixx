@@ -2000,35 +2000,37 @@ static_assert(SlotHeap<PairHeap, PairSlotKind>);
 // Review 2026-12-10: test seam for the fail-closed heap paths. PairHeap /
 // CellHeap and the typed slot ids stay module-internal; unit tests reach the
 // reject branches (and the accounting that hangs off them) through these
-// probes instead of exporting the heap types.
-export inline bool heap_slot_probe_pair_store(std::size_t idx) noexcept {
-    PairHeap h;
-    h.push_back(Pair{types::make_int(1), types::make_int(2)}); // block 0 only
-    return h.store_slot(PairSlotId::from_size(idx), Pair{types::make_int(3), types::make_int(4)});
+// probes instead of exporting the heap types. Not noexcept: push_back grows
+// the heap, so the probes can allocate like any other builder.
+export inline bool heap_slot_probe_pair_store(std::size_t idx) {
+    PairHeap heap;
+    heap.push_back(Pair{types::make_int(1), types::make_int(2)}); // block 0 only
+    return heap.store_slot(PairSlotId::from_size(idx),
+                           Pair{types::make_int(3), types::make_int(4)});
 }
-export inline bool heap_slot_probe_pair_read(std::size_t idx) noexcept {
-    PairHeap h;
-    h.push_back(Pair{types::make_int(1), types::make_int(2)});
-    const Pair p = h.load_slot(PairSlotId::from_size(idx));
+export inline bool heap_slot_probe_pair_read(std::size_t idx) {
+    PairHeap heap;
+    heap.push_back(Pair{types::make_int(1), types::make_int(2)});
+    const Pair pair = heap.load_slot(PairSlotId::from_size(idx));
     // A rejected read comes back as void,void -- never as heap memory.
-    return !(types::is_void(p.car) && types::is_void(p.cdr));
+    return !(types::is_void(pair.car) && types::is_void(pair.cdr));
 }
-export inline bool heap_slot_probe_cell_store(std::size_t idx) noexcept {
-    CellHeap h;
-    h.push_back(types::make_int(11));
-    return h.store_slot(CellSlotId::from_size(idx), types::make_int(12));
+export inline bool heap_slot_probe_cell_store(std::size_t idx) {
+    CellHeap heap;
+    heap.push_back(types::make_int(11));
+    return heap.store_slot(CellSlotId::from_size(idx), types::make_int(12));
 }
-export inline bool heap_slot_probe_cell_write(std::size_t idx) noexcept {
+export inline bool heap_slot_probe_cell_write(std::size_t idx) {
     // Ref::operator= -> write(): the interpreter's cells_[i] = v path.
-    CellHeap h;
-    h.push_back(types::make_int(11));
-    h[idx] = types::make_int(13);
-    return !types::is_void(h.get(idx));
+    CellHeap heap;
+    heap.push_back(types::make_int(11));
+    heap[idx] = types::make_int(13);
+    return !types::is_void(heap.get(idx));
 }
-export inline std::int64_t heap_slot_probe_cell_read(std::size_t idx) noexcept {
-    CellHeap h;
-    h.push_back(types::make_int(11));
-    return types::is_void(h.get(idx)) ? -1 : 0;
+export inline std::int64_t heap_slot_probe_cell_read(std::size_t idx) {
+    CellHeap heap;
+    heap.push_back(types::make_int(11));
+    return types::is_void(heap.get(idx)) ? -1 : 0;
 }
 
 // Issue #4744: one channel:send payload. Strings keep the #4714
@@ -3304,14 +3306,14 @@ public:
     // slot, not a pair or cell slot. Range-checked on entry so a stale id is
     // a debug/enforce abort instead of undefined behavior.
     [[nodiscard]] EvalVector& vector_slot(VectorSlotId slot) noexcept {
-        const std::size_t i = slot.raw();
-        contract_assert(i < vector_heap_.size());
-        return vector_heap_[i];
+        const std::size_t idx = slot.raw();
+        contract_assert(idx < vector_heap_.size());
+        return vector_heap_[idx];
     }
     [[nodiscard]] const EvalVector& vector_slot(VectorSlotId slot) const noexcept {
-        const std::size_t i = slot.raw();
-        contract_assert(i < vector_heap_.size());
-        return vector_heap_[i];
+        const std::size_t idx = slot.raw();
+        contract_assert(idx < vector_heap_.size());
+        return vector_heap_[idx];
     }
     [[nodiscard]] std::size_t vector_slot_count() const noexcept { return vector_heap_.size(); }
 
