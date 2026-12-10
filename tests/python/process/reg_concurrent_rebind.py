@@ -189,6 +189,18 @@ def _two_cpus_if_possible() -> list[str] | None:
 
 
 class ConcurrentRebind(unittest.TestCase):
+    @staticmethod
+    def lost_pending_body(run: subprocess.CompletedProcess[str]) -> bool:
+        """A #5524 pending-body loss, in its loud form.
+
+        When a sibling's sweep/rebind reclaims the bare lambda before the
+        worker applies it, the body publishes no value and fiber:join now
+        names the fiber ("produced no result") instead of silently binding
+        (). That is the known #4697 window, not a lock-order regression:
+        the callers retry it as a lost iteration.
+        """
+        return run.returncode != 0 and "produced no result" in (run.stderr or "")
+
     def run_program(self, program: str, timeout: float, jit: bool = False) -> subprocess.CompletedProcess[str]:
         if not AURA_BIN.exists():
             self.skipTest(f"{AURA_BIN} not built")
@@ -233,6 +245,10 @@ class ConcurrentRebind(unittest.TestCase):
         for _ in range(5):
             for attempt in range(3):
                 run = self.run_program(LOCK_ORDER_PROGRAM, timeout=90)
+                if self.lost_pending_body(run):
+                    if attempt == 2:
+                        self.fail(f"fiber:spawn lost the body on every attempt: {run.stderr[-600:]}")
+                    continue
                 self.assertEqual(run.returncode, 0, run.stderr[-600:])
                 lines = [ln.strip() for ln in run.stdout.splitlines() if ln.strip()]
                 if lines[-1:] == ["(adder rebinder)"]:
@@ -250,6 +266,10 @@ class ConcurrentRebind(unittest.TestCase):
         for _ in range(40):
             for attempt in range(3):
                 run = self.run_program(RELOAD_PROGRAM, timeout=30)
+                if self.lost_pending_body(run):
+                    if attempt == 2:
+                        self.fail(f"fiber:spawn lost the body on every attempt: {run.stderr[-600:]}")
+                    continue
                 self.assertEqual(run.returncode, 0, run.stderr[-600:])
                 lines = [ln.strip() for ln in run.stdout.splitlines() if ln.strip()]
                 if lines[-1:] == ["(reloader rebinder)"]:
