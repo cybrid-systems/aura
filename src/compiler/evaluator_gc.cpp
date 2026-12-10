@@ -2836,11 +2836,14 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     if (mints_since_mark >= file_heap_allocs_trigger_ &&
         static_cast<std::uint64_t>(live_objects) * 2 < mints_since_mark)
         next = std::max(next, static_cast<std::uint64_t>(file_heap_allocs_trigger_) * 2);
-    // Issue #5740: when concurrent fibers are growing a >87.5%-live heap,
-    // amortize STW pauses up to the documented live/4 ceiling instead of
-    // halting all worker threads every live/16 mints to reclaim <1% garbage.
-    if (live_objects >= 16384 && dead_high_water * 8 < live_objects &&
-        aura_fiber_bodies_running_other() > 0) {
+    // A full trace scans the retained graph even with a single mutator. In a
+    // running incremental cycle the retained set can shrink between marks.
+    // Leave headroom above the live/4 allocation window so that ordinary
+    // churn does not repeatedly collapse the window back to live/16.
+    const bool incremental_churn = inc_gc_active_.load(std::memory_order_relaxed) &&
+                                   dead_high_water > 0 && dead_high_water <= live_objects / 3;
+    if (live_objects >= 16384 && (incremental_churn || (dead_high_water * 8 < live_objects &&
+                                                        aura_fiber_bodies_running_other() > 0))) {
         next = std::max(next, static_cast<std::uint64_t>(live_objects) / 4);
     }
     const auto ceiling = reclaim_trigger_ceiling_for(live_objects);
