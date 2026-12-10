@@ -30,7 +30,10 @@ full trust: it runs outside the Aura sandbox. See [native artifacts](native.md).
 `aura pkg audit` lists each path dependency and each `vendor/*/aura.toml`
 package. It prints the declaration and the capabilities this application
 allows. It does not fetch and it does not write `aura.lock`. `--preset` and
-`--grant` use the same tokens as `aura run`.
+`--grant` use the same tokens as `aura run`. `--preset prod` accepts
+`network` and `mutate:rebind`. `network` is a package bit. `mutate:rebind`
+is a process grant and adds no package bit, so a package that declares
+`mutate` is still not allowed to mutate. Any other token on prod is rejected.
 
 `aura pkg lint [DIR]` infers the effects a package's exported modules reach,
 including calls that go through `std`, and compares that set with

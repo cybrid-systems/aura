@@ -12238,7 +12238,11 @@ public:
     // calls this. No env var reaches it. Refuses unless
     // kernel_self_single_tenant() (Restricted, tenant 0, not Strict,
     // not multi-tenant). extra is masked to Read|Write|Exec|Network|Ffi.
-    [[nodiscard]] SoftSessionStatus enter_soft_session(std::uint16_t extra = 0) noexcept;
+    // Issue #5885: with_mutate false mints Read plus extra and does not
+    // add Effect::Mutate. `--preset prod --grant network` uses that so
+    // listening does not open set-code or the rest of mutate:*.
+    [[nodiscard]] SoftSessionStatus enter_soft_session(std::uint16_t extra = 0,
+                                                       bool with_mutate = true) noexcept;
     void set_effect_sandbox_mode(std::uint8_t mode) noexcept; // 0 Off, 1 Restricted, 2 Strict
     [[nodiscard]] std::uint8_t effect_sandbox_mode() const noexcept;
     // Issue #2859: opt-in gate for outermost MutationBoundaryGuard

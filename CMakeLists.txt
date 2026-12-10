@@ -5244,6 +5244,10 @@ set_target_properties(test_arena_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
 aura_add_issue_test(test_linear_runtime_violation)
 aura_issue_test_link_light(test_linear_runtime_violation)
 
+# Issue #5885: narrow mutate:rebind grant (not the Mutate bit).
+aura_add_issue_test(test_rebind_grant)
+aura_issue_test_link_light(test_rebind_grant)
+
 # Issue #2066: DeadCoercionElimination IR-layer CastOp elision (CastOp after narrow).
 aura_add_issue_test(test_dead_coercion_elim)
 aura_issue_test_link_light(test_dead_coercion_elim)

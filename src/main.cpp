@@ -3149,13 +3149,31 @@ struct OneshotLaunch {
     bool grant_seen_4912 = false;
     std::uint16_t deny_bits_4912 = 0;
     std::string soft_allow_list;
+    // Issue #5885: mutate:rebind is not the Mutate bit. soft_without_mutate
+    // is prod's network grant (Read|Network, no Mutate).
+    bool rebind_grant_5885 = false;
+    bool soft_without_mutate_5885 = false;
 };
 
 // Issue #4575 / #4912: mint the soft session and print the one caps line.
 // Issue #5167: --serve calls this with the same OneshotLaunch the file
 // face uses, so --preset / --grant / --deny are not oneshot-only.
+// Issue #5885: mint the narrow rebind grant before any form runs.
+// Bump Mutation epoch when it is still 0 so require_effect's hard-face
+// peek has a join key (same as enter_soft_session). The posture row is
+// the audit of the grant itself; each later allow joins it by reason.
+static void arm_rebind_grant_5885(const OneshotLaunch& launch) {
+    if (!launch.rebind_grant_5885)
+        return;
+    if (::aura::core::current_mutation_epoch() == 0)
+        ::aura::core::bump_mutation_epoch();
+    const auto epoch = ::aura::core::current_mutation_epoch();
+    aura::core::capability::g_capability_registry().emit_rebind_grant(/*tenant=*/0, epoch, epoch);
+}
+
 static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
                                       const OneshotLaunch& launch) {
+    arm_rebind_grant_5885(launch);
     bool soft_launch = launch.soft_launch;
     // Issue #4912: a preset under AURA_SANDBOX=off has nothing to grant.
     if (soft_launch && !launch.soft_explicit_4912 && cs.evaluator().effect_sandbox_mode() == 0) {
@@ -3164,9 +3182,16 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
             std::println(std::cerr, "aura: preset={} sandbox=off (every capability)",
                          launch.preset_4912.empty() ? "custom" : launch.preset_4912);
     }
-    if (!soft_launch)
+    if (!soft_launch) {
+        // No preset banner was printed (fold only names a preset). Say
+        // what the narrow grant opened.
+        if (launch.rebind_grant_5885 && launch.preset_4912.empty() && !launch.quiet_4912)
+            std::println(std::cerr,
+                         "aura: preset=custom sandbox=restricted caps=read,mutate:rebind");
         return 0;
-    const auto session = cs.evaluator().enter_soft_session(launch.soft_extra);
+    }
+    const auto session =
+        cs.evaluator().enter_soft_session(launch.soft_extra, !launch.soft_without_mutate_5885);
     if (!session.active) {
         const char* word = "restricted";
         if (cs.evaluator().effect_sandbox_mode() == 2)
@@ -3190,7 +3215,8 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
     if (!launch.preset_4912.empty() || launch.grant_seen_4912 || launch.deny_bits_4912 != 0) {
         // Issue #4912: one line naming the effective capability set.
         using aura::core::capability::Effect;
-        std::string caps = "mutate,read";
+        std::string caps =
+            launch.soft_without_mutate_5885 ? std::string("read") : std::string("mutate,read");
         const std::pair<Effect, const char*> names[] = {{Effect::Write, "write"},
                                                         {Effect::Ffi, "ffi"},
                                                         {Effect::Exec, "exec"},
@@ -3205,6 +3231,8 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
                     caps += aura::compiler::security::write_scope_label();
                 }
             }
+        if (launch.rebind_grant_5885)
+            caps += ",mutate:rebind";
         line = std::format("aura: preset={} sandbox=restricted caps={} (tenant={}, ws={})",
                            launch.preset_4912.empty() ? "custom" : launch.preset_4912, caps,
                            session.tenant, session.workspace_id);
@@ -4374,6 +4402,7 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     bool preset_from_flag = false;
     bool preset_bad = false;
     bool grant_seen = false;
+    bool broad_grant = false;
     bool deny_mutate = false;
     bool token_bad = false;
     std::string token_bad_tok;
@@ -4398,8 +4427,14 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
             if (tok == "mutate") {
                 if (denying)
                     deny_mutate = true;
+                else
+                    broad_grant = true;
                 continue;
             }
+            // Issue #5885: not an AOT effect bit. The interpreter admits
+            // the one primitive; emit keeps the Mutate mask closed.
+            if (!denying && tok == "mutate:rebind")
+                continue;
             std::uint16_t bit = 0;
             if (tok == "ffi")
                 bit = kEffectFfi;
@@ -4418,6 +4453,9 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
                 token_bad_tok = std::string(tok);
                 return;
             }
+            // network|net is accepted on prod. write, ffi, exec, and read are not.
+            if (!denying && tok != "network" && tok != "net")
+                broad_grant = true;
             if (denying)
                 deny = static_cast<std::uint16_t>(deny | bit);
             else
@@ -4506,7 +4544,8 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
                          "host-side grant; #4912)",
                          token_bad_tok);
         else
-            std::println(std::cerr, "hint: mutate, read, write, ffi, exec|shell, network|net");
+            std::println(std::cerr,
+                         "hint: mutate, mutate:rebind, read, write, ffi, exec|shell, network|net");
         std::println(std::cerr, "hint: 'aura --help' for usage");
         return 1;
     }
@@ -4522,9 +4561,10 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
         std::println(std::cerr, "hint: --preset dev | ci | prod");
         return 1;
     }
-    if (preset == "prod" && grant_seen) {
+    if (preset == "prod" && grant_seen && broad_grant) {
         std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
                                 "default)");
+        std::println(std::cerr, "hint: prod accepts only mutate:rebind and network|net");
         return 1;
     }
     out.enforce = !aot_sandbox_off();
@@ -4532,9 +4572,14 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     bool soft = preset == "dev" || preset == "ci";
     if (soft)
         extra = static_cast<std::uint16_t>(extra | kEffectWrite);
-    if (grant_seen && preset != "prod")
+    // network outside prod still opens the AOT Mutate mask, matching aura run.
+    if (preset != "prod" && (broad_grant || (extra & kEffectNetwork) != 0))
         soft = true;
     extra = static_cast<std::uint16_t>(extra & static_cast<std::uint16_t>(~deny));
+    // A lone mutate:rebind does not open the AOT Mutate mask. network on
+    // prod is Read|Network and does not add Mutate (#5885).
+    if (preset == "prod" && !broad_grant && (extra & kEffectNetwork) != 0)
+        mask = static_cast<std::uint16_t>(mask | kEffectNetwork | kEffectRead);
     if (deny_mutate)
         soft = false;
     if (soft && aot_soft_session_admitted()) {
@@ -5518,7 +5563,8 @@ static int fold_oneshot_capabilities(
     bool quiet_4912, bool grant_seen_4912, std::uint16_t deny_bits_4912, bool deny_mutate_4912,
     bool preset_bad_4912, bool soft_allow_bad, const std::string& soft_allow_bad_tok,
     std::vector<std::string>& write_dirs_4912, bool& write_unscoped_4912,
-    std::string& entry_path_4912, std::string& soft_allow_list) {
+    std::string& entry_path_4912, std::string& soft_allow_list, bool rebind_grant_5885,
+    bool broad_grant_5885) {
     const bool stop_first_4909 = from_file_4909 && !keep_going_4909;
     if (preset_bad_4912) {
         std::println(std::cerr, "error: unknown --preset '{}'", preset_4912);
@@ -5535,7 +5581,8 @@ static int fold_oneshot_capabilities(
                          "host-side grant; #4912)",
                          soft_allow_bad_tok);
         else
-            std::println(std::cerr, "hint: mutate, read, write, ffi, exec|shell, network|net");
+            std::println(std::cerr,
+                         "hint: mutate, mutate:rebind, read, write, ffi, exec|shell, network|net");
         std::println(std::cerr, "hint: 'aura --help' for usage");
         out.status = 1;
         return 1;
@@ -5561,9 +5608,12 @@ static int fold_oneshot_capabilities(
             return 1;
         }
     }
-    if (preset_4912 == "prod" && grant_seen_4912) {
+    // Issue #5885: prod rejects write / mutate / ffi / exec. mutate:rebind
+    // and network|net are the only grants that stay closed around them.
+    if (preset_4912 == "prod" && broad_grant_5885) {
         std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
                                 "default)");
+        std::println(std::cerr, "hint: prod accepts only mutate:rebind and network|net");
         out.status = 1;
         return 1;
     }
@@ -5595,14 +5645,34 @@ static int fold_oneshot_capabilities(
         write_unscoped_4912 = true;
     if (!write_unscoped_4912 && !write_dirs_4912.empty())
         aura::compiler::security::set_write_scope(write_dirs_4912);
-    if (grant_seen_4912 && preset_4912 != "prod")
+    // A lone mutate:rebind must not start the full soft session (#5885).
+    // network outside prod still does: `--grant network` keeps Mutate|Read|Network.
+    if (preset_4912 != "prod" &&
+        (broad_grant_5885 ||
+         (soft_extra & static_cast<std::uint16_t>(aura::core::capability::Effect::Network)) != 0))
         soft_launch = true;
     soft_extra = static_cast<std::uint16_t>(soft_extra & ~deny_bits_4912);
-    if (deny_mutate_4912)
+    if (deny_mutate_4912) {
         soft_launch = false;
-    if (!soft_launch && !preset_4912.empty() && !quiet_4912)
-        std::println(std::cerr, "aura: preset={} sandbox=restricted caps=read (default)",
-                     preset_4912);
+        rebind_grant_5885 = false;
+    }
+    bool soft_without_mutate_5885 = false;
+    if (preset_4912 == "prod" && !broad_grant_5885 &&
+        (soft_extra & static_cast<std::uint16_t>(aura::core::capability::Effect::Network)) != 0) {
+        soft_launch = true;
+        soft_without_mutate_5885 = true;
+    }
+    if (!soft_launch && !preset_4912.empty() && !quiet_4912) {
+        std::string caps = "read";
+        if (rebind_grant_5885)
+            caps += ",mutate:rebind";
+        if (rebind_grant_5885)
+            std::println(std::cerr, "aura: preset={} sandbox=restricted caps={}", preset_4912,
+                         caps);
+        else
+            std::println(std::cerr, "aura: preset={} sandbox=restricted caps=read (default)",
+                         preset_4912);
+    }
 
     out.all_input = std::move(all_input);
     out.source_from_argv = source_from_argv;
@@ -5615,6 +5685,8 @@ static int fold_oneshot_capabilities(
     out.grant_seen_4912 = grant_seen_4912;
     out.deny_bits_4912 = deny_bits_4912;
     out.soft_allow_list = std::move(soft_allow_list);
+    out.rebind_grant_5885 = rebind_grant_5885;
+    out.soft_without_mutate_5885 = soft_without_mutate_5885;
     return 0;
 }
 
@@ -5645,6 +5717,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     std::string soft_allow_list;
     bool soft_allow_bad = false;
     std::string soft_allow_bad_tok;
+    // Issue #5885: mutate:rebind is not the Mutate bit. broad_grant is
+    // any other --grant token (write, network, the bare mutate, …).
+    bool rebind_grant_5885 = false;
+    bool broad_grant_5885 = false;
     // Issue #4912: `write:<dir>/` grants Write under <dir> only; a bare
     // `write` (or the dev preset) is every path and wins over the scope.
     std::vector<std::string> write_dirs_4912;
@@ -5666,8 +5742,14 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             p = j < list.size() ? j + 1 : j;
             if (tok.empty())
                 continue;
-            if (tok == "mutate") // Issue #4912: always part of a soft/preset session
+            if (tok == "mutate") { // Issue #4912: always part of a soft/preset session
+                broad_grant_5885 = true;
                 continue;
+            }
+            if (tok == "mutate:rebind") { // Issue #5885: one primitive, not Effect::Mutate
+                rebind_grant_5885 = true;
+                continue;
+            }
             std::uint16_t bit = 0;
             if (tok == "ffi")
                 bit = static_cast<std::uint16_t>(Effect::Ffi);
@@ -5690,6 +5772,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 soft_allow_bad_tok = std::string(tok);
                 return;
             }
+            // Issue #5885: network|net is a prod grant. Every other extra
+            // (write, ffi, exec, read) stays broad and prod rejects it.
+            if (tok != "network" && tok != "net")
+                broad_grant_5885 = true;
             soft_extra = static_cast<std::uint16_t>(soft_extra | bit);
             if (!soft_allow_list.empty())
                 soft_allow_list.push_back(',');
@@ -5937,7 +6023,8 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                                   soft_launch, soft_extra, preset_4912, quiet_4912, grant_seen_4912,
                                   deny_bits_4912, deny_mutate_4912, preset_bad_4912, soft_allow_bad,
                                   soft_allow_bad_tok, write_dirs_4912, write_unscoped_4912,
-                                  entry_path_4912, soft_allow_list) != 0)
+                                  entry_path_4912, soft_allow_list, rebind_grant_5885,
+                                  broad_grant_5885) != 0)
         return out;
     return out;
 }
@@ -6527,12 +6614,18 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv) 
     bool interactive = (argc == 1) && ::isatty(STDIN_FILENO) && !source_from_argv;
     if (interactive || g_repl_4911) {
         // Issue #4911: `aura repl` honours the preset / grants like a file run.
+        if (g_repl_4911)
+            arm_rebind_grant_5885(launch);
         if (g_repl_4911 && soft_launch && cs.evaluator().effect_sandbox_mode() != 0) {
-            const auto st = cs.evaluator().enter_soft_session(soft_extra);
-            if (!quiet_4912)
+            const auto st =
+                cs.evaluator().enter_soft_session(soft_extra, !launch.soft_without_mutate_5885);
+            if (!quiet_4912) {
+                const char* caps = "refused";
+                if (st.active)
+                    caps = launch.soft_without_mutate_5885 ? "read" : "mutate,read";
                 std::println(std::cerr, "aura: repl preset={} soft auto-grant: {}",
-                             preset_4912.empty() ? "custom" : preset_4912,
-                             st.active ? "mutate,read" : "refused");
+                             preset_4912.empty() ? "custom" : preset_4912, caps);
+            }
         }
         aura::Repl repl(cs);
         if (g_repl_4911) {

@@ -97,7 +97,9 @@ sandbox off:
 |---|---|
 | a self-evolving program on your machine (`set-code`, `mutate:rebind`, `ast:restore`, `write-file`) | `--preset dev` |
 | the same program in CI | `--preset ci` (like dev, but files may be written only under `out/`) |
-| a service / untrusted code | `--preset prod` (the Restricted default; takes no `--grant`) |
+| a service / untrusted code | `--preset prod` (the Restricted default) |
+| hot-swap one define in production | `--preset prod --grant mutate:rebind` |
+| that service, also listening | `--preset prod --grant mutate:rebind,network` |
 | only one extra capability | `--grant write` (or `mutate`, `ffi`, `exec`, `network`) |
 | write only under some directories | `--grant write:out/` (repeatable: `--grant write:out/,write:data/`) |
 | dev minus something | `--preset dev --deny write` |
@@ -121,6 +123,15 @@ so `out/../x` and a symlink inside `out/` that points elsewhere are refused:
 
 and the banner shows the scope, e.g. `caps=mutate,read,write:out/`. A bare
 `--grant write` (or `--preset dev`) lifts the scope.
+
+`--preset prod` still rejects `write`, `mutate`, `ffi`, and `exec`. It accepts
+two grants: `mutate:rebind` and `network` (or `net`). `mutate:rebind` admits
+only `(mutate :rebind ...)`. It does not admit `set-code`, any other
+`mutate:*` operation, or a file write. The call still passes the mutation
+boundary, the type gate, and the effect audit; an allow is recorded with
+reason `mutate:rebind`. `network` beside it does not turn those on. The
+banner names the narrow grant, for example
+`caps=read,mutate:rebind` or `caps=read,network,mutate:rebind`.
 
 `mutate:rebind` replaces a live workspace define by name. A name that is
 not in the workspace is **added**: a new top-level define is linked in and
