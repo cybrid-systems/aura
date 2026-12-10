@@ -6583,7 +6583,15 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         // with held_ clear, after exit probes / reemit / flush). Abort
         // (strict force-fail) still reaches here via dtor — bit always
         // released. Nested guards never armed so never release here.
-        aura::gc_hooks::release_mutation_hold_defer();
+        //
+        // Review 2026-12-10: the #3118 cancel path already released the defer
+        // in force_release_hold_after_cancel_(); releasing again here let this
+        // guard's leftover release decrement ANOTHER live outermost boundary's
+        // depth to 0 and clear the process-wide MutationHold bit while that
+        // boundary was still open — destructive GC allowed mid-mutation. Same
+        // gate as the depth/held release above: one arm, one release.
+        if (!cancel_force_released_)
+            aura::gc_hooks::release_mutation_hold_defer();
         // Issue #2211 / #2269 / #2296: residual GcDeferReason policy after
         // residual drain (phase3 panic clear + phase5 MutationHold release).
         //

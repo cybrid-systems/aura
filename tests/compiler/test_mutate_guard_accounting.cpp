@@ -6,6 +6,7 @@
 // TLS depth slot it never incremented (the fiber's mutation stack is the
 // on-fiber SSOT), leaving the slot negative.
 
+#include "core/gc_hooks.h"
 #include "test_harness.hpp"
 
 #include <cstdint>
@@ -124,6 +125,24 @@ static int run_test_mutate_guard_accounting() {
         CHECK(host.has_value(), "AC3: the host mutate still runs afterwards");
         CHECK(cs.evaluator().mutation_boundary_depth_slot_value(0) == 0,
               "AC3: host depth slot back to 0 after its own boundary");
+    }
+
+    // -- AC4: the process-wide MutationHold defer is balanced again --
+    {
+        std::println("\n--- AC4: MutationHold defer depth returns to 0 ---");
+        CompilerService cs;
+        install(cs);
+        CHECK(aura::gc_hooks::mutation_hold_defer_depth() == 0,
+              "AC4: no stray MutationHold defer before the boundary");
+        auto r = cs.eval("(mutate :rebind \"g\" \"(lambda (x) (+ x 6))\" \"t\")");
+        CHECK(r.has_value(), "AC4: the mutate ran");
+        CHECK(aura::gc_hooks::mutation_hold_defer_depth() == 0,
+              std::format("AC4: defer depth back to 0 after a boundary (got {})",
+                          aura::gc_hooks::mutation_hold_defer_depth()));
+        CHECK(!aura::gc_hooks::should_defer_destructive_gc() ||
+                  aura::gc_hooks::defer_reasons_snapshot() !=
+                      static_cast<std::uint32_t>(aura::gc_hooks::GcDeferReason::MutationHold),
+              "AC4: the MutationHold bit is not left armed");
     }
 
     std::println("\n=== guard accounting: {} passed, {} failed ===", g_passed, g_failed);
