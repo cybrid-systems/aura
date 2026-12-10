@@ -400,23 +400,56 @@ namespace {
 
     // Issue #5879: per-Evaluator mutate type gate override. Applied around the
     // whole post-mutate typecheck (which runs under the mutation lock), then the
-    // process mode is restored, so two workspaces in one process can differ.
+    // process state is restored, so two workspaces in one process can differ.
+    //
+    // Follow-up (#5879 limit): the #2279 production lock and its soft-override
+    // opt-out were process-global too, and the per-instance alarm mirror
+    // CompilerMetrics::mutate_type_gate_soft_in_production_alarm_total was
+    // declared but never bumped. A workspace that states its own lock /
+    // soft-override now gets it applied for the duration of its typecheck, and
+    // the alarms raised inside are accounted on that workspace's metrics — the
+    // process counters stay cumulative for everyone.
     struct MutateGateOverrideScope {
         bool armed = false;
-        std::uint8_t prev = 0;
-        explicit MutateGateOverrideScope(std::uint8_t kind) noexcept {
+        std::uint8_t prev_mode = 0;
+        std::uint8_t prev_locked = 0;
+        std::uint8_t prev_soft = 0;
+        std::uint64_t alarm_before = 0;
+        struct CompilerMetrics* metrics = nullptr;
+        MutateGateOverrideScope(std::uint8_t kind, std::uint8_t locked, std::uint8_t soft,
+                                struct CompilerMetrics* m) noexcept
+            : metrics(m) {
+            // Alarms raised during this workspace's typecheck are always
+            // accounted here, whether or not this workspace overrides state.
+            alarm_before = mutate_type_gate::soft_in_production_alarm_total();
+            if (kind == 0 && locked == 0 && soft == 0)
+                return;
+            prev_mode = static_cast<std::uint8_t>(mutate_type_gate::mode());
+            prev_locked = mutate_type_gate::production_locked() ? 1 : 0;
+            prev_soft = mutate_type_gate::allow_soft_override() ? 1 : 0;
             if (kind == 1 || kind == 2) {
-                prev = static_cast<std::uint8_t>(mutate_type_gate::mode());
                 mutate_type_gate::set_mode(kind == 2 ? mutate_type_gate::MutateTypeGate::Hard
                                                      : mutate_type_gate::MutateTypeGate::Soft);
-                armed = true;
             }
+            if (locked == 1 || locked == 2)
+                mutate_type_gate::set_production_locked(locked == 1);
+            if (soft == 1 || soft == 2)
+                mutate_type_gate::set_soft_override_allowed(soft == 1);
+            armed = true;
         }
         MutateGateOverrideScope(const MutateGateOverrideScope&) = delete;
         MutateGateOverrideScope& operator=(const MutateGateOverrideScope&) = delete;
         ~MutateGateOverrideScope() {
-            if (armed)
-                mutate_type_gate::set_mode(static_cast<mutate_type_gate::MutateTypeGate>(prev));
+            const std::uint64_t alarm_now = mutate_type_gate::soft_in_production_alarm_total();
+            if (metrics != nullptr && alarm_now > alarm_before) {
+                metrics->mutate_type_gate_soft_in_production_alarm_total.fetch_add(
+                    alarm_now - alarm_before, std::memory_order_relaxed);
+            }
+            if (!armed)
+                return;
+            mutate_type_gate::set_mode(static_cast<mutate_type_gate::MutateTypeGate>(prev_mode));
+            mutate_type_gate::set_production_locked(prev_locked != 0);
+            mutate_type_gate::set_soft_override_allowed(prev_soft != 0);
         }
     };
 
@@ -440,7 +473,10 @@ namespace {
 
 bool Evaluator::run_post_mutate_typecheck_no_lock() {
     aura::compiler::phase_stats::Scope phase_typecheck(aura::compiler::phase_stats::Typecheck);
-    MutateGateOverrideScope gate_override_scope(mutate_type_gate_override());
+    MutateGateOverrideScope gate_override_scope(
+        mutate_type_gate_override(), mutate_gate_production_locked(),
+        mutate_gate_soft_override_allowed(),
+        static_cast<struct CompilerMetrics*>(compiler_metrics_));
     // Issue #526: post-mutate selective type recheck for Aura
     // mutate primitives (rebind / set-body). When the mutation
     // log has entries, route through infer_flat_partial on the

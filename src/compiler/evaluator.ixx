@@ -5417,6 +5417,20 @@ public:
     [[nodiscard]] std::uint8_t mutate_type_gate_override() const noexcept {
         return mutate_type_gate_override_;
     }
+    // Issue #5879 follow-up: per-Evaluator production-lock / soft-override
+    // state. 0 = inherit the process value, 1 = forced on, 2 = forced off.
+    void set_mutate_gate_production_locked(std::uint8_t v) noexcept {
+        mutate_gate_production_locked_ = v <= 2 ? v : 0;
+    }
+    [[nodiscard]] std::uint8_t mutate_gate_production_locked() const noexcept {
+        return mutate_gate_production_locked_;
+    }
+    void set_mutate_gate_soft_override_allowed(std::uint8_t v) noexcept {
+        mutate_gate_soft_override_allowed_ = v <= 2 ? v : 0;
+    }
+    [[nodiscard]] std::uint8_t mutate_gate_soft_override_allowed() const noexcept {
+        return mutate_gate_soft_override_allowed_;
+    }
     ast::FlatAST* workspace_flat() const { return workspace_flat_; }
     ast::StringPool* workspace_pool() const { return workspace_pool_; }
 
@@ -8631,6 +8645,8 @@ private:
     // Issue #5879: per-Evaluator mutate type gate override (see accessors in
     // the public section). 0 = none (process default), 1 = Soft, 2 = Hard.
     std::uint8_t mutate_type_gate_override_ = 0;
+    std::uint8_t mutate_gate_production_locked_ = 0;
+    std::uint8_t mutate_gate_soft_override_allowed_ = 0;
     // Issue #4717: relaxed atomics (see current_flat()/current_pool()).
     std::atomic<ast::FlatAST*> current_flat_{
         nullptr}; // per-eval source-being-evaluated (set by CompilerService eval paths)

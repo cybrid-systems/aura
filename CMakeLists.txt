@@ -4665,6 +4665,11 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_mutate_gate_override)
 endif()
 
+# Issue #5879 (limit): the #2279 production lock / soft-override pair and its
+# alarm are per workspace.
+aura_add_issue_test(test_mutate_gate_per_eval_lock)
+aura_issue_test_link_light(test_mutate_gate_per_eval_lock)
+
 # Issue #5880: linear bindings in the post-mutate cone force the full walk.
 add_executable(test_linear_cone_full_walk tests/compiler/test_linear_cone_full_walk.cpp)
 target_include_directories(test_linear_cone_full_walk PRIVATE src tests)

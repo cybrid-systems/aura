@@ -2306,6 +2306,13 @@ void QueryTypeIncrementalFidelityStats::emit_type_gate() {
         insert_kv("mutate-type-gate-lock-wired", 1);
         insert_kv("schema-2279", 2279);
         insert_kv("issue-2279", 2279);
+        // Issue #5879 limit closed: the lock / soft-override pair and the
+        // alarm above can now be stated per workspace, and the per-instance
+        // alarm mirror (mutate_type_gate_soft_in_production_alarm_total) is
+        // actually bumped for the workspace that raised it.
+        insert_kv("mutate-gate-per-eval-lock-wired", 1);
+        insert_kv("schema-5879-per-eval", 5879);
+        insert_kv("issue-5879", 5879);
     }
     // Issue #2191: type affected cone ↔ dirty::DepGraph
     // cascade unify.
