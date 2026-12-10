@@ -104,6 +104,86 @@ class Presets(unittest.TestCase):
         r = self.run_aura("--preset", "prod", "--grant", "write")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--preset prod", r.stderr)
+        self.assertIn("takes no --grant", r.stderr)
+        r = self.run_aura("--preset", "prod", "--grant", "mutate")
+        self.assertIn("takes no --grant", r.stderr)
+        r = self.run_aura("--preset", "prod", "--grant", "mutate:rebind,write")
+        self.assertIn("takes no --grant", r.stderr)
+
+    def run_file(self, name: str, source: str, *args: str, **extra: str) -> subprocess.CompletedProcess[str]:
+        (self.cwd / name).write_text(source)
+        env = dict(os.environ)
+        for k in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_MULTI_TENANT"):
+            env.pop(k, None)
+        env.update(extra)
+        return subprocess.run(
+            [str(AURA_BIN), *args, name],
+            cwd=self.cwd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=120,
+        )
+
+    def test_prod_grant_mutate_rebind_is_narrow(self) -> None:
+        # Multi-tenant turns off the single-tenant mutate:* exemption, so
+        # rebind is admitted only by the narrow grant. set-code, set-body,
+        # and write stay denied. The body still runs (no-workspace), which
+        # is the audited gate, not a capability skip.
+        probe = (
+            '(display (try (mutate :set-body "nope" "(define nope 1)") '
+            '(catch (e) (format "~a" e)))) (newline)\n'
+            '(display (try (set-code "(define x 1)") '
+            '(catch (e) (format "~a" e)))) (newline)\n'
+            '(display (try (mutate :rebind "params" "(quote ((a . 1)))" "hot") '
+            '(catch (e) (format "~a" e)))) (newline)\n'
+            '(display (try (write-file "out.txt" "hi") '
+            '(catch (e) (format "~a" e)))) (newline)\n'
+        )
+        denied = self.run_file("probe.aura", probe, "--preset", "prod", AURA_MULTI_TENANT="1")
+        self.assertIn("op=mutate:rebind", denied.stdout + denied.stderr)
+        granted = self.run_file(
+            "probe.aura",
+            probe,
+            "--preset",
+            "prod",
+            "--grant",
+            "mutate:rebind",
+            AURA_MULTI_TENANT="1",
+        )
+        self.assertEqual(granted.returncode, 0, granted.stdout + granted.stderr)
+        lines = [ln.strip() for ln in granted.stdout.splitlines() if ln.strip()]
+        self.assertGreaterEqual(len(lines), 4, granted.stdout)
+        self.assertIn("op=mutate:set-body", lines[0])
+        self.assertIn("op=set-code", lines[1])
+        self.assertIn("no-workspace", lines[2])
+        self.assertNotIn("effect-denied", lines[2])
+        self.assertIn("write not granted", lines[3])
+        self.assertIn("caps=read,mutate:rebind", granted.stderr)
+        self.assertNotIn("write", granted.stderr)
+        self.assertFalse((self.cwd / "out.txt").exists())
+
+    def test_prod_grant_network_does_not_open_mutate(self) -> None:
+        net = (
+            '(require "std/socket" all:)\n'
+            '(define l (tcp-listen 0 "127.0.0.1"))\n'
+            "(define p (tcp-local-port l))\n"
+            "(tcp-close l)\n"
+            "(display (> p 0)) (newline)\n"
+            '(display (try (set-code "(define x 1)") (catch (e) (format "~a" e)))) (newline)\n'
+            '(display (try (write-file "out.txt" "hi") (catch (e) (format "~a" e)))) (newline)\n'
+        )
+        r = self.run_file("net.aura", net, "--preset", "prod", "--grant", "mutate:rebind,network")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("#t", r.stdout)
+        self.assertIn("op=set-code", r.stdout)
+        self.assertIn("write not granted", r.stdout)
+        caps = [ln for ln in r.stderr.splitlines() if "caps=" in ln]
+        self.assertTrue(caps, r.stderr)
+        self.assertIn("read,network,mutate:rebind", caps[0])
+        self.assertNotIn("write", caps[0])
+        self.assertNotIn("mutate,", caps[0])
+        self.assertFalse((self.cwd / "out.txt").exists())
 
     def test_bad_values(self) -> None:
         r = self.run_aura("--preset", "bogus")

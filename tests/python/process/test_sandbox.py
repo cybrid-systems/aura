@@ -67,6 +67,16 @@ CASES = (
         "sand_presets.Presets.test_prod_is_default_and_rejects_grant",
     ),
     (
+        5885,
+        "test_prod_grant_mutate_rebind_is_narrow",
+        "sand_presets.Presets.test_prod_grant_mutate_rebind_is_narrow",
+    ),
+    (
+        5885,
+        "test_prod_grant_network_does_not_open_mutate",
+        "sand_presets.Presets.test_prod_grant_network_does_not_open_mutate",
+    ),
+    (
         4912,
         "test_bad_values",
         "sand_presets.Presets.test_bad_values",

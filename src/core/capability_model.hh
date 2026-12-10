@@ -151,6 +151,31 @@ inline constexpr std::uint16_t kSoftSessionOptInMask =
     static_cast<std::uint16_t>(Effect::Exec) | static_cast<std::uint16_t>(Effect::Network) |
     static_cast<std::uint16_t>(Effect::Ffi);
 
+// Issue #5885: `--grant mutate:rebind` is not Effect::Mutate. It admits
+// only the op "mutate:rebind" (hot-swap one top-level define). set-code,
+// every other mutate:* op, and write stay on the Mutate / Write bits.
+// An allow is audited with reason kRebindGrantReason. Armed once at
+// startup; clear_for_test disarms it. Not a package capability bit.
+inline constexpr char kRebindGrantOp[] = "mutate:rebind";
+inline constexpr char kRebindGrantReason[] = "mutate:rebind";
+
+inline std::atomic<bool>& rebind_grant_armed() noexcept {
+    static std::atomic<bool> armed{false};
+    return armed;
+}
+
+inline void arm_rebind_grant() noexcept {
+    rebind_grant_armed().store(true, std::memory_order_release);
+}
+
+inline void disarm_rebind_grant() noexcept {
+    rebind_grant_armed().store(false, std::memory_order_release);
+}
+
+[[nodiscard]] inline bool rebind_grant_is_armed() noexcept {
+    return rebind_grant_armed().load(std::memory_order_acquire);
+}
+
 // Issue #2023: policy limits for macro expansion (capability layer).
 // Internal hard depth (MAX_HYGIENE_DEPTH=1024) remains last-resort safety;
 // these bounds are the supervisor-tunable policy. Zero max_depth or
@@ -2322,6 +2347,18 @@ struct CapabilityRegistry {
                                     /*fiber_id=*/0);
     }
 
+    // Issue #5885: host mint of the narrow rebind grant. Not a soft
+    // session and not an Effect bit. The allow path in
+    // check_and_record_effect joins this row by kRebindGrantReason.
+    void emit_rebind_grant(TenantId tenant, std::uint64_t mid, std::uint64_t epoch) noexcept {
+        arm_rebind_grant();
+        using ::aura::core::security_event::SecurityEventKind;
+        using ::aura::core::security_event_wal::emit_security_event_durable;
+        emit_security_event_durable(SecurityEventKind::PostureObserve, tenant, mid, epoch,
+                                    /*bits=*/0, "mint", kRebindGrantReason, /*denied=*/false,
+                                    /*fiber_id=*/0);
+    }
+
     // Issue #4575: host mint. Restricted only, non-zero Mutation mid,
     // caller_principal 0 session token (#3996). Refuses Strict and Off.
     // Caller emits the mint SecurityEvent. Returns false with no row
@@ -2495,6 +2532,7 @@ struct CapabilityRegistry {
         soft_session_mint_mid_ = 0;
         soft_workspace_filter_ = false;
         soft_workspace_filter_id_ = 0;
+        disarm_rebind_grant();
         sandbox_mode = EffectSandboxMode::Off;
         {
             // Issue #2425: clear published slots under ring mutex.
@@ -2619,6 +2657,9 @@ inline bool check_and_record_effect(Effect required, Effect actual, const Effect
     met.capability_check_total.fetch_add(1, std::memory_order_relaxed);
 
     bool allowed = true;
+    // Issue #5885: set when the narrow grant, not a Mutate bit, admitted
+    // this check. The reason joins the mint row.
+    bool narrow_rebind = false;
     // Issue #2426: acquire load of atomic sandbox mode.
     const auto mode = reg.sandbox_mode.load(std::memory_order_acquire);
     const bool need_grant = (mode == EffectSandboxMode::Strict) ||
@@ -2656,6 +2697,15 @@ inline bool check_and_record_effect(Effect required, Effect actual, const Effect
             const auto held_u = static_cast<std::uint16_t>(held);
             if ((held_u & req_u) != req_u)
                 allowed = false;
+            // Issue #5885: mutate:rebind is the only op this grant covers.
+            // A wider mask (Mutate|Write, Mutate|MacroSelfEvo) still fails.
+            // Provenance of a real Mutate grant, when one is held, still
+            // runs below — this admission is only the missing-bit case.
+            if (!allowed && required == Effect::Mutate && op == kRebindGrantOp &&
+                rebind_grant_is_armed()) {
+                allowed = true;
+                narrow_rebind = true;
+            }
             if (allowed && !reg.provenance_ok_locked(tenant, prov, required)) {
                 allowed = false;
                 met.capability_provenance_mismatch_total.fetch_add(1, std::memory_order_relaxed);
@@ -2670,8 +2720,10 @@ inline bool check_and_record_effect(Effect required, Effect actual, const Effect
                                                                             : nullptr;
         // Issue #4575: an allow that the Soft row authorized joins later
         // audit by this reason. Deny reasons stay as they were.
-        if (reason_hint == nullptr && allowed &&
-            reg.soft_session_covers_locked(tenant, grant_prov, required))
+        if (reason_hint == nullptr && allowed && narrow_rebind)
+            reason_hint = kRebindGrantReason;
+        else if (reason_hint == nullptr && allowed &&
+                 reg.soft_session_covers_locked(tenant, grant_prov, required))
             reason_hint = kSoftAutoGrantReason;
         reg.record_audit(required, actual, tenant, prov, !allowed, op, reason_hint);
 

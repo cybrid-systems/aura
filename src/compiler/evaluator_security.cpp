@@ -1030,6 +1030,18 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
                                                                                       req_bits);
 }
 
+// Issue #5885: mutate:rebind grant skips isolation for this principal.
+// A foreign ref still walks isolation. The effect audit still runs.
+[[nodiscard]] static bool rebind_grant_skips_isolation(std::uint16_t req, std::string_view op,
+                                                       std::uint64_t ref_tenant,
+                                                       std::uint64_t self) noexcept {
+    using aura::compiler::security::kEffectMutate;
+    using aura::core::capability::kRebindGrantOp;
+    using aura::core::capability::rebind_grant_is_armed;
+    return req == kEffectMutate && rebind_grant_is_armed() && op == kRebindGrantOp &&
+           (ref_tenant == 0 || ref_tenant == self);
+}
+
 bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast::NodeId target_node,
                                std::uint64_t ref_tenant) noexcept {
     // Clear a parked package sentence (#5700). The #3526 redirect re-enters.
@@ -1088,9 +1100,11 @@ bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast:
         const bool soft_self = soft_session_skips_isolation(req_bits, capability_tenant_id_,
                                                             ref_tenant, workspace_tree_);
         const bool heap_ok = slot_ok(this, op, ref_tenant, req_bits);
+        const bool rebind_self =
+            rebind_grant_skips_isolation(req_bits, op, ref_tenant, capability_tenant_id_);
         if ((req_bits != aura::compiler::security::kEffectMutate ||
              !kernel_self_workspace_mutate(op, ref_tenant)) &&
-            !soft_self && !heap_ok &&
+            !soft_self && !heap_ok && !rebind_self &&
             !check_workspace_isolation(
                 /*target=*/iso_target,
                 /*ref_tenant=*/ref_tenant || target_node ? ref_tenant : capability_tenant_id_,
@@ -2216,7 +2230,7 @@ void Evaluator::revoke_effect_capability(std::uint64_t tenant_id, std::string_vi
         drop_granted_string_for_tenant(name, tenant_id);
 }
 
-SoftSessionStatus Evaluator::enter_soft_session(std::uint16_t extra) noexcept {
+SoftSessionStatus Evaluator::enter_soft_session(std::uint16_t extra, bool with_mutate) noexcept {
     using namespace ::aura::core::capability;
     SoftSessionStatus st;
     st.tenant = capability_tenant_id_;
@@ -2245,7 +2259,11 @@ SoftSessionStatus Evaluator::enter_soft_session(std::uint16_t extra) noexcept {
                                                   kEffectNetwork | kEffectFfi);
     // Read is required: load checks io-read before the Mutate choke.
     // Forbidden bits (TenantAdmin, Syscall, MacroSelfEvo) are not in allow.
-    const auto bits = static_cast<std::uint16_t>(kEffectMutate | kEffectRead | (extra & allow));
+    // Issue #5885: prod's network grant omits Mutate. mutate:rebind is a
+    // separate named grant, not this bit.
+    const auto base = static_cast<std::uint16_t>(
+        (with_mutate ? kEffectMutate : static_cast<std::uint16_t>(0)) | kEffectRead);
+    const auto bits = static_cast<std::uint16_t>(base | (extra & allow));
     st.effects = bits;
     // set-code pays Mutate before the Guard. peek is 0 until an epoch exists.
     if (::aura::core::current_mutation_epoch() == 0)

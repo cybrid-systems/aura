@@ -302,7 +302,7 @@ namespace {
         using security::kEffectNetwork;
         using security::kEffectRead;
         using security::kEffectWrite;
-        if (token == "mutate")
+        if (token == "mutate" || token == "mutate:rebind")
             return 0;
         if (token == "ffi")
             return kEffectFfi;
@@ -482,14 +482,52 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
         out.bits = security::kEffectRead;
     }
     if (!grants.empty()) {
+        // Issue #5885: prod stays Restricted. The only grants it accepts
+        // are mutate:rebind (a process grant, no package bit) and network.
+        // write / mutate / ffi / exec stay rejected.
         if (preset == "prod") {
-            out.ok = false;
-            out.error = "error: --preset prod takes no --grant (it is the Restricted default)\n";
+            bool broad = false;
+            bool network = false;
+            std::size_t cursor = 0;
+            while (cursor < grants.size()) {
+                while (cursor < grants.size() && (grants[cursor] == ' ' || grants[cursor] == ','))
+                    ++cursor;
+                if (cursor >= grants.size())
+                    break;
+                auto end = cursor;
+                while (end < grants.size() && grants[end] != ',')
+                    ++end;
+                std::string_view token = grants.substr(cursor, end - cursor);
+                while (!token.empty() && (token.back() == ' ' || token.back() == '\t'))
+                    token.remove_suffix(1);
+                cursor = end < grants.size() ? end + 1 : end;
+                if (token.empty())
+                    continue;
+                if (token == "mutate:rebind")
+                    continue;
+                if (token == "network" || token == "net") {
+                    network = true;
+                    continue;
+                }
+                broad = true;
+                break;
+            }
+            if (broad) {
+                out.ok = false;
+                out.error =
+                    "error: --preset prod takes no --grant (it is the Restricted default)\n";
+                out.error += "hint: prod accepts only mutate:rebind and network|net\n";
+                return out;
+            }
+            if (network)
+                out.bits =
+                    static_cast<std::uint16_t>(security::kEffectRead | security::kEffectNetwork);
             return out;
         }
-        if (!soft) {
-            out.bits = static_cast<std::uint16_t>(security::kEffectMutate | security::kEffectRead);
-        }
+        // A grant list other than a lone mutate:rebind still implies
+        // mutate|read on the restricted default. mutate:rebind itself
+        // adds no package bit (#5885).
+        bool implicit_mutate = !soft;
         std::size_t cursor = 0;
         while (cursor < grants.size()) {
             while (cursor < grants.size() && (grants[cursor] == ' ' || grants[cursor] == ','))
@@ -503,7 +541,7 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
             while (!token.empty() && (token.back() == ' ' || token.back() == '\t'))
                 token.remove_suffix(1);
             cursor = end < grants.size() ? end + 1 : end;
-            if (token.empty())
+            if (token.empty() || token == "mutate:rebind")
                 continue;
             bool bad = false;
             const std::uint16_t bit = take_grant_token(token, bad);
@@ -511,8 +549,14 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
                 out.ok = false;
                 out.error = "error: unknown capability token '";
                 out.error.append(token);
-                out.error += "'\nhint: mutate, read, write, ffi, exec|shell, network|net\n";
+                out.error +=
+                    "'\nhint: mutate, mutate:rebind, read, write, ffi, exec|shell, network|net\n";
                 return out;
+            }
+            if (implicit_mutate) {
+                out.bits =
+                    static_cast<std::uint16_t>(security::kEffectMutate | security::kEffectRead);
+                implicit_mutate = false;
             }
             out.bits = static_cast<std::uint16_t>(out.bits | bit);
         }
