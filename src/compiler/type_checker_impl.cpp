@@ -12587,8 +12587,7 @@ namespace {
             // Issue #5876: a second post-mutate typecheck in the same boundary
             // (#3658) must not re-mirror — the first pass already placed the
             // IR marks for this mutation.
-            const bool already_mirrored =
-                st.rec.mutation_id != 0 && st.rec.mutation_id == st.tc.last_mirrored_mutation_id_;
+            const bool already_mirrored = st.tc.cone_mirror_already_mirrored(st.rec.mutation_id);
             std::size_t mirrored = 0;
             std::size_t cone_changed = 0;
             if (!already_mirrored) {
@@ -12609,9 +12608,8 @@ namespace {
                             ? st.types.format_type(aura::core::TypeId{tid, st.types.generation()})
                             : std::string();
                     bool moved = true;
-                    const auto it = st.tc.last_cone_post_types_.find(id);
-                    if (it != st.tc.last_cone_post_types_.end())
-                        moved = (it->second != now);
+                    if (const std::string* prev = st.tc.cone_mirror_prev_type(id))
+                        moved = (*prev != now);
                     if (!moved)
                         continue;
                     ++cone_changed;
@@ -12635,16 +12633,15 @@ namespace {
                     }
                 }
                 mirrored = dirty::mirror_type_affected_to_cascade(changed);
-                st.tc.last_mirrored_mutation_id_ = st.rec.mutation_id;
+                st.tc.note_cone_mirror_placed(st.rec.mutation_id);
             }
             // Post-infer baseline for the next boundary (formatted types).
-            st.tc.last_cone_post_types_.clear();
-            st.tc.last_cone_post_types_.reserve(cone.size());
+            st.tc.reset_cone_mirror_baseline(cone.size());
             for (auto id : cone) {
                 if (id == NULL_NODE || id >= st.flat.size())
                     continue;
                 const auto tid = st.flat.type_id(id);
-                st.tc.last_cone_post_types_.emplace(
+                st.tc.record_cone_mirror_type(
                     id, tid != 0
                             ? st.types.format_type(aura::core::TypeId{tid, st.types.generation()})
                             : std::string());

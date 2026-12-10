@@ -5419,14 +5419,14 @@ public:
     }
     // Issue #5879 follow-up: per-Evaluator production-lock / soft-override
     // state. 0 = inherit the process value, 1 = forced on, 2 = forced off.
-    void set_mutate_gate_production_locked(std::uint8_t v) noexcept {
-        mutate_gate_production_locked_ = v <= 2 ? v : 0;
+    void set_mutate_gate_production_locked(std::uint8_t state) noexcept {
+        mutate_gate_production_locked_ = state <= 2 ? state : 0;
     }
     [[nodiscard]] std::uint8_t mutate_gate_production_locked() const noexcept {
         return mutate_gate_production_locked_;
     }
-    void set_mutate_gate_soft_override_allowed(std::uint8_t v) noexcept {
-        mutate_gate_soft_override_allowed_ = v <= 2 ? v : 0;
+    void set_mutate_gate_soft_override_allowed(std::uint8_t state) noexcept {
+        mutate_gate_soft_override_allowed_ = state <= 2 ? state : 0;
     }
     [[nodiscard]] std::uint8_t mutate_gate_soft_override_allowed() const noexcept {
         return mutate_gate_soft_override_allowed_;

@@ -3848,13 +3848,29 @@ export struct TypeChecker {
     // Issue #5876: post-infer FORMATTED type snapshot of the previous partial
     // cone. Formatted strings survive per-infer FUNC interning (raw type ids
     // do not: every infer allocates a fresh FUNC entry, so an id diff marks
-    // every caller "changed"). Public so the phase-3 mirror helper can
-    // read/refresh it without a friend declaration.
-    std::unordered_map<std::uint32_t, std::string> last_cone_post_types_;
+    // every caller "changed"). The phase-3 mirror helper owns the lifecycle
+    // through this seam, so the state stays private (#4837 module tidy).
+    [[nodiscard]] bool cone_mirror_already_mirrored(std::uint64_t mutation_id) const noexcept {
+        return mutation_id != 0 && mutation_id == last_mirrored_mutation_id_;
+    }
+    // nullptr when this id has no baseline entry yet (new subtree: mirror it).
+    [[nodiscard]] const std::string* cone_mirror_prev_type(std::uint32_t id) const noexcept {
+        const auto it = last_cone_post_types_.find(id);
+        return it == last_cone_post_types_.end() ? nullptr : &it->second;
+    }
     // Issue #5876: the outermost Guard can run a second post-mutate typecheck
-    // in the same boundary (#3658). The IR marks are already placed by the
-    // first pass, so the second one must not re-mirror the cone.
-    std::uint64_t last_mirrored_mutation_id_ = 0;
+    // in the same boundary (#3658). Record that this mutation's IR marks are
+    // already placed so the second pass does not re-mirror the cone.
+    void note_cone_mirror_placed(std::uint64_t mutation_id) noexcept {
+        last_mirrored_mutation_id_ = mutation_id;
+    }
+    void reset_cone_mirror_baseline(std::size_t reserve_n) {
+        last_cone_post_types_.clear();
+        last_cone_post_types_.reserve(reserve_n);
+    }
+    void record_cone_mirror_type(std::uint32_t id, std::string type) {
+        last_cone_post_types_.emplace(id, std::move(type));
+    }
 
 private:
     // Issue #1414: TypeChecker-owned ConstraintSystem for the
@@ -3893,6 +3909,11 @@ private:
     // invalidates its cache on epoch advance.
     std::uint64_t cache_epoch_ = 0;
 
+    // Issue #5876: post-infer FORMATTED type snapshot of the previous partial
+    // cone, plus the mutation id whose IR marks were already placed (see the
+    // cone_mirror_* seam above).
+    std::unordered_map<std::uint32_t, std::string> last_cone_post_types_;
+    std::uint64_t last_mirrored_mutation_id_ = 0;
 
     // Issue #4397: evaluator Primitives* plus lookup, held as a function
     // pointer so this module does not import aura.compiler.evaluator.
