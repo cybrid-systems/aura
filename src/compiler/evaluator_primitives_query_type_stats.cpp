@@ -2285,6 +2285,20 @@ void QueryTypeIncrementalFidelityStats::emit_type_gate() {
             static_cast<std::int64_t>(aura::compiler::dirty::type_ir_cone_union_size_avg() * 100.0);
         insert_kv("type_dirty_cone_mirrored_total", type_mirrored);
         insert_kv("type-dirty-cone-mirrored-total", type_mirrored);
+        // Issue #5876: type-stable mirror filter.
+        const std::int64_t mirror_changed =
+            m ? static_cast<std::int64_t>(
+                    m->type_cone_mirror_changed_total.load(std::memory_order_relaxed))
+              : 0;
+        const std::int64_t mirror_skipped =
+            m ? static_cast<std::int64_t>(
+                    m->type_cone_mirror_skipped_unchanged_total.load(std::memory_order_relaxed))
+              : 0;
+        insert_kv("type-cone-mirror-changed-total", mirror_changed);
+        insert_kv("type-cone-mirror-skipped-unchanged-total", mirror_skipped);
+        insert_kv("type-stable-mirror-wired", 1);
+        insert_kv("schema-5876", 5876);
+        insert_kv("issue-5876", 5876);
         insert_kv("type_ir_cone_union_size_avg", union_avg_x100);
         insert_kv("type-ir-cone-union-size-avg-x100", union_avg_x100);
         insert_kv("type-dirty-cone-mirror-wired", 1);

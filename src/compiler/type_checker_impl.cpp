@@ -12584,7 +12584,71 @@ namespace {
                 if (seen.insert(id).second)
                     cone.push_back(id);
             }
-            const auto mirrored = dirty::mirror_type_affected_to_cascade(cone);
+            // Issue #5876: a second post-mutate typecheck in the same boundary
+            // (#3658) must not re-mirror — the first pass already placed the
+            // IR marks for this mutation.
+            const bool already_mirrored =
+                st.rec.mutation_id != 0 && st.rec.mutation_id == st.tc.last_mirrored_mutation_id_;
+            std::size_t mirrored = 0;
+            std::size_t cone_changed = 0;
+            if (!already_mirrored) {
+                // Issue #5876: mirror only cone nodes whose FORMATTED type moved
+                // since the previous boundary typechecked them. Raw type ids are
+                // useless here: each infer interns a fresh FUNC entry, so a
+                // caller's lambda id changes even when its type is identical.
+                // The baseline is the post-infer snapshot of the previous partial
+                // typecheck (pre-infer snapshots are generation-stale because
+                // set_child bumps the flat type cache). A node with no baseline
+                // entry (new subtree) is mirrored — conservative.
+                std::vector<NodeId> changed;
+                changed.reserve(cone.size() + 8);
+                for (auto id : cone) {
+                    const auto tid = st.flat.type_id(id);
+                    std::string now =
+                        tid != 0
+                            ? st.types.format_type(aura::core::TypeId{tid, st.types.generation()})
+                            : std::string();
+                    bool moved = true;
+                    const auto it = st.tc.last_cone_post_types_.find(id);
+                    if (it != st.tc.last_cone_post_types_.end())
+                        moved = (it->second != now);
+                    if (!moved)
+                        continue;
+                    ++cone_changed;
+                    changed.push_back(id);
+                }
+                // The mutated node and its subtree are structural: the body under
+                // a Define was replaced even when the Define's own stamp is Void.
+                if (st.rec.target_node != NULL_NODE && st.rec.target_node < st.flat.size()) {
+                    std::unordered_set<NodeId> have(changed.begin(), changed.end());
+                    std::vector<NodeId> stack{st.rec.target_node};
+                    while (!stack.empty()) {
+                        const NodeId id = stack.back();
+                        stack.pop_back();
+                        if (id == NULL_NODE || id >= st.flat.size())
+                            continue;
+                        if (!have.insert(id).second)
+                            continue;
+                        changed.push_back(id);
+                        for (auto c : st.flat.get(id).children)
+                            stack.push_back(c);
+                    }
+                }
+                mirrored = dirty::mirror_type_affected_to_cascade(changed);
+                st.tc.last_mirrored_mutation_id_ = st.rec.mutation_id;
+            }
+            // Post-infer baseline for the next boundary (formatted types).
+            st.tc.last_cone_post_types_.clear();
+            st.tc.last_cone_post_types_.reserve(cone.size());
+            for (auto id : cone) {
+                if (id == NULL_NODE || id >= st.flat.size())
+                    continue;
+                const auto tid = st.flat.type_id(id);
+                st.tc.last_cone_post_types_.emplace(
+                    id, tid != 0
+                            ? st.types.format_type(aura::core::TypeId{tid, st.types.generation()})
+                            : std::string());
+            }
             // Issue #3120 / #3228: remirror persisted residual CastOp source
             // AST / containing blocks after the type-txn wipe — including
             // when the post-infer cone is empty (columnar under-mark). Soft
@@ -12602,6 +12666,12 @@ namespace {
                 if (mirrored > 0)
                     m->type_dirty_cone_mirrored_total.fetch_add(mirrored,
                                                                 std::memory_order_relaxed);
+                // Issue #5876: how much of the type cone actually needed an
+                // IR re-lower, and how much the type-stable filter skipped.
+                m->type_cone_mirror_changed_total.fetch_add(cone_changed,
+                                                            std::memory_order_relaxed);
+                m->type_cone_mirror_skipped_unchanged_total.fetch_add(cone.size() - cone_changed,
+                                                                      std::memory_order_relaxed);
                 // Snapshot last union size for Agent (avg lives in dirty::).
                 const auto avg_bp = static_cast<std::uint64_t>(
                     dirty::type_ir_cone_union_size_avg() * 100.0); // fixed-point ×100

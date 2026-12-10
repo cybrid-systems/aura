@@ -3845,6 +3845,17 @@ export struct TypeChecker {
         solve_delta_cs_.force_last_blame_empty_for_test();
     }
 
+    // Issue #5876: post-infer FORMATTED type snapshot of the previous partial
+    // cone. Formatted strings survive per-infer FUNC interning (raw type ids
+    // do not: every infer allocates a fresh FUNC entry, so an id diff marks
+    // every caller "changed"). Public so the phase-3 mirror helper can
+    // read/refresh it without a friend declaration.
+    std::unordered_map<std::uint32_t, std::string> last_cone_post_types_;
+    // Issue #5876: the outermost Guard can run a second post-mutate typecheck
+    // in the same boundary (#3658). The IR marks are already placed by the
+    // first pass, so the second one must not re-mirror the cone.
+    std::uint64_t last_mirrored_mutation_id_ = 0;
+
 private:
     // Issue #1414: TypeChecker-owned ConstraintSystem for the
     // solve_delta cache path (see constraint_system()).
@@ -3881,6 +3892,7 @@ private:
     // call. Forwarded to the per-call InferenceEngine, which
     // invalidates its cache on epoch advance.
     std::uint64_t cache_epoch_ = 0;
+
 
     // Issue #4397: evaluator Primitives* plus lookup, held as a function
     // pointer so this module does not import aura.compiler.evaluator.

@@ -1,0 +1,42 @@
+;; Issue #5876 -- fan-in rebind probe.
+;; Type-stable rebind must not re-lower the caller fan-in. Measures one
+;; workspace build + REPS same-signature rebinds of a define referenced by N
+;; callers. See tests/bench/rebind_fanin.py for the threshold.
+(define (env-int name fallback)
+  (let ((raw (getenv name)))
+    (if (and (string? raw) (> (string-length raw) 0))
+        (let ((v (string->number raw)))
+          (if (number? v) v fallback))
+        fallback)))
+
+(define n (env-int "RF_N" 2000))
+(define reps (env-int "RF_REP" 3))
+
+(define (mk n)
+  (let loop ((i 0) (acc "(define g (lambda (x) (+ x 1)))\n"))
+    (if (= i n)
+        acc
+        (loop (+ i 1)
+              (string-append acc "(define c" (number->string i)
+                             " (lambda (x) (+ (g x) " (number->string i) ")))\n")))))
+
+(set-code (mk n))
+(eval-current)
+;; The same-signature fast path compares against the previously inferred
+;; lambda type; production types the workspace before mutate.
+(typecheck-current)
+;; First rebind after load has no comparable lambda stamp; it pays the full
+;; cone once. The agent loop's steady state is what this probe measures.
+(mutate :rebind "g" "(lambda (x) (+ x 2))" "warm")
+
+(define t0 (monotonic-ms))
+(let loop ((i 0))
+  (if (< i reps)
+      (begin
+        (mutate :rebind "g"
+                (string-append "(lambda (x) (+ x " (number->string (+ i 2)) "))") "t")
+        (loop (+ i 1)))))
+(define dt (- (monotonic-ms) t0))
+(display "callers=") (display n) (newline)
+(display "reps=") (display reps) (newline)
+(display "rebind-ms-per=") (display (/ dt reps)) (newline)

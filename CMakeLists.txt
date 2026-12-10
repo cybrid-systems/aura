@@ -4566,6 +4566,22 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_pack_pipeline_strict)
 endif()
 
+# Issue #5876: type->IR mirror narrows to cone nodes whose cached type
+# moved. A same-signature rebind of a fan-in define no longer re-lowers every
+# caller (measured: 2000 callers 4.3 s -> target < 150 ms).
+add_executable(test_rebind_fanin_sig_stable tests/compiler/test_rebind_fanin_sig_stable.cpp)
+target_include_directories(test_rebind_fanin_sig_stable PRIVATE src tests)
+target_compile_definitions(test_rebind_fanin_sig_stable PRIVATE
+    AURA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+aura_test_compile_options(test_rebind_fanin_sig_stable)
+target_link_libraries(test_rebind_fanin_sig_stable PRIVATE
+    aura_test_objects pthread stdc++ stdc++exp aura-reflect)
+aura_issue_test_link_light(test_rebind_fanin_sig_stable)
+add_test(NAME test_rebind_fanin_sig_stable_verification COMMAND ./test_rebind_fanin_sig_stable)
+if(TARGET all_test_issue_targets)
+    add_dependencies(all_test_issue_targets test_rebind_fanin_sig_stable)
+endif()
+
 # Issue #4461: float `/` by zero is IEEE; integer `/` by zero is an error value.
 aura_add_issue_test(test_and_or_error_value)
 aura_issue_test_link_light(test_and_or_error_value)

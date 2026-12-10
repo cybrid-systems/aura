@@ -9110,6 +9110,12 @@ struct CompilerMetrics {
     // type_dirty_cone_mirrored_total — AST nodes pushed as encode_ast_dep_node.
     // type_ir_cone_union_size_avg_x100 — last avg |type ∪ IR| × 100.
     std::atomic<std::uint64_t> type_dirty_cone_mirrored_total{0};
+    // Issue #5876: phase-3 mirror narrows to nodes whose cached type index
+    // moved. changed = cone nodes mirrored; skipped = cone nodes whose type
+    // was identical before/after the re-infer (caller fan-in of a
+    // same-signature rebind lands here and no longer re-lowers the workspace).
+    std::atomic<std::uint64_t> type_cone_mirror_changed_total{0};
+    std::atomic<std::uint64_t> type_cone_mirror_skipped_unchanged_total{0};
     std::atomic<std::uint64_t> type_ir_cone_union_size_avg_x100{0};
     // Issue #2516: single-transaction order for type_dep invalidate →
     // partial re-infer → cascade mirror (all production partial paths).
