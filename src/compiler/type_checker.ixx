@@ -239,11 +239,11 @@ export inline constexpr std::size_t kTypeDepBucketCap = 256;
         const char* env = ::aura::config::raw(::aura::config::Key::AURA_DELTA_TRUNCATE_STREAK_FULL);
         if (env == nullptr || env[0] == '\0')
             return 2ULL; // default 2 consecutive truncates → force full solve
-        std::uint64_t v = 0;
-        for (const char* p = env; *p >= '0' && *p <= '9'; ++p) {
-            v = v * 10 + static_cast<std::uint64_t>(*p - '0');
+        std::uint64_t value = 0;
+        for (const char* cursor = env; *cursor >= '0' && *cursor <= '9'; ++cursor) {
+            value = value * 10 + static_cast<std::uint64_t>(*cursor - '0');
         }
-        return v > 0 ? v : 2ULL;
+        return value > 0 ? value : 2ULL;
     }();
     return cached;
 }
@@ -280,8 +280,8 @@ export enum class GradualPermissiveness : std::uint8_t {
     Strict = 2,
 };
 
-export constexpr std::string_view gradual_permissiveness_name(GradualPermissiveness p) noexcept {
-    switch (p) {
+export constexpr std::string_view gradual_permissiveness_name(GradualPermissiveness mode) noexcept {
+    switch (mode) {
         case GradualPermissiveness::Permissive:
             return "permissive";
         case GradualPermissiveness::Balanced:
@@ -3854,8 +3854,8 @@ export struct TypeChecker {
         return mutation_id != 0 && mutation_id == last_mirrored_mutation_id_;
     }
     // nullptr when this id has no baseline entry yet (new subtree: mirror it).
-    [[nodiscard]] const std::string* cone_mirror_prev_type(std::uint32_t id) const noexcept {
-        const auto it = last_cone_post_types_.find(id);
+    [[nodiscard]] const std::string* cone_mirror_prev_type(std::uint32_t node_id) const noexcept {
+        const auto it = last_cone_post_types_.find(node_id);
         return it == last_cone_post_types_.end() ? nullptr : &it->second;
     }
     // Issue #5876: the outermost Guard can run a second post-mutate typecheck
@@ -3868,8 +3868,8 @@ export struct TypeChecker {
         last_cone_post_types_.clear();
         last_cone_post_types_.reserve(reserve_n);
     }
-    void record_cone_mirror_type(std::uint32_t id, std::string type) {
-        last_cone_post_types_.emplace(id, std::move(type));
+    void record_cone_mirror_type(std::uint32_t node_id, std::string type) {
+        last_cone_post_types_.emplace(node_id, std::move(type));
     }
 
 private:
