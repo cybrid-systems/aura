@@ -4651,6 +4651,20 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_delta_scope_unexplained)
 endif()
 
+# Issue #5879: per-Evaluator mutate type gate override.
+add_executable(test_mutate_gate_override tests/compiler/test_mutate_gate_override.cpp)
+target_include_directories(test_mutate_gate_override PRIVATE src tests)
+target_compile_definitions(test_mutate_gate_override PRIVATE
+    AURA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+aura_test_compile_options(test_mutate_gate_override)
+target_link_libraries(test_mutate_gate_override PRIVATE
+    aura_test_objects pthread stdc++ stdc++exp aura-reflect)
+aura_issue_test_link_light(test_mutate_gate_override)
+add_test(NAME test_mutate_gate_override_verification COMMAND ./test_mutate_gate_override)
+if(TARGET all_test_issue_targets)
+    add_dependencies(all_test_issue_targets test_mutate_gate_override)
+endif()
+
 # Issue #4461: float `/` by zero is IEEE; integer `/` by zero is an error value.
 aura_add_issue_test(test_and_or_error_value)
 aura_issue_test_link_light(test_and_or_error_value)

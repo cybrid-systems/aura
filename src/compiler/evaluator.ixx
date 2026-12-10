@@ -5408,6 +5408,15 @@ public:
         }
     }
     void set_workspace_pool(ast::StringPool* p) { workspace_pool_ = p; }
+    // Issue #5879: per-Evaluator mutate type gate override. Applied around the
+    // post-mutate typecheck under the mutation lock (process mode restored on
+    // exit), so two workspaces in one process can run different gates.
+    void set_mutate_type_gate_override(std::uint8_t kind) noexcept {
+        mutate_type_gate_override_ = kind <= 2 ? kind : 0;
+    }
+    [[nodiscard]] std::uint8_t mutate_type_gate_override() const noexcept {
+        return mutate_type_gate_override_;
+    }
     ast::FlatAST* workspace_flat() const { return workspace_flat_; }
     ast::StringPool* workspace_pool() const { return workspace_pool_; }
 
@@ -8619,6 +8628,9 @@ private:
     // atomic: concurrent set/get across fibers (mutate :set-agent-fingerprint).
     std::atomic<std::uint64_t> current_agent_fingerprint_{0};
     ast::StringPool* workspace_pool_ = nullptr;
+    // Issue #5879: per-Evaluator mutate type gate override (see accessors in
+    // the public section). 0 = none (process default), 1 = Soft, 2 = Hard.
+    std::uint8_t mutate_type_gate_override_ = 0;
     // Issue #4717: relaxed atomics (see current_flat()/current_pool()).
     std::atomic<ast::FlatAST*> current_flat_{
         nullptr}; // per-eval source-being-evaluated (set by CompilerService eval paths)

@@ -398,6 +398,28 @@ namespace {
         return adt_tag_in_subtree(flat, rec.target_node) || adt_tag_in_subtree(flat, rec.parent_id);
     }
 
+    // Issue #5879: per-Evaluator mutate type gate override. Applied around the
+    // whole post-mutate typecheck (which runs under the mutation lock), then the
+    // process mode is restored, so two workspaces in one process can differ.
+    struct MutateGateOverrideScope {
+        bool armed = false;
+        std::uint8_t prev = 0;
+        explicit MutateGateOverrideScope(std::uint8_t kind) noexcept {
+            if (kind == 1 || kind == 2) {
+                prev = static_cast<std::uint8_t>(mutate_type_gate::mode());
+                mutate_type_gate::set_mode(kind == 2 ? mutate_type_gate::MutateTypeGate::Hard
+                                                     : mutate_type_gate::MutateTypeGate::Soft);
+                armed = true;
+            }
+        }
+        MutateGateOverrideScope(const MutateGateOverrideScope&) = delete;
+        MutateGateOverrideScope& operator=(const MutateGateOverrideScope&) = delete;
+        ~MutateGateOverrideScope() {
+            if (armed)
+                mutate_type_gate::set_mode(static_cast<mutate_type_gate::MutateTypeGate>(prev));
+        }
+    };
+
     // Issue #5877: Hard mode used to latch set_strict(true) on the long-lived
     // checker (never restored). Scope it to the full-recheck block.
     struct StrictScope {
@@ -418,6 +440,7 @@ namespace {
 
 bool Evaluator::run_post_mutate_typecheck_no_lock() {
     aura::compiler::phase_stats::Scope phase_typecheck(aura::compiler::phase_stats::Typecheck);
+    MutateGateOverrideScope gate_override_scope(mutate_type_gate_override());
     // Issue #526: post-mutate selective type recheck for Aura
     // mutate primitives (rebind / set-body). When the mutation
     // log has entries, route through infer_flat_partial on the
