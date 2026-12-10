@@ -6831,6 +6831,18 @@ public:
     [[nodiscard]] std::uint64_t inc_gc_cycles_total() const noexcept {
         return inc_gc_cycles_total_.load(std::memory_order_relaxed);
     }
+    // Issue #5722 soak probe: which gate stopped the collector. An active
+    // cycle whose alloc window passed the next-slice mark but produces no
+    // slice is either deferred (codec / IR drain) or inside a collector that
+    // never returned (collect mutex / sweep gate); the pair below tells them
+    // apart from the sample alone.
+    [[nodiscard]] bool inc_gc_active_probe() const noexcept {
+        return inc_gc_active_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint8_t inc_gc_phase_probe() const noexcept;
+    [[nodiscard]] std::uint64_t inc_next_slice_alloc_probe() const noexcept {
+        return inc_next_slice_alloc_.load(std::memory_order_relaxed);
+    }
     [[nodiscard]] std::uint64_t inc_gc_satb_writes_total() const noexcept {
         return inc_gc_satb_writes_total_.load(std::memory_order_relaxed);
     }

@@ -3513,6 +3513,13 @@ struct Evaluator::IncGcState {
     }
 };
 
+// Issue #5722 soak probe: 0=Idle .. 4=Sweeping, matching IncGcPhase.
+std::uint8_t Evaluator::inc_gc_phase_probe() const noexcept {
+    if (!inc_gc_)
+        return 0;
+    return static_cast<std::uint8_t>(inc_gc_->phase);
+}
+
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
                                        TwSweepDeferred* deferred) {

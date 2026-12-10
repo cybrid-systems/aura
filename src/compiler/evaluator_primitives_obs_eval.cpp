@@ -41,9 +41,11 @@ module;
 #include "compiler/mutation_hold_budget.h" // Issue #2313
 #include "core/persistent_child_vector.hh" // Issue #2406: query:pcv-hotpath-stats
 #include "core/gc_hooks.h"
-#include "core/gc_pause_trace.hh" // Issue #5713: query:gc-pause-stats
-#include "core/perf_obs.hh"       // Issue #5720: (engine:metrics 'perf) / query:perf-stats
-#include "core/request_arena.hh"  // Issue #5714: query:request-arena-stats
+#include "codec_inflight_roots.hh" // Issue #5722: codec decode stand-down probe
+#include "ir_inflight_roots.hh"    // Issue #5722: IR drain stand-down probe
+#include "core/gc_pause_trace.hh"  // Issue #5713: query:gc-pause-stats
+#include "core/perf_obs.hh"        // Issue #5720: (engine:metrics 'perf) / query:perf-stats
+#include "core/request_arena.hh"   // Issue #5714: query:request-arena-stats
 #include "core/provenance_tracker.hh"
 #include "core/workspace_isolation.hh" // #2224: tenant-isolation-stats primitive
 #include "core/security_event_wal.hh"  // #2225: security-posture primitive
@@ -66,6 +68,14 @@ import aura.compiler.coercion_map;      // Issue #2025: AST dead-coercion elisio
 import aura.compiler.ir_cache_pure;     // Issue #2032: get_partial_relower_threshold
 import aura.compiler.dirty_propagation; // Issue #2106: cascade_skip_subtree surface
 import aura.core.concept_constraints;
+
+// Issue #5722 soak probe: process-wide gates that can stop every reclaim.
+extern "C" int aura_ir_active_drains_total() noexcept;
+extern "C" bool aura_gc_pending_reclaim() noexcept;
+extern "C" bool aura_gc_sweep_gate_active_probe() noexcept;
+extern "C" bool aura_tw_collect_held_probe() noexcept;
+extern "C" int aura_fiber_bodies_running_probe() noexcept;
+extern "C" int aura_fiber_bodies_uncertified_probe() noexcept;
 
 // Hoisted from evaluator_primitives_obs_eval_00..13.cpp
 extern "C" {
@@ -3123,6 +3133,42 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
             insert_kv("gc-heap-bytes-since-reclaim",
                       static_cast<std::int64_t>(ev.file_heap_bytes_since_reclaim()));
+            // Issue #5722 soak probe: which gate stopped the collector. If
+            // collect-held/sweep-gate are 1, a collector entered a slice and
+            // never returned; if they are 0 while codec/IR/body counters are
+            // set, every slice stood down instead.
+            insert_kv("gc-inc-active", ev.inc_gc_active_probe() ? 1 : 0);
+            insert_kv("gc-inc-phase", static_cast<std::int64_t>(ev.inc_gc_phase_probe()));
+            insert_kv("gc-next-slice-alloc",
+                      static_cast<std::int64_t>(ev.inc_next_slice_alloc_probe()));
+            insert_kv("gc-allocs-since-reclaim",
+                      static_cast<std::int64_t>(ev.file_heap_allocs_since_reclaim()));
+            insert_kv("gc-sweep-gate-active", aura_gc_sweep_gate_active_probe() ? 1 : 0);
+            insert_kv("gc-collect-held", aura_tw_collect_held_probe() ? 1 : 0);
+            insert_kv("gc-ir-active-drains",
+                      static_cast<std::int64_t>(aura_ir_active_drains_total()));
+            insert_kv("gc-ir-local-drivers",
+                      static_cast<std::int64_t>(aura::compiler::ir_inflight::distinct_drivers()));
+            insert_kv("gc-codec-inflight", aura::compiler::codec_inflight_roots::active() ? 1 : 0);
+            insert_kv("gc-defer-reasons",
+                      static_cast<std::int64_t>(aura::gc_hooks::defer_reasons_snapshot()));
+            insert_kv("gc-pending-reclaim", aura_gc_pending_reclaim() ? 1 : 0);
+            insert_kv("gc-fiber-bodies-running",
+                      static_cast<std::int64_t>(aura_fiber_bodies_running_probe()));
+            insert_kv("gc-fiber-bodies-uncertified",
+                      static_cast<std::int64_t>(aura_fiber_bodies_uncertified_probe()));
+            insert_kv("gc-mutation-hold-depth",
+                      static_cast<std::int64_t>(aura::gc_hooks::g_mutation_hold_defer_depth.load(
+                          std::memory_order_relaxed)));
+            insert_kv("gc-panic-depth",
+                      static_cast<std::int64_t>(aura::gc_hooks::g_gc_defer_pending_panic_depth.load(
+                          std::memory_order_relaxed)));
+            insert_kv("gc-ffi-pin-depth",
+                      static_cast<std::int64_t>(
+                          aura::gc_hooks::g_ffi_pin_defer_depth.load(std::memory_order_relaxed)));
+            insert_kv("gc-render-pin-depth",
+                      static_cast<std::int64_t>(aura::gc_hooks::g_render_pin_defer_depth.load(
+                          std::memory_order_relaxed)));
             insert_kv("gc-pacer-enabled", ev.gc_pacer_enabled() ? 1 : 0);
             insert_kv("gc-pacer-target-cpu-pct",
                       static_cast<std::int64_t>(ev.gc_pacer_target_cpu_pct()));

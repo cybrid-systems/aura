@@ -1219,6 +1219,10 @@ namespace {
     std::atomic<std::uint64_t> g_tw_stw_epoch{0};
     std::atomic<std::uint64_t> g_tw_stw_release{0};
     std::mutex g_tw_collect_mu;
+    // Issue #5722 soak probe: true while a collector owns g_tw_collect_mu.
+    // A collector that never reaches tw_stw_end leaves this set, which is
+    // what freezes every later slice.
+    std::atomic<bool> g_tw_collect_held{false};
     // Issue #4713: plain (non-fiber) threads inside the walker. The IR-side
     // sweep still keeps the #2738 conservative skip on this count; the
     // tree-walker sweeps certify walking plain segments through the STW epoch
@@ -1928,6 +1932,7 @@ namespace {
     bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget, int snap_mode = 1) {
         if (!g_tw_collect_mu.try_lock())
             return false;
+        g_tw_collect_held.store(true, std::memory_order_release);
         TwRootSet* self_cur = t_tw_cur;
         TwRootSet* self_def = t_tw_default.seg;
         h.epoch = g_tw_stw_epoch.fetch_add(1, std::memory_order_seq_cst) + 1;
@@ -2044,9 +2049,16 @@ namespace {
         tw_stw_release(h);
         h.epoch = 0;
         g_tw_collect_mu.unlock();
+        g_tw_collect_held.store(false, std::memory_order_release);
     }
 
 } // namespace
+
+// Issue #5722 soak probe: the collect mutex is process-wide; true means a
+// collector is inside a stop-the-world epoch right now.
+extern "C" bool aura_tw_collect_held_probe() noexcept {
+    return g_tw_collect_held.load(std::memory_order_acquire);
+}
 
 // Issue #4713: a fiber's root segment, registered on spawn so a reclaim on
 // any thread can see it. The handle is stable for the fiber's whole life.

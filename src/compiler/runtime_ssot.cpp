@@ -323,6 +323,21 @@ extern "C" void aura_gc_sweep_end() noexcept {
     g_file_heap_sweep_active.store(false, std::memory_order_seq_cst);
 }
 
+// Issue #5722 soak probe: a sweep gate that stays asserted is a collector
+// that entered a slice and never returned; the body counts say whether a
+// sibling was uncertifiable instead.
+extern "C" bool aura_gc_sweep_gate_active_probe() noexcept {
+    return g_file_heap_sweep_active.load(std::memory_order_acquire);
+}
+
+extern "C" int aura_fiber_bodies_running_probe() noexcept {
+    return g_fiber_bodies_running.load(std::memory_order_acquire);
+}
+
+extern "C" int aura_fiber_bodies_uncertified_probe() noexcept {
+    return g_fiber_bodies_uncertified.load(std::memory_order_acquire);
+}
+
 // Issue #5715: process-wide SATB write-barrier state for incremental tri-color GC.
 // Issue #5736: writers load g_aura_gc_barrier_flags once. The SATB bit is set
 // only while g_aura_gc_satb_active is non-zero; the arena bit is set only
