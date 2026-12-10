@@ -4637,6 +4637,20 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_mutate_full_infer_skip)
 endif()
 
+# Issue #5878: unexplained out-of-scope TypeError counter + production deny.
+add_executable(test_delta_scope_unexplained tests/compiler/test_delta_scope_unexplained.cpp)
+target_include_directories(test_delta_scope_unexplained PRIVATE src tests)
+target_compile_definitions(test_delta_scope_unexplained PRIVATE
+    AURA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+aura_test_compile_options(test_delta_scope_unexplained)
+target_link_libraries(test_delta_scope_unexplained PRIVATE
+    aura_test_objects pthread stdc++ stdc++exp aura-reflect)
+aura_issue_test_link_light(test_delta_scope_unexplained)
+add_test(NAME test_delta_scope_unexplained_verification COMMAND ./test_delta_scope_unexplained)
+if(TARGET all_test_issue_targets)
+    add_dependencies(all_test_issue_targets test_delta_scope_unexplained)
+endif()
+
 # Issue #4461: float `/` by zero is IEEE; integer `/` by zero is an error value.
 aura_add_issue_test(test_and_or_error_value)
 aura_issue_test_link_light(test_and_or_error_value)

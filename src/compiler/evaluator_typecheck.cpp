@@ -625,6 +625,10 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
             // joins are pre-existing. Only an in-scope error (mutation
             // subtree / affected use-site) is this mutation's obligation.
             std::size_t out_of_scope_type_errors = 0;
+            // Issue #5878: an out-of-scope TypeError that is NOT in the
+            // pre-mutation baseline means the affected cone under-marked a
+            // dependent. It must not be silently dropped.
+            std::size_t unexplained_out_of_scope = 0;
             bool in_scope_type_error = false;
             if (tc.delta_scope_active()) {
                 for (const auto& d : diag.diagnostics()) {
@@ -643,6 +647,14 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
                         (pre_it != pre_mutation_diag_baseline_.end() && pre_it->second != 0);
                     if (preexisting || !tc.delta_scope_allows(d.node_id, key)) {
                         ++out_of_scope_type_errors;
+                        if (!preexisting) {
+                            ++unexplained_out_of_scope;
+                            if (compiler_metrics_) {
+                                static_cast<struct CompilerMetrics*>(compiler_metrics_)
+                                    ->unexplained_out_of_scope_typeerror_total.fetch_add(
+                                        1, std::memory_order_relaxed);
+                            }
+                        }
                     } else {
                         in_scope_type_error = true;
                         if (::std::getenv("AURA_GATE_TRACE") != nullptr)
@@ -656,7 +668,18 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
             } else {
                 in_scope_type_error = true; // no scope: historical behaviour
             }
+            if (unexplained_out_of_scope > 0 &&
+                aura::compiler::typed_audit::production_defaults_active()) {
+                // Issue #5878: fail closed. The error is not this mutation's
+                // in-scope obligation AND not a pre-mutation fact, so the
+                // scope itself is unsound for this mutate.
+                last_mutate_error_ = "typecheck after mutate: unexplained out-of-scope TypeError "
+                                     "(production fail-closed)";
+                note_infer_solve_solved(false);
+                return false;
+            }
             const bool scoped_clean = tc.delta_scope_active() && !in_scope_type_error &&
+                                      unexplained_out_of_scope == 0 &&
                                       tc.last_delta_solve_status() == SolveResult::SOLVED;
             aura::compiler::typed_audit::g_delta_scope_proof_clean.store(scoped_clean);
             if (scoped_clean) {

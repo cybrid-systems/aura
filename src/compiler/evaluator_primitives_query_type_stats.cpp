@@ -2247,6 +2247,15 @@ void QueryTypeIncrementalFidelityStats::emit_type_gate() {
         insert_kv("mutate-full-infer-skip-wired", 1);
         insert_kv("schema-5877", 5877);
         insert_kv("issue-5877", 5877);
+        // Issue #5878: out-of-scope TypeError drops that the baseline does
+        // not explain (production refuses authority when > 0).
+        insert_kv("unexplained-out-of-scope-typeerror-total",
+                  m ? static_cast<std::int64_t>(m->unexplained_out_of_scope_typeerror_total.load(
+                          std::memory_order_relaxed))
+                    : 0);
+        insert_kv("delta-scope-unexplained-wired", 1);
+        insert_kv("schema-5878", 5878);
+        insert_kv("issue-5878", 5878);
         insert_kv("mutate-soft-type-skip-total",
                   static_cast<std::int64_t>(mtg.soft_type_skip_total));
         insert_kv("mutate-type-gate-exhaustiveness-"

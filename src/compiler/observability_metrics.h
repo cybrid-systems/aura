@@ -5757,6 +5757,9 @@ struct CompilerMetrics {
     // body-only mutations whose SOLVED selective delta needed no second pass.
     std::atomic<std::uint64_t> post_mutate_full_infer_after_selective_total{0};
     std::atomic<std::uint64_t> post_mutate_full_infer_skipped_total{0};
+    // Issue #5878: TypeErrors dropped as out-of-scope that are NOT in the
+    // pre-mutation baseline (the delta scope under-marked a dependent).
+    std::atomic<std::uint64_t> unexplained_out_of_scope_typeerror_total{0};
     // Issue #2279: production lock alarm counter. Bumps whenever a post-mutate
     // typecheck entry runs while production_locked && mode == Soft (cumulative
     // count of mutates under misconfiguration; aborts under
