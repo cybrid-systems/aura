@@ -181,6 +181,43 @@ def coverage_run(script: Path) -> subprocess.CompletedProcess:
 
 
 # Issue #5246: toolchain / job-count helpers shared by the command groups.
+# Issue #5881: memory-aware defaults (containers report host MemTotal; the
+# cgroup limit is the real bound). Each cc1plus peaks ~2 GiB, each mold link
+# ~3 GiB.
+def memory_limit_gb() -> tuple[int, str]:
+    """Return (GiB, source) of the effective memory limit, or (0, "")."""
+    mem_gb = 0
+    source = ""
+    try:
+        with open("/proc/meminfo", encoding="ascii", errors="ignore") as fh:
+            for line in fh:
+                if line.startswith("MemTotal:"):
+                    mem_gb = int(line.split()[1]) // 1048576
+                    source = "meminfo"
+                    break
+    except OSError:
+        pass
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            with open(path, encoding="ascii", errors="ignore") as fh:
+                raw = fh.read(64).strip()
+        except OSError:
+            continue
+        if raw.isdigit():
+            gb = int(raw) // 1073741824
+            if gb > 0 and (mem_gb == 0 or gb < mem_gb):
+                mem_gb = gb
+                source = "cgroup"
+    return mem_gb, source
+
+
+def auto_jobs(cores: int, mem_gb: int, per_job_gb: int = 2) -> int:
+    """Clamp a job count to memory; leaves the system 2 GiB of headroom."""
+    if mem_gb <= 0 or cores <= 0:
+        return max(cores, 1)
+    return max(1, min(cores, (mem_gb - 2) // per_job_gb))
+
+
 def _build_jobs() -> int:
     raw = os.environ.get("AURA_BUILD_JOBS", "").strip()
     if raw:
@@ -190,7 +227,14 @@ def _build_jobs() -> int:
                 return n
         except ValueError:
             pass
-    return os.cpu_count() or 4
+    cores = os.cpu_count() or 4
+    mem_gb, source = memory_limit_gb()
+    if mem_gb <= 0:
+        return cores
+    jobs = auto_jobs(cores, mem_gb)
+    link_jobs = auto_jobs(cores, mem_gb, per_job_gb=3)
+    sys.stderr.write(f"build: jobs={jobs} link_jobs={link_jobs} mem={mem_gb}G ({source}) cores={cores}\n")
+    return jobs
 
 
 def _tool_available(name: str) -> bool:
