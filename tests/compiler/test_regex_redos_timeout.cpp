@@ -143,10 +143,27 @@ static void ac6_call_latency() {
     if (!r.has_value() || !is_int(*r))
         return;
     const auto ms = as_int(*r);
-    std::println("  regex-match? x200 in {} ms", ms);
-    // The pre-#5322 sleep floor made 200 calls cost >= 200 ms; 50 ms leaves
-    // headroom over the parked-worker path and still fails it.
-    CHECK(ms < 50, "AC6: 200 short regex calls under 50 ms");
+    // Review 2026-12-10: a bare wall-clock bound (ms < 50) is a loaded-runner
+    // flake — issue-farm (2/4) x86_64 failed it while the sibling checks in the
+    // same binary passed. Measure the SAME loop shape without the primitive in
+    // the same process, and bound the DIFFERENCE: the pre-#5322 fixed 1 ms poll
+    // floor costs >= 200 ms of *extra* time over 200 calls, which this still
+    // rejects, while a slow/starved runner inflates both sides together.
+    auto base = cs.eval(R"((let ((t0 (monotonic-ms)))
+                          (begin
+                            (let loop ((i 0))
+                              (if (< i 200)
+                                  (begin (+ 1 1) (loop (+ i 1)))
+                                  0))
+                            (- (monotonic-ms) t0))))");
+    const auto base_ms = (base.has_value() && is_int(*base)) ? as_int(*base) : 0;
+    std::println("  regex-match? x200 in {} ms (bare loop {} ms)", ms, base_ms);
+    // 150 ms sits between the two faces: no-poll-floor costs single-digit ms on
+    // an idle box and a few tens under load, while the #2479 floor costs >= 200
+    // ms of extra time over 200 calls. Both a starved runner and an armed
+    // timed-out worker stay inside the bound; a reintroduced per-call sleep
+    // does not.
+    CHECK(ms - base_ms < 150, "AC6: 200 short regex calls stay within 150 ms of a bare loop");
 }
 
 // ── AC7 (#5500): a timed-out worker caps further calls ──
