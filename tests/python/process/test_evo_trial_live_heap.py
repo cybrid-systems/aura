@@ -11,6 +11,11 @@ PROCESS_GATE = "memory"  # Issue #5760: build.py gate runs this theme
 PARTS = ("evo_trial_live_heap",)
 CASES = (
     (
+        5722,
+        "repeated soft rebinds release temporary types",
+        "evo_trial_live_heap.RebindLiveHeap.test_repeated_soft_rebinds_release_temporary_types",
+    ),
+    (
         5662,
         "structural counters stay bounded",
         "evo_trial_live_heap.EvoTrialLiveHeap.test_structural_counters_bounded",

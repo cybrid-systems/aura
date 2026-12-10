@@ -143,6 +143,39 @@ def _run() -> dict[str, dict]:
     return samples
 
 
+class RebindLiveHeap(unittest.TestCase):
+    def test_repeated_soft_rebinds_release_temporary_types(self) -> None:
+        env = {**os.environ, "AURA_SANDBOX": "off"}
+        env.pop("AURA_TYPE_SCRATCH", None)
+        source = r"""
+(set-code "(define (score x) (+ x 1))")
+(eval-current)
+(define (type-count) (hash-ref (stats:get "type-registry-stats") "size"))
+(define i 0)
+(while (< i 160)
+  (let* ((delta (+ 1 (modulo i 5)))
+         (body (string-append "(lambda (x) (+ x " (number->string delta) "))")))
+    (if (eq? #t (mutate :rebind "score" body "apply")) #t (error "rebind failed"))
+    (eval-current)
+    (if (eq? #t (mutate :rebind "score" body "repeat")) #t (error "repeat failed"))
+    (eval-current)
+    (if (= (score 10) (+ 10 delta)) #t (error "incorrect rebound score")))
+  (if (= i 20) (begin (display "WARM ") (display (type-count)) (newline)) #f)
+  (set! i (+ i 1)))
+(display "END ") (display (type-count)) (newline)
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "rebind.aura"
+            script.write_text(source)
+            proc = subprocess.run(
+                [str(AURA_BIN), "--preset", "dev", str(script)], env=env, capture_output=True, text=True, timeout=60
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        samples = re.findall(r"^(?:WARM|END) (\d+)$", proc.stdout, re.MULTILINE)
+        self.assertEqual(len(samples), 2, proc.stdout)
+        self.assertEqual(samples[1], samples[0], proc.stdout)
+
+
 class EvoTrialLiveHeap(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
