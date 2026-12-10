@@ -2,7 +2,7 @@
 
 # Standard library index (generated)
 
-**96** modules in `lib/std/`. Load: `(require "std/name" all:)`.
+**97** modules in `lib/std/`. Load: `(require "std/name" all:)`.
 
 | Module | Exports | Description |
 |--------|---------|-------------|
@@ -101,6 +101,7 @@
 | `std/vector` | `vector?` `make-vector` `vector-length` `vector-ref` `vector-set!` `vector->list` `list->vector` `vector-fill!` … (+16) | lib/std/vector.aura — SRFI-133 vector library (Issue #5003) |
 | `std/verify` | `verify-output` | verify.aura — Output-verified code checking |
 | `std/webhook` | `webhook:make` `webhook:route!` `webhook:start!` `webhook:stop!` `webhook:port` `webhook:stats` `webhook:audit` `webhook:token-auth` … (+4) | lib/std/webhook.aura — an inbound HTTP/webhook server (#5415) |
+| `std/websocket` | `ws:make` `ws:on-open!` `ws:on-message!` `ws:on-binary!` `ws:on-close!` `ws:start!` `ws:stop!` `ws:port` … (+8) | websocket.aura — RFC 6455 WebSocket server on the tcp-* fiber path (#5882) |
 | `std/workspace` | `ws:merge-symbols` `ws:diff` `ws:snapshot-current` `ws:list-snapshots` `ws:rollback-latest` `ws:memory-pressure` `ws:current-stats` `ws:state` | lib/std/workspace.aura — Workspace utilities (Issue #563 / #4274) |
 
 ## Engine primitives (#1552)

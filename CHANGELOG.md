@@ -11,6 +11,7 @@ a lock-free card table joins the full collector. `aura_ext` row decoding
 batches type-cell minting, string slots and vector side tables, taking a real
 pg decode to 2.65k Ir/row. The API is still not stable.
 
+- Stdlib (#5882): `std/websocket`, an RFC 6455 server on the same `tcp-listen` / fiber path as `std/webhook`. The handshake is an HTTP/1.1 upgrade (`101` plus `Sec-WebSocket-Accept`); the socket then carries text, binary, ping/pong, close, and fragmented messages, with `max-frame` / `max-message` limits. Each connection is a reader fiber plus a writer fiber parked on the non-blocking `tcp-*` waits, and `ws:broadcast!` / `ws:send!` queue frames from any other fiber. The health port and `/healthz` `/readyz` `/metrics` stay out of this listener. No TLS.
 - Perf/Interp (#5838): the call path no longer probes for a host slot or copies
   the Closure when it has none, leaf-bodied closures take their arguments
   directly, non-leaf frames carry only SymIds (the name mirror is lazy), and a

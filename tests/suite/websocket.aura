@@ -1,0 +1,404 @@
+; tests/suite/websocket.aura — RFC 6455 server (#5882)
+; The client is a raw socket in this process. Frames toward the server are
+; masked; frames from the server are not.
+
+(require "std/test" all:)
+(require "std/websocket" all:)
+(require "std/socket" all:)
+(require "std/bytes" all:)
+(require "std/string" all:)
+(require "std/bitwise" all:)
+
+(test-file "websocket.aura")
+
+(define rfc-key "dGhlIHNhbXBsZSBub25jZQ==")
+(define rfc-accept "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+(define mask-key (make-bytes (list 17 19 23 29)))
+
+(define (xor-bytes payload mask)
+  (let ((n (bytes-length payload))
+        (out (make-bytes n 0))
+        (i 0))
+    (while (lambda () (< i n))
+      (lambda ()
+        (bytes-set! out i (bitwise-xor (bytes-ref payload i)
+                                       (bytes-ref mask (modulo i 4))))
+        (set! i (+ i 1))))
+    out))
+
+(define (client-frame opcode payload fin)
+  (let* ((n (bytes-length payload))
+         (masked (xor-bytes payload mask-key))
+         (b0 (bitwise-ior (if fin 128 0) opcode))
+         (head (if (< n 126)
+                 (make-bytes (list b0 (bitwise-ior 128 n)))
+                 (make-bytes (list b0 (bitwise-ior 128 126)
+                                   (quotient n 256) (modulo n 256))))))
+    (bytes-append head mask-key masked)))
+
+(define (send-all sock bv)
+  (let ((total (bytes-length bv))
+        (sent 0)
+        (failed #f))
+    (while (lambda () (and (not failed) (< sent total)))
+      (lambda ()
+        (let ((n (tcp-send-bytes sock bv sent)))
+          (if (and (number? n) (> n 0))
+            (set! sent (+ sent n))
+            (set! failed #t)))))
+    (not failed)))
+
+(define (send-text sock text)
+  (send-all sock (string->bytes text)))
+
+(define (http-req method path key version extra)
+  (string-append method " " path " HTTP/1.1\r\n"
+                 "Host: 127.0.0.1\r\n"
+                 extra
+                 "Upgrade: websocket\r\n"
+                 "Connection: Upgrade\r\n"
+                 "Sec-WebSocket-Key: " key "\r\n"
+                 "Sec-WebSocket-Version: " version "\r\n"
+                 "\r\n"))
+
+(define (pull! sess wait)
+  (let ((chunk (tcp-recv-bytes-timeout (hash-ref sess "sock") 65536 wait)))
+    (if (bytes? chunk)
+      (begin
+        (hash-set! sess "buf" (bytes-append (hash-ref sess "buf") chunk))
+        #t)
+      #f)))
+
+(define (fill-until! sess pred ms)
+  (let ((deadline (+ (monotonic-ms) ms))
+        (ok #f))
+    (while (lambda () (and (not ok) (< (monotonic-ms) deadline)))
+      (lambda ()
+        (if (pred)
+          (set! ok #t)
+          (if (not (pull! sess (min 200 (max 1 (- deadline (monotonic-ms))))))
+            (fiber:sleep 1)
+            #f))))
+    ok))
+
+(define (header-end buf)
+  (let ((n (bytes-length buf))
+        (i 0)
+        (found -1))
+    (while (lambda () (and (< found 0) (<= (+ i 3) (- n 1))))
+      (lambda ()
+        (if (and (= (bytes-ref buf i) 13)
+                 (= (bytes-ref buf (+ i 1)) 10)
+                 (= (bytes-ref buf (+ i 2)) 13)
+                 (= (bytes-ref buf (+ i 3)) 10))
+          (set! found i)
+          (set! i (+ i 1)))))
+    found))
+
+(define (read-http! sess ms)
+  (if (not (fill-until! sess (lambda () (>= (header-end (hash-ref sess "buf")) 0)) ms))
+    #f
+    (let* ((buf (hash-ref sess "buf"))
+           (end (header-end buf))
+           (text (bytes->string (bytes-slice buf 0 end))))
+      (hash-set! sess "buf" (bytes-slice buf (+ end 4)))
+      (hash-set! sess "head" text)
+      text)))
+
+(define (status-of text)
+  (let ((parts (string-split (car (string-split text "\r\n")) " ")))
+    (if (and (pair? parts) (pair? (cdr parts)))
+      (try (string->number (car (cdr parts))) (catch (e) #f))
+      #f)))
+
+(define (open-raw port request)
+  (let ((c (tcp-connect "127.0.0.1" port)))
+    (if (not (number? c))
+      #f
+      (begin
+        (send-text c request)
+        (let ((sess (hash "sock" c "buf" (make-bytes 0))))
+          (if (read-http! sess 3000) sess (begin (tcp-close c) #f)))))))
+
+(define (open-ws port path key . extra)
+  (let ((more (if (and (pair? extra) (string? (car extra))) (car extra) "")))
+    (open-raw port (http-req "GET" path key "13" more))))
+
+(define (close-sess! sess)
+  (if (hash? sess) (try (tcp-close (hash-ref sess "sock")) (catch (e) #f)) #f))
+
+(define (with-sess sess thunk)
+  (let ((outcome (try (begin (thunk sess) #t) (catch (e) e))))
+    (close-sess! sess)
+    (if (eq? outcome #t) #t (error (format "~a" outcome)))))
+
+(define (try-frame buf)
+  (let ((n (bytes-length buf)))
+    (if (< n 2)
+      #f
+      (let* ((b0 (bytes-ref buf 0))
+             (b1 (bytes-ref buf 1))
+             (fin (not (= (bitwise-and b0 128) 0)))
+             (opcode (bitwise-and b0 15))
+             (masked (not (= (bitwise-and b1 128) 0)))
+             (len7 (bitwise-and b1 127))
+             (ext (cond ((= len7 126) 2) ((= len7 127) 8) (else 0)))
+             (hlen (+ 2 ext (if masked 4 0))))
+        (if (or (< n hlen) (> ext 2))
+          #f
+          (let ((plen (if (= ext 0) len7 (+ (* (bytes-ref buf 2) 256) (bytes-ref buf 3)))))
+            (if (< n (+ hlen plen))
+              #f
+              (hash "fin" fin
+                    "opcode" opcode
+                    "masked" masked
+                    "payload" (bytes-append (bytes-slice buf hlen (+ hlen plen)))
+                    "rest" (bytes-slice buf (+ hlen plen))))))))))
+
+(define (read-frame sess ms)
+  (let ((deadline (+ (monotonic-ms) ms))
+        (found #f))
+    (while (lambda () (and (not found) (< (monotonic-ms) deadline)))
+      (lambda ()
+        (let ((fr (try-frame (hash-ref sess "buf"))))
+          (if (hash? fr)
+            (begin
+              (hash-set! sess "buf" (hash-ref fr "rest"))
+              (set! found fr))
+            (if (not (pull! sess (min 200 (max 1 (- deadline (monotonic-ms))))))
+              (fiber:sleep 1)
+              #f)))))
+    found))
+
+(define (frame-text fr)
+  (bytes->string (hash-ref fr "payload")))
+
+(define (close-code bv)
+  (if (< (bytes-length bv) 2)
+    #f
+    (+ (* (bytes-ref bv 0) 256) (bytes-ref bv 1))))
+
+(define (send-frame sess opcode payload fin)
+  (send-all (hash-ref sess "sock") (client-frame opcode payload fin)))
+
+(define (text-payload s) (string->bytes s))
+
+; s is a server from ws:make. Handlers are installed before start.
+(define (with-ws s thunk)
+  (ws:start! s)
+  (let ((outcome (try (begin (thunk s) #t) (catch (e) e))))
+    (try (ws:stop! s) (catch (e2) #f))
+    (if (eq? outcome #t) #t (error (format "~a" outcome)))))
+
+(define (err-text thunk)
+  (format "~a" (try (thunk) (catch (e) e))))
+
+(define (wait-clients s n ms)
+  (let ((deadline (+ (monotonic-ms) ms)))
+    (let loop ()
+      (if (>= (hash-ref (ws:stats s) "clients") n)
+        #t
+        (if (< (monotonic-ms) deadline)
+          (begin (fiber:sleep 5) (loop))
+          #f)))))
+
+(define fast (hash "close-drain-ms" 10 "drain-ms" 400 "cancel-ms" 400
+                   "header-timeout-ms" 1000 "read-timeout-ms" 1000))
+
+(test-case "make-guards" (hash "issue" 5882 "tags" (list "websocket"))
+  (check (string-contains? (err-text (lambda () (ws:make (hash "port" 8080 "health-port" 8080))))
+                           "health port"))
+  (check (string-contains? (err-text (lambda () (ws:make (hash "path" "/healthz"))))
+                           "bad path"))
+  (check (string-contains? (err-text (lambda () (ws:make (hash "path" "/readyz"))))
+                           "bad path"))
+  (check (string-contains? (err-text (lambda () (ws:make (hash "protocol" "bad\r\n"))))
+                           "protocol"))
+  (check (hash? (ws:make (hash))))
+  (check (string-contains? (ws:help) "ws:broadcast!"))
+  (let ((s (ws:make (hash))))
+    (check= #f (hash-ref (ws:stats s) "running"))
+    (check= 0 (ws:port s))))
+
+(test-case "handshake-frames" (hash "issue" 5882 "tags" (list "websocket"))
+  (let ((s (ws:make (hash-set (hash-set fast "path" "/ws") "protocol" "aura.chat"))))
+    (ws:on-message! s (lambda (conn text) (ws:send! conn text)))
+    (ws:on-binary! s (lambda (conn bytes) (ws:send-bytes! conn bytes)))
+    (with-ws s
+      (lambda (s)
+      (let ((sess (open-ws (ws:port s) "/ws" rfc-key "Sec-WebSocket-Protocol: aura.chat\r\n")))
+        (with-sess sess
+          (lambda (sess)
+            (let ((head (hash-ref sess "head")))
+              (check= 101 (status-of head))
+              (check (string-contains? head rfc-accept))
+              (check (string-contains? head "Sec-WebSocket-Protocol: aura.chat")))
+            (check (send-frame sess 1 (text-payload "one") #t))
+            (let ((fr (read-frame sess 3000)))
+              (check= 1 (hash-ref fr "opcode"))
+              (check= #f (hash-ref fr "masked"))
+              (check= "one" (frame-text fr)))
+            (check (send-frame sess 1 (text-payload "two") #t))
+            (check= "two" (frame-text (read-frame sess 3000)))
+            (check (send-frame sess 1 (text-payload "告警") #t))
+            (check= "告警" (frame-text (read-frame sess 3000)))
+            (check (send-frame sess 2 (make-bytes (list 0 255 16)) #t))
+            (let ((bin (read-frame sess 3000)))
+              (check= 2 (hash-ref bin "opcode"))
+              (check (bytes=? (hash-ref bin "payload") (make-bytes (list 0 255 16)))))
+            (check (send-frame sess 9 (text-payload "xy") #t))
+            (let ((pong (read-frame sess 3000)))
+              (check= 10 (hash-ref pong "opcode"))
+              (check= "xy" (frame-text pong)))
+            (check (send-frame sess 1 (text-payload "hel") #f))
+            (check (send-frame sess 9 (text-payload "z") #t))
+            (check (send-frame sess 0 (text-payload "lo") #t))
+            (let ((pong (read-frame sess 3000))
+                  (hello (read-frame sess 3000)))
+              (check= 10 (hash-ref pong "opcode"))
+              (check= "z" (frame-text pong))
+              (check= 1 (hash-ref hello "opcode"))
+              (check= "hello" (frame-text hello)))
+            (check (send-frame sess 8
+                               (bytes-append (make-bytes (list 3 232)) (text-payload "bye"))
+                               #t))
+            (let ((cl (read-frame sess 3000)))
+              (check= 8 (hash-ref cl "opcode"))
+              (check= 1000 (close-code (hash-ref cl "payload")))
+              (check= "bye" (bytes->string (bytes-slice (hash-ref cl "payload") 2))))
+            (check= 5 (hash-ref (ws:stats s) "messages"))
+            (check= 1 (hash-ref (ws:stats s) "opened")))))))))
+
+(test-case "limits-and-protocol-errors" (hash "issue" 5882 "tags" (list "websocket"))
+  (with-ws (ws:make (hash-set (hash-set (hash-set fast "path" "/ws") "max-frame" 80) "max-message" 100))
+    (lambda (s)
+      (let ((over (open-ws (ws:port s) "/ws" rfc-key)))
+        (with-sess over
+          (lambda (sess)
+            (check= 101 (status-of (hash-ref sess "head")))
+            (check (send-frame sess 1 (make-bytes 126 65) #t))
+            (let ((cl (read-frame sess 3000)))
+              (check= 8 (hash-ref cl "opcode"))
+              (check= 1009 (close-code (hash-ref cl "payload")))))))
+      (let ((bad (open-ws (ws:port s) "/ws" rfc-key)))
+        (with-sess bad
+          (lambda (sess)
+            (check (send-all (hash-ref sess "sock")
+                             (bytes-append (make-bytes (list 129 1 88)) (make-bytes 0))))
+            (let ((cl (read-frame sess 3000)))
+              (check= 8 (hash-ref cl "opcode"))
+              (check= 1002 (close-code (hash-ref cl "payload")))))))
+      (let ((utf (open-ws (ws:port s) "/ws" rfc-key)))
+        (with-sess utf
+          (lambda (sess)
+            (check (send-frame sess 1 (make-bytes (list 255)) #t))
+            (let ((cl (read-frame sess 3000)))
+              (check= 1007 (close-code (hash-ref cl "payload")))))))
+      (let ((frag (open-ws (ws:port s) "/ws" rfc-key)))
+        (with-sess frag
+          (lambda (sess)
+            (check (send-frame sess 1 (make-bytes 60 97) #f))
+            (check (send-frame sess 0 (make-bytes 60 98) #t))
+            (let ((cl (read-frame sess 3000)))
+              (check= 1009 (close-code (hash-ref cl "payload"))))))))))
+
+(test-case "http-and-auth" (hash "issue" 5882 "tags" (list "websocket"))
+  (with-ws (ws:make (hash-set fast "path" "/ws"))
+    (lambda (s)
+      (let ((plain (open-raw (ws:port s) "GET /ws HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")))
+        (with-sess plain
+          (lambda (sess) (check= 426 (status-of (hash-ref sess "head"))))))
+      (let ((ver (open-raw (ws:port s) (http-req "GET" "/ws" rfc-key "8" ""))))
+        (with-sess ver
+          (lambda (sess) (check= 400 (status-of (hash-ref sess "head"))))))
+      (let ((key (open-raw (ws:port s) (http-req "GET" "/ws" "abc" "13" ""))))
+        (with-sess key
+          (lambda (sess) (check= 400 (status-of (hash-ref sess "head"))))))
+      (let ((miss (open-ws (ws:port s) "/nope" rfc-key)))
+        (with-sess miss
+          (lambda (sess) (check= 404 (status-of (hash-ref sess "head"))))))
+      (let ((post (open-raw (ws:port s) (http-req "POST" "/ws" rfc-key "13" ""))))
+        (with-sess post
+          (lambda (sess) (check= 405 (status-of (hash-ref sess "head"))))))
+      (check= 0 (hash-ref (ws:stats s) "opened"))
+      (check (<= 4 (hash-ref (ws:stats s) "rejected"))))))
+
+(test-case "auth-and-broadcast" (hash "issue" 5882 "tags" (list "websocket"))
+  (with-ws (ws:make (hash "path" "/ws"
+                            "close-drain-ms" 10 "drain-ms" 400 "cancel-ms" 400
+                            "auth" (lambda (req)
+                                     (string=? (hash-ref (hash-ref req "headers" (hash)) "x-token" "")
+                                               "s3cret"))))
+    (lambda (s)
+      (let ((no (open-ws (ws:port s) "/ws" rfc-key)))
+        (with-sess no
+          (lambda (sess) (check= 401 (status-of (hash-ref sess "head"))))))
+      (let ((yes (open-ws (ws:port s) "/ws" rfc-key "X-Token: s3cret\r\n")))
+        (with-sess yes
+          (lambda (sess) (check= 101 (status-of (hash-ref sess "head"))))))
+      (check= 1 (hash-ref (ws:stats s) "denied"))
+      (check= 1 (hash-ref (ws:stats s) "opened"))))
+  (with-ws (ws:make (hash-set fast "path" "/live"))
+    (lambda (s)
+      (let ((a (open-ws (ws:port s) "/live" rfc-key))
+            (b (open-ws (ws:port s) "/live" rfc-key)))
+        (with-sess a
+          (lambda (a)
+            (with-sess b
+              (lambda (b)
+                (check= 101 (status-of (hash-ref a "head")))
+                (check= 101 (status-of (hash-ref b "head")))
+                (check (wait-clients s 2 2000))
+                (check= 2 (ws:broadcast! s "alert"))
+                (let ((fa (read-frame a 3000))
+                      (fb (read-frame b 3000)))
+                  (check= "alert" (frame-text fa))
+                  (check= "alert" (frame-text fb))
+                  (check= 1 (hash-ref fa "opcode")))
+                (check= 2 (ws:broadcast-bytes! s (make-bytes (list 9 8 7))))
+                (let ((fa (read-frame a 3000))
+                      (fb (read-frame b 3000)))
+                  (check= 2 (hash-ref fa "opcode"))
+                  (check (bytes=? (hash-ref fa "payload") (make-bytes (list 9 8 7))))
+                  (check (bytes=? (hash-ref fb "payload") (make-bytes (list 9 8 7)))))))))))))
+
+(test-case "fibers-and-stop" (hash "issue" 5882 "tags" (list "websocket"))
+  (let ((n (atomic:counter 0))
+        (s (ws:make (hash-set fast "path" "/ws"))))
+    (ws:on-open! s (lambda (conn req)
+                     (if (= (atomic:add! n 1) 1)
+                       (fiber:sleep 300)
+                       #f)))
+    (ws:on-message! s (lambda (conn text)
+                        (if (string=? text "boom")
+                          (error "nope")
+                          (ws:send! conn text))))
+    (with-ws s
+      (lambda (s)
+        (let ((first (open-ws (ws:port s) "/ws" rfc-key)))
+          (with-sess first
+            (lambda (first)
+              (check= 101 (status-of (hash-ref first "head")))
+              (fiber:sleep 30)
+              (let ((t0 (monotonic-ms))
+                    (second (open-ws (ws:port s) "/ws" rfc-key)))
+                (with-sess second
+                  (lambda (second)
+                    (check= 101 (status-of (hash-ref second "head")))
+                    (check (< (- (monotonic-ms) t0) 200))))))))
+        (let ((third (open-ws (ws:port s) "/ws" rfc-key)))
+          (with-sess third
+            (lambda (third)
+              (check (send-frame third 1 (text-payload "boom") #t))
+              (check (send-frame third 1 (text-payload "still") #t))
+              (check= "still" (frame-text (read-frame third 3000)))
+              (check= 1 (hash-ref (ws:stats s) "failed"))))))))
+  (let ((s (ws:start! (ws:make (hash-set fast "path" "/ws")))))
+    (let ((port (ws:port s)))
+      (check (number? port))
+      (check (> port 0))
+      (check= #t (ws:stop! s))
+      (check= #f (hash-ref (ws:stats s) "running"))
+      (check (not (number? (tcp-connect "127.0.0.1" port)))))))
+
+(test-finish)
