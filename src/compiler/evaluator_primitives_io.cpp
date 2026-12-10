@@ -432,8 +432,9 @@ namespace {
         }
         std::vector<std::pair<std::uint64_t, std::uint64_t>> slots;
         {
-            std::scoped_lock hlock(ev.hash_tables_mutex());
-            std::scoped_lock slock(ev.alloc_storage_lock_);
+            // One lock, both mutexes: std::lock avoids a lock-order deadlock
+            // with the other hash readers (modernize-use-scoped-lock).
+            std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
             const auto hidx = as_hash_idx(table);
             if (hidx >= g_hash_tables.size() || g_hash_tables[hidx] == nullptr) {
                 out.error = std::string(op) + ": headers must be a hash";
@@ -2096,8 +2097,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     // #4382/#5214 http-post source slice (which ends at that string) stays
     // one protocol restriction, not two.
     ev.defer_std_host_prim("http-request", [&ev](std::span<const EvalValue> a) -> EvalValue {
-        auto fail = [&ev](std::string msg) {
-            return make_primitive_error(ev.string_heap_, ev.error_values_, std::move(msg),
+        auto fail = [&ev](const std::string& msg) {
+            return make_primitive_error(ev.string_heap_, ev.error_values_, msg,
                                         ev.primitive_error_counter_ptr());
         };
         if (a.size() < 4 || a.size() > 5 || !types::is_string(a[0]) || !types::is_string(a[1]))
@@ -2188,7 +2189,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                                static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
         get_curl().easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS,
                                static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
-        CURLcode res;
+        CURLcode res = CURLE_OK;
         {
             aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
                                                      "http-request");
