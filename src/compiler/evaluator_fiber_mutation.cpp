@@ -4057,7 +4057,7 @@ extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noex
     // Soft path: AURA_SANDBOX=off — skip force per AC5 (before mismatch
     // work; kUnsetTenant must not add TenantScope / capability lock).
     const auto mode = static_cast<std::uint8_t>(ev->effect_sandbox_mode());
-    if (mode == 0)
+    if (mode == 0 && !f->has_assigned_tenant())
         return;
     const auto assigned = f->assigned_tenant_id();
     // Issue #3525: leftover 0 (pre-inherit / test reset) is the unset

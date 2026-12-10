@@ -4665,6 +4665,10 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_mutate_gate_override)
 endif()
 
+# Review 2026-12-10: tenant scope for a stamped fiber under sandbox=off.
+aura_add_issue_test(test_tenant_scope_soft)
+add_dependencies(all_test_issue_targets test_tenant_scope_soft)
+
 # Review 2026-12-10: Guard enter/exit bookkeeping (quota refund on a refused
 # entry, host-only depth slot pairing).
 aura_add_issue_test(test_mutate_guard_accounting)
