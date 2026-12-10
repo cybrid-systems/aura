@@ -265,10 +265,11 @@ static void ac7_cross_workspace_reject_2178() {
           "AC7: is_current_workspace_eval guard in aura_jit_bridge.cpp");
     CHECK(ab_contents.find("Issue #2178") != std::string::npos,
           "AC7: aura_jit_bridge.cpp cites #2178");
-    // Source-cite: CompilerMetrics field + hot_update_registry.hh doc.
-    const auto om_contents = read_file("src/compiler/observability_metrics.h");
-    CHECK(om_contents.find("cross_workspace_hot_update_rejected_total{0}") != std::string::npos,
-          "AC7: CompilerMetrics field cross_workspace_hot_update_rejected_total");
+    // Source-cite: the counter's SSOT (the CompilerMetrics mirror this used to
+    // name was declared but never written — the bridge atomic is the value the
+    // C accessor and the query surface read) + hot_update_registry.hh doc.
+    CHECK(ab_contents.find("g_cross_workspace_hot_update_rejected_total") != std::string::npos,
+          "AC7: cross_workspace_hot_update_rejected_total SSOT in aura_jit_bridge.cpp");
     const auto hr_contents = read_file("src/compiler/hot_update_registry.hh");
     CHECK(hr_contents.find("Issue #2178") != std::string::npos,
           "AC7: hot_update_registry.hh cites #2178");
@@ -628,7 +629,6 @@ static void ac2275_cow_gen_mismatch(CompilerService& cs) {
     std::println("\n--- AC #2275: CowGenMismatch wire (fail-closed) ---");
     auto bridge_h = read_file("src/compiler/aura_jit_bridge.h");
     auto bridge_cpp = read_file("src/compiler/aura_jit_bridge.cpp");
-    auto obs = read_file("src/compiler/observability_metrics.h");
     auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp") +
              read_file("src/compiler/evaluator_primitives_query_tail.cpp");
     // AC1: ForeignEval path preserved (regression check).
@@ -655,9 +655,10 @@ static void ac2275_cow_gen_mismatch(CompilerService& cs) {
               bridge_cpp.find("CrossWorkspaceReject::CowGenMismatch") != std::string::npos &&
               bridge_cpp.find("CrossWorkspaceReject::Unknown") != std::string::npos,
           "AC4: switch covers all 4 enum values");
-    // AC5: query keys + observability + source-cite.
-    CHECK(obs.find("cross_workspace_hot_update_rejected_total") != std::string::npos,
-          "AC5: existing cross_workspace counter still present");
+    // AC5: query keys + observability + source-cite. The counter lives in the
+    // bridge atomic (the CompilerMetrics mirror was dead and is gone).
+    CHECK(bridge_cpp.find("g_cross_workspace_hot_update_rejected_total") != std::string::npos,
+          "AC5: existing cross_workspace counter still present (SSOT)");
     CHECK(q.find("cow-gen-mismatch-wired") != std::string::npos,
           "AC5: cow-gen-mismatch-wired query key");
     CHECK(q.find("cross-workspace-cow-gen-mismatch-wired") != std::string::npos,

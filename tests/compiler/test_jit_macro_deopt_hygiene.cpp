@@ -330,11 +330,9 @@ static void ac7_aot_marker_parity_2177() {
           "AC7: C-linkage accessor aura_2177_aot_macro_marker_stripped_total");
     CHECK(ab_contents.find("aura_2177_record_aot_marker_propagated") != std::string::npos,
           "AC7: bump helper aura_2177_record_aot_marker_propagated");
-    const auto om_contents = read_file("src/compiler/observability_metrics.h");
-    CHECK(om_contents.find("aot_macro_marker_propagated_total") != std::string::npos,
-          "AC7: CompilerMetrics field aot_macro_marker_propagated_total");
-    CHECK(om_contents.find("aot_macro_marker_stripped_total") != std::string::npos,
-          "AC7: CompilerMetrics field aot_macro_marker_stripped_total");
+    // Review 2026-12-10: the CompilerMetrics mirrors of these two counters were
+    // declared but never written (the C-linkage accessors above are the SSOT), so
+    // they are gone; the accessor + query-key checks below are the contract.
     const auto lo_contents = read_file("src/compiler/lowering_impl.cpp");
     CHECK(lo_contents.find("aura_2177_record_aot_marker_propagated") != std::string::npos,
           "AC7: lowering_impl.cpp calls aura_2177_record_aot_marker_propagated");
