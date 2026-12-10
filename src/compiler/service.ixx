@@ -866,6 +866,14 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "abs",
         "inexact->exact",
         "exact",
+        // Issue #5889: perf-gate times the hot loop with these clocks.
+        // A direct call lowers to OpPrimitive + OpCall. Off this list,
+        // #5686 refuses the whole program before any native code runs,
+        // so --jit measures the interpreter (compiles=0). Each returns
+        // a fixnum and touches no heap, the same shape as abs.
+        "current-time",
+        "current-time-ms",
+        "monotonic-ms",
         // Type predicates (tag reads).
         "string?",
         "number?",
