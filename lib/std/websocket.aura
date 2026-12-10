@@ -1,0 +1,1233 @@
+; websocket.aura — RFC 6455 WebSocket server on the tcp-* fiber path (#5882)
+;
+; std/webhook answers one HTTP request and closes. A page that must keep
+; receiving alerts needs the connection to stay open and the server to
+; write more frames later. This module is that server: the same listener,
+; the same request line and headers, then the RFC 6455 upgrade.
+;
+;   (require "std/websocket" all:)
+;   (define s (ws:make (hash "path" "/ws" "max-frame" 65536)))
+;   (ws:on-message! s (lambda (conn text) (ws:send! conn text)))
+;   (ws:on-binary! s (lambda (conn bytes) (ws:send-bytes! conn bytes)))
+;   (ws:start! s)
+;   (ws:broadcast! s "alert")
+;   (ws:stop! s)
+;
+; Each accepted socket is one reader fiber. A second fiber is the only
+; writer, so a broadcast from any other fiber is a channel send and cannot
+; interleave a frame. Both fibers park in the non-blocking tcp-* waits
+; (tcp-recv-bytes-timeout / tcp-send-bytes) and in channel:recv, so
+; (fiber:cancel) reaches them. Client frames must be masked; server frames
+; are not. Text, binary, ping, pong, close, and fragmentation are handled.
+; One frame larger than "max-frame", or a reassembled message larger than
+; "max-message", closes the socket with 1009.
+;
+; Needs the network effect (--grant net), same as std/webhook. Without it
+; ws:start! refuses by name. The health port and /healthz /readyz /metrics
+; are never served here. No TLS: put a reverse proxy in front for browsers
+; on the public internet.
+;
+; Thread backend (aura file, --load, --serve). Stop the server (ws:stop!)
+; before the process exits. Nothing is shared between fibers except atomics
+; and channels (docs/stdlib/fiber-spawn.md).
+
+(export ws:make ws:on-open! ws:on-message! ws:on-binary! ws:on-close!
+        ws:start! ws:stop! ws:port ws:stats ws:open?
+        ws:send! ws:send-bytes! ws:broadcast! ws:broadcast-bytes!
+        ws:close! ws:help)
+
+(require "std/socket" all:)
+(require "std/string" all:)
+(require "std/list" all:)
+(require "std/bytes" all:)
+(require "std/crypto" all:)
+(require "std/encoding" all:)
+(require "std/bitwise" all:)
+
+(define ws-guid "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+(define ws-b64-alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+(define ws-reserved (list "/healthz" "/readyz" "/metrics"))
+(define ws-accept-batch-max 64)
+
+;; ── small helpers ─────────────────────────────────────────────
+
+(define (ws-opt h k d)
+  (if (hash? h)
+    (let ((v (hash-ref h k ())))
+      (if (null? v) d v))
+    d))
+
+(define (ws-int v d)
+  (cond ((and (integer? v) (not (inexact? v))) v)
+        ((number? v) (inexact->exact (floor v)))
+        (else d)))
+
+(define (ws-counter s name)
+  (atomic:counter-value (hash-ref s name)))
+
+(define (ws-running? s)
+  (> (atomic:counter-value (hash-ref s "running")) 0))
+
+(define (ws-counter-set! cell n)
+  (atomic:add! cell (- n (atomic:counter-value cell))))
+
+(define (ws-cancelled? e)
+  (or (eq? e 'cancelled)
+      (string-prefix? (format "~a" e) "fiber-cancelled")))
+
+(define (ws-await ch ms)
+  (let ((deadline (+ (monotonic-ms) ms)))
+    (let loop ()
+      (let ((msg (channel:try-recv ch)))
+        (if msg
+          msg
+          (if (< (monotonic-ms) deadline)
+            (begin (fiber:sleep 1) (loop))
+            #f))))))
+
+(define (ws-cadr x) (car (cdr x)))
+(define (ws-caddr x) (car (cdr (cdr x))))
+(define (ws-cadddr x) (car (cdr (cdr (cdr x)))))
+(define (ws-caddddr x) (car (cdr (cdr (cdr (cdr x))))))
+
+(define (ws-send-text! sock text)
+  (let ((total (string-byte-length text))
+        (sent 0)
+        (failed #f))
+    (while (lambda () (and (not failed) (< sent total)))
+      (lambda ()
+        (let ((n (try (tcp-send sock text sent) (catch (e) -1))))
+          (if (and (number? n) (> n 0))
+            (set! sent (+ sent n))
+            (set! failed #t)))))
+    (if failed -1 sent)))
+
+(define (ws-send-all! sock bv)
+  (let ((total (bytes-length bv))
+        (sent 0)
+        (failed #f))
+    (while (lambda () (and (not failed) (< sent total)))
+      (lambda ()
+        (let ((n (try (tcp-send-bytes sock bv sent) (catch (e) -1))))
+          (if (and (number? n) (> n 0))
+            (set! sent (+ sent n))
+            (set! failed #t)))))
+    (if failed -1 sent)))
+
+(define (ws-b64-ch n)
+  (substring ws-b64-alphabet n (+ n 1)))
+
+; SHA-1 is 20 raw bytes. The string base64 primitive would UTF-8-encode
+; those bytes and change the digest, so the accept key is encoded here.
+(define (ws-b64 bv)
+  (let ((n (bytes-length bv))
+        (i 0)
+        (out ""))
+    (while (lambda () (< i n))
+      (lambda ()
+        (let* ((b0 (bytes-ref bv i))
+               (have1 (< (+ i 1) n))
+               (have2 (< (+ i 2) n))
+               (b1 (if have1 (bytes-ref bv (+ i 1)) 0))
+               (b2 (if have2 (bytes-ref bv (+ i 2)) 0))
+               (c0 (ws-b64-ch (arithmetic-shift b0 -2)))
+               (c1 (ws-b64-ch (bitwise-ior (arithmetic-shift (bitwise-and b0 3) 4)
+                                           (arithmetic-shift b1 -4))))
+               (c2 (if have1
+                     (ws-b64-ch (bitwise-ior (arithmetic-shift (bitwise-and b1 15) 2)
+                                             (arithmetic-shift b2 -6)))
+                     "="))
+               (c3 (if have2 (ws-b64-ch (bitwise-and b2 63)) "=")))
+          (set! out (string-append out c0 c1 c2 c3))
+          (set! i (+ i 3)))))
+    out))
+
+(define (ws-accept-value key)
+  (ws-b64 (sha1 (string-append key ws-guid))))
+
+(define (ws-concat chunks)
+  (if (null? chunks)
+    (make-bytes 0)
+    (apply bytes-append (reverse chunks))))
+
+(define (ws-reason status)
+  (cond ((= status 101) "Switching Protocols")
+        ((= status 400) "Bad Request")
+        ((= status 401) "Unauthorized")
+        ((= status 403) "Forbidden")
+        ((= status 404) "Not Found")
+        ((= status 405) "Method Not Allowed")
+        ((= status 408) "Request Timeout")
+        ((= status 426) "Upgrade Required")
+        ((= status 431) "Request Header Fields Too Large")
+        ((= status 500) "Internal Server Error")
+        ((= status 503) "Service Unavailable")
+        (else "Response")))
+
+(define (ws-http-message status body extra)
+  (string-append "HTTP/1.1 " (number->string status) " " (ws-reason status) "\r\n"
+                 "Content-Type: text/plain; charset=utf-8\r\n"
+                 "Content-Length: " (number->string (string-byte-length body)) "\r\n"
+                 "Connection: close\r\n"
+                 extra
+                 "\r\n"
+                 body))
+
+(define (ws-switching protocol accept)
+  (string-append "HTTP/1.1 101 Switching Protocols\r\n"
+                 "Upgrade: websocket\r\n"
+                 "Connection: Upgrade\r\n"
+                 "Sec-WebSocket-Accept: " accept "\r\n"
+                 (if (> (string-length protocol) 0)
+                   (string-append "Sec-WebSocket-Protocol: " protocol "\r\n")
+                   "")
+                 "\r\n"))
+
+(define (ws-note-http! s status)
+  (atomic:add! (hash-ref s (cond
+                             ((or (= status 401) (= status 403)) "stat-denied")
+                             ((>= status 500) "stat-failed")
+                             (else "stat-rejected")))
+               1))
+
+;; ── HTTP head (same request shape as std/webhook) ────────────
+
+(define (ws-find-header-end buf)
+  (let ((n (bytes-length buf))
+        (i 0)
+        (found -1))
+    (while (lambda () (and (< found 0) (<= (+ i 3) (- n 1))))
+      (lambda ()
+        (if (and (= (bytes-ref buf i) 13)
+                 (= (bytes-ref buf (+ i 1)) 10)
+                 (= (bytes-ref buf (+ i 2)) 13)
+                 (= (bytes-ref buf (+ i 3)) 10))
+          (set! found i)
+          (set! i (+ i 1)))))
+    found))
+
+(define (ws-read-head s sock)
+  (let ((deadline (+ (monotonic-ms) (hash-ref s "header-timeout-ms")))
+        (buf (make-bytes 0))
+        (done #f)
+        (result #f))
+    (while (lambda () (not done))
+      (lambda ()
+        (let ((end (ws-find-header-end buf)))
+          (cond
+            ((>= end 0)
+             (set! result (list 'ok (bytes-slice buf 0 end) (bytes-slice buf (+ end 4))))
+             (set! done #t))
+            ((> (bytes-length buf) (hash-ref s "max-header"))
+             (set! result (list 'http 431 "request header too large\n" ""))
+             (set! done #t))
+            (else
+             (let ((left (- deadline (monotonic-ms))))
+               (if (<= left 0)
+                 (begin
+                   (set! result (list 'http 408 "request header timeout\n" ""))
+                   (set! done #t))
+                 (let ((chunk (tcp-recv-bytes-timeout sock 4096 left)))
+                   (cond
+                     ((bytes? chunk) (set! buf (bytes-append buf chunk)))
+                     ((eq? chunk 'timeout)
+                      (set! result (list 'http 408 "request header timeout\n" ""))
+                      (set! done #t))
+                     ((eq? chunk 'cancelled)
+                      (set! result 'cancelled)
+                      (set! done #t))
+                     ((= (bytes-length buf) 0)
+                      (set! result #f)
+                      (set! done #t))
+                     (else
+                      (set! result (list 'http 400 "malformed request\n" ""))
+                      (set! done #t)))))))))))
+    result))
+
+(define (ws-parse-head text)
+  (let* ((lines (string-split text "\r\n"))
+         (first (if (pair? lines) (string-split (car lines) " ") (list))))
+    (if (or (not (= 3 (length first)))
+            (not (string-prefix? (car (cdr (cdr first))) "HTTP/")))
+      #f
+      (let* ((target (car (cdr first)))
+             (q (string-index target "?" 0))
+             (headers (let loop ((ls (cdr lines)) (h (hash)))
+                        (if (null? ls)
+                          h
+                          (let ((colon (string-index (car ls) ":" 0)))
+                            (loop (cdr ls)
+                                  (if (> colon 0)
+                                    (let ((name (string-downcase
+                                                  (string-trim (substring (car ls) 0 colon)))))
+                                      (hash-set h name
+                                                (let ((prior (hash-ref h name #f)))
+                                                  (if (string? prior)
+                                                    (string-append prior ", "
+                                                      (string-trim (substring (car ls) (+ colon 1)
+                                                                              (string-length (car ls)))))
+                                                    (string-trim (substring (car ls) (+ colon 1)
+                                                                            (string-length (car ls))))))))
+                                    h)))))))
+        (hash "method" (car first)
+              "path" (if (>= q 0) (substring target 0 q) target)
+              "query" (if (>= q 0) (string-drop target (+ q 1)) "")
+              "headers" headers
+              "version" (car (cdr (cdr first))))))))
+
+(define (ws-header req name)
+  (let ((v (hash-ref (hash-ref req "headers" (hash)) name 'missing)))
+    (if (string? v) v "")))
+
+(define (ws-header-missing? req name)
+  (eq? (hash-ref (hash-ref req "headers" (hash)) name 'missing) 'missing))
+
+(define (ws-token-ci? value token)
+  (let loop ((parts (string-split value ",")))
+    (if (null? parts)
+      #f
+      (if (string=? (string-downcase (string-trim (car parts))) token)
+        #t
+        (loop (cdr parts))))))
+
+(define (ws-token-exact? value token)
+  (let loop ((parts (string-split value ",")))
+    (if (null? parts)
+      #f
+      (if (string=? (string-trim (car parts)) token)
+        #t
+        (loop (cdr parts))))))
+
+(define (ws-http11? v)
+  (and (string? v)
+       (string-prefix? v "HTTP/")
+       (not (string=? v "HTTP/1.0"))
+       (not (string-prefix? v "HTTP/0"))
+       (not (string-prefix? v "HTTP/1.0"))))
+
+(define (ws-key-ok? key)
+  (and (string? key)
+       (> (string-length key) 0)
+       (< (string-length key) 128)
+       (let ((raw (try (base64-decode key) (catch (e) ""))))
+         (and (string? raw) (= (string-byte-length raw) 16)))))
+
+(define (ws-path-allowed? s path)
+  (if (member path ws-reserved)
+    #f
+    (let ((paths (hash-ref s "paths")))
+      (if (eq? paths #f)
+        #t
+        (if (member path paths) #t #f)))))
+
+(define (ws-pick-protocol offered configured)
+  (if (or (not (string? configured)) (= (string-length configured) 0))
+    ""
+    (if (ws-token-exact? offered configured) configured "")))
+
+(define (ws-authorize s req)
+  (let ((auth (hash-ref s "auth" #f)))
+    (if (not (procedure? auth))
+      #t
+      (try (auth req) (catch (e) #f)))))
+
+(define (ws-check-upgrade s req)
+  (cond
+    ((not (string=? (hash-ref req "method" "") "GET"))
+     (list 'http 405 "method not allowed\n" "Allow: GET\r\n"))
+    ((not (ws-http11? (hash-ref req "version" "")))
+     (list 'http 400 "http/1.1 required\n" ""))
+    ((ws-header-missing? req "host")
+     (list 'http 400 "host required\n" ""))
+    ((not (= (string-length (ws-header req "transfer-encoding")) 0))
+     (list 'http 400 "transfer-encoding is not supported\n" ""))
+    ((not (or (ws-header-missing? req "content-length")
+              (string=? (string-trim (ws-header req "content-length")) "0")))
+     (list 'http 400 "websocket handshake has no body\n" ""))
+    ((not (and (ws-token-ci? (ws-header req "upgrade") "websocket")
+               (ws-token-ci? (ws-header req "connection") "upgrade")))
+     (list 'http 426 "upgrade required\n" "Upgrade: websocket\r\n"))
+    ((not (string=? (string-trim (ws-header req "sec-websocket-version")) "13"))
+     (list 'http 400 "unsupported sec-websocket-version\n" "Sec-WebSocket-Version: 13\r\n"))
+    (else
+     (let ((key (string-trim (ws-header req "sec-websocket-key"))))
+       (if (not (ws-key-ok? key))
+         (list 'http 400 "invalid sec-websocket-key\n" "")
+         (list 'switch (ws-accept-value key)
+               (ws-pick-protocol (ws-header req "sec-websocket-protocol")
+                                 (hash-ref s "protocol" #f))))))))
+
+(define (ws-decide s req)
+  (if (not (ws-path-allowed? s (hash-ref req "path" "")))
+    (list 'http 404 "not found\n" "")
+    (let ((auth (ws-authorize s req)))
+      (cond
+        ((eq? auth #t) (ws-check-upgrade s req))
+        ((eq? auth #f) (list 'http 401 "unauthorized\n" "WWW-Authenticate: Bearer\r\n"))
+        ((hash? auth)
+         (list 'http
+               (ws-int (hash-ref auth "status" 403) 403)
+               (if (string? (hash-ref auth "body" #f)) (hash-ref auth "body") "forbidden\n")
+               ""))
+        (else (list 'http 403 "forbidden\n" ""))))))
+
+;; ── frames ────────────────────────────────────────────────────
+
+(define (ws-unmask payload mask)
+  (let ((n (bytes-length payload))
+        (out (make-bytes n 0))
+        (i 0))
+    (while (lambda () (< i n))
+      (lambda ()
+        (bytes-set! out i (bitwise-xor (bytes-ref payload i)
+                                       (bytes-ref mask (modulo i 4))))
+        (set! i (+ i 1))))
+    out))
+
+(define (ws-u64-capped buf off cap)
+  (let ((i 0)
+        (n 0)
+        (too #f))
+    (while (lambda () (and (not too) (< i 8)))
+      (lambda ()
+        (let ((n2 (+ (* n 256) (bytes-ref buf (+ off i)))))
+          (if (> n2 cap)
+            (set! too #t)
+            (begin (set! n n2) (set! i (+ i 1)))))))
+    (if too #f n)))
+
+; One frame from a client buffer. Client frames are masked (RFC 6455 §5.1).
+; → (list 'need) | (list 'proto) | (list 'too-big) | (list 'frame fin opcode payload rest)
+(define (ws-try-frame buf max-frame)
+  (let ((n (bytes-length buf)))
+    (if (< n 2)
+      (list 'need)
+      (let* ((b0 (bytes-ref buf 0))
+             (b1 (bytes-ref buf 1))
+             (fin (not (= (bitwise-and b0 128) 0)))
+             (opcode (bitwise-and b0 15))
+             (masked (not (= (bitwise-and b1 128) 0)))
+             (len7 (bitwise-and b1 127))
+             (ext (cond ((= len7 126) 2) ((= len7 127) 8) (else 0))))
+        (cond
+          ((not (= (bitwise-and b0 112) 0)) (list 'proto))
+          ((not (or (= opcode 0) (= opcode 1) (= opcode 2)
+                    (= opcode 8) (= opcode 9) (= opcode 10)))
+           (list 'proto))
+          ((not masked) (list 'proto))
+          ((and (>= opcode 8) (or (not fin) (> len7 125))) (list 'proto))
+          ((< n (+ 2 ext 4)) (list 'need))
+          (else
+           (let ((plen (cond
+                         ((= ext 0) len7)
+                         ((= ext 2) (+ (* (bytes-ref buf 2) 256) (bytes-ref buf 3)))
+                         (else (ws-u64-capped buf 2 max-frame)))))
+             (cond
+               ((eq? plen #f) (list 'too-big))
+               ((> plen max-frame) (list 'too-big))
+               ((and (= ext 2) (< plen 126)) (list 'proto))
+               ((and (= ext 8) (< plen 65536)) (list 'proto))
+               ((< n (+ 2 ext 4 plen)) (list 'need))
+               (else
+                (let* ((hlen (+ 2 ext 4))
+                       (mask (bytes-slice buf (+ 2 ext) hlen))
+                       (raw (bytes-slice buf hlen (+ hlen plen)))
+                       (rest (bytes-slice buf (+ hlen plen))))
+                  (list 'frame fin opcode (ws-unmask raw mask) rest)))))))))))
+
+(define (ws-frame opcode payload fin)
+  (let* ((n (bytes-length payload))
+         (b0 (bitwise-ior (if fin 128 0) (bitwise-and opcode 15)))
+         (head (cond
+                 ((< n 126) (make-bytes (list b0 n)))
+                 ((< n 65536)
+                  (make-bytes (list b0 126 (quotient n 256) (modulo n 256))))
+                 (else
+                  (make-bytes (list b0 127
+                                    0 0 0 0
+                                    (modulo (quotient n 16777216) 256)
+                                    (modulo (quotient n 65536) 256)
+                                    (modulo (quotient n 256) 256)
+                                    (modulo n 256)))))))
+    (if (= n 0) head (bytes-append head payload))))
+
+(define (ws-bad-close-code? code)
+  (or (< code 1000)
+      (> code 4999)
+      (= code 1004)
+      (= code 1005)
+      (= code 1006)
+      (= code 1015)
+      (and (>= code 1016) (<= code 2999))))
+
+(define (ws-clean-code code)
+  (let ((n (ws-int code 1000)))
+    (if (ws-bad-close-code? n) 1000 n)))
+
+(define (ws-fit-reason reason)
+  (let ((s (if (string? reason) reason "")))
+    (if (> (string-length s) 123)
+      (set! s (substring s 0 123))
+      #f)
+    (let ((n (string-length s)))
+      (while (lambda () (and (> n 0) (> (string-byte-length (substring s 0 n)) 123)))
+        (lambda () (set! n (- n 1))))
+      (substring s 0 n))))
+
+(define (ws-close-frame code reason)
+  (let ((tail (string->bytes (ws-fit-reason reason))))
+    (ws-frame 8
+              (bytes-append (make-bytes (list (quotient code 256) (modulo code 256))) tail)
+              #t)))
+
+(define (ws-fresh-frag)
+  (hash "kind" #f "chunks" (list) "total" 0 "frags" 0))
+
+(define (ws-parse-close payload)
+  (let ((n (bytes-length payload)))
+    (cond
+      ((= n 0) (list 'close 1005 ""))
+      ((= n 1) (list 'fail 1002))
+      (else
+       (let ((code (+ (* (bytes-ref payload 0) 256) (bytes-ref payload 1))))
+         (if (ws-bad-close-code? code)
+           (list 'fail 1002)
+           (let ((reason (try (bytes->string (bytes-slice payload 2)) (catch (e) #f))))
+             (if (string? reason)
+               (list 'close code reason)
+               (list 'fail 1007)))))))))
+
+(define (ws-feed-data st fin opcode payload max-message max-fragments)
+  (let* ((kind (if (= opcode 0) (hash-ref st "kind") opcode))
+         (total (+ (hash-ref st "total") (bytes-length payload)))
+         (frags (+ (hash-ref st "frags") 1))
+         (chunks (cons payload (hash-ref st "chunks"))))
+    (cond
+      ((or (> total max-message) (> frags max-fragments))
+       (list st (list 'fail 1009)))
+      ((not fin)
+       (list (hash "kind" kind "chunks" chunks "total" total "frags" frags) 'more))
+      (else
+       (let ((msg (ws-concat chunks))
+             (fresh (ws-fresh-frag)))
+         (if (= kind 1)
+           (let ((text (try (bytes->string msg) (catch (e) #f))))
+             (if (string? text)
+               (list fresh (list 'text text))
+               (list fresh (list 'fail 1007))))
+           (list fresh (list 'binary msg))))))))
+
+; → (list state event). event is 'more or (list tag ...).
+(define (ws-feed st fin opcode payload max-message max-fragments)
+  (cond
+    ((= opcode 8) (list st (ws-parse-close payload)))
+    ((= opcode 9) (list st (list 'ping payload)))
+    ((= opcode 10) (list st (list 'pong payload)))
+    ((or (= opcode 1) (= opcode 2))
+     (if (hash-ref st "kind" #f)
+       (list st (list 'fail 1002))
+       (ws-feed-data st fin opcode payload max-message max-fragments)))
+    ((= opcode 0)
+     (if (not (hash-ref st "kind" #f))
+       (list st (list 'fail 1002))
+       (ws-feed-data st fin opcode payload max-message max-fragments)))
+    (else (list st (list 'fail 1002)))))
+
+(define (ws-enqueue-frame! conn frame close?)
+  (if (not (number? (hash-ref conn "out" #f)))
+    #f
+    (eq? (channel:send (hash-ref conn "out")
+                       (list (if close? 'close-frame 'write) frame))
+         #t)))
+
+(define (ws-enqueue! conn opcode bv)
+  (if (or (not (hash? conn))
+          (not (bytes? bv))
+          (> (bytes-length bv) (hash-ref conn "max-frame" 0))
+          (<= (try (atomic:counter-value (hash-ref conn "open")) (catch (e) 0)) 0))
+    #f
+    (ws-enqueue-frame! conn (ws-frame opcode bv #t) #f)))
+
+;; ── writer fiber: the only socket writer ─────────────────────
+
+(define (ws-writer s sock out)
+  (lambda ()
+    (let ((alive #t)
+          (sent-close #f))
+      (while (lambda () alive)
+        (lambda ()
+          (let ((msg (try (channel:recv out) (catch (e) e))))
+            (cond
+              ((pair? msg)
+               (cond
+                 ((eq? (car msg) 'shutdown) (set! alive #f))
+                 ((eq? (car msg) 'close-frame)
+                  (if (< (ws-send-all! sock (ws-cadr msg)) 0)
+                    (set! alive #f)
+                    (set! sent-close #t)))
+                 ((eq? (car msg) 'write)
+                  (if sent-close
+                    #f
+                    (if (< (ws-send-all! sock (ws-cadr msg)) 0)
+                      (set! alive #f)
+                      #f)))
+                 (else #f)))
+              (else (set! alive #f))))))
+      (try (tcp-close-graceful sock (hash-ref s "close-drain-ms")) (catch (e) #f))
+      (try (channel:close out) (catch (e) #f)))))
+
+;; ── reader fiber ──────────────────────────────────────────────
+
+(define (ws-call-result s r)
+  (if (eq? r 'failed)
+    (begin (atomic:add! (hash-ref s "stat-failed") 1) #f)
+    r))
+
+; Handlers keep the arity documented on ws:on-*: a cancelled handler
+; re-raises so ws:stop! is not turned into a failed-message stat.
+(define (ws-call1 s name conn a)
+  (let ((h (hash-ref s name #f)))
+    (if (not (procedure? h))
+      #f
+      (ws-call-result s (try (h conn a)
+                             (catch (e) (if (ws-cancelled? e) (error (format "~a" e)) 'failed)))))))
+
+(define (ws-call2 s name conn a b)
+  (let ((h (hash-ref s name #f)))
+    (if (not (procedure? h))
+      #f
+      (ws-call-result s (try (h conn a b)
+                             (catch (e) (if (ws-cancelled? e) (error (format "~a" e)) 'failed)))))))
+
+(define (ws-loop s conn sock buf0)
+  (let ((buf buf0)
+        (st (ws-fresh-frag))
+        (partial #f)
+        (idle (if (> (hash-ref s "idle-timeout-ms") 0)
+                (+ (monotonic-ms) (hash-ref s "idle-timeout-ms"))
+                #f))
+        (closing #f)
+        (close-by 0)
+        (reported #f)
+        (alive #t))
+    (define (report code reason)
+      (if reported
+        #f
+        (begin
+          (set! reported #t)
+          (ws-call2 s "on-close" conn code reason))))
+    (define (fail! code)
+      (if (ws-begin-close! conn)
+        (ws-enqueue-frame! conn (ws-close-frame code "") #t)
+        #f)
+      (report code "")
+      (set! alive #f))
+    (define (apply-event! nst ev)
+      (cond
+        ((eq? ev 'more) nst)
+        ((not (pair? ev)) nst)
+        ((eq? (car ev) 'ping)
+         (if closing
+           nst
+           (begin
+             (ws-enqueue-frame! conn (ws-frame 10 (ws-cadr ev) #t) #f)
+             nst)))
+        ((eq? (car ev) 'pong) nst)
+        ((eq? (car ev) 'text)
+         (if closing
+           nst
+           (begin
+             (atomic:add! (hash-ref s "stat-messages") 1)
+             (ws-call1 s "on-message" conn (ws-cadr ev))
+             nst)))
+        ((eq? (car ev) 'binary)
+         (if closing
+           nst
+           (begin
+             (atomic:add! (hash-ref s "stat-messages") 1)
+             (ws-call1 s "on-binary" conn (ws-cadr ev))
+             nst)))
+        ((eq? (car ev) 'close)
+         (if (ws-begin-close! conn)
+           (if (= (ws-cadr ev) 1005)
+             (ws-enqueue-frame! conn (ws-frame 8 (make-bytes 0) #t) #t)
+             (ws-enqueue-frame! conn (ws-close-frame (ws-cadr ev) (ws-caddr ev)) #t))
+           #f)
+         (report (ws-cadr ev) (ws-caddr ev))
+         #f)
+        ((eq? (car ev) 'fail)
+         (if closing
+           #f
+           (begin (fail! (ws-cadr ev)) #f)))
+        (else nst)))
+    (while (lambda () alive)
+      (lambda ()
+        (if (and (not closing)
+                 (> (atomic:counter-value (hash-ref conn "local-close")) 0))
+          (begin
+            (set! closing #t)
+            (set! close-by (+ (monotonic-ms) (hash-ref s "close-timeout-ms")))
+            (set! partial #f))
+          #f)
+        (cond
+          ((and closing (> close-by 0) (> (monotonic-ms) close-by))
+           (let ((c (atomic:counter-value (hash-ref conn "close-code"))))
+             (report (if (= c 0) 1000 c) ""))
+           (set! alive #f))
+          ((and (not closing) idle (= (bytes-length buf) 0) (> (monotonic-ms) idle))
+           (fail! 1001))
+          (else
+           (let ((got (ws-try-frame buf (hash-ref s "max-frame"))))
+             (cond
+               ((eq? (car got) 'frame)
+                (set! buf (ws-caddddr got))
+                (set! partial #f)
+                (if (> (hash-ref s "idle-timeout-ms") 0)
+                  (set! idle (+ (monotonic-ms) (hash-ref s "idle-timeout-ms")))
+                  #f)
+                (let* ((fed (ws-feed st (ws-cadr got) (ws-caddr got) (ws-cadddr got)
+                                     (hash-ref s "max-message")
+                                     (hash-ref s "max-fragments")))
+                       (nst (apply-event! (car fed) (ws-cadr fed))))
+                  (if (hash? nst) (set! st nst) (set! alive #f))))
+               ((eq? (car got) 'proto) (if closing (set! alive #f) (fail! 1002)))
+               ((eq? (car got) 'too-big) (if closing (set! alive #f) (fail! 1009)))
+               (else
+                (if (and (> (bytes-length buf) 0) (not partial))
+                  (set! partial (+ (monotonic-ms) (hash-ref s "read-timeout-ms")))
+                  #f)
+                (if (and partial (> (monotonic-ms) partial))
+                  (if closing (set! alive #f) (fail! 1002))
+                  (let ((wait 200))
+                    (if partial
+                      (set! wait (min wait (max 1 (- partial (monotonic-ms)))))
+                      #f)
+                    (if (and closing (> close-by 0))
+                      (set! wait (min wait (max 1 (- close-by (monotonic-ms)))))
+                      #f)
+                    (if (and idle (= (bytes-length buf) 0))
+                      (set! wait (min wait (max 1 (- idle (monotonic-ms)))))
+                      #f)
+                    (let ((chunk (tcp-recv-bytes-timeout sock 65536 wait)))
+                      (cond
+                        ((bytes? chunk) (set! buf (bytes-append buf chunk)))
+                        ((eq? chunk 'timeout) #f)
+                        ((eq? chunk 'cancelled) (set! alive #f))
+                        (else
+                         (report 1006 "")
+                         (set! alive #f)))))))))))))))
+
+(define (ws-begin-close! conn)
+  (= (atomic:add! (hash-ref conn "open") -1) 0))
+
+(define (ws-refuse! s sock status body extra mark-closed!)
+  (ws-note-http! s status)
+  (try (ws-send-text! sock (ws-http-message status body extra)) (catch (e) #f))
+  (try (tcp-close-graceful sock (hash-ref s "close-drain-ms")) (catch (e) #f))
+  (mark-closed!))
+
+(define (ws-run s sock id ready! mark-closed!)
+  (let ((head (ws-read-head s sock)))
+    (cond
+      ((eq? head #f) (mark-closed!) (try (tcp-close sock) (catch (e) #f)))
+      ((eq? head 'cancelled) (mark-closed!) (try (tcp-close sock) (catch (e) #f)))
+      ((and (pair? head) (eq? (car head) 'http))
+       (ws-refuse! s sock (ws-cadr head) (ws-caddr head) (ws-cadddr head) mark-closed!))
+      ((and (pair? head) (eq? (car head) 'ok))
+       (let ((text (try (bytes->string (ws-cadr head)) (catch (e) #f))))
+         (if (not (string? text))
+           (ws-refuse! s sock 400 "malformed request\n" "" mark-closed!)
+           (let ((req (ws-parse-head text)))
+             (if (not (hash? req))
+               (ws-refuse! s sock 400 "malformed request\n" "" mark-closed!)
+               (let ((verdict (ws-decide s req)))
+                 (cond
+                   ((eq? (car verdict) 'http)
+                    (ws-refuse! s sock (ws-cadr verdict) (ws-caddr verdict)
+                                (ws-cadddr verdict) mark-closed!))
+                   ((eq? (car verdict) 'switch)
+                    (if (< (ws-send-text! sock (ws-switching (ws-caddr verdict) (ws-cadr verdict))) 0)
+                      (begin
+                        (mark-closed!)
+                        (try (tcp-close sock) (catch (e) #f))
+                        (atomic:add! (hash-ref s "stat-failed") 1))
+                      (begin
+                        (atomic:add! (hash-ref s "stat-opened") 1)
+                        (let ((out-ch (channel:create 256)))
+                          (let ((wid (try (fiber:spawn (ws-writer s sock out-ch)) (catch (e) #f))))
+                            (if (not (and (number? wid) (> wid 0)))
+                              (begin
+                                (mark-closed!)
+                                (try (tcp-close sock) (catch (e) #f))
+                                (atomic:add! (hash-ref s "stat-failed") 1))
+                              (begin
+                                (ready! out-ch)
+                                (let ((conn (hash "id" id
+                                                  "path" (hash-ref req "path" "")
+                                                  "protocol" (ws-caddr verdict)
+                                                  "out" out-ch
+                                                  "open" (atomic:counter 1)
+                                                  "local-close" (atomic:counter 0)
+                                                  "close-code" (atomic:counter 0)
+                                                  "max-frame" (hash-ref s "max-frame")
+                                                  "writer" wid)))
+                                  (let ((reply (channel:create 1)))
+                                    (channel:send (hash-ref s "ctl") (list 'join reply conn))
+                                    (if (eq? (ws-await reply 2000) #t)
+                                      (begin
+                                        (ws-call1 s "on-open" conn req)
+                                        (ws-loop s conn sock (ws-caddr head)))
+                                      #f))))))))))
+                   (else (ws-refuse! s sock 400 "malformed request\n" "" mark-closed!)))))))))
+      (else (ws-refuse! s sock 400 "malformed request\n" "" mark-closed!)))))
+
+(define (ws-connection s sock id)
+  (lambda ()
+    (let ((out #f)
+          (have #f)
+          (closed #f))
+      (try
+        (ws-run s sock id
+                (lambda (ch) (set! out ch) (set! have #t))
+                (lambda () (set! closed #t)))
+        (catch (e) #f))
+      (cond
+        (have (try (channel:send out (list 'shutdown)) (catch (e) #f)))
+        ((not closed) (try (tcp-close sock) (catch (e) #f)))
+        (else #f))
+      (if (ws-running? s)
+        (try (channel:send (hash-ref s "ctl") (list 'left id)) (catch (e) #f))
+        #f)
+      (atomic:add! (hash-ref s "stat-inflight") -1))))
+
+;; ── accept loop ───────────────────────────────────────────────
+
+(define (ws-drop-id rows id)
+  (let loop ((rows rows) (acc (list)))
+    (if (null? rows)
+      (reverse acc)
+      (if (and (hash? (car rows)) (= (hash-ref (car rows) "id" -1) id))
+        (loop (cdr rows) acc)
+        (loop (cdr rows) (cons (car rows) acc))))))
+
+(define (ws-drop-spawned rows id)
+  (let loop ((rows rows) (acc (list)))
+    (if (null? rows)
+      (reverse acc)
+      (if (and (pair? (car rows)) (= (car (car rows)) id))
+        (loop (cdr rows) acc)
+        (loop (cdr rows) (cons (car rows) acc))))))
+
+(define (ws-spawned-fid rows id)
+  (let loop ((rows rows))
+    (if (null? rows)
+      #f
+      (if (and (pair? (car rows)) (= (car (car rows)) id))
+        (car (cdr (car rows)))
+        (loop (cdr rows))))))
+
+(define (ws-remove-live! st id)
+  (let ((n (length (hash-ref st "live"))))
+    (hash-set! st "live" (ws-drop-id (hash-ref st "live") id))
+    (< (length (hash-ref st "live")) n)))
+
+(define (ws-ping-all! rows)
+  (let ((frame (ws-frame 9 (make-bytes 0) #t)))
+    (let loop ((rows rows))
+      (if (null? rows)
+        #f
+        (begin
+          (try (channel:send (hash-ref (car rows) "out") (list 'write frame)) (catch (e) #f))
+          (loop (cdr rows)))))))
+
+(define (ws-drain! s st)
+  (let loop ()
+    (let ((msg (channel:try-recv (hash-ref s "ctl"))))
+      (if (pair? msg)
+        (begin
+          (cond
+            ((eq? (car msg) 'close)
+             (try (tcp-close (hash-ref s "listener")) (catch (e) #f))
+             (channel:send (ws-cadr msg) #t))
+            ((eq? (car msg) 'stop)
+             (hash-set! st "stop" (ws-cadr msg)))
+            ((eq? (car msg) 'join)
+             (let* ((reply (ws-cadr msg))
+                    (rec (ws-caddr msg))
+                    (id (hash-ref rec "id"))
+                    (fid (ws-spawned-fid (hash-ref st "spawned") id)))
+               (if (number? fid) (hash-set! rec "reader" fid) #f)
+               (hash-set! st "spawned" (ws-drop-spawned (hash-ref st "spawned") id))
+               (hash-set! st "live" (cons rec (hash-ref st "live")))
+               (atomic:add! (hash-ref s "stat-clients") 1)
+               (channel:send reply #t)))
+            ((eq? (car msg) 'left)
+             (let ((id (ws-cadr msg)))
+               (hash-set! st "spawned" (ws-drop-spawned (hash-ref st "spawned") id))
+               (if (ws-remove-live! st id)
+                 (atomic:add! (hash-ref s "stat-clients") -1)
+                 #f)))
+            ((eq? (car msg) 'broadcast)
+             (let* ((kind (ws-cadr msg))
+                    (payload (ws-caddr msg))
+                    (reply (ws-cadddr msg))
+                    (bv (if (eq? kind 'binary) payload (string->bytes payload)))
+                    (frame (ws-frame (if (eq? kind 'binary) 2 1) bv #t)))
+               (let count ((rows (hash-ref st "live")) (n 0))
+                 (if (null? rows)
+                   (begin
+                     (atomic:add! (hash-ref s "stat-broadcasts") 1)
+                     (channel:send reply n))
+                   (count (cdr rows)
+                          (if (eq? (try (channel:send (hash-ref (car rows) "out")
+                                                      (list 'write frame))
+                                        (catch (e) #f))
+                                   #t)
+                            (+ n 1)
+                            n))))))
+            (else #f))
+          (if (hash-ref st "stop") #f (loop)))
+        #f))))
+
+(define (ws-busy! s c)
+  (try (ws-send-text! c (ws-http-message 503 "server busy\n" "")) (catch (e) #f))
+  (try (tcp-close-graceful c (hash-ref s "close-drain-ms")) (catch (e) #f)))
+
+(define (ws-admit! s st c)
+  (atomic:add! (hash-ref s "stat-total") 1)
+  (if (>= (ws-counter s "stat-inflight") (hash-ref s "max-inflight"))
+    (begin
+      (ws-busy! s c)
+      (atomic:add! (hash-ref s "stat-busy") 1))
+    (begin
+      (atomic:add! (hash-ref s "stat-inflight") 1)
+      (let* ((id (atomic:add! (hash-ref s "seq") 1))
+             (fid (try (fiber:spawn (ws-connection s c id)) (catch (e) #f))))
+        (if (and (number? fid) (> fid 0))
+          (hash-set! st "spawned" (cons (list id fid) (hash-ref st "spawned")))
+          (begin
+            (atomic:add! (hash-ref s "stat-inflight") -1)
+            (ws-busy! s c)
+            (atomic:add! (hash-ref s "stat-failed") 1)))))))
+
+(define (ws-serve s)
+  (lambda ()
+    (let ((st (hash "live" (list)
+                    "spawned" (list)
+                    "stop" #f
+                    "last-ping" (monotonic-ms))))
+      (let loop ()
+        (ws-drain! s st)
+        (if (hash-ref st "stop")
+          (channel:send (hash-ref st "stop")
+                        (hash "live" (hash-ref st "live")
+                              "spawned" (hash-ref st "spawned")))
+          (begin
+            (let ((interval (hash-ref s "ping-interval-ms")))
+              (if (and (> interval 0)
+                       (>= (- (monotonic-ms) (hash-ref st "last-ping")) interval))
+                (begin
+                  (hash-set! st "last-ping" (monotonic-ms))
+                  (ws-ping-all! (hash-ref st "live")))
+                #f))
+            (let accept-batch ((n 0))
+              (if (>= n ws-accept-batch-max)
+                #f
+                (let ((c (try (tcp-accept-timeout (hash-ref s "listener") 0) (catch (e) #f))))
+                  (if (number? c)
+                    (begin (ws-admit! s st c) (accept-batch (+ n 1)))
+                    #f))))
+            (fiber:sleep 1)
+            (loop)))))))
+
+(define (ws-cancel-live! rows)
+  (let loop ((rows rows))
+    (if (null? rows)
+      #f
+      (let ((row (car rows)))
+        (try (channel:send (hash-ref row "out" 0) (list 'shutdown)) (catch (e) #f))
+        (let ((w (hash-ref row "writer" 0))
+              (r (hash-ref row "reader" 0)))
+          (if (and (number? w) (> w 0)) (try (fiber:cancel w) (catch (e) #f)) #f)
+          (if (and (number? r) (> r 0)) (try (fiber:cancel r) (catch (e) #f)) #f))
+        (loop (cdr rows))))))
+
+(define (ws-cancel-spawned! rows)
+  (let loop ((rows rows))
+    (if (null? rows)
+      #f
+      (let ((fid (if (and (pair? (car rows)) (pair? (cdr (car rows))))
+                   (car (cdr (car rows)))
+                   0)))
+        (if (and (number? fid) (> fid 0)) (try (fiber:cancel fid) (catch (e) #f)) #f)
+        (loop (cdr rows))))))
+
+(define (ws-wait-idle s ms)
+  (let ((deadline (+ (monotonic-ms) ms)))
+    (let loop ()
+      (if (and (> (ws-counter s "stat-inflight") 0) (< (monotonic-ms) deadline))
+        (begin (fiber:sleep 5) (loop))
+        #f))))
+
+(define (ws-health-port)
+  (let ((env (try (getenv "AURA_HTTP_PORT") (catch (e) #f))))
+    (if (string? env)
+      (let ((n (try (string->number (string-trim env)) (catch (e) #f))))
+        (if (number? n) (inexact->exact (floor n)) -1))
+      -1)))
+
+(define (ws-copy-strings xs)
+  (if (null? xs) (list) (cons (car xs) (ws-copy-strings (cdr xs)))))
+
+(define (ws-all-strings? xs)
+  (let loop ((xs xs))
+    (if (null? xs)
+      #t
+      (if (string? (car xs)) (loop (cdr xs)) #f))))
+
+(define (ws-bad-path? p)
+  (or (not (string? p))
+      (not (string-prefix? p "/"))
+      (if (member p ws-reserved) #t #f)
+      (>= (string-index p "?" 0) 0)
+      (>= (string-index p " " 0) 0)
+      (>= (string-index p "#" 0) 0)))
+
+(define (ws-check-paths paths)
+  (if (eq? paths #f)
+    #f
+    (let loop ((ps paths))
+      (if (null? ps)
+        paths
+        (if (ws-bad-path? (car ps))
+          (error (string-append "ws:make: bad path "
+                                (if (string? (car ps)) (car ps) "<not a string>")))
+          (loop (cdr ps)))))))
+
+(define (ws-paths-opt o)
+  (let ((p (ws-opt o "path" "/")))
+    (cond
+      ((eq? p #f) #f)
+      ((string? p) (list p))
+      ((and (pair? p) (ws-all-strings? p)) (ws-copy-strings p))
+      (else (error "ws:make: path must be a string, a list of strings, or #f")))))
+
+(define (ws-proc o key)
+  (let ((v (ws-opt o key #f)))
+    (if (or (eq? v #f) (procedure? v))
+      v
+      (error (string-append "ws:make: " key " must be a procedure")))))
+
+(define (ws-protocol-ok? p)
+  (and (string? p)
+       (> (string-length p) 0)
+       (< (string-length p) 64)
+       (let ((i 0) (ok #t) (n (string-length p)))
+         (while (lambda () (and ok (< i n)))
+           (lambda ()
+             (let ((c (string-ref p i)))
+               (if (or (< c 33) (> c 126) (= c 44) (= c 59))
+                 (set! ok #f)
+                 (set! i (+ i 1))))))
+         ok)))
+
+;; ── public API ────────────────────────────────────────────────
+
+; opts: "host" ("127.0.0.1"), "port" (0 = ephemeral), "path" ("/" | #f |
+; a list of paths), "protocol" (token or #f), "auth" ((lambda (req) ...)),
+; "on-open" "on-message" "on-binary" "on-close",
+; "max-frame" (65536, at least 125, at most 16 MiB), "max-message"
+; (262144), "max-fragments" (1024), "max-header" (16384), "max-inflight"
+; (64), "header-timeout-ms" (2000), "read-timeout-ms" (2000) for one
+; partial frame, "idle-timeout-ms" (0 = no idle limit), "ping-interval-ms"
+; (0 = the server does not ping), "close-timeout-ms" (1000) to wait for
+; the peer's close after ws:close!, "close-drain-ms" (50), "drain-ms"
+; (2000) and "cancel-ms" (2000) for ws:stop!, "health-port".
+(define (ws:make opts)
+  (let* ((o (if (hash? opts) opts (hash)))
+         (port (max 0 (ws-int (ws-opt o "port" 0) 0)))
+         (health (ws-int (ws-opt o "health-port" (ws-health-port)) -1))
+         (max-frame (min 16777216 (max 125 (ws-int (ws-opt o "max-frame" 65536) 65536))))
+         (paths (ws-check-paths (ws-paths-opt o)))
+         (protocol (let ((p (ws-opt o "protocol" #f)))
+                     (cond
+                       ((or (eq? p #f) (and (string? p) (= (string-length p) 0))) #f)
+                       ((ws-protocol-ok? p) p)
+                       (else (error "ws:make: protocol must be one token")))))
+         (ping (ws-int (ws-opt o "ping-interval-ms" 0) 0)))
+    (if (and (>= health 0) (= port health))
+      (error (string-append "ws:make: port " (number->string port)
+                            " is the health port (--health-port / AURA_HTTP_PORT): "
+                            "a websocket server never shares the ops listener"))
+      (hash "paths" paths
+            "host" (let ((h (ws-opt o "host" "127.0.0.1"))) (if (string? h) h "127.0.0.1"))
+            "port" port
+            "protocol" protocol
+            "auth" (ws-proc o "auth")
+            "on-open" (ws-proc o "on-open")
+            "on-message" (ws-proc o "on-message")
+            "on-binary" (ws-proc o "on-binary")
+            "on-close" (ws-proc o "on-close")
+            "max-frame" max-frame
+            "max-message" (min 16777216 (max 1 (ws-int (ws-opt o "max-message" 262144) 262144)))
+            "max-fragments" (min 100000 (max 1 (ws-int (ws-opt o "max-fragments" 1024) 1024)))
+            "max-header" (max 256 (ws-int (ws-opt o "max-header" 16384) 16384))
+            "max-inflight" (max 1 (min 1024 (ws-int (ws-opt o "max-inflight" 64) 64)))
+            "header-timeout-ms" (max 10 (ws-int (ws-opt o "header-timeout-ms" 2000) 2000))
+            "read-timeout-ms" (max 10 (ws-int (ws-opt o "read-timeout-ms" 2000) 2000))
+            "idle-timeout-ms" (max 0 (ws-int (ws-opt o "idle-timeout-ms" 0) 0))
+            "ping-interval-ms" (if (<= ping 0) 0 (max 50 ping))
+            "close-timeout-ms" (max 0 (ws-int (ws-opt o "close-timeout-ms" 1000) 1000))
+            "close-drain-ms" (max 0 (ws-int (ws-opt o "close-drain-ms" 50) 50))
+            "drain-ms" (max 0 (ws-int (ws-opt o "drain-ms" 2000) 2000))
+            "cancel-ms" (max 0 (ws-int (ws-opt o "cancel-ms" 2000) 2000))
+            "listener" #f
+            "bound" 0
+            "loop" #f
+            "ctl" (channel:create 1024)
+            "seq" (atomic:counter 0)
+            "running" (atomic:counter 0)
+            "stat-total" (atomic:counter 0)
+            "stat-opened" (atomic:counter 0)
+            "stat-denied" (atomic:counter 0)
+            "stat-rejected" (atomic:counter 0)
+            "stat-failed" (atomic:counter 0)
+            "stat-busy" (atomic:counter 0)
+            "stat-inflight" (atomic:counter 0)
+            "stat-clients" (atomic:counter 0)
+            "stat-messages" (atomic:counter 0)
+            "stat-broadcasts" (atomic:counter 0)))))
+
+(define (ws-set-handler! s key handler who)
+  (cond
+    ((ws-running? s)
+     (error (string-append who ": handlers are fixed once the server started")))
+    ((not (procedure? handler))
+     (error (string-append who ": handler must be a procedure")))
+    (else (hash-set! s key handler) handler)))
+
+(define (ws:on-open! s handler) (ws-set-handler! s "on-open" handler "ws:on-open!"))
+(define (ws:on-message! s handler) (ws-set-handler! s "on-message" handler "ws:on-message!"))
+(define (ws:on-binary! s handler) (ws-set-handler! s "on-binary" handler "ws:on-binary!"))
+(define (ws:on-close! s handler) (ws-set-handler! s "on-close" handler "ws:on-close!"))
+
+(define (ws:port s) (hash-ref s "bound"))
+
+(define (ws:start! s)
+  (if (ws-running? s)
+    s
+    (let ((l (try (tcp-listen (hash-ref s "port") (hash-ref s "host")) (catch (e) e))))
+      (if (not (number? l))
+        (error (string-append "ws:start!: could not listen on "
+                              (hash-ref s "host") ":" (number->string (hash-ref s "port"))
+                              (if (string? l) (string-append ": " l) "")))
+        (begin
+          (hash-set! s "ctl" (channel:create 1024))
+          (hash-set! s "listener" l)
+          (hash-set! s "bound" (tcp-local-port l))
+          (ws-counter-set! (hash-ref s "stat-inflight") 0)
+          (ws-counter-set! (hash-ref s "stat-clients") 0)
+          (atomic:add! (hash-ref s "running") 1)
+          (hash-set! s "loop" (fiber:spawn (ws-serve s)))
+          s)))))
+
+(define (ws:stop! s)
+  (if (not (ws-running? s))
+    #f
+    (let* ((close-reply (channel:create 1))
+           (alive (begin
+                    (channel:send (hash-ref s "ctl") (list 'close close-reply))
+                    (eq? (ws-await close-reply 500) #t))))
+      (if alive
+        #f
+        (try (tcp-close (hash-ref s "listener")) (catch (e) #f)))
+      (ws-wait-idle s (hash-ref s "drain-ms"))
+      (if (not alive)
+        (begin
+          (atomic:add! (hash-ref s "running") -1)
+          (ws-counter-set! (hash-ref s "stat-clients") 0)
+          (let ((left (ws-counter s "stat-inflight")))
+            (if (= left 0)
+              #t
+              (error (string-append "ws:stop!: " (number->string left)
+                                    " connection(s) still running")))))
+        (let ((reply (channel:create 1)))
+          (channel:send (hash-ref s "ctl") (list 'stop reply))
+          (let ((final (ws-await reply 5000)))
+            (atomic:add! (hash-ref s "running") -1)
+            (if (hash? final)
+              (begin
+                (ws-cancel-live! (hash-ref final "live" (list)))
+                (ws-cancel-spawned! (hash-ref final "spawned" (list))))
+              #f)
+            (ws-wait-idle s (hash-ref s "cancel-ms"))
+            (ws-counter-set! (hash-ref s "stat-clients") 0)
+            (let ((left (ws-counter s "stat-inflight")))
+              (if (= left 0)
+                #t
+                (error (string-append "ws:stop!: " (number->string left)
+                                      " connection(s) still running"))))))))))
+
+(define (ws:stats s)
+  (hash "port" (ws:port s)
+        "running" (ws-running? s)
+        "clients" (ws-counter s "stat-clients")
+        "inflight" (ws-counter s "stat-inflight")
+        "requests" (ws-counter s "stat-total")
+        "opened" (ws-counter s "stat-opened")
+        "denied" (ws-counter s "stat-denied")
+        "rejected" (ws-counter s "stat-rejected")
+        "failed" (ws-counter s "stat-failed")
+        "busy" (ws-counter s "stat-busy")
+        "messages" (ws-counter s "stat-messages")
+        "broadcasts" (ws-counter s "stat-broadcasts")))
+
+(define (ws:open? conn)
+  (and (hash? conn)
+       (> (try (atomic:counter-value (hash-ref conn "open")) (catch (e) 0)) 0)))
+
+(define (ws:send! conn text)
+  (if (string? text) (ws-enqueue! conn 1 (string->bytes text)) #f))
+
+(define (ws:send-bytes! conn bv)
+  (if (bytes? bv) (ws-enqueue! conn 2 bv) #f))
+
+(define (ws-fanout! s kind payload)
+  (if (not (ws-running? s))
+    #f
+    (let ((bv (if (eq? kind 'binary) payload (string->bytes payload))))
+      (if (or (not (bytes? bv)) (> (bytes-length bv) (hash-ref s "max-frame")))
+        #f
+        (let ((reply (channel:create 1)))
+          (if (not (eq? (channel:send (hash-ref s "ctl")
+                                      (list 'broadcast kind payload reply))
+                        #t))
+            #f
+            (let ((n (ws-await reply 5000)))
+              (if (number? n) n #f))))))))
+
+(define (ws:broadcast! s text)
+  (if (string? text) (ws-fanout! s 'text text) #f))
+
+(define (ws:broadcast-bytes! s bv)
+  (if (bytes? bv) (ws-fanout! s 'binary bv) #f))
+
+(define (ws:close! conn . rest)
+  (if (or (not (hash? conn)) (not (ws-begin-close! conn)))
+    #f
+    (let ((code (ws-clean-code (if (and (pair? rest) (number? (car rest))) (car rest) 1000)))
+          (reason (if (and (pair? rest) (pair? (cdr rest))) (car (cdr rest)) "")))
+      (ws-counter-set! (hash-ref conn "close-code") code)
+      (atomic:add! (hash-ref conn "local-close") 1)
+      (eq? (channel:send (hash-ref conn "out")
+                         (list 'close-frame (ws-close-frame code reason)))
+           #t))))
+
+(define (ws:help)
+  (string-append
+   "std/websocket (#5882)\n"
+   "  (ws:make (hash [\"path\" \"/\"] [\"port\" 0] [\"max-frame\" 65536] [\"auth\" hook]))\n"
+   "  (ws:on-message! s (lambda (conn text) (ws:send! conn text)))\n"
+   "  (ws:start! s) (ws:port s) (ws:broadcast! s text) (ws:stop! s)\n"
+   "  (ws:send! conn text) (ws:send-bytes! conn bytes) (ws:close! conn [code] [reason])\n"
+   "  RFC 6455 over tcp-listen; one reader fiber and one writer fiber per socket\n"))

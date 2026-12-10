@@ -459,6 +459,20 @@ HOMES: tuple[Home, ...] = (
         ),
     ),
     _h(
+        "std/websocket",
+        "aura",
+        "tests/suite/websocket.aura",
+        ("std/websocket", "ws:make", "ws:broadcast!", "websocket"),
+        tag="websocket",
+        requires=("std/websocket",),
+        body="(check (hash? (ws:make (hash))))",
+        roots=("lib/std/websocket.aura",),
+        note=(
+            "RFC 6455 WebSocket server (#5882): HTTP upgrade on tcp-listen, text and binary "
+            "frames, ping/pong, close, fragmentation, per-connection fibers, and broadcast."
+        ),
+    ),
+    _h(
         "std/portfolio",
         "aura",
         "tests/suite/portfolio_select_4945.aura",
