@@ -42,6 +42,25 @@
 // preconditions; the concept only guarantees the shape is uniform so a shared
 // algorithm (mark / sweep / compact / remap) can be written once.
 //
+// BARRIER CONTRACT (Review 2026-12-10)
+// ------------------------------------
+// A store_* is a plain release store; it does NOT run a GC barrier. The caller
+// owes one of these three, and nothing else:
+//   1. overwriting a LIVE slot: read the old value for SATB, then store, then
+//      card-mark the new value, all under one cached flag word
+//      (aura_gc_barrier_load(); see set-car! / set-cdr! / atomic:update! for
+//      the canonical shape: satb -> store -> card -> arena promote);
+//   2. writing a FRESH slot (the id came from alloc_cell / pairs_.push_back in
+//      the same function): no SATB (the old value is void) and no card (the
+//      slot is young) — this is why the spine packers in
+//      evaluator_primitives_mutate.cpp / _query_workspace.cpp store without a
+//      barrier;
+//   3. writing during mark/sweep/compact under STW or the alloc lock: the
+//      barrier bits are not read there, and evaluator_gc.cpp writes directly
+//      for exactly that reason.
+// A new store_* site that is none of the three is a liveness bug, not a style
+// issue: the object it points at can be swept while still reachable.
+//
 // MIGRATION POLICY
 // ----------------
 // The raw accessors stay during the migration; they are the legacy path.
