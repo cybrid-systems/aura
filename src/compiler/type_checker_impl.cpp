@@ -12807,6 +12807,7 @@ namespace {
         // Defense-in-depth: post_mutation validate_ownership_full + #2108 escape
         // hard-block still run at boundary (AC4).
         st.tc.last_partial_linear_revalidate_fail_ = false;
+        bool cone_had_linear = false;
         if (st.flat.root != aura::ast::NULL_NODE && st.flat.root < st.flat.size()) {
             std::unordered_set<std::string> linear_bindings;
             collect_linear_bindings_under_nodes(st.flat, st.pool, st.affected, linear_bindings);
@@ -12842,6 +12843,7 @@ namespace {
             }
             for (const auto& name : st.occurrence_linear_dirty.ownership_dirty_bindings())
                 linear_bindings.insert(name);
+            cone_had_linear = !linear_bindings.empty();
             if (!linear_bindings.empty()) {
                 std::vector<OwnershipNote> ownership_notes;
                 const bool ownership_pass = OwnershipEnv::validate_ownership(
@@ -12907,8 +12909,16 @@ namespace {
         // linear flows (callee locals / closure captures outside the dirty
         // set). Production/Full forces the full ownership walk when the
         // escape gate or densify-pending is present; Soft observes only.
+        // Issue #5880: a cone that itself carries a linear binding also gets
+        // the full walk under Hard/Production — the dirty-only re-sim cannot
+        // see a flow that leaves the cone (e.g. a closure-captured helper).
+        const bool hard_linear = st.strict || aura::compiler::mutate_type_gate::is_hard() ||
+                                 aura::compiler::typed_audit::production_defaults_active();
+        const bool force_full_validate =
+            aura::compiler::typed_audit::linear_force_full_validate_needed() ||
+            (cone_had_linear && hard_linear);
         if (st.flat.root != aura::ast::NULL_NODE && st.flat.root < st.flat.size() &&
-            aura::compiler::typed_audit::linear_force_full_validate_needed()) {
+            force_full_validate) {
             std::vector<OwnershipNote> full_notes;
             const bool full_pass = OwnershipEnv::validate_ownership_full(st.flat, st.pool, st.types,
                                                                          st.flat.root, full_notes);
@@ -12916,6 +12926,8 @@ namespace {
             if (st.tc.metrics_) {
                 auto* m = static_cast<struct CompilerMetrics*>(st.tc.metrics_);
                 m->linear_post_mutation_full_validate_total.fetch_add(1, std::memory_order_relaxed);
+                if (cone_had_linear && hard_linear)
+                    m->linear_cone_full_walk_total.fetch_add(1, std::memory_order_relaxed);
             }
             if (!full_pass) {
                 st.tc.last_partial_linear_revalidate_fail_ = true;

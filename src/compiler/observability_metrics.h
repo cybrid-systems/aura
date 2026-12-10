@@ -5760,6 +5760,9 @@ struct CompilerMetrics {
     // Issue #5878: TypeErrors dropped as out-of-scope that are NOT in the
     // pre-mutation baseline (the delta scope under-marked a dependent).
     std::atomic<std::uint64_t> unexplained_out_of_scope_typeerror_total{0};
+    // Issue #5880: full ownership walks forced by a linear binding inside the
+    // post-mutate cone (Hard/Production).
+    std::atomic<std::uint64_t> linear_cone_full_walk_total{0};
     // Issue #2279: production lock alarm counter. Bumps whenever a post-mutate
     // typecheck entry runs while production_locked && mode == Soft (cumulative
     // count of mutates under misconfiguration; aborts under

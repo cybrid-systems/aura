@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 976 | Preferred destination suites |
-| **Total scanned** | **976** | |
+| `tests/core/test_*.cpp` | 977 | Preferred destination suites |
+| **Total scanned** | **977** | |
 
 ### Related artifacts
 
@@ -38,7 +38,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 100 | 100 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 289 | 289 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 119 | 119 | P1 — domain suite already collapses many obs gates |
-| `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 33 | 33 | P1 — small, already partially batched |
+| `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 34 | 34 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 90 | 90 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
@@ -657,6 +657,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_lifetime_contract_snapshot.cpp`
 - `tests/compiler/test_linear_batch.cpp`
 - `tests/compiler/test_linear_boundary_consistency.cpp`
+- `tests/compiler/test_linear_cone_full_walk.cpp`
 - `tests/compiler/test_linear_cross_closure.cpp`
 - `tests/compiler/test_linear_densify_immediate_revalidate.cpp`
 - `tests/compiler/test_linear_enforce_boundary_align.cpp`
@@ -1733,13 +1734,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workspace_swap_guard.cpp` (—) [domain_suite, theme_compiler] — tests/compiler/test_workspace_swap_guard.cpp — Issue #1717: synthesize:optimize swap-guard test.
 - `tests/serve/test_yield_while_mutation_held.cpp` (—) [domain_suite, theme_serve] — AC1: Under live outermost Guard, yield() / yield(reason) do not
 
-### `linear_ownership` — Linear ownership / borrow / consume (33)
+### `linear_ownership` — Linear ownership / borrow / consume (34)
 
 **Target:** tests/compiler/test_linear_ownership_batch.cpp (R1 src/-aligned)
 
 **Priority:** P1 — small, already partially batched
 
-#### domain/ (33)
+#### domain/ (34)
 
 - `tests/compiler/test_bus_capability.cpp` (—) [domain_suite, theme_compiler] — Issue #5124: capability bits, attenuation, grant tree, workspace
 - `tests/compiler/test_bus_host.cpp` (—) [large, domain_suite, theme_compiler] — Issue #5128: the workspace owner hosts the bus from Aura. Two real
@@ -1750,6 +1751,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_densify_ownership_scan_fail_gate.cpp` (—) [large, domain_suite, theme_compiler] — metrics the same way pin_contract_held does — no path where scan fail is
 - `tests/compiler/test_hardware_resource_linear_ownership.cpp` (—) [domain_suite, theme_compiler] — test_hardware_resource_linear_ownership.cpp — Issue #306:
 - `tests/compiler/test_lifetime_contract_snapshot.cpp` (—) [domain_suite, theme_compiler] — for pin / linear / EnvFrame / GC-defer / residual contract.
+- `tests/compiler/test_linear_cone_full_walk.cpp` (—) [small, domain_suite, theme_compiler] — now forces the full ownership walk under Hard/Production; the dirty-only
 - `tests/compiler/test_linear_cross_closure.cpp` (—) [large, domain_suite, theme_compiler] — tests/compiler/test_linear_cross_closure.cpp
 - `tests/compiler/test_linear_densify_immediate_revalidate.cpp` (—) [domain_suite, theme_compiler] — AC1: source cites #3361; helper signature accepts optional Evaluator*
 - `tests/compiler/test_linear_enforce_production_defaults.cpp` (—) [domain_suite, theme_compiler] — AC1: Production defaults → Strict; incomplete trail → hard error

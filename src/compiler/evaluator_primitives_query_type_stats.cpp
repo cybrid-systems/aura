@@ -2256,6 +2256,19 @@ void QueryTypeIncrementalFidelityStats::emit_type_gate() {
         insert_kv("delta-scope-unexplained-wired", 1);
         insert_kv("schema-5878", 5878);
         insert_kv("issue-5878", 5878);
+        // Issue #5880: full ownership walks forced by linear bindings in the
+        // post-mutate cone (Hard/Production).
+        insert_kv("linear-full-walk-total",
+                  m ? static_cast<std::int64_t>(m->linear_post_mutation_full_validate_total.load(
+                          std::memory_order_relaxed))
+                    : 0);
+        insert_kv("linear-cone-full-walk-total",
+                  m ? static_cast<std::int64_t>(
+                          m->linear_cone_full_walk_total.load(std::memory_order_relaxed))
+                    : 0);
+        insert_kv("linear-cone-full-walk-wired", 1);
+        insert_kv("schema-5880", 5880);
+        insert_kv("issue-5880", 5880);
         insert_kv("mutate-soft-type-skip-total",
                   static_cast<std::int64_t>(mtg.soft_type_skip_total));
         insert_kv("mutate-type-gate-exhaustiveness-"
