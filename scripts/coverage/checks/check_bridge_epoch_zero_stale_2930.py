@@ -45,7 +45,6 @@ def main() -> int:
     ixx = _read("src/compiler/evaluator.ixx")
     br = _read("src/compiler/aura_jit_bridge.cpp")
     stats = _read("src/compiler/bridge_epoch_zero_stats.h")
-    obs = _read("src/compiler/observability_metrics.h")
     qeval = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     test = _read("tests/compiler/test_envframe_epoch_batch.cpp")
 
@@ -57,8 +56,12 @@ def main() -> int:
     must("bridge_epoch_zero", "AC1", stats)
     must("observed_total", "AC1", stats)
     must("treated_stale_total", "AC1", stats)
-    must("closure_bridge_epoch_zero_observed_total", "AC1", obs)
-    must("closure_bridge_epoch_zero_treated_stale_total", "AC1", obs)
+    # Review 2026-12-10: the metrics mirrors this used to require were declared
+    # but never written (the SSOT lives in bridge_epoch_zero_stats.h), so they
+    # are gone. The observable surface is the Evaluator accessor pair that the
+    # query path reads.
+    must("bridge_epoch_zero_observed_total_v_read", "AC1", ixx)
+    must("bridge_epoch_zero_treated_stale_total_v_read", "AC1", ixx)
 
     # AC2 — legacy trust
     must("AURA_BRIDGE_EPOCH_LEGACY_TRUST", "AC2", env)

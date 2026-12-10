@@ -661,7 +661,6 @@ struct CompilerMetrics {
     // or aura_closure_check_aot_stable_id_policy call. Mirrors the
     // file-level atomic g_anonymous_aot_reject_total in
     // aura_jit_runtime.cpp.
-    std::atomic<std::uint64_t> closure_aot_without_stable_id_total{0};
     std::atomic<std::uint64_t> live_closure_must_deopt_kept_total{0};
     // Issue #2234: post-reemit / post-compact env_frame + linear
     // capture remount metrics. Bumped from aura_remount_closure_captures
@@ -769,9 +768,6 @@ struct CompilerMetrics {
     // Mirrored from AuraJIT::Metrics for Agent query surfaces.
     std::atomic<std::uint64_t> jit_opcode_covered_mask{0};
     std::atomic<std::uint64_t> jit_opcode_unhandled_mask{0};
-    std::atomic<std::uint64_t> jit_consistency_compare_total{0};
-    std::atomic<std::uint64_t> jit_consistency_match_total{0};
-    std::atomic<std::uint64_t> jit_consistency_violations_total{0};
     // Issue #1513: IRClosure dual-check + invalidate expire.
     //   - ir_closure_env_version_stale_total: apply saw env_version/id stale
     //   - ir_closure_invalidate_expired_total: live IRClosures expired on
@@ -994,7 +990,6 @@ struct CompilerMetrics {
     //     (to_aos_view / dual-emit). Issue #2520: TEST-ONLY metric under
     //     production SoA-only — target 0 on production smoke; non-zero
     //     without AURA_ALLOW_AOS_BRIDGE hard-fails at the call site.
-    std::atomic<std::uint64_t> soa_only_path_total{0};
     std::atomic<std::uint64_t> residual_aos_bridge_total{0}; // #2520 test-only on prod
     // Issue #603: full consumer adoption + per-block dirty-driven
     // minimal re-lower observability. Companion to the existing
@@ -1486,7 +1481,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> adt_goal_invalidate_total{0};
     std::atomic<std::uint64_t> adt_reverify_root_total{0};
     std::atomic<std::uint64_t> adt_goal_cap_drop_total{0};
-    std::atomic<std::uint32_t> adt_goal_table_wired{1};
     // Issue #693: Hardware backend SV commercial closed-loop.
     std::atomic<std::uint64_t> hardware_backend_hook_calls_total{0};
     std::atomic<std::uint64_t> commercial_reemits_total{0};
@@ -1633,7 +1627,6 @@ struct CompilerMetrics {
     // Bumps by 7 (the 7 Part 4 #1396 escape hatches) at Evaluator
     // construction. Visible via (compile:primitive-meta-stats) or
     // direct CompilerMetrics field access.
-    std::atomic<std::uint64_t> primitive_capability_tier_backfill_total{0};
     // Issue #617: AI-Native primitive introspection query counters.
     // Each new query primitive bumps its own counter so
     // (query:primitives-meta-catalog) can surface a hit-rate
@@ -2490,8 +2483,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> mutation_stack_depth_histogram[kMutationStackDepthHistBuckets]{};
     // Issue #1493: process-mirrored safepoint wait-while-mutation (µs + count).
     // Also accumulated process-wide in gc_hooks for serve-only paths.
-    std::atomic<std::uint64_t> safepoint_wait_while_mutation_held_us{0};
-    std::atomic<std::uint64_t> safepoint_wait_while_mutation_held_count{0};
     // Issue #1493: hold-time driven gc_frequency_tune_ratio adjustments.
     std::atomic<std::uint64_t> safepoint_frequency_adapt_up_total{0};
     std::atomic<std::uint64_t> safepoint_frequency_adapt_down_total{0};
@@ -2868,7 +2859,6 @@ struct CompilerMetrics {
     // (ffi:pin-buffer) / (ffi:unpin-buffer) primitives. ffi_pin_active_count
     // is the live LifetimePin count for FFI buffers; ffi_defer_because_pin_total
     // is the cumulative # of compact_sweep deferrals while ffi_pin_defer_active.
-    std::atomic<std::uint64_t> ffi_pin_active_count{0};
     // Issue #2063 / #2106: dirty cascade subtree-skip counter. cascade_mark_dirty
     // (dirty_propagation.ixx) bumps file-scope dirty_skip_subtree when a node's
     // BFS expansion is short-circuited because every dependent is already dirty
@@ -6810,7 +6800,6 @@ struct CompilerMetrics {
     // Issue #3044: uncovered NodeTag in synthesize_flat / check_flat dispatch.
     std::atomic<std::uint64_t> bidirectional_uncovered_tag_total{0};
     std::atomic<std::uint64_t> bidirectional_uncovered_tag_hard_reject_total{0};
-    std::atomic<std::uint64_t> bidirectional_uncovered_tag_wired{1};
     // Issue #383: ConstraintSystem worklist + consistent_
     // unify observability. 3 lifetime counters:
     //   - consistent_unify_total: every call to
@@ -6828,7 +6817,6 @@ struct CompilerMetrics {
     // Issue #2993: 0=minimal (default), 1=full. Hot-path fetch_add
     // gated when 0. Wired sentinel for schema-2993.
     std::atomic<std::uint64_t> typecheck_metrics_tier{0};
-    std::atomic<std::uint64_t> typecheck_metrics_hot_path_gated{1};
     std::atomic<std::uint64_t> consistent_subtype_total{0};
     std::atomic<std::uint64_t> worklist_restart_total{0};
     // Issue #385: mutation-aware Let-Poly caching
@@ -7447,7 +7435,6 @@ struct CompilerMetrics {
     // future cross-COW migration design lands. Surfaces via
     // (query:hot-update-registry-stats) so Agents can alert on accidental
     // cross-workspace calls.
-    std::atomic<std::uint64_t> cross_workspace_hot_update_rejected_total{0}; // #2178
 
     // Issue #785: AOT concurrent hot-update observability
     // (concurrent steal + grace period + EnvFrame version
@@ -7664,8 +7651,6 @@ struct CompilerMetrics {
     // (propagate_marker_from_ast ancestor walk + InlinePass hard filter
     // + multi-eval denseness preserve). C totals are primary; these
     // Agent-facing mirrors stay zero unless a host path bumps them.
-    std::atomic<std::uint64_t> ir_marker_ancestor_propagation_total{0};    // #2764
-    std::atomic<std::uint64_t> multi_eval_macro_marker_preserved_total{0}; // #2764
 
     // Issue #735: MacroIntroduced provenance in StableNodeRef +
     // targeted dirty/rollback for macro subtrees observability
@@ -7842,7 +7827,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> effect_denied_render_total{0};
     std::atomic<std::uint64_t> render_effect_granted_total{0};
     std::atomic<std::uint64_t> sandbox_provenance_records_total{0};
-    std::atomic<std::uint64_t> sandbox_provenance_invalid_total{0};
     // Issue #2052: force capability + isolation on every mutate:* entry.
     //   - mutate_force_effect_check_total: add_mutate wrappers entered
     //   - mutate_force_effect_denied_total: check_and_record_effect deny
@@ -7939,10 +7923,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> ansi_helper_supported{1};          // #1181
     std::atomic<std::uint64_t> render_ffi_scaffold{1};            // #1182
     // #1354: render FFI registry + c-* hot path
-    std::atomic<std::uint64_t> render_ffi_registered{0};
-    std::atomic<std::uint64_t> render_ffi_hot_path_dispatches{0};
-    std::atomic<std::uint64_t> render_ffi_hotpath_enter_total{0};
-    std::atomic<std::uint64_t> render_ffi_bind_success{0};
     // #1355: render-aware lightweight mutation checkpoints
     std::atomic<std::uint64_t> mutation_lightweight_total{0};
     std::atomic<std::uint64_t> mutation_lightweight_commit_total{0};
@@ -7955,9 +7935,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> prim_hot_dispatch_hits_render{0};
     std::atomic<std::uint64_t> prim_cold_dispatch_fallback{0};
     // #1357: render prim latency + frame time histogram
-    std::atomic<std::uint64_t> render_telemetry_active{1};
     std::atomic<std::uint64_t> render_prim_latency_samples{0};
-    std::atomic<std::uint64_t> render_prim_latency_total_ns{0};
     std::atomic<std::uint64_t> render_frame_time_samples{0};
     std::atomic<std::uint64_t> render_frame_time_total_ns{0};
     std::atomic<std::uint64_t> tenant_principal_scaffold{1}; // #1183/#1191
@@ -7989,35 +7967,20 @@ struct CompilerMetrics {
 
     // ── Issues #1202–#1228: orchestration / heal / memory / observability Phase 1 ──
     std::atomic<std::uint64_t> production_sweep_1202_1228_active{1};
-    std::atomic<std::uint64_t> parallel_orch_scaffold{1};            // #1202
-    std::atomic<std::uint64_t> self_healing_hooks_active{1};         // #1203
-    std::atomic<std::uint64_t> pure_analysis_pass_asserts{1};        // #1204
-    std::atomic<std::uint64_t> agent_fiber_safepoint_wired{1};       // #1205
-    std::atomic<std::uint64_t> dirty_propagation_module{1};          // #1206
-    std::atomic<std::uint64_t> recovery_stall_budget_scaffold{1};    // #1207
-    std::atomic<std::uint64_t> orch_agent_metrics_scaffold{1};       // #1208
-    std::atomic<std::uint64_t> shape_render_fingerprint_scaffold{1}; // #1209
-    std::atomic<std::uint64_t> longrunning_fiber_obs_scaffold{1};    // #1210
-    std::atomic<std::uint64_t> multi_fiber_mailbox_typed{1};         // #1211
-    std::atomic<std::uint64_t> seva_self_opt_loop_scaffold{1};       // #1212
-    std::atomic<std::uint64_t> mutation_audit_wal_scaffold{1};       // #1213
+    std::atomic<std::uint64_t> parallel_orch_scaffold{1};      // #1202
+    std::atomic<std::uint64_t> self_healing_hooks_active{1};   // #1203
+    std::atomic<std::uint64_t> pure_analysis_pass_asserts{1};  // #1204
+    std::atomic<std::uint64_t> agent_fiber_safepoint_wired{1}; // #1205
+    std::atomic<std::uint64_t> dirty_propagation_module{1};    // #1206
+    std::atomic<std::uint64_t> multi_fiber_mailbox_typed{1};   // #1211
     // Issue #1567: mutation audit WAL persist / crash recovery mirrors
     std::atomic<std::uint64_t> audit_record_persisted_total{0};
     std::atomic<std::uint64_t> audit_wal_replay_count{0};
     std::atomic<std::uint64_t> audit_crash_recovery_success{0};
     std::atomic<std::uint64_t> audit_wal_bytes_written{0};
-    std::atomic<std::uint64_t> arena_moving_defrag_scaffold{1};       // #1214
     std::atomic<std::uint64_t> production_health_slo_scaffold{1};     // #1215
     std::atomic<std::uint64_t> typed_mutation_audit_pass{1};          // #1216
-    std::atomic<std::uint64_t> envframe_version_propagate{1};         // #1217
-    std::atomic<std::uint64_t> ir_region_effect_annotations{1};       // #1218
-    std::atomic<std::uint64_t> slo_self_heal_triggers{1};             // #1219
-    std::atomic<std::uint64_t> closure_bridge_epoch_scaffold{1};      // #1220
-    std::atomic<std::uint64_t> hotpath_contract_test_gates{1};        // #1221
     std::atomic<std::uint64_t> metrics_prometheus_scaffold{1};        // #1222
-    std::atomic<std::uint64_t> gc_ffi_root_registration{1};           // #1223
-    std::atomic<std::uint64_t> dead_metric_detection_scaffold{1};     // #1224
-    std::atomic<std::uint64_t> arena_stats_per_fiber{1};              // #1225
     std::atomic<std::uint64_t> lifetime_pin_scaffold{2};              // #1226 / #2000 phase 2
     std::atomic<std::uint64_t> lifetime_pin_invalidations_total{0};   // #2000 phase 2
     std::atomic<std::uint64_t> lifetime_pin_restamps_total{0};        // #2000 phase 2
@@ -8466,14 +8429,12 @@ struct CompilerMetrics {
     std::atomic<std::uint8_t> post_steal_linear_force_audit_armed{0};      // #2197
     // Issue #2086: bumped when arm_gc_defer_pending_panic_for overflows
     // the bounded kMaxArmedEvaluators=64 table (process-wide-only arm).
-    std::atomic<std::uint64_t> gc_defer_table_overflow_total{0}; // #2086
     // Issue #2088: unified GcDeferReason bitmask per-reason arm counts +
     // combined "any reason armed" cycles. Bumped by arm_defer when a
     // reason bit transitions 0 → set. Per-reason semantics preserved
     // for Agent dashboards (panic + ffi pin + future render pin).
-    std::atomic<std::uint64_t> gc_defer_arm_panic_total{0};      // #2088
-    std::atomic<std::uint64_t> gc_defer_arm_ffi_pin_total{0};    // #2088
-    std::atomic<std::uint64_t> gc_defer_arm_render_pin_total{0}; // #2088
+    std::atomic<std::uint64_t> gc_defer_arm_panic_total{0};   // #2088
+    std::atomic<std::uint64_t> gc_defer_arm_ffi_pin_total{0}; // #2088
     // Issue #2270: pin-owner state machine transition counters.
     //   - pin_owner_arena_total: transitions TO Arena (pin() ctor +
     //     release_ffi() reset path).
@@ -8486,12 +8447,6 @@ struct CompilerMetrics {
     //     render pin (blocks_arena_reclaim() == true). Distinguishes
     //     render-pin-caused Moving blocks from other (non-render)
     //     pin-caused blocks for dashboards.
-    std::atomic<std::uint64_t> pin_owner_arena_total{0};            // #2270
-    std::atomic<std::uint64_t> pin_owner_ffi_borrowed_total{0};     // #2270
-    std::atomic<std::uint64_t> pin_owner_ffi_owned_total{0};        // #2270
-    std::atomic<std::uint64_t> render_pin_blocked_moving_total{0};  // #2270
-    std::atomic<std::uint64_t> gc_defer_arm_mutation_hold_total{0}; // #2204
-    std::atomic<std::uint64_t> gc_defer_any_total{0};               // #2088
     // Issue #1446: nested boundary + steal + GC compact re-pin telemetry.
     // panic_transfer_nested_success: successful panic-checkpoint transfer
     //   across nested Guard boundaries (depth > 1) after steal/GC compact.
@@ -8764,12 +8719,10 @@ struct CompilerMetrics {
     // fail-closed. Observed = is_bridge_stale saw 0 while tracking active;
     // treated_stale = returned true (not LEGACY_TRUST). Soft/quiet when
     // all closures non-zero → counters stay 0.
-    std::atomic<std::uint64_t> closure_bridge_epoch_zero_observed_total{0};      // #2930
-    std::atomic<std::uint64_t> closure_bridge_epoch_zero_treated_stale_total{0}; // #2930
-    std::atomic<std::uint64_t> guard_shape_linear_unified_active{1};             // #1288
-    std::atomic<std::uint64_t> guard_shape_linear_unified_checks{0};             // #1288
-    std::atomic<std::uint64_t> jit_unhandled_fail_fast_active{1};                // #1289
-    std::atomic<std::uint64_t> ownership_lambda_params_fixed{1};                 // #1290
+    std::atomic<std::uint64_t> guard_shape_linear_unified_active{1}; // #1288
+    std::atomic<std::uint64_t> guard_shape_linear_unified_checks{0}; // #1288
+    std::atomic<std::uint64_t> jit_unhandled_fail_fast_active{1};    // #1289
+    std::atomic<std::uint64_t> ownership_lambda_params_fixed{1};     // #1290
 
     // ── Issues #1291–#1295: fiber fid, workspace UAF, compile/fiber caps, exception clear ──
     std::atomic<std::uint64_t> production_sweep_1291_1295_active{1};
@@ -8812,25 +8765,11 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> terminal_set_cell_total{0};      // #1313
     std::atomic<std::uint64_t> terminal_diff_updates{0};        // #1313
     std::atomic<std::uint64_t> terminal_present_batch_total{0}; // #1314
-    std::atomic<std::uint64_t> terminal_present_bytes_total{0}; // #1314
     // #1349: ANSI SGR + CSI H present path (P0 cyber-cat)
-    std::atomic<std::uint64_t> terminal_present_ansi_active{1};
-    std::atomic<std::uint64_t> terminal_present_sgr_emits_total{0};
-    std::atomic<std::uint64_t> terminal_present_csi_h_rows_total{0};
-    std::atomic<std::uint64_t> terminal_present_sync_frames_total{0};
     // #1350: 24-bit RGB + Unicode cell format
-    std::atomic<std::uint64_t> terminal_cell64_active{1};
-    std::atomic<std::uint64_t> terminal_set_cell_rgb_total{0};
-    std::atomic<std::uint64_t> terminal_set_cell_unicode_total{0};
     // #1352: terminal buffer lifecycle + per-buffer locking
-    std::atomic<std::uint64_t> terminal_buffer_deletes{0};
-    std::atomic<std::uint64_t> terminal_buffer_compacts{0};
-    std::atomic<std::uint64_t> terminal_buffer_live{0};
-    std::atomic<std::uint64_t> terminal_buffer_lifecycle_active{1};
-    std::atomic<std::uint64_t> render_hotpath_samples{0};       // #1314
-    std::atomic<std::uint64_t> render_frame_reset_total{0};     // #1315
-    std::atomic<std::uint64_t> render_frame_reset_deferred{0};  // #1315
-    std::atomic<std::uint64_t> render_frame_reset_reclaimed{0}; // #1315
+    std::atomic<std::uint64_t> render_hotpath_samples{0};   // #1314
+    std::atomic<std::uint64_t> render_frame_reset_total{0}; // #1315
 
     // ── Issues #1316–#1320: render JIT stability, render obs, SoA migrate, gap, defrag ──
     std::atomic<std::uint64_t> production_sweep_1316_1320_active{1};
@@ -8847,8 +8786,6 @@ struct CompilerMetrics {
     // (the throttle window was effectively 500ms not 30000ms).
     std::atomic<std::uint64_t> render_deopt_throttle_window_ms{30000};
     // Issue #1563: AOT/hot preference hit rate in basis points (0..10000).
-    std::atomic<std::uint64_t> render_aot_hit_rate_bp{0};
-    std::atomic<std::uint64_t> render_critical_meta_count{0};
     // Issue #2050: render-critical *defines* (user draw/present closures).
     //   - render_critical_define_dirty_total: soft dirty of a critical define
     //   - render_critical_deopt_throttled_total: kept previous JIT under window
@@ -8887,9 +8824,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> frame_budget_skip_full_total{0};
     std::atomic<std::uint64_t> frame_budget_soft_warn_total{0};
     // Issue #2138: evolvable present strategy (Agent-hot-replaceable policy).
-    std::atomic<std::uint64_t> render_strategy_set_total{0};
-    std::atomic<std::uint64_t> render_strategy_epoch{1};
-    std::atomic<std::uint64_t> render_strategy_wired{1};
     // Issue #2051: Agent closed-loop — render-related mutate cost + loop rounds.
     //   - render_mutate_cost_ns_total / samples / last_ns: soft-dirty cost for
     //     render-critical defines (Agents: "was this mutate cheap enough?")
@@ -8900,10 +8834,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> render_mutate_cost_ns_total{0};
     std::atomic<std::uint64_t> render_mutate_cost_samples{0};
     std::atomic<std::uint64_t> render_mutate_last_ns{0};
-    std::atomic<std::uint64_t> render_closed_loop_rounds_total{0};
-    std::atomic<std::uint64_t> render_closed_loop_stable_total{0};
-    std::atomic<std::uint64_t> render_closed_loop_improve_total{0};
-    std::atomic<std::uint64_t> render_agent_query_hits{0};
     std::atomic<std::uint64_t> render_hotpath_enter_total{0};
     // #1559: dirty short-circuit skip counter (mirrors arena_policy::render_hotpath_skip_total)
     std::atomic<std::uint64_t> render_hotpath_skip_total{0};
@@ -8916,23 +8846,14 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> render_hotpath_epoch_stale_total{0};
     // Issue #1677: AI Native render evolution (rebind/optimize of draw logic)
     std::atomic<std::uint64_t> render_evolution_rebind_total{0};
-    std::atomic<std::uint64_t> render_evolution_optimize_total{0};
-    std::atomic<std::uint64_t> render_evolution_savings_total{0};
-    std::atomic<std::uint64_t> render_template_phase{1};
     // #1562: dirty-region differential present metrics
-    std::atomic<std::uint64_t> render_dirty_region_skips_total{0};
-    std::atomic<std::uint64_t> render_dirty_cells_emitted_total{0};
-    std::atomic<std::uint64_t> render_dirty_cells_skipped_total{0};
     // #1317 render observability + RENDER_PRIMITIVE_META
     std::atomic<std::uint64_t> render_primitive_meta_active{1};
     std::atomic<std::uint64_t> render_obs_query_hits{0};
     std::atomic<std::uint64_t> terminal_diff_stats_queries{0};
-    std::atomic<std::uint64_t> terminal_diff_cells_total{0};
     // #1318 IR SoA full migration progressive hooks
     std::atomic<std::uint64_t> ir_soa_migration_phase2_active{1};
-    std::atomic<std::uint64_t> ir_soa_hotpath_hits{0};
     std::atomic<std::uint64_t> ir_soa_dual_emit_bridge_count{0};
-    std::atomic<std::uint64_t> ir_soa_dirty_short_circuit{0};
     // #1319 gap_buffer structural mutate scaffold
     std::atomic<std::uint64_t> gap_buffer_structural_mutate_active{1};
     std::atomic<std::uint64_t> gap_buffer_structural_mutate_hits{0};
@@ -9001,57 +8922,19 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> cap_denial_total{0};
 
     // ── Issues #1331–#1343: 5-layer TUI pixel rendering architecture ──
-    std::atomic<std::uint64_t> production_sweep_1331_1343_active{1};
     // #1331 META
-    std::atomic<std::uint64_t> tui_architecture_plan_active{1};
-    std::atomic<std::uint64_t> tui_layers_total{5};
     // #1332 runtime
-    std::atomic<std::uint64_t> tui_runtime_active{1};
-    std::atomic<std::uint64_t> tui_init_total{0};
-    std::atomic<std::uint64_t> tui_present_total{0};
-    std::atomic<std::uint64_t> tui_cell_writes{0};
-    std::atomic<std::uint64_t> tui_diff_cells_emitted{0};
     // Issue #2134: Agent batch draw + dirty AABB present over TermBuf.
     //   - tui_draw_batch_total / cells_written: draw-batch calls + cells
     //   - tui_fill_rect_total / cells_written: fill-rect calls + cells
     //   - tui_present_batch_*: present-batch path (skip clean / dirty cells / µs)
-    std::atomic<std::uint64_t> tui_draw_batch_total{0};
-    std::atomic<std::uint64_t> tui_draw_batch_cells_written{0};
-    std::atomic<std::uint64_t> tui_fill_rect_total{0};
-    std::atomic<std::uint64_t> tui_fill_rect_cells_written{0};
-    std::atomic<std::uint64_t> tui_present_batch_total{0};
-    std::atomic<std::uint64_t> tui_present_batch_skip_clean{0};
-    std::atomic<std::uint64_t> tui_present_batch_dirty_cells{0};
-    std::atomic<std::uint64_t> tui_present_batch_us_total{0};
     // Issue #2214: tui:present-dirty (differential zero-copy present)
-    std::atomic<std::uint64_t> tui_present_dirty_total{0};         // #2214
-    std::atomic<std::uint64_t> tui_present_dirty_short_circuit{0}; // #2214
-    std::atomic<std::uint64_t> tui_present_dirty_partial_total{0}; // #2214
-    std::atomic<std::uint64_t> tui_present_dirty_cells_emitted{0}; // #2214
-    std::atomic<std::uint64_t> tui_present_dirty_bytes_total{0};   // #2214
     // #1333 primitives
-    std::atomic<std::uint64_t> tui_primitives_active{1};
     // #1334–#1335 stdlib
-    std::atomic<std::uint64_t> tui_stdlib_active{1};
     // #1337 demo
-    std::atomic<std::uint64_t> tui_cyber_cat_demo_active{1};
     // #1342 opts
-    std::atomic<std::uint64_t> tui_sync_output_active{1};
-    std::atomic<std::uint64_t> tui_sync_output_frames{0};
-    std::atomic<std::uint64_t> tui_half_block_pixels{0};
     // #1343 extensions
-    std::atomic<std::uint64_t> tui_mouse_scaffold_active{1};
-    std::atomic<std::uint64_t> tui_mouse_enable_total{0};
-    std::atomic<std::uint64_t> tui_games_scaffold_active{1};
     // #1353 keyboard raw mode + poll input
-    std::atomic<std::uint64_t> tui_input_active{1};
-    std::atomic<std::uint64_t> tui_raw_mode_on_total{0};
-    std::atomic<std::uint64_t> tui_raw_mode_off_total{0};
-    std::atomic<std::uint64_t> tui_poll_event_total{0};
-    std::atomic<std::uint64_t> tui_poll_event_hits{0};
-    std::atomic<std::uint64_t> tui_key_events_total{0};
-    std::atomic<std::uint64_t> tui_mouse_events_total{0};
-    std::atomic<std::uint64_t> tui_quit_events_total{0};
 
     // ── Issues #1336–#1341, #1344–#1348: type/AST/EDA production sweep ──
     std::atomic<std::uint64_t> production_sweep_1336_1348_active{1};
@@ -9063,7 +8946,6 @@ struct CompilerMetrics {
     // Process-wide mirrors also live as free functions/atomics in
     // type_checker.ixx (g_partial_cs_*); these are per-CompilerMetrics.
     std::atomic<std::uint64_t> partial_cs_import_total{0};
-    std::atomic<std::uint64_t> partial_cs_import_skip_total{0};
     std::atomic<std::uint64_t> partial_cs_hard_empty_miss_total{0};
     // Issue #2345: per-CompilerMetrics mirrors of composite empty-CS policy.
     std::atomic<std::uint64_t> composite_commit_empty_cs_hard_miss_total{0};
@@ -9172,7 +9054,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> delta_locality_budget_allow_total{0};
     std::atomic<std::uint64_t> delta_locality_budget_escalate_total{0};
     std::atomic<std::uint64_t> delta_locality_budget_pending_handoff_total{0};
-    std::atomic<std::uint32_t> delta_locality_budget_wired{1};
     // Issue #2065: solve_delta_epoch_skip_total — count of touched /
     // occurrence / let-poly roots skipped during solve_delta worklist
     // seeding because last_seen_epoch already matches the current
@@ -9210,7 +9091,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> type_repair_last_truncated_reverify{0};
     std::atomic<std::uint64_t> type_repair_last_blame_complete{0};
     std::atomic<std::uint64_t> type_repair_publish_total{0};
-    std::atomic<std::uint64_t> type_repair_wired{1};
     // Issue #2343: var↔constraint unresolved graph (TIMEOUT / CONFLICT).
     // Additive on query:type-timeout-repair-stats (schema-2284 retained;
     // schema-2343 / issue-2343 / type-repair-graph-wired mark the graph).
@@ -9241,7 +9121,6 @@ struct CompilerMetrics {
     std::array<std::atomic<std::uint64_t>, 16> type_repair_edge_rhs{};
     std::atomic<std::uint64_t> type_repair_graph_export_total{0};
     std::atomic<std::uint64_t> type_repair_graph_wired{1};
-    std::atomic<std::uint64_t> type_repair_rich_roots_wired{1}; // #2548
 
     std::atomic<std::uint64_t> incremental_locality_hit_rate{0};
     std::atomic<std::uint64_t> reverify_adaptive_adjustments_total{0};
@@ -9268,8 +9147,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> dce_cast_elision_total{0};
     std::atomic<std::uint64_t> dce_elide_identity_total{0};
     std::atomic<std::uint64_t> dce_elide_narrow_total{0};
-    std::atomic<std::uint64_t> dce_elide_nested_total{0};
-    std::atomic<std::uint64_t> dce_elide_dynamic_total{0};
     // #1339 Linear ownership mutation + Move elide
     std::atomic<std::uint64_t> linear_move_elide_active{1};
     std::atomic<std::uint64_t> linear_move_elided_total{0};
@@ -9289,7 +9166,6 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> stable_ref_lockfree_path_active{1};
     std::atomic<std::uint64_t> stable_ref_lockfree_validate_total{0};
     std::atomic<std::uint64_t> stable_ref_stale_refresh_total{0};
-    std::atomic<std::uint64_t> stable_ref_contention_total{0};
     // #1347 SV verification feedback harness
     std::atomic<std::uint64_t> sv_feedback_harness_active{1};
     std::atomic<std::uint64_t> verify_parse_coverage_total{0};
@@ -9512,8 +9388,6 @@ struct CompilerMetrics {
     // propagated = AOT lowering successfully stamped IRFunction.marker from
     // FlatAST; stripped = guard metric for silent marker loss (a future
     // pass observed MacroIntroduced but didn't propagate).
-    std::atomic<std::uint64_t> aot_macro_marker_propagated_total{0}; // #2177
-    std::atomic<std::uint64_t> aot_macro_marker_stripped_total{0};   // #2177
     // Issue #2128: reemit success + remap miss → MustDeoptBeforeNextCall.
     // must_deopt_before_next_call_total: flags set on live closures
     // must_deopt_force_deopt_success_total: apply/call observed flag + forced deopt

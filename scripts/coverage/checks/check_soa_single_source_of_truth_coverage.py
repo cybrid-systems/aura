@@ -42,6 +42,7 @@ def check() -> list:
     soa = _read("src/compiler/ir_soa.ixx")
     low = _read("src/compiler/lowering_impl.cpp")
     met = _read("src/compiler/observability_metrics.h")
+    obs_eval = _read("src/compiler/evaluator_primitives_obs_eval.cpp")
     test = _read("tests/compiler/test_ir_soa_dual_emit_batch.cpp")
 
     # AC1 - AURA_IR_SOA_ONLY macro + dual-emit gate in lowering_impl.cpp
@@ -69,8 +70,16 @@ def check() -> list:
     # AC3 - finish_dirty_sync single authority
     _must("finish_dirty_sync" in soa, "AC3: finish_dirty_sync missing", fails)
 
-    # AC4 - 2 metric fields
-    _must("soa_only_path_total{0}" in met, "AC4: soa_only_path_total field missing", fails)
+    # AC4 - the observable surface. Review 2026-12-10: the CompilerMetrics
+    # soa_only_path_total mirror was declared but never written (the SSOT is
+    # g_soa_only_path_total_atomic, asserted in AC1/AC2), so the mirror is gone;
+    # what must hold is that the query surface READS the SSOT and that the
+    # residual-bridge mirror (which does have a writer) stays.
+    _must(
+        "g_soa_only_path_total_atomic" in obs_eval,
+        "AC4: query surface does not read the soa SSOT",
+        fails,
+    )
     _must("residual_aos_bridge_total{0}" in met, "AC4: residual_aos_bridge_total field missing", fails)
 
     # AC5 - test surface covers #2254
