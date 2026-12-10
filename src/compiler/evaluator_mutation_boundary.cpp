@@ -1259,13 +1259,18 @@ void Evaluator::restore_checkpoint_topology_for_persist_reject() noexcept {
     (void)mid_abort_ver;
     BoundaryRollbackStats stats;
     // Issue #4346: an empty children_ snapshot is not a pre-image.
-    if (checkpoint_skips_child_restore(cp))
+    // Review 2026-12-10: the skip path deliberately leaves children_ alone, so
+    // it must not report a children restore — the flag feeds the macro-rollback
+    // counter and a false true inflated it.
+    if (checkpoint_skips_child_restore(cp)) {
         stats.field_records_rolled = workspace_flat_->rollback_to_size(cp.mutation_log_size);
-    else
+        stats.children_column_restored = false;
+    } else {
         stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
             cp.mutation_log_size, std::move(cp.children_snapshot), std::move(cp.dirty_soa_snapshot),
             std::move(cp.marker_provenance_snapshot));
-    stats.children_column_restored = true;
+        stats.children_column_restored = true;
+    }
     if (stats.field_records_rolled > 0)
         bump_mutation_log_rollback_count();
     // Issue #3743: restamp pins / node_gen against the restored tree
@@ -1803,12 +1808,17 @@ void Evaluator::exit_rollback_failed_dual_topology_(
         // Issue #3897: pass the enter dirty-SoA snapshot so abort
         // does not leave phantom over-dirty cones (#3865 incomplete).
         // Issue #4346: empty children_ snapshot is not a pre-image.
-        if (checkpoint_skips_child_restore(cp))
+        // Review 2026-12-10: the flag is set per branch below — the skip path
+        // does not restore children_ and must not claim it did.
+        if (checkpoint_skips_child_restore(cp)) {
             stats.field_records_rolled = workspace_flat_->rollback_to_size(cp.mutation_log_size);
-        else
+            stats.children_column_restored = false;
+        } else {
             stats.field_records_rolled = workspace_flat_->abort_restore_dual_topology(
                 cp.mutation_log_size, std::move(cp.children_snapshot),
                 std::move(cp.dirty_soa_snapshot), std::move(cp.marker_provenance_snapshot));
+            stats.children_column_restored = true;
+        }
         if (stats.field_records_rolled > 0) {
             bump_mutation_log_rollback_count();
             if (nested_boundary)
@@ -1822,10 +1832,11 @@ void Evaluator::exit_rollback_failed_dual_topology_(
             typed_audit::get_strategy() == typed_audit::AuditStrategy::Full)
             (void)unified_restamp_after_boundary(UnifiedRestampSite::AbortRestore);
     } else if (last_boundary_rollback_stats_.children_column_restored) {
+        // Issue #3687: the persist-reject path already restored; its stats say
+        // whether children_ were actually part of that restore.
         stats = last_boundary_rollback_stats_;
     }
     // Issue #1281 / #1502: dual restore sealed inside abort_restore_dual_topology.
-    stats.children_column_restored = true;
     // Issue #3095: post-restore macro hygiene invariant enforcement.
     // Closes the residual pairing gap where MacroIntroduced markers /
     // provenance / macro_dirty_ could drift out of sync with the
