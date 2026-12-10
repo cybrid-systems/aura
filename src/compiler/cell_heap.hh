@@ -71,8 +71,10 @@ public:
     // returns false for the same two cases; the payload heap was the outlier.
     [[nodiscard]] types::EvalValue get(std::size_t i) const noexcept {
         const Block* b = block_at(i);
-        if (b == nullptr) [[unlikely]]
+        if (b == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/false, i);
             return types::make_void();
+        }
         return types::EvalValue(b->v[i & kBlockMask].load(std::memory_order_relaxed));
     }
     [[nodiscard]] types::EvalValue operator[](std::size_t i) const noexcept { return get(i); }
@@ -87,11 +89,15 @@ public:
     bool store_slot(CellSlotId slot, types::EvalValue v) noexcept {
         const std::size_t i = slot.raw();
         const std::size_t b = i >> kBlockShift;
-        if (b >= kMaxBlocks) [[unlikely]]
+        if (b >= kMaxBlocks) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, i);
             return false;
+        }
         Block* blk = blocks_[b].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, i);
             return false;
+        }
         blk->v[i & kBlockMask].store(v.val, std::memory_order_release);
         return true;
     }
@@ -198,8 +204,10 @@ private:
         // foreign slot has no block: drop the write instead of dereferencing
         // null (fail-closed, same policy as get).
         Block* b = block_at(i);
-        if (b == nullptr) [[unlikely]]
+        if (b == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, i);
             return;
+        }
         b->v[i & kBlockMask].store(v.val, std::memory_order_release);
     }
 

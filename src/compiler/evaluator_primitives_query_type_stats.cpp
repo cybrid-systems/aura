@@ -2269,6 +2269,18 @@ void QueryTypeIncrementalFidelityStats::emit_type_gate() {
         insert_kv("linear-cone-full-walk-wired", 1);
         insert_kv("schema-5880", 5880);
         insert_kv("issue-5880", 5880);
+        // Review 2026-12-10: heap slot rejections. Fail-closed stores and
+        // reads return false / void, and every caller discards the result, so
+        // a lost write used to be invisible until it surfaced as a wrong
+        // value. Non-zero here means some path addressed a slot that is not
+        // live in that heap (stale id after reclamation, foreign heap, or a
+        // corrupt index) — the write did not land.
+        insert_kv("heap-slot-store-rejected-total",
+                  static_cast<std::int64_t>(heap_slot_store_rejected_total()));
+        insert_kv("heap-slot-load-rejected-total",
+                  static_cast<std::int64_t>(heap_slot_load_rejected_total()));
+        insert_kv("heap-slot-reject-wired", 1);
+        insert_kv("heap-slot-reject-review", 20261210);
         insert_kv("mutate-soft-type-skip-total",
                   static_cast<std::int64_t>(mtg.soft_type_skip_total));
         insert_kv("mutate-type-gate-exhaustiveness-"

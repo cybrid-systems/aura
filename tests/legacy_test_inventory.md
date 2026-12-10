@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 980 | Preferred destination suites |
-| **Total scanned** | **980** | |
+| `tests/core/test_*.cpp` | 981 | Preferred destination suites |
+| **Total scanned** | **981** | |
 
 ### Related artifacts
 
@@ -42,7 +42,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 90 | 90 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
-| `observability` | Observability / metrics / query:*-stats | 0 | 0 | 135 | 135 | P2 — often thin schema probes; collapse into obs matrix |
+| `observability` | Observability / metrics / query:*-stats | 0 | 0 | 136 | 136 | P2 — often thin schema probes; collapse into obs matrix |
 | `uncategorized` | Uncategorized / mixed | 0 | 0 | 91 | 91 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
@@ -566,6 +566,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_hash_iter_invalidation.cpp`
 - `tests/compiler/test_hash_probe.cpp`
 - `tests/compiler/test_hash_table_grow.cpp`
+- `tests/compiler/test_heap_slot_reject.cpp`
 - `tests/compiler/test_highperf_cpp26_gaps_arena_soa_value_shape_pass.cpp`
 - `tests/core/test_highperf_full_hotpath_matrix.cpp`
 - `tests/serve/test_hold_budget_synthetic_yield_injection.cpp`
@@ -2019,13 +2020,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_value_tag_hot_path.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Pure is_* (is_fixnum_hot / is_int) match classify; single low2 path
 - `tests/compiler/test_workspace_delete_child.cpp` (—) [domain_suite, theme_compiler] — tests/compiler/test_workspace_delete_child.cpp — Issue #1770: WorkspaceTree delete_child test.
 
-### `observability` — Observability / metrics / query:*-stats (135)
+### `observability` — Observability / metrics / query:*-stats (136)
 
 **Target:** tests/compiler/test_obs_schema_matrix.cpp + tests/compiler/obs_schema_cases.hpp
 
 **Priority:** P2 — often thin schema probes; collapse into obs matrix
 
-#### domain/ (135)
+#### domain/ (136)
 
 - `tests/compiler/test_adaptive_reverify_limit.cpp` (—) [domain_suite, theme_compiler] — Issue #2939 — dep-closure reverify (BFS over var_to_constraints_) to
 - `tests/compiler/test_adt_exhaustiveness_production_hard.cpp` (—) [domain_suite, theme_compiler] — test_adt_exhaustiveness_production_hard.cpp -- source-cite AC for Issue #3559
@@ -2073,6 +2074,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_fine_dirty_relower.cpp` (—) [domain_suite, theme_compiler] — test_fine_dirty_relower.cpp — Issue #1657 (standalone; bump metrics ACs drift)
 - `tests/compiler/test_frame_budget_cascade_isolation.cpp` (—) [domain_suite, theme_compiler] — AC1: under FrameBudget / render hotpath, non-render cascade deferred
 - `tests/compiler/test_hash_table_grow.cpp` (—) [large, domain_suite, theme_compiler] — AC1: (hash) with 16 k/v pairs retains all keys
+- `tests/compiler/test_heap_slot_reject.cpp` (—) [domain_suite, theme_compiler] — AC1: a pair store to an out-of-range id is refused and counted
 - `tests/compiler/test_hygiene_metrics.cpp` (—) [small, domain_suite, theme_compiler] — AC1: the reserved-name table is sorted, has no duplicates, and matches
 - `tests/compiler/test_inline_typecheck_exception.cpp` (—) [domain_suite, theme_compiler] — Issue #1769 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_instance_constraint_depth_cap.cpp` (—) [large, domain_suite, theme_compiler] — Issue #2643 — Agent-visible depth-cap repair surface

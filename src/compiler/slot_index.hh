@@ -75,9 +75,11 @@
 #ifndef AURA_COMPILER_SLOT_INDEX_HH
 #define AURA_COMPILER_SLOT_INDEX_HH
 
+#include <atomic>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <type_traits>
 #include <utility>
 
@@ -119,6 +121,44 @@ private:
 using PairSlotId = SlotIndex<PairSlotKind>;
 using CellSlotId = SlotIndex<CellSlotKind>;
 using VectorSlotId = SlotIndex<VectorSlotKind>;
+
+using PairSlotId = SlotIndex<PairSlotKind>;
+using CellSlotId = SlotIndex<CellSlotKind>;
+using VectorSlotId = SlotIndex<VectorSlotKind>;
+
+// -- reject accounting (review 2026-12-10) --
+// store_slot / store_car / store_cdr are fail-closed: an out-of-range id or
+// an unallocated block returns false and nothing is written. That is the
+// right behavior, but every caller writes `(void)store_...` -- a rejected
+// write is a silently lost update, and it shows up later as a wrong result
+// with no trace of where the value went. Counting happens at the choke point
+// all heaps share so the loss is observable instead of inferred.
+namespace heap_slot_reject {
+
+    inline std::atomic<std::uint64_t>& store_total() noexcept {
+        static std::atomic<std::uint64_t> v{0};
+        return v;
+    }
+    inline std::atomic<std::uint64_t>& load_total() noexcept {
+        static std::atomic<std::uint64_t> v{0};
+        return v;
+    }
+
+    // Only the fail branch reaches this, so the hot path pays nothing. One stderr
+    // line per process points at the bug; the counters carry the volume.
+    inline void note(bool is_store, std::size_t slot) noexcept {
+        auto& total = is_store ? store_total() : load_total();
+        const auto n = total.fetch_add(1, std::memory_order_relaxed) + 1;
+        static std::atomic<bool> reported{false};
+        if (n == 1 && !reported.exchange(true, std::memory_order_relaxed)) {
+            std::fprintf(stderr,
+                         "[heap] %s rejected: slot %zu not live in this heap "
+                         "(counted as heap-slot-reject-*-total)\n",
+                         is_store ? "store" : "load", slot);
+        }
+    }
+
+} // namespace heap_slot_reject
 
 // The mutable-access surface a heap must offer to share mark / remap /
 // compact algorithms. See the header comment for what it does NOT promise.

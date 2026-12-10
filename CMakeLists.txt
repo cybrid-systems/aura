@@ -4674,6 +4674,15 @@ add_dependencies(all_test_issue_targets test_tenant_scope_soft)
 aura_add_issue_test(test_mutate_guard_accounting)
 aura_issue_test_link_light(test_mutate_guard_accounting)
 
+# Review 2026-12-10: heap slot reject accounting — fail-closed stores used to
+# drop the write silently; the counters make the loss observable.
+add_executable(test_heap_slot_reject tests/compiler/test_heap_slot_reject.cpp)
+target_include_directories(test_heap_slot_reject PRIVATE src tests)
+aura_test_compile_options(test_heap_slot_reject)
+target_link_libraries(test_heap_slot_reject PRIVATE
+    aura_test_objects pthread stdc++ stdc++exp aura-reflect)
+aura_issue_test_link_light(test_heap_slot_reject)
+
 # Issue #5879 (limit): the #2279 production lock / soft-override pair and its
 # alarm are per workspace.
 aura_add_issue_test(test_mutate_gate_per_eval_lock)

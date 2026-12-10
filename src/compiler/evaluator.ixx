@@ -112,6 +112,15 @@ extern "C" int aura_fiber_body_active() noexcept;
 
 namespace aura::compiler {
 
+// Review 2026-12-10: exported read side for the heap slot reject counters
+// (declared in slot_index.hh, bumped at the fail-closed branches of PairHeap /
+// CellHeap). The query surface and unit tests read the totals here.
+export inline std::uint64_t heap_slot_store_rejected_total() noexcept {
+    return heap_slot_reject::store_total().load(std::memory_order_relaxed);
+}
+export inline std::uint64_t heap_slot_load_rejected_total() noexcept {
+    return heap_slot_reject::load_total().load(std::memory_order_relaxed);
+}
 
 using EvalValue = types::EvalValue;
 
@@ -1988,6 +1997,39 @@ export using EvalVector = SmallVector<types::EvalValue, 2>;
 // 2026-12-09 design: PairHeap is the first typed (SlotHeap) heap. A change
 // that breaks load_slot / store_slot / slot_count fails here.
 static_assert(SlotHeap<PairHeap, PairSlotKind>);
+// Review 2026-12-10: test seam for the fail-closed heap paths. PairHeap /
+// CellHeap and the typed slot ids stay module-internal; unit tests reach the
+// reject branches (and the accounting that hangs off them) through these
+// probes instead of exporting the heap types.
+export inline bool heap_slot_probe_pair_store(std::size_t idx) noexcept {
+    PairHeap h;
+    h.push_back(Pair{types::make_int(1), types::make_int(2)}); // block 0 only
+    return h.store_slot(PairSlotId::from_size(idx), Pair{types::make_int(3), types::make_int(4)});
+}
+export inline bool heap_slot_probe_pair_read(std::size_t idx) noexcept {
+    PairHeap h;
+    h.push_back(Pair{types::make_int(1), types::make_int(2)});
+    const Pair p = h.load_slot(PairSlotId::from_size(idx));
+    // A rejected read comes back as void,void -- never as heap memory.
+    return !(types::is_void(p.car) && types::is_void(p.cdr));
+}
+export inline bool heap_slot_probe_cell_store(std::size_t idx) noexcept {
+    CellHeap h;
+    h.push_back(types::make_int(11));
+    return h.store_slot(CellSlotId::from_size(idx), types::make_int(12));
+}
+export inline bool heap_slot_probe_cell_write(std::size_t idx) noexcept {
+    // Ref::operator= -> write(): the interpreter's cells_[i] = v path.
+    CellHeap h;
+    h.push_back(types::make_int(11));
+    h[idx] = types::make_int(13);
+    return !types::is_void(h.get(idx));
+}
+export inline std::int64_t heap_slot_probe_cell_read(std::size_t idx) noexcept {
+    CellHeap h;
+    h.push_back(types::make_int(11));
+    return types::is_void(h.get(idx)) ? -1 : 0;
+}
 
 // Issue #4744: one channel:send payload. Strings keep the #4714
 // copy-on-send shape (the bytes are copied out of the sender body's string

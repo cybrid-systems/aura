@@ -90,11 +90,15 @@ public:
 
     [[nodiscard]] Pair load_slot(PairSlotId slot) const noexcept {
         const std::size_t idx = slot.raw();
-        if (!slot_in_range(idx)) [[unlikely]]
+        if (!slot_in_range(idx)) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_pair_slot();
+        }
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_pair_slot();
+        }
         const Pair& p = blk->entries[idx & kBlockMask];
         return Pair{types::EvalValue(std::atomic_ref<const std::int64_t>(p.car.val).load(
                         std::memory_order_relaxed)),
@@ -113,11 +117,15 @@ public:
 
     bool store_slot(PairSlotId slot, Pair v) noexcept {
         const std::size_t idx = slot.raw();
-        if (!slot_in_range(idx)) [[unlikely]]
+        if (!slot_in_range(idx)) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
+        }
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
+        }
         Pair& dst = blk->entries[idx & kBlockMask];
         std::atomic_ref<std::int64_t>(dst.car.val).store(v.car.val, std::memory_order_release);
         std::atomic_ref<std::int64_t>(dst.cdr.val).store(v.cdr.val, std::memory_order_release);
@@ -126,11 +134,15 @@ public:
 
     bool store_car(PairSlotId slot, types::EvalValue v) noexcept {
         const std::size_t idx = slot.raw();
-        if (!slot_in_range(idx)) [[unlikely]]
+        if (!slot_in_range(idx)) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
+        }
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
+        }
         std::atomic_ref<std::int64_t>(blk->entries[idx & kBlockMask].car.val)
             .store(v.val, std::memory_order_release);
         return true;
@@ -138,11 +150,15 @@ public:
 
     bool store_cdr(PairSlotId slot, types::EvalValue v) noexcept {
         const std::size_t idx = slot.raw();
-        if (!slot_in_range(idx)) [[unlikely]]
+        if (!slot_in_range(idx)) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
+        }
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
+        }
         std::atomic_ref<std::int64_t>(blk->entries[idx & kBlockMask].cdr.val)
             .store(v.val, std::memory_order_release);
         return true;
@@ -173,21 +189,29 @@ public:
     }
 
     [[nodiscard]] types::EvalValue load_car_relaxed(std::size_t idx) const noexcept {
-        if (!slot_in_range(idx)) [[unlikely]]
+        if (!slot_in_range(idx)) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_cell();
+        }
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_cell();
+        }
         const auto raw = std::atomic_ref<const std::int64_t>(blk->entries[idx & kBlockMask].car.val)
                              .load(std::memory_order_relaxed);
         return types::EvalValue(raw);
     }
     [[nodiscard]] types::EvalValue load_cdr_relaxed(std::size_t idx) const noexcept {
-        if (!slot_in_range(idx)) [[unlikely]]
+        if (!slot_in_range(idx)) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_cell();
+        }
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr) [[unlikely]] {
+            heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_cell();
+        }
         const auto raw = std::atomic_ref<const std::int64_t>(blk->entries[idx & kBlockMask].cdr.val)
                              .load(std::memory_order_relaxed);
         return types::EvalValue(raw);
