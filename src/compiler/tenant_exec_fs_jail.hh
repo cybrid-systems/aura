@@ -44,6 +44,10 @@
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/landlock.h>
+// Linux 6.10 ABI 5. linux-libc-dev 6.8 (Ubuntu 24.04) does not define it.
+#ifndef LANDLOCK_ACCESS_FS_IOCTL_DEV
+#define LANDLOCK_ACCESS_FS_IOCTL_DEV (1ULL << 15)
+#endif
 #include <linux/seccomp.h>
 #include <poll.h>
 #include <signal.h>

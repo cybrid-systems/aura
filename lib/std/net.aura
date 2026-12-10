@@ -2,6 +2,14 @@
 ;
 ; (require "std/net" all:)
 ;
+; Requiring this module (or std/socket, or std/llm) installs the host
+; primitives http-get, http-post and http-request. http-request is the
+; general client: method, body, and a headers hash. Content-Length is the
+; body's UTF-8 byte size. A transport failure is an error string
+; "http-request: …", not "". See docs/stdlib/net.md. http-post's third
+; argument is still a bearer token when it is a string; a hash in that
+; position is headers instead.
+;
 ; API:
 ;   (http-get-json url)  → parsed JSON | ()
 ;   (http-post-json url body) → parsed JSON | ()
