@@ -4622,6 +4622,21 @@ if(TARGET all_test_issue_targets)
     add_dependencies(all_test_issue_targets test_rebind_fanin_sig_stable)
 endif()
 
+# Issue #5877: Hard-gate full re-infer is skipped for body-only mutates whose
+# SOLVED selective delta needs no second whole-workspace walk.
+add_executable(test_mutate_full_infer_skip tests/compiler/test_mutate_full_infer_skip.cpp)
+target_include_directories(test_mutate_full_infer_skip PRIVATE src tests)
+target_compile_definitions(test_mutate_full_infer_skip PRIVATE
+    AURA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+aura_test_compile_options(test_mutate_full_infer_skip)
+target_link_libraries(test_mutate_full_infer_skip PRIVATE
+    aura_test_objects pthread stdc++ stdc++exp aura-reflect)
+aura_issue_test_link_light(test_mutate_full_infer_skip)
+add_test(NAME test_mutate_full_infer_skip_verification COMMAND ./test_mutate_full_infer_skip)
+if(TARGET all_test_issue_targets)
+    add_dependencies(all_test_issue_targets test_mutate_full_infer_skip)
+endif()
+
 # Issue #4461: float `/` by zero is IEEE; integer `/` by zero is an error value.
 aura_add_issue_test(test_and_or_error_value)
 aura_issue_test_link_light(test_and_or_error_value)

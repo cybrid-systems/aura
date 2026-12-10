@@ -5752,6 +5752,11 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> mutate_type_gate_hard_type_error_reject_total{0};
     std::atomic<std::uint64_t> mutate_type_gate_check_total{0};
     std::atomic<std::uint64_t> mutate_type_gate_mode{0};
+    // Issue #5877: Hard-gate full re-infer accounting. after_selective counts
+    // hard mutates that still ran the whole-workspace infer; skipped counts
+    // body-only mutations whose SOLVED selective delta needed no second pass.
+    std::atomic<std::uint64_t> post_mutate_full_infer_after_selective_total{0};
+    std::atomic<std::uint64_t> post_mutate_full_infer_skipped_total{0};
     // Issue #2279: production lock alarm counter. Bumps whenever a post-mutate
     // typecheck entry runs while production_locked && mode == Soft (cumulative
     // count of mutates under misconfiguration; aborts under

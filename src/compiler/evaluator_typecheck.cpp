@@ -367,6 +367,55 @@ bool Evaluator::run_typecheck_no_lock_bool() {
     }
 }
 
+namespace {
+    // Issue #5877: a mutation only needs the Hard full re-infer when it can move
+    // match exhaustiveness (ADT/pattern shape) or when the selective pass already
+    // reported diagnostics. A plain body rebind with a SOLVED delta does not.
+    bool adt_tag_in_subtree(const aura::ast::FlatAST& flat, aura::ast::NodeId root) {
+        if (root == aura::ast::NULL_NODE || root >= flat.size())
+            return false;
+        std::vector<aura::ast::NodeId> stack{root};
+        while (!stack.empty()) {
+            const auto id = stack.back();
+            stack.pop_back();
+            if (id == aura::ast::NULL_NODE || id >= flat.size())
+                continue;
+            if (flat.has_match_info(id))
+                return true;
+            const auto tag = flat.get(id).tag;
+            if (tag == aura::ast::NodeTag::DefineType)
+                return true;
+            for (auto c : flat.get(id).children) {
+                if (c != aura::ast::NULL_NODE)
+                    stack.push_back(c);
+            }
+        }
+        return false;
+    }
+
+    bool mutation_touches_adt(const aura::ast::FlatAST& flat,
+                              const aura::ast::MutationRecord& rec) {
+        return adt_tag_in_subtree(flat, rec.target_node) || adt_tag_in_subtree(flat, rec.parent_id);
+    }
+
+    // Issue #5877: Hard mode used to latch set_strict(true) on the long-lived
+    // checker (never restored). Scope it to the full-recheck block.
+    struct StrictScope {
+        aura::compiler::TypeChecker& tc;
+        bool prev;
+        StrictScope(aura::compiler::TypeChecker& t, bool enable)
+            : tc(t)
+            , prev(t.is_strict()) {
+            if (enable)
+                tc.set_strict(true);
+        }
+        ~StrictScope() {
+            if (tc.is_strict() != prev)
+                tc.set_strict(prev);
+        }
+    };
+} // namespace
+
 bool Evaluator::run_post_mutate_typecheck_no_lock() {
     aura::compiler::phase_stats::Scope phase_typecheck(aura::compiler::phase_stats::Typecheck);
     // Issue #526: post-mutate selective type recheck for Aura
@@ -815,10 +864,30 @@ bool Evaluator::run_post_mutate_typecheck_no_lock() {
         // mutate:rebind dep-chain p0 cases without masking real full-TC errors.
         // Issue #2219 Hard: always full TC so match exhaustiveness / TypeError
         // are visible (selective path may report empty diags for incomplete match).
-        if (selective && (hard_gate || !local_diags.empty())) {
-            // Hard: promote exhaustiveness to TypeError (strict match reporting).
-            if (hard_gate)
-                tc.set_strict(true);
+        // Issue #5877: a plain body mutation whose selective delta is SOLVED
+        // and that touches no ADT/match node does not need the Hard full
+        // re-infer — the selective pass already proved the cone. ADT/match
+        // shapes and any selective diagnostic keep the historical full walk.
+        const bool delta_solved = tc.last_delta_solve_status() == SolveResult::SOLVED;
+        const bool adt_touch = !log.empty() && mutation_touches_adt(*workspace_flat_, log.back());
+        const bool skip_hard_full =
+            selective && hard_gate && local_diags.empty() && delta_solved && !adt_touch;
+        if (selective && hard_gate) {
+            if (auto* gm = compiler_metrics_
+                               ? static_cast<struct CompilerMetrics*>(compiler_metrics_)
+                               : nullptr) {
+                if (skip_hard_full)
+                    gm->post_mutate_full_infer_skipped_total.fetch_add(1,
+                                                                       std::memory_order_relaxed);
+                else
+                    gm->post_mutate_full_infer_after_selective_total.fetch_add(
+                        1, std::memory_order_relaxed);
+            }
+        }
+        if (selective && !skip_hard_full && (hard_gate || !local_diags.empty())) {
+            // Hard: promote exhaustiveness to TypeError (strict match reporting),
+            // restored when this block exits (#5877).
+            StrictScope strict_scope(tc, hard_gate);
             aura::diag::DiagnosticCollector full_diag;
             tc.infer_flat(*workspace_flat_, *workspace_pool_, workspace_flat_->root, full_diag);
             workspace_flat_->clear_all_dirty();

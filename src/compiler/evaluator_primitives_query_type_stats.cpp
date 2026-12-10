@@ -2234,6 +2234,19 @@ void QueryTypeIncrementalFidelityStats::emit_type_gate() {
     {
         const auto mtg = mutate_type_gate::snapshot();
         insert_kv("mutate-type-gate-mode", mtg.mode);
+        // Issue #5877: Hard full re-infer accounting.
+        insert_kv(
+            "post-mutate-full-infer-after-selective-total",
+            m ? static_cast<std::int64_t>(
+                    m->post_mutate_full_infer_after_selective_total.load(std::memory_order_relaxed))
+              : 0);
+        insert_kv("post-mutate-full-infer-skipped-total",
+                  m ? static_cast<std::int64_t>(
+                          m->post_mutate_full_infer_skipped_total.load(std::memory_order_relaxed))
+                    : 0);
+        insert_kv("mutate-full-infer-skip-wired", 1);
+        insert_kv("schema-5877", 5877);
+        insert_kv("issue-5877", 5877);
         insert_kv("mutate-soft-type-skip-total",
                   static_cast<std::int64_t>(mtg.soft_type_skip_total));
         insert_kv("mutate-type-gate-exhaustiveness-"
