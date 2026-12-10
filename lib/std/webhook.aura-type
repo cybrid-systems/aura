@@ -7,3 +7,6 @@ webhook:stop!: Any -> Bool
 webhook:stats: Any -> Any
 webhook:audit: Any Any -> Any
 webhook:help:  -> String
+webhook:on-upgrade!: Any Any -> Any
+webhook:stream: Any Any -> Any
+webhook:sse: Any Any -> Any

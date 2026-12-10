@@ -372,6 +372,147 @@ namespace {
         }
         return std::string(op) + ": curl error " + std::to_string(static_cast<int>(code));
     }
+
+    // Issue #5884: header names are RFC 7230 tokens. Values may use HTAB,
+    // SP and visible bytes, never CR/LF/NUL — those are header injection.
+    bool http_header_name_ok(std::string_view name) {
+        if (name.empty())
+            return false;
+        for (unsigned char c : name) {
+            const bool token = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+                               (c >= 'a' && c <= 'z') || c == '!' || c == '#' || c == '$' ||
+                               c == '%' || c == '&' || c == '\'' || c == '*' || c == '+' ||
+                               c == '-' || c == '.' || c == '^' || c == '_' || c == '`' ||
+                               c == '|' || c == '~';
+            if (!token)
+                return false;
+        }
+        return true;
+    }
+
+    bool http_header_value_ok(std::string_view value) {
+        for (unsigned char c : value) {
+            if (c == '\t' || (c >= 32 && c != 127))
+                continue;
+            return false;
+        }
+        return true;
+    }
+
+    bool http_header_name_is(std::string_view name, std::string_view lower) {
+        if (name.size() != lower.size())
+            return false;
+        for (std::size_t i = 0; i < name.size(); ++i) {
+            unsigned char c = static_cast<unsigned char>(name[i]);
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<unsigned char>(c - 'A' + 'a');
+            if (c != static_cast<unsigned char>(lower[i]))
+                return false;
+        }
+        return true;
+    }
+
+    // A headers hash copied off the table. `denied` is an isolation refusal:
+    // the caller returns void and does not put the bytes on the wire.
+    // `error` is a readable primitive-error message (empty when the table is
+    // usable). Void / #f means no headers.
+    struct HttpHeaderTable {
+        std::vector<std::pair<std::string, std::string>> fields;
+        std::string error;
+        bool denied = false;
+    };
+
+    HttpHeaderTable read_http_header_table(Evaluator& ev, const EvalValue& table, const char* op) {
+        HttpHeaderTable out;
+        if (is_void(table) || (is_bool(table) && !as_bool(table)))
+            return out;
+        if (!is_hash(table)) {
+            out.error = std::string(op) + ": headers must be a hash";
+            return out;
+        }
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> slots;
+        {
+            std::scoped_lock hlock(ev.hash_tables_mutex());
+            std::scoped_lock slock(ev.alloc_storage_lock_);
+            const auto hidx = as_hash_idx(table);
+            if (hidx >= g_hash_tables.size() || g_hash_tables[hidx] == nullptr) {
+                out.error = std::string(op) + ": headers must be a hash";
+                return out;
+            }
+            if (aura_hash_gate_checked(static_cast<std::uint64_t>(hidx), ev.capability_tenant_id(),
+                                       ev.effect_sandbox_mode(), op)) {
+                out.denied = true;
+                return out;
+            }
+            const auto* ht = g_hash_tables[hidx];
+            const auto* meta = ht->metadata();
+            const auto* keys = ht->keys();
+            const auto* vals = ht->values();
+            slots.reserve(static_cast<std::size_t>(ht->size));
+            for (std::uint64_t i = 0; i < ht->capacity; ++i) {
+                if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                    continue;
+                const EvalValue key{keys[i]};
+                const EvalValue val{vals[i]};
+                if (!is_string(key) || !is_string(val)) {
+                    out.error = std::string(op) + ": header name and value must be strings";
+                    return out;
+                }
+                slots.emplace_back(as_string_idx(key), as_string_idx(val));
+            }
+        }
+        using aura::compiler::security::kEffectNetwork;
+        out.fields.reserve(slots.size());
+        for (const auto& [kidx, vidx] : slots) {
+            if (kidx >= ev.string_heap_size() || vidx >= ev.string_heap_size()) {
+                out.error = std::string(op) + ": header name and value must be strings";
+                return out;
+            }
+            // Issue #4559: the bytes leave the heap onto the wire. Fence
+            // each string before the copy.
+            if (!ev.inrange_string_tenant_allows(static_cast<std::size_t>(kidx), kEffectNetwork,
+                                                 op) ||
+                !ev.inrange_string_tenant_allows(static_cast<std::size_t>(vidx), kEffectNetwork,
+                                                 op)) {
+                out.fields.clear();
+                out.denied = true;
+                return out;
+            }
+            const std::string name(ev.string_at(kidx));
+            const std::string value(ev.string_at(vidx));
+            if (!http_header_name_ok(name) || !http_header_value_ok(value)) {
+                out.fields.clear();
+                out.error = std::string(op) + ": invalid header";
+                return out;
+            }
+            out.fields.emplace_back(name, value);
+        }
+        return out;
+    }
+
+    // Framing headers are owned by the primitive: Content-Length is the
+    // UTF-8 byte size of the body (#5884), not a caller-supplied count.
+    struct curl_slist*
+    http_slist_append_fields(struct curl_slist* list,
+                             const std::vector<std::pair<std::string, std::string>>& fields) {
+        for (const auto& field : fields) {
+            if (http_header_name_is(field.first, "content-length") ||
+                http_header_name_is(field.first, "transfer-encoding"))
+                continue;
+            const std::string line = field.first + ": " + field.second;
+            list = get_curl().slist_append(list, line.c_str());
+        }
+        return list;
+    }
+
+    bool http_headers_have(const std::vector<std::pair<std::string, std::string>>& fields,
+                           std::string_view lower_name) {
+        for (const auto& field : fields) {
+            if (http_header_name_is(field.first, lower_name))
+                return true;
+        }
+        return false;
+    }
 } // namespace
 
 
@@ -848,16 +989,33 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             // tenant-path-escape with zero perform.
             if (!ev.check_tenant_http_scheme(url, "http-get"))
                 return make_void();
-            // Optional second argument: total timeout in seconds.
-            // Absent uses AURA_HTTP_TIMEOUT, then 120.
+            // Optional second argument: a headers hash (#5884) or the total
+            // timeout in seconds. A headers hash may be followed by the
+            // timeout. Absent timeout uses AURA_HTTP_TIMEOUT, then 120.
+            const bool headers_at_1 = a.size() >= 2 && is_hash(a[1]);
+            const EvalValue* timeout_slot = nullptr;
+            if (headers_at_1) {
+                if (a.size() >= 3)
+                    timeout_slot = &a[2];
+            } else if (a.size() >= 2) {
+                timeout_slot = &a[1];
+            }
             long timeout_sec = 0;
-            if (a.size() >= 2) {
-                const TimeoutArg parsed = timeout_from_value(a[1]);
+            if (timeout_slot != nullptr) {
+                const TimeoutArg parsed = timeout_from_value(*timeout_slot);
                 if (parsed.kind != TimeoutArgKind::Ok)
                     return HTTP_FAIL("http-get: bad timeout");
                 timeout_sec = parsed.seconds;
             } else {
                 timeout_sec = http_default_timeout_sec();
+            }
+            HttpHeaderTable extra_headers;
+            if (headers_at_1) {
+                extra_headers = read_http_header_table(ev, a[1], "http-get");
+                if (extra_headers.denied)
+                    return make_void();
+                if (!extra_headers.error.empty())
+                    return HTTP_FAIL(extra_headers.error);
             }
             const long connect_sec = http_connect_timeout_sec(timeout_sec);
             const std::string url_copy(url);
@@ -876,8 +1034,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             CURL* curl = get_curl().easy_init();
             if (!curl)
                 return HTTP_FAIL("http-get: curl init failed");
+            struct curl_slist* req_headers = nullptr;
+            if (!extra_headers.fields.empty())
+                req_headers = http_slist_append_fields(req_headers, extra_headers.fields);
             std::string result;
             get_curl().easy_setopt(curl, CURLOPT_URL, url_copy.c_str());
+            get_curl().easy_setopt(curl, CURLOPT_HTTPGET, 1L);
             get_curl().easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_callback());
             get_curl().easy_setopt(curl, CURLOPT_WRITEDATA, &result);
             get_curl().easy_setopt(curl, CURLOPT_TIMEOUT, timeout_sec);
@@ -887,6 +1049,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             get_curl().easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
             get_curl().easy_setopt(curl, CURLOPT_USERAGENT, "aura/1.0");
             get_curl().easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+            if (req_headers != nullptr)
+                get_curl().easy_setopt(curl, CURLOPT_HTTPHEADER, req_headers);
             // Issue #4382: restrict protocols to http/https —
             // redirects onto file:// or other schemes are refused
             // by the library (REDIR_PROTOCOLS).
@@ -904,6 +1068,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 TwPlainPark park_5274;
                 res = get_curl().easy_perform(curl);
             }
+            if (req_headers != nullptr)
+                get_curl().slist_free_all(req_headers);
             get_curl().easy_cleanup(curl);
             if (res != CURLE_OK)
                 return HTTP_FAIL(http_transport_error("http-get", res));
@@ -950,17 +1116,32 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         if (!ev.check_tenant_http_scheme(curl_url, "http-post"))
             return make_void();
 
-        // Optional timeout: a number in the 3rd slot (no auth) or the 4th
-        // slot (after the bearer). Absent uses AURA_HTTP_TIMEOUT, then 120.
+        // Issue #4559: the fence above precedes this copy. A headers hash
+        // (#5884) is neither the bearer nor the timeout; the async face has
+        // no header argument, so a hash skips it and the libcurl path below
+        // sends the fields. Content-Length stays the body's UTF-8 byte size.
+        std::string url_copy = curl_url;
+        bool has_headers = false;
+        const EvalValue* header_arg = nullptr;
         TimeoutArg explicit_timeout;
         bool saw_timeout = false;
-        if (a.size() >= 3 && (types::is_int(a[2]) || types::is_float(a[2]))) {
-            explicit_timeout = timeout_from_value(a[2]);
-            saw_timeout = true;
-        }
-        if (a.size() >= 4) {
-            explicit_timeout = timeout_from_value(a[3]);
-            saw_timeout = true;
+        for (std::size_t i = 2; i < a.size(); ++i) {
+            const auto& slot = a[i];
+            if (i == 2 && types::is_string(slot))
+                continue;
+            if (types::is_hash(slot)) {
+                if (has_headers)
+                    return HTTP_FAIL("http-post: duplicate headers");
+                has_headers = true;
+                header_arg = &slot;
+                continue;
+            }
+            if (types::is_int(slot) || types::is_float(slot)) {
+                explicit_timeout = timeout_from_value(slot);
+                saw_timeout = true;
+                continue;
+            }
+            return HTTP_FAIL("http-post: bad timeout");
         }
         if (saw_timeout && explicit_timeout.kind != TimeoutArgKind::Ok)
             return HTTP_FAIL("http-post: bad timeout");
@@ -975,8 +1156,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         // Unlock across the wait/yield so N denseness http-post calls can
         // overlap under Soft Ready workers=1; re-lock before touching the
         // Evaluator heap again (same protocol as fiber:join / #2869).
-        if (aura::messaging::g_http_post_async) {
-            std::string url_copy = curl_url;
+        if (aura::messaging::g_http_post_async && !has_headers) {
             std::string body_copy = curl_body;
             std::optional<std::string> posted;
             // Issue #5274: copies are already off the heap. Drop the hold
@@ -1010,16 +1190,29 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             auto& curl_url = ev.mutable_string_at(types::as_string_idx(a[0]));
             auto& curl_body = ev.mutable_string_at(types::as_string_idx(a[1]));
 
+            // Issue #5884: copy header bytes before the hold drops. A caller
+            // Content-Length is ignored; POSTFIELDSIZE below is the byte size.
+            HttpHeaderTable extra;
+            if (has_headers && header_arg != nullptr) {
+                extra = read_http_header_table(ev, *header_arg, "http-post");
+                if (extra.denied)
+                    return make_void();
+                if (!extra.error.empty())
+                    return HTTP_FAIL(extra.error);
+            }
             CURL* curl = get_curl().easy_init();
             if (!curl)
                 return HTTP_FAIL("http-post: curl init failed");
             struct curl_slist* headers = nullptr;
-            headers = get_curl().slist_append(headers, "Content-Type: application/json");
+            if (!http_headers_have(extra.fields, "content-type"))
+                headers = get_curl().slist_append(headers, "Content-Type: application/json");
             if (a.size() >= 3 && types::is_string(a[2])) {
                 auto& auth = ev.mutable_string_at(types::as_string_idx(a[2]));
                 headers = get_curl().slist_append(
                     headers, (std::string("Authorization: Bearer ") + auth).c_str());
             }
+            if (!extra.fields.empty())
+                headers = http_slist_append_fields(headers, extra.fields);
 
             std::string response;
             // Issue #5274: POSTFIELDS is not copied by libcurl. Snapshot
@@ -1068,7 +1261,10 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         // CLI only when libcurl cannot be loaded. The bearer is written to
         // a pipe and passed as `-H @/dev/fd/N`, never as an argv element.
         // `--config -` would steal stdin from the body, so it is not used.
+        // A headers hash needs libcurl: the CLI face only knows the bearer.
         if (!curl_loaded) {
+            if (has_headers)
+                return HTTP_FAIL("http-post: libcurl unavailable");
             // Issue #5274: own the bytes before fork/wait. A hold released
             // here must not leave the child reading a restored heap.
             const std::string url = ev.string_at(types::as_string_idx(a[0]));
@@ -1890,6 +2086,123 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         return make_void();
     });
 #endif // AURA_ENABLE_TCP
+
+    // Issue #5884: (http-request method url body headers [timeout-sec])
+    // → response body string. A transport or argument failure is an error
+    // ("http-request: …"), never an empty string. An empty body on a
+    // completed transfer stays "". HTTP status is not a transport failure:
+    // a 404 body is returned, the same way http-get returns it. Content-Length
+    // is the body's UTF-8 byte size. Placed after "tcp-connect" so the
+    // #4382/#5214 http-post source slice (which ends at that string) stays
+    // one protocol restriction, not two.
+    ev.defer_std_host_prim("http-request", [&ev](std::span<const EvalValue> a) -> EvalValue {
+        auto fail = [&ev](std::string msg) {
+            return make_primitive_error(ev.string_heap_, ev.error_values_, std::move(msg),
+                                        ev.primitive_error_counter_ptr());
+        };
+        if (a.size() < 4 || a.size() > 5 || !types::is_string(a[0]) || !types::is_string(a[1]))
+            return fail("http-request: usage: (http-request method url body headers [timeout])");
+        const bool body_is_string = types::is_string(a[2]);
+        const bool body_absent =
+            types::is_void(a[2]) || (types::is_bool(a[2]) && !types::as_bool(a[2]));
+        if (!body_is_string && !body_absent)
+            return fail("http-request: body must be a string");
+        const auto midx = types::as_string_idx(a[0]);
+        const auto uidx = types::as_string_idx(a[1]);
+        const auto bidx = body_is_string ? types::as_string_idx(a[2]) : 0;
+        if (midx >= ev.string_heap_.size() || uidx >= ev.string_heap_.size() ||
+            (body_is_string && bidx >= ev.string_heap_.size()))
+            return fail("http-request: usage: (http-request method url body headers [timeout])");
+        using aura::compiler::security::kEffectNetwork;
+        if (!ev.inrange_string_tenant_allows(midx, kEffectNetwork, "http-request") ||
+            !ev.inrange_string_tenant_allows(uidx, kEffectNetwork, "http-request") ||
+            (body_is_string &&
+             !ev.inrange_string_tenant_allows(bidx, kEffectNetwork, "http-request")))
+            return make_void();
+        std::string method = ev.string_at(midx);
+        const std::string url(ev.string_at(uidx));
+        const std::string body = body_is_string ? std::string(ev.string_at(bidx)) : std::string();
+        if (!ev.check_tenant_http_scheme(url, "http-request"))
+            return make_void();
+        if (!url.empty() && url.front() == '-')
+            return fail("http-request: url rejected");
+        for (char& ch : method) {
+            if (ch >= 'a' && ch <= 'z')
+                ch = static_cast<char>(ch - 'a' + 'A');
+        }
+        const bool known = method == "GET" || method == "POST" || method == "PUT" ||
+                           method == "PATCH" || method == "DELETE" || method == "HEAD" ||
+                           method == "OPTIONS";
+        if (!known)
+            return fail("http-request: unsupported method");
+        const HttpHeaderTable headers = read_http_header_table(ev, a[3], "http-request");
+        if (headers.denied)
+            return make_void();
+        if (!headers.error.empty())
+            return fail(headers.error);
+        long timeout_sec = http_default_timeout_sec();
+        if (a.size() == 5) {
+            const TimeoutArg parsed = timeout_from_value(a[4]);
+            if (parsed.kind != TimeoutArgKind::Ok)
+                return fail("http-request: bad timeout");
+            timeout_sec = parsed.seconds;
+        }
+        if (!get_curl().load())
+            return fail("http-request: libcurl unavailable");
+        const long connect_sec = http_connect_timeout_sec(timeout_sec);
+        // Issue #5274: copies are off the heap before libcurl blocks.
+        (void)aura_mutation_hold_release_before_block();
+        CURL* curl = get_curl().easy_init();
+        if (curl == nullptr)
+            return fail("http-request: curl init failed");
+        struct curl_slist* req_headers = http_slist_append_fields(nullptr, headers.fields);
+        std::string result;
+        get_curl().easy_setopt(curl, CURLOPT_URL, url.c_str());
+        const bool send_body = method != "GET" && method != "HEAD" && method != "OPTIONS";
+        if (send_body) {
+            get_curl().easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
+            get_curl().easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
+        }
+        if (method == "GET")
+            get_curl().easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+        else if (method == "HEAD")
+            get_curl().easy_setopt(curl, CURLOPT_NOBODY, 1L);
+        else if (method == "POST")
+            get_curl().easy_setopt(curl, CURLOPT_POST, 1L);
+        else
+            get_curl().easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method.c_str());
+        get_curl().easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_callback());
+        get_curl().easy_setopt(curl, CURLOPT_WRITEDATA, &result);
+        get_curl().easy_setopt(curl, CURLOPT_TIMEOUT, timeout_sec);
+        get_curl().easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, connect_sec);
+        get_curl().easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+        get_curl().easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        get_curl().easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        get_curl().easy_setopt(curl, CURLOPT_USERAGENT, "aura/1.0");
+        if (method == "GET" || method == "HEAD")
+            get_curl().easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        if (req_headers != nullptr)
+            get_curl().easy_setopt(curl, CURLOPT_HTTPHEADER, req_headers);
+        // Issue #4382: same http(s) jail as http-get / http-post.
+        get_curl().easy_setopt(curl, CURLOPT_PROTOCOLS,
+                               static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+        get_curl().easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS,
+                               static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+        CURLcode res;
+        {
+            aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                     "http-request");
+            TwPlainPark park_5274;
+            res = get_curl().easy_perform(curl);
+        }
+        if (req_headers != nullptr)
+            get_curl().slist_free_all(req_headers);
+        get_curl().easy_cleanup(curl);
+        if (res != CURLE_OK)
+            return fail(http_transport_error("http-request", res));
+        auto sidx = ev.string_heap_.mint(std::move(result));
+        return types::make_string(sidx);
+    });
 
     // Issue #2626: terminal/TUI buffer + render present surface removed.
 

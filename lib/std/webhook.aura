@@ -29,15 +29,37 @@
 ;   (webhook:stats s) (webhook:audit s 10)
 ;   (webhook:stop! s)
 ;
-; A request is (hash "method" "path" "query" "headers" "body" "content-length"):
-; path has no query string, headers is keyed by lower-case name. A handler
-; answers a string (200, text/plain) or (hash "status" N "body" S "headers"
-; (hash "Name" "value")); an error it raises is answered 500.
+; A request is (hash "method" "path" "query" "headers" "body"
+; "content-length" "params" "version"): path has no query string, headers
+; is keyed by lower-case name, params holds :name captures (empty on an
+; exact path). A handler answers a string (200, text/plain) or
+; (hash "status" N "body" S "headers" (hash "Name" "value")); an error it
+; raises is answered 500. A "stream" procedure on that hash writes a
+; chunked body (webhook:stream / webhook:sse). Same path, several methods:
+; each webhook:route! is its own method set. A later route does not hide
+; an earlier one.
 ;
-; What it is not: a web framework. One request per connection (Connection:
-; close), no TLS, no chunked bodies (501), no multipart or form decoding,
-; and a body is UTF-8 text — the transport decodes bytes into a string, so
-; binary payloads are not preserved. Put a reverse proxy in front for TLS.
+; Keep-alive is opt-in per request (Connection: keep-alive) or for the
+; whole listener ("keep-alive" #t, HTTP/1.1). Otherwise the answer is
+; Connection: close, which is what existing clients that read until EOF
+; expect.
+;
+; Upgrade hook (#5882): (webhook:on-upgrade! s hook) with
+; hook = (lambda (req sock) ...). Called on the request fiber when the
+; Upgrade header is non-empty, after the body is consumed, before routing
+; and before the auth hook. req "unread" is bytes already pulled past this
+; HTTP message. Return #f to decline (normal routing). Return 'taken once
+; the hook owns sock: this server does not write and does not close.
+; Return a response hash and this server sends it. Set the hook before
+; start. A protocol that runs on this fiber holds the in-flight slot until
+; it returns; a protocol that spawns a fiber and returns 'taken releases
+; the slot and must close sock itself.
+;
+; What it is not: a web framework. No TLS, no chunked request bodies (501),
+; no multipart or form decoding, and a body is UTF-8 text — the transport
+; decodes bytes into a string, so binary payloads are not preserved. Put a
+; reverse proxy in front for TLS. Accept, receive and send park the fiber
+; on the non-blocking socket (#5716); they do not busy-wait.
 ;
 ; Needs the network effect (--grant net). Without it webhook:start! refuses
 ; by name ("could not listen on ...: effect-denied: network not granted
@@ -56,7 +78,8 @@
 ; reads counters with atomic loads (docs/stdlib/fiber-spawn.md).
 
 (export webhook:make webhook:route! webhook:start! webhook:stop! webhook:port
-        webhook:stats webhook:audit webhook:token-auth webhook:help)
+        webhook:stats webhook:audit webhook:token-auth webhook:help
+        webhook:on-upgrade! webhook:stream webhook:sse)
 
 (require "std/socket" all:)
 (require "std/string" all:)
@@ -246,34 +269,54 @@
               "query" (if (>= q 0) (string-drop target (+ q 1)) "")
               "headers" headers
               "body" ""
-              "content-length" 0)))))
+              "content-length" 0
+              "version" (car (cdr (cdr first)))
+              "params" (hash)
+              "rest" "")))))
 
-; Read one request. → the request hash, a response hash for a request this
-; server refuses to parse or size, or #f when the peer sent nothing.
-; Issue #5450: the head has one total read budget, not one per recv; a
-; deadline answers 408 with the drain flag so the client can read it.
-(define (wh-read! s sock)
-  (let ((deadline (+ (monotonic-ms) (hash-ref s "header-timeout-ms"))))
-    (let loop ((acc ""))
-      (let* ((end (string-index acc "\r\n\r\n" 0)))
-        (if (>= end 0)
-          (let* ((head (substring acc 0 end))
-                 (rest (string-drop acc (+ end 4)))
-                 (req (wh-parse-head head)))
-            (if (hash? req)
-              (wh-read-body! s sock req rest)
-              (wh-refusal 400 "malformed request\n")))
-          (if (> (string-byte-length acc) (hash-ref s "max-header"))
-            (wh-refusal 431 "request header too large\n")
-            (let ((left (- deadline (monotonic-ms))))
-              (if (<= left 0)
-                (wh-refusal 408 "request header timeout\n")
-                (let ((chunk (tcp-recv-timeout sock 4096 left)))
-                  (cond
-                    ((string? chunk) (loop (string-append acc chunk)))
-                    ((eq? chunk 'timeout) (wh-refusal 408 "request header timeout\n"))
-                    ((= (string-length acc) 0) #f)
-                    (else (wh-refusal 400 "malformed request\n"))))))))))))
+; Read one request. pending is bytes already pulled (a pipelined next
+; message, or ""). idle? is the gap after a keep-alive response: a timeout
+; with nothing buffered closes quietly, a timeout after the first byte is
+; still 408. → the request hash (with "rest"), a response hash for a
+; request this server refuses, 'cancelled, or #f when the peer sent nothing.
+; Issue #5450: the head has one total read budget, not one per recv.
+(define (wh-read! s sock pending idle?)
+  (let ((idle-budget (and idle? (= (string-length pending) 0))))
+    (let ((deadline (+ (monotonic-ms)
+                       (if idle-budget
+                         (hash-ref s "keepalive-timeout-ms")
+                         (hash-ref s "header-timeout-ms")))))
+      (let loop ((acc pending) (deadline deadline) (idle-budget idle-budget))
+        (let* ((end (string-index acc "\r\n\r\n" 0)))
+          (if (>= end 0)
+            (let* ((head (substring acc 0 end))
+                   (rest (string-drop acc (+ end 4)))
+                   (req (wh-parse-head head)))
+              (if (hash? req)
+                (wh-read-body! s sock req rest)
+                (wh-refusal 400 "malformed request\n")))
+            (if (> (string-byte-length acc) (hash-ref s "max-header"))
+              (wh-refusal 431 "request header too large\n")
+              (let ((left (- deadline (monotonic-ms))))
+                (if (<= left 0)
+                  (if (and idle-budget (= (string-length acc) 0))
+                    #f
+                    (wh-refusal 408 "request header timeout\n"))
+                  (let ((chunk (tcp-recv-timeout sock 4096 left)))
+                    (cond
+                      ((string? chunk)
+                       (if (and idle-budget (= (string-length acc) 0))
+                         (loop (string-append acc chunk)
+                               (+ (monotonic-ms) (hash-ref s "header-timeout-ms"))
+                               #f)
+                         (loop (string-append acc chunk) deadline #f)))
+                      ((eq? chunk 'timeout)
+                       (if (and idle-budget (= (string-length acc) 0))
+                         #f
+                         (wh-refusal 408 "request header timeout\n")))
+                      ((eq? chunk 'cancelled) 'cancelled)
+                      ((= (string-length acc) 0) #f)
+                      (else (wh-refusal 400 "malformed request\n")))))))))))))
 
 ; Issue #5453: Content-Length is 1*DIGIT. string->number also accepts
 ; +5, 5.0, 0x10 and whitespace; those and a comma-joined duplicate are
@@ -289,20 +332,55 @@
             #f))))
     #f))
 
-; Take at most n UTF-8 bytes from s. The transport decodes bytes into a
-; string, so an overlong body may overshoot Content-Length inside one recv;
-; cut it at a code-point boundary instead of handing the extra bytes on.
-(define (wh-take-bytes s n)
-  (if (or (<= n 0) (<= (string-byte-length s) n))
-    (if (<= n 0) "" s)
-    (let loop ((cs (string->chars s)) (used 0) (acc (list)))
-      (if (null? cs)
-        (chars->string (reverse acc))
-        (let* ((piece (chars->string (list (car cs))))
-               (blen (string-byte-length piece)))
-          (if (> (+ used blen) n)
-            (chars->string (reverse acc))
-            (loop (cdr cs) (+ used blen) (cons (car cs) acc))))))))
+; Split s into (taken rest) at n UTF-8 bytes, on a code-point boundary.
+; The transport decodes bytes into a string, so one recv can overshoot
+; Content-Length. rest is the next message when the connection persists
+; (#5883); a Connection: close answer discards it.
+(define (wh-split-bytes s n)
+  (cond
+    ((<= n 0) (list "" s))
+    ((<= (string-byte-length s) n) (list s ""))
+    (else
+     (let loop ((cs (string->chars s)) (used 0) (acc (list)))
+       (if (null? cs)
+         (list (chars->string (reverse acc)) "")
+         (let* ((piece (chars->string (list (car cs))))
+                (blen (string-byte-length piece)))
+           (if (> (+ used blen) n)
+             (list (chars->string (reverse acc)) (chars->string cs))
+             (loop (cdr cs) (+ used blen) (cons (car cs) acc)))))))))
+
+(define (wh-body-parts s n)
+  (let ((parts (wh-split-bytes s n)))
+    (hash "body" (car parts) "rest" (car (cdr parts)))))
+
+; "Connection: keep-alive, close" → token membership, case-insensitive.
+(define (wh-header-has-token? value token)
+  (let loop ((parts (string-split (string-downcase value) ",")))
+    (cond ((null? parts) #f)
+          ((string=? (string-trim (car parts)) token) #t)
+          (else (loop (cdr parts))))))
+
+(define (wh-persist? s req)
+  (let ((conn (wh-header req "connection"))
+        (ver (hash-ref req "version" "HTTP/1.1")))
+    (cond
+      ((wh-header-has-token? conn "close") #f)
+      ((wh-header-has-token? conn "keep-alive") #t)
+      ((and (hash-ref s "keep-alive") (string=? ver "HTTP/1.1")) #t)
+      (else #f))))
+
+(define (wh-hop-header? name)
+  (let ((n (string-downcase name)))
+    (or (string=? n "content-length")
+        (string=? n "transfer-encoding")
+        (string=? n "connection"))))
+
+(define (wh-has-header? headers lower)
+  (let loop ((ks (hash-keys headers)))
+    (cond ((null? ks) #f)
+          ((string=? (string-downcase (car ks)) lower) #t)
+          (else (loop (cdr ks))))))
 
 ; Read the body the head announced. → the request, or a refusal response.
 ; Issue #5450: the body gets its own total read budget after the head.
@@ -329,14 +407,16 @@
        (let* ((deadline (+ (monotonic-ms) (hash-ref s "body-timeout-ms")))
               (start (string-byte-length rest)))
          (if (>= start length)
-           (begin
-             (hash-set! req "body" (wh-take-bytes rest length))
+           (let ((parts (wh-body-parts rest length)))
+             (hash-set! req "body" (hash-ref parts "body"))
+             (hash-set! req "rest" (hash-ref parts "rest"))
              (hash-set! req "content-length" length)
              req)
            (let loop ((chunks (list rest)) (total start))
              (if (>= total length)
-               (let ((body (wh-take-bytes (apply string-append (reverse chunks)) length)))
-                 (hash-set! req "body" body)
+               (let ((parts (wh-body-parts (apply string-append (reverse chunks)) length)))
+                 (hash-set! req "body" (hash-ref parts "body"))
+                 (hash-set! req "rest" (hash-ref parts "rest"))
                  (hash-set! req "content-length" length)
                  req)
                (let ((left (- deadline (monotonic-ms))))
@@ -350,33 +430,73 @@
                        (else (wh-refusal 400 "short body\n"))))))))))))))
 
 ; Write one response and close nothing: the caller closes the socket.
-(define (wh-respond! sock resp head-only)
+; persist chooses Connection. A "stream" procedure is a chunked body: it is
+; called with (lambda (text) ...) and each text is one chunk. HEAD sends the
+; headers and does not run the stream. → bytes-accepted, or -1.
+(define (wh-extra-headers headers)
+  (let loop ((ks (hash-keys headers)) (acc ""))
+    (if (null? ks)
+      acc
+      (let ((k (car ks)))
+        (if (wh-hop-header? k)
+          (loop (cdr ks) acc)
+          (let ((v (wh-opt headers k "")))
+            (loop (cdr ks)
+                  (string-append acc k ": " (if (string? v) v (format "~a" v)) "\r\n"))))))))
+
+(define (wh-response-head status headers persist chunked body-bytes)
+  (let ((type (if (wh-has-header? headers "content-type")
+                ""
+                "Content-Type: text/plain; charset=utf-8\r\n"))
+        (len (if chunked
+               "Transfer-Encoding: chunked\r\n"
+               (string-append "Content-Length: " (number->string body-bytes) "\r\n")))
+        (conn (if persist "Connection: keep-alive\r\n" "Connection: close\r\n")))
+    (string-append "HTTP/1.1 " (number->string status) " " (wh-reason status) "\r\n"
+                   type len conn (wh-extra-headers headers) "\r\n")))
+
+(define (wh-write-chunk! sock text)
+  (if (or (not (string? text)) (= (string-byte-length text) 0))
+    #t
+    (let ((hdr (string-append (number->string (string-byte-length text) 16) "\r\n")))
+      (and (>= (wh-send-all! sock hdr) 0)
+           (>= (wh-send-all! sock text) 0)
+           (>= (wh-send-all! sock "\r\n") 0)))))
+
+(define (wh-respond-stream! sock resp status headers head-only persist)
+  (if (< (wh-send-all! sock (wh-response-head status headers persist #t 0)) 0)
+    -1
+    (if head-only
+      0
+      (let ((failed (hash "f" #f)))
+        (let ((write! (lambda (text)
+                        (if (hash-ref failed "f")
+                          #f
+                          (if (wh-write-chunk! sock text)
+                            #t
+                            (begin (hash-set! failed "f" #t) #f))))))
+          (try ((hash-ref resp "stream") write!)
+               (catch (e)
+                 (hash-set! failed "f" #t)
+                 (if (wh-cancelled? e) (error (format "~a" e)) #f)))
+          (if (hash-ref failed "f")
+            -1
+            (wh-send-all! sock "0\r\n\r\n")))))))
+
+(define (wh-respond! sock resp head-only persist)
   (let* ((status (hash-ref resp "status" 200))
          (body (if (string? (hash-ref resp "body" #f)) (hash-ref resp "body") ""))
          (headers (if (hash? (hash-ref resp "headers" #f)) (hash-ref resp "headers") (hash)))
-         (extra (let loop ((ks (hash-keys headers)) (acc ""))
-                  (if (null? ks)
-                    acc
-                    (loop (cdr ks)
-                          (let ((v (wh-opt headers (car ks) "")))
-                            (string-append acc (car ks) ": "
-                                           (if (string? v) v (format "~a" v)) "\r\n"))))))
-         (type (if (string? (hash-ref headers "Content-Type" #f))
-                 ""
-                 "Content-Type: text/plain; charset=utf-8\r\n"))
-         (sent (wh-send-all! sock
-                             (string-append "HTTP/1.1 " (number->string status) " "
-                                            (wh-reason status) "\r\n"
-                                            type
-                                            "Content-Length: " (number->string (string-byte-length body)) "\r\n"
-                                            "Connection: close\r\n"
-                                            extra
-                                            "\r\n"))))
-    (if (< sent 0)
-      -1
-      (if head-only
-        0
-        (wh-send-all! sock body)))))
+         (stream (hash-ref resp "stream" #f)))
+    (if (procedure? stream)
+      (wh-respond-stream! sock resp status headers head-only persist)
+      (let ((sent (wh-send-all! sock (wh-response-head status headers persist #f
+                                                      (string-byte-length body)))))
+        (if (< sent 0)
+          -1
+          (if head-only
+            0
+            (wh-send-all! sock body)))))))
 
 ;; ── the server ────────────────────────────────────────────────
 
@@ -397,7 +517,12 @@
 ; "health-port" (the ops port to refuse; default AURA_HTTP_PORT),
 ; "drain-ms" (15000): how long webhook:stop! lets the requests in flight
 ; finish before it cancels them; "cancel-ms" (5000): how long it then
-; waits for a cancelled handler to reach its next safepoint.
+; waits for a cancelled handler to reach its next safepoint;
+; "keep-alive" (#f): when #t, an HTTP/1.1 request with no Connection
+; header persists. A request that sends Connection: keep-alive persists
+; either way; Connection: close never does. "max-requests" (100) is the
+; cap on one connection. "keepalive-timeout-ms" (5000) is the idle gap
+; between requests; a partial next head still uses the header budget.
 (define (webhook:make opts)
   (let* ((o (if (hash? opts) opts (hash)))
          (port (max 0 (wh-int (wh-opt o "port" 0) 0)))
@@ -421,6 +546,10 @@
             "close-drain-ms" (max 0 (wh-int (wh-opt o "close-drain-ms" 250) 250))
             "drain-ms" (max 0 (wh-int (wh-opt o "drain-ms" 15000) 15000))
             "cancel-ms" (max 0 (wh-int (wh-opt o "cancel-ms" 5000) 5000))
+            "keep-alive" (if (wh-opt o "keep-alive" #f) #t #f)
+            "max-requests" (max 1 (wh-int (wh-opt o "max-requests" 100) 100))
+            "keepalive-timeout-ms" (max 1 (wh-int (wh-opt o "keepalive-timeout-ms" 5000) 5000))
+            "upgrade" #f
             "exit-ch" (channel:create 1024)
             "listener" #f
             "bound" 0
@@ -444,7 +573,58 @@
 
 ; (webhook:route! s "/path" (list "POST") handler [opts]) → the route.
 ; opts: "public" #t (anonymous writes allowed on this route), "auth" (a
-; hook for this route). Routes are fixed once the server started.
+; hook for this route). A path may name parameters: "/calls/:id/events".
+; :name is one segment, [A-Za-z_][A-Za-z0-9_-]*. Two route! calls on the
+; same path with different methods both run; a literal segment beats a
+; parameter. Routes are fixed once the server started.
+(define (wh-param-name? s)
+  (and (string? s)
+       (> (string-length s) 0)
+       (let ((c0 (string-ref s 0)))
+         (and (or (and (>= c0 65) (<= c0 90))
+                  (and (>= c0 97) (<= c0 122))
+                  (= c0 95))
+              (let loop ((i 1))
+                (if (>= i (string-length s))
+                  #t
+                  (let ((c (string-ref s i)))
+                    (and (or (and (>= c 48) (<= c 57))
+                             (and (>= c 65) (<= c 90))
+                             (and (>= c 97) (<= c 122))
+                             (= c 95)
+                             (= c 45))
+                         (loop (+ i 1))))))))))
+
+(define (wh-path-segs path)
+  (cond
+    ((not (and (string? path) (string-prefix? path "/"))) (list))
+    ((string=? path "/") (list))
+    (else (string-split (substring path 1 (string-length path)) "/"))))
+
+(define (wh-compile-path path)
+  (let loop ((segs (wh-path-segs path)) (out (list)) (names (list)) (lits 0) (nparams 0))
+    (if (null? segs)
+      (hash "segs" (reverse out) "literals" lits "nparams" nparams)
+      (let ((seg (car segs)))
+        (cond
+          ((or (string-contains? seg "?") (string-contains? seg "#") (string-contains? seg " "))
+           #f)
+          ((and (> (string-length seg) 0) (= (string-ref seg 0) 58))
+           (let ((name (substring seg 1 (string-length seg))))
+             (if (or (not (wh-param-name? name)) (member name names))
+               #f
+               (loop (cdr segs)
+                     (cons (hash "kind" "param" "name" name) out)
+                     (cons name names)
+                     lits
+                     (+ nparams 1)))))
+          (else
+           (loop (cdr segs)
+                 (cons (hash "kind" "lit" "text" seg) out)
+                 names
+                 (+ lits 1)
+                 nparams)))))))
+
 (define (webhook:route! s path methods handler . rest)
   (cond
     ((wh-running? s)
@@ -456,19 +636,25 @@
      (error (string-append "webhook:route!: " path
                            " belongs to the health server and is never routed")))
     (else
-     (let* ((o (if (and (pair? rest) (hash? (car rest))) (car rest) (hash)))
-            (auth (wh-opt o "auth" #f))
-            (route (hash "path" path
-                         "methods" (map (lambda (m)
-                                          (if (string? m)
-                                            (string-upcase m)
-                                            (error "webhook:route!: methods must be strings")))
-                                        methods)
-                         "handler" handler
-                         "public" (if (wh-opt o "public" #f) #t #f)
-                         "auth" (if (procedure? auth) auth #f))))
-       (hash-set! s "routes" (append (hash-ref s "routes") (list route)))
-       route))))
+     (let ((compiled (wh-compile-path path)))
+       (if (not (hash? compiled))
+         (error (string-append "webhook:route!: bad path pattern " path))
+         (let* ((o (if (and (pair? rest) (hash? (car rest))) (car rest) (hash)))
+                (auth (wh-opt o "auth" #f))
+                (route (hash "path" path
+                             "segs" (hash-ref compiled "segs")
+                             "literals" (hash-ref compiled "literals")
+                             "nparams" (hash-ref compiled "nparams")
+                             "methods" (map (lambda (m)
+                                              (if (string? m)
+                                                (string-upcase m)
+                                                (error "webhook:route!: methods must be strings")))
+                                            methods)
+                             "handler" handler
+                             "public" (if (wh-opt o "public" #f) #t #f)
+                             "auth" (if (procedure? auth) auth #f))))
+           (hash-set! s "routes" (append (hash-ref s "routes") (list route)))
+           route))))))
 
 (define (webhook:port s) (hash-ref s "bound"))
 
@@ -494,12 +680,6 @@
           s)))))
 
 ;; ── one request ───────────────────────────────────────────────
-
-(define (wh-find-route s path)
-  ; std/list find returns the element itself, () when nothing matches.
-  (let ((hit (find (lambda (r) (string=? (hash-ref r "path") path))
-                   (hash-ref s "routes"))))
-    (if (null? hit) #f hit)))
 
 ; → #t (allowed), #f (401), a response hash (the hook's own answer), or
 ; anything else (403).
@@ -529,30 +709,142 @@
     (cond
       ((eq? r 'failed) (wh-response 500 "handler failed\n"))
       ((string? r) (wh-response 200 r))
-      ((hash? r) (wh-response (if (number? (hash-ref r "status" #f))
-                                (wh-int (hash-ref r "status") 200)
-                                200)
-                              (if (string? (hash-ref r "body" #f)) (hash-ref r "body") "")
-                              (if (hash? (hash-ref r "headers" #f)) (hash-ref r "headers") (hash))))
+      ((hash? r)
+       (let ((resp (wh-response (if (number? (hash-ref r "status" #f))
+                                  (wh-int (hash-ref r "status") 200)
+                                  200)
+                                (if (string? (hash-ref r "body" #f)) (hash-ref r "body") "")
+                                (if (hash? (hash-ref r "headers" #f)) (hash-ref r "headers") (hash)))))
+         (if (procedure? (hash-ref r "stream" #f))
+           (hash-set! resp "stream" (hash-ref r "stream"))
+           #f)
+         resp))
       (else (wh-response 200 (format "~a" r))))))
 
+(define (wh-hex-val c)
+  (cond ((and (>= c 48) (<= c 57)) (- c 48))
+        ((and (>= c 65) (<= c 70)) (- c 55))
+        ((and (>= c 97) (<= c 102)) (- c 87))
+        (else -1)))
+
+; Percent-decode one path segment into a string. %HH is a byte; a run of
+; bytes is UTF-8. A code point already above 255 is kept as itself. An
+; invalid % sequence is left in place.
+(define (wh-utf8-append bs acc)
+  (let loop ((bs bs) (acc acc))
+    (if (null? bs)
+      acc
+      (let ((b (car bs)))
+        (cond
+          ((< b 128) (loop (cdr bs) (cons b acc)))
+          ((and (>= b 194) (<= b 223) (pair? (cdr bs))
+                (>= (car (cdr bs)) 128) (< (car (cdr bs)) 192))
+           (loop (cdr (cdr bs))
+                 (cons (+ (* (- b 192) 64) (- (car (cdr bs)) 128)) acc)))
+          ((and (>= b 224) (<= b 239) (pair? (cdr bs)) (pair? (cdr (cdr bs)))
+                (>= (car (cdr bs)) 128) (< (car (cdr bs)) 192)
+                (>= (car (cdr (cdr bs))) 128) (< (car (cdr (cdr bs))) 192)
+                (not (and (= b 224) (< (car (cdr bs)) 160)))
+                (not (and (= b 237) (> (car (cdr bs)) 159))))
+           (loop (cdr (cdr (cdr bs)))
+                 (cons (+ (* (- b 224) 4096)
+                          (* (- (car (cdr bs)) 128) 64)
+                          (- (car (cdr (cdr bs))) 128))
+                       acc)))
+          (else (loop (cdr bs) (cons 65533 acc))))))))
+
+(define (wh-pct-decode s)
+  (let ((n (string-length s)))
+    (let loop ((i 0) (bytes (list)) (chars (list)))
+      (if (>= i n)
+        (chars->string (reverse (wh-utf8-append (reverse bytes) chars)))
+        (let ((c (string-ref s i)))
+          (if (> c 255)
+            (loop (+ i 1) (list) (cons c (wh-utf8-append (reverse bytes) chars)))
+            (if (and (= c 37) (< (+ i 2) n))
+              (let ((h1 (wh-hex-val (string-ref s (+ i 1))))
+                    (h2 (wh-hex-val (string-ref s (+ i 2)))))
+                (if (or (< h1 0) (< h2 0))
+                  (loop (+ i 1) (cons c bytes) chars)
+                  (loop (+ i 3) (cons (+ (* h1 16) h2) bytes) chars)))
+              (loop (+ i 1) (cons c bytes) chars))))))))
+
+(define (wh-match-route route segs)
+  (let ((pat (hash-ref route "segs")))
+    (if (not (= (length pat) (length segs)))
+      #f
+      (let loop ((pat pat) (segs segs) (params (hash)))
+        (if (null? pat)
+          params
+          (let ((p (car pat)) (seg (car segs)))
+            (if (string=? (hash-ref p "kind") "lit")
+              (if (string=? (hash-ref p "text") seg)
+                (loop (cdr pat) (cdr segs) params)
+                #f)
+              (if (= (string-length seg) 0)
+                #f
+                (begin
+                  (hash-set! params (hash-ref p "name") (wh-pct-decode seg))
+                  (loop (cdr pat) (cdr segs) params))))))))))
+
+(define (wh-add-methods acc methods)
+  (let loop ((methods methods) (acc acc))
+    (if (null? methods)
+      acc
+      (if (member (car methods) acc)
+        (loop (cdr methods) acc)
+        (loop (cdr methods) (cons (car methods) acc))))))
+
+; Path match, then method. A literal segment outranks a parameter. Equal
+; patterns keep the earlier route. matched is every path hit, for Allow.
+(define (wh-select s segs method)
+  (let loop ((routes (hash-ref s "routes"))
+             (i 0)
+             (best #f)
+             (best-params (hash))
+             (best-score -1)
+             (matched (list)))
+    (if (null? routes)
+      (hash "route" best "params" best-params "matched" (reverse matched))
+      (let* ((route (car routes))
+             (params (wh-match-route route segs)))
+        (if (not params)
+          (loop (cdr routes) (+ i 1) best best-params best-score matched)
+          (let ((score (- (* (hash-ref route "literals") 1000000)
+                          (* (hash-ref route "nparams") 1000)
+                          i))
+                (next (cons route matched)))
+            (if (and (wh-method-ok? route method) (> score best-score))
+              (loop (cdr routes) (+ i 1) route params score next)
+              (loop (cdr routes) (+ i 1) best best-params best-score next))))))))
+
+(define (wh-allow matched)
+  (let loop ((ms matched) (acc (list)))
+    (if (null? ms)
+      (wh-join (reverse acc) ", ")
+      (loop (cdr ms) (wh-add-methods acc (hash-ref (car ms) "methods"))))))
+
 (define (wh-dispatch s req)
-  (let ((route (wh-find-route s (hash-ref req "path"))))
-    (cond
-      ((member (hash-ref req "path") wh-reserved)
-       (wh-response 404 "not found\n"))
-      ((not route)
-       (wh-response 404 "not found\n"))
-      ((not (wh-method-ok? route (hash-ref req "method")))
-       (wh-response 405 "method not allowed\n"
-                    (hash "Allow" (wh-join (hash-ref route "methods") ", "))))
-      (else
-       (let ((verdict (wh-authorize s route req)))
-         (cond ((eq? verdict #t) (wh-call route req))
-               ((eq? verdict #f)
-                (wh-response 401 "unauthorized\n" (hash "WWW-Authenticate" "Bearer")))
-               ((hash? verdict) verdict)
-               (else (wh-response 403 "forbidden\n"))))))))
+  (cond
+    ((member (hash-ref req "path") wh-reserved)
+     (wh-response 404 "not found\n"))
+    (else
+     (let ((found (wh-select s (wh-path-segs (hash-ref req "path"))
+                             (hash-ref req "method"))))
+       (cond
+         ((hash-ref found "route")
+          (begin
+            (hash-set! req "params" (hash-ref found "params"))
+            (let ((verdict (wh-authorize s (hash-ref found "route") req)))
+              (cond ((eq? verdict #t) (wh-call (hash-ref found "route") req))
+                    ((eq? verdict #f)
+                     (wh-response 401 "unauthorized\n" (hash "WWW-Authenticate" "Bearer")))
+                    ((hash? verdict) verdict)
+                    (else (wh-response 403 "forbidden\n"))))))
+         ((pair? (hash-ref found "matched"))
+          (wh-response 405 "method not allowed\n"
+                       (hash "Allow" (wh-allow (hash-ref found "matched")))))
+         (else (wh-response 404 "not found\n")))))))
 
 (define (wh-join xs sep)
   (cond ((null? xs) "")
@@ -566,56 +858,108 @@
         ((< status 500) "stat-rejected")
         (else "stat-failed")))
 
-; One accepted connection: read, dispatch, answer, account for it.
-(define (wh-connection s sock)
-  (lambda ()
-    (atomic:add! (hash-ref s "stat-inflight") 1)
+; The audit trail belongs to the server fiber; a message is a copy.
+(define (wh-record! s req status t0)
+  (atomic:add! (hash-ref s (wh-class status)) 1)
+  (if (wh-running? s)
+    (try
+      (begin
+        (atomic:add! (hash-ref s "seq") 1)
+        (channel:send (hash-ref s "audit-ch")
+                      (hash "id" (wh-counter s "seq")
+                            "method" (wh-opt req "method" "")
+                            "path" (wh-opt req "path" "")
+                            "status" status
+                            "ms" (- (monotonic-ms) t0)
+                            "bytes" (wh-opt req "content-length" 0))))
+      (catch (e) #f))
+    #f))
+
+; Issue #5882: the upgrade hook owns the socket when it returns 'taken.
+; A declined hook (#f) falls through to routing. A response hash is sent
+; as a normal HTTP answer. "unread" is bytes already read past the message.
+(define (wh-upgrade s req sock)
+  (let ((hook (hash-ref s "upgrade" #f)))
+    (if (or (not (procedure? hook)) (= (string-length (wh-header req "upgrade")) 0))
+      #f
+      (begin
+        (hash-set! req "unread" (hash-ref req "rest" ""))
+        (let ((verdict (hook req sock)))
+          (cond
+            ((eq? verdict 'taken) 'taken)
+            ((eq? verdict #f)
+             (begin (hash-remove! req "unread") #f))
+            ((hash? verdict) verdict)
+            (else #f)))))))
+
+; One accepted connection. A persisted connection loops; the socket stays
+; with this fiber, which parks in tcp-recv-timeout / tcp-send. 'taken means
+; the upgrade hook owns sock and this function must not close it.
+(define (wh-serve-conn s sock)
+  (let loop ((pending "") (nth 0))
     (let ((t0 (monotonic-ms)))
-      ; got: #f (the peer sent nothing), a request hash, or a response hash
-      ; for a request this server refuses to parse or size.
-      (let* ((got (try (wh-read! s sock) (catch (e) #f)))
-             (req (if (and (hash? got) (hash-ref got "method" #f)) got (hash)))
-             (answer (cond ((not (hash? got)) #f)
-                           ((hash-ref got "method" #f)
-                            (try (wh-dispatch s got)
-                                 (catch (e)
-                                   ; Issue #5436: a handler cancelled by
-                                   ; webhook:stop! answers nothing
-                                   (if (wh-cancelled? e)
-                                     'cancelled
-                                     (wh-response 500 "handler failed\n")))))
-                           (else got)))
+      (let* ((idle (and (> nth 0) (= (string-length pending) 0)))
+             (got (try (wh-read! s sock pending idle) (catch (e) #f)))
+             (is-req (and (hash? got) (hash-ref got "method" #f)))
+             (req (if is-req got (hash)))
+             (rest (if is-req (hash-ref got "rest" "") ""))
+             (upgrade (if is-req
+                        (try (wh-upgrade s got sock)
+                             (catch (e)
+                               (if (wh-cancelled? e)
+                                 'cancelled
+                                 (wh-response 500 "upgrade failed\n"))))
+                        #f))
+             (answer (cond
+                       ((or (eq? upgrade 'taken) (eq? upgrade 'cancelled)) upgrade)
+                       ((hash? upgrade) upgrade)
+                       ((eq? got 'cancelled) 'cancelled)
+                       ((not (hash? got)) #f)
+                       (is-req
+                        (begin
+                          (hash-remove! got "rest")
+                          (try (wh-dispatch s got)
+                               (catch (e)
+                                 ; Issue #5436: a cancelled handler answers nothing.
+                                 (if (wh-cancelled? e)
+                                   'cancelled
+                                   (wh-response 500 "handler failed\n"))))))
+                       (else got)))
              ; Issue #5454: never put an unsafe name/value on the wire.
              (resp (if (and (hash? answer)
                             (not (wh-headers-ok? (hash-ref answer "headers" (hash)))))
                      (wh-response 500 "invalid response header\n")
                      answer)))
-        (if resp
-          (begin
-            (try (wh-respond! sock resp (string=? (wh-opt req "method" "") "HEAD"))
-                 (catch (e) #f))
-            (atomic:add! (hash-ref s (wh-class (hash-ref resp "status" 200))) 1)
-            ; the audit trail belongs to the server fiber; a message is a copy
-            (if (wh-running? s)
-              (try
-                (begin
-                  (atomic:add! (hash-ref s "seq") 1)
-                  (channel:send (hash-ref s "audit-ch")
-                                (hash "id" (wh-counter s "seq")
-                                      "method" (wh-opt req "method" "")
-                                      "path" (wh-opt req "path" "")
-                                      "status" (hash-ref resp "status" 200)
-                                      "ms" (- (monotonic-ms) t0)
-                                      "bytes" (wh-opt req "content-length" 0))))
-                (catch (e) #f))
-              #f))
-          #f))
+        (cond
+          ((eq? answer 'taken)
+           (begin (wh-record! s req 101 t0) 'taken))
+          ((eq? answer 'cancelled) #f)
+          ((hash? resp)
+           (let* ((head-only (string=? (wh-opt req "method" "") "HEAD"))
+                  (persist (and (wh-persist? s req)
+                                (not (hash-ref resp "drain" #f))
+                                (< (+ nth 1) (hash-ref s "max-requests"))))
+                  (sent (try (wh-respond! sock resp head-only persist) (catch (e) -1))))
+             (wh-record! s req (hash-ref resp "status" 200) t0)
+             (if (and persist (number? sent) (>= sent 0))
+               (loop rest (+ nth 1))
+               resp)))
+          (else #f))))))
+
+(define (wh-connection s sock)
+  (lambda ()
+    (atomic:add! (hash-ref s "stat-inflight") 1)
+    (let ((finish (try (wh-serve-conn s sock) (catch (e) #f))))
       ; Issue #5450: a refusal was answered before the request body was
       ; consumed. Shut the write side down and drain the peer's remaining
       ; bytes first, so the kernel does not answer the close with RST.
-      (if (and (hash? resp) (hash-ref resp "drain" #f))
-        (try (tcp-close-graceful sock (hash-ref s "close-drain-ms")) (catch (e) #f))
-        (try (tcp-close sock) (catch (e) #f))))
+      ; 'taken: the upgrade hook owns the fd (#5882). Do not write, do not close.
+      (cond
+        ((eq? finish 'taken) #f)
+        ((and (hash? finish) (hash-ref finish "drain" #f))
+         (try (tcp-close-graceful sock (hash-ref s "close-drain-ms")) (catch (e) #f)))
+        (else
+         (try (tcp-close sock) (catch (e) #f)))))
     ; the server fiber drops this handler from its in-flight list
     (if (wh-running? s)
       (try (channel:send (hash-ref s "exit-ch") 'exit) (catch (e) #f))
@@ -714,7 +1058,7 @@
             (loop)))))))
 
 (define (wh-safe-reply s c status)
-  (try (wh-respond! c (wh-response status "server busy\n") #f) (catch (e) #f))
+  (try (wh-respond! c (wh-response status "server busy\n") #f #f) (catch (e) #f))
   ; Issue #5450: the 503 path never read the request; drain before close so
   ; the client can read the status line and body instead of ECONNRESET.
   (try (tcp-close-graceful c (hash-ref s "close-drain-ms")) (catch (e) #f)))
@@ -808,12 +1152,74 @@
         (let ((rows (wh-await reply 5000)))
           (if (pair? rows) rows (list)))))))
 
+; (webhook:on-upgrade! s hook) → hook. hook is (lambda (req sock) ...).
+; See the module comment: #f declines, 'taken owns sock, a hash is a response.
+(define (webhook:on-upgrade! s hook)
+  (cond
+    ((wh-running? s)
+     (error "webhook:on-upgrade!: the hook is fixed once the server started"))
+    ((not (procedure? hook))
+     (error "webhook:on-upgrade!: hook must be a procedure"))
+    (else
+     (hash-set! s "upgrade" hook)
+     hook)))
+
+; (webhook:stream producer [headers]) → a chunked 200 response.
+; producer is (lambda (write!) ...); write! takes a string and returns #f
+; when the socket stops accepting. An empty string is not a chunk.
+(define (webhook:stream producer . rest)
+  (if (not (procedure? producer))
+    (error "webhook:stream: usage: (webhook:stream (lambda (write!) ...) [headers])")
+    (let ((headers (if (and (pair? rest) (hash? (car rest))) (car rest) (hash))))
+      (hash "status" 200 "headers" headers "stream" producer))))
+
+(define (wh-sse-line name value)
+  (if (or (not value) (eq? value #f))
+    ""
+    (string-append name ": " (if (string? value) value (format "~a" value)) "\n")))
+
+(define (wh-sse-data text)
+  (let loop ((lines (string-split text "\n")) (acc ""))
+    (if (null? lines)
+      acc
+      (loop (cdr lines)
+            (string-append acc "data: " (string-replace (car lines) "\r" "") "\n")))))
+
+(define (wh-sse-frame data opts)
+  (let ((o (if (and (pair? opts) (hash? (car opts))) (car opts) (hash)))
+        (text (if (string? data) data (format "~a" data))))
+    (string-append (wh-sse-line "event" (hash-ref o "event" #f))
+                   (wh-sse-line "id" (hash-ref o "id" #f))
+                   (wh-sse-line "retry" (hash-ref o "retry" #f))
+                   (wh-sse-data text)
+                   "\n")))
+
+; (webhook:sse producer [headers]) → a text/event-stream response.
+; producer is (lambda (send!) ...); (send! data) or
+; (send! data (hash "event" "ping" "id" "1" "retry" "1000")).
+(define (webhook:sse producer . rest)
+  (if (not (procedure? producer))
+    (error "webhook:sse: usage: (webhook:sse (lambda (send!) ...) [headers])")
+    (let ((extra (if (and (pair? rest) (hash? (car rest))) (car rest) (hash)))
+          (headers (hash "Content-Type" "text/event-stream"
+                         "Cache-Control" "no-cache"
+                         "X-Accel-Buffering" "no")))
+      (for-each (lambda (k) (hash-set! headers k (hash-ref extra k)))
+                (hash-keys extra))
+      (webhook:stream (lambda (write!)
+                        (producer (lambda (data . opts)
+                                    (write! (wh-sse-frame data opts)))))
+                      headers))))
+
 (define (webhook:help)
   (string-append
-   "std/webhook (#5415)\n"
+   "std/webhook (#5415, #5883)\n"
    "  (webhook:make (hash [\"host\" \"127.0.0.1\"] [\"port\" 0] [\"auth\" hook] [\"max-body\" N]\n"
-   "                       [\"read-timeout-ms\" 2000] [\"close-drain-ms\" 250]))\n"
-   "  (webhook:route! s \"/path\" (list \"POST\") handler [(hash \"public\" #t)])\n"
+   "                       [\"read-timeout-ms\" 2000] [\"keep-alive\" #f]))\n"
+   "  (webhook:route! s \"/calls/:id\" (list \"GET\" \"POST\") handler [(hash \"public\" #t)])\n"
+   "  (webhook:stream (lambda (write!) ...)) (webhook:sse (lambda (send!) ...))\n"
+   "  (webhook:on-upgrade! s (lambda (req sock) ...))  ; #f | 'taken | response\n"
    "  (webhook:start! s) (webhook:port s) (webhook:stop! s)\n"
    "  (webhook:stats s) (webhook:audit s [n]) (webhook:token-auth \"token\")\n"
-   "  no auth hook: reads pass, writes are 401 unless the route is \"public\"\n"))
+   "  no auth hook: reads pass, writes are 401 unless the route is \"public\"\n"
+   "  Connection: close unless the client asks for keep-alive or \"keep-alive\" is #t\n"))

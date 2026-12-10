@@ -1,0 +1,101 @@
+; tests/suite/http_request.aura — Issue #5884
+; http-request, and headers on http-get / http-post.
+; The peer is std/webhook in this process.
+
+(require "std/test" all:)
+(require "std/webhook" all:)
+(require "std/net" all:)
+(require "std/string" all:)
+
+(test-file "http_request.aura")
+
+(define (status-of resp)
+  (let ((line (if (string=? resp "") "" (car (string-split resp "\r\n")))))
+    (if (string-prefix? line "HTTP/1.1 ")
+      (try (string->number (car (cdr (string-split line " "))))
+           (catch (e) #f))
+      #f)))
+
+(define (body-of resp)
+  (let ((end (string-index resp "\r\n\r\n" 0)))
+    (if (< end 0) "" (string-drop resp (+ end 4)))))
+
+(define (header-of resp name)
+  (let ((end (string-index resp "\r\n\r\n" 0)))
+    (let ((head (if (< end 0) resp (substring resp 0 end))))
+      (let loop ((ls (cdr (string-split head "\r\n"))))
+        (cond ((null? ls) #f)
+              ((string-prefix? (string-downcase (car ls))
+                               (string-append (string-downcase name) ":"))
+               (string-trim (string-drop (car ls) (+ 1 (string-length name)))))
+              (else (loop (cdr ls))))))))
+
+(define (err-text thunk)
+  (let ((r (try (thunk) (catch (e) e))))
+    (format "~a" r)))
+
+(define (echo-req req)
+  (let ((headers (hash-ref req "headers" (hash))))
+    (string-append
+      (hash-ref headers "content-type" "") "|"
+      (hash-ref headers "authorization" "") "|"
+      (hash-ref headers "x-trace" "") "|"
+      (hash-ref headers "content-length" "") "|"
+      (hash-ref req "body" ""))))
+
+(test-case "http-request sends headers and a byte Content-Length" (hash "issue" 5884)
+  (let ((s (webhook:make (hash "max-body" 65536))))
+    (webhook:route! s "/echo" (list "GET" "POST" "PUT") echo-req (hash "public" #t))
+    (webhook:route! s "/empty" (list "GET") (lambda (req) "") )
+    (webhook:start! s)
+    (let* ((port (webhook:port s))
+           (base (string-append "http://127.0.0.1:" (number->string port)))
+           (got (http-request "GET" (string-append base "/echo") ""
+                              (hash "Authorization" "Bearer secret" "X-Trace" "7")))
+           (posted (http-request "POST" (string-append base "/echo") "héllo"
+                                 (hash "Content-Type" "text/plain; charset=utf-8"
+                                       "Authorization" "Bearer secret")))
+           (empty (http-request "GET" (string-append base "/empty") #f (hash))))
+      (check (string-contains? got "Bearer secret"))
+      (check (string-contains? got "|7|"))
+      ; é is two UTF-8 bytes: Content-Length is 6, not the 5 code points
+      (check (string=? "text/plain; charset=utf-8|Bearer secret||6|héllo" posted))
+      (check= 6 (string-byte-length "héllo"))
+      (check= 5 (string-length "héllo"))
+      (check (string=? "" empty)))
+    (webhook:stop! s)))
+
+(test-case "http-get and http-post accept a headers hash" (hash "issue" 5884)
+  (let ((s (webhook:make (hash))))
+    (webhook:route! s "/echo" (list "GET" "POST") echo-req (hash "public" #t))
+    (webhook:start! s)
+    (let* ((port (webhook:port s))
+           (url (string-append "http://127.0.0.1:" (number->string port) "/echo"))
+           (got (http-get url (hash "Authorization" "Bearer from-get" "X-Trace" "g")))
+           (posted (http-post url "hi"
+                              (hash "Content-Type" "text/plain" "X-Trace" "9")))
+           (bearer (http-post url "{\"a\":1}" "tok")))
+      (check (string=? "|Bearer from-get|g||" got))
+      (check (string=? "text/plain||9|2|hi" posted))
+      (check (string-prefix? bearer "application/json|Bearer tok|"))
+      (check (string-suffix? bearer "|{\"a\":1}")))
+    (webhook:stop! s)))
+
+(test-case "a failed request is an error, not an empty string" (hash "issue" 5884)
+  (let ((bad (err-text (lambda ()
+                         (http-request "GET" "http://127.0.0.1:1/" "" (hash) 2)))))
+    (check (string-prefix? bad "http-request:"))
+    (check (not (string=? bad ""))))
+  (check (string-prefix?
+           (err-text (lambda () (http-request "FLY" "http://127.0.0.1/" "" (hash))))
+           "http-request: unsupported method"))
+  (check (string-prefix?
+           (err-text (lambda ()
+                       (http-request "GET" "http://127.0.0.1/" ""
+                                     (hash "X-Bad" "a\r\nInjected: yes"))))
+           "http-request: invalid header"))
+  (check (string-prefix?
+           (err-text (lambda () (http-request "GET" "http://127.0.0.1/")))
+           "http-request: usage:")))
+
+(test-finish)

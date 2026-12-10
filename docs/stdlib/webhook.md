@@ -27,10 +27,13 @@ audit trail.
 (webhook:stop! s)
 ```
 
-A request is `(hash "method" "path" "query" "headers" "body" "content-length")`:
+A request is `(hash "method" "path" "query" "headers" "body" "content-length" "params" "version")`:
 `path` has no query string, `query` is the raw query, `headers` is keyed by
-lower-case name. A handler answers a string (200, `text/plain`) or a hash
-with `status`, `body` and `headers`; an error it raises is answered 500.
+lower-case name, `params` is the `:name` captures (an empty hash on an exact
+path), `version` is the request-line token (`HTTP/1.1`). A handler answers a
+string (200, `text/plain`) or a hash with `status`, `body` and `headers`; an
+error it raises is answered 500. A `stream` procedure on that hash writes a
+chunked body (`webhook:stream`, `webhook:sse`).
 Response header names must be RFC token characters and values may not
 contain CR, LF, NUL, other CTLs or DEL; an unsafe name/value is answered
 `500 invalid response header` instead of being written (#5454).
@@ -69,11 +72,85 @@ anywhere — `GET` / `HEAD` / `OPTIONS` pass and `POST` / `PUT` / `PATCH` /
 time does not reveal where two tokens differ. The token itself belongs in a
 secret store, not in source or environment (#5417).
 
+## Routing (#5883)
+
+`webhook:route!` takes a path pattern. A segment `:name` captures one
+path segment (`name` matches `[A-Za-z_][A-Za-z0-9_-]*`). `/calls/:id` does
+not match `/calls` or `/calls/a/b`. The captured text is percent-decoded
+(`%2F` is a slash inside the segment, not a separator) and stored in
+`params`. Two registrations on the same path with different methods both
+run: the method selects the route, and a miss is `405` whose `Allow` lists
+every method registered for that path, in registration order. A literal
+segment outranks a parameter (`/calls/new` beats `/calls/:id`), and an equal
+pattern keeps the earlier route. A route that takes `GET` takes `HEAD` too.
+
+```aura
+(webhook:route! s "/items" (list "GET") (lambda (req) "list"))
+(webhook:route! s "/items" (list "POST") (lambda (req) "made") (hash "public" #t))
+(webhook:route! s "/calls/:id/events" (list "GET")
+  (lambda (req) (hash-ref (hash-ref req "params") "id")))
+```
+
+## Streaming responses (#5883)
+
+A handler may return a hash with a `stream` procedure instead of a finished
+body. The procedure is called with `write!`. Each string is one chunk
+(`Transfer-Encoding: chunked`, size in UTF-8 bytes). `write!` returns `#f`
+when the socket stops accepting; an empty string is not a chunk. `HEAD`
+sends the headers and does not run the procedure.
+
+```aura
+(webhook:route! s "/feed" (list "GET")
+  (lambda (req)
+    (webhook:stream (lambda (write!)
+                      (write! "one\n")
+                      (write! "two\n")))))
+
+(webhook:route! s "/events" (list "GET")
+  (lambda (req)
+    (webhook:sse (lambda (send!)
+                   (send! "hello")
+                   (send! "ping" (hash "event" "tick" "id" "9"))))))
+```
+
+`webhook:sse` sets `Content-Type: text/event-stream`, `Cache-Control: no-cache`
+and `X-Accel-Buffering: no`. An optional headers hash overrides those.
+The stream runs on the request fiber, so `fiber:sleep` between chunks is a
+safepoint and does not stall the accept loop. Request bodies are still
+`Content-Length` only: `Transfer-Encoding` on the request is `501`.
+
+## Keep-alive (#5883)
+
+The default answer is `Connection: close`, one request, then the socket
+closes. That is what a client that reads until EOF already does. A request
+that sends `Connection: keep-alive` is answered `Connection: keep-alive` and
+the same fiber reads the next request (bytes already pulled past
+`Content-Length` are the next message, not discarded). `"keep-alive" #t` on
+`webhook:make` makes a bare HTTP/1.1 request persist the same way.
+`Connection: close` always wins. `"max-requests"` (100) caps one connection;
+`"keepalive-timeout-ms"` (5000) is the idle gap. A partial next head still
+uses the header budget and answers `408`. A refusal that did not read the
+body (`drain`) does not persist.
+
+## Upgrade hook (#5882)
+
+`(webhook:on-upgrade! s hook)` registers `(lambda (req sock) ...)`. It runs
+on the request fiber when the `Upgrade` header is non-empty, after the body
+is consumed, **before** routing and **before** the auth hook — the hook
+authenticates itself. `req` has `"unread"`, the bytes already read past this
+HTTP message (often `""`). Return `#f` to decline and route as normal HTTP.
+Return a response hash and this server sends it. Return `'taken` once the
+hook owns `sock`: this server does not write and does not close. Set the
+hook before `webhook:start!`. A protocol that runs on this fiber holds the
+in-flight slot until it returns. A protocol that spawns a fiber and returns
+`'taken` releases the slot and must close `sock` itself.
+
 ## Request handling
 
-- **One request per connection** (`Connection: close`), HTTP/1.1 request
-  line + headers + a body with `Content-Length`. A route that takes `GET`
-  takes `HEAD` too (same handler, no body on the wire).
+- **HTTP/1.1** request line + headers + a body with `Content-Length`.
+  Accept, receive and send park the calling fiber on the non-blocking
+  socket (#5716); they do not spin. A route that takes `GET` takes `HEAD`
+  too (same handler, no body on the wire).
 - **Each request is handled on its own fiber.** The server fiber only
   accepts and accounts; the accept loop keeps serving while a handler
   works, up to `"max-inflight"` (16) at a time; beyond that a connection is
@@ -100,9 +177,10 @@ secret store, not in source or environment (#5417).
   as the head announces more; `"max-header"` bytes (16384) — `431`;
   `"max-inflight"` (16); `"read-timeout-ms"` (2000) — the default total
   budget for each of the request head and the body, with `"header-timeout-ms"`
-  / `"body-timeout-ms"` overriding it per phase; `"close-drain-ms"` (250)
+  / `"body-timeout-ms"` overriding it per phase;   `"close-drain-ms"` (250)
   — the shutdown/drain window after a refusal; `"drain-ms"` (15000) and
-  `"cancel-ms"` (5000), the two windows of `webhook:stop!`.
+  `"cancel-ms"` (5000), the two windows of `webhook:stop!`; `"keep-alive"`
+  (`#f`), `"max-requests"` (100) and `"keepalive-timeout-ms"` (5000).
 - **Read deadlines.** A peer that sends a partial head or body and stalls is
   answered `408 Request Timeout` when its phase budget (`"read-timeout-ms"`,
   default 2 s; `"header-timeout-ms"` / `"body-timeout-ms"` override it)
@@ -113,8 +191,9 @@ secret store, not in source or environment (#5417).
   bytes for up to `"close-drain-ms"`, and only then closes, so the client can
   read the status line and body instead of getting `ECONNRESET` from a close
   with unread data (#5450).
-- **Not supported:** `Transfer-Encoding: chunked` (`501`), multipart or
-  form decoding, TLS, keep-alive. `Expect: 100-continue` gets its go-ahead.
+- **Not supported:** request `Transfer-Encoding: chunked` (`501`), multipart
+  or form decoding, TLS. Response chunked and keep-alive are supported
+  (#5883). `Expect: 100-continue` gets its go-ahead.
 
 A body is UTF-8 **text**: the transport decodes bytes into a string, so
 binary payloads are not preserved (a `0x00` byte is dropped, invalid
@@ -155,8 +234,8 @@ out.
 
 ## What it is not, and where it does not run
 
-- Not a web framework or a reverse proxy: put TLS and routing prefixes in
-  front of it.
+- Not a reverse proxy: put TLS in front of it. Path patterns and methods
+  are routed here (#5883); a prefix mount is still the proxy's job.
 - **Both backends.** On `--serve-async` the transport's accept and
   receive waits park the calling fiber in the scheduler's epoll set
   (#5727), so an idle connection or listener does not hold a worker.
@@ -202,3 +281,10 @@ handler `hello`; `abc`, `5, 5`, `0x10`, `5 5`, empty, `+5`, `5.0`, `-5`,
 `1e1` and a repeated `Content-Length` are all `400`. For #5454: a
 response header value containing `\r\nInjected: yes`, and a header name
 containing the same, both answer `500` and no `Injected` line is written.
+For #5883: `GET` and `POST` registered separately on `/items` each reach
+their handler, and `PUT` is `405` with both methods in `Allow`;
+`/calls/:id/events` captures `id` (percent-decoded) and `/calls/new` beats
+`/calls/:id`; a `webhook:sse` body reassembles to `text/event-stream`
+frames; a chunked stream's two writes reassemble; `Connection: keep-alive`
+serves two requests on one socket; an upgrade hook that returns `'taken`
+owns the socket, `#f` falls through, and a response hash is sent as HTTP.
