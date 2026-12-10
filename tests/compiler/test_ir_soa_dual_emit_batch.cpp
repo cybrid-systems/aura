@@ -387,9 +387,9 @@ static void ac2254_soa_only_default() {
           "AC1: soa_only_path_total bump site in lowering_impl.cpp");
     CHECK(low.find("g_residual_aos_bridge_total_atomic().fetch_add") != std::string::npos,
           "AC1: residual_aos_bridge_total bump site in lowering_impl.cpp");
-    // AC4: 2 metric fields in observability_metrics.h
-    CHECK(met.find("soa_only_path_total{0}") != std::string::npos,
-          "AC4: soa_only_path_total field");
+    // AC4: the residual-bridge metric field is in observability_metrics.h; the
+    // soa_only_path SSOT is the process atomic asserted in AC1 (its
+    // CompilerMetrics mirror was declared but never written and is gone).
     CHECK(met.find("residual_aos_bridge_total{0}") != std::string::npos,
           "AC4: residual_aos_bridge_total field");
     // AC2: IRInstructionView is the small POD view (per #1920 Phase 2)
