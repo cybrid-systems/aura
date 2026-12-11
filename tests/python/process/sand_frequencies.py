@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Issue #5188 and #5190: frequencies under the default Restricted preset.
+"""Issues #5188 #5190 #5897: frequencies under the default Restricted preset.
 
 hash-set! on a hash that has not been published to a workspace does not
-need Mutate. A hash stored with define has been published: in-place
-hash-set! is still denied. Requiring std/hash and std/iter in either
-order keeps the hash shape (length 2, "a" -> 2).
+need Mutate. Issue #5897 extends that to a published table in a
+single-tenant kernel: hash data is not code mutation, so in-place
+hash-set! on a define-published hash is admitted (multi-tenant still
+needs Mutate; tests/compiler/test_prod_rebind_hash.cpp pins that face).
+Requiring std/hash and std/iter in either order keeps the hash shape
+(length 2, "a" -> 2).
 """
 
 from __future__ import annotations
@@ -69,7 +72,7 @@ class TestFrequenciesRestricted(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("#t 2 2", p.stdout.replace("\n", " "))
 
-    def test_local_let_hash_set_and_published_still_denied(self) -> None:
+    def test_local_let_hash_set_ok_and_published_is_data(self) -> None:
         p = _run(
             '(require "std/hash" all:)\n'
             "(define (local-count)\n"
@@ -89,8 +92,9 @@ class TestFrequenciesRestricted(unittest.TestCase):
         lines = [ln.strip() for ln in p.stdout.splitlines() if ln.strip()]
         self.assertEqual(lines[0], "1")
         self.assertEqual(lines[1], "1 2")
-        self.assertEqual(lines[2], "denied")
-        self.assertEqual(lines[3], "denied")
+        # Issue #5897: single-tenant published-table writes are data.
+        self.assertEqual(lines[2], "ok")
+        self.assertEqual(lines[3], "ok")
         self.assertEqual(lines[4], "2")
 
 

@@ -337,9 +337,9 @@ CASES = (
         "sand_frequencies.TestFrequenciesRestricted.test_iter_then_hash_is_a_hash",
     ),
     (
-        0,
-        "test_local_let_hash_set_and_published_still_denied",
-        "sand_frequencies.TestFrequenciesRestricted.test_local_let_hash_set_and_published_still_denied",
+        5897,
+        "test_local_let_hash_set_ok_and_published_is_data",
+        "sand_frequencies.TestFrequenciesRestricted.test_local_let_hash_set_ok_and_published_is_data",
     ),
 )
 

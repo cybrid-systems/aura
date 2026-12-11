@@ -128,17 +128,21 @@ class Presets(unittest.TestCase):
     def test_prod_grant_mutate_rebind_is_narrow(self) -> None:
         # Multi-tenant turns off the single-tenant mutate:* exemption, so
         # rebind is admitted only by the narrow grant. set-code, set-body,
-        # and write stay denied. The body still runs (no-workspace), which
-        # is the audited gate, not a capability skip.
+        # and write stay denied. Issue #5894: a file source is the audited
+        # rebind workspace now, so the granted rebind really runs (#t) and
+        # the new define takes effect; the probe file carries the target.
         probe = (
+            "(define (probe-target) 1)\n"
             '(display (try (mutate :set-body "nope" "(define nope 1)") '
             '(catch (e) (format "~a" e)))) (newline)\n'
             '(display (try (set-code "(define x 1)") '
             '(catch (e) (format "~a" e)))) (newline)\n'
-            '(display (try (mutate :rebind "params" "(quote ((a . 1)))" "hot") '
+            '(display (try (mutate :rebind "probe-target" '
+            '"(define (probe-target) 2)" "hot") '
             '(catch (e) (format "~a" e)))) (newline)\n'
             '(display (try (write-file "out.txt" "hi") '
             '(catch (e) (format "~a" e)))) (newline)\n'
+            "(display (probe-target)) (newline)\n"
         )
         denied = self.run_file("probe.aura", probe, "--preset", "prod", AURA_MULTI_TENANT="1")
         self.assertIn("op=mutate:rebind", denied.stdout + denied.stderr)
@@ -153,12 +157,13 @@ class Presets(unittest.TestCase):
         )
         self.assertEqual(granted.returncode, 0, granted.stdout + granted.stderr)
         lines = [ln.strip() for ln in granted.stdout.splitlines() if ln.strip()]
-        self.assertGreaterEqual(len(lines), 4, granted.stdout)
+        self.assertGreaterEqual(len(lines), 5, granted.stdout)
         self.assertIn("op=mutate:set-body", lines[0])
         self.assertIn("op=set-code", lines[1])
-        self.assertIn("no-workspace", lines[2])
+        self.assertEqual(lines[2], "#t", "the narrow grant admits the rebind")
         self.assertNotIn("effect-denied", lines[2])
         self.assertIn("write not granted", lines[3])
+        self.assertEqual(lines[4], "2", "the rebound define is live")
         self.assertIn("caps=read,mutate:rebind", granted.stderr)
         self.assertNotIn("write", granted.stderr)
         self.assertFalse((self.cwd / "out.txt").exists())
