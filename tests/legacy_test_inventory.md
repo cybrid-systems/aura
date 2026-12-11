@@ -1533,7 +1533,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_predicate_memo_boundary_selective.cpp` (—) [domain_suite, theme_compiler] — AC1: mutate binding used in one predicate → only that memo entry drops
 - `tests/compiler/test_prim_add_hidden.cpp` (—) [small, domain_suite, theme_compiler] — AC1: lookup() finds a hidden body, so (query :op) / (mutate :op) still work
 - `tests/compiler/test_primfn_arith_overlay.cpp` (—) [domain_suite, theme_compiler] — AC1: a small lambda and a function pointer are PrimFn, not std::function
-- `tests/compiler/test_prod_rebind_hash.cpp` (—) [domain_suite, theme_compiler] — mutation.
+- `tests/compiler/test_prod_rebind_hash.cpp` (—) [domain_suite, theme_compiler] — nested-literal commit, hash data mutation, rebind add-path install.
 - `tests/compiler/test_production_readiness_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — tests/compiler/test_production_readiness_batch.cpp
 - `tests/compiler/test_production_security_defaults.cpp` (—) [domain_suite, theme_compiler] — AC1: apply_production_security_defaults → Restricted (unset AURA_SANDBOX)
 - `tests/compiler/test_provenance_blame_hygiene.cpp` (—) [domain_suite, theme_compiler] — Issue #1877 (#1978 renamed): issue# moved from filename to header.

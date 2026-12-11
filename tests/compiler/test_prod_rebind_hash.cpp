@@ -1,6 +1,6 @@
 // @category: unit
-// @reason: Issues #5894 #5893 #5897 — file rebind workspace, nested-literal commit, hash data
-// mutation.
+// @reason: Issues #5894 #5893 #5897 #5901 — file rebind workspace,
+// nested-literal commit, hash data mutation, rebind add-path install.
 //
 //   #5894: with only mutate:rebind granted, a source program is the live
 //          rebind workspace (audited). set-code and mutate:set-body stay denied.
@@ -8,6 +8,9 @@
 //          commitable. The next rebind is not commit-not-ready.
 //   #5897: hash-set! on a published table is ordinary data, not code
 //          mutation, for a single-tenant kernel. Multi-tenant still needs Mutate.
+//   #5901: mutate:rebind of a missing name adds a define and installs it
+//          (bound + source), instead of returning #t with the name unbound
+//          or persist-rejecting the boundary under Production/Full.
 
 #include "test_harness.hpp"
 
@@ -203,12 +206,92 @@ void test_5897_hash_data() {
     g_capability_registry().clear_for_test();
 }
 
+// Issue #5901: a rebind of a name with no existing Define was a silent
+// no-op. The add path returned #t before copying the existing-name
+// pipeline's post-link work, so the new name never bound into top_env and
+// Production/Full persist-rejected the boundary at the outermost
+// post-mutate-typecheck gate. The add path now runs the same gates and
+// env refresh, and appends the form to the workspace source.
+void test_5901_rebind_add_path() {
+    std::println("\n--- #5901: rebind add-path installs the new define ---");
+    g_capability_registry().clear_for_test();
+    aura::compiler::typed_audit::apply_production_audit_defaults();
+    {
+        CompilerService cs;
+        auto& ev = cs.evaluator();
+        ev.set_effect_sandbox_mode(1);
+        set_mode(SandboxMode::Restricted);
+        ev.set_capability_tenant_id(0);
+        if (::aura::core::current_mutation_epoch() == 0)
+            ::aura::core::bump_mutation_epoch();
+        const auto epoch = ::aura::core::current_mutation_epoch();
+        g_capability_registry().emit_rebind_grant(/*tenant=*/0, epoch, epoch);
+        const auto st = ev.enter_soft_session(/*extra=*/0, /*with_mutate=*/false);
+        CHECK(st.active && !st.refused, "prod add-path session active");
+        const char* src = "(define (anchor5901) 1)\n";
+        CHECK(ev.adopt_loaded_source_workspace(src), "entry source installs a workspace");
+        auto defined = cs.eval(src);
+        CHECK(defined.has_value() && !is_error(*defined), "entry source evaluates");
+
+        auto add_scalar = cs.eval(R"aura((mutate :rebind "fresh5901" "42" "add-scalar"))aura");
+        CHECK(add_scalar.has_value() && is_bool(*add_scalar) && as_bool(*add_scalar),
+              std::format("prod add of a scalar: {}", failure_text(cs, add_scalar)));
+        auto scalar = cs.eval("fresh5901");
+        CHECK(scalar.has_value() && is_int(*scalar) && as_int(*scalar) == 42,
+              std::format("added scalar binds: {}", failure_text(cs, scalar)));
+
+        auto add_fn =
+            cs.eval(R"aura((mutate :rebind "freshfn5901" "(lambda (x) (+ x 1))" "add-fn"))aura");
+        CHECK(add_fn.has_value() && is_bool(*add_fn) && as_bool(*add_fn),
+              std::format("prod add of a lambda: {}", failure_text(cs, add_fn)));
+        auto call = cs.eval("(freshfn5901 41)");
+        CHECK(call.has_value() && is_int(*call) && as_int(*call) == 42,
+              std::format("added lambda calls: {}", failure_text(cs, call)));
+
+        auto anchor = cs.eval("(anchor5901)");
+        CHECK(anchor.has_value() && is_int(*anchor) && as_int(*anchor) == 1,
+              std::format("sibling define still evaluates: {}", failure_text(cs, anchor)));
+
+        // The #5412 source append keeps the new form across eval-current.
+        CHECK(cs.eval("(eval-current)").has_value(), "eval-current after an add");
+        auto scalar_after = cs.eval("fresh5901");
+        CHECK(
+            scalar_after.has_value() && is_int(*scalar_after) && as_int(*scalar_after) == 42,
+            std::format("added scalar survives eval-current: {}", failure_text(cs, scalar_after)));
+        auto call_after = cs.eval("(freshfn5901 41)");
+        CHECK(call_after.has_value() && is_int(*call_after) && as_int(*call_after) == 42,
+              std::format("added lambda survives eval-current: {}", failure_text(cs, call_after)));
+        g_capability_registry().clear_for_test();
+    }
+    aura::compiler::typed_audit::reset_production_audit_defaults_for_test();
+
+    // Soft/Off face: the same add must bind without the Production gates.
+    {
+        CompilerService cs;
+        auto installed = cs.eval(R"aura((set-code "(define (anchor5901b) 1)"))aura");
+        CHECK(installed.has_value() && !is_error(*installed),
+              std::format("soft set-code: {}", failure_text(cs, installed)));
+        CHECK(cs.eval("(eval-current)").has_value(), "soft eval-current");
+        auto add = cs.eval(R"aura((mutate :rebind "soft5901" "7" "soft-add"))aura");
+        CHECK(add.has_value() && is_bool(*add) && as_bool(*add),
+              std::format("soft add: {}", failure_text(cs, add)));
+        auto v = cs.eval("soft5901");
+        CHECK(v.has_value() && is_int(*v) && as_int(*v) == 7,
+              std::format("soft added name binds: {}", failure_text(cs, v)));
+        CHECK(cs.eval("(eval-current)").has_value(), "soft eval-current after add");
+        auto v2 = cs.eval("soft5901");
+        CHECK(v2.has_value() && is_int(*v2) && as_int(*v2) == 7,
+              std::format("soft added name survives eval-current: {}", failure_text(cs, v2)));
+    }
+}
+
 } // namespace
 
 int main() {
     test_5894_file_workspace();
     test_5893_nested_literal();
     test_5897_hash_data();
+    test_5901_rebind_add_path();
     std::println("\n=== prod rebind/hash: {} passed, {} failed ===", aura::test::g_passed,
                  aura::test::g_failed);
     return aura::test::g_failed == 0 ? 0 : 1;

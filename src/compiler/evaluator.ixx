@@ -4906,6 +4906,10 @@ public:
     // only after the rebind passes its gates.
     bool queue_workspace_source_patch_for_define(const std::string& new_code,
                                                  aura::ast::NodeId define_node);
+    // mutate:rebind add-path: a name with no existing Define appends the
+    // canonical form instead of replacing a span. Same queue/commit pair,
+    // so a rejected add discards it with the rest.
+    bool queue_workspace_source_append_define(const std::string& name, const std::string& new_code);
     bool commit_pending_workspace_source_patch();
     void discard_pending_workspace_source_patch() noexcept;
     // Phase 4: JIT-execute an Aura source string and return the result.

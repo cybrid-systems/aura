@@ -19563,6 +19563,22 @@ bool Evaluator::queue_workspace_source_patch_for_define(const std::string& new_c
     return true;
 }
 
+bool Evaluator::queue_workspace_source_append_define(const std::string& name,
+                                                     const std::string& new_code) {
+    if (!workspace_source_text_valid_ || workspace_source_text_.empty() ||
+        workspace_flat_ == nullptr)
+        return false;
+    if (name.empty())
+        return false;
+    pending_workspace_source_patch_ = workspace_source_text_;
+    if (pending_workspace_source_patch_.back() != '\n')
+        pending_workspace_source_patch_ += '\n';
+    pending_workspace_source_patch_ += canonical_define_source(name, new_code);
+    pending_workspace_source_patch_ += '\n';
+    pending_workspace_source_patch_valid_ = true;
+    return true;
+}
+
 bool Evaluator::commit_pending_workspace_source_patch() {
     if (pending_workspace_source_patch_valid_ == false)
         return false;

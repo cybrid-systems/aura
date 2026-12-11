@@ -3398,10 +3398,11 @@ std::optional<EvalValue> RegSplitParts::rebind_find_target(Evaluator& ev, aura::
     return std::nullopt;
 }
 
-EvalValue RegSplitParts::rebind_add_new_define(Evaluator& ev, aura::ast::FlatAST& flat,
-                                               const std::string& name, aura::ast::SymId sym,
-                                               std::uint64_t code_idx, std::span<const EvalValue> a,
-                                               const MakeErrorVal& mev, bool& ok) {
+template <typename Guard>
+std::optional<EvalValue> RegSplitParts::rebind_add_new_define(
+    Evaluator& ev, aura::ast::FlatAST& flat, const std::string& name, aura::ast::SymId sym,
+    std::uint64_t code_idx, std::span<const EvalValue> a, const MakeErrorVal& mev, bool& ok,
+    Guard& guard, aura::ast::NodeId& new_define_out) {
     auto safe_str = [&ev](const EvalValue& v, std::string fallback = {}) -> std::string {
         if (!is_string(v))
             return fallback;
@@ -3477,6 +3478,7 @@ EvalValue RegSplitParts::rebind_add_new_define(Evaluator& ev, aura::ast::FlatAST
             }
         }
         std::string summary = (a.size() > 2 && is_string(a[2])) ? safe_str(a[2]) : "add " + name;
+        const std::uint64_t cone_log_before_4682 = flat.mutation_log_size();
         auto new_define = flat.add_define(sym, new_value);
         // Issue #4360: link onto flat.root (see link_added_define_onto_root).
         if (!link_added_define_onto_root(flat, new_define)) {
@@ -3484,13 +3486,39 @@ EvalValue RegSplitParts::rebind_add_new_define(Evaluator& ev, aura::ast::FlatAST
             return mev("stale-ref", "rebind add: define not on root");
         }
         flat.add_mutation(new_define, "add", name, summary, summary);
+        // An add installs a brand-new define; the existing-name path's
+        // set_child aligned the new body before any gate ran. Do the same
+        // for the add so the post-mutate typecheck sees live NodeIds.
+        flat.force_align_subtree_gen(new_value);
+        flat.force_align_subtree_gen(new_define);
         // Mark all defines dirty so cached IR for siblings gets invalidated.
         if (ev.mark_all_defines_dirty_fn_)
             ev.mark_all_defines_dirty_fn_();
         // Also update dep_graph_ and IR cache (lightweight + heavy hooks).
         if (ev.pre_cache_workspace_defines_fn_)
             ev.pre_cache_workspace_defines_fn_();
-        return make_bool(true);
+        // The add used to return #t straight from here: no typecheck, no
+        // hard gate, no env refresh, no source patch. Under Production/Full
+        // the outermost #3658 gate then re-ran the typecheck on a define the
+        // primitive never gated and rejected the boundary (persist-reject
+        // post-mutate-typecheck), while every preset left the new name
+        // unbound even when it reported #t. Run the same post-link pipeline
+        // the existing-name path runs, keyed on the new Define.
+        new_define_out = new_define;
+        RegSplitParts::rebind_propagate_and_source(ev, flat, name, sym, {}, new_value, code_idx);
+        RegSplitParts::rebind_invalidate_ir(ev, flat, name, new_define, sym, cone_log_before_4682);
+        if (auto err = RegSplitParts::rebind_typecheck_and_gate(ev, flat, guard, new_define, {},
+                                                                name, mev, ok))
+            return *err;
+        // Issue #5412 parity: keep the new define in the workspace source so
+        // the next eval-current re-installs it instead of dropping it. A
+        // workspace without text (flat only) keeps the flat and skips.
+        if (ev.queue_workspace_source_append_define(name, ev.string_at(code_idx)))
+            (void)ev.commit_pending_workspace_source_patch();
+        RegSplitParts::rebind_refresh_env(ev, flat, name, new_value, new_define);
+        ev.note_rebind_light_focus(name);
+        ev.defines_bound_flat_ = ev.workspace_flat_;
+        return std::nullopt;
     }
     std::unreachable();
 }
@@ -4254,8 +4282,18 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         if (auto err =
                 RegSplitParts::rebind_find_target(ev, flat, name, sym, a, mev, ok, old_define))
             return *err;
-        if (old_define == aura::ast::NULL_NODE)
-            return RegSplitParts::rebind_add_new_define(ev, flat, name, sym, code_idx, a, mev, ok);
+        if (old_define == aura::ast::NULL_NODE) {
+            aura::ast::NodeId added_define = aura::ast::NULL_NODE;
+            if (auto err = RegSplitParts::rebind_add_new_define(ev, flat, name, sym, code_idx, a,
+                                                                mev, ok, guard, added_define)) {
+                rebind_after_rejected.failed = true;
+                return *err;
+            }
+            ok = true;
+            rebind_after_rejected.failed = false;
+            ev.defines_bound_flat_ = ev.workspace_flat_;
+            return make_bool(true);
+        }
 
         aura::ast::NodeId new_value = aura::ast::NULL_NODE;
         std::size_t size_before_parse = 0;

@@ -714,10 +714,11 @@ struct RegSplitParts {
         Evaluator& ev, aura::ast::FlatAST& flat, const std::string& name, aura::ast::SymId sym,
         std::span<const EvalValue> a, const MakeErrorVal& mev, bool& ok,
         aura::ast::NodeId& old_define);
-    static EvalValue rebind_add_new_define(Evaluator& ev, aura::ast::FlatAST& flat,
-                                           const std::string& name, aura::ast::SymId sym,
-                                           std::uint64_t code_idx, std::span<const EvalValue> a,
-                                           const MakeErrorVal& mev, bool& ok);
+    template <typename Guard>
+    static std::optional<EvalValue> rebind_add_new_define(
+        Evaluator& ev, aura::ast::FlatAST& flat, const std::string& name, aura::ast::SymId sym,
+        std::uint64_t code_idx, std::span<const EvalValue> a, const MakeErrorVal& mev, bool& ok,
+        Guard& guard, aura::ast::NodeId& new_define);
     static std::optional<EvalValue> rebind_parse_value(
         Evaluator& ev, aura::ast::FlatAST& flat, aura::ast::SymId sym,
         aura::ast::NodeId& old_define, std::uint64_t code_idx, const MakeErrorVal& mev, bool& ok,
