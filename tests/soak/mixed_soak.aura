@@ -77,7 +77,7 @@
 
 (define (serve-one sock)
   (let loop ()
-    (let ((line (tcp-recv-timeout sock 4096 250)))
+    (let ((line (tcp-recv-timeout sock 4096 5000)))
       (if (string? line)
         (begin
           (set! requests (+ requests 1))
@@ -101,13 +101,22 @@
       (let loop ()
         (if stop
           (tcp-close sock)
-          (begin
-            (tcp-send sock "PING\n")
-            (tcp-recv-timeout sock 64 100)
-            ;; Yield for the rest of a 20 ms cadence without a timer thread.
-            (let ((until (+ (monotonic-ms) 20)))
-              (while (< (monotonic-ms) until) (fiber:yield)))
-            (loop))))
+          (let ((sent (tcp-send sock "PING\n")))
+            (if (and (number? sent) (< sent 0))
+              ;; The server closed the connection; reconnect instead of
+              ;; spinning on a dead socket.
+              (begin (tcp-close sock) (client-loop))
+              (begin
+                ;; #5722: pace in recv, which parks the fiber body
+                ;; (TwPlainPark). A busy fiber:yield loop never certifies
+                ;; the body, so a stalled client made every GC slice stand
+                ;; down (gc-fiber-bodies-uncertified=1) while the heap grew.
+                ;; First recv drains the OK (returns at once); the second
+                ;; has no data and parks ~20 ms, which is the pace and the
+                ;; certification point.
+                (tcp-recv-timeout sock 64 20)
+                (tcp-recv-timeout sock 64 20)
+                (loop))))))
       #f)))
 
 ;; One isolated trial, with a rebind inside the child workspace.
