@@ -10,6 +10,7 @@
 module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "core/fiber_context.hh"          // Issue #4735: try-body stderr face
+#include "regex_utf8.hh"                  // Issue #5892: code-point regex
 
 #include "primitives_detail.h"
 #include "runtime_shared.h"
@@ -443,10 +444,15 @@ void RegSplitParts::register_math_regex_primitives(
             if (pat.size() > regex_max || sub.size() > regex_max)
                 return bump_regex_error("regex-match?", "regex input exceeds size limit");
             // Issue #2479: timed regex_search (ReDoS budget).
+            // Issue #5892: ASCII stays on the byte engine. Any non-ASCII
+            // byte counts code points, matching string-index.
             auto [st, matched] = run_regex_timed<bool>(
                 [pat, sub]() {
-                    std::regex re(pat);
-                    return std::regex_search(sub, re);
+                    if (regex_text_is_ascii(pat) && regex_text_is_ascii(sub)) {
+                        std::regex re(pat);
+                        return std::regex_search(sub, re);
+                    }
+                    return regex_search_codepoints(pat, sub);
                 },
                 regex_to_ms);
             if (st != RegexRunStatus::Ok)
@@ -474,6 +480,12 @@ void RegSplitParts::register_math_regex_primitives(
             };
             auto [st, out] = run_regex_timed<FindOut>(
                 [pat, sub]() {
+                    // Issue #5892: the match is a code-point slice of the
+                    // subject, so string-index / substring agree with it.
+                    if (!regex_text_is_ascii(pat) || !regex_text_is_ascii(sub)) {
+                        const auto found = regex_find_codepoints(pat, sub);
+                        return FindOut{found.found, found.match};
+                    }
                     FindOut o;
                     std::regex re(pat);
                     std::smatch m;
@@ -509,8 +521,14 @@ void RegSplitParts::register_math_regex_primitives(
                 return bump_regex_error("regex-replace", "regex input exceeds size limit");
             auto [st, result] = run_regex_timed<std::string>(
                 [pat, sub, rep]() {
-                    std::regex re(pat);
-                    return std::regex_replace(sub, re, rep);
+                    // Issue #5892: a non-ASCII subject is replaced per code
+                    // point. The replacement text may itself be non-ASCII;
+                    // only the pattern and the subject choose the engine.
+                    if (regex_text_is_ascii(pat) && regex_text_is_ascii(sub)) {
+                        std::regex re(pat);
+                        return std::regex_replace(sub, re, rep);
+                    }
+                    return regex_replace_codepoints(pat, sub, rep);
                 },
                 regex_to_ms);
             if (st != RegexRunStatus::Ok)
@@ -535,6 +553,11 @@ void RegSplitParts::register_math_regex_primitives(
                 return bump_regex_error("regex-split", "regex input exceeds size limit");
             auto [st, parts] = run_regex_timed<std::vector<std::string>>(
                 [pat, sub]() {
+                    // Issue #5892: split boundaries are code points. A
+                    // trailing empty segment stays dropped, as the byte
+                    // token iterator drops it.
+                    if (!regex_text_is_ascii(pat) || !regex_text_is_ascii(sub))
+                        return regex_split_codepoints(pat, sub);
                     std::regex re(pat);
                     std::sregex_token_iterator it(sub.begin(), sub.end(), re, -1);
                     std::sregex_token_iterator end;

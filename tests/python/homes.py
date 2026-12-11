@@ -613,6 +613,21 @@ HOMES: tuple[Home, ...] = (
         note="query: program semantic view: define records, spans, callers/callees, help coverage.",
     ),
     _h(
+        "regex",
+        "aura",
+        "tests/suite/regex_codepoints.aura",
+        ("regex-find", "regex-match?", "regex-replace", "regex-split", "std/regex"),
+        tag="regex",
+        requires=("std/regex",),
+        body='(check= "陈" (regex-find "." "陈"))',
+        roots=(
+            "src/compiler/evaluator_primitives_math.cpp",
+            "src/compiler/regex_utf8.hh",
+            "lib/std/regex.aura",
+        ),
+        note="regex-find, regex-match?, regex-replace, and regex-split count Unicode code points.",
+    ),
+    _h(
         "cli/help",
         "python",
         "tests/python/process/test_cli_help.py",
