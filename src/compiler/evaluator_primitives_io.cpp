@@ -514,6 +514,166 @@ namespace {
         }
         return false;
     }
+
+    // Issue #5895: one completed transfer. `status` is the last status
+    // line (redirect hops replace it). Header names are lowercase. A
+    // repeated name is joined with ", ".
+    struct HttpCaptured {
+        int status = 0;
+        std::string body;
+        std::vector<std::pair<std::string, std::string>> headers;
+    };
+
+    void http_ascii_lower(std::string& text) {
+        for (char& ch : text) {
+            if (ch >= 'A' && ch <= 'Z')
+                ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+
+    std::string http_trim_copy(std::string_view raw) {
+        while (!raw.empty() && (raw.front() == ' ' || raw.front() == '\t'))
+            raw.remove_prefix(1);
+        while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\t' || raw.back() == '\r' ||
+                                raw.back() == '\n'))
+            raw.remove_suffix(1);
+        return std::string(raw);
+    }
+
+    // "HTTP/1.1 200 OK" / "HTTP/2 200". False when the line is a field.
+    bool http_status_code(std::string_view line, int& status) {
+        // "HTTP/2 200" is 10 bytes; "HTTP/1.1 200 OK" is longer.
+        if (line.size() < 10 || line[0] != 'H' || line[1] != 'T' || line[2] != 'T' ||
+            line[3] != 'P' || line[4] != '/')
+            return false;
+        const auto sp = line.find(' ');
+        if (sp == std::string_view::npos || sp + 1 >= line.size())
+            return false;
+        int code = 0;
+        std::size_t i = sp + 1;
+        if (line[i] < '0' || line[i] > '9')
+            return false;
+        while (i < line.size() && line[i] >= '0' && line[i] <= '9') {
+            code = code * 10 + (line[i] - '0');
+            if (code > 999)
+                return false;
+            ++i;
+        }
+        status = code;
+        return true;
+    }
+
+    void http_note_header(HttpCaptured& cap, std::string_view raw) {
+        while (!raw.empty() && (raw.back() == '\n' || raw.back() == '\r'))
+            raw.remove_suffix(1);
+        if (raw.empty())
+            return;
+        int status = 0;
+        if (http_status_code(raw, status)) {
+            cap.status = status;
+            cap.headers.clear();
+            return;
+        }
+        const auto colon = raw.find(':');
+        if (colon == std::string_view::npos || colon == 0)
+            return;
+        std::string name = http_trim_copy(raw.substr(0, colon));
+        http_ascii_lower(name);
+        if (name.empty())
+            return;
+        std::string value = http_trim_copy(raw.substr(colon + 1));
+        for (auto& field : cap.headers) {
+            if (field.first == name) {
+                field.second.append(", ");
+                field.second.append(value);
+                return;
+            }
+        }
+        cap.headers.emplace_back(std::move(name), std::move(value));
+    }
+
+    std::size_t http_header_callback(char* ptr, std::size_t size, std::size_t nmemb,
+                                     void* userdata) {
+        if (ptr == nullptr || userdata == nullptr)
+            return 0;
+        const std::size_t nbytes = size * nmemb;
+        http_note_header(*static_cast<HttpCaptured*>(userdata), std::string_view(ptr, nbytes));
+        return nbytes;
+    }
+
+    // Same open-addressed publish as the stats hashes. Void means the
+    // table could not be built; a successful empty table is still a hash.
+    EvalValue http_kv_hash(Evaluator& ev, std::span<const std::pair<std::string, EvalValue>> kv) {
+        std::size_t ncap = 16;
+        while (ncap < kv.size() * 2 + 8)
+            ncap *= 2;
+        auto* ht = FlatHashTable::create(ncap);
+        if (ht == nullptr)
+            return make_void();
+        auto* meta = ht->metadata();
+        auto* keys = ht->keys();
+        auto* vals = ht->values();
+        const auto hcap = ht->capacity;
+        for (const auto& [key, value] : kv) {
+            std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
+            for (char c : key)
+                h = (h ^ static_cast<std::uint8_t>(c)) * ::aura::compiler::stats::kFnvPrime;
+            const auto fp = ::aura::compiler::hash::fingerprint(h);
+            const auto kidx = static_cast<std::uint64_t>(ev.push_string_heap(key));
+            bool inserted = false;
+            for (std::size_t at = 0; at < hcap; ++at) {
+                const auto idx = ((h >> 1) + at) & (hcap - 1);
+                if (meta[idx] == ::aura::compiler::hash::kEmptySlot) {
+                    meta[idx] = fp;
+                    keys[idx] = make_string(kidx).val;
+                    vals[idx] = value.val;
+                    ht->size++;
+                    inserted = true;
+                    break;
+                }
+            }
+            if (!inserted) {
+                FlatHashTable::destroy(ht);
+                return make_void();
+            }
+        }
+        std::size_t hidx = 0;
+        {
+            std::scoped_lock slock(ev.alloc_storage_lock_);
+            hidx = g_hash_tables.size();
+            g_hash_tables.push_back(ht);
+            aura_hash_stamp_new_table_owner();
+        }
+        return make_hash(hidx);
+    }
+
+    EvalValue http_response_value(Evaluator& ev, const HttpCaptured& cap) {
+        std::vector<std::pair<std::string, EvalValue>> fields;
+        fields.reserve(cap.headers.size());
+        for (const auto& field : cap.headers) {
+            const auto vidx = static_cast<std::uint64_t>(ev.push_string_heap(field.second));
+            fields.emplace_back(field.first, make_string(vidx));
+        }
+        const EvalValue headers = http_kv_hash(ev, fields);
+        if (is_void(headers))
+            return make_void();
+        const auto bidx = static_cast<std::uint64_t>(ev.push_string_heap(cap.body));
+        const std::pair<std::string, EvalValue> top[] = {
+            {"status", make_int(cap.status)},
+            {"headers", headers},
+            {"body", make_string(bidx)},
+        };
+        return http_kv_hash(ev, top);
+    }
+
+    // 'response among the trailing arguments. A string is not this mode.
+    bool http_arg_is_response(Evaluator& ev, const EvalValue& v) {
+        if (!types::is_symbol(v))
+            return false;
+        const auto idx = types::as_symbol_idx(v);
+        const auto names = ev.symbol_table_snapshot();
+        return idx < names.size() && names[idx] == "response";
+    }
 } // namespace
 
 
@@ -2088,12 +2248,16 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     });
 #endif // AURA_ENABLE_TCP
 
-    // Issue #5884: (http-request method url body headers [timeout-sec])
-    // → response body string. A transport or argument failure is an error
-    // ("http-request: …"), never an empty string. An empty body on a
-    // completed transfer stays "". HTTP status is not a transport failure:
-    // a 404 body is returned, the same way http-get returns it. Content-Length
-    // is the body's UTF-8 byte size. Placed after "tcp-connect" so the
+    // Issue #5884: (http-request method url body headers [timeout-sec] ['response])
+    // → response body string, unless the symbol 'response is one of the
+    // trailing arguments (#5895). Then the result is
+    // (hash "status" N "headers" H "body" S). Header names in H are
+    // lowercase. http-get and http-post stay body-only. A transport or
+    // argument failure is an error ("http-request: …"), never an empty
+    // string and never that hash. An empty body on a completed transfer
+    // stays "". HTTP status is not a transport failure: a 404 body is
+    // returned, the same way http-get returns it. Content-Length is the
+    // body's UTF-8 byte size. Placed after "tcp-connect" so the
     // #4382/#5214 http-post source slice (which ends at that string) stays
     // one protocol restriction, not two.
     ev.defer_std_host_prim("http-request", [&ev](std::span<const EvalValue> a) -> EvalValue {
@@ -2101,8 +2265,10 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_primitive_error(ev.string_heap_, ev.error_values_, msg,
                                         ev.primitive_error_counter_ptr());
         };
-        if (a.size() < 4 || a.size() > 5 || !types::is_string(a[0]) || !types::is_string(a[1]))
-            return fail("http-request: usage: (http-request method url body headers [timeout])");
+        constexpr const char* kUsage =
+            "http-request: usage: (http-request method url body headers [timeout] ['response])";
+        if (a.size() < 4 || a.size() > 6 || !types::is_string(a[0]) || !types::is_string(a[1]))
+            return fail(kUsage);
         const bool body_is_string = types::is_string(a[2]);
         const bool body_absent =
             types::is_void(a[2]) || (types::is_bool(a[2]) && !types::as_bool(a[2]));
@@ -2113,7 +2279,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         const auto bidx = body_is_string ? types::as_string_idx(a[2]) : 0;
         if (midx >= ev.string_heap_.size() || uidx >= ev.string_heap_.size() ||
             (body_is_string && bidx >= ev.string_heap_.size()))
-            return fail("http-request: usage: (http-request method url body headers [timeout])");
+            return fail(kUsage);
         using aura::compiler::security::kEffectNetwork;
         if (!ev.inrange_string_tenant_allows(midx, kEffectNetwork, "http-request") ||
             !ev.inrange_string_tenant_allows(uidx, kEffectNetwork, "http-request") ||
@@ -2141,11 +2307,22 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_void();
         if (!headers.error.empty())
             return fail(headers.error);
+        bool want_response = false;
+        bool saw_timeout = false;
         long timeout_sec = http_default_timeout_sec();
-        if (a.size() == 5) {
-            const TimeoutArg parsed = timeout_from_value(a[4]);
+        for (std::size_t i = 4; i < a.size(); ++i) {
+            if (http_arg_is_response(ev, a[i])) {
+                if (want_response)
+                    return fail("http-request: duplicate response");
+                want_response = true;
+                continue;
+            }
+            const TimeoutArg parsed = timeout_from_value(a[i]);
             if (parsed.kind != TimeoutArgKind::Ok)
                 return fail("http-request: bad timeout");
+            if (saw_timeout)
+                return fail("http-request: duplicate timeout");
+            saw_timeout = true;
             timeout_sec = parsed.seconds;
         }
         if (!get_curl().load())
@@ -2157,7 +2334,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         if (curl == nullptr)
             return fail("http-request: curl init failed");
         struct curl_slist* req_headers = http_slist_append_fields(nullptr, headers.fields);
-        std::string result;
+        HttpCaptured captured;
         get_curl().easy_setopt(curl, CURLOPT_URL, url.c_str());
         const bool send_body = method != "GET" && method != "HEAD" && method != "OPTIONS";
         if (send_body) {
@@ -2173,7 +2350,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         else
             get_curl().easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method.c_str());
         get_curl().easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_callback());
-        get_curl().easy_setopt(curl, CURLOPT_WRITEDATA, &result);
+        get_curl().easy_setopt(curl, CURLOPT_WRITEDATA, &captured.body);
+        get_curl().easy_setopt(curl, CURLOPT_HEADERFUNCTION, http_header_callback);
+        get_curl().easy_setopt(curl, CURLOPT_HEADERDATA, &captured);
         get_curl().easy_setopt(curl, CURLOPT_TIMEOUT, timeout_sec);
         get_curl().easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, connect_sec);
         get_curl().easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
@@ -2201,8 +2380,14 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         get_curl().easy_cleanup(curl);
         if (res != CURLE_OK)
             return fail(http_transport_error("http-request", res));
-        auto sidx = ev.string_heap_.mint(std::move(result));
-        return types::make_string(sidx);
+        if (!want_response) {
+            auto sidx = ev.string_heap_.mint(std::move(captured.body));
+            return types::make_string(sidx);
+        }
+        const EvalValue full = http_response_value(ev, captured);
+        if (is_void(full))
+            return fail("http-request: out of memory");
+        return full;
     });
 
     // Issue #2626: terminal/TUI buffer + render present surface removed.

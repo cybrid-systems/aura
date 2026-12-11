@@ -179,7 +179,7 @@ decisions, destinations, and issue links. It does not compare the counts.
 | `vector` | 164 | 留 | R7RS or SRFI baseline. Language infrastructure, same release as Aura. | std | — |
 | `verify` | 20 | 留 | Agent or LLM loop. Stays with Aura; it does not bind one vendor protocol. | std | — |
 | `webhook` | 819 | 留 | Inbound HTTP stays until a std/http server exists (v0.3.10 nonblocking IO), then reimplement or drop. | std | — |
-| `websocket` | 1233 | 留 | RFC 6455 server on the same tcp-listen and fiber path as webhook. Handshake is HTTP; frames stay on the socket. No TLS. | std | — |
+| `websocket` | 1352 | 留 | RFC 6455 server on the same tcp-listen and fiber path as webhook. Handshake is HTTP; frames stay on the socket. An upgraded socket can be adopted so HTTP and WebSocket share one port. No TLS. | std | — |
 | `workspace` | 201 | 留 | Workspace, query, or engine discovery. Language and agent infrastructure. | std | — |
 | `bytes` | 45 | 下沉 | Thin wrapper over the core bytes type: native U8 views, zero-copy slices, pinned memory for FFI. | core (std keeps the wrapper) | #5711 |
 | `crypto` | 40 | 下沉 | Thin wrapper over core crypto:* primitives (pure C++26 SHA/HMAC/KDF/Ed25519 verify, getrandom). TLS and ciphers stay out (aura-tls). | core (std keeps the wrapper) | #5701 |

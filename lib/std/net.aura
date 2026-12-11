@@ -5,10 +5,13 @@
 ; Requiring this module (or std/socket, or std/llm) installs the host
 ; primitives http-get, http-post and http-request. http-request is the
 ; general client: method, body, and a headers hash. Content-Length is the
-; body's UTF-8 byte size. A transport failure is an error string
-; "http-request: …", not "". See docs/stdlib/net.md. http-post's third
-; argument is still a bearer token when it is a string; a hash in that
-; position is headers instead.
+; body's UTF-8 byte size. Without 'response it returns the body string,
+; the same as http-get and http-post. With the symbol 'response it returns
+; (hash "status" N "headers" H "body" S); header names are lowercase.
+; A transport failure is an error string "http-request: …", not "".
+; HTTP 4xx/5xx is not a transport failure. See docs/stdlib/net.md.
+; http-post's third argument is still a bearer token when it is a string;
+; a hash in that position is headers instead.
 ;
 ; API:
 ;   (http-get-json url)  → parsed JSON | ()
