@@ -595,7 +595,8 @@ static bool production_apply_closure_densify_hard_refuse(ast::ASTArena* arena, c
                 std::memory_order_relaxed),
             aura::core::moving_densify_health::g_last_root_remap_fail_total.load(
                 std::memory_order_relaxed)) &&
-        !aura::core::moving_densify_health::window_relocate_refused_clean()) {
+        !aura::core::moving_densify_health::window_relocate_refused_clean() &&
+        !aura::ast::moving_incomplete_remap_sticky_densify_off()) {
         densify_refuse_seq_note(/*window_green=*/false, /*quiet=*/false);
         return true;
     }
@@ -747,7 +748,8 @@ static bool production_ffi_apply_densify_hard_refuse(ast::ASTArena* arena, const
                 std::memory_order_relaxed),
             aura::core::moving_densify_health::g_last_root_remap_fail_total.load(
                 std::memory_order_relaxed)) &&
-        !aura::core::moving_densify_health::window_relocate_refused_clean()) {
+        !aura::core::moving_densify_health::window_relocate_refused_clean() &&
+        !aura::ast::moving_incomplete_remap_sticky_densify_off()) {
         densify_refuse_seq_note(/*window_green=*/false, /*quiet=*/false);
         return true;
     }

@@ -13,6 +13,7 @@ module;
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
 #include "serve/fiber.h"
 #include "serve/scheduler.h"
+#include <malloc.h>
 #include "serve/multi_fiber_mailbox.h"
 #include "serve/parallel_orch.h"
 #include "observability_metrics.h"
@@ -23,7 +24,8 @@ module;
 #include "tw_plain_park.h"              // Issue #5274: certified park across a blocking wait
 #include "observability/aura_probes.hh" // Issue #5409: USDT channel probes
 #include "core/perf_obs.hh"             // Issue #5720: fiber blocking duration observability
-#include "core/request_arena.hh" // Issue #5714: request-level arena write barriers & fiber wrap
+#include "core/request_arena.hh"
+#include "core/moving_densify_health.hh" // Issue #5714: request-level arena write barriers & fiber wrap
 
 #include <pthread.h>
 #include <unistd.h>
@@ -33,6 +35,7 @@ module aura.compiler.evaluator;
 
 import std;
 import aura.compiler.value;
+import aura.core.arena;
 
 // Issue #5274: a channel wait must not keep the mutation hold.
 extern "C" int aura_mutation_hold_release_before_block() noexcept;
@@ -2454,6 +2457,17 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                         aura_fiber_spawn_starting_end();
                 };
                 aura_fiber_spawn_starting_begin();
+                // Issue #5907: from the first CLI thread-fiber on, Moving compact
+                // is unsafe in this process (see moving_densify_health.hh).
+                aura::core::moving_densify_health::g_cli_thread_fiber_force_no_moving.store(
+                    1, std::memory_order_relaxed);
+                // Issue #5907: the sticky flag is the shared, module-level
+                // equivalent read by Arena::moving_compact_enabled(). A
+                // Moving window published by one CLI fiber is process-wide
+                // and can be left red by another fiber's apply; once the
+                // thread backend spawns a fiber, correctness wins over the
+                // Moving compaction optimization.
+                aura::ast::arm_moving_incomplete_remap_sticky();
                 try {
                     std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
                     // Issue #4768: the CLI std::thread backend is the one body
@@ -2657,6 +2671,26 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                     ev.string_heap_, ev.error_values_,
                     "fiber:sleep: usage: (fiber:sleep ms), 0 <= ms <= 86400000",
                     ev.primitive_error_counter_ptr());
+            }
+            // Issue #5446: a sleeping server fiber is the natural place to
+            // reclaim CLI thread-fibers whose bodies already exited. Without
+            // this a burst of short HTTP fibers leaves their stacks and
+            // fiber-private arenas until the next spawn or join, which under a
+            // long-running server is indistinguishable from a leak. Joining
+            // frees the memory to the allocator but not to the OS, so a
+            // server that has served a burst reports the high-water RSS
+            // forever; trim at most once a second (#5907).
+            reap_exited_thread_fibers(ev);
+            {
+                static std::atomic<std::int64_t> last_trim_ms{0};
+                const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                        std::chrono::steady_clock::now().time_since_epoch())
+                                        .count();
+                auto prev = last_trim_ms.load(std::memory_order_relaxed);
+                if (now_ms - prev >= 1000 &&
+                    last_trim_ms.compare_exchange_strong(prev, now_ms, std::memory_order_relaxed)) {
+                    (void)malloc_trim(0);
+                }
             }
             auto* self = aura::serve::g_current_fiber;
             aura::perf_obs::FiberBlockScope block_scope_5720(

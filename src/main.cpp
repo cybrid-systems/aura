@@ -8899,6 +8899,28 @@ static int normalize_tool_mode_5170(int& argc, char** argv) {
 }
 
 static int aura_main(int argc, char* argv[]) {
+    // Issue #5907: `aura run` is the long-lived project-server face. Its
+    // webhook/WS fibers publish and apply under one process-wide Moving
+    // densify window; one fiber's rebind can leave that window red and every
+    // later closure apply is fail-closed forever. Moving compaction is a
+    // performance optimization, not semantics: opt the project-server face
+    // out by default, while `aura test`/`-e`/one-shot evaluation keep it.
+    if (argc > 1 && std::string_view(argv[1]) == "run" &&
+        ::getenv("AURA_ARENA_MOVING_COMPACT") == nullptr) {
+        ::setenv("AURA_ARENA_MOVING_COMPACT", "0", 0);
+    }
+    // Issue #5907: the CLI thread backend creates one native std::thread per
+    // fired fiber. The libstdc++ default 8 MiB stack dominates RSS when an
+    // HTTP server fires hundreds of short connection fibers; 4 MiB keeps the
+    // evaluator's thin frames safe while halving that high-water.
+    {
+        ::pthread_attr_t attr{};
+        if (::pthread_attr_init(&attr) == 0) {
+            if (::pthread_attr_setstacksize(&attr, 4U * 1024U * 1024U) == 0)
+                (void)::pthread_setattr_default_np(&attr);
+            (void)::pthread_attr_destroy(&attr);
+        }
+    }
     // Issue #5245: parse every AURA_* knob once before any module reads it.
     ::aura::config::initialize();
     // Issue #137: register an atexit handler that frees the

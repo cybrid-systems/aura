@@ -42,6 +42,13 @@ inline std::atomic<std::uint64_t> g_last_objects_moved{0};
 inline std::atomic<std::uint64_t> g_last_untracked_kept{0};
 inline std::atomic<std::uint8_t> g_last_pin_contract_held{1};
 inline std::atomic<std::uint8_t> g_last_moving_incomplete_remap{0};
+// Issue #5907: the CLI std::thread backend runs multiple closure bodies on
+// native threads. A Moving densify window is published process-wide, so one
+// fiber's apply can observe another fiber's rebind mid-window and leave it
+// red; every later apply is then fail-closed forever. Once this backend
+// spawns its first fiber, Moving compact is not safe to rely on. The flag is
+// process-wide and sticky (Moving is a performance path, not semantics).
+inline std::atomic<std::uint8_t> g_cli_thread_fiber_force_no_moving{0};
 inline std::atomic<std::uint64_t> g_last_root_remap_fail_total{0};
 inline std::atomic<std::uint8_t> g_last_had_moving_densify{0};
 inline std::atomic<std::uint64_t> g_last_window_seq{0};
@@ -206,6 +213,8 @@ struct MovingDensifyHealthSnapshot {
 // Env / pref for Moving compact on (arena.ixx also has moving_compact_enabled;
 // we duplicate a soft probe via env to avoid module import from this header).
 [[nodiscard]] inline bool moving_compact_enabled_probe() noexcept {
+    if (g_cli_thread_fiber_force_no_moving.load(std::memory_order_relaxed) != 0)
+        return false;
     const char* e = ::aura::config::raw(::aura::config::Key::AURA_ARENA_MOVING_COMPACT);
     if (e != nullptr) {
         if (e[0] == '0')

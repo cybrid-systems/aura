@@ -1031,32 +1031,46 @@
 ; The cap keeps a continuous flood from starving wh-drain! (audit / stop).
 (define wh-accept-batch-max 256)
 
+(define (wh-accept-run s st)
+  ; The loop must stay in tail position: the CLI evaluator charges named-let
+  ; recursion against its frame budget. A try/catch inside the loop would
+  ; disable that TCO, which is exactly what made a long-lived server die at
+  ; 512 turns. wh-serve wraps this call instead and restarts on an error.
+  (let loop ()
+    (wh-drain! s st)
+    (if (hash-ref st "stop")
+      (begin
+        (channel:send (hash-ref st "stop")
+                      (hash "audit" (hash-ref st "audit")
+                            "live" (hash-ref st "live")))
+        #t)
+      (begin
+        (for-each
+          (lambda (_)
+            (let ((c (try (tcp-accept-timeout (hash-ref s "listener") 0)
+                          (catch (e) #f))))
+              (if (number? c) (wh-admit! s st c) #f)))
+          (range 0 wh-accept-batch-max))
+        (fiber:sleep 1)
+        (loop)))))
+
 (define (wh-serve s)
   (lambda ()
     (let ((st (hash "audit" (list) "live" (list) "stop" #f)))
-      (let loop ()
-        (wh-drain! s st)
-        (if (hash-ref st "stop")
-          (begin
-            (channel:send (hash-ref st "stop")
-                          (hash "audit" (hash-ref st "audit")
-                                "live" (hash-ref st "live")))
-            #t)
-          (begin
-            ; Accept until EAGAIN (or the batch cap): a burst no longer pays
-            ; one 5 ms tick per connection.
-            (let accept-batch ((n 0))
-              (if (>= n wh-accept-batch-max)
-                #f
-                (let ((c (try (tcp-accept-timeout (hash-ref s "listener") 0)
-                              (catch (e) #f))))
-                  (if (number? c)
-                    (begin (wh-admit! s st c) (accept-batch (+ n 1)))
-                    #f))))
-            ; the sleep is the cancellation safepoint and the idle poll pace
-            (fiber:sleep 1)
-            (loop)))))))
-
+      (let restart ()
+        (try
+          (wh-accept-run s st)
+          (catch (e)
+            ; Stopping the server cancels this fiber deliberately: return so
+            ; webhook:stop! observes the close, never restart a canceled loop.
+            (if (string-prefix? (format "~a" e) "fiber-cancelled")
+              #f
+              (begin
+                (display "webhook: accept loop error: ")
+                (display (if (string? e) e (format "~a" e)))
+                (newline)
+                (fiber:sleep 5)
+                (restart)))))))))
 (define (wh-safe-reply s c status)
   (try (wh-respond! c (wh-response status "server busy\n") #f #f) (catch (e) #f))
   ; Issue #5450: the 503 path never read the request; drain before close so

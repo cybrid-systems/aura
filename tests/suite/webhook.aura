@@ -764,4 +764,25 @@
         (check= "plain" (body-of plain))))
     (webhook:stop! s)))
 
+(test-case "accept loop survives more than 512 turns" (hash "issue" 6199)
+  ; Regression: the accept loop used to live in a recursive named let inside
+  ; the spawned fiber lambda. A long-lived server exhausted the CLI evaluator's
+  ; 512-frame budget, the accept fiber exited, and the listener stayed bound
+  ; with nobody accepting, so /health and every later request timed out.
+  (let ((s (webhook:make (hash "max-inflight" 8))))
+    (webhook:route! s "/ping" (list "GET") (lambda (req) "pong"))
+    (webhook:start! s)
+    (let ((port (webhook:port s)))
+      (let loop ((i 0))
+        (if (< i 700)
+          (let ((resp (http port "GET" "/ping" "")))
+            (if (not (= 200 (status-of resp)))
+              (error (string-append "request " (number->string i) " failed"))
+              (begin (check= "pong" (body-of resp)) (loop (+ i 1)))))
+          #t))
+      ; the listener must still answer after the loop, not just the last
+      ; connection: this is the exact /health failure mode.
+      (check= 200 (status-of (http port "GET" "/ping" ""))))
+    (webhook:stop! s)))
+
 (test-finish)
