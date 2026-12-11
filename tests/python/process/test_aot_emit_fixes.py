@@ -29,6 +29,7 @@ CASES = (
     (5689, "test_growing_object_tables", "TestAotEmitFixes.test_growing_object_tables"),
     (5679, "test_long_string_append", "TestAotEmitFixes.test_long_string_append"),
     (5679, "test_many_dynamic_strings", "TestAotEmitFixes.test_many_dynamic_strings"),
+    (5891, "test_prim_call_dispatch_is_by_index", "TestAotEmitFixes.test_prim_call_dispatch_is_by_index"),
     (5719, "test_aot_ffi_c_load_and_three_way_diff", "TestAotEmitFixes.test_aot_ffi_c_load_and_three_way_diff"),
     (
         5719,
@@ -263,6 +264,42 @@ class TestAotEmitFixes(unittest.TestCase):
             self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
             self.assertEqual(aot.stdout, interp.stdout)
             self.assertEqual(aot.stdout.strip(), "200")
+
+    def test_prim_call_dispatch_is_by_index(self) -> None:
+        # Issue #5891: a prim value call used to re-scan the runtime name
+        # table on every call, so a hot prim loop ran ~6x slower than the
+        # JIT. The driver now dispatches by the compile-time prim index, and
+        # abs has an inline fixnum case (saturating like the runtime).
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            src = (
+                "(define (sums i acc) (if (= i 0) acc (sums (- i 1) (+ acc (abs (- 0 i))))))\n"
+                "(write (sums 200000 0)) (newline)\n"
+            )
+            (work / "prim.aura").write_text(src)
+            emitted = run_aura(["--emit-c", "prim.aura", "prim.c"], cwd=work)
+            self.assertEqual(emitted.returncode, 0, emitted.stderr[-600:])
+            c_text = (work / "prim.c").read_text()
+            self.assertIn("aura_c_prim_apply_idx", c_text)
+            self.assertIn("AURA_C_PT_ABS", c_text)
+            self.assertNotIn(
+                "aura_c_prim_name(aura_c_prim_at(",
+                c_text,
+                "a prim call must not re-scan the runtime name table",
+            )
+            interp = run_aura(["prim.aura"], cwd=work)
+            self.assertEqual(interp.returncode, 0, interp.stderr[-600:])
+            aot = emit_and_run("prim.aura", work)
+            self.assertEqual(aot.returncode, 0, aot.stderr[-1000:])
+            self.assertEqual(aot.stdout, interp.stdout)
+            # The inline abs keeps the runtime's fixnum-minimum saturation.
+            sat = "(write (abs -4611686018427387904)) (newline)\n"
+            (work / "sat.aura").write_text(sat)
+            sat_interp = run_aura(["sat.aura"], cwd=work)
+            self.assertEqual(sat_interp.returncode, 0, sat_interp.stderr[-600:])
+            sat_aot = emit_and_run("sat.aura", work, out_name="sat")
+            self.assertEqual(sat_aot.returncode, 0, sat_aot.stderr[-1000:])
+            self.assertEqual(sat_aot.stdout, sat_interp.stdout)
 
     def test_aot_ffi_c_load_and_three_way_diff(self) -> None:
         """Issue #5719: --emit-binary supports c-load/c-func/c-view/c-handle with three-way parity."""

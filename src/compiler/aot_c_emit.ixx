@@ -2076,6 +2076,12 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
 
 static const char* aura_c_prim_at(uint32_t idx);
 static uint32_t aura_c_prim_count(void);
+/* Issue #5891: dispatch a primitive by its compile-time index (a prim value
+ * reference) or tag (PrimCall), so the AOT image does not pay the runtime
+ * name scan on every call. Both fall back to aura_c_prim_name for the
+ * primitives the C backend has no inline form for. */
+static aura_v aura_c_prim_apply_idx(uint32_t idx, aura_v* base, uint32_t argc);
+static aura_v aura_c_prim_apply_tag(uint8_t tag, const char* name, aura_v* base, uint32_t argc);
 static int aura_c_arm_tail(aura_v callee, aura_v* user, uint32_t user_n, uint32_t self_id,
                            uint32_t self_env, int variadic, uint32_t try_sp, uint32_t* out_argc);
 /* Primitives only. A closure returns to aura_c_drive so the C stack
@@ -2087,7 +2093,7 @@ static aura_v aura_c_call_value(aura_v callee, aura_v* base, uint32_t argc) {
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_PRIM) {
         idx = AURA_C_REF_IDX(callee);
         if (idx < aura_c_prim_count())
-            return aura_c_prim_name(aura_c_prim_at((uint32_t)idx), base, argc);
+            return aura_c_prim_apply_idx((uint32_t)idx, base, argc);
         return AURA_V_VOID;
     }
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_FFI_FN)
@@ -2222,6 +2228,8 @@ static void aura_c_use_runtime(void) {
     (void)aura_c_cmp(scratch[1], scratch[1], 0, 1);
     (void)aura_c_length(AURA_V_VOID);
     (void)aura_c_prim_name("newline", scratch, 0);
+    (void)aura_c_prim_apply_idx(0u, scratch, 0);
+    (void)aura_c_prim_apply_tag(0u, "newline", scratch, 0);
     (void)aura_c_call_value(AURA_V_VOID, scratch, 0);
     (void)aura_c_arm_tail(AURA_V_VOID, scratch, 0, 0u, 0u, 0, 0u, &aura_c_tail_argc);
     (void)aura_c_cast(AURA_V_TRUE, 2);
@@ -2229,6 +2237,15 @@ static void aura_c_use_runtime(void) {
     (void)aura_rt_lit_at(0);
 }
 )AOTC";
+
+    // Issue #5891: the primitives the emitted C can dispatch without the
+    // runtime name scan. 0 = no inline form (the name path). Keep in sync
+    // with the aura_c_prim_apply_tag switch emitted below.
+    [[nodiscard]] static std::uint8_t prim_tag(std::string_view name) {
+        if (name == "abs")
+            return 1; // AURA_C_PT_ABS
+        return 0;
+    }
 
     // Same predicate as ir_call_is_tail: a call is tail when every later
     // instruction only copies the result slot and returns it. fact-style
@@ -2505,8 +2522,11 @@ static void aura_c_use_runtime(void) {
                     stmt = std::format("/* [NoEscape] */ {} = aura_c_shash_new(&{}, {});",
                                        slot(ops[3]), slot(ops[1]), ops[2]);
                 } else {
-                    stmt = std::format("{} = aura_c_prim_name(\"{}\", &{}, {});", slot(ops[3]),
-                                       c_escape(pname), slot(ops[1]), ops[2]);
+                    // Issue #5891: the tag is a compile-time constant, so a
+                    // known prim skips the runtime name scan.
+                    stmt = std::format("{} = aura_c_prim_apply_tag({}u, \"{}\", &{}, {});",
+                                       slot(ops[3]), prim_tag(pname), c_escape(pname), slot(ops[1]),
+                                       ops[2]);
                 }
                 break;
             }
@@ -3875,6 +3895,34 @@ export [[nodiscard]] AotCResult emit_aot_c(const AotCRequest& request) {
                         "  if (idx >= aura_c_prim_n || aura_c_prim_names[idx] == 0) return 0;\n"
                         "  return aura_c_prim_names[idx];\n}}\n\n",
                         static_cast<std::uint32_t>(request.prim_names().size()));
+    // Issue #5891: one tag per prim_names row. A tagged primitive is
+    // dispatched inline; everything else still takes aura_c_prim_name.
+    body += "enum { AURA_C_PT_NONE = 0, AURA_C_PT_ABS = 1 };\n";
+    body += "static const uint8_t aura_c_prim_tag[] = {";
+    if (request.prim_names().empty()) {
+        body += "AURA_C_PT_NONE";
+    } else {
+        bool first = true;
+        for (const auto& name : request.prim_names()) {
+            body += std::format("{}{}u", first ? "" : ", ", static_cast<unsigned>(prim_tag(name)));
+            first = false;
+        }
+    }
+    body += "};\n";
+    body += R"AOTP(static aura_v aura_c_prim_apply_tag(uint8_t tag, const char* name, aura_v* base,
+                                         uint32_t argc) {
+    if (tag == AURA_C_PT_ABS && argc == 1u && base != 0 && AURA_C_IS_FIXNUM(base[0])) {
+        const long long val = aura_c_unbox_i64(base[0]);
+        return aura_c_box_i64(val == AURA_FIXNUM_MIN ? AURA_FIXNUM_MAX : (val < 0 ? -val : val));
+    }
+    return aura_c_prim_name(name, base, argc);
+}
+static aura_v aura_c_prim_apply_idx(uint32_t idx, aura_v* base, uint32_t argc) {
+    if (idx >= aura_c_prim_count())
+        return AURA_V_VOID;
+    return aura_c_prim_apply_tag(aura_c_prim_tag[idx], aura_c_prim_at(idx), base, argc);
+}
+)AOTP";
     for (std::uint32_t index = 0; index < mod.functions.size(); ++index)
         body += std::format("static aura_v fn_{}(AuraCAct* aura_c_act);\n", index);
     body += "\nstatic const uint8_t aura_c_fn_var[] = {";
@@ -4017,8 +4065,9 @@ static aura_v aura_c_drive(uint32_t func, aura_v* user, uint32_t user_n, aura_v*
                 pidx = AURA_C_REF_IDX(cur->req_callee);
                 if (pidx < aura_c_prim_count() && cur->slots != 0 && cur->req_base < cur->span &&
                     cur->req_argc <= cur->span - cur->req_base)
-                    aura_c_ret = aura_c_prim_name(aura_c_prim_at((uint32_t)pidx),
-                                                  &cur->slots[cur->req_base], cur->req_argc);
+                    aura_c_ret = aura_c_prim_apply_idx((uint32_t)pidx,
+                                                       &cur->slots[cur->req_base],
+                                                       cur->req_argc);
                 else
                     aura_c_ret = AURA_V_VOID;
                 continue;
@@ -4215,7 +4264,7 @@ static int64_t aura_c_host_call(int64_t callee, int64_t* args, uint32_t argc) {
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_PRIM) {
         idx = AURA_C_REF_IDX(callee);
         if (idx < aura_c_prim_count())
-            return aura_c_prim_name(aura_c_prim_at((uint32_t)idx), args, argc);
+            return aura_c_prim_apply_idx((uint32_t)idx, args, argc);
         return AURA_V_VOID;
     }
     if (AURA_C_IS_REF(callee) && AURA_C_REF_TYPE(callee) == AURA_C_TY_FFI_FN)
