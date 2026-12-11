@@ -280,13 +280,22 @@ EvalValue JsonParser::parse_array() {
                                     std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Pairs)),
                                     primitive_error_counter);
     }
-    pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+    // Issue #5722: allocate through the evaluator's mint (the reuse-aware
+    // path). A raw pairs.push_back bypassed pair_reuse_freelist_, so the
+    // sweep freed every parsed array into the freelist and the next parse
+    // appended fresh slots — a parse-heavy soak grew the pair arena to the
+    // kMaxBlocks cap (the profile showed JsonParser::parse_array ->
+    // PairHeap::push_back). The caller already reserved the quota above, so
+    // mint without a second per-pair charge.
     EvalValue result = make_void();
     for (std::size_t i = n; i > 0; --i) {
-        auto pid = pairs.size();
-        pairs.push_back({elems[i - 1], result});
+        const auto pid = ev.mint_pair(elems[i - 1], result, /*check_quota=*/false);
         result = types::make_pair(pid);
     }
+    // The parsed array escapes this primitive. mint_pair registers the slots
+    // in the current request arena; promote the chain before the arena exit
+    // bulk-reclaims it (Issue #5714).
+    ev.arena_promote_value(result, "json-parse-array");
     return result;
 }
 std::uint64_t JsonParser::json_object_key_hash(const EvalValue& key_val) {

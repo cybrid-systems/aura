@@ -143,6 +143,29 @@ static void ac5_gate() {
           "AC5: check script exists");
 }
 
+// ── AC6: parsed arrays reuse pair slots (#5722) ──
+// The parser used to build every array with a raw pairs.push_back, bypassing
+// pair_reuse_freelist_. A parse-heavy load then grew the pair arena until the
+// kMaxBlocks cap (the #5722 soak: 33.5M pairs). 10k parses append ~70k slots
+// (1.1 MB) on the old path; the mint path keeps the high-water below the
+// first-sweep peak (< 800 KB).
+static void ac6_pair_reuse() {
+    std::println("\n--- #5722 AC6: json-parse arrays reuse pair slots ---");
+    CompilerService cs;
+    auto r = cs.eval(R"(
+      (begin
+        (let loop ((i 0))
+          (if (< i 10000)
+              (begin (json-parse "[1,2,3,4,5,6,7,8]") (loop (+ i 1)))
+              #t))
+        (let* ((h (json-parse (stats:get "engine:alloc-stats")))
+               (p (hash-ref (hash-ref h "subsystems") "runtime_pairs"))
+               (used (hash-ref p "used")))
+          (if (< used 800000) 1 0))))");
+    CHECK(r.has_value() && is_int(*r) && as_int(*r) == 1,
+          "AC6: pair arena high-water stays bounded over 10k parses");
+}
+
 } // namespace
 
 int run_test_json_parse_object_grow() {
@@ -152,6 +175,7 @@ int run_test_json_parse_object_grow() {
     ac3_small();
     ac4_source();
     ac5_gate();
+    ac6_pair_reuse();
     std::println("\n=== #2481 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
