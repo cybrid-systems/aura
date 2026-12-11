@@ -100,6 +100,7 @@ sandbox off:
 | a service / untrusted code | `--preset prod` (the Restricted default) |
 | hot-swap one define in production | `--preset prod --grant mutate:rebind` |
 | that service, also listening | `--preset prod --grant mutate:rebind,network` |
+| that service, also loading a native library | `--preset prod --grant mutate:rebind,network,ffi` |
 | only one extra capability | `--grant write` (or `mutate`, `ffi`, `exec`, `network`) |
 | write only under some directories | `--grant write:out/` (repeatable: `--grant write:out/,write:data/`) |
 | dev minus something | `--preset dev --deny write` |
@@ -124,14 +125,17 @@ so `out/../x` and a symlink inside `out/` that points elsewhere are refused:
 and the banner shows the scope, e.g. `caps=mutate,read,write:out/`. A bare
 `--grant write` (or `--preset dev`) lifts the scope.
 
-`--preset prod` still rejects `write`, `mutate`, `ffi`, and `exec`. It accepts
-two grants: `mutate:rebind` and `network` (or `net`). `mutate:rebind` admits
-only `(mutate :rebind ...)`. It does not admit `set-code`, any other
+`--preset prod` still rejects `write`, `mutate` (other than
+`mutate:rebind`), and `exec`. It accepts three grants: `mutate:rebind`,
+`network` (or `net`), and `ffi`. `mutate:rebind` admits only
+`(mutate :rebind ...)`. It does not admit `set-code`, any other
 `mutate:*` operation, or a file write. The call still passes the mutation
 boundary, the type gate, and the effect audit; an allow is recorded with
-reason `mutate:rebind`. `network` beside it does not turn those on. The
-banner names the narrow grant, for example
-`caps=read,mutate:rebind` or `caps=read,network,mutate:rebind`.
+reason `mutate:rebind`. `network` and `ffi` beside it do not turn those on;
+`ffi` only admits `std/ffi` and native images. The banner names the narrow
+grant, for example `caps=read,ffi`,
+`caps=read,network,mutate:rebind`, or
+`caps=read,ffi,network,mutate:rebind`.
 
 `mutate:rebind` replaces a live workspace define by name. A name that is
 not in the workspace is **added**: a new top-level define is linked in and

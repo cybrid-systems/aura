@@ -134,7 +134,7 @@ struct PresetGrant {
 
 // dev/ci grant mutate|read|write; --grant adds the same tokens as aura run.
 // An empty preset is the restricted default (io-read). Sandbox off grants
-// every package capability. prod accepts only network and mutate:rebind
+// every package capability. prod accepts only network, ffi and mutate:rebind
 // (the latter is a process grant and adds no package bit).
 [[nodiscard]] PresetGrant grant_from_preset(std::string_view preset, std::string_view grants,
                                             bool sandbox_off);

@@ -4453,8 +4453,9 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
                 token_bad_tok = std::string(tok);
                 return;
             }
-            // network|net is accepted on prod. write, ffi, exec, and read are not.
-            if (!denying && tok != "network" && tok != "net")
+            // network|net and ffi are accepted on prod. write, exec, and
+            // read are not.
+            if (!denying && tok != "network" && tok != "net" && tok != "ffi")
                 broad_grant = true;
             if (denying)
                 deny = static_cast<std::uint16_t>(deny | bit);
@@ -4564,7 +4565,7 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     if (preset == "prod" && grant_seen && broad_grant) {
         std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
                                 "default)");
-        std::println(std::cerr, "hint: prod accepts only mutate:rebind and network|net");
+        std::println(std::cerr, "hint: prod accepts only mutate:rebind, network|net, and ffi");
         return 1;
     }
     out.enforce = !aot_sandbox_off();
@@ -4572,14 +4573,20 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
     bool soft = preset == "dev" || preset == "ci";
     if (soft)
         extra = static_cast<std::uint16_t>(extra | kEffectWrite);
-    // network outside prod still opens the AOT Mutate mask, matching aura run.
-    if (preset != "prod" && (broad_grant || (extra & kEffectNetwork) != 0))
+    // network/ffi outside prod still open the AOT Mutate mask, matching
+    // aura run. ffi is not "broad" on prod (#5904), but it is a soft-session
+    // grant everywhere else.
+    if (preset != "prod" && (broad_grant || (extra & (kEffectNetwork | kEffectFfi)) != 0))
         soft = true;
     extra = static_cast<std::uint16_t>(extra & static_cast<std::uint16_t>(~deny));
-    // A lone mutate:rebind does not open the AOT Mutate mask. network on
-    // prod is Read|Network and does not add Mutate (#5885).
-    if (preset == "prod" && !broad_grant && (extra & kEffectNetwork) != 0)
-        mask = static_cast<std::uint16_t>(mask | kEffectNetwork | kEffectRead);
+    // A lone mutate:rebind does not open the AOT Mutate mask. network and
+    // ffi on prod are Read|Network|Ffi and do not add Mutate (#5885/#5904).
+    if (preset == "prod" && !broad_grant) {
+        const std::uint16_t prod_extra =
+            static_cast<std::uint16_t>(extra & (kEffectNetwork | kEffectFfi));
+        if (prod_extra != 0)
+            mask = static_cast<std::uint16_t>(mask | kEffectRead | prod_extra);
+    }
     if (deny_mutate)
         soft = false;
     if (soft && aot_soft_session_admitted()) {
@@ -5608,12 +5615,12 @@ static int fold_oneshot_capabilities(
             return 1;
         }
     }
-    // Issue #5885: prod rejects write / mutate / ffi / exec. mutate:rebind
-    // and network|net are the only grants that stay closed around them.
+    // Issue #5885 / #5904: prod rejects write / mutate / exec. mutate:rebind,
+    // network|net, and ffi are the grants that stay closed around them.
     if (preset_4912 == "prod" && broad_grant_5885) {
         std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
                                 "default)");
-        std::println(std::cerr, "hint: prod accepts only mutate:rebind and network|net");
+        std::println(std::cerr, "hint: prod accepts only mutate:rebind, network|net, and ffi");
         out.status = 1;
         return 1;
     }
@@ -5645,11 +5652,13 @@ static int fold_oneshot_capabilities(
         write_unscoped_4912 = true;
     if (!write_unscoped_4912 && !write_dirs_4912.empty())
         aura::compiler::security::set_write_scope(write_dirs_4912);
+    const std::uint16_t network_ffi_bits_5904 = static_cast<std::uint16_t>(
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Network) |
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi));
     // A lone mutate:rebind must not start the full soft session (#5885).
-    // network outside prod still does: `--grant network` keeps Mutate|Read|Network.
-    if (preset_4912 != "prod" &&
-        (broad_grant_5885 ||
-         (soft_extra & static_cast<std::uint16_t>(aura::core::capability::Effect::Network)) != 0))
+    // network/ffi outside prod still do: `--grant network,ffi` keeps
+    // Mutate|Read|Network|Ffi.
+    if (preset_4912 != "prod" && (broad_grant_5885 || (soft_extra & network_ffi_bits_5904) != 0))
         soft_launch = true;
     soft_extra = static_cast<std::uint16_t>(soft_extra & ~deny_bits_4912);
     if (deny_mutate_4912) {
@@ -5657,8 +5666,10 @@ static int fold_oneshot_capabilities(
         rebind_grant_5885 = false;
     }
     bool soft_without_mutate_5885 = false;
-    if (preset_4912 == "prod" && !broad_grant_5885 &&
-        (soft_extra & static_cast<std::uint16_t>(aura::core::capability::Effect::Network)) != 0) {
+    const std::uint16_t prod_session_bits_5904 = static_cast<std::uint16_t>(
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Network) |
+        static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi));
+    if (preset_4912 == "prod" && !broad_grant_5885 && (soft_extra & prod_session_bits_5904) != 0) {
         soft_launch = true;
         soft_without_mutate_5885 = true;
     }
@@ -5772,9 +5783,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 soft_allow_bad_tok = std::string(tok);
                 return;
             }
-            // Issue #5885: network|net is a prod grant. Every other extra
-            // (write, ffi, exec, read) stays broad and prod rejects it.
-            if (tok != "network" && tok != "net")
+            // Issue #5885 / #5904: network|net and ffi are prod grants.
+            // Every other extra (write, exec, read) stays broad and prod
+            // rejects it.
+            if (tok != "network" && tok != "net" && tok != "ffi")
                 broad_grant_5885 = true;
             soft_extra = static_cast<std::uint16_t>(soft_extra | bit);
             if (!soft_allow_list.empty())
