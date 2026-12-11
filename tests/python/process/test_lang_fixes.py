@@ -225,13 +225,26 @@ class TestLangFixes(unittest.TestCase):
                     self.assertEqual(got.returncode, 0, (label, face, got.stdout, got.stderr[-800:]))
                     self.assertEqual(got.stdout, expected_out, (label, face, got.stdout, got.stderr[-800:]))
 
-        # --preset prod rejects --grant under --jit, matching interpreter.
+        # --preset prod accepts --grant ffi under --jit, matching interpreter.
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             (work / "p.aura").write_text("(display 1)\n")
             got = run_aura(["--jit", "--preset", "prod", "--grant", "ffi", "p.aura"], cwd=work)
-            self.assertNotEqual(got.returncode, 0)
-            self.assertIn("takes no --grant", got.stderr)
+            self.assertEqual(got.returncode, 0, (got.stdout, got.stderr[-800:]))
+            self.assertEqual(got.stdout.strip(), "1")
+            mixed = run_aura(["--jit", "--preset", "prod", "--grant", "ffi,write", "p.aura"], cwd=work)
+            self.assertNotEqual(mixed.returncode, 0)
+            self.assertIn("takes no --grant", mixed.stderr)
+            # The emit faces share the same prod grant parser (#5904).
+            emit = run_aura(["--emit-c", "--preset", "prod", "--grant", "ffi", "p.aura", "p.c"], cwd=work)
+            self.assertEqual(emit.returncode, 0, (emit.stdout, emit.stderr[-800:]))
+            self.assertTrue((work / "p.c").exists())
+            emit_mixed = run_aura(
+                ["--emit-c", "--preset", "prod", "--grant", "ffi,write", "p.aura", "p.c"],
+                cwd=work,
+            )
+            self.assertNotEqual(emit_mixed.returncode, 0)
+            self.assertIn("takes no --grant", emit_mixed.stderr)
 
     def test_type_verdict_matches_across_faces(self) -> None:
         with tempfile.TemporaryDirectory() as td:

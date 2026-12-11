@@ -77,6 +77,11 @@ CASES = (
         "sand_presets.Presets.test_prod_grant_network_does_not_open_mutate",
     ),
     (
+        5904,
+        "test_prod_grant_ffi_does_not_open_mutate_or_write",
+        "sand_presets.Presets.test_prod_grant_ffi_does_not_open_mutate_or_write",
+    ),
+    (
         4912,
         "test_bad_values",
         "sand_presets.Presets.test_bad_values",

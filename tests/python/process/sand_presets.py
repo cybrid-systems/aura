@@ -109,6 +109,44 @@ class Presets(unittest.TestCase):
         self.assertIn("takes no --grant", r.stderr)
         r = self.run_aura("--preset", "prod", "--grant", "mutate:rebind,write")
         self.assertIn("takes no --grant", r.stderr)
+        r = self.run_aura("--preset", "prod", "--grant", "ffi,write")
+        self.assertIn("takes no --grant", r.stderr)
+        r = self.run_aura("--preset", "prod", "--grant", "ffi,mutate")
+        self.assertIn("takes no --grant", r.stderr)
+        r = self.run_aura("--preset", "prod", "--grant", "ffi,exec")
+        self.assertIn("takes no --grant", r.stderr)
+
+    def test_prod_grant_ffi_does_not_open_mutate_or_write(self) -> None:
+        # Issue #5904: prod accepts ffi beside mutate:rebind and network.
+        # It admits std/ffi only; set-code and write-file stay denied.
+        probe = (
+            '(display (try (begin (require "std/ffi" all:) (quote ok)) '
+            "(catch (e) (quote denied)))) (newline)\n"
+            '(display (try (set-code "(define x 1)") '
+            '(catch (e) (format "~a" e)))) (newline)\n'
+            '(display (try (write-file "out.txt" "hi") '
+            '(catch (e) (format "~a" e)))) (newline)\n'
+        )
+        r = self.run_file("ffi.aura", probe, "--preset", "prod", "--grant", "ffi")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
+        self.assertEqual(lines[0], "ok")
+        self.assertIn("op=set-code", lines[1])
+        self.assertIn("write not granted", lines[2])
+        caps = [ln for ln in r.stderr.splitlines() if "caps=" in ln]
+        self.assertTrue(caps, r.stderr)
+        self.assertIn("read,ffi", caps[0])
+        self.assertNotIn("write", caps[0])
+        self.assertNotIn("mutate", caps[0])
+        self.assertFalse((self.cwd / "out.txt").exists())
+        r = self.run_file("ffi.aura", probe, "--preset", "prod", "--grant", "mutate:rebind,network,ffi")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("op=set-code", r.stdout)
+        self.assertIn("write not granted", r.stdout)
+        caps = [ln for ln in r.stderr.splitlines() if "caps=" in ln]
+        self.assertTrue(caps, r.stderr)
+        self.assertIn("read,ffi,network,mutate:rebind", caps[0])
+        self.assertNotIn("write", caps[0])
 
     def run_file(self, name: str, source: str, *args: str, **extra: str) -> subprocess.CompletedProcess[str]:
         (self.cwd / name).write_text(source)

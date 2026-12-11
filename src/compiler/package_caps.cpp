@@ -482,12 +482,13 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
         out.bits = security::kEffectRead;
     }
     if (!grants.empty()) {
-        // Issue #5885: prod stays Restricted. The only grants it accepts
-        // are mutate:rebind (a process grant, no package bit) and network.
-        // write / mutate / ffi / exec stay rejected.
+        // Issue #5885 / #5904: prod stays Restricted. The grants it accepts
+        // are mutate:rebind (a process grant, no package bit), network, and
+        // ffi. write / mutate / exec stay rejected.
         if (preset == "prod") {
             bool broad = false;
             bool network = false;
+            bool ffi = false;
             std::size_t cursor = 0;
             while (cursor < grants.size()) {
                 while (cursor < grants.size() && (grants[cursor] == ' ' || grants[cursor] == ','))
@@ -509,6 +510,10 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
                     network = true;
                     continue;
                 }
+                if (token == "ffi") {
+                    ffi = true;
+                    continue;
+                }
                 broad = true;
                 break;
             }
@@ -516,12 +521,15 @@ PresetGrant grant_from_preset(std::string_view preset, std::string_view grants, 
                 out.ok = false;
                 out.error =
                     "error: --preset prod takes no --grant (it is the Restricted default)\n";
-                out.error += "hint: prod accepts only mutate:rebind and network|net\n";
+                out.error += "hint: prod accepts only mutate:rebind, network|net, and ffi\n";
                 return out;
             }
+            std::uint16_t bits = security::kEffectRead;
             if (network)
-                out.bits =
-                    static_cast<std::uint16_t>(security::kEffectRead | security::kEffectNetwork);
+                bits = static_cast<std::uint16_t>(bits | security::kEffectNetwork);
+            if (ffi)
+                bits = static_cast<std::uint16_t>(bits | security::kEffectFfi);
+            out.bits = bits;
             return out;
         }
         // A grant list other than a lone mutate:rebind still implies
