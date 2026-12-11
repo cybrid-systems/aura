@@ -66,6 +66,21 @@ static std::string merr_kind(CompilerService& cs, const EvalValue& v) {
 
 } // namespace
 
+// Issue #5902: #5033 peeled the rebind phases into RegSplitParts helpers
+// defined before the registration body. Mirror the coverage linters'
+// _peeled() view: take the helper body through its closing brace at
+// column zero and append it to the registration window.
+std::string peeled_rebind_helper(const std::string& src, const std::string& name) {
+    const auto sig = "RegSplitParts::" + name + "(";
+    auto idx = src.find(sig);
+    if (idx == std::string::npos)
+        return {};
+    auto end = src.find("\n}\n", idx);
+    if (end == std::string::npos)
+        return {};
+    return src.substr(idx, end - idx);
+}
+
 int run_test_rebind_new_body_hygiene() {
     std::println("=== Issue #2792: rebind new-body MacroIntroduced hygiene ===");
     CHECK(true, "ac2792: issue stamp");
@@ -83,6 +98,9 @@ int run_test_rebind_new_body_hygiene() {
         if (end == std::string::npos)
             end = pos + 8000;
         auto win = src.substr(pos, end - pos);
+        // Issue #5902: the #2792 walk lives in the peeled phase helpers.
+        for (const auto* helper : {"rebind_shape_and_hygiene", "rebind_link_new_body"})
+            win += peeled_rebind_helper(src, helper);
         CHECK(win.find("Issue #2792") != std::string::npos, "AC1: cites #2792");
         CHECK(win.find("walk_subtree(new_value") != std::string::npos,
               "AC1: walk_subtree(new_value, ...)");

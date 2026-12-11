@@ -62,6 +62,21 @@ static NodeId find_define(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
 
 } // namespace
 
+// Issue #5902: #5033 peeled the rebind phases into RegSplitParts helpers
+// defined before the registration body. Mirror the coverage linters'
+// _peeled() view: take the helper body through its closing brace at
+// column zero and append it to the registration window.
+std::string peeled_rebind_helper(const std::string& src, const std::string& name) {
+    const auto sig = "RegSplitParts::" + name + "(";
+    auto idx = src.find(sig);
+    if (idx == std::string::npos)
+        return {};
+    auto end = src.find("\n}\n", idx);
+    if (end == std::string::npos)
+        return {};
+    return src.substr(idx, end - idx);
+}
+
 int run_test_rebind_rollback_nodeid_validity() {
     std::println("=== Issue #2795: rebind rollback NodeId validity ===");
     CHECK(true, "ac2795: issue stamp");
@@ -80,6 +95,11 @@ int run_test_rebind_rollback_nodeid_validity() {
         // #4579's procedure gate pushed the capture past 20000. Same bound as
         // check_rebind_rollback_nodeid_validity_2795.py.
         auto win = mut.substr(pos, 28000);
+        // Issue #5902: parse/resolve/capture were peeled into phase helpers;
+        // append them in pipeline order as the coverage linter does.
+        for (const auto* helper :
+             {"rebind_parse_value", "rebind_shape_and_hygiene", "rebind_link_new_body"})
+            win += peeled_rebind_helper(mut, helper);
         CHECK(win.find("Issue #2795") != std::string::npos, "AC1: rebind cites #2795");
         CHECK(win.find("old_value_node") != std::string::npos, "AC1: old_value_node");
         // Capture must be after parse_to_flat in the same window.
