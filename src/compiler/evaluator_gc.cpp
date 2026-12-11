@@ -6785,12 +6785,23 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                         tlab->epoch = ref_epoch;
                         // Batch-pop up to 256 non-JIT-mirrored freelist ids first.
                         std::size_t popped = 0;
+                        bool mirror_blocked = false;
                         const std::size_t cur_pairs_n = pairs_.size();
                         while (popped < PairTlabNode::kBatchSize && !pair_reuse_freelist_.empty()) {
                             const auto fid = pair_reuse_freelist_.back();
                             if (fid < cur_pairs_n && fid < g_pair_slots.size() &&
-                                g_pair_slots[fid] != nullptr)
+                                g_pair_slots[fid] != nullptr) {
+                                // A mirrored slot cannot ride the bump slice
+                                // (the batch writes slice_blk directly, so the
+                                // mirror would go stale). Do not grow the heap
+                                // around it: fall through to the slow path,
+                                // which pops this id and refreshes the mirror.
+                                // Reserving a fresh slice here left every
+                                // mirrored id on the freelist forever once the
+                                // churn was JIT-ed (the #5722 4 h pair cap).
+                                mirror_blocked = true;
                                 break;
+                            }
                             pair_reuse_freelist_.pop_back();
                             if (fid >= cur_pairs_n)
                                 continue;
@@ -6818,40 +6829,44 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                                                          sizeof(Pair));
                             return id;
                         }
-                        // Otherwise reserve a fresh 256-slot contiguous bump slice.
-                        std::size_t slice_begin = 0;
-                        std::size_t slice_end = 0;
-                        Pair* slice_blk = nullptr;
-                        if (pairs_.reserve_tlab_range(PairTlabNode::kBatchSize, slice_begin,
-                                                      slice_end, slice_blk)) {
-                            if (sticky_eval_enabled()) [[unlikely]]
-                                sticky_pair_young_blocks_.mark_dirty(slice_begin);
-                            (void)prim_heap_quota_allow(PrimHeapDim::Pairs, slice_end);
-                            std::atomic<std::uint64_t>* owner_blk =
-                                pair_arena_owner_.ensure_block_for(slice_begin);
-                            pair_arena_owner_.note_range_bound(slice_end);
-                            tlab->block_base = slice_blk;
-                            tlab->owner_block = owner_blk;
-                            tlab->cur_id = slice_begin + 1;
-                            tlab->end_id = slice_end;
-                            gc_tlab_refills_total_.fetch_add(1, std::memory_order_relaxed);
-                            const std::size_t id = slice_begin;
-                            const std::size_t offset = id & PairHeap::kBlockMask;
-                            slice_blk[offset].car = car;
-                            slice_blk[offset].cdr = cdr;
-                            if (owner_blk != nullptr)
-                                owner_blk[offset].store(owner_id, std::memory_order_relaxed);
-                            if (pace_shared)
-                                ++tlab->pending_shared_allocs;
-                            ++tlab->pending_tlab_hits;
-                            tlab->unlock();
-                            if (req_frame != nullptr) {
-                                req_frame->push_slot(req_frame->pairs_head, id);
-                                req_frame->note_alloc(sizeof(Pair));
+                        // Otherwise reserve a fresh 256-slot contiguous bump
+                        // slice — but only when no mirrored id stopped the
+                        // batch above; that id is left for the slow path.
+                        if (!mirror_blocked) {
+                            std::size_t slice_begin = 0;
+                            std::size_t slice_end = 0;
+                            Pair* slice_blk = nullptr;
+                            if (pairs_.reserve_tlab_range(PairTlabNode::kBatchSize, slice_begin,
+                                                          slice_end, slice_blk)) {
+                                if (sticky_eval_enabled()) [[unlikely]]
+                                    sticky_pair_young_blocks_.mark_dirty(slice_begin);
+                                (void)prim_heap_quota_allow(PrimHeapDim::Pairs, slice_end);
+                                std::atomic<std::uint64_t>* owner_blk =
+                                    pair_arena_owner_.ensure_block_for(slice_begin);
+                                pair_arena_owner_.note_range_bound(slice_end);
+                                tlab->block_base = slice_blk;
+                                tlab->owner_block = owner_blk;
+                                tlab->cur_id = slice_begin + 1;
+                                tlab->end_id = slice_end;
+                                gc_tlab_refills_total_.fetch_add(1, std::memory_order_relaxed);
+                                const std::size_t id = slice_begin;
+                                const std::size_t offset = id & PairHeap::kBlockMask;
+                                slice_blk[offset].car = car;
+                                slice_blk[offset].cdr = cdr;
+                                if (owner_blk != nullptr)
+                                    owner_blk[offset].store(owner_id, std::memory_order_relaxed);
+                                if (pace_shared)
+                                    ++tlab->pending_shared_allocs;
+                                ++tlab->pending_tlab_hits;
+                                tlab->unlock();
+                                if (req_frame != nullptr) {
+                                    req_frame->push_slot(req_frame->pairs_head, id);
+                                    req_frame->note_alloc(sizeof(Pair));
+                                }
+                                aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair,
+                                                             sizeof(Pair));
+                                return id;
                             }
-                            aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Pair,
-                                                         sizeof(Pair));
-                            return id;
                         }
                     }
                     tlab->unlock();
