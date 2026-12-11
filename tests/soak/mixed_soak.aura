@@ -131,7 +131,10 @@
     (if (evo:trial-ok? res)
       (set! keeps (+ keeps 1))
       (if (not (equal? (hash-ref res "status" "") "infeasible"))
-        (error "unexpected evo:trial failure") #f))))
+        (error (string-append "unexpected evo:trial failure: n=" (number->string n)
+                              " status=" (hash-ref res "status" "?")
+                              " why=" (hash-ref res "why" "?")))
+        #f))))
 
 ;; A swap that is healed immediately: the checkpoint/restore path without
 ;; leaving the live score changed.
