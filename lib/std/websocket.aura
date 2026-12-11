@@ -27,6 +27,14 @@
 ; are never served here. No TLS: put a reverse proxy in front for browsers
 ; on the public internet.
 ;
+; Sharing the HTTP port (#5896): (ws:make (hash "listen" #f)) and
+; (ws:start! s) run the broadcast and stop loop without tcp-listen.
+; (ws:adopt! s sock req unread) takes a socket std/webhook already
+; accepted. unread is the bytes past the HTTP message (a string, as
+; webhook's "unread", or a bytevector) and is the first frames. The
+; upgrade hook returns 'taken. ws:send! / ws:broadcast! / ws:stop!
+; include the adopted connection.
+;
 ; Thread backend (aura file, --load, --serve). Stop the server (ws:stop!)
 ; before the process exits. Nothing is shared between fibers except atomics
 ; and channels (docs/stdlib/fiber-spawn.md).
@@ -34,7 +42,7 @@
 (export ws:make ws:on-open! ws:on-message! ws:on-binary! ws:on-close!
         ws:start! ws:stop! ws:port ws:stats ws:open?
         ws:send! ws:send-bytes! ws:broadcast! ws:broadcast-bytes!
-        ws:close! ws:help)
+        ws:close! ws:adopt! ws:help)
 
 (require "std/socket" all:)
 (require "std/string" all:)
@@ -726,6 +734,45 @@
   (try (tcp-close-graceful sock (hash-ref s "close-drain-ms")) (catch (e) #f))
   (mark-closed!))
 
+; Write 101 and run the reader. buf0 is bytes already pulled past the
+; HTTP head (the accept path) or handed in by ws:adopt! (unread).
+(define (ws-open-socket! s sock id req protocol accept buf0 ready! mark-closed!)
+  (if (< (ws-send-text! sock (ws-switching protocol accept)) 0)
+    (begin
+      (mark-closed!)
+      (try (tcp-close sock) (catch (e) #f))
+      (atomic:add! (hash-ref s "stat-failed") 1)
+      #f)
+    (begin
+      (atomic:add! (hash-ref s "stat-opened") 1)
+      (let ((out-ch (channel:create 256)))
+        (let ((wid (try (fiber:spawn (ws-writer s sock out-ch)) (catch (e) #f))))
+          (if (not (and (number? wid) (> wid 0)))
+            (begin
+              (mark-closed!)
+              (try (tcp-close sock) (catch (e) #f))
+              (atomic:add! (hash-ref s "stat-failed") 1)
+              #f)
+            (begin
+              (ready! out-ch)
+              (let ((conn (hash "id" id
+                                "path" (hash-ref req "path" "")
+                                "protocol" protocol
+                                "out" out-ch
+                                "open" (atomic:counter 1)
+                                "local-close" (atomic:counter 0)
+                                "close-code" (atomic:counter 0)
+                                "max-frame" (hash-ref s "max-frame")
+                                "writer" wid)))
+                (let ((reply (channel:create 1)))
+                  (channel:send (hash-ref s "ctl") (list 'join reply conn))
+                  (if (eq? (ws-await reply 2000) #t)
+                    (begin
+                      (ws-call1 s "on-open" conn req)
+                      (ws-loop s conn sock buf0)
+                      #t)
+                    #f))))))))))
+
 (define (ws-run s sock id ready! mark-closed!)
   (let ((head (ws-read-head s sock)))
     (cond
@@ -746,38 +793,8 @@
                     (ws-refuse! s sock (ws-cadr verdict) (ws-caddr verdict)
                                 (ws-cadddr verdict) mark-closed!))
                    ((eq? (car verdict) 'switch)
-                    (if (< (ws-send-text! sock (ws-switching (ws-caddr verdict) (ws-cadr verdict))) 0)
-                      (begin
-                        (mark-closed!)
-                        (try (tcp-close sock) (catch (e) #f))
-                        (atomic:add! (hash-ref s "stat-failed") 1))
-                      (begin
-                        (atomic:add! (hash-ref s "stat-opened") 1)
-                        (let ((out-ch (channel:create 256)))
-                          (let ((wid (try (fiber:spawn (ws-writer s sock out-ch)) (catch (e) #f))))
-                            (if (not (and (number? wid) (> wid 0)))
-                              (begin
-                                (mark-closed!)
-                                (try (tcp-close sock) (catch (e) #f))
-                                (atomic:add! (hash-ref s "stat-failed") 1))
-                              (begin
-                                (ready! out-ch)
-                                (let ((conn (hash "id" id
-                                                  "path" (hash-ref req "path" "")
-                                                  "protocol" (ws-caddr verdict)
-                                                  "out" out-ch
-                                                  "open" (atomic:counter 1)
-                                                  "local-close" (atomic:counter 0)
-                                                  "close-code" (atomic:counter 0)
-                                                  "max-frame" (hash-ref s "max-frame")
-                                                  "writer" wid)))
-                                  (let ((reply (channel:create 1)))
-                                    (channel:send (hash-ref s "ctl") (list 'join reply conn))
-                                    (if (eq? (ws-await reply 2000) #t)
-                                      (begin
-                                        (ws-call1 s "on-open" conn req)
-                                        (ws-loop s conn sock (ws-caddr head)))
-                                      #f))))))))))
+                    (ws-open-socket! s sock id req (ws-caddr verdict) (ws-cadr verdict)
+                                     (ws-caddr head) ready! mark-closed!))
                    (else (ws-refuse! s sock 400 "malformed request\n" "" mark-closed!)))))))))
       (else (ws-refuse! s sock 400 "malformed request\n" "" mark-closed!)))))
 
@@ -847,10 +864,16 @@
         (begin
           (cond
             ((eq? (car msg) 'close)
-             (try (tcp-close (hash-ref s "listener")) (catch (e) #f))
+             (if (number? (hash-ref s "listener" #f))
+               (try (tcp-close (hash-ref s "listener")) (catch (e) #f))
+               #f)
              (channel:send (ws-cadr msg) #t))
             ((eq? (car msg) 'stop)
              (hash-set! st "stop" (ws-cadr msg)))
+            ((eq? (car msg) 'track)
+             (hash-set! st "spawned"
+                        (cons (list (ws-cadr msg) (ws-caddr msg))
+                              (hash-ref st "spawned"))))
             ((eq? (car msg) 'join)
              (let* ((reply (ws-cadr msg))
                     (rec (ws-caddr msg))
@@ -930,13 +953,15 @@
                   (hash-set! st "last-ping" (monotonic-ms))
                   (ws-ping-all! (hash-ref st "live")))
                 #f))
-            (let accept-batch ((n 0))
-              (if (>= n ws-accept-batch-max)
-                #f
-                (let ((c (try (tcp-accept-timeout (hash-ref s "listener") 0) (catch (e) #f))))
-                  (if (number? c)
-                    (begin (ws-admit! s st c) (accept-batch (+ n 1)))
-                    #f))))
+            (if (number? (hash-ref s "listener" #f))
+              (let accept-batch ((n 0))
+                (if (>= n ws-accept-batch-max)
+                  #f
+                  (let ((c (try (tcp-accept-timeout (hash-ref s "listener") 0) (catch (e) #f))))
+                    (if (number? c)
+                      (begin (ws-admit! s st c) (accept-batch (+ n 1)))
+                      #f))))
+              #f)
             (fiber:sleep 1)
             (loop)))))))
 
@@ -1033,7 +1058,8 @@
 
 ;; ── public API ────────────────────────────────────────────────
 
-; opts: "host" ("127.0.0.1"), "port" (0 = ephemeral), "path" ("/" | #f |
+; opts: "host" ("127.0.0.1"), "port" (0 = ephemeral), "listen" (#t;
+; #f runs the loop for ws:adopt! and does not bind), "path" ("/" | #f |
 ; a list of paths), "protocol" (token or #f), "auth" ((lambda (req) ...)),
 ; "on-open" "on-message" "on-binary" "on-close",
 ; "max-frame" (65536, at least 125, at most 16 MiB), "max-message"
@@ -1045,6 +1071,7 @@
 ; (2000) and "cancel-ms" (2000) for ws:stop!, "health-port".
 (define (ws:make opts)
   (let* ((o (if (hash? opts) opts (hash)))
+         (listen (not (eq? (ws-opt o "listen" #t) #f)))
          (port (max 0 (ws-int (ws-opt o "port" 0) 0)))
          (health (ws-int (ws-opt o "health-port" (ws-health-port)) -1))
          (max-frame (min 16777216 (max 125 (ws-int (ws-opt o "max-frame" 65536) 65536))))
@@ -1055,11 +1082,12 @@
                        ((ws-protocol-ok? p) p)
                        (else (error "ws:make: protocol must be one token")))))
          (ping (ws-int (ws-opt o "ping-interval-ms" 0) 0)))
-    (if (and (>= health 0) (= port health))
+    (if (and listen (>= health 0) (= port health))
       (error (string-append "ws:make: port " (number->string port)
                             " is the health port (--health-port / AURA_HTTP_PORT): "
                             "a websocket server never shares the ops listener"))
-      (hash "paths" paths
+      (hash "listen" listen
+            "paths" paths
             "host" (let ((h (ws-opt o "host" "127.0.0.1"))) (if (string? h) h "127.0.0.1"))
             "port" port
             "protocol" protocol
@@ -1113,23 +1141,113 @@
 
 (define (ws:port s) (hash-ref s "bound"))
 
+(define (ws-arm! s listener bound)
+  (hash-set! s "ctl" (channel:create 1024))
+  (hash-set! s "listener" listener)
+  (hash-set! s "bound" bound)
+  (ws-counter-set! (hash-ref s "stat-inflight") 0)
+  (ws-counter-set! (hash-ref s "stat-clients") 0)
+  (atomic:add! (hash-ref s "running") 1)
+  (hash-set! s "loop" (fiber:spawn (ws-serve s)))
+  s)
+
 (define (ws:start! s)
   (if (ws-running? s)
     s
-    (let ((l (try (tcp-listen (hash-ref s "port") (hash-ref s "host")) (catch (e) e))))
-      (if (not (number? l))
-        (error (string-append "ws:start!: could not listen on "
-                              (hash-ref s "host") ":" (number->string (hash-ref s "port"))
-                              (if (string? l) (string-append ": " l) "")))
-        (begin
-          (hash-set! s "ctl" (channel:create 1024))
-          (hash-set! s "listener" l)
-          (hash-set! s "bound" (tcp-local-port l))
-          (ws-counter-set! (hash-ref s "stat-inflight") 0)
-          (ws-counter-set! (hash-ref s "stat-clients") 0)
-          (atomic:add! (hash-ref s "running") 1)
-          (hash-set! s "loop" (fiber:spawn (ws-serve s)))
-          s)))))
+    (if (hash-ref s "listen" #t)
+      (let ((l (try (tcp-listen (hash-ref s "port") (hash-ref s "host")) (catch (e) e))))
+        (if (not (number? l))
+          (error (string-append "ws:start!: could not listen on "
+                                (hash-ref s "host") ":" (number->string (hash-ref s "port"))
+                                (if (string? l) (string-append ": " l) "")))
+          (ws-arm! s l (tcp-local-port l))))
+      (ws-arm! s #f 0))))
+
+; webhook's "unread" is a string whose bytes are the octets already
+; read. string->bytes copies those octets, including 0x00 and ill-formed
+; UTF-8. A bytevector is used as given.
+(define (ws-unread-bytes unread)
+  (cond
+    ((or (eq? unread #f) (null? unread)) (make-bytes 0))
+    ((bytes? unread) unread)
+    ((string? unread)
+     (if (= (string-byte-length unread) 0) (make-bytes 0) (string->bytes unread)))
+    (else (error "ws:adopt!: unread must be a string or bytes"))))
+
+(define (ws-adopt-run s sock id req buf0)
+  (let ((out #f)
+        (have #f)
+        (closed #f))
+    (try
+      (let ((verdict (ws-decide s req)))
+        (cond
+          ((and (pair? verdict) (eq? (car verdict) 'http))
+           (ws-refuse! s sock (ws-cadr verdict) (ws-caddr verdict) (ws-cadddr verdict)
+                       (lambda () (set! closed #t))))
+          ((and (pair? verdict) (eq? (car verdict) 'switch))
+           (ws-open-socket! s sock id req (ws-caddr verdict) (ws-cadr verdict) buf0
+                            (lambda (ch) (set! out ch) (set! have #t))
+                            (lambda () (set! closed #t))))
+          (else
+           (ws-refuse! s sock 400 "malformed request\n" "" (lambda () (set! closed #t))))))
+      (catch (e) #f))
+    (cond
+      (have (try (channel:send out (list 'shutdown)) (catch (e) #f)))
+      ((not closed) (try (tcp-close sock) (catch (e) #f)))
+      (else #f))
+    (if (ws-running? s)
+      (try (channel:send (hash-ref s "ctl") (list 'left id)) (catch (e) #f))
+      #f)
+    (atomic:add! (hash-ref s "stat-inflight") -1)))
+
+; (ws:adopt! s sock req unread) → #t once a connection fiber owns sock.
+; The fiber writes 101, or an HTTP error and a close. A normal return
+; means this server owns sock: the upgrade hook returns 'taken. #f means
+; the socket was refused and closed (busy, or the fiber did not start).
+; An error does not touch sock.
+(define (ws:adopt! s sock req unread)
+  (cond
+    ((not (hash? s))
+     (error "ws:adopt!: server required"))
+    ((not (ws-running? s))
+     (error "ws:adopt!: server is not started"))
+    ((not (number? sock))
+     (error "ws:adopt!: socket must be a tcp socket"))
+    ((not (hash? req))
+     (error "ws:adopt!: request must be a hash"))
+    (else
+     (let ((buf (ws-unread-bytes unread)))
+       (atomic:add! (hash-ref s "stat-total") 1)
+       (if (> (atomic:add! (hash-ref s "stat-inflight") 1) (hash-ref s "max-inflight"))
+         (begin
+           (atomic:add! (hash-ref s "stat-inflight") -1)
+           (ws-busy! s sock)
+           (atomic:add! (hash-ref s "stat-busy") 1)
+           #f)
+         (let* ((id (atomic:add! (hash-ref s "seq") 1))
+                (go (channel:create 1))
+                (fid (try (fiber:spawn
+                            (lambda ()
+                              (let ((gate (try (channel:recv go) (catch (e) 'stop))))
+                                (if (eq? gate 'go)
+                                  (ws-adopt-run s sock id req buf)
+                                  (begin
+                                    (try (tcp-close sock) (catch (e) #f))
+                                    (atomic:add! (hash-ref s "stat-inflight") -1))))))
+                          (catch (e) #f))))
+           (if (not (and (number? fid) (> fid 0)))
+             (begin
+               (atomic:add! (hash-ref s "stat-inflight") -1)
+               (ws-busy! s sock)
+               (atomic:add! (hash-ref s "stat-failed") 1)
+               #f)
+             (if (not (eq? (channel:send (hash-ref s "ctl") (list 'track id fid)) #t))
+               (begin
+                 (channel:send go 'stop)
+                 #f)
+               (begin
+                 (channel:send go 'go)
+                 #t)))))))))
 
 (define (ws:stop! s)
   (if (not (ws-running? s))
@@ -1138,9 +1256,9 @@
            (alive (begin
                     (channel:send (hash-ref s "ctl") (list 'close close-reply))
                     (eq? (ws-await close-reply 500) #t))))
-      (if alive
-        #f
-        (try (tcp-close (hash-ref s "listener")) (catch (e) #f)))
+      (if (and (not alive) (number? (hash-ref s "listener" #f)))
+        (try (tcp-close (hash-ref s "listener")) (catch (e) #f))
+        #f)
       (ws-wait-idle s (hash-ref s "drain-ms"))
       (if (not alive)
         (begin
@@ -1225,9 +1343,10 @@
 
 (define (ws:help)
   (string-append
-   "std/websocket (#5882)\n"
-   "  (ws:make (hash [\"path\" \"/\"] [\"port\" 0] [\"max-frame\" 65536] [\"auth\" hook]))\n"
+   "std/websocket (#5882, #5896)\n"
+   "  (ws:make (hash [\"path\" \"/\"] [\"port\" 0] [\"listen\" #t] [\"max-frame\" 65536]))\n"
    "  (ws:on-message! s (lambda (conn text) (ws:send! conn text)))\n"
    "  (ws:start! s) (ws:port s) (ws:broadcast! s text) (ws:stop! s)\n"
+   "  (ws:adopt! s sock req unread)  ; webhook:on-upgrade! returns 'taken\n"
    "  (ws:send! conn text) (ws:send-bytes! conn bytes) (ws:close! conn [code] [reason])\n"
-   "  RFC 6455 over tcp-listen; one reader fiber and one writer fiber per socket\n"))
+   "  RFC 6455 over tcp-listen, or an upgraded socket on the HTTP port\n"))

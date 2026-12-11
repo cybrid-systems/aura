@@ -4,6 +4,7 @@
 
 (require "std/test" all:)
 (require "std/websocket" all:)
+(require "std/webhook" all:)
 (require "std/socket" all:)
 (require "std/bytes" all:)
 (require "std/string" all:)
@@ -27,14 +28,17 @@
     out))
 
 (define (client-frame opcode payload fin)
+  (client-frame-mask opcode payload fin mask-key))
+
+(define (client-frame-mask opcode payload fin mask)
   (let* ((n (bytes-length payload))
-         (masked (xor-bytes payload mask-key))
+         (masked (xor-bytes payload mask))
          (b0 (bitwise-ior (if fin 128 0) opcode))
          (head (if (< n 126)
                  (make-bytes (list b0 (bitwise-ior 128 n)))
                  (make-bytes (list b0 (bitwise-ior 128 126)
                                    (quotient n 256) (modulo n 256))))))
-    (bytes-append head mask-key masked)))
+    (bytes-append head mask masked)))
 
 (define (send-all sock bv)
   (let ((total (bytes-length bv))
@@ -216,6 +220,7 @@
                            "protocol"))
   (check (hash? (ws:make (hash))))
   (check (string-contains? (ws:help) "ws:broadcast!"))
+  (check (string-contains? (ws:help) "ws:adopt!"))
   (let ((s (ws:make (hash))))
     (check= #f (hash-ref (ws:stats s) "running"))
     (check= 0 (ws:port s))))
@@ -400,5 +405,137 @@
       (check= #t (ws:stop! s))
       (check= #f (hash-ref (ws:stats s) "running"))
       (check (not (number? (tcp-connect "127.0.0.1" port)))))))
+
+(define (await-ch ch ms)
+  (let ((deadline (+ (monotonic-ms) ms)))
+    (let loop ()
+      (let ((msg (channel:try-recv ch)))
+        (if msg
+          msg
+          (if (< (monotonic-ms) deadline)
+            (begin (fiber:sleep 5) (loop))
+            #f))))))
+
+(define (plain-http port path)
+  (open-raw port (string-append "GET " path " HTTP/1.1\r\n"
+                                "Host: 127.0.0.1\r\n"
+                                "Connection: close\r\n\r\n")))
+
+(define (body-text sess)
+  (let ((buf (hash-ref sess "buf" (make-bytes 0))))
+    (if (or (not (bytes? buf)) (= (bytes-length buf) 0))
+      ""
+      (bytes->string buf))))
+
+(define (upgrade-req)
+  (hash "method" "GET"
+        "path" "/ws"
+        "query" ""
+        "version" "HTTP/1.1"
+        "headers" (hash "host" "127.0.0.1"
+                        "upgrade" "websocket"
+                        "connection" "Upgrade"
+                        "sec-websocket-key" rfc-key
+                        "sec-websocket-version" "13")))
+
+; HTTP routes and a WebSocket upgrade on the webhook listener. The
+; frame pipelined after the request is the bytes webhook already read.
+(test-case "http and websocket share one port" (hash "issue" 5896 "tags" (list "websocket"))
+  (let ((http (webhook:make (hash "drain-ms" 400 "cancel-ms" 400 "close-drain-ms" 10)))
+        (live (ws:make (hash-set (hash-set fast "path" "/ws") "listen" #f))))
+    (webhook:route! http "/health" (list "GET") (lambda (req) "ok") (hash "public" #t))
+    (ws:on-message! live (lambda (conn text) (ws:send! conn text)))
+    (webhook:on-upgrade! http
+      (lambda (req sock)
+        (if (string=? (hash-ref req "path") "/ws")
+          (begin
+            (ws:adopt! live sock req (hash-ref req "unread" ""))
+            'taken)
+          #f)))
+    (check (string-contains?
+             (err-text (lambda () (ws:adopt! (ws:make (hash "listen" #f)) 1 (hash) "")))
+             "not started"))
+    (ws:start! live)
+    (check= 0 (ws:port live))
+    (check (hash-ref (ws:stats live) "running"))
+    (webhook:start! http)
+    (let ((port (webhook:port http))
+          (odd-mask (make-bytes (list 0 255 1 2))))
+      (let ((page (plain-http port "/health")))
+        (check (hash? page))
+        (check= 200 (status-of (hash-ref page "head")))
+        (check (fill-until! page (lambda () (>= (bytes-length (hash-ref page "buf")) 2)) 1000))
+        (check (string=? "ok" (body-text page)))
+        (close-sess! page))
+      (with-sess (open-ws port "/ws" rfc-key)
+        (lambda (sess)
+          (check= 101 (status-of (hash-ref sess "head")))
+          (check (string-contains? (hash-ref sess "head") rfc-accept))
+          (check (send-frame sess 1 (text-payload "hello") #t))
+          (check= "hello" (frame-text (read-frame sess 3000)))
+          (check (wait-clients live 1 2000))
+          (check= 1 (ws:broadcast! live "all"))))
+      (let* ((frame (client-frame-mask 1 (text-payload "piped") #t odd-mask))
+             (c (tcp-connect "127.0.0.1" port)))
+        (check (number? c))
+        (check (send-all c (bytes-append (string->bytes (http-req "GET" "/ws" rfc-key "13" ""))
+                                         frame)))
+        (let ((sess (hash "sock" c "buf" (make-bytes 0))))
+          (check (read-http! sess 3000))
+          (check= 101 (status-of (hash-ref sess "head")))
+          (check= "piped" (frame-text (read-frame sess 3000)))
+          (tcp-close c)))
+      (let ((again (plain-http port "/health")))
+        (check= 200 (status-of (hash-ref again "head")))
+        (check (fill-until! again (lambda () (>= (bytes-length (hash-ref again "buf")) 2)) 1000))
+        (check (string=? "ok" (body-text again)))
+        (close-sess! again)))
+    (check= #t (ws:stop! live))
+    (webhook:stop! http)))
+
+; The frame never touches the socket. The echo can only come from unread.
+(test-case "adopt feeds unread bytes into the first frames" (hash "issue" 5896 "tags" (list "websocket"))
+  (let ((live (ws:make (hash-set (hash-set fast "path" "/ws") "listen" #f)))
+        (mask (make-bytes (list 0 255 16 32)))
+        (result (channel:create 1)))
+    (ws:on-message! live (lambda (conn text) (ws:send! conn text)))
+    (ws:start! live)
+    (let* ((ln (tcp-listen 0 "127.0.0.1"))
+           (port (tcp-local-port ln)))
+      (fiber:spawn
+        (lambda ()
+          (let ((c (tcp-connect "127.0.0.1" port)))
+            (if (not (number? c))
+              (channel:send result 'connect)
+              (let ((sess (hash "sock" c "buf" (make-bytes 0))))
+                (if (not (read-http! sess 3000))
+                  (channel:send result 'http)
+                  (let ((fr (read-frame sess 3000)))
+                    (if (not (hash? fr))
+                      (channel:send result 'frame)
+                      (begin
+                        (send-frame sess 1 (text-payload "next") #t)
+                        (let ((fr2 (read-frame sess 3000)))
+                          (channel:send result
+                                        (hash "status" (status-of (hash-ref sess "head"))
+                                              "accept" (string-contains? (hash-ref sess "head")
+                                                                         rfc-accept)
+                                              "first" (frame-text fr)
+                                              "second" (if (hash? fr2) (frame-text fr2) #f))))))))
+                (try (tcp-close c) (catch (e) #f)))))))
+      (fiber:sleep 50)
+      (let ((sock (tcp-accept-timeout ln 2000)))
+        (check (number? sock))
+        (check (eq? (ws:adopt! live sock (upgrade-req)
+                               (client-frame-mask 1 (text-payload "from-unread") #t mask))
+                    #t))
+        (let ((got (await-ch result 3000)))
+          (check (hash? got))
+          (check= 101 (hash-ref got "status"))
+          (check (hash-ref got "accept"))
+          (check= "from-unread" (hash-ref got "first"))
+          (check= "next" (hash-ref got "second"))))
+      (tcp-close ln))
+    (check= #t (ws:stop! live))))
 
 (test-finish)

@@ -144,6 +144,9 @@ hook owns `sock`: this server does not write and does not close. Set the
 hook before `webhook:start!`. A protocol that runs on this fiber holds the
 in-flight slot until it returns. A protocol that spawns a fiber and returns
 `'taken` releases the slot and must close `sock` itself.
+`std/websocket`'s `(ws:adopt! s sock req unread)` is that protocol: pass
+`sock`, `req`, and `(hash-ref req "unread" "")`, then return `'taken`.
+The two servers then share this port. See [websocket.md](websocket.md).
 
 ## Request handling
 

@@ -87,6 +87,48 @@ running (`"cancel-ms"`).
 `requests`, `opened`, `denied`, `rejected`, `failed`, `busy`, `messages`,
 and `broadcasts`.
 
+## Sharing the HTTP port (#5896)
+
+`std/webhook` answers ordinary HTTP on a port. A page that also wants
+alerts should not open a second listener. `"listen" #f` starts the
+broadcast and stop loop without `tcp-listen`. The upgrade hook hands
+the accepted socket to this server:
+
+```aura
+(define http (webhook:make (hash)))
+(define live (ws:make (hash "path" "/ws" "listen" #f)))
+(ws:on-message! live (lambda (conn text) (ws:send! conn text)))
+(ws:start! live)
+(webhook:on-upgrade! http
+  (lambda (req sock)
+    (if (string=? (hash-ref req "path") "/ws")
+      (begin
+        (ws:adopt! live sock req (hash-ref req "unread" ""))
+        'taken)
+      #f)))
+(webhook:start! http)
+```
+
+`(ws:adopt! s sock req unread)` writes the `101` (or an HTTP error) and
+runs the same reader and writer fibers as a connection this server
+accepted. `req` is the request hash (`method`, `path`, `query`,
+`headers`, `version`). `unread` is the bytes already read past that
+HTTP message: a string, which is what `webhook:on-upgrade!` stores in
+`"unread"` (the raw octets, including `0x00`), or a bytevector. Those
+bytes are the first frames. The path, the auth hook and the handshake
+checks are the same as on the listening path.
+
+A normal return means this server owns `sock`. The upgrade hook returns
+`'taken` and does not write or close. `#t` means a connection fiber was
+started. `#f` means the socket was refused and closed (the server was
+full, or the fiber did not start). An error — the server is not
+started, `sock` is not a socket, `req` is not a hash, `unread` is
+neither a string nor bytes — does not touch `sock`.
+
+`ws:send!`, `ws:broadcast!` and `ws:stop!` include adopted connections.
+Handlers are still fixed once `ws:start!` has run. Without `"listen" #f`,
+`ws:start!` still binds its own port; adopt works on that server too.
+
 ## What it is not
 
 No TLS, no per-message compression, no HTTP body on the upgrade. Put a
@@ -101,4 +143,7 @@ bind is `127.0.0.1`. Needs the network effect (`--grant net`), the same way
 binary bytes including `0x00` and `0xFF`, ping/pong, a fragmented text
 message with a ping between the pieces, close, frame and message limits,
 the HTTP error statuses, auth, broadcast to two clients, a slow `on-open`
-that does not stall the next handshake, and `ws:stop!`.
+that does not stall the next handshake, and `ws:stop!`. One case serves
+HTTP and WebSocket on the webhook port, including a frame that was
+already read into `"unread"`. Another passes that frame only as the
+`unread` argument, with nothing left in the socket.
