@@ -2715,6 +2715,12 @@ inline bool check_and_record_effect(Effect required, Effect actual, const Effect
         // Issue #2151 / #2388: Agent-stable reason when hard fiber isolation denies.
         // Issue #3363: stamp "via-wildcard" when caller passed wildcard_ok
         // but the bit check denied — observability only (no allow effect).
+        // Issue #5894: a kernel-self rebind records with the sandbox inactive,
+        // so the missing-bit arm above does not run. The allow still joins
+        // the mutate:rebind grant. A held Mutate bit keeps its own reason.
+        if (!narrow_rebind && allowed && !need_grant && required == Effect::Mutate &&
+            op == kRebindGrantOp && rebind_grant_is_armed())
+            narrow_rebind = true;
         const char* reason_hint = (!allowed && hard1 > hard0)               ? "fiber-grant-mismatch"
                                   : (wildcard_ok && need_grant && !allowed) ? "via-wildcard-denied"
                                                                             : nullptr;

@@ -13793,6 +13793,23 @@ namespace {
         }
     }
 
+    // Issue #5893: a quoted list is datum. Quote types the whole literal
+    // (#4914); the nested calls inside it are not code to re-infer. Walking
+    // them put a large nested literal over the partial-cone soft cap, armed
+    // partial_cone_truncated, and the next rebind was commit-not-ready.
+    static void collect_code_descendants(const FlatAST& flat, NodeId id, std::vector<NodeId>& out) {
+        if (id == NULL_NODE || id >= flat.size())
+            return;
+        out.push_back(id);
+        if (flat.get(id).tag == NodeTag::Quote)
+            return;
+        auto v = flat.get(id);
+        for (auto c : v.children) {
+            if (c != NULL_NODE)
+                collect_code_descendants(flat, c, out);
+        }
+    }
+
     // Walk `nodes` and collect linear-related binding names.
     // Issue #1458: use the same multi-pattern discoverer as
     // collect_linear_bindings_under_nodes (Linear wrapper +
@@ -14976,6 +14993,21 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
     if (primary == NULL_NODE)
         return {};
 
+    // Issue #5893: a mutation aimed inside a quoted literal (or a define
+    // whose new body is one) must not pull the datum into the code cone.
+    // Retarget to the Quote; collect_code_descendants then stops there.
+    {
+        NodeId cur = primary;
+        std::size_t safety = 0;
+        while (cur != NULL_NODE && cur < flat.size() && safety++ < flat.size()) {
+            if (flat.get(cur).tag == NodeTag::Quote) {
+                primary = cur;
+                break;
+            }
+            cur = flat.parent_of(cur);
+        }
+    }
+
     std::vector<NodeId> affected;
     std::unordered_set<NodeId> seen;
     // Issue #4682 (typecheck cone): the program-root Begin is never an
@@ -15001,10 +15033,10 @@ affected_subtree_from_mutation(const aura::ast::FlatAST& flat,
             affected.push_back(id);
     };
 
-    // Primary subtree (includes primary via collect_descendants).
+    // Primary subtree. Quote interiors stay out (#5893).
     {
         std::vector<NodeId> sub;
-        collect_descendants(flat, primary, sub);
+        collect_code_descendants(flat, primary, sub);
         for (auto id : sub)
             add(id);
     }
