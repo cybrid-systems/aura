@@ -3665,6 +3665,15 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
             // Issue #5699: aura_ext primitives pass tagged words. Branch
             // before marshal so a c-func row stays on the unboxed path.
             if (ff.convention == 1) {
+                // Issue #5903: an error argument is the result. The C
+                // function does not run, so its arity or type message
+                // cannot replace the cause. No ext:func is an observer
+                // (error? and display are primitives). A zero-arity
+                // call given an error returns that error.
+                for (const EvalValue& arg : args) {
+                    if (is_error(arg) && !is_string(arg))
+                        return arg;
+                }
                 if (args.size() != static_cast<std::size_t>(ff.ext_nargs))
                     return make_arith_type_error("ext call: arity mismatch");
                 if (args.size() > 32)
@@ -10659,6 +10668,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                             av = *ar;
                         }
                     }
+                    // Issue #5903: propagate before the inline C call.
                     if (is_error(av) && !is_string(av))
                         return EvalResult(av);
                     pin_buf[i + 1] = av;
@@ -13401,6 +13411,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 auto ar = eval_flat(*f, *p, v.child(i + 1), eval_env);
                 if (!ar)
                     return FlatStep::ret(ar);
+                // Issue #5903: same as a primitive argument. Stop before
+                // later arguments run and before apply_closure.
+                if (is_error(*ar) && !is_string(*ar))
+                    return FlatStep::ret(*ar);
                 cargs.push_back(*ar);
             }
             auto result =

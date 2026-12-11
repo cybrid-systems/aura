@@ -48,6 +48,13 @@ that same function pointer. JIT dispatch is the FFI closure path (#5717): a
 fast tagged invoke when the descriptor is registered, otherwise
 `aura_jit_call_ffi_closure`, which stays in native code.
 
+An error value in an argument position does not enter the C function
+(#5903). The call's result is that error, and arguments after it are not
+evaluated, the same as a primitive. A zero-arity primitive given an extra
+error returns that error rather than an arity mismatch. Every `ext:func`
+propagates; none of them is an observer the way `error?` and `display` are.
+`c-func` is unchanged.
+
 Flags are stored on the row:
 
 - `AURA_EXT_PURE` — a later compiler may constant-fold the call. Nothing
@@ -69,7 +76,9 @@ arity. The arguments are fixnum operands evaluated each step and passed as
 tagged words, as `apply_closure` passes them. The answer must be a fixnum.
 Anything else (an error value, a float, a string) makes the interpreter run
 that step again through `apply_closure`, so the primitive is called a second
-time for that step; PURE is what makes that safe. Any other call, including
+time for that step; PURE is what makes that safe. An argument that is not a
+fixnum, including an error, misses before that call, and the retry propagates
+the error without entering C (#5903). Any other call, including
 a non-PURE primitive, goes through `apply_closure` once per call.
 
 Effect bits (`NETWORK`, `IO_READ`, `IO_WRITE`, `EXEC`) are stored and not
