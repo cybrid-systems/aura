@@ -60,6 +60,11 @@ CASES = (
         "ungranted ffi refuses ext:load",
         "AuraExt.test_ungranted_refuses",
     ),
+    (
+        5903,
+        "ext:func propagates an error argument and does not call C",
+        "AuraExt.test_error_argument_propagates",
+    ),
 )
 
 HELLO_ADLER = zlib.adler32(b"hello") & 0xFFFFFFFF
@@ -308,6 +313,172 @@ class AuraExt(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
             self.assertEqual(proc.stdout.strip(), "0")
             self.assertGreaterEqual(elapsed, 0.03)
+
+    def test_error_argument_propagates(self) -> None:
+        # Issue #5903: an Error in argument position is the result. The C
+        # function is not entered (its own message must not replace the
+        # cause), later arguments are not evaluated, and a zero-arity call
+        # given an error does not report an arity mismatch. Interpreter,
+        # --ir, --jit, and --emit-binary agree. need is PURE so the
+        # matching-arity case can take the inline path; the others are not.
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            _write(
+                work / "probe.c",
+                """
+                #include "aura_ext.h"
+
+                #include <stdatomic.h>
+
+                const uint32_t aura_ext_abi = AURA_EXT_ABI;
+                const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
+
+                static const aura_host_api* g_host;
+                static atomic_int g_hits;
+
+                static aura_v live(const aura_v* args, size_t nargs) {
+                    (void)args;
+                    (void)nargs;
+                    atomic_fetch_add(&g_hits, 1);
+                    return g_host->make_error("native-live");
+                }
+
+                static aura_v need(const aura_v* args, size_t nargs) {
+                    const char* data = 0;
+                    size_t len = 0;
+                    atomic_fetch_add(&g_hits, 1);
+                    if (nargs != 1 || g_host->string_data(args[0], &data, &len) != 0 || data == 0)
+                        return g_host->make_error("native-need");
+                    return g_host->make_int((int64_t)len);
+                }
+
+                static aura_v two(const aura_v* args, size_t nargs) {
+                    (void)args;
+                    (void)nargs;
+                    atomic_fetch_add(&g_hits, 1);
+                    return g_host->make_error("native-two");
+                }
+
+                static aura_v block_need(const aura_v* args, size_t nargs) {
+                    (void)args;
+                    (void)nargs;
+                    atomic_fetch_add(&g_hits, 1);
+                    return g_host->make_error("native-block");
+                }
+
+                static aura_v hits_fn(const aura_v* args, size_t nargs) {
+                    (void)args;
+                    (void)nargs;
+                    return g_host->make_int((int64_t)atomic_load(&g_hits));
+                }
+
+                static aura_v reset_fn(const aura_v* args, size_t nargs) {
+                    (void)args;
+                    (void)nargs;
+                    atomic_store(&g_hits, 0);
+                    return g_host->make_int(0);
+                }
+
+                int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*)) {
+                    aura_prim_desc row;
+                    g_host = host;
+                    row.effects = 0;
+                    row.flags = AURA_EXT_PURE;
+                    row.name = "need";
+                    row.sig = "(String) -> Int";
+                    row.fn = need;
+                    reg(&row);
+                    row.flags = 0;
+                    row.name = "live";
+                    row.sig = "() -> Int";
+                    row.fn = live;
+                    reg(&row);
+                    row.name = "two";
+                    row.sig = "(String String) -> Int";
+                    row.fn = two;
+                    reg(&row);
+                    row.flags = AURA_EXT_BLOCKING;
+                    row.name = "block_need";
+                    row.sig = "(String) -> Int";
+                    row.fn = block_need;
+                    reg(&row);
+                    row.flags = 0;
+                    row.name = "hits";
+                    row.sig = "() -> Int";
+                    row.fn = hits_fn;
+                    reg(&row);
+                    row.name = "reset";
+                    row.sig = "() -> Int";
+                    row.fn = reset_fn;
+                    reg(&row);
+                    return 0;
+                }
+                """,
+            )
+            so = work / "probe.so"
+            _cc(work / "probe.c", so)
+            src = (
+                '(require "std/ffi" all:)\n'
+                f'(define img (ext:load "{so}" "probe"))\n'
+                '(define live (ext:func img "live"))\n'
+                '(define need (ext:func img "need"))\n'
+                '(define two (ext:func img "two"))\n'
+                '(define block-need (ext:func img "block_need"))\n'
+                '(define hits (ext:func img "hits"))\n'
+                '(define reset (ext:func img "reset"))\n'
+                '(define (bad) (error "inner-msg"))\n'
+                '(define (second) (display "SECOND") (newline) (error "second-msg"))\n'
+                "(define (outer) (need (bad)))\n"
+                "(reset)\n"
+                "(display (try (need (bad)) (catch (e) e))) (newline)\n"
+                "(display (hits)) (newline)\n"
+                "(reset)\n"
+                '(display (try (two "ok" (bad) (begin (display "TICK") (newline) "z"))\n'
+                "              (catch (e) e))) (newline)\n"
+                "(display (hits)) (newline)\n"
+                "(reset)\n"
+                "(display (try (live (bad)) (catch (e) e))) (newline)\n"
+                "(display (hits)) (newline)\n"
+                "(reset)\n"
+                "(display (try (block-need (bad)) (catch (e) e))) (newline)\n"
+                "(display (hits)) (newline)\n"
+                "(reset)\n"
+                "(display (try (two (bad) (second)) (catch (e) e))) (newline)\n"
+                "(display (hits)) (newline)\n"
+                "(reset)\n"
+                '(display (need "hi")) (newline)\n'
+                "(display (hits)) (newline)\n"
+                "(reset)\n"
+                "(display (try (outer) (catch (e) e))) (newline)\n"
+                "(display (hits)) (newline)\n"
+                "(display (try (string-length (bad)) (catch (e) e))) (newline)\n"
+            )
+            (work / "probe.aura").write_text(src)
+            expected = (
+                "inner-msg\n0\ninner-msg\n0\ninner-msg\n0\ninner-msg\n0\ninner-msg\n0\n2\n1\ninner-msg\n0\ninner-msg\n"
+            )
+            base = ["--quiet", "--preset", "dev", "--grant", "ffi"]
+            for face, extra in (
+                ("interp", []),
+                ("ir", ["--ir"]),
+                ("jit", ["--jit"]),
+            ):
+                proc = _run([*base, *extra, "probe.aura"], work)
+                self.assertEqual(proc.returncode, 0, f"{face}\n{proc.stderr[-800:]}")
+                self.assertEqual(proc.stdout, expected, f"{face}\n{proc.stdout!r}")
+                self.assertNotIn("TICK", proc.stdout)
+                self.assertNotIn("SECOND", proc.stdout)
+                self.assertNotIn("native-", proc.stdout)
+                self.assertNotIn("arity mismatch", proc.stdout + proc.stderr)
+            emitted = _run([*base, "--emit-binary", "probe.aura", "probebin"], work)
+            self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
+            aot = subprocess.run([str(work / "probebin")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
+            self.assertEqual(aot.stdout, expected, aot.stdout)
+            self.assertNotIn("TICK", aot.stdout)
+            self.assertNotIn("SECOND", aot.stdout)
+            self.assertNotIn("native-", aot.stdout)
+            self.assertNotIn("arity mismatch", aot.stdout + aot.stderr)
 
     def test_ungranted_refuses(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -520,6 +520,15 @@ int64_t aura_rt_ffi_call(int64_t callee, int64_t* args, uint32_t argc) {
     if (fidx >= g_func_n)
         return f_err("c-func: invalid function id");
     fn = &g_funcs[fidx];
+    /* Issue #5903: ext:func (convention 1) returns an error argument
+     * without calling C, including a zero-arity call given an error.
+     * c-func keeps its arity and type checks. */
+    if (fn->convention == 1 && g_host.is_error != 0 && args != 0) {
+        for (i = 0; i < argc; ++i) {
+            if (g_host.is_error(args[i]))
+                return args[i];
+        }
+    }
     if (argc != fn->nargs) {
         snprintf(msg, sizeof msg, "c-func %s: expected %u argument%s, got %u",
                  fn->name ? fn->name : "?", fn->nargs, fn->nargs == 1 ? "" : "s", argc);

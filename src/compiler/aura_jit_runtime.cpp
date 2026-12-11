@@ -211,6 +211,23 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
     if (ret_type == 8) {
         if (aura_ext_invoke == nullptr)
             return false;
+        // Issue #5903: an error word is the result. Do not enter C.
+        // Strings are immediates and are not errors.
+        if (args != nullptr && argc > 0) {
+            for (int index = 0; index < argc; ++index) {
+                // args has argc elements; the count is the call's arity.
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+                const std::int64_t word = args[index];
+                const bool error_word =
+                    aura::compiler::types::is_ref(word) &&
+                    aura::compiler::types::ref_type(word) == aura::compiler::types::RefError &&
+                    !aura::compiler::types::is_string_raw_v2(word);
+                if (error_word) {
+                    *out = word;
+                    return true;
+                }
+            }
+        }
         char ignored[64];
         std::int64_t dummy = 0;
         const std::int64_t* argv = args != nullptr ? args : &dummy;
