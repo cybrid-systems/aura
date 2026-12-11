@@ -292,10 +292,14 @@ EvalValue JsonParser::parse_array() {
         const auto pid = ev.mint_pair(elems[i - 1], result, /*check_quota=*/false);
         result = types::make_pair(pid);
     }
-    // The parsed array escapes this primitive. mint_pair registers the slots
-    // in the current request arena; promote the chain before the arena exit
-    // bulk-reclaims it (Issue #5714).
-    ev.arena_promote_value(result, "json-parse-array");
+    // Do NOT promote here. A parse runs inside the caller's request arena and
+    // the array is still inside that frame; promotion is an L1->L2 transition
+    // only at a real escape write (global/outer cell, mutable container,
+    // channel:send, fiber:spawn, or the request return). Promoting at the
+    // primitive return charged the shared GC window once per parsed pair
+    // (#5722 follow-up): a parse-heavy request then drove collector pauses
+    // inside the very window the arena exists to keep quiet (dist/cross-mode
+    // S2 gate: 6-7 pauses per 250 requests, cap 3).
     return result;
 }
 std::uint64_t JsonParser::json_object_key_hash(const EvalValue& key_val) {

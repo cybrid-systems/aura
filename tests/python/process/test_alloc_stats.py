@@ -62,6 +62,11 @@ CASES = (
         "alloc_stats.AllocStats.test_request_arena_three_way_diff_and_s2_pause_reduction",
     ),
     (
+        5722,
+        "json-parse temporaries do not promote inside the arena",
+        "alloc_stats.AllocStats.test_json_parse_does_not_promote_arena_temporaries",
+    ),
+    (
         5715,
         "incremental gc satb mutation correctness",
         "alloc_stats.AllocStats.test_incremental_gc_satb_mutation_correctness",

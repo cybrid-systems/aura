@@ -656,6 +656,34 @@ class AllocStats(unittest.TestCase):
             )
         self.assertLess(on["gc_p99_us"], 5000, f"expected p99 < 5ms: on={on}")
 
+    def test_json_parse_does_not_promote_arena_temporaries(self) -> None:
+        """#5722 follow-up: a parse inside a request arena is not an escape.
+
+        Promotion is an L1->L2 transition at a real escape write (global
+        cell, mutable container, channel:send, fiber:spawn, request return).
+        The parser used to promote every parsed array at its return, which
+        charged the shared GC window once per pair. A parse-heavy request
+        then ran collector pauses inside the very window the arena exists to
+        keep quiet: dist/cross-mode S2 measured 6-7 pauses per 250 requests
+        against the <=3 cap. 500 dropped parses promote 0 objects now (4000
+        before this fix).
+        """
+        prog = r"""
+(define before (hash-ref (engine:metrics "query:request-arena-stats") "arena-promoted" 0))
+(with-request-arena
+  (lambda ()
+    (let ((i 0))
+      (while (< i 500)
+        (json-parse "[1,2,3,4,5,6,7,8]")
+        (set! i (+ i 1))))))
+(define after (hash-ref (engine:metrics "query:request-arena-stats") "arena-promoted" 0))
+(display (- after before))
+(newline)
+"""
+        proc = _run(prog)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        self.assertEqual(proc.stdout.strip(), "0", proc.stdout)
+
     def test_incremental_gc_satb_mutation_correctness(self) -> None:
         """Issue #5715: incremental tri-color GC + SATB barrier preserves live mutated graphs."""
         prog = r"""
