@@ -182,8 +182,22 @@ class MovingClosureVoid(unittest.TestCase):
                 self.assertEqual(lines, EXPECTED + ["(p5 (2 3) 3)"], p.stdout + p.stderr)
 
     def test_repl_no_moving_off_default(self) -> None:
+        # `aura repl` used to default AURA_ARENA_MOVING_COMPACT=0 to hide the
+        # moving-closure bug. The only allowed opt-out is the #5907 `aura run`
+        # project-server face (one rebind can wedge its moving window); it must
+        # stay inside that guard, and the REPL must not grow a second one.
         src = (ROOT / "src" / "main.cpp").read_text()
-        self.assertNotIn('setenv("AURA_ARENA_MOVING_COMPACT", "0"', src)
+        needle = 'setenv("AURA_ARENA_MOVING_COMPACT", "0"'
+        pos = 0
+        seen = 0
+        while (pos := src.find(needle, pos)) >= 0:
+            seen += 1
+            window = src[max(0, pos - 400) : pos]
+            self.assertIn("argv[1]", window)
+            self.assertIn('== "run"', window, "moving compaction may only be opted out for `aura run`")
+            self.assertNotIn('"repl"', window)
+            pos += len(needle)
+        self.assertLessEqual(seen, 1, "one moving-compaction opt-out site")
 
 
 if __name__ == "__main__":
