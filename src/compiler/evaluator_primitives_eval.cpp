@@ -14,6 +14,9 @@ module;
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "core/ownership.hh"                // #4936 unique_file / immortal<T>
 #include "core/workspace_epoch.hh"          // Issue #3691: bump_mutation_epoch on set-code
+#include "core/capability_model.hh"         // Issue #5894: rebind grant + audit reason
+#include "core/security_event.hh"           // Issue #5894: workspace-from-source audit
+#include "core/security_event_wal.hh"       // Issue #5894: durable posture row
 #include "typed_mutation_audit.h"           // Issue #4315: production_defaults_active on set-code
 #include "compiler/mark_all_owner_clear.hh" // Issue #4360: set-code clears IR owners
 #include "float_repr.hh"                    // Issue #4746: one decimal spelling (#4468)
@@ -87,6 +90,68 @@ Evaluator::eval_program_for_pool(const aura::ast::StringPool* pool) const {
     if (it == eval_programs_.end())
         return nullptr;
     return it->second.lock();
+}
+
+// Issue #5894: register a file / -e / --load program as the rebind workspace
+// without Effect::Mutate. set-code still pays Mutate. The posture row is the
+// audit; a later (mutate :rebind ...) allow joins the same reason.
+bool Evaluator::adopt_loaded_source_workspace(std::string_view src) {
+    using aura::core::capability::kRebindGrantReason;
+    using aura::core::capability::rebind_grant_is_armed;
+    if (!rebind_grant_is_armed())
+        return false;
+    if (src.empty())
+        return false;
+    if (workspace_flat_ != nullptr && workspace_pool_ != nullptr)
+        return true;
+    auto alloc = arena_->allocator();
+    auto* saved_pool = workspace_pool_;
+    auto* saved_flat = workspace_flat_;
+    auto* pool_ptr = arena_->create_with_cover<aura::ast::StringPool>(
+        reinterpret_cast<void**>(&workspace_pool_), nullptr, alloc);
+    auto* flat_ptr = arena_->create_with_cover<aura::ast::FlatAST>(
+        reinterpret_cast<void**>(&workspace_flat_), nullptr, alloc);
+    if (!pool_ptr || !flat_ptr) {
+        workspace_pool_ = saved_pool;
+        workspace_flat_ = saved_flat;
+        return false;
+    }
+    aura::core::lifetime::GeneralObjectPin pool_pin;
+    aura::core::lifetime::GeneralObjectPin flat_pin;
+    if (!aura::core::lifetime::wire_general_object_create_pair_or_required_fail(
+            pool_pin, flat_pin, static_cast<void*>(pool_ptr), static_cast<void*>(flat_ptr))) {
+        workspace_pool_ = saved_pool;
+        workspace_flat_ = saved_flat;
+        return false;
+    }
+    const std::string text(src);
+    auto pr = aura::parser::parse_to_flat(text, *flat_ptr, *pool_ptr);
+    if (!pr.success || pr.root == aura::ast::NULL_NODE) {
+        workspace_pool_ = saved_pool;
+        workspace_flat_ = saved_flat;
+        return false;
+    }
+    flat_ptr->root = pr.root;
+    aura::diag::bind_flat_to_source_file(flat_ptr,
+                                         aura::diag::register_source_file("entry.aura", text));
+    workspace_flat_ = flat_ptr;
+    workspace_pool_ = pool_ptr;
+    invalidate_persistent_typechecker();
+    note_workspace_source_text(text);
+    invalidate_tag_arity_index();
+    maybe_eager_rebuild_pattern_index_after_cow();
+    update_shared_tree_root();
+    if (::aura::core::current_mutation_epoch() == 0)
+        ::aura::core::bump_mutation_epoch();
+    const auto epoch = ::aura::core::current_mutation_epoch();
+    const auto mid = epoch == 0 ? 1 : epoch;
+    using ::aura::core::security_event::SecurityEventKind;
+    using ::aura::core::security_event_wal::emit_security_event_durable;
+    emit_security_event_durable(SecurityEventKind::PostureObserve,
+                                static_cast<std::uint64_t>(capability_tenant_id_), mid, epoch,
+                                /*bits=*/0, "workspace-from-source", kRebindGrantReason,
+                                /*denied=*/false, /*fiber_id=*/0);
+    return true;
 }
 } // namespace aura::compiler
 

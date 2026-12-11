@@ -5452,6 +5452,12 @@ public:
         }
     }
     void set_workspace_pool(ast::StringPool* p) { workspace_pool_ = p; }
+    // Issue #5894: a file / -e / --load program is not installed by set-code.
+    // When mutate:rebind is granted, that source becomes the live rebind
+    // workspace (audited). set-code and mutate:set-body stay denied.
+    // False when the grant is off, src is empty, or parse/pin fails.
+    // An existing workspace is left alone and this returns true.
+    bool adopt_loaded_source_workspace(std::string_view src);
     // Issue #5879: per-Evaluator mutate type gate override. Applied around the
     // post-mutate typecheck under the mutation lock (process mode restored on
     // exit), so two workspaces in one process can run different gates.

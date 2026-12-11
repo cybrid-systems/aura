@@ -6663,6 +6663,12 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv) 
     if (const int soft_rc = apply_oneshot_soft_session(cs, launch); soft_rc != 0)
         return soft_rc;
 
+    // Issue #5894: prod grants mutate:rebind and refuses set-code, so a
+    // file / -e / --load program has to enter the rebind workspace here.
+    // The install is audited. set-code and mutate:set-body stay denied.
+    if (launch.rebind_grant_5885)
+        (void)cs.evaluator().adopt_loaded_source_workspace(all_input);
+
     auto oneshot_forms = split_oneshot_forms(all_input);
     if (!oneshot_forms)
         return 1;

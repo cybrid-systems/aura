@@ -5248,6 +5248,10 @@ aura_issue_test_link_light(test_linear_runtime_violation)
 aura_add_issue_test(test_rebind_grant)
 aura_issue_test_link_light(test_rebind_grant)
 
+# Issues #5894 / #5893 / #5897: file workspace, nested-literal rebind, hash data.
+aura_add_issue_test(test_prod_rebind_hash)
+aura_issue_test_link_light(test_prod_rebind_hash)
+
 # Issue #2066: DeadCoercionElimination IR-layer CastOp elision (CastOp after narrow).
 aura_add_issue_test(test_dead_coercion_elim)
 aura_issue_test_link_light(test_dead_coercion_elim)

@@ -1011,6 +1011,11 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
         return false;
     if (!op.starts_with("mutate:"))
         return false;
+    // Issue #5894: mutate:set-body rewrites a definition. The narrow
+    // mutate:rebind grant does not cover it, and the #4322 self-workspace
+    // bypass must not either. set-code is already outside this prefix.
+    if (op == "mutate:set-body")
+        return false;
     if (op == "mutate:check-stable-ref" || op == "mutate:set-stale-ref-policy" ||
         op == "mutate:set-pattern-index-policy" || op == "mutate:request-gc-safepoint" ||
         op == "mutate:save-hygiene-checkpoint" || op == "mutate:set-agent-fingerprint")
@@ -1028,6 +1033,14 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
     const auto ws = tree == nullptr ? 0u : static_cast<WorkspaceTree*>(tree)->active_idx();
     return ::aura::core::capability::g_capability_registry().soft_session_admits_self(tenant, ws,
                                                                                       req_bits);
+}
+
+// Issue #5897: hash data is not code mutation. The tenant gate in the
+// primitive still refuses a foreign table. Multi-tenant keeps #3720.
+[[nodiscard]] static bool hash_data_5897(std::string_view op, bool kernel, std::uint64_t ref_tenant,
+                                         std::uint64_t self) noexcept {
+    return (op == "hash-set!" || op == "hash-remove!") && kernel &&
+           (ref_tenant == 0 || ref_tenant == self);
 }
 
 // Issue #5885: mutate:rebind grant skips isolation for this principal.
@@ -1053,6 +1066,8 @@ bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast:
     // written. A published or unknown target falls through and needs Mutate.
     if ((op == "hash-set!" || op == "hash-remove!") &&
         aura_hash_mutate_operand_is_unpublished() != 0)
+        return true;
+    if (hash_data_5897(op, kernel_self_single_tenant(), ref_tenant, capability_tenant_id_))
         return true;
     // Issue #5195: same rule for vector-set! / vector-fill! — a vector this
     // evaluator has not published into a workspace is a local build, not a

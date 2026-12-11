@@ -1,0 +1,215 @@
+// @category: unit
+// @reason: Issues #5894 #5893 #5897 — file rebind workspace, nested-literal commit, hash data
+// mutation.
+//
+//   #5894: with only mutate:rebind granted, a source program is the live
+//          rebind workspace (audited). set-code and mutate:set-body stay denied.
+//   #5893: rebinding a large nested list literal must leave the workspace
+//          commitable. The next rebind is not commit-not-ready.
+//   #5897: hash-set! on a published table is ordinary data, not code
+//          mutation, for a single-tenant kernel. Multi-tenant still needs Mutate.
+
+#include "test_harness.hpp"
+
+#include "compiler/runtime_shared.h"
+#include "compiler/security_capabilities.h"
+#include "compiler/typed_mutation_audit.h"
+#include "core/capability_model.hh"
+#include "core/provenance_tracker.hh"
+#include "core/sandbox.hh"
+#include "core/security_event.hh"
+
+#include <print>
+#include <string>
+#include <string_view>
+
+import std;
+import aura.compiler.service;
+import aura.compiler.value;
+
+using aura::compiler::CompilerService;
+using aura::compiler::types::as_bool;
+using aura::compiler::types::as_int;
+using aura::compiler::types::is_bool;
+using aura::compiler::types::is_error;
+using aura::compiler::types::is_int;
+using aura::core::capability::g_capability_registry;
+using aura::core::capability::kRebindGrantReason;
+using aura::core::sandbox::SandboxMode;
+using aura::core::sandbox::set_mode;
+using aura::core::security_event::g_security_event_ring;
+using aura::core::security_event::kSecurityEventRingSize;
+using aura::core::security_event::reset_security_event_ring_for_test;
+using aura::core::security_event::SecurityEventKind;
+
+namespace {
+
+std::string failure_text(CompilerService& cs, const auto& r) {
+    if (!r)
+        return r.error().message;
+    if (is_error(*r))
+        return cs.evaluator().soft_error_message(*r);
+    return {};
+}
+
+bool ring_has(SecurityEventKind kind, std::string_view op, std::string_view reason) {
+    auto& ring = g_security_event_ring();
+    const auto n = ring.seq.load(std::memory_order_acquire);
+    const auto limit = n < kSecurityEventRingSize ? n : kSecurityEventRingSize;
+    for (std::uint64_t i = 0; i < limit; ++i) {
+        const auto& ev = ring.ring[(n - 1 - i) % kSecurityEventRingSize];
+        if (ev.kind != kind)
+            continue;
+        if (std::string_view(ev.op) != op)
+            continue;
+        if (std::string_view(ev.reason) != reason)
+            continue;
+        if (ev.denied)
+            continue;
+        return true;
+    }
+    return false;
+}
+
+void prod_face(CompilerService& cs, bool with_mutate) {
+    auto& ev = cs.evaluator();
+    ev.set_effect_sandbox_mode(1);
+    set_mode(SandboxMode::Restricted);
+    ev.set_capability_tenant_id(0);
+    if (::aura::core::current_mutation_epoch() == 0)
+        ::aura::core::bump_mutation_epoch();
+    const auto epoch = ::aura::core::current_mutation_epoch();
+    g_capability_registry().emit_rebind_grant(/*tenant=*/0, epoch, epoch);
+    const auto st = ev.enter_soft_session(/*extra=*/0, with_mutate);
+    CHECK(st.active && !st.refused, "soft session active without a full mutate bit");
+    CHECK(ev.kernel_self_single_tenant(), "prod face is a single-tenant kernel");
+}
+
+void test_5894_file_workspace() {
+    std::println("\n--- #5894: file source is the rebind workspace ---");
+    g_capability_registry().clear_for_test();
+    reset_security_event_ring_for_test();
+    CompilerService cs;
+    prod_face(cs, /*with_mutate=*/false);
+    const char* src = "(define (n5894) 1)\n";
+    CHECK(cs.evaluator().adopt_loaded_source_workspace(src), "entry source installs a workspace");
+    CHECK(cs.evaluator().workspace_flat() != nullptr, "workspace flat is live");
+    CHECK(ring_has(SecurityEventKind::PostureObserve, "workspace-from-source", kRebindGrantReason),
+          "install is audited under mutate:rebind");
+    auto defined = cs.eval(src);
+    CHECK(defined.has_value() && !is_error(*defined), "entry source still evaluates");
+    auto reb = cs.eval("(mutate :rebind \"n5894\" \"(define (n5894) 2)\" \"5894\")");
+    CHECK(reb.has_value() && is_bool(*reb) && as_bool(*reb),
+          std::format("rebind of a file define: {}", failure_text(cs, reb)));
+    CHECK(ring_has(SecurityEventKind::EffectAllow, "mutate:rebind", kRebindGrantReason),
+          "rebind allow joins the grant");
+    auto n = cs.eval("(n5894)");
+    CHECK(n.has_value() && is_int(*n) && as_int(*n) == 2,
+          std::format("rebound define returns 2: {}", failure_text(cs, n)));
+    auto set_code = cs.eval("(set-code \"(define (n5894) 3)\")");
+    CHECK(set_code.has_value() && is_error(*set_code), "set-code stays denied");
+    if (set_code.has_value() && is_error(*set_code)) {
+        const auto msg = cs.evaluator().soft_error_message(*set_code);
+        CHECK(msg.find("op=set-code") != std::string::npos, "set-code deny names the op");
+    }
+    const auto heap_before = cs.evaluator().string_heap().size();
+    auto set_body = cs.eval("(mutate :set-body \"n5894\" \"(lambda () 9)\")");
+    CHECK(set_body.has_value(), "set-body returns a value");
+    CHECK(!(set_body.has_value() && is_bool(*set_body) && as_bool(*set_body)),
+          "mutate:set-body is not a success");
+    bool set_body_named = false;
+    const auto& heap = cs.evaluator().string_heap();
+    for (std::size_t i = heap_before; i < heap.size(); ++i) {
+        if (heap[i].find("op=mutate:set-body") != std::string::npos)
+            set_body_named = true;
+    }
+    CHECK(set_body_named, "set-body deny names the op");
+    auto after = cs.eval("(n5894)");
+    CHECK(after.has_value() && is_int(*after) && as_int(*after) == 2,
+          "mutate:set-body does not change the definition");
+    g_capability_registry().clear_for_test();
+}
+
+void test_5893_nested_literal() {
+    std::println("\n--- #5893: nested literal rebind stays commitable ---");
+    aura::compiler::typed_audit::apply_production_audit_defaults();
+    CompilerService cs;
+    auto installed = cs.eval("(set-code \"(define (cfg) '(a))\")");
+    CHECK(installed.has_value() && !is_error(*installed),
+          std::format("set-code small define: {}", failure_text(cs, installed)));
+    CHECK(cs.eval("(eval-current)").has_value(), "eval-current");
+    std::string huge = "(define (cfg) '(";
+    for (int i = 0; i < 400; ++i)
+        huge += " a";
+    huge += "))";
+    const auto first = std::format("(mutate :rebind \"cfg\" \"{}\" \"5893-literal\")", huge);
+    auto r1 = cs.eval(first);
+    CHECK(r1.has_value() && is_bool(*r1) && as_bool(*r1),
+          std::format("large nested literal rebind: {}", failure_text(cs, r1)));
+    CHECK(!aura::compiler::typed_audit::last_partial_cone_truncated(),
+          "literal did not leave the partial cone truncated");
+    auto r2 = cs.eval("(mutate :rebind \"cfg\" \"(define (cfg) 'z)\" \"5893-next\")");
+    const auto why = failure_text(cs, r2);
+    CHECK(r2.has_value() && is_bool(*r2) && as_bool(*r2),
+          std::format("next rebind after the literal: {}", why));
+    CHECK(why.find("commit-not-ready") == std::string::npos, "next rebind is not commit-not-ready");
+    CHECK(cs.eval("(eval-current)").has_value(), "eval-current after the second rebind");
+    auto z = cs.eval("(eq? (cfg) 'z)");
+    CHECK(z.has_value() && is_bool(*z) && as_bool(*z),
+          std::format("cfg is the second body: {}", failure_text(cs, z)));
+    aura::compiler::typed_audit::reset_production_audit_defaults_for_test();
+}
+
+void test_5897_hash_data() {
+    std::println("\n--- #5897: hash-set! is data, not code mutation ---");
+    g_capability_registry().clear_for_test();
+    CompilerService cs;
+    prod_face(cs, /*with_mutate=*/false);
+    auto defined =
+        cs.eval("(define box5897 (hash)) (define (fill5897) (hash-set! box5897 \"m\" 2))");
+    CHECK(defined.has_value() && !is_error(*defined),
+          std::format("published hash and filler: {}", failure_text(cs, defined)));
+    auto direct = cs.eval("(hash-set! box5897 \"k\" 1)");
+    CHECK(direct.has_value() && !is_error(*direct),
+          std::format("hash-set! on a published table: {}", failure_text(cs, direct)));
+    auto k = cs.eval("(hash-ref box5897 \"k\" 0)");
+    CHECK(k.has_value() && is_int(*k) && as_int(*k) == 1,
+          std::format("direct hash-set! stored 1: {}", failure_text(cs, k)));
+    auto filled = cs.eval("(fill5897)");
+    CHECK(filled.has_value() && !is_error(*filled),
+          std::format("hash-set! from another procedure: {}", failure_text(cs, filled)));
+    auto m = cs.eval("(hash-ref box5897 \"m\" 0)");
+    CHECK(m.has_value() && is_int(*m) && as_int(*m) == 2,
+          std::format("cross-procedure hash-set! stored 2: {}", failure_text(cs, m)));
+
+    aura::core::provenance::set_multi_tenant_env_active(true);
+    CompilerService mt;
+    auto& ev = mt.evaluator();
+    ev.set_effect_sandbox_mode(1);
+    set_mode(SandboxMode::Restricted);
+    ev.set_capability_tenant_id(5897);
+    auto hv = mt.eval("(hash)");
+    CHECK(hv.has_value() && !is_error(*hv), "multi-tenant table builds");
+    if (hv.has_value() && !is_error(*hv)) {
+        const auto hidx = static_cast<std::uint64_t>((*hv).val) >> 6;
+        aura_hash_mark_workspace_reachable(hidx);
+        aura_hash_mutate_operand_push((*hv).val);
+        const bool published =
+            ev.require_effect(aura::compiler::security::kEffectMutate, "hash-set!", 0);
+        aura_hash_mutate_operand_pop();
+        CHECK(!published, "multi-tenant published hash still requires Mutate");
+    }
+    aura::core::provenance::set_multi_tenant_env_active(false);
+    g_capability_registry().clear_for_test();
+}
+
+} // namespace
+
+int main() {
+    test_5894_file_workspace();
+    test_5893_nested_literal();
+    test_5897_hash_data();
+    std::println("\n=== prod rebind/hash: {} passed, {} failed ===", aura::test::g_passed,
+                 aura::test::g_failed);
+    return aura::test::g_failed == 0 ? 0 : 1;
+}
