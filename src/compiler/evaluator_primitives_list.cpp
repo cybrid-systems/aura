@@ -127,6 +127,40 @@ namespace {
         return {JitCdrKind::Ok, EvalValue{g_pair_slots[id]->cdr}};
     }
 
+    // Issue #5916: read one pair's fields regardless of which heap the id
+    // names. Below the local heap size the id is an evaluator slot; at or
+    // above it a live JIT-table pair (#5631 keeps the ranges disjoint).
+    // reverse/append/member/... used `idx >= pairs.size()` as the validity
+    // test, so a tier-native list (a hot named-let loop conses through
+    // aura_alloc_pair) came back as "corrupted pair" after real LLM replies
+    // queued ticks into a batched take-batch read. car/cdr/list?/length/
+    // list-ref already followed the JIT cdr (#4567/#5175); the rest of the
+    // cdr walkers now share this read.
+    struct PairFields {
+        enum class Kind : std::uint8_t { Ok, Denied, Missing };
+        Kind kind = Kind::Missing;
+        EvalValue car{};
+        EvalValue cdr{};
+    };
+
+    PairFields pair_fields(Evaluator& ev, PairHeap& pairs, std::size_t id, const char* op) {
+        if (id < pairs.size()) {
+            if (!ev.inrange_slot_tenant_allows(id, /*vector_heap=*/false,
+                                               /*required_effects=*/0, op))
+                return {PairFields::Kind::Denied, {}, {}};
+            return {PairFields::Kind::Ok, pairs.load_car(PairSlotId::from_size(id)),
+                    pairs.load_cdr(PairSlotId::from_size(id))};
+        }
+        // JIT pair table: jit_pair_cdr is the tenant gate (#4111) and the
+        // existence check; the car comes from the same published slot.
+        auto slot = jit_pair_cdr(ev, id, op);
+        if (slot.kind == JitCdrKind::Denied)
+            return {PairFields::Kind::Denied, {}, {}};
+        if (slot.kind != JitCdrKind::Ok)
+            return {PairFields::Kind::Missing, {}, {}};
+        return {PairFields::Kind::Ok, EvalValue{g_pair_slots[id]->car}, slot.value};
+    }
+
 } // namespace
 
 EvalValue RegSplitParts::apply_callback(Evaluator& ev, std::uint64_t cid,
@@ -339,17 +373,16 @@ EvalValue RegSplitParts::walk_lists(Evaluator& ev, PairHeap& pairs,
                                             ev.primitive_error_counter_ptr());
             }
             while (is_pair(current)) {
-                auto idx = as_pair_idx(current);
-                if (idx >= pairs.size())
-                    break;
-                if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
-                                                   /*required_effects=*/0, op)) {
+                const auto f = pair_fields(ev, pairs, as_pair_idx(current), op);
+                if (f.kind == PairFields::Kind::Denied) {
                     return ev.make_typed_error(std::string(op) +
                                                    ": cross-tenant pair slot read denied (#4505)",
                                                aura::diag::ErrorKind::EffectDenied);
                 }
-                flat.push_back(pairs.load_car(PairSlotId::from_size(idx)));
-                current = pairs.load_cdr(PairSlotId::from_size(idx));
+                if (f.kind != PairFields::Kind::Ok)
+                    break;
+                flat.push_back(f.car);
+                current = f.cdr;
                 ev.bump_list_chain_traversals();
                 ev.bump_list_estimated_cache_misses();
             }
@@ -635,18 +668,17 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                     return make_primitive_error(string_heap, error_values, "member: improper list",
                                                 counter);
                 }
-                auto idx = as_pair_idx(v);
-                if (idx >= pairs.size()) {
-                    return make_primitive_error(string_heap, error_values, "member: corrupted pair",
-                                                counter);
-                }
-                // Issue #4505: no foreign car feeds the equality compare and
-                // the foreign sublist ref is not returned on a match.
-                if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
-                                                   /*required_effects=*/0, "member")) {
+                // Issue #5916: follow a JIT-table cdr as well; the read is
+                // the #4505 gate for whichever heap the id names.
+                const auto f = pair_fields(ev, pairs, as_pair_idx(v), "member");
+                if (f.kind == PairFields::Kind::Denied) {
                     return make_primitive_error(
                         string_heap, error_values,
                         "member: cross-tenant pair slot read denied (#4505)", counter);
+                }
+                if (f.kind != PairFields::Kind::Ok) {
+                    return make_primitive_error(string_heap, error_values, "member: corrupted pair",
+                                                counter);
                 }
                 // Issue #4628: R7RS 6.4 — member compares the elements with
                 // equal?, not by identity. The old elem_eq only knew
@@ -655,8 +687,7 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                 // The shared comparison is the one equal? uses.
                 bool denied = false;
                 bool overflow = false;
-                const bool hit = values_equal(ev, pairs.load_car(PairSlotId::from_size(idx)), val,
-                                              "member", denied, overflow);
+                const bool hit = values_equal(ev, f.car, val, "member", denied, overflow);
                 if (denied) {
                     return make_primitive_error(string_heap, error_values,
                                                 "member: cross-tenant slot read denied (#4505)",
@@ -669,7 +700,7 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                 }
                 if (hit)
                     return v;
-                v = pairs.load_cdr(PairSlotId::from_size(idx));
+                v = f.cdr;
             }
             return make_bool(false); // Issue #4491: not-found is #f (R7RS)
         },
@@ -702,22 +733,21 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                     return make_primitive_error(string_heap, error_values, "memv: improper list",
                                                 counter);
                 }
-                auto idx = as_pair_idx(v);
-                if (idx >= pairs.size()) {
-                    return make_primitive_error(string_heap, error_values, "memv: corrupted pair",
-                                                counter);
-                }
-                // Issue #4505: same reader gate as member before the eqv?
-                // compare can return the foreign pair ref.
-                if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
-                                                   /*required_effects=*/0, "memv")) {
+                // Issue #5916: same shared read as member, so a tier-native
+                // list walks instead of erroring as "corrupted pair".
+                const auto f = pair_fields(ev, pairs, as_pair_idx(v), "memv");
+                if (f.kind == PairFields::Kind::Denied) {
                     return make_primitive_error(string_heap, error_values,
                                                 "memv: cross-tenant pair slot read denied (#4505)",
                                                 counter);
                 }
-                if (values_eqv(pairs.load_car(PairSlotId::from_size(idx)), val))
+                if (f.kind != PairFields::Kind::Ok) {
+                    return make_primitive_error(string_heap, error_values, "memv: corrupted pair",
+                                                counter);
+                }
+                if (values_eqv(f.car, val))
                     return v;
-                v = pairs.load_cdr(PairSlotId::from_size(idx));
+                v = f.cdr;
             }
             return make_bool(false); // Issue #4491
         },
@@ -740,38 +770,37 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                     return ev.make_typed_error("assv: improper list",
                                                aura::diag::ErrorKind::TypeError);
                 }
-                auto idx = as_pair_idx(v);
-                if (idx >= pairs.size()) {
-                    return ev.make_typed_error("assv: corrupted pair",
-                                               aura::diag::ErrorKind::InternalError);
-                }
-                // Issue #4505: the spine slot and the entry pair both read
-                // foreign mints; gate both before any car/cdr read.
-                if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
-                                                   /*required_effects=*/0, "assv")) {
+                // Issue #5916: the spine and the entry pair can both live in
+                // the JIT table; one shared read covers each (#4505 gate
+                // included).
+                const auto spine = pair_fields(ev, pairs, as_pair_idx(v), "assv");
+                if (spine.kind == PairFields::Kind::Denied) {
                     return make_primitive_error(string_heap, error_values,
                                                 "assv: cross-tenant pair slot read denied (#4505)",
                                                 counter);
                 }
-                auto entry = pairs.load_car(PairSlotId::from_size(idx));
+                if (spine.kind != PairFields::Kind::Ok) {
+                    return ev.make_typed_error("assv: corrupted pair",
+                                               aura::diag::ErrorKind::InternalError);
+                }
+                auto entry = spine.car;
                 if (!is_pair(entry)) {
                     return ev.make_typed_error("assv: not a pair",
                                                aura::diag::ErrorKind::TypeError);
                 }
-                auto eidx = as_pair_idx(entry);
-                if (eidx >= pairs.size()) {
-                    return ev.make_typed_error("assv: corrupted pair",
-                                               aura::diag::ErrorKind::InternalError);
-                }
-                if (!ev.inrange_slot_tenant_allows(eidx, /*vector_heap=*/false,
-                                                   /*required_effects=*/0, "assv")) {
+                const auto pair = pair_fields(ev, pairs, as_pair_idx(entry), "assv");
+                if (pair.kind == PairFields::Kind::Denied) {
                     return make_primitive_error(string_heap, error_values,
                                                 "assv: cross-tenant pair slot read denied (#4505)",
                                                 counter);
                 }
-                if (values_eqv(pairs.load_car(PairSlotId::from_size(eidx)), key))
+                if (pair.kind != PairFields::Kind::Ok) {
+                    return ev.make_typed_error("assv: corrupted pair",
+                                               aura::diag::ErrorKind::InternalError);
+                }
+                if (values_eqv(pair.car, key))
                     return entry;
-                v = pairs.load_cdr(PairSlotId::from_size(idx));
+                v = spine.cdr;
             }
             return make_bool(false); // Issue #4491
         },
@@ -793,19 +822,18 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                 while (!is_end_of_list(v)) {
                     if (!is_pair(v))
                         break;
-                    auto idx = as_pair_idx(v);
-                    if (idx >= pairs.size())
-                        break;
-                    // Issue #4505: deny before the car snapshot copies a
-                    // foreign element into the caller-owned result list.
-                    if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
-                                                       /*required_effects=*/0, "append")) {
+                    // Issue #5916: a tier-native list follows the JIT cdr
+                    // here too; the shared read carries the #4505 gate.
+                    const auto f = pair_fields(ev, pairs, as_pair_idx(v), "append");
+                    if (f.kind == PairFields::Kind::Denied) {
                         return ev.make_typed_error(
                             "append: cross-tenant pair slot read denied (#4505)",
                             aura::diag::ErrorKind::EffectDenied);
                     }
-                    cars.push_back(pairs.load_car(PairSlotId::from_size(idx)));
-                    v = pairs.load_cdr(PairSlotId::from_size(idx));
+                    if (f.kind != PairFields::Kind::Ok)
+                        break;
+                    cars.push_back(f.car);
+                    v = f.cdr;
                 }
             }
             const auto n = cars.size();
@@ -862,21 +890,22 @@ void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHe
                     return make_primitive_error(string_heap, error_values, "reverse: improper list",
                                                 counter);
                 }
-                auto idx = as_pair_idx(v);
-                if (idx >= pairs.size()) {
-                    return make_primitive_error(string_heap, error_values,
-                                                "reverse: corrupted pair", counter);
-                }
-                // Issue #4505: same reader gate as append before the
-                // snapshot copies a foreign car.
-                if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
-                                                   /*required_effects=*/0, "reverse")) {
+                // Issue #5916: the reported face -- a batched take-batch
+                // read conses natively once the tick loop is hot, and
+                // reverse rejected that list as "corrupted pair". Follow
+                // the JIT cdr through the shared read (#4505 gate inside).
+                const auto f = pair_fields(ev, pairs, as_pair_idx(v), "reverse");
+                if (f.kind == PairFields::Kind::Denied) {
                     return make_primitive_error(
                         string_heap, error_values,
                         "reverse: cross-tenant pair slot read denied (#4505)", counter);
                 }
-                cars.push_back(pairs.load_car(PairSlotId::from_size(idx)));
-                v = pairs.load_cdr(PairSlotId::from_size(idx));
+                if (f.kind != PairFields::Kind::Ok) {
+                    return make_primitive_error(string_heap, error_values,
+                                                "reverse: corrupted pair", counter);
+                }
+                cars.push_back(f.car);
+                v = f.cdr;
             }
             const auto n = cars.size();
             if (n == 0)
@@ -956,19 +985,18 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 Evaluator::ListCtorLockHold hold(ev);
                 auto current = a[1];
                 while (is_pair(current)) {
-                    auto idx = as_pair_idx(current);
-                    if (idx >= pairs.size())
-                        break;
-                    // Issue #4505: same reader gate as map — the predicate
-                    // must not observe a foreign car either.
-                    if (!ev.inrange_slot_tenant_allows(idx, /*vector_heap=*/false,
-                                                       /*required_effects=*/0, "filter")) {
+                    // Issue #5916: same shared read as map, so a tier-native
+                    // list filters instead of stopping at the JIT range.
+                    const auto f = pair_fields(ev, pairs, as_pair_idx(current), "filter");
+                    if (f.kind == PairFields::Kind::Denied) {
                         return ev.make_typed_error(
                             "filter: cross-tenant pair slot read denied (#4505)",
                             aura::diag::ErrorKind::EffectDenied);
                     }
-                    cars.push_back(pairs.load_car(PairSlotId::from_size(idx)));
-                    current = pairs.load_cdr(PairSlotId::from_size(idx));
+                    if (f.kind != PairFields::Kind::Ok)
+                        break;
+                    cars.push_back(f.car);
+                    current = f.cdr;
                     ev.bump_list_chain_traversals();
                     ev.bump_list_estimated_cache_misses();
                 }
@@ -1064,11 +1092,18 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 std::size_t len = 0;
                 auto probe = v;
                 while (is_pair(probe)) {
-                    auto pidx = as_pair_idx(probe);
-                    if (pidx >= pairs.size())
+                    // Issue #5916: a tier-native list must count, not read
+                    // as length 0 ("list shorter than count").
+                    const auto f = pair_fields(ev, pairs, as_pair_idx(probe), "take");
+                    if (f.kind == PairFields::Kind::Denied) {
+                        return make_primitive_error(
+                            string_heap, error_values,
+                            "take: cross-tenant pair slot read denied (#4505)", counter);
+                    }
+                    if (f.kind != PairFields::Kind::Ok)
                         break;
                     ++len;
-                    probe = pairs.load_cdr(PairSlotId::from_size(pidx));
+                    probe = f.cdr;
                 }
                 if (n > len) {
                     return make_primitive_error(string_heap, error_values,
@@ -1080,10 +1115,15 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
             for (std::size_t i = 0; i < n; ++i) {
                 if (!is_pair(v))
                     return result;
-                auto idx = as_pair_idx(v);
-                if (idx >= pairs.size())
+                const auto f = pair_fields(ev, pairs, as_pair_idx(v), "take");
+                if (f.kind == PairFields::Kind::Denied) {
+                    return make_primitive_error(string_heap, error_values,
+                                                "take: cross-tenant pair slot read denied (#4505)",
+                                                counter);
+                }
+                if (f.kind != PairFields::Kind::Ok)
                     return result;
-                const auto new_id = ev.mint_pair(pairs.load_car(PairSlotId::from_size(idx)), result,
+                const auto new_id = ev.mint_pair(f.car, result,
                                                  /*check_quota=*/true);
                 if (new_id == Evaluator::kFileHeapMintDenied) {
                     return make_primitive_error(
@@ -1093,7 +1133,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 }
                 ev.bump_pair_alloc_count(); // Issue #614
                 result = make_pair(new_id);
-                v = pairs.load_cdr(PairSlotId::from_size(idx));
+                v = f.cdr;
             }
             // Reverse to get correct order
             EvalValue final = make_void();
@@ -1159,12 +1199,19 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
                     return make_primitive_error(string_heap, error_values, "drop: improper list",
                                                 counter);
                 }
-                auto idx = as_pair_idx(v);
-                if (idx >= pairs.size()) {
+                // Issue #5916: a tier-native list drops past the JIT range
+                // instead of erroring as "corrupted pair".
+                const auto f = pair_fields(ev, pairs, as_pair_idx(v), "drop");
+                if (f.kind == PairFields::Kind::Denied) {
+                    return make_primitive_error(string_heap, error_values,
+                                                "drop: cross-tenant pair slot read denied (#4505)",
+                                                counter);
+                }
+                if (f.kind != PairFields::Kind::Ok) {
                     return make_primitive_error(string_heap, error_values, "drop: corrupted pair",
                                                 counter);
                 }
-                v = pairs.load_cdr(PairSlotId::from_size(idx));
+                v = f.cdr;
             }
             return v;
         },
@@ -1181,13 +1228,19 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
             while (!is_end_of_list(lst)) {
                 if (!is_pair(lst))
                     break;
-                auto idx = as_pair_idx(lst);
-                if (idx >= pairs.size())
+                // Issue #5916: foldl over a tier-native list follows the
+                // JIT cdr instead of stopping at the first element.
+                const auto f = pair_fields(ev, pairs, as_pair_idx(lst), "foldl");
+                if (f.kind == PairFields::Kind::Denied) {
+                    return ev.make_typed_error("foldl: cross-tenant pair slot read denied (#4505)",
+                                               aura::diag::ErrorKind::EffectDenied);
+                }
+                if (f.kind != PairFields::Kind::Ok)
                     break;
                 ev.bump_list_chain_traversals();
                 ev.bump_list_estimated_cache_misses();
-                acc = apply_binary(ev, a[0], acc, pairs.load_car(PairSlotId::from_size(idx)), true);
-                lst = pairs.load_cdr(PairSlotId::from_size(idx));
+                acc = apply_binary(ev, a[0], acc, f.car, true);
+                lst = f.cdr;
                 ++steps;
             }
             // Issue #614: bump the cdr-walk count once at the end.

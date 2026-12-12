@@ -31,6 +31,7 @@ extern int run_test_eval_current_no_auto_fix();
 extern int run_test_json_parse_number_exception();
 extern int run_test_json_parse_object_grow();
 extern int run_test_list_end_of_list_void();
+extern int run_test_list_walk_jit_pairs();
 extern int run_test_load_cap_io_read();
 extern int run_test_regex_redos_timeout();
 extern int run_test_sys_open_path_harden();
@@ -127,6 +128,18 @@ int main() {
     } else {
         ++members_passed;
         std::println("OK member test_list_end_of_list_void ({} checks)", g_passed);
+    }
+
+    reset_member_face();
+    std::println("\n──── test_list_walk_jit_pairs ────");
+    g_passed = 0;
+    g_failed = 0;
+    if (run_test_list_walk_jit_pairs() != 0 || g_failed != 0) {
+        ++members_failed;
+        std::println("FAIL member test_list_walk_jit_pairs ({}/{})", g_passed, g_failed);
+    } else {
+        ++members_passed;
+        std::println("OK member test_list_walk_jit_pairs ({} checks)", g_passed);
     }
 
     reset_member_face();

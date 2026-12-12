@@ -4752,7 +4752,7 @@ endif()
 
 
 # Domain batch: JSON / IO / cap / regex / channel / string escape / TCP listen
-# (11 members + driver). Stream A5. #2771 tcp-listen/accept member.
+# (12 members + driver). Stream A5. #2771 tcp-listen/accept member.
 add_executable(test_json_io_cap_batch
     tests/compiler/test_json_io_cap_batch.cpp
     tests/compiler/test_channel_rendezvous.cpp
@@ -4761,6 +4761,7 @@ add_executable(test_json_io_cap_batch
     tests/compiler/test_json_parse_number_exception.cpp
     tests/compiler/test_json_parse_object_grow.cpp
     tests/compiler/test_list_end_of_list_void.cpp
+    tests/compiler/test_list_walk_jit_pairs.cpp
     tests/compiler/test_load_cap_io_read.cpp
     tests/compiler/test_regex_redos_timeout.cpp
     tests/compiler/test_sys_open_path_harden.cpp
