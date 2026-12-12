@@ -31,4 +31,52 @@
         ok))
   (check (run 0)))
 
+; Issue #5914: malformed JSON must be a catchable parse error, not a hash
+; with null keys or a truncated string. Every case below used to parse
+; silently (and json-encode the damaged value).
+(test-case "json parse rejects malformed objects" (hash "issue" 5914 "tags" (list "json"))
+  (define (json-rejected? s)
+    (try
+      (let ((v (json-parse s))) (if (error? v) #t #f))
+      (catch (e) #t)))
+  ; unescaped quote inside a string: the value ended early and the rest
+  ; became junk keys/values.
+  (check (json-rejected?
+          "{\"edsl\":\"(doc x (claim k \"x\" thesis (src p1 \"不存在的引文\")))\",\"text\":\"真实原文。\"}"))
+  ; trailing token before the closing brace.
+  (check (json-rejected? "{\"a\":\"ok\" garbage}"))
+  ; missing comma between members.
+  (check (json-rejected? "{\"a\":1 \"b\":2}"))
+  ; missing colon after a key.
+  (check (json-rejected? "{\"a\" 1}"))
+  ; trailing comma and non-string key.
+  (check (json-rejected? "{\"a\":1,}"))
+  (check (json-rejected? "{a:1}"))
+  ; unterminated object, array, and string.
+  (check (json-rejected? "{\"a\":1"))
+  (check (json-rejected? "[1,2"))
+  (check (json-rejected? "\"abc"))
+  ; missing comma between array elements, and a trailing comma.
+  (check (json-rejected? "[1 2]"))
+  (check (json-rejected? "[1,2,]"))
+  ; trailing characters after a complete top-level value.
+  (check (json-rejected? "1 2"))
+  (check (json-rejected? "{\"a\":1} extra"))
+  ; raw control character and invalid escapes inside a string.
+  (check (json-rejected? "{\"a\":\"line\nbreak\"}"))
+  (check (json-rejected? "\"bad\\qescape\""))
+  (check (json-rejected? "\"\\u12\"")))
+
+(test-case "json parse accepts valid documents" (hash "issue" 5914 "tags" (list "json"))
+  (check= (list 1 2) (json-parse "[1, 2]"))
+  (check= 1 (json-parse "  1 \n"))
+  (check= 0 (hash-length (json-parse "{}")))
+  (check= 1 (hash-ref (json-parse "{\"a\":1,\"b\":[2,3],\"c\":{\"d\":\"e\"}}") "a"))
+  (check= (list 2 3) (hash-ref (json-parse "{\"a\":1,\"b\":[2,3],\"c\":{\"d\":\"e\"}}") "b"))
+  (check= "e" (hash-ref (hash-ref (json-parse "{\"a\":1,\"b\":[2,3],\"c\":{\"d\":\"e\"}}") "c") "d"))
+  (check= "a\"b" (json-parse "\"a\\\"b\""))
+  (check= "A" (json-parse "\"\\u0041\""))
+  (check= #t (json-parse "true"))
+  (check= #f (json-parse "false")))
+
 (test-finish)

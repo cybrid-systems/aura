@@ -144,7 +144,7 @@ HOMES: tuple[Home, ...] = (
         ("std/json", "json-parse", "json-encode", "json"),
         tag="json",
         body='(check= #f (json-parse "false"))',
-        roots=("lib/std/json.aura",),
+        roots=("lib/std/json.aura", "src/compiler/evaluator_primitives_json.cpp"),
         note="std/json parse and encode. json-parse of the JSON false literal is #f.",
     ),
     _h(

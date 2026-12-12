@@ -89,6 +89,8 @@ struct JsonParser {
     std::uint64_t json_object_key_hash(const EvalValue& key_val);
     EvalValue parse_object();
     EvalValue parse_value();
+    EvalValue parse_document();
+    EvalValue parse_error(std::string_view detail);
 };
 
 void JsonParser::skip_ws() {
@@ -96,18 +98,34 @@ void JsonParser::skip_ws() {
                                      json_str[pos] == '\n' || json_str[pos] == '\r'))
         pos++;
 }
+EvalValue JsonParser::parse_error(std::string_view detail) {
+    std::string msg = "json-parse: ";
+    msg.append(detail);
+    msg += " at offset ";
+    msg += std::to_string(pos);
+    return make_primitive_error(string_heap, error_values, msg, primitive_error_counter);
+}
 EvalValue JsonParser::parse_string() {
-    // Expected at ": advance past it
+    // Issue #5914: a string must open, close, and contain only the escapes
+    // JSON defines. The old loop returned the prefix at EOF and copied an
+    // unknown escape's letter, so a truncating malformed payload parsed.
     if (pos >= json_str.size() || json_str[pos] != '"')
-        return make_void();
+        return parse_error("expected string");
     pos++; // skip opening quote
     std::string result;
+    bool terminated = false;
     while (pos < json_str.size()) {
-        if (json_str[pos] == '"') {
+        const auto c = static_cast<unsigned char>(json_str[pos]);
+        if (c == '"') {
             pos++;
+            terminated = true;
             break;
         }
-        if (json_str[pos] == '\\' && pos + 1 < json_str.size()) {
+        if (c < 0x20)
+            return parse_error("unescaped control character in string");
+        if (c == '\\') {
+            if (pos + 1 >= json_str.size())
+                return parse_error("unterminated string");
             pos++;
             switch (json_str[pos]) {
                 case '"':
@@ -136,50 +154,49 @@ EvalValue JsonParser::parse_string() {
                     break;
                 case 'u': {
                     // Issue #1715: decode \uXXXX to UTF-8 (BMP).
-                    if (pos + 4 < json_str.size()) {
-                        unsigned code = 0;
-                        bool ok = true;
-                        for (int i = 1; i <= 4; ++i) {
-                            char h = json_str[pos + i];
-                            code <<= 4;
-                            if (h >= '0' && h <= '9')
-                                code |= static_cast<unsigned>(h - '0');
-                            else if (h >= 'a' && h <= 'f')
-                                code |= static_cast<unsigned>(h - 'a' + 10);
-                            else if (h >= 'A' && h <= 'F')
-                                code |= static_cast<unsigned>(h - 'A' + 10);
-                            else {
-                                ok = false;
-                                break;
-                            }
-                        }
-                        if (ok) {
-                            pos += 4; // last hex; loop pos++ advances past it
-                            if (code < 0x80) {
-                                result += static_cast<char>(code);
-                            } else if (code < 0x800) {
-                                result += static_cast<char>(0xC0 | (code >> 6));
-                                result += static_cast<char>(0x80 | (code & 0x3F));
-                            } else {
-                                result += static_cast<char>(0xE0 | (code >> 12));
-                                result += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
-                                result += static_cast<char>(0x80 | (code & 0x3F));
-                            }
+                    if (pos + 4 >= json_str.size())
+                        return parse_error("invalid \\u escape");
+                    unsigned code = 0;
+                    bool ok = true;
+                    for (int i = 1; i <= 4; ++i) {
+                        char h = json_str[pos + i];
+                        code <<= 4;
+                        if (h >= '0' && h <= '9')
+                            code |= static_cast<unsigned>(h - '0');
+                        else if (h >= 'a' && h <= 'f')
+                            code |= static_cast<unsigned>(h - 'a' + 10);
+                        else if (h >= 'A' && h <= 'F')
+                            code |= static_cast<unsigned>(h - 'A' + 10);
+                        else {
+                            ok = false;
                             break;
                         }
                     }
-                    result += 'u';
+                    if (!ok)
+                        return parse_error("invalid \\u escape");
+                    pos += 4; // last hex; loop pos++ advances past it
+                    if (code < 0x80) {
+                        result += static_cast<char>(code);
+                    } else if (code < 0x800) {
+                        result += static_cast<char>(0xC0 | (code >> 6));
+                        result += static_cast<char>(0x80 | (code & 0x3F));
+                    } else {
+                        result += static_cast<char>(0xE0 | (code >> 12));
+                        result += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+                        result += static_cast<char>(0x80 | (code & 0x3F));
+                    }
                     break;
                 }
                 default:
-                    result += json_str[pos];
-                    break;
+                    return parse_error("invalid escape in string");
             }
         } else {
             result += json_str[pos];
         }
         pos++;
     }
+    if (!terminated)
+        return parse_error("unterminated string");
     if (!ev.prim_heap_quota_allow(PrimHeapDim::Strings, string_heap.size() + 1)) {
         return make_primitive_error(string_heap, error_values,
                                     std::string(prim_heap_quota_exceeded_msg(PrimHeapDim::Strings)),
@@ -248,27 +265,36 @@ EvalValue JsonParser::parse_array() {
     pos++; // skip [
     skip_ws();
     std::vector<EvalValue> elems;
-    while (pos < json_str.size() && json_str[pos] != ']') {
-        skip_ws();
-        const auto before = pos;
-        auto elem = parse_value();
-        if (nesting_refused)
-            return elem;
-        elems.push_back(std::move(elem));
-        // Advance on stuck parse to avoid infinite loops (#1715).
-        if (pos == before) {
-            if (pos < json_str.size())
-                ++pos;
-            else
-                break;
-        }
-        skip_ws();
-        if (pos < json_str.size() && json_str[pos] == ',')
-            pos++;
-        skip_ws();
-    }
-    if (pos < json_str.size() && json_str[pos] == ']')
+    // Issue #5914: elements are separated by exactly one comma and the array
+    // must close. A nested parse error propagates instead of entering the
+    // result list as an error value.
+    if (pos < json_str.size() && json_str[pos] == ']') {
         pos++;
+    } else {
+        for (;;) {
+            auto elem = parse_value();
+            if (is_error(elem)) {
+                --depth;
+                return elem;
+            }
+            elems.push_back(std::move(elem));
+            skip_ws();
+            if (pos >= json_str.size()) {
+                --depth;
+                return parse_error("unterminated array");
+            }
+            if (json_str[pos] == ']') {
+                pos++;
+                break;
+            }
+            if (json_str[pos] != ',') {
+                --depth;
+                return parse_error("expected ',' or ']'");
+            }
+            pos++;
+            skip_ws();
+        }
+    }
     --depth;
     // Issue #2916 / #2997: lock only materialization; one allow + reserve.
     // Issue #4453: geometric pairs reserve (monotonic arena; not size+n).
@@ -327,33 +353,51 @@ EvalValue JsonParser::parse_object() {
     pos++; // skip {
     // Issue #2997: snapshot k/v then reserve capacity (no parse-time grow).
     std::vector<std::pair<EvalValue, EvalValue>> entries;
-    while (pos < json_str.size() && json_str[pos] != '}') {
-        skip_ws();
-        const auto before = pos;
-        auto key_val = parse_string();
-        skip_ws();
-        if (pos < json_str.size() && json_str[pos] == ':')
+    // Issue #5914: a member is `"key" : value`, members are separated by
+    // exactly one comma, and the object must close. The old loop accepted a
+    // missing comma, a missing colon, a non-string key (silently null), and
+    // trailing tokens before `}`; a nested error became a null member.
+    skip_ws();
+    if (pos < json_str.size() && json_str[pos] == '}') {
+        pos++;
+    } else {
+        for (;;) {
+            auto key_val = parse_string();
+            if (is_error(key_val)) {
+                --depth;
+                return key_val;
+            }
+            skip_ws();
+            if (pos >= json_str.size() || json_str[pos] != ':') {
+                --depth;
+                return parse_error("expected ':' after object key");
+            }
             pos++;
-        skip_ws();
-        auto val = parse_value();
-        if (nesting_refused)
-            return val;
-        // Advance on stuck parse to avoid infinite loops (#1715).
-        if (pos == before) {
-            if (pos < json_str.size())
-                ++pos;
-            else
+            skip_ws();
+            auto val = parse_value();
+            if (is_error(val)) {
+                --depth;
+                return val;
+            }
+            entries.emplace_back(key_val, val);
+            skip_ws();
+            if (pos >= json_str.size()) {
+                --depth;
+                return parse_error("unterminated object");
+            }
+            if (json_str[pos] == '}') {
+                pos++;
                 break;
-        }
-        entries.emplace_back(key_val, val);
-        skip_ws();
-        if (pos < json_str.size() && json_str[pos] == ',')
+            }
+            if (json_str[pos] != ',') {
+                --depth;
+                return parse_error("expected ',' or '}'");
+            }
             pos++;
-        skip_ws();
+            skip_ws();
+        }
     }
     --depth;
-    if (pos < json_str.size() && json_str[pos] == '}')
-        pos++;
 
     // Issue #2481: start create(8), grow to 0.7 load so keys are not dropped.
     auto* ht = FlatHashTable::create(8);
@@ -521,6 +565,15 @@ EvalValue JsonParser::parse_object() {
     std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
     const std::size_t hidx = ev.mint_hash_table(ht);
     return types::make_hash(hidx);
+}
+EvalValue JsonParser::parse_document() {
+    auto value = parse_value();
+    if (is_error(value))
+        return value;
+    skip_ws();
+    if (pos != json_str.size())
+        return parse_error("trailing characters");
+    return value;
 }
 EvalValue JsonParser::parse_value() {
     skip_ws();
@@ -1006,7 +1059,7 @@ void RegSplitParts::register_json_parse_primitive(
                               error_values,
                               primitive_error_counter,
                               ev};
-            return parser.parse_value();
+            return parser.parse_document();
         },
         pure_general(1, "(string) -> any",
                      "Parse a JSON string into an Aura value. Nesting deeper than 512 "

@@ -1,0 +1,30 @@
+{
+  "issue": 5914,
+  "title": "Issue #5914: json-parse rejects malformed JSON objects instead of returning a truncated hash with null keys.",
+  "checks": [
+    {
+      "ac": "AC1",
+      "path": "src/compiler/evaluator_primitives_json.cpp",
+      "contains": [
+        "Issue #5914",
+        "expected ',' or '}'",
+        "expected ':' after object key",
+        "unterminated string",
+        "trailing characters",
+        "parse_document"
+      ]
+    },
+    {
+      "ac": "AC2",
+      "path": "tests/suite/json_reg_split_5032.aura",
+      "contains": [
+        "Issue #5914",
+        "\"issue\" 5914",
+        "json parse rejects malformed objects",
+        "json-rejected?",
+        "malformed",
+        "trailing"
+      ]
+    }
+  ]
+}
