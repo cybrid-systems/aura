@@ -1488,58 +1488,53 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
         }
     }
 
-    // 2. string_heap_ — Issue #2001: actually compact + remap
-    //    (was report-only). Builds string_remap_ (sized to old size,
-    //    -1 for dead) so MutationRecord / stale string indices can
-    //    resolve via resolve_string() post-compact. Pinned FFI
-    //    buffers get invalidated by the lifetime_pin block above;
-    //    other consumers re-validate via workspace generation bump.
+    // 2. string_heap_ — Issue #5915: compaction moves ids, so it is only
+    //    safe on the all-live root face flush_gc_roots builds. A partial
+    //    mask (or a heap that outgrew the bitmap) keeps every id in place;
+    //    string_remap_ stays empty (identity). Pinned FFI buffers were
+    //    invalidated by the lifetime_pin block above either way.
     if (marks->string_marks) {
         const std::size_t n_old = string_heap_.size();
-        // Issue #5535: flush_gc_roots marks every string, so this mask is
-        // all-live and compact_strings only allocates an identity copy.
-        // test() is false past bit_count_, so a short mask must still compact.
-        // Empty string_remap_ is identity (resolve_string). A stale shorter
-        // table would resolve new ids as -1.
-        if (marks->string_marks->size() >= n_old && marks->string_marks->count_dead() == 0) {
-            string_remap_.clear();
-            result.strings_freed = 0;
-        } else {
-            std::vector<bool> live_mask;
-            live_mask.reserve(n_old);
-            for (std::size_t i = 0; i < n_old; ++i)
-                live_mask.push_back(marks->string_marks->test(i));
-            const std::size_t n_new = compact_strings(live_mask);
-            result.strings_freed = n_old > n_new ? n_old - n_new : 0;
-            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
-                m->gc_strings_compacted_total.fetch_add(
-                    static_cast<std::uint64_t>(result.strings_freed), std::memory_order_relaxed);
-            }
+        // Issue #5915: moving a string slot is safe only on the all-live root
+        // face that flush_gc_roots builds. A partial or short mask means the
+        // mover cannot rewrite every root (tree-walker results/vecs/spans,
+        // the collector's held copy, ...), so fail closed: keep every id in
+        // place. A caller that owns its root mapping must call
+        // compact_strings() directly.
+        string_remap_.clear();
+        result.strings_freed = 0;
+        const bool all_live =
+            marks->string_marks->size() >= n_old && marks->string_marks->count_dead() == 0;
+        if (!all_live) {
+            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics()))
+                m->gc_compact_sweep_partial_marks_skips_total.fetch_add(1,
+                                                                        std::memory_order_relaxed);
         }
     }
 
-    // 3. pairs_ — Issue #2001: actually compact + remap (was report-
-    //    only). Uses existing compact_pairs() + pair_remap_ (cleared
-    //    above so prior remaps cannot outlive this sweep).
+    // 3. pairs_ — Issue #5915: same fail-closed rule as strings. Moving a
+    //    live pair id without rewriting every root (tree-walker results/
+    //    vecs/spans, the collector's held copy, ...) leaves a stale value.
+    //    Only the all-live root face may compact; everything else stays
+    //    identity.
     if (marks->pair_marks) {
         const std::size_t n_old = pairs_.size();
         // Issue #5535: same no-op as strings. pair_remap_ was cleared at
         // sweep entry, and empty is identity, so a skipped compact leaves
-        // resolve_pair alone.
-        if (marks->pair_marks->size() >= n_old && marks->pair_marks->count_dead() == 0) {
-            result.pairs_freed = 0;
-        } else {
-            std::vector<bool> live_mask;
-            live_mask.reserve(n_old);
-            for (std::size_t i = 0; i < n_old; ++i)
-                live_mask.push_back(marks->pair_marks->test(i));
-            const std::size_t n_new = compact_pairs(live_mask);
-            result.pairs_freed = n_old > n_new ? n_old - n_new : 0;
-            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
-                m->gc_pairs_remapped_total.fetch_add(static_cast<std::uint64_t>(result.pairs_freed),
-                                                     std::memory_order_relaxed);
-            }
+        // resolve_pair alone. Issue #5915: a partial or short mask means the
+        // mover cannot rewrite every live root (see the string block above),
+        // so never compact_pairs() here. Fail closed with identity ids; the
+        // caller that does own the root mapping can call compact_pairs()
+        // directly. The same applies to a heap that outgrew the mark bitmap:
+        // the uncovered tail is newborn and live.
+        const bool all_live =
+            marks->pair_marks->size() >= n_old && marks->pair_marks->count_dead() == 0;
+        if (!all_live) {
+            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics()))
+                m->gc_compact_sweep_partial_marks_skips_total.fetch_add(1,
+                                                                        std::memory_order_relaxed);
         }
+        result.pairs_freed = 0;
     }
 
     // 4. fiber_results — owned by s_fiber_results_ (TU-local). The

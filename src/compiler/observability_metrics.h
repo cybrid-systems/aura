@@ -5312,6 +5312,12 @@ struct CompilerMetrics {
     // but the call is no longer silent: this counter surfaces the
     // skipped reclaim path for diagnostics / Agent dashboards.
     std::atomic<std::uint64_t> gc_compact_sweep_null_marks_total{0};
+    // Issue #5915: compact_sweep saw a partial or short pair/string mark
+    // bitmap. A mover cannot rewrite every live root in that case, so the
+    // sweep kept every id in place (identity remap) instead of compacting.
+    // A sustained non-zero value means the root-flush face stopped marking
+    // the whole heap and a caller is relying on stale ids.
+    std::atomic<std::uint64_t> gc_compact_sweep_partial_marks_skips_total{0};
     // Issue #2473: times flush_gc_roots acquired shared_lock(closures_mtx_)
     // for the closures_ walk (dual-lock with heap_mutex_). Dashboards
     // observe that GC root flush serializes with register_active_closure.
