@@ -541,20 +541,22 @@
        (ws-feed-data st fin opcode payload max-message max-fragments)))
     (else (list st (list 'fail 1002)))))
 
-(define (ws-enqueue-frame! conn frame close?)
+(define (ws-enqueue-frame! conn frame close? . reply)
   (if (not (number? (hash-ref conn "out" #f)))
     #f
     (eq? (channel:send (hash-ref conn "out")
-                       (list (if close? 'close-frame 'write) frame))
+                       (list (if close? 'close-frame 'write) frame
+                             (if (pair? reply) (car reply) #f)))
          #t)))
 
-(define (ws-enqueue! conn opcode bv)
+(define (ws-enqueue! conn opcode bv . reply)
   (if (or (not (hash? conn))
           (not (bytes? bv))
           (> (bytes-length bv) (hash-ref conn "max-frame" 0))
           (<= (try (atomic:counter-value (hash-ref conn "open")) (catch (e) 0)) 0))
     #f
-    (ws-enqueue-frame! conn (ws-frame opcode bv #t) #f)))
+    (ws-enqueue-frame! conn (ws-frame opcode bv #t) #f
+                       (if (pair? reply) (car reply) #f))))
 
 ;; ── writer fiber: the only socket writer ─────────────────────
 
@@ -575,10 +577,10 @@
                     (set! sent-close #t)))
                  ((eq? (car msg) 'write)
                   (if sent-close
-                    #f
-                    (if (< (ws-send-all! sock (ws-cadr msg)) 0)
-                      (set! alive #f)
-                      #f)))
+                    (if (pair? (cddr msg)) (channel:send (ws-caddr msg) #f) #f)
+                    (let ((ok (>= (ws-send-all! sock (ws-cadr msg)) 0)))
+                      (if (not ok) (set! alive #f) #f)
+                      (if (pair? (cddr msg)) (channel:send (ws-caddr msg) ok) #f))))
                  (else #f)))
               (else (set! alive #f))))))
       (try (tcp-close-graceful sock (hash-ref s "close-drain-ms")) (catch (e) #f))
@@ -1305,10 +1307,20 @@
        (> (try (atomic:counter-value (hash-ref conn "open")) (catch (e) 0)) 0)))
 
 (define (ws:send! conn text)
-  (if (string? text) (ws-enqueue! conn 1 (string->bytes text)) #f))
+  (if (string? text)
+    (let ((reply (channel:create 1)))
+      (if (ws-enqueue! conn 1 (string->bytes text) reply)
+        (ws-await reply 5000)
+        #f))
+    #f))
 
 (define (ws:send-bytes! conn bv)
-  (if (bytes? bv) (ws-enqueue! conn 2 bv) #f))
+  (if (bytes? bv)
+    (let ((reply (channel:create 1)))
+      (if (ws-enqueue! conn 2 bv reply)
+        (ws-await reply 5000)
+        #f))
+    #f))
 
 (define (ws-fanout! s kind payload)
   (if (not (ws-running? s))
