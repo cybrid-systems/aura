@@ -2716,9 +2716,19 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                     self->clear_park_deadline();
                     self->set_state(aura::serve::FiberState::Running);
                 } else {
-                    TwPlainPark park_5274; // #5274: certified park across the blocking wait
-                    std::this_thread::sleep_for(
-                        std::chrono::milliseconds(std::min(left, kSliceMs)));
+                    {
+                        TwPlainPark park_5274; // #5274: certified park across the blocking wait
+                        std::this_thread::sleep_for(
+                            std::chrono::milliseconds(std::min(left, kSliceMs)));
+                    }
+                    // Issue #5915: this plain thread is the idle parent a
+                    // long-lived server's fiber bodies defer collection to
+                    // (#4758). A parked parent is not markable by a body's
+                    // sweep, so without this the bodies stand down forever and
+                    // a keep-alive connection's per-request garbage grows the
+                    // heap while the loop only sleeps. Take the due cycle here,
+                    // between slices, like the blocked accept/waitpid paths.
+                    ev.reclaim_tw_at_blocked_wait();
                 }
             }
         },

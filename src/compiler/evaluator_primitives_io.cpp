@@ -21,6 +21,7 @@ module;
 #include <sys/stat.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <poll.h>
 #ifdef __linux__
@@ -1838,6 +1839,13 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const int cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&peer), &plen);
             if (cfd >= 0) {
                 set_fd_nonblock(cfd);
+                // Issue #5915: the accepted socket must not wait for a delayed
+                // ACK to flush a second small write. Headers and body are sent
+                // back-to-back, and Nagle held the body for the peer's ~40 ms
+                // delayed ACK, making every keep-alive request ~8x slower than
+                // the same request on a fresh connection.
+                const int one = 1;
+                (void)::setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
                 stamp_minted_fd_tenant(ev, cfd);
                 return types::make_int(static_cast<std::int64_t>(cfd));
             }
