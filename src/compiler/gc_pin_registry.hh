@@ -1,25 +1,116 @@
-// Issue #5909: cells a subsystem uses but no Env or fiber segment names.
+// Issue #5909: evaluator cell slots a subsystem keeps by id but no Env or
+// fiber segment names (the #5491 tier self cells).
 //
-// The #5491 native tier keeps a closure word in one evaluator cell for the
-// duration of a native call. That cell is not a binding, so the mark could
-// not see it: the sweep reused its id and the tier then wrote a closure word
-// into (and restored void over) whatever now owned the slot. A pinned id is
-// pushed into every mark's work list as make_cell(id), so both the cell and
-// its content survive.
+// The slot is excluded from the sweep's freelist instead of being added to
+// the mark roots. Marking it looked equivalent but joined the sticky
+// generation accounting: a young pinned cell marked seen=1 in a minor cycle
+// was never promoted, and the controller stopped cycling on a loaded runner
+// (test_periodic_full_gc_reclaims_dead_old_objects). The sweep-side
+// exclusion has no effect on generations or pacing.
+//
+// Self-contained on purpose: this header is included from two module
+// purviews before the value module is visible, so it must not name any
+// EvalValue type (a plain HeaderBitmap keyed by slot index only).
 //
 // The registry is shared_ptr-owned: an IRDefineEnvBinding released after the
-// Evaluator still unpins into live storage instead of a destroyed mutex.
-#pragma once
+// Evaluator still clears its bit through live storage.
+#ifndef AURA_COMPILER_GC_PIN_REGISTRY_HH
+#define AURA_COMPILER_GC_PIN_REGISTRY_HH
 
+#include <array>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
-#include <vector>
 
 namespace aura::compiler {
 
+// Lock-free slot bitmap (4096 slots per block, up to 16M slots). get() is the
+// sweep-side hot path and never allocates; set() allocates a block once.
+class GcPinBitmap {
+public:
+    static constexpr std::size_t kBlockShift = 12;
+    static constexpr std::size_t kBlockSize = std::size_t{1} << kBlockShift;
+    static constexpr std::size_t kBlockMask = kBlockSize - 1;
+    static constexpr std::size_t kWordsPerBlock = kBlockSize / 64;
+    static constexpr std::size_t kMaxBlocks = 4096; // 16M slots
+
+    GcPinBitmap() noexcept {
+        for (auto& block : blocks_)
+            block.store(nullptr, std::memory_order_relaxed);
+    }
+    ~GcPinBitmap() {
+        for (auto& block : blocks_)
+            delete block.load(std::memory_order_relaxed);
+    }
+    GcPinBitmap(const GcPinBitmap&) = delete;
+    GcPinBitmap& operator=(const GcPinBitmap&) = delete;
+    GcPinBitmap(GcPinBitmap&&) = delete;
+    GcPinBitmap& operator=(GcPinBitmap&&) = delete;
+
+    [[nodiscard]] bool get(std::size_t slot) const noexcept {
+        const Block* block = block_at(slot);
+        if (block == nullptr)
+            return false;
+        const std::uint64_t word =
+            block->words[(slot & kBlockMask) >> 6].load(std::memory_order_acquire);
+        return (word >> (slot & 63)) & 1U;
+    }
+
+    void set(std::size_t slot) {
+        Block* block = ensure_block(slot);
+        if (block == nullptr)
+            return;
+        block->words[(slot & kBlockMask) >> 6].fetch_or(std::uint64_t{1} << (slot & 63),
+                                                        std::memory_order_acq_rel);
+    }
+
+    void clear(std::size_t slot) noexcept {
+        Block* block = block_at(slot);
+        if (block == nullptr)
+            return;
+        block->words[(slot & kBlockMask) >> 6].fetch_and(~(std::uint64_t{1} << (slot & 63)),
+                                                         std::memory_order_acq_rel);
+    }
+
+private:
+    struct Block {
+        std::array<std::atomic<std::uint64_t>, kWordsPerBlock> words{};
+    };
+
+    [[nodiscard]] Block* block_at(std::size_t slot) const noexcept {
+        const std::size_t index = slot >> kBlockShift;
+        if (index >= kMaxBlocks)
+            return nullptr;
+        return blocks_[index].load(std::memory_order_acquire);
+    }
+
+    Block* ensure_block(std::size_t slot) {
+        const std::size_t index = slot >> kBlockShift;
+        if (index >= kMaxBlocks)
+            return nullptr;
+        Block* block = blocks_[index].load(std::memory_order_acquire);
+        if (block != nullptr)
+            return block;
+        std::scoped_lock lock(grow_mutex_);
+        block = blocks_[index].load(std::memory_order_acquire);
+        if (block == nullptr) {
+            block = new Block{};
+            for (auto& word : block->words)
+                word.store(0, std::memory_order_relaxed);
+            blocks_[index].store(block, std::memory_order_release);
+        }
+        return block;
+    }
+
+    std::array<std::atomic<Block*>, kMaxBlocks> blocks_{};
+    std::mutex grow_mutex_;
+};
+
 struct GcPinRegistry {
-    std::mutex mu;
-    std::vector<std::uint32_t> cells;
+    GcPinBitmap pinned;
 };
 
 } // namespace aura::compiler
+
+#endif // AURA_COMPILER_GC_PIN_REGISTRY_HH

@@ -3697,8 +3697,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     }
     for (const auto& h : held)
         work.push_back(h);
-    // Issue #5909: subsystem cells with no Env binding (the #5491 tier self cell).
-    append_pinned_gc_cells(work);
     // Issue #5294: see the file-mode reclaim — the serial limit is read
     // before the codec roots below.
     std::uint64_t hash_mint_limit = 0;
@@ -4108,6 +4106,12 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         for (std::size_t i = 0; i < cell_n; ++i) {
             if ((i < seen_ev_cell.size() && seen_ev_cell[i]) ||
                 (i < cell_arena_owner_.size() && cell_arena_owner_[i] != 0)) {
+                cell_on_freelist_eval_[i] = 0;
+                ++live_cells;
+                continue;
+            }
+            // Issue #5909: a pinned slot is never put on the freelist.
+            if (gc_pin_registry_->pinned.get(i)) {
                 cell_on_freelist_eval_[i] = 0;
                 ++live_cells;
                 continue;
@@ -4992,7 +4996,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         for (const auto& h : held)
             st.work.push_back(h);
-        append_pinned_gc_cells(st.work);
         {
             std::vector<std::int64_t> fiber_results;
             if (fiber_result_roots::collect(fiber_results) > 0) {
@@ -5497,7 +5500,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         for (const auto& h : held)
             st.work.push_back(h);
-        append_pinned_gc_cells(st.work);
         absorb_frames(pending);
         if (!more_root_chunks)
             inc_gc_move_phase(st.phase, IncGcPhase::Marking);
@@ -5843,7 +5845,6 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
             for (const auto& h : held)
                 st.work.push_back(h);
-            append_pinned_gc_cells(st.work);
             absorb_frames(pending);
 
             FileModeReclaimView view;
@@ -6186,6 +6187,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if ((i < st.cell_free_at_mark.size() && st.cell_free_at_mark[i]) ||
                         cell_on_freelist_eval_[i])
                         continue;
+                    // Issue #5909: a pinned slot is never put on the freelist.
+                    if (gc_pin_registry_->pinned.get(i)) {
+                        cell_on_freelist_eval_[i] = 0;
+                        ++st.live_cells;
+                        continue;
+                    }
                     (void)cells_.store_slot(CellSlotId::from_size(i), voidv);
                     cell_on_freelist_eval_[i] = 1;
                     cell_reuse_eval_.push_back(i);

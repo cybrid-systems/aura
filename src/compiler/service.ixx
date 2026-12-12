@@ -7938,19 +7938,20 @@ public:
         // reset may have reused the index for another value).
         const bool reuse = sc != tw_self_cell_4682_.end() && sc->second.first < cells.size() &&
                            cells[sc->second.first] == sc->second.second;
-        const auto ci = reuse ? sc->second.first
-                              : static_cast<std::uint32_t>(evaluator_.pin_gc_root_cell(self_word));
+        const auto ci = reuse ? sc->second.first : static_cast<std::uint32_t>(cells.size());
         types::EvalValue prev{};
         if (reuse) {
             prev = cells[ci];
             cells[ci] = self_word;
+        } else {
+            cells.push_back(self_word);
         }
         auto job = tier_snapshot_4682_(ir_mod, self_word, slot, name, ci);
         if (!job) {
             if (reuse)
                 cells[ci] = prev;
-            else
-                Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), ci);
+            else if (cells.size() == ci + 1u)
+                cells.pop_back();
         } else {
             tw_self_cell_4682_[name] = {ci, self_word};
         }
@@ -8114,13 +8115,13 @@ public:
                                     cell_row->second.first < cells.size() &&
                                     cells[cell_row->second.first] == cell_row->second.second;
             const auto self_cell =
-                cell_reuse
-                    ? cell_row->second.first
-                    : static_cast<std::uint32_t>(evaluator_.pin_gc_root_cell(b.bound_closure));
+                cell_reuse ? cell_row->second.first : static_cast<std::uint32_t>(cells.size());
             types::EvalValue cell_prev{};
             if (cell_reuse) {
                 cell_prev = cells[self_cell];
                 cells[self_cell] = b.bound_closure;
+            } else {
+                cells.push_back(b.bound_closure);
             }
             auto job = tier_snapshot_4682_(b.module, b.bound_closure, slot, name, self_cell);
             // The define tier exists for direct self-recursion. A body with
@@ -8132,8 +8133,8 @@ public:
             if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
                 if (cell_reuse) {
                     cells[self_cell] = cell_prev;
-                } else {
-                    Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), self_cell);
+                } else if (cells.size() == self_cell + 1u) {
+                    cells.pop_back();
                 }
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);

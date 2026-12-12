@@ -8351,37 +8351,36 @@ public:
         if (root)
             seal_workspace_value(v);
     }
-    // Issue #5909: pin a cell that no Env names for as long as the caller
-    // keeps its id pinned. The cell is a normal heap cell (reused ids get the
-    // usual freelist bookkeeping); only the mark needs the extra root.
-    [[nodiscard]] std::size_t pin_gc_root_cell(const types::EvalValue& v) {
-        const auto id = alloc_cell(v);
-        // The caller owns the cell, not the request arena it happened to be
-        // allocated under: a fiber-private frame exit must not free it.
-        if (id < cell_arena_owner_.size())
-            cell_arena_owner_[id] = 0;
-        if (id < cell_on_freelist_eval_.size())
-            cell_on_freelist_eval_[id] = 0;
-        std::scoped_lock lk(gc_pin_registry_->mu);
-        gc_pin_registry_->cells.push_back(static_cast<std::uint32_t>(id));
-        return id;
+    // Issue #5909: pin a cell SLOT that no Env names for as long as the
+    // caller keeps its id pinned. The sweep skips the slot instead of the
+    // mark rooting it; that keeps sticky generations and the pacer untouched.
+    [[nodiscard]] std::size_t pin_gc_root_cell(const types::EvalValue& value) {
+        // A pin is a fresh append, never a freelist reuse: the #5491 tiers
+        // bake the id into native code. The old tier code appended without
+        // the alloc lock; serialize the size/append pair here.
+        std::size_t cell_id = 0;
+        {
+            std::scoped_lock lock(alloc_storage_lock_);
+            cell_id = cells_.size();
+            cells_.push_back(value);
+            if (cell_on_freelist_eval_.size() < cells_.size())
+                cell_on_freelist_eval_.resize(cells_.size(), 0);
+            cell_nil_assigned_.clear(cell_id);
+            if (cell_arena_owner_.size() < cells_.size())
+                cell_arena_owner_.resize(cells_.size(), 0);
+            cell_arena_owner_[cell_id] = 0;
+        }
+        gc_pin_registry_->pinned.set(cell_id);
+        return cell_id;
     }
     [[nodiscard]] std::shared_ptr<GcPinRegistry> gc_pin_registry() const noexcept {
         return gc_pin_registry_;
     }
     static void unpin_gc_root_cell(const std::shared_ptr<GcPinRegistry>& registry,
-                                   std::size_t id) noexcept {
+                                   std::size_t cell_id) noexcept {
         if (!registry)
             return;
-        std::scoped_lock lk(registry->mu);
-        std::erase(registry->cells, static_cast<std::uint32_t>(id));
-    }
-    // Called by both tree-walker marks before the transitive walk. A pinned
-    // cell contributes its id (so the sweep keeps the slot) and its content.
-    void append_pinned_gc_cells(std::vector<types::EvalValue>& out) {
-        std::scoped_lock lk(gc_pin_registry_->mu);
-        for (const auto id : gc_pin_registry_->cells)
-            out.push_back(types::make_cell(id));
+        registry->pinned.clear(cell_id);
     }
     // Issue #5490: the tree-walker integer fast path and the IR
     // TopCellStore share this generation. TW set! bumps it through the
@@ -9193,7 +9192,7 @@ private:
     // Issue #4459: dead evaluator cells. The monotonic buffer does not
     // shrink; reuse stops cells_.size() from tracking the loop.
     std::vector<std::size_t> cell_reuse_eval_;
-    // Issue #5909: subsystem cells that must survive a mark (see append_pinned_gc_cells).
+    // Issue #5909: slot pins read by the sweeps (see GcPinRegistry).
     std::shared_ptr<GcPinRegistry> gc_pin_registry_ = std::make_shared<GcPinRegistry>();
     std::vector<std::uint8_t> cell_on_freelist_eval_;
     PairHeap pairs_;

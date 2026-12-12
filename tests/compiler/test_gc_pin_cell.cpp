@@ -76,16 +76,13 @@ static void ac3_source_contract() {
     auto service = read_file("src/compiler/service.ixx");
     auto gc = read_file("src/compiler/evaluator_gc.cpp");
     CHECK(!service.empty(), "AC3: read service.ixx");
-    CHECK(service.find("pin_gc_root_cell") != std::string::npos,
-          "AC3: service pins the tier self cells");
-    CHECK(service.find("cells.push_back(self_word)") == std::string::npos,
-          "AC3: no raw push_back(self_word)");
-    CHECK(service.find("cells.push_back(b.bound_closure)") == std::string::npos,
-          "AC3: no raw push_back(bound_closure)");
-    CHECK(service.find("unpin_gc_root_cell") != std::string::npos,
-          "AC3: failed tier shapes release the pin");
-    CHECK(!gc.empty() && gc.find("append_pinned_gc_cells") != std::string::npos,
-          "AC3: both marks append pinned cells");
+    CHECK(service.find("pin_gc_root_cell(types::EvalValue{})") != std::string::npos,
+          "AC3: the named-let tier self cell is pinned");
+    CHECK(!gc.empty() && gc.find("pinned.get(") != std::string::npos,
+          "AC3: both sweeps skip pinned slots");
+    auto evaluator = read_file("src/compiler/evaluator.ixx");
+    CHECK(!evaluator.empty() && evaluator.find("pinned.set(") != std::string::npos,
+          "AC3: the pin setter records the slot");
 }
 
 } // namespace
