@@ -618,6 +618,7 @@ jobs:
       env:
         AURA_ISSUE_BUILD: none
         AURA_BUILD_TARGETS: aura
+        AURA_GIT_SHA: ${{ github.sha }}
         AURA_DEBUG_LEVEL: "1"
       run: python3 build.py build
 
@@ -1308,6 +1309,8 @@ jobs:
     - name: Fast performance gate (#5721)
       timeout-minutes: 5
       run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
         python3 tests/bench/test_perf_gate.py
         python3 tests/bench/test_gc_1c2g.py
         python3 tests/bench/perf_gate.py --markdown "$GITHUB_STEP_SUMMARY"
