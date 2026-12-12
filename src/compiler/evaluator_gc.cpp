@@ -288,32 +288,39 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
 // arena even though every sweep proves the tail dead. Trim only the dead
 // tail: ids below it keep their meaning, so no live EvalValue in a tree-
 // walker Env, the top env, a workspace snapshot, or the def-use index needs
-// rewriting. Full compact_pairs() remains serve-only; it remaps ids and only
-// rewrites pairs_/EnvFrames/cells/vector_heap, which is not the CLI root set.
+// rewriting.
+//
+// Issue #5915: never compact_pairs() from here. That path remaps ids in
+// pairs_/EnvFrames/cells/vector_heap/host slots, but a tree-walker frame's
+// `results`/`vecs`/`spans` roots (the current call's evaluated argument
+// temporaries) are not rewritten, and neither is the collector's `held`
+// copy. An incremental sweep that outlived its mark sees pairs_.size() >
+// marked_pairs because the mutator minted newborn slots between slices;
+// compacting then moved a live argument's id and the next list primitive
+// raised `reverse: corrupted pair` (reproduced deterministically with
+// AURA_GC_SLICE_US=200 on the evolve-moo demo). Newborn slots above the
+// mark are live and immovable; only the proven-dead tail is dropped. They
+// die in a later cycle, after which the same tail trim removes the prefix
+// they kept alive, so the high-water falls without moving an id.
 void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
                                              std::size_t marked_pairs) {
     // A live compact remap (serve) forbids resizing under stale old ids.
     if (!pair_remap_.empty())
         return;
-    if (pairs_.size() != marked_pairs) {
-        // Issue #5911: pairs minted after the mark are newborn and live, so
-        // the tail cannot simply be dropped. Under a multi-fiber server the
-        // next reclaim also races allocation, so this early return used to
-        // starve the trim forever and the PairHeap high-water grew until
-        // `pair capacity exceeded` aborted the process. Full compaction can
-        // move the live newborn slots down and rewrite every root (the same
-        // compact_pairs path the serve sweep uses), after which the dead
-        // prefix is gone and the high-water falls to the live count.
-        std::vector<bool> live(pairs_.size(), true);
-        for (std::size_t i = 0; i < marked_pairs && i < seen_pair.size(); ++i)
-            live[i] = seen_pair[i] != 0 || pair_arena_owner_.get(i) != 0;
-        (void)compact_pairs(live);
-        return;
-    }
-    std::size_t keep = marked_pairs;
-    while (keep > 0 && (keep > seen_pair.size() || seen_pair[keep - 1] == 0) &&
-           pair_arena_owner_.get(keep - 1) == 0)
+    const std::size_t marked = std::min(marked_pairs, pairs_.size());
+    std::size_t keep = pairs_.size();
+    while (keep > 0) {
+        const std::size_t i = keep - 1;
+        // Allocations after the mark are live newborn slots. Below the mark a
+        // slot is dead only when the mark did not see it and no request arena
+        // owns it; the caller skips this trim when a freed slot was reused in
+        // the cycle, so an unseen slot here cannot be a live reuse.
+        const bool dead = i < marked && (i >= seen_pair.size() || seen_pair[i] == 0) &&
+                          pair_arena_owner_.get(i) == 0;
+        if (!dead)
+            break;
         --keep;
+    }
     if (keep == pairs_.size())
         return;
     pairs_.resize(keep);

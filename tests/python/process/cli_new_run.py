@@ -45,10 +45,12 @@ def published_channel(build_version: str) -> str:
     return "nightly"
 
 
-def run(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+def run(args: list[str], cwd: Path, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     for k in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PATH"):
         env.pop(k, None)
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
 
 
@@ -165,7 +167,11 @@ class FrontDoor(unittest.TestCase):
         ):
             self.assertTrue((p / f).is_file(), f)
         t0 = time.monotonic()
-        r = run(["run"], p)
+        # Issue #5915: a short slice forces the incremental mark and sweep into
+        # separate safepoints, so the mutator mints newborn pairs before the
+        # trim. Compacting there moved a live argument's pair id and reverse
+        # saw `corrupted pair`; the trim must only drop the proven-dead tail.
+        r = run(["run"], p, {"AURA_GC_SLICE_US": "200"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertLess(time.monotonic() - t0, 60.0)
         self.assertIn("evaluated 240", r.stdout)
