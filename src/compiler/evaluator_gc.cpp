@@ -3697,6 +3697,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     }
     for (const auto& h : held)
         work.push_back(h);
+    // Issue #5909: subsystem cells with no Env binding (the #5491 tier self cell).
+    append_pinned_gc_cells(work);
     // Issue #5294: see the file-mode reclaim — the serial limit is read
     // before the codec roots below.
     std::uint64_t hash_mint_limit = 0;
@@ -4990,6 +4992,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         for (const auto& h : held)
             st.work.push_back(h);
+        append_pinned_gc_cells(st.work);
         {
             std::vector<std::int64_t> fiber_results;
             if (fiber_result_roots::collect(fiber_results) > 0) {
@@ -5494,6 +5497,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         for (const auto& h : held)
             st.work.push_back(h);
+        append_pinned_gc_cells(st.work);
         absorb_frames(pending);
         if (!more_root_chunks)
             inc_gc_move_phase(st.phase, IncGcPhase::Marking);
@@ -5839,6 +5843,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
             for (const auto& h : held)
                 st.work.push_back(h);
+            append_pinned_gc_cells(st.work);
             absorb_frames(pending);
 
             FileModeReclaimView view;

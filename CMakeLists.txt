@@ -4971,6 +4971,7 @@ add_executable(test_gc_misc_batch
     tests/compiler/test_gc_closures_mtx_flush_sweep.cpp
     tests/compiler/test_gc_coord_scope.cpp
     tests/compiler/test_gc_heap_cells_clear.cpp
+    tests/compiler/test_gc_pin_cell.cpp
     tests/compiler/test_gc_card_table_sticky.cpp
     tests/compiler/test_gc_phase_contracts.cpp
     tests/serve/test_atomic_mark_bitvector.cpp

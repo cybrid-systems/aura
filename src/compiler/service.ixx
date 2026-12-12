@@ -4,6 +4,7 @@ module;
 #include "core/request_arena.hh"            // Issue #5714: request-level arena JIT bridge
 #include "rebind_phase_stats.h"             // per-phase rebind timing (opt-in)
 #include "compiler/security_capabilities.h" // Issue #4876: macro deny text
+#include "compiler/gc_pin_registry.hh"      // Issue #5909: pinned tier self cell
 #include <algorithm>
 #include "core/atomic_fence_port.h"
 #include <atomic>
@@ -7020,6 +7021,15 @@ public:
         // closure word (the CellGet rewrite reads it through TopCellLoad).
         std::unordered_map<std::uint32_t, std::shared_ptr<TierSlot4682>> ir_func_tiers_5491;
         std::uint32_t ir_func_self_cell_5491 = UINT32_MAX;
+        // Issue #5909: the self cell above is a GC pin; the registry outlives
+        // this binding (and the Evaluator), so release never touches a dead
+        // mutex. The unpinned cell is reclaimed by the next normal sweep.
+        std::shared_ptr<GcPinRegistry> tier_pin_registry_5491;
+
+        ~IRDefineEnvBinding() {
+            if (ir_func_self_cell_5491 != UINT32_MAX && tier_pin_registry_5491)
+                Evaluator::unpin_gc_root_cell(tier_pin_registry_5491, ir_func_self_cell_5491);
+        }
 
         IRDefineEnvBinding(aura::ir::IRModule mod, aura::compiler::Primitives& prim,
                            const aura::core::TypeRegistry* reg,
@@ -7928,20 +7938,19 @@ public:
         // reset may have reused the index for another value).
         const bool reuse = sc != tw_self_cell_4682_.end() && sc->second.first < cells.size() &&
                            cells[sc->second.first] == sc->second.second;
-        const auto ci = reuse ? sc->second.first : static_cast<std::uint32_t>(cells.size());
+        const auto ci = reuse ? sc->second.first
+                              : static_cast<std::uint32_t>(evaluator_.pin_gc_root_cell(self_word));
         types::EvalValue prev{};
         if (reuse) {
             prev = cells[ci];
             cells[ci] = self_word;
-        } else {
-            cells.push_back(self_word);
         }
         auto job = tier_snapshot_4682_(ir_mod, self_word, slot, name, ci);
         if (!job) {
             if (reuse)
                 cells[ci] = prev;
-            else if (cells.size() == ci + 1u)
-                cells.pop_back();
+            else
+                Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), ci);
         } else {
             tw_self_cell_4682_[name] = {ci, self_word};
         }
@@ -8105,13 +8114,13 @@ public:
                                     cell_row->second.first < cells.size() &&
                                     cells[cell_row->second.first] == cell_row->second.second;
             const auto self_cell =
-                cell_reuse ? cell_row->second.first : static_cast<std::uint32_t>(cells.size());
+                cell_reuse
+                    ? cell_row->second.first
+                    : static_cast<std::uint32_t>(evaluator_.pin_gc_root_cell(b.bound_closure));
             types::EvalValue cell_prev{};
             if (cell_reuse) {
                 cell_prev = cells[self_cell];
                 cells[self_cell] = b.bound_closure;
-            } else {
-                cells.push_back(b.bound_closure);
             }
             auto job = tier_snapshot_4682_(b.module, b.bound_closure, slot, name, self_cell);
             // The define tier exists for direct self-recursion. A body with
@@ -8123,8 +8132,8 @@ public:
             if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
                 if (cell_reuse) {
                     cells[self_cell] = cell_prev;
-                } else if (cells.size() == self_cell + 1u) {
-                    cells.pop_back();
+                } else {
+                    Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), self_cell);
                 }
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
@@ -8281,8 +8290,13 @@ public:
             // duration of a native call (the self guard reads it).
             auto& cells = evaluator_.cells();
             if (b.ir_func_self_cell_5491 == UINT32_MAX) {
-                b.ir_func_self_cell_5491 = static_cast<std::uint32_t>(cells.size());
-                cells.push_back(types::EvalValue{});
+                // Issue #5909: this cell has no Env binding, so it must be a
+                // GC pin. A bare push_back let the next sweep reuse the slot
+                // under a live native call (fiber:join then read the clobbered
+                // value: void / another closure).
+                b.ir_func_self_cell_5491 =
+                    static_cast<std::uint32_t>(evaluator_.pin_gc_root_cell(types::EvalValue{}));
+                b.tier_pin_registry_5491 = evaluator_.gc_pin_registry();
             }
             if (b.ir_func_self_cell_5491 >= cells.size())
                 return std::nullopt;

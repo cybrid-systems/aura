@@ -28,19 +28,6 @@ from _aura_harness import fail, ok, warn
 
 SIG_MAP = {-6: "SIGABRT", -8: "SIGFPE", -11: "SIGSEGV"}
 
-# Race-stress leaves: concurrent fibers calling / rebinding workspace IR
-# defines. They are nondeterministic on a loaded runner even with the engine
-# unchanged (#4765 / #4755; a 4-way-loaded run of the #4755 guard case is
-# wrong ~23% of the time on a 4-way-loaded arm64 box, ~0% sequential, and
-# both went red on CI after 3 attempts). Tracking: #5909. Every attempt is a
-# full process run, so give
-# them more sequential attempts than the #5524 default; a deterministic
-# regression still fails every attempt.
-RACE_STRESS_ATTEMPTS = {
-    "fiber_rebind_nested_dispatch_4765.aura": 12,
-    "guard_overlap_fiber_4755.aura": 12,
-}
-
 
 def invoke_aura_load(
     path: Path,
@@ -577,7 +564,10 @@ def run_aura_file_suite(
                 # even after the lifetime fix, so one retry left a ~9% red
                 # window; three leaves <3% while a real regression still
                 # fails every attempt.
-                attempts = RACE_STRESS_ATTEMPTS.get(case.path.name, 2)
+                # Issue #5909: the #4765/#4755 stress leaves no longer need
+                # a larger budget; their tier self-cell was being swept
+                # (#5909), so the #5524 default applies again.
+                attempts = 2
                 for _attempt in range(attempts):
                     retry_rel, retry_ok, retry_err = run_one(case)
                     if retry_ok:

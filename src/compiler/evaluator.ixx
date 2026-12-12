@@ -6,6 +6,7 @@
 // with `import std;`.
 module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
+#include "compiler/gc_pin_registry.hh"    // Issue #5909: pinned cell roots
 #include "compiler/fiber_alloc_arena.hh"  // Issue #4714: per-fiber string nursery
 #include "codec_inflight_roots.hh"        // Issue #5294: protect a received payload's tables
 // Issue #4714: the string payload index-space codec (AURA_STR_*). Same SSOT
@@ -8350,6 +8351,38 @@ public:
         if (root)
             seal_workspace_value(v);
     }
+    // Issue #5909: pin a cell that no Env names for as long as the caller
+    // keeps its id pinned. The cell is a normal heap cell (reused ids get the
+    // usual freelist bookkeeping); only the mark needs the extra root.
+    [[nodiscard]] std::size_t pin_gc_root_cell(const types::EvalValue& v) {
+        const auto id = alloc_cell(v);
+        // The caller owns the cell, not the request arena it happened to be
+        // allocated under: a fiber-private frame exit must not free it.
+        if (id < cell_arena_owner_.size())
+            cell_arena_owner_[id] = 0;
+        if (id < cell_on_freelist_eval_.size())
+            cell_on_freelist_eval_[id] = 0;
+        std::scoped_lock lk(gc_pin_registry_->mu);
+        gc_pin_registry_->cells.push_back(static_cast<std::uint32_t>(id));
+        return id;
+    }
+    [[nodiscard]] std::shared_ptr<GcPinRegistry> gc_pin_registry() const noexcept {
+        return gc_pin_registry_;
+    }
+    static void unpin_gc_root_cell(const std::shared_ptr<GcPinRegistry>& registry,
+                                   std::size_t id) noexcept {
+        if (!registry)
+            return;
+        std::scoped_lock lk(registry->mu);
+        std::erase(registry->cells, static_cast<std::uint32_t>(id));
+    }
+    // Called by both tree-walker marks before the transitive walk. A pinned
+    // cell contributes its id (so the sweep keeps the slot) and its content.
+    void append_pinned_gc_cells(std::vector<types::EvalValue>& out) {
+        std::scoped_lock lk(gc_pin_registry_->mu);
+        for (const auto id : gc_pin_registry_->cells)
+            out.push_back(types::make_cell(id));
+    }
     // Issue #5490: the tree-walker integer fast path and the IR
     // TopCellStore share this generation. TW set! bumps it through the
     // same method; an IR store must bump it too or a TW loop keeps its
@@ -9160,6 +9193,8 @@ private:
     // Issue #4459: dead evaluator cells. The monotonic buffer does not
     // shrink; reuse stops cells_.size() from tracking the loop.
     std::vector<std::size_t> cell_reuse_eval_;
+    // Issue #5909: subsystem cells that must survive a mark (see append_pinned_gc_cells).
+    std::shared_ptr<GcPinRegistry> gc_pin_registry_ = std::make_shared<GcPinRegistry>();
     std::vector<std::uint8_t> cell_on_freelist_eval_;
     PairHeap pairs_;
     // Issue #4298: owner record parallel to pairs_. 0 = never stamped
