@@ -45,6 +45,47 @@ def names(symbols: object) -> list[str]:
     return [s["name"] for s in symbols]
 
 
+class LspSymbols5912(unittest.TestCase):
+    """Incomplete define forms are editor states, not definitions."""
+
+    TEXT = "(define a 1)\n(define )\n(define ())\n(define 123)\n(define-type )\n(define-struct )\n(define ok 2)\n"
+
+    def test_incomplete_define_forms_are_skipped_and_server_survives(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "half.aura"
+            uri = path.as_uri()
+            c = Client()
+            try:
+                c.initialize()
+                # Open on the half-written buffer directly: the indexer must
+                # not touch kids[1] or a -1 name node. (#5912)
+                before = len(c.frames)
+                c.did_open(uri, self.TEXT)
+                self.assertIsNotNone(wait_publication(c, uri, before))
+                self.assertEqual(
+                    names(request(c, "textDocument/documentSymbol", {"textDocument": {"uri": uri}})),
+                    ["a", "ok"],
+                )
+
+                # The crash repro: didOpen a valid buffer, then didChange it to
+                # the incomplete text while the analyzer is live.
+                edit_path = Path(d) / "edited.aura"
+                edit_uri = edit_path.as_uri()
+                before = len(c.frames)
+                c.did_open(edit_uri, "(define a 1)\n(+ 1 a)\n")
+                self.assertIsNotNone(wait_publication(c, edit_uri, before))
+                before = len(c.frames)
+                c.did_change(edit_uri, self.TEXT, 2)
+                self.assertIsNotNone(wait_publication(c, edit_uri, before))
+                self.assertEqual(
+                    names(request(c, "textDocument/documentSymbol", {"textDocument": {"uri": edit_uri}})),
+                    ["a", "ok"],
+                )
+                self.assertIsNone(c.p.poll(), "aura lsp exited on an incomplete define")
+            finally:
+                c.close()
+
+
 class LspSymbols5259(unittest.TestCase):
     def test_comment_and_string_defines_are_not_symbols(self) -> None:
         text = '; (define ghost 1)\n#| (define ghost 2) |#\n(display "(define ghost 3)")\n(display ghost)\n'

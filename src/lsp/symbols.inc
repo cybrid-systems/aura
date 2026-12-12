@@ -544,6 +544,29 @@ private:
         return h == "define-type" || h == "define-struct";
     }
 
+    // #5912: an editor can leave `(define )` / `(define 123)` / `(define ())`
+    // in the buffer. Only a symbol-looking atom can name a definition; a
+    // number, boolean, keyword, string or punctuation token is not a name.
+    static bool is_ident_text(std::string_view s) {
+        if (s.empty())
+            return false;
+        const auto c = static_cast<unsigned char>(s.front());
+        if (c >= '0' && c <= '9')
+            return false;
+        switch (c) {
+            case '#':
+            case ':':
+            case '\'':
+            case '`':
+            case ',':
+            case '"':
+            case '.':
+                return false;
+            default:
+                return true;
+        }
+    }
+
     // The name node of a define-shaped form, or -1. Both (define x e) and
     // (define (f a) e) count; the name is the token after the keyword.
     int define_target(int node) const {
@@ -556,19 +579,24 @@ private:
         const int target = n.kids[1];
         const auto& t = ix_.nodes[target];
         if (t.kind == SymKind::Atom)
-            return t.text.empty() ? -1 : target;
+            return is_ident_text(t.text) ? target : -1;
         if (t.kind == SymKind::List && !t.kids.empty() &&
-            ix_.nodes[t.kids[0]].kind == SymKind::Atom)
+            ix_.nodes[t.kids[0]].kind == SymKind::Atom &&
+            is_ident_text(ix_.nodes[t.kids[0]].text))
             return t.kids[0];
         return -1;
     }
 
     int make_def(int node) {
         const auto& n = ix_.nodes[node];
+        if (n.kind != SymKind::List || n.kids.size() < 2)
+            return -1;
+        const int name_node = define_target(node);
+        if (name_node < 0)
+            return -1;
         const auto& head = ix_.nodes[n.kids[0]];
         const int target = n.kids[1];
         const auto& t = ix_.nodes[target];
-        const int name_node = define_target(node);
         SymDef d;
         d.name = ix_.nodes[name_node].text;
         d.name_span = ix_.nodes[name_node].span;
@@ -612,7 +640,10 @@ private:
         return index;
     }
 
-    int binding_for(int node) { return add_binding(ix_.nodes[define_target(node)]); }
+    int binding_for(int node) {
+        const int target = define_target(node);
+        return target < 0 ? -1 : add_binding(ix_.nodes[target]);
+    }
 
     int resolve(std::string_view name) const {
         const auto found = by_name_.find(name);
@@ -671,9 +702,13 @@ private:
         const auto& node = ix_.nodes[n];
         const auto found = def_of_node_.find(n);
         const int def = found != def_of_node_.end() ? found->second : make_def(n);
+        if (def < 0)
+            return; // incomplete (define ) / (define 123) / ...: no definition
         def_of_node_[n] = def;
         const std::size_t checkpoint = env.size();
         const int b = binding_for(n);
+        if (b < 0)
+            return;
         env_push(env, b);
         const int target = node.kids[1];
         if (ix_.nodes[target].kind == SymKind::List) {
@@ -698,8 +733,13 @@ private:
         // declarative and hold no expressions.
         const auto found = def_of_node_.find(n);
         const int def = found != def_of_node_.end() ? found->second : make_def(n);
+        if (def < 0)
+            return; // incomplete (define-type ) / (define-struct )
         def_of_node_[n] = def;
-        env_push(env, binding_for(n));
+        const int b = binding_for(n);
+        if (b < 0)
+            return;
+        env_push(env, b);
     }
 
     void lambda_like(int n, std::vector<int>& env) {

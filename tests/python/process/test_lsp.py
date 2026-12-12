@@ -294,6 +294,13 @@ CASES = (
     # #5259 reader-based symbol layer: comments/strings are not definitions,
     # the definition forms the runtime really has, local bindings, outline,
     # workspace symbols, folding, selection, and require links.
+    # #5912: half-written (define ) / (define 123) / (define-type ) buffers
+    # are editor states; the symbol index must skip them, not crash.
+    (
+        5912,
+        "test_incomplete_define_forms_are_skipped_and_server_survives",
+        "lsp_symbols.LspSymbols5912.test_incomplete_define_forms_are_skipped_and_server_survives",
+    ),
     (
         5259,
         "test_comment_and_string_defines_are_not_symbols",
