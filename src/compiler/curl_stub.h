@@ -7,6 +7,11 @@ struct curl_slist {};
 using CURLcode = int;
 using CURLoption = int;
 constexpr CURLoption CURLOPT_URL = 10002;
+constexpr CURLoption CURLOPT_HTTPGET = 80;
+constexpr CURLoption CURLOPT_NOBODY = 44;
+constexpr CURLoption CURLOPT_CUSTOMREQUEST = 10036;
+constexpr CURLoption CURLOPT_HEADERFUNCTION = 20079;
+constexpr CURLoption CURLOPT_HEADERDATA = 10029;
 constexpr CURLoption CURLOPT_POST = 47;
 constexpr CURLoption CURLOPT_POSTFIELDS = 10015;
 constexpr CURLoption CURLOPT_POSTFIELDSIZE = 60;
@@ -20,6 +25,18 @@ constexpr CURLoption CURLOPT_SSL_VERIFYPEER = 64;
 constexpr CURLoption CURLOPT_SSL_VERIFYHOST = 81;
 constexpr CURLoption CURLOPT_USERAGENT = 10018;
 constexpr CURLoption CURLOPT_FOLLOWLOCATION = 52;
+#ifndef CURLOPT_PROTOCOLS
+constexpr CURLoption CURLOPT_PROTOCOLS = 181;
+#endif
+#ifndef CURLOPT_REDIR_PROTOCOLS
+constexpr CURLoption CURLOPT_REDIR_PROTOCOLS = 182;
+#endif
+#ifndef CURLPROTO_HTTP
+constexpr long CURLPROTO_HTTP = 1L;
+#endif
+#ifndef CURLPROTO_HTTPS
+constexpr long CURLPROTO_HTTPS = 2L;
+#endif
 constexpr CURLcode CURLE_OK = 0;
 constexpr CURLcode CURLE_OPERATION_TIMEDOUT = 28;
 #endif
