@@ -2149,6 +2149,8 @@ class Issue5744StickyEvalTests(unittest.TestCase):
         prog = r"""
 (define (churn n acc)
   (if (= n 0) acc (churn (- n 1) (cons (cons n n) acc))))
+(define (gc-stat name)
+  (hash-ref (engine:metrics "query:gc-pause-stats") name 0))
 (define big
   (let ((i 0) (acc (quote ())))
     (while (< i 30000)
@@ -2159,30 +2161,39 @@ class Issue5744StickyEvalTests(unittest.TestCase):
 (while (< r 12)
   (churn 2000 (quote ()))
   (set! r (+ r 1)))
-(define m1 (engine:metrics "query:gc-pause-stats"))
-(define old-before (hash-ref m1 "gc-sticky-old-live-pairs" 0))
+(define old-before (gc-stat "gc-sticky-old-live-pairs"))
+(define full-before (gc-stat "gc-sticky-full-cycles"))
 ;; Drop the entire old list; periodic full GC must reclaim it.
 (set! big (quote ()))
-(set! r 0)
-(while (< r 80)
-  (churn 2000 (quote ()))
+;; The pacer owns the full-cycle cadence, and up to 8 minor cycles may pass
+;; between two full cycles (#5739). A fixed churn count therefore lands the
+;; measurement at an arbitrary point of that window: a faster (Release) or
+;; busier runner has already promoted the tail churn batches into old when
+;; the count is taken (CI arm64 dist: 20904 survivors, full=7). Settle on
+;; actual full cycles instead, in 250-pair batches so the live tail cannot
+;; dominate the count.
+(define target (+ full-before 2))
+(define r 0)
+(while (and (< r 6000) (< (gc-stat "gc-sticky-full-cycles") target))
+  (churn 250 (quote ()))
   (set! r (+ r 1)))
-(define m2 (engine:metrics "query:gc-pause-stats"))
 (display "STICKY_TEST ")
-(display (format "{\"old_before\":~a,\"old_after\":~a,\"minor\":~a,\"full\":~a}\n"
+(display (format "{\"old_before\":~a,\"old_after\":~a,\"minor\":~a,\"full\":~a,\"full_before\":~a,\"rounds\":~a}\n"
   old-before
-  (hash-ref m2 "gc-sticky-old-live-pairs" 0)
-  (hash-ref m2 "gc-sticky-minor-cycles" 0)
-  (hash-ref m2 "gc-sticky-full-cycles" 0)))
+  (gc-stat "gc-sticky-old-live-pairs")
+  (gc-stat "gc-sticky-minor-cycles")
+  (gc-stat "gc-sticky-full-cycles")
+  full-before
+  r))
 """
         data = self._run_inline(prog, {"AURA_GC_STICKY": "1"})
         self.assertGreater(data["old_before"], 25000, data)
-        # The dropped 30k list dominates; churn promotes new old pairs before
-        # the count, and a loaded runner leaves more of them (CI: 24754 and
-        # 19454 reclaimed across runs; arm64: 23690). Allow up to 20k churn
-        # survivors but require >=15k of the dropped list to be reclaimed.
-        self.assertLess(data["old_after"], 20000, data)
-        self.assertGreater(data["old_before"] - data["old_after"], 15000, data)
+        # Two full cycles completed after the drop, so the dropped list was
+        # unreachable across at least two collections; only the settle
+        # batches (<= 500 live pairs each) can remain promoted.
+        self.assertGreaterEqual(data["full"] - data["full_before"], 2, data)
+        self.assertLess(data["old_after"], 2000, data)
+        self.assertGreater(data["old_before"] - data["old_after"], 25000, data)
         self.assertGreater(data["minor"], 0, data)
         self.assertGreaterEqual(data["full"], 2, data)
 
