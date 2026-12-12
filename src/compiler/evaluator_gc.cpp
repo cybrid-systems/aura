@@ -292,10 +292,24 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
 // rewrites pairs_/EnvFrames/cells/vector_heap, which is not the CLI root set.
 void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
                                              std::size_t marked_pairs) {
-    // A slot minted after the mark snapshot is newborn, not garbage. A live
-    // compact remap (serve) also forbids resizing under stale old ids.
-    if (pairs_.size() != marked_pairs || !pair_remap_.empty())
+    // A live compact remap (serve) forbids resizing under stale old ids.
+    if (!pair_remap_.empty())
         return;
+    if (pairs_.size() != marked_pairs) {
+        // Issue #5911: pairs minted after the mark are newborn and live, so
+        // the tail cannot simply be dropped. Under a multi-fiber server the
+        // next reclaim also races allocation, so this early return used to
+        // starve the trim forever and the PairHeap high-water grew until
+        // `pair capacity exceeded` aborted the process. Full compaction can
+        // move the live newborn slots down and rewrite every root (the same
+        // compact_pairs path the serve sweep uses), after which the dead
+        // prefix is gone and the high-water falls to the live count.
+        std::vector<bool> live(pairs_.size(), true);
+        for (std::size_t i = 0; i < marked_pairs && i < seen_pair.size(); ++i)
+            live[i] = seen_pair[i] != 0 || pair_arena_owner_.get(i) != 0;
+        (void)compact_pairs(live);
+        return;
+    }
     std::size_t keep = marked_pairs;
     while (keep > 0 && (keep > seen_pair.size() || seen_pair[keep - 1] == 0) &&
            pair_arena_owner_.get(keep - 1) == 0)

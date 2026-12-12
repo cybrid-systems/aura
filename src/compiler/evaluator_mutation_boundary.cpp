@@ -2363,12 +2363,12 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                     if (!first.provenance_ok) {
                         ac.partial_recovery_provenance_total.fetch_add(1,
                                                                        std::memory_order_relaxed);
-                            // Issue #3309: route through the unified entry
-                            // (single budget/torn decision + node-gen /
-                            // pinned-stable pairing) instead of adjacent
-                            // direct calls — abort-partial-recovery shares
-                            // the same restamp family as outermost abort.
-                            // clang-format off
+                        // Issue #3309: route through the unified entry
+                        // (single budget/torn decision + node-gen /
+                        // pinned-stable pairing) instead of adjacent
+                        // direct calls — abort-partial-recovery shares
+                        // the same restamp family as outermost abort.
+                        // clang-format off
                             (void)unified_restamp_after_boundary(
                                 UnifiedRestampSite::AbortRestore);
                         // clang-format on
