@@ -213,6 +213,8 @@ when a new write path is added without one.
   allocations; the check is one atomic load plus a predicted-not-taken branch.
 - A slice is a short STW epoch that runs *bounded work*, not a full phase:
   root chunks, mark batches of 1024 gray entries, sweep chunks of 8192 slots.
+  An empty pair freelist skips the pacer snooze but still takes one bounded
+  slice: no safepoint runs an open cycle to completion (#5917).
 - Root scan has a watermark per fiber: a fiber that has not run since the last
   slice does not need rescanning; parked fibers are roots by construction.
 - Final remark and root snapshot also draw from the slice budget.

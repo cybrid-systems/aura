@@ -357,6 +357,44 @@ void ac5789_cooldown_snooze_keeps_hard_cap() {
                             std::to_string(peak) + ")");
 }
 
+// Issue #5917: the empty-freelist escape used to finish the WHOLE open
+// incremental cycle in this one safepoint (up to 256 slices x 1.5 ms =
+// 384 ms), which is the "next pump after a big spec install" spike. One
+// call now takes one bounded slice; the cycle stays open for the next
+// safepoint, where the assist stride schedules the following slice.
+void ac5917_empty_freelist_is_one_slice() {
+    std::println("── #5917: empty freelist takes one slice, not a whole cycle ──");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    // A live spine large enough that one 1.5 ms slice cannot finish the mark.
+    std::vector<aura::compiler::types::EvalValue> head{aura::compiler::types::make_void()};
+    const Evaluator::TwVecPin pin(head);
+    constexpr int kLive = 500'000;
+    for (int i = 0; i < kLive; ++i) {
+        const auto id = ev.mint_pair(aura::compiler::types::make_int(i), head[0], false);
+        head[0] = aura::compiler::types::make_pair(id);
+    }
+    const auto pairs_before = ev.pairs_size();
+    // Prime the cooldown path: the alloc window is due, the next mark is far
+    // in the future, and minting above left the pair freelist empty, so the
+    // pre-#5917 escape ran the cycle to completion right here.
+    ev.arm_tw_pacer_cooldown_for_test(4096, 60ull * 1000ull * 1000ull);
+    const auto t0 = std::chrono::steady_clock::now();
+    ev.maybe_reclaim_tw_unreachable();
+    const auto elapsed_us =
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0)
+            .count();
+    const bool still_open = ev.inc_gc_active_probe();
+    std::println("5917 pairs={} elapsed_us={} cycle_open={}", pairs_before, elapsed_us,
+                 still_open ? 1 : 0);
+    CHECK(still_open, "5917: one safepoint does not finish the open cycle");
+    CHECK(elapsed_us < 20000, "5917: one safepoint stays a bounded slice");
+    // Finish the cycle so later members start idle; the spine is pinned for
+    // the whole frame, so this is a normal cycle, not a free-all.
+    for (int i = 0; i < 4096 && ev.inc_gc_active_probe(); ++i)
+        (void)ev.reclaim_tw_step_incremental();
+}
+
 // AC4: nothing blocks, nothing is parked.
 void ac4_no_park_without_wait() {
     std::println("── AC4: no park for a body that does not wait ──");
@@ -377,6 +415,7 @@ int run_test_tw_plain_park_reclaim() {
     ac_5535_channel_backlog_mark();
     ac1_park_and_reclaim();
     ac5789_cooldown_snooze_keeps_hard_cap();
+    ac5917_empty_freelist_is_one_slice();
     ac4_no_park_without_wait();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;

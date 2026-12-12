@@ -2495,20 +2495,14 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #5761: a full fiber-private window graduates first, so the
     // collection below sees its objects as ordinary shared-heap objects.
     maybe_graduate_fiber_private_heap();
-    // #4474: the pacer cooldown skips a due mark while the pair freelist is
-    // empty, and the next slice waits out the assist stride, so a 5000-cons
-    // loop grew pairs_ by 5000. The default slice budget finishes that one
-    // cycle in this call. A short budget (the SATB stress test sets 250 µs)
-    // takes a single slice so the barrier sees the mutator writes. An
-    // already-open cycle below is always one slice, for the same reason.
-    auto finish_open_inc_cycle = [this]() {
-        for (int slice = 0; slice < 256; ++slice) {
-            if (!reclaim_tw_step_incremental())
-                return;
-            if (!inc_gc_active_.load(std::memory_order_acquire))
-                return;
-        }
-    };
+    // #4474 / #5917: the empty-freelist case must not snooze. A pacer
+    // cooldown used to skip the due mark, so a 5000-cons loop grew pairs_ by
+    // 5000. The old answer finished the whole cycle in this one safepoint
+    // (up to 256 x the slice budget = 384 ms at the default 1.5 ms), which
+    // bypassed the pause target and is the "next pump after a big spec
+    // install" spike. Skipping the snooze and taking one bounded slice keeps
+    // the anti-growth intent: the assist stride schedules the next slice, so
+    // the cycle drains across safepoints instead of one long pause.
     // Issue #5715 / #5739: if an incremental mark/sweep cycle is already in
     // progress, advance one bounded mark-assist time-slice once the pacer
     // stride elapses.
@@ -2594,7 +2588,6 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     const auto pace = gc_pace_config_5739();
     const auto last_mark_us = tw_last_mark_us_.load(std::memory_order_relaxed);
     const std::uint64_t live_after_mark = tw_last_live_.load(std::memory_order_relaxed);
-    bool finish_for_empty_freelist = false;
     const bool pacer_cooldown_applies =
         !pending_reclaim && !budget_pressure &&
         (pace.enabled ? (last_mark_us >= kPacerMinCycleUsForCooldown)
@@ -2659,21 +2652,17 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                         file_heap_bytes_trigger_.store(next_bytes, std::memory_order_relaxed);
                         return;
                     }
-                } else {
-                    finish_for_empty_freelist = true;
                 }
+                // Issue #5917: an empty freelist only suppresses the snooze;
+                // the bounded slice below advances the cycle.
             }
         }
     }
     if (inc_gc_enabled_5715() && ir_inflight::distinct_drivers() == 0) {
-        // 1000 µs sits between the SATB stress budget (250) and the default
-        // (1500). Below that, one slice and return so the mutator writes
-        // while the mark is still active.
-        if (finish_for_empty_freelist && inc_gc_slice_budget_us_5715() >= 1000) {
-            finish_open_inc_cycle();
-        } else {
-            (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
-        }
+        // One bounded slice. A cycle that does not finish here is continued at
+        // the next safepoint by the assist stride (also for a short SATB
+        // budget, so the barrier sees the mutator writes).
+        (void)reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0);
     } else {
         // #4617: same precise mark when the cycle starts under a live IR frame.
         (void)reclaim_tw_unreachable_now();
