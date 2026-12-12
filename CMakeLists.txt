@@ -5566,6 +5566,9 @@ set_target_properties(test_gc_compact_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
 aura_add_issue_test(test_gc_compact_sweep_batch)
 aura_issue_test_link_light(test_gc_compact_sweep_batch)
 set_target_properties(test_gc_compact_sweep_batch PROPERTIES EXCLUDE_FROM_ALL TRUE)
+aura_add_issue_test(test_moving_densify_recovery_due)
+aura_issue_test_link_light(test_moving_densify_recovery_due)
+set_target_properties(test_moving_densify_recovery_due PROPERTIES EXCLUDE_FROM_ALL TRUE)
 
 # Issue #5915: compact_sweep must fail closed on partial pair/string marks.
 aura_add_issue_test(test_gc_compact_sweep_partial_marks)

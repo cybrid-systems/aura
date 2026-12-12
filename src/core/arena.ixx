@@ -1416,10 +1416,15 @@ export inline void note_ffi_opaque_create_exempt(void* p, const char* reason) no
 // without paying the Moving compact cost every compact cycle.
 inline constexpr double kAutoMovingCompactThreshold = 0.40; // 40% fragmentation
 export inline std::atomic<std::uint64_t> g_last_moving_compact_ms{0};
-export inline bool should_auto_moving_compact(double current_fragmentation) noexcept {
+// Issue #5918: the recovery path enters with sticky armed, and
+// moving_compact_enabled() is false in that state by design. A recovery
+// still needs the feature + fragmentation + cooldown decision, so this
+// variant ignores only the sticky trap (never the feature flag).
+export inline bool
+should_auto_moving_compact_ignoring_sticky(double current_fragmentation) noexcept {
     if (current_fragmentation < kAutoMovingCompactThreshold)
         return false;
-    if (!moving_compact_enabled())
+    if (!moving_compact_feature_enabled())
         return false;
     const auto now_ms =
         static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1428,6 +1433,11 @@ export inline bool should_auto_moving_compact(double current_fragmentation) noex
     const auto last_ms = g_last_moving_compact_ms.load(std::memory_order_acquire);
     constexpr std::uint64_t kCooldownMs = 100; // at most 10 Hz
     return (now_ms - last_ms) >= kCooldownMs;
+}
+export inline bool should_auto_moving_compact(double current_fragmentation) noexcept {
+    if (!moving_compact_enabled())
+        return false;
+    return should_auto_moving_compact_ignoring_sticky(current_fragmentation);
 }
 
 // Issue #3123: production pack auto-arm for live_compact(Moving).
@@ -6242,6 +6252,19 @@ public:
         std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
         for (const auto& [_, arena] : arenas_) {
             if (arena && should_auto_moving_compact(arena->stats().fragmentation_ratio()))
+                return true;
+        }
+        return false;
+    }
+
+    // Issue #5918: sticky-recovery entry point. The sticky trap closes
+    // moving_compact_enabled(), so recovery asks the same fragmentation +
+    // cooldown question without the trap.
+    [[nodiscard]] bool moving_compact_due_under_recovery() const noexcept {
+        std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        for (const auto& [_, arena] : arenas_) {
+            if (arena &&
+                should_auto_moving_compact_ignoring_sticky(arena->stats().fragmentation_ratio()))
                 return true;
         }
         return false;

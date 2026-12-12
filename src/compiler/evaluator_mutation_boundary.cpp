@@ -7438,15 +7438,26 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             const bool incomplete =
                 densify_incomplete_remap || !untracked_ok || densify_untracked_kept > 0;
             bool auto_recover_attempted = false;
+            bool recovery_deferred = false;
             if (typed_audit::production_defaults_active() &&
                 aura::ast::moving_incomplete_remap_sticky_densify_off()) {
-                auto r = ev_->recover_moving_sticky_densify_off(/*retry_densify=*/true);
-                // Issue #4067: skip this publish only when the retry
-                // densify already published (success clears throttle;
-                // incomplete advances the window seq). A recover that
-                // did not densify still publishes the Phase-5 window.
-                auto_recover_attempted = r.densify_retried;
-                (void)r;
+                // Issue #5918: only pay the walk + retry densify when an
+                // arena is due; otherwise leave the trap and publish blocked.
+                // recover_moving_sticky_densify_off only relocates through
+                // an arena group; a lone arena_ has nothing to retry.
+                const bool recovery_due =
+                    ev_->arena_group_ && ev_->arena_group_->moving_compact_due_under_recovery();
+                if (recovery_due) {
+                    auto r = ev_->recover_moving_sticky_densify_off(/*retry_densify=*/true);
+                    // Issue #4067: skip this publish only when the retry
+                    // densify already published (success clears throttle;
+                    // incomplete advances the window seq). A recover that
+                    // did not densify still publishes the Phase-5 window.
+                    auto_recover_attempted = r.densify_retried;
+                    (void)r;
+                } else {
+                    recovery_deferred = true;
+                }
             }
             if (!auto_recover_attempted) {
                 // Issue #3782: LCP skip publishes had=true, pin=false.
@@ -7454,8 +7465,11 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 const bool publish_had = had_moving_densify || densify_entry_lcp_blocked || blocked;
                 const bool pin_for_publish =
                     pin_contract_held && densify_consistency.pin_ok && !blocked;
+                // Issue #5918: deferred recovery publishes the blocked face.
+                const bool publish_had_final = publish_had || recovery_deferred;
+                const bool pin_for_publish_final = pin_for_publish && !recovery_deferred;
                 aura::core::moving_densify_health::publish_last_moving_densify_window(
-                    publish_had, pin_for_publish, incomplete,
+                    publish_had_final, pin_for_publish_final, incomplete,
                     static_cast<std::uint64_t>(densify_objects_moved),
                     static_cast<std::uint64_t>(densify_untracked_kept),
                     static_cast<std::uint64_t>(densify_root_remap_fails),
