@@ -89,11 +89,14 @@ int main() {
         const auto rec = mb.find("if (typed_audit::production_defaults_active() &&");
         const auto gate = mb.find("moving_compact_due_under_recovery()", rec);
         const auto call = mb.find("recover_moving_sticky_densify_off(/*retry_densify=*/true)", rec);
+        const auto soft = mb.find("recovery_soft_gated", rec);
         const auto deferred = mb.find("recovery_deferred = true", rec);
         CHECK(rec != std::string::npos, "AC3: Phase 5 auto-recover block present");
         CHECK(gate != std::string::npos, "AC3: auto-recover consults the recovery due predicate");
         CHECK(call != std::string::npos, "AC3: recovery call retained");
         CHECK(gate < call, "AC3: due gate precedes the recovery call");
+        CHECK(soft != std::string::npos && soft < call,
+              "AC5: soft-gated skip precedes the recovery call");
         CHECK(deferred != std::string::npos, "AC4: skipped recovery is marked deferred");
         const auto pub = mb.find("recovery_deferred", deferred + 1);
         CHECK(pub != std::string::npos, "AC4: deferred flag reaches the window publish");

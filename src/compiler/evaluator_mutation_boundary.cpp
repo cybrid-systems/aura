@@ -7447,7 +7447,17 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 // an arena group; a lone arena_ has nothing to retry.
                 const bool recovery_due =
                     ev_->arena_group_ && ev_->arena_group_->moving_compact_due_under_recovery();
-                if (recovery_due) {
+                // Issue #5918: a live pin / guard / temp canary / panic gate
+                // makes the retry densify refuse after it has already walked
+                // the inventory. Leave the trap armed without the walk; the
+                // next unblocked due boundary heals it.
+                const bool recovery_soft_gated =
+                    aura::core::lifetime::live_pin_count() != 0 ||
+                    aura::core::envframe_lifetime::active_guard_depth() != 0 ||
+                    aura::ast::moving_temp_canary_live_probe() ||
+                    aura::gc_hooks::should_defer_destructive_gc() ||
+                    aura::gc_hooks::evaluator_has_panic_checkpoint_probe();
+                if (recovery_due && !recovery_soft_gated) {
                     auto r = ev_->recover_moving_sticky_densify_off(/*retry_densify=*/true);
                     // Issue #4067: skip this publish only when the retry
                     // densify already published (success clears throttle;
