@@ -80,6 +80,10 @@ static void ac3_source_contract() {
           "AC3: the named-let tier self cell is pinned");
     CHECK(!gc.empty() && gc.find("pinned.get(") != std::string::npos,
           "AC3: both sweeps skip pinned slots");
+    CHECK(service.find("kTierSelfSentinel5909") != std::string::npos,
+          "AC3: define-tier self slots hold a sentinel between calls");
+    CHECK(service.find("slot.state.store(3") != std::string::npos,
+          "AC3: a reclaimed scratch slot retires the native tier");
     auto evaluator = read_file("src/compiler/evaluator.ixx");
     CHECK(!evaluator.empty() && evaluator.find("pinned.set(") != std::string::npos,
           "AC3: the pin setter records the slot");

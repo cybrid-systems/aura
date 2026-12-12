@@ -14,6 +14,12 @@
 //
 // The registry is shared_ptr-owned: an IRDefineEnvBinding released after the
 // Evaluator still clears its bit through live storage.
+// Structural bitmap checks (fixed atomic arrays, bit offsets, raw blocks)
+// are suppressed here instead of being written into the clang-tidy baseline,
+// matching the cell_heap.hh / region_heap.hh convention.
+// NOLINTBEGIN(bugprone-signed-bitwise, cppcoreguidelines-owning-memory,
+// cppcoreguidelines-pro-bounds-constant-array-index, misc-const-correctness,
+// readability-implicit-bool-conversion)
 #ifndef AURA_COMPILER_GC_PIN_REGISTRY_HH
 #define AURA_COMPILER_GC_PIN_REGISTRY_HH
 
@@ -112,5 +118,9 @@ struct GcPinRegistry {
 };
 
 } // namespace aura::compiler
+
+// NOLINTEND(bugprone-signed-bitwise, cppcoreguidelines-owning-memory,
+// cppcoreguidelines-pro-bounds-constant-array-index, misc-const-correctness,
+// readability-implicit-bool-conversion)
 
 #endif // AURA_COMPILER_GC_PIN_REGISTRY_HH

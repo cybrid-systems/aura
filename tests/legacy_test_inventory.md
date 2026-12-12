@@ -1267,7 +1267,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_gc_mark_size_inject.cpp` (—) [domain_suite, theme_serve] — AC1: mark_from_roots with injected sizes → MarkBitVector size == heap size
 - `tests/compiler/test_gc_misc_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_gc_misc_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_gc_phase_contracts.cpp` (—) [phase_slice, domain_suite, theme_compiler] — AC1: try_push fills exactly kCapacity, then reports false (no overrun)
-- `tests/compiler/test_gc_pin_cell.cpp` (—) [small, domain_suite, theme_compiler] — AC1: a pinned cell keeps its value across reclaim_tw_unreachable_now
+- `tests/compiler/test_gc_pin_cell.cpp` (—) [domain_suite, theme_compiler] — AC1: a pinned cell keeps its value across reclaim_tw_unreachable_now
 - `tests/compiler/test_gc_watermark_atomic.cpp` (—) [domain_suite, theme_compiler] — AC1: the watermark field is atomic and every access goes through the
 - `tests/core/test_general_object_pin.cpp` (—) [domain_suite, theme_core] — AC1: Non-render buffer pin-or-remap; validate succeeds after densify.
 - `tests/core/test_general_object_pin_adopt.cpp` (—) [domain_suite, theme_core] — AC1: wire_general_object_create_pair pins both buffers + bumps wire
