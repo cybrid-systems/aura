@@ -3,4 +3,4 @@ ruff==0.17.6
 pexpect==4.9.0
 # tests/python/process/test_package_{index,native}.py sign index/artifact
 # fixtures with Ed25519 keys; CI installs this file and nothing else.
-cryptography==49.0.0
+cryptography==51.0.1
