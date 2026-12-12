@@ -7934,27 +7934,21 @@ public:
         // previous closure word in the cell is dead.
         auto& cells = evaluator_.cells();
         auto sc = tw_self_cell_4682_.find(name);
-        // The cell must still hold the word this map stored (a workspace
-        // reset may have reused the index for another value).
+        // Issue #5909 residual: the slot is a GC pin and holds void between
+        // calls, so reuse only needs a live id. Arm it for the snapshot (the
+        // generated self guard compares against this word).
+        const auto sentinel = tier_self_sentinel_5909_();
         const bool reuse = sc != tw_self_cell_4682_.end() && sc->second.first < cells.size() &&
-                           cells[sc->second.first] == sc->second.second;
-        const auto ci = reuse ? sc->second.first : static_cast<std::uint32_t>(cells.size());
-        types::EvalValue prev{};
-        if (reuse) {
-            prev = cells[ci];
-            cells[ci] = self_word;
-        } else {
-            cells.push_back(self_word);
-        }
+                           cells[sc->second.first] == sentinel;
+        const auto ci = reuse ? sc->second.first : alloc_tier_self_cell_5909_();
+        types::EvalValue prev = cells[ci];
+        evaluator_.pin_gc_root_cell_slot(ci);
+        cells[ci] = self_word;
         auto job = tier_snapshot_4682_(ir_mod, self_word, slot, name, ci);
-        if (!job) {
-            if (reuse)
-                cells[ci] = prev;
-            else if (cells.size() == ci + 1u)
-                cells.pop_back();
-        } else {
+        cells[ci] = prev;
+        Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), ci);
+        if (job)
             tw_self_cell_4682_[name] = {ci, self_word};
-        }
         return job;
     }
 
@@ -8111,19 +8105,18 @@ public:
             // (tw_tier_self_bound_4682_).
             auto& cells = evaluator_.cells();
             auto cell_row = tw_self_cell_4682_.find(name);
+            const auto sentinel = tier_self_sentinel_5909_();
             const bool cell_reuse = cell_row != tw_self_cell_4682_.end() &&
                                     cell_row->second.first < cells.size() &&
-                                    cells[cell_row->second.first] == cell_row->second.second;
+                                    cells[cell_row->second.first] == sentinel;
             const auto self_cell =
-                cell_reuse ? cell_row->second.first : static_cast<std::uint32_t>(cells.size());
-            types::EvalValue cell_prev{};
-            if (cell_reuse) {
-                cell_prev = cells[self_cell];
-                cells[self_cell] = b.bound_closure;
-            } else {
-                cells.push_back(b.bound_closure);
-            }
+                cell_reuse ? cell_row->second.first : alloc_tier_self_cell_5909_();
+            types::EvalValue cell_prev = cells[self_cell];
+            evaluator_.pin_gc_root_cell_slot(self_cell);
+            cells[self_cell] = b.bound_closure;
             auto job = tier_snapshot_4682_(b.module, b.bound_closure, slot, name, self_cell);
+            cells[self_cell] = cell_prev;
+            Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), self_cell);
             // The define tier exists for direct self-recursion. A body with
             // no self-call (e.g. a pure accessor returning a pair) would run
             // natively but its result crosses back through the evaluator,
@@ -8131,11 +8124,6 @@ public:
             // don't take that route for functions the tier cannot keep
             // native end-to-end. The IR named-let path keeps its own check.
             if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
-                if (cell_reuse) {
-                    cells[self_cell] = cell_prev;
-                } else if (cells.size() == self_cell + 1u) {
-                    cells.pop_back();
-                }
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
                 if (tier_jit_trace_4682_())
@@ -8159,6 +8147,20 @@ public:
                 return std::nullopt;
         }
         return tier_run_native_4682_(slot, b.bound_closure, args);
+    }
+
+    // Issue #5909 residual: define-tier self cells are scratch slots. They
+    // hold this sentinel between calls (never a closure, so nothing is
+    // retained) and are pinned only for the duration of a native call. A
+    // sweep may reclaim the slot while idle; the next call detects that and
+    // allocates a fresh one instead of writing into a reused id.
+    static constexpr std::int64_t kTierSelfSentinel5909 = 0x7f5909;
+    static types::EvalValue tier_self_sentinel_5909_() {
+        return types::make_int(kTierSelfSentinel5909);
+    }
+    std::uint32_t alloc_tier_self_cell_5909_() {
+        return static_cast<std::uint32_t>(
+            evaluator_.alloc_scratch_cell(tier_self_sentinel_5909_()));
     }
 
     // Issue #4682 (6b): run a published native body. Exact: any guard
@@ -8188,13 +8190,51 @@ public:
             if (!types::is_int(a) && !types::is_float(a) && !types::is_pair(a) &&
                 !types::is_void(a))
                 return std::nullopt;
-        auto self_ok = [&]() {
-            return slot.self_cell == UINT32_MAX ||
-                   (slot.self_cell < evaluator_.cells().size() &&
-                    evaluator_.cells()[slot.self_cell] == self_word);
-        };
-        if (!self_ok())
+        // Issue #5909 residual: the self cell holds void between native
+        // calls (the slot is pinned, so it cannot be reused, and holding the
+        // closure word would retain its captured environment). Arm it for the
+        // duration of this call and restore it on every return path.
+        auto& self_cells = evaluator_.cells();
+        const auto sentinel = tier_self_sentinel_5909_();
+        auto self_cell_id = slot.self_cell;
+        bool manage_self_cell = false;
+        if (self_cell_id == UINT32_MAX) {
+            // No self cell: the caller shape has no self reference.
+        } else if (self_cell_id >= self_cells.size() || (self_cells[self_cell_id] != sentinel &&
+                                                         self_cells[self_cell_id] != self_word)) {
+            // The idle scratch slot was reclaimed (or reused) by a sweep.
+            // Retire the native slot instead of writing into a foreign cell;
+            // the interpreter re-runs the body correctly.
+            slot.state.store(3, std::memory_order_release);
             return std::nullopt;
+        } else if (self_cells[self_cell_id] == sentinel) {
+            manage_self_cell = true;
+        }
+        // manage_self_cell: a define-tier scratch slot. Pin it for this call
+        // only, arm self_word, and restore the sentinel on every return. The
+        // named-let caller already armed its permanent pinned cell.
+        types::EvalValue self_cell_prev{};
+        if (manage_self_cell) {
+            evaluator_.pin_gc_root_cell_slot(self_cell_id);
+            self_cell_prev = self_cells[self_cell_id];
+            self_cells[self_cell_id] = self_word;
+        }
+        struct SelfCellRestore {
+            Evaluator& evaluator;
+            std::uint32_t cell;
+            types::EvalValue prev;
+            bool manage;
+            ~SelfCellRestore() {
+                if (!manage)
+                    return;
+                evaluator.cells()[cell] = prev;
+                Evaluator::unpin_gc_root_cell(evaluator.gc_pin_registry(), cell);
+            }
+        } self_cell_restore{evaluator_, self_cell_id, self_cell_prev, manage_self_cell};
+        auto self_ok = [&]() {
+            return self_cell_id == UINT32_MAX ||
+                   (self_cell_id < self_cells.size() && self_cells[self_cell_id] == self_word);
+        };
         std::int64_t stack_locals[32];
         std::vector<std::int64_t> heap_locals;
         std::int64_t* locals = stack_locals;

@@ -8354,23 +8354,37 @@ public:
     // Issue #5909: pin a cell SLOT that no Env names for as long as the
     // caller keeps its id pinned. The sweep skips the slot instead of the
     // mark rooting it; that keeps sticky generations and the pacer untouched.
+    [[nodiscard]] std::size_t append_scratch_cell(const types::EvalValue& value) {
+        // A fresh append, never a freelist reuse: the #5491 tiers bake the
+        // id into native code. The old tier code appended without the alloc
+        // lock; serialize the size/append pair here.
+        std::scoped_lock lock(alloc_storage_lock_);
+        const std::size_t cell_id = cells_.size();
+        cells_.push_back(value);
+        if (cell_on_freelist_eval_.size() < cells_.size())
+            cell_on_freelist_eval_.resize(cells_.size(), 0);
+        cell_nil_assigned_.clear(cell_id);
+        if (cell_arena_owner_.size() < cells_.size())
+            cell_arena_owner_.resize(cells_.size(), 0);
+        cell_arena_owner_[cell_id] = 0;
+        return cell_id;
+    }
     [[nodiscard]] std::size_t pin_gc_root_cell(const types::EvalValue& value) {
-        // A pin is a fresh append, never a freelist reuse: the #5491 tiers
-        // bake the id into native code. The old tier code appended without
-        // the alloc lock; serialize the size/append pair here.
-        std::size_t cell_id = 0;
-        {
-            std::scoped_lock lock(alloc_storage_lock_);
-            cell_id = cells_.size();
-            cells_.push_back(value);
-            if (cell_on_freelist_eval_.size() < cells_.size())
-                cell_on_freelist_eval_.resize(cells_.size(), 0);
-            cell_nil_assigned_.clear(cell_id);
-            if (cell_arena_owner_.size() < cells_.size())
-                cell_arena_owner_.resize(cells_.size(), 0);
-            cell_arena_owner_[cell_id] = 0;
-        }
+        const auto cell_id = append_scratch_cell(value);
         gc_pin_registry_->pinned.set(cell_id);
+        return cell_id;
+    }
+    void pin_gc_root_cell_slot(std::size_t cell_id) { gc_pin_registry_->pinned.set(cell_id); }
+    [[nodiscard]] std::size_t alloc_scratch_cell(const types::EvalValue& value) {
+        // Reusable scratch slot (the #5909 define-tier self cell between
+        // calls). alloc_cell recycles freed ids so the heap does not grow one
+        // cell per native call; the caller detaches it from the request
+        // arena so only a sweep can reclaim it.
+        const auto cell_id = alloc_cell(value);
+        if (cell_id < cell_arena_owner_.size())
+            cell_arena_owner_[cell_id] = 0;
+        if (cell_id < cell_on_freelist_eval_.size())
+            cell_on_freelist_eval_[cell_id] = 0;
         return cell_id;
     }
     [[nodiscard]] std::shared_ptr<GcPinRegistry> gc_pin_registry() const noexcept {
