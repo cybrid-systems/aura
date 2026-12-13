@@ -2545,7 +2545,11 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             gc_budget_pressure_pending_.exchange(false, std::memory_order_relaxed);
         const bool budget_idle =
             gc_budget_idle_reclaim_pending_.exchange(false, std::memory_order_relaxed);
-        if (budget_pressure || budget_idle || aura_gc_pending_reclaim()) {
+        // Issue #5920 keeps a blocked wait on bounded incremental slices;
+        // a full cycle there is the regression that test polices. A pressure
+        // sample taken inside that wait still advances slices.
+        if (!t_tw_blocked_wait_collect &&
+            (budget_pressure || budget_idle || aura_gc_pending_reclaim())) {
             (void)reclaim_tw_unreachable_now();
             return;
         }
@@ -16646,7 +16650,7 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
             // genuinely live set remains fail-closed.
             auto final_rss = budget.rss;
             if (!gc_heap_budget_exceeded_.load(std::memory_order_relaxed) &&
-                !t_budget_force_reclaim) {
+                !t_budget_force_reclaim && !t_tw_blocked_wait_collect) {
                 t_budget_force_reclaim = true;
                 (void)reclaim_tw_unreachable_now();
                 t_budget_force_reclaim = false;

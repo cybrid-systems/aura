@@ -6864,8 +6864,12 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
             worker_count = 1;
         std::optional<aura::serve::Scheduler> sched;
         sched.emplace(worker_count);
-        aura::serve::install_script_scheduler_bridges(*sched,
-                                                      /*pin_spawn_to_one_worker=*/false);
+        // Issue #4048/#5919: the Soft shared Evaluator is not safe across
+        // workers (parent/child affinity and the body mutex only cover the
+        // one-worker denseness); the production ABI opts into multi-worker.
+        // Pin script spawns for Soft, exactly like --serve-async/#4877.
+        const bool pin_script_spawns = !aura::serve::production_abi_selfcheck_required();
+        aura::serve::install_script_scheduler_bridges(*sched, pin_script_spawns);
         auto* root = sched->spawn([&]() {
             // A body that unwinds must still stop the IO loop; otherwise
             // sched->run() waits forever for a program that is gone.

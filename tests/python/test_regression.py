@@ -5915,7 +5915,9 @@ def test_fiber_cancel_4708():
     assert y != -1 and msg.find("fiber_cancel_safepoint(", y) != -1, (
         "#4708: fiber:yield lost its cancellation safepoint"
     )
-    assert msg.count("fiber_cancel_take(static_cast<int64_t>(fiber->id()))") == 2, (
+    # The recv host fallback (Issue #5921) adds a cancellation check in its
+    # 50 ms cadence, so the two parking loops now hold at least two sites.
+    assert msg.count("fiber_cancel_take(static_cast<int64_t>(fiber->id()))") >= 2, (
         "#4708: both fiber-parking channel loops (send + recv) must take the cancel request"
     )
     assert msg.count("fiber_cancel_take(current_fiber_body_id())") >= 2, (
