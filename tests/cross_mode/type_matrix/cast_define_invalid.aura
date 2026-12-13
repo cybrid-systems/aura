@@ -1,0 +1,3 @@
+;; Issue #5933: a non-literal invalid cast is a type error, not 0.
+(define n (cast "notint" Int))
+(display n)

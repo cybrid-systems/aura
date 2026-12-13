@@ -116,10 +116,12 @@ using types::is_cell;
 using types::is_closure;
 using types::is_error;
 using types::is_float;
+using types::is_hash;
 using types::is_int;
 using types::is_pair;
 using types::is_primitive;
 using types::is_string;
+using types::is_vector;
 using types::is_void;
 using types::make_bool;
 using types::make_cell;
@@ -1496,20 +1498,65 @@ namespace {
         return feedback::kOther;
     }
 
-    void report_blame(const char* expected_kind, const char* got_kind, std::uint32_t blame_loc,
-                      std::uint32_t blame_node = 0) {
-        std::string msg =
-            std::string("runtime type mismatch: expected ") + expected_kind + ", got " + got_kind;
-        if (blame_node != 0)
-            msg += " (node " + std::to_string(blame_node) + ")";
-        auto diag = Diagnostic(ErrorKind::TypeError, std::move(msg))
-                        .with_blame(BlameInfo{BlameParty::Implicit, "", "runtime"});
-        if (blame_loc != 0) {
-            auto line = (blame_loc >> 16) & 0xFFFFu;
-            auto col = blame_loc & 0xFFFFu;
-            diag.location = SourceLocation{line, col, 0};
-        }
-        std::println(std::cerr, "{}", diag.format());
+    // Issue #5933: name the runtime shape a typed boundary saw. The
+    // CastOp blame path used to print a generic "unknown" and then
+    // replace the value with 0; the message must name both sides.
+    const char* ir_value_type_name(const EvalValue& v) {
+        if (is_int(v))
+            return "Int";
+        if (is_float(v))
+            return "Float";
+        if (is_string(v))
+            return "String";
+        if (is_bool(v))
+            return "Bool";
+        if (is_void(v))
+            return "Void";
+        if (is_pair(v))
+            return "Pair";
+        if (is_vector(v))
+            return "Vector";
+        if (is_closure(v))
+            return "Closure";
+        if (is_primitive(v))
+            return "Primitive";
+        if (is_hash(v))
+            return "Hash";
+        if (is_error(v))
+            return "Error";
+        return "Value";
+    }
+
+    // Issue #5933: format the blame location carried by CastOp ops[3]
+    // (line << 16 | col). 0 means the lowering had no source span.
+    std::string ir_cast_blame_suffix(std::uint32_t blame_loc) {
+        if (blame_loc == 0)
+            return {};
+        auto line = (blame_loc >> 16) & 0xFFFFu;
+        auto col = blame_loc & 0xFFFFu;
+        return std::format(" at {}:{}", line, col);
+    }
+
+    // Issue #5933: a full numeric string, not a prefix. `std::stoll`
+    // accepted "12abc" and the old conversion silently produced 12 (or 0
+    // on failure); the checked boundary only accepts what `string->number`
+    // would.
+    bool ir_parse_int_text(std::string_view text, std::int64_t& out) {
+        if (text.empty())
+            return false;
+        auto first = text.data();
+        auto last = first + text.size();
+        auto res = std::from_chars(first, last, out);
+        return res.ec == std::errc{} && res.ptr == last;
+    }
+
+    bool ir_parse_float_text(std::string_view text, double& out) {
+        if (text.empty())
+            return false;
+        auto first = text.data();
+        auto last = first + text.size();
+        auto res = std::from_chars(first, last, out);
+        return res.ec == std::errc{} && res.ptr == last;
     }
 
     // References to the interpreter state run_function is stepping. The
@@ -2035,48 +2082,67 @@ namespace {
                 }
                 auto& val = locals[ops[1]];
                 auto blame_loc = ops[3];
-                auto blame_node = instr.type_id;
+                // Issue #5933: type_tag values 8..15 are the strict
+                // (checked, no conversion) form of 0..7. Typed parameter
+                // slots and annotation boundaries lower to the strict
+                // form; an explicit (cast e T) keeps the conversion tag.
+                const bool strict = ops[2] >= 8;
+                const std::uint32_t type_tag = strict ? ops[2] - 8 : ops[2];
                 // Issue #4608: the evaluator's string heap is the only
                 // string store (the IR keeps no index-parallel mirror).
                 auto& prim_heap = st.context.primitives.string_heap();
+                // Issue #5933: a failed check is a TypeError value that
+                // names both sides and the source span. The old path
+                // printed a warning and stored 0 (Int) / 0.0 (Float).
+                auto cast_fail = [&](const char* expected) -> IrFlow {
+                    std::string msg = std::string("runtime type mismatch: expected ") + expected +
+                                      ", got " + ir_value_type_name(val) +
+                                      ir_cast_blame_suffix(blame_loc);
+                    EvalValue err =
+                        st.context.evaluator
+                            ? st.context.evaluator->make_typed_error(msg, ErrorKind::TypeError)
+                            : make_error(0);
+                    locals[ops[0]] = err;
+                    return IrFlow::ret_eval(std::move(err));
+                };
 
-                switch (ops[2]) {
-                    case 0: { // Coerce to Int
+                switch (type_tag) {
+                    case 0: { // Int
                         if (is_int(val)) {
                             locals[ops[0]] = val;
-                        } else if (is_string(val)) {
+                            break;
+                        }
+                        if (strict)
+                            return cast_fail("Int");
+                        if (is_string(val)) {
                             auto idx = as_string_idx(val);
-                            if (idx < prim_heap.size()) {
-                                try {
-                                    locals[ops[0]] = make_int_or_promote(
-                                        static_cast<std::int64_t>(std::stoll(prim_heap[idx])));
-                                } catch (...) {
-                                    // [SILENCE-PRIM-#615] string→int
-                                    // coerce fail → 0 (#1669 class A).
-                                    locals[ops[0]] = make_int(0);
-                                }
-                            } else {
-                                locals[ops[0]] = make_int(0);
-                            }
+                            std::int64_t parsed = 0;
+                            if (idx >= prim_heap.size() ||
+                                !ir_parse_int_text(prim_heap.view_at(idx), parsed))
+                                return cast_fail("Int");
+                            locals[ops[0]] = make_int_or_promote(parsed);
                         } else if (is_bool(val)) {
                             locals[ops[0]] = make_int(as_bool(val) ? 1 : 0);
                         } else if (is_float(val)) {
                             locals[ops[0]] =
                                 make_int_or_promote(static_cast<std::int64_t>(as_float(val)));
                         } else {
-                            report_blame("Int", "unknown", blame_loc, blame_node);
-                            locals[ops[0]] = make_int(0);
+                            return cast_fail("Int");
                         }
                         break;
                     }
-                    case 1: { // Coerce to String
+                    case 1: { // String
+                        if (is_string(val)) {
+                            locals[ops[0]] = val;
+                            break;
+                        }
+                        if (strict)
+                            return cast_fail("String");
                         // Issue #4608: the coerced string goes into the
                         // evaluator's string heap (the only string store),
                         // so a dropped coercion is reclaimable and a
                         // re-used slot never leaves a stale copy behind.
-                        if (is_string(val)) {
-                            locals[ops[0]] = val;
-                        } else if (is_int(val)) {
+                        if (is_int(val)) {
                             auto s = std::to_string(as_int(val));
                             locals[ops[0]] = make_string(prim_heap.mint(std::move(s)));
                         } else if (is_bool(val)) {
@@ -2086,37 +2152,40 @@ namespace {
                             auto s = std::to_string(as_float(val));
                             locals[ops[0]] = make_string(prim_heap.mint(std::move(s)));
                         } else {
-                            locals[ops[0]] = val;
+                            return cast_fail("String");
                         }
                         break;
                     }
-                    case 2: { // Coerce to Bool
-                        locals[ops[0]] = make_bool(is_truthy(val));
+                    case 2: { // Bool
+                        if (is_bool(val)) {
+                            locals[ops[0]] = val;
+                        } else if (strict) {
+                            return cast_fail("Bool");
+                        } else {
+                            locals[ops[0]] = make_bool(is_truthy(val));
+                        }
                         break;
                     }
-                    case 4: { // Coerce to Float
+                    case 4: { // Float
                         if (is_float(val)) {
                             locals[ops[0]] = val;
-                        } else if (is_int(val)) {
+                            break;
+                        }
+                        if (strict)
+                            return cast_fail("Float");
+                        if (is_int(val)) {
                             locals[ops[0]] = make_float(static_cast<double>(as_int(val)));
                         } else if (is_string(val)) {
                             auto idx = as_string_idx(val);
-                            if (idx < prim_heap.size()) {
-                                try {
-                                    locals[ops[0]] = make_float(std::stod(prim_heap[idx]));
-                                } catch (...) {
-                                    // [SILENCE-PRIM-#615] string→float
-                                    // coerce fail → 0.0 (#1669 class A).
-                                    locals[ops[0]] = make_float(0.0);
-                                }
-                            } else {
-                                locals[ops[0]] = make_float(0.0);
-                            }
+                            double parsed = 0.0;
+                            if (idx >= prim_heap.size() ||
+                                !ir_parse_float_text(prim_heap.view_at(idx), parsed))
+                                return cast_fail("Float");
+                            locals[ops[0]] = make_float(parsed);
                         } else if (is_bool(val)) {
                             locals[ops[0]] = make_float(as_bool(val) ? 1.0 : 0.0);
                         } else {
-                            report_blame("Float", "unknown", 0, blame_node);
-                            locals[ops[0]] = make_float(0.0);
+                            return cast_fail("Float");
                         }
                         break;
                     }

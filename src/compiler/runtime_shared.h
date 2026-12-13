@@ -733,6 +733,12 @@ extern "C" std::int64_t aura_hash_ref_miss_error(std::int64_t key_val);
 // Issue #5558: JIT fixnum + - * overflow mints the interpreter's error value.
 extern "C" void aura_set_jit_fixnum_overflow(std::int64_t (*hook)(void*), void* user);
 extern "C" std::int64_t aura_fixnum_overflow_error(void);
+// Issue #5933: a failed CastOp (typed boundary / explicit cast) mints the
+// interpreter's TypeError value. `type_tag` is the base tag (0=Int,
+// 1=String, 2=Bool, 4=Float), `blame` is line<<16|col or 0.
+extern "C" void aura_set_jit_cast_error(std::int64_t (*hook)(void*, std::int64_t, std::int64_t),
+                                        void* user);
+extern "C" std::int64_t aura_cast_boundary_error(std::int64_t type_tag, std::int64_t blame);
 // Issue #5558: IR catch binds the cause string (Local operands[2]==1).
 // The host JIT calls this so display prints that string. Unwired returns
 // the value unchanged. A cause string is re-interned into the JIT pool.

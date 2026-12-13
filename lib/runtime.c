@@ -901,11 +901,21 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
     int is_string = IS_STRING(val);
     int is_fixnum = IS_FIXNUM(val); // #4482
     int is_float = AURA_IS_FLOAT(val);
+    /* Issue #5933: tags 8..15 are the strict (checked) form used by typed
+       parameter / annotation boundaries. The AOT runtime has no error
+       value: a mismatch reports on stderr and yields 0 (same face as its
+       other primitive failures). */
+    int strict = type_tag >= 8;
+    int base_tag = strict ? (int)(type_tag - 8) : (int)type_tag;
 
-    switch (type_tag) {
+    switch (base_tag) {
         case 0: { // Coerce to Int
             if (is_fixnum)
                 return val;
+            if (strict) {
+                fprintf(stderr, "error: type error: runtime type mismatch: expected Int\n");
+                return 0;
+            }
             if (is_bool)
                 return (val == 7) ? 2 : 0;
             if (is_string) {
@@ -924,6 +934,10 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
         case 1: { // Coerce to String
             if (is_string)
                 return val;
+            if (strict) {
+                fprintf(stderr, "error: type error: runtime type mismatch: expected String\n");
+                return 0;
+            }
             char buf[64];
             if (is_fixnum)
                 snprintf(buf, sizeof(buf), "%lld", (long long)(val >> 1));
@@ -937,11 +951,19 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
             return aura_alloc_string(buf);
         }
         case 2: { // Coerce to Bool
+            if (strict && !is_bool) {
+                fprintf(stderr, "error: type error: runtime type mismatch: expected Bool\n");
+                return 0;
+            }
             return (val == 3) ? 3 : 7;
         }
         case 4: { // Coerce to Float
             if (is_float)
                 return val;
+            if (strict) {
+                fprintf(stderr, "error: type error: runtime type mismatch: expected Float\n");
+                return 0;
+            }
             if (is_fixnum) {
                 // Allocate the float in the pool and return the
                 // biased index. Uses aura_alloc_float (same TU).
@@ -1162,7 +1184,9 @@ int64_t aura_fixnum_overflow_error(void) {
 
 // Issue #5558: unwired AOT error-cause hook copies the word, matching the
 // host JIT's "no hook installed" behavior.
-int64_t aura_jit_error_cause(int64_t val) { return val; }
+int64_t aura_jit_error_cause(int64_t val) {
+    return val;
+}
 
 int64_t aura_display_int(int64_t val) {
     // Check float before string since float-encoded values look like strings

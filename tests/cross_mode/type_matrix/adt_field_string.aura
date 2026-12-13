@@ -1,0 +1,4 @@
+;; Issue #5933: an Int ADT field rejects a String at construction.
+(define-type (P) (MkP Int))
+(define p (MkP "str"))
+(match p ((MkP n) n))
