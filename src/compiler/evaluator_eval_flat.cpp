@@ -1277,6 +1277,9 @@ namespace {
     // (one cache line bounced between every worker). Each thread samples
     // every 1024 of its own visits instead.
     thread_local std::uint64_t t_gc_budget_poll_tick = 0;
+    // Issue #5922: the forced full cycle below can hit the same visit
+    // back-edge; do not recurse into it.
+    thread_local bool t_budget_force_reclaim = false;
 
     TwRootSet& tw_new_segment(bool fiber_owned) {
         auto sp = std::make_shared<TwRootSet>();
@@ -2533,6 +2536,19 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // The precise full mark walks the live frame. Use it while an IR driver
     // is on this thread; a fiber drain still stands down inside that mark.
     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
+        // Issue #5922: an active incremental cycle advances one bounded
+        // slice per sample. At >=90% of the process budget that is too slow:
+        // the mutator can double the resident set before the cycle drains.
+        // Finish the cycle now (the full path still respects the STW/park
+        // discipline) instead of stepping it.
+        const bool budget_pressure =
+            gc_budget_pressure_pending_.exchange(false, std::memory_order_relaxed);
+        const bool budget_idle =
+            gc_budget_idle_reclaim_pending_.exchange(false, std::memory_order_relaxed);
+        if (budget_pressure || budget_idle || aura_gc_pending_reclaim()) {
+            (void)reclaim_tw_unreachable_now();
+            return;
+        }
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
                 inc_next_slice_alloc_.load(std::memory_order_relaxed) &&
             tw_closure_allocs_.load(std::memory_order_relaxed) <
@@ -16621,14 +16637,43 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
                 gc_budget_idle_reclaim_pending_.store(true, std::memory_order_relaxed);
             }
         }
-        if (budget.exceeded &&
-            !gc_heap_budget_exceeded_.exchange(true, std::memory_order_relaxed)) {
-            gc_heap_budget_exceeded_total_.fetch_add(1, std::memory_order_relaxed);
-            std::fprintf(stderr,
-                         "AURA_HEAP_BUDGET: exceeded: %llu MiB resident of %llu MiB budget "
-                         "(AURA_HEAP_MAX); evaluation returns OutOfMemory\n",
-                         static_cast<unsigned long long>(budget.rss >> 20),
-                         static_cast<unsigned long long>(budget.budget >> 20));
+        if (budget.exceeded) {
+            // Issue #5922: an incremental cycle can advance one bounded slice
+            // per safepoint while RSS keeps climbing; latching OOM at the
+            // budget then aborts a run whose garbage a full cycle would have
+            // returned. Give the full collector one chance before surfacing
+            // OutOfMemory. A failed/stood-down cycle still latches, so a
+            // genuinely live set remains fail-closed.
+            auto final_rss = budget.rss;
+            if (!gc_heap_budget_exceeded_.load(std::memory_order_relaxed) &&
+                !t_budget_force_reclaim) {
+                t_budget_force_reclaim = true;
+                (void)reclaim_tw_unreachable_now();
+                t_budget_force_reclaim = false;
+                const auto after = aura::heap_budget::snapshot();
+                final_rss = after.rss;
+                gc_heap_rss_bytes_.store(after.rss, std::memory_order_relaxed);
+                if (!after.exceeded) {
+                    gc_budget_force_reclaim_attempts_.store(0, std::memory_order_relaxed);
+                    gc_budget_pressure_pending_.store(false, std::memory_order_relaxed);
+                    gc_budget_idle_reclaim_pending_.store(false, std::memory_order_relaxed);
+                } else if (gc_budget_force_reclaim_attempts_.load(std::memory_order_relaxed) < 2) {
+                    // A full cycle may need a second sample to settle after
+                    // returning pages; do not abort on the first over-line
+                    // snapshot (CI measured 4926 MiB then 885 MiB after).
+                    gc_budget_force_reclaim_attempts_.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+            if (final_rss > budget.budget &&
+                gc_budget_force_reclaim_attempts_.load(std::memory_order_relaxed) >= 2 &&
+                !gc_heap_budget_exceeded_.exchange(true, std::memory_order_relaxed)) {
+                gc_heap_budget_exceeded_total_.fetch_add(1, std::memory_order_relaxed);
+                std::fprintf(stderr,
+                             "AURA_HEAP_BUDGET: exceeded: %llu MiB resident of %llu MiB budget "
+                             "(AURA_HEAP_MAX); evaluation returns OutOfMemory\n",
+                             static_cast<unsigned long long>(final_rss >> 20),
+                             static_cast<unsigned long long>(budget.budget >> 20));
+            }
         }
     }
     // Issue #5729: the allocation window is the primary trigger; the

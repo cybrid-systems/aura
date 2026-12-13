@@ -100,6 +100,11 @@ int main() {
         CHECK(deferred != std::string::npos, "AC4: skipped recovery is marked deferred");
         const auto pub = mb.find("recovery_deferred", deferred + 1);
         CHECK(pub != std::string::npos, "AC4: deferred flag reaches the window publish");
+        const auto not_due = mb.find("recovery_not_due", rec);
+        const auto clear = mb.find("clear_agent_throttle_for_moving_densify()", rec);
+        CHECK(not_due != std::string::npos, "AC6: not-due is tracked separately");
+        CHECK(clear != std::string::npos && not_due < clear,
+              "AC6: not-due clears the agent throttle so later mutates admit");
     }
 
     std::println("=== #5918 results: {} passed, {} failed ===", g_passed, g_failed);

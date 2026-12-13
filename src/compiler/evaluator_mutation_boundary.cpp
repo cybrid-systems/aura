@@ -7439,6 +7439,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 densify_incomplete_remap || !untracked_ok || densify_untracked_kept > 0;
             bool auto_recover_attempted = false;
             bool recovery_deferred = false;
+            bool recovery_not_due = false;
             if (typed_audit::production_defaults_active() &&
                 aura::ast::moving_incomplete_remap_sticky_densify_off()) {
                 // Issue #5918: only pay the walk + retry densify when an
@@ -7467,6 +7468,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                     (void)r;
                 } else {
                     recovery_deferred = true;
+                    recovery_not_due = !recovery_due;
                 }
             }
             if (!auto_recover_attempted) {
@@ -7491,6 +7493,13 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                     // armed the throttle. LCP-blocked stays fail-closed.
                     densify_moving_blocked && !densify_entry_lcp_blocked && !had_moving_densify &&
                         densify_objects_moved == 0 && densify_root_remap_fails == 0);
+                // Issue #5922: not-due means no arena needs Moving. The
+                // blocked publish above still arms the agent throttle, which
+                // would then refuse every later mutate until fragmentation
+                // crosses the due threshold. Moving stays off (sticky trap
+                // armed); mutations do not need its admission hedge.
+                if (recovery_not_due)
+                    aura::core::moving_densify_health::clear_agent_throttle_for_moving_densify();
             }
             // Issue #4304: in-flight drops only after this publish. When the
             // retry already published, recover's guard cleared the bit and

@@ -11475,6 +11475,10 @@ private:
     std::atomic<std::uint64_t> gc_budget_pressure_events_{0};
     std::atomic<bool> gc_heap_budget_exceeded_{false};
     std::atomic<std::uint64_t> gc_heap_budget_exceeded_total_{0};
+    // Issue #5922: budget samples that already forced a full cycle without
+    // returning under the line. Two attempts let a settling full sweep
+    // finish; a third sample still over is a genuinely live set.
+    std::atomic<unsigned> gc_budget_force_reclaim_attempts_{0};
     // Issue #5722: deferred-reclaim allocation debt and its one-shot latch.
     std::atomic<std::uint64_t> gc_defer_unreclaimed_bytes_{0};
     std::atomic<std::uint64_t> gc_defer_unreclaimed_allocs_{0};
