@@ -4012,8 +4012,15 @@ void IRInterpreter::maybe_reclaim_unreachable() {
     // Issue #4474: dynamic evaluator trigger (live/32 from the last mark,
     // clamped) — the IR-local counter keeps its own floor.
     const auto trigger = ev->file_heap_allocs_trigger();
+    // Issue #5926: the tree-walker's due window also watches allocated bytes
+    // and the budget-pressure sample. A few huge objects (strings, vectors,
+    // JSON/ONNX payloads) stay far below the object-count trigger while RSS
+    // climbs; without the byte leg the IR/JIT path never wakes the collector.
+    const bool bytes_due = ev->file_heap_bytes_since_reclaim() >= ev->file_heap_bytes_trigger();
+    const bool budget_due = ev->gc_budget_pressure_pending();
     if (allocs_since_reclaim_ < kFileReclaimAllocs &&
-        ev->file_heap_allocs_since_reclaim() < trigger && !aura_gc_pending_reclaim())
+        ev->file_heap_allocs_since_reclaim() < trigger && !bytes_due && !budget_due &&
+        !aura_gc_pending_reclaim())
         return;
     // Issue #5294: a channel payload decode is building a value in a C++
     // frame; its mints charged that window. Defer to the next allocation
