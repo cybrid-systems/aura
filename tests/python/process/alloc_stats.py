@@ -2260,13 +2260,17 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
         self.assertEqual(r_on.returncode, 0, r_on.stderr[-800:])
         self.assertIn("OK=1 LEN=160000 ", r_on.stdout, r_on.stdout[-400:])
         m_on = {k: int(v) for k, v in (tok.split("=") for tok in r_on.stdout.strip().splitlines()[-1].split())}
-        # x86 CI measured 80157 hits + 321 refills for the same 160000
-        # pairs: a loaded 8-worker run can take a refill path for half the
-        # allocations. Count both slots so the row still proves TLAB is on
-        # (the kill switch below yields HITS=0) without pinning the mix.
+        # The counters only cover the TLAB fast path; a mint that falls back
+        # to alloc_storage_lock_ while incremental GC is active is not counted
+        # in either. A loaded 8-worker CI runner therefore reports fewer
+        # counted slots than the 160000 pairs allocated (x86 dist: 47839 hits
+        # + 198 refills; cross-mode: 20749 hits + 87 refills), so neither a
+        # hit floor nor HITS + REFILLS * 256 can bound the total. A refill is
+        # required to obtain either a freelist batch or a bump slice, so
+        # HITS > 0 already implies TLAB was on; the kill switch below yields
+        # HITS = 0 and REFILLS = 0.
         self.assertGreater(m_on["HITS"], 0, m_on)
-        self.assertGreater(m_on["REFILLS"], 100, m_on)
-        self.assertGreaterEqual(m_on["HITS"] + m_on["REFILLS"] * 256, 150000, m_on)
+        self.assertGreater(m_on["REFILLS"], 0, m_on)
 
         r_off = self._run_aura(
             prog,
@@ -2278,6 +2282,7 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
         self.assertEqual(m_off["LEN"], m_on["LEN"], (m_on, m_off))
         self.assertEqual(m_off["HEAD"], m_on["HEAD"], (m_on, m_off))
         self.assertEqual(m_off["HITS"], 0, m_off)
+        self.assertEqual(m_off["REFILLS"], 0, m_off)
 
     def test_satb_overflow_fallback_preserves_live_graph(self) -> None:
         prog = r"""
