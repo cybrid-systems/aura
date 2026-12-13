@@ -2483,24 +2483,118 @@ namespace primitives_detail {
     // block a reader was about to dereference (ASan heap-use-after-free,
     // then glibc double free). All appends now take one process-wide lock
     // and the store is reserved once, so published indices never move.
+    extern "C" void aura_gc_note_pending_reclaim() noexcept;
+
     inline std::mutex& primitive_error_store_mutex() noexcept {
         static std::mutex store_mutex;
         return store_mutex;
     }
 
-    inline constexpr std::size_t kPrimitiveErrorStoreReserve = 1u << 14;
+    // Issue #5924: a dead error cause keeps its slot forever unless GC
+    // reclaims it. The store stays address-stable (readers hold indices while
+    // another thread appends), so reclamation is a free list over the fixed
+    // reservation rather than a growing vector. A sweep runs only on a full
+    // mark, where every reachable error value was visited; sticky minor
+    // cycles skip old pairs and cannot prove an error slot dead.
+    struct PrimitiveErrorStoreState {
+        std::vector<std::uint32_t> freelist;
+        std::vector<std::uint8_t> free_flag;
+        std::uint64_t reused_total = 0;
+        bool exhaust_warned = false;
+        bool reclaim_armed = false;
+    };
+
+    inline std::unordered_map<const void*, std::shared_ptr<PrimitiveErrorStoreState>>&
+    primitive_error_store_registry() noexcept {
+        static std::unordered_map<const void*, std::shared_ptr<PrimitiveErrorStoreState>> stores;
+        return stores;
+    }
+
+    // 2^15 slots: the #5924 reclaim-off reproduction accumulates 17001 live
+    // causes with no collector to sweep them, and the default path needs
+    // headroom between arming a reclaim and the slice that sweeps. 16 bytes
+    // per slot is 512 KiB worst case, allocated on first error.
+    inline constexpr std::size_t kPrimitiveErrorStoreReserve = 1u << 15;
+
+    inline std::shared_ptr<PrimitiveErrorStoreState>
+    register_primitive_error_store(const std::vector<types::EvalValue>* key) {
+        std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
+        auto& stores = primitive_error_store_registry();
+        auto& state = stores[key];
+        if (!state)
+            state = std::make_shared<PrimitiveErrorStoreState>();
+        return state;
+    }
+
+    inline void unregister_primitive_error_store(const std::vector<types::EvalValue>* key) {
+        std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
+        primitive_error_store_registry().erase(key);
+    }
+
+    // Issue #5924: reset the store between evaluations. The free list and the
+    // per-slot flags describe the old numbering and must not leak into the
+    // new store; slot 0 is pushed again by the caller.
+    inline void clear_error_cause_store(std::vector<types::EvalValue>& error_values) {
+        std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
+        error_values.clear();
+        auto& stores = primitive_error_store_registry();
+        const auto it = stores.find(&error_values);
+        if (it == stores.end())
+            return;
+        it->second->freelist.clear();
+        it->second->free_flag.clear();
+        it->second->exhaust_warned = false;
+        it->second->reclaim_armed = false;
+    }
 
     inline std::uint64_t push_error_cause(std::vector<types::EvalValue>& error_values,
                                           types::EvalValue cause) {
         std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
         if (error_values.capacity() < kPrimitiveErrorStoreReserve)
             error_values.reserve(kPrimitiveErrorStoreReserve);
-        // Fixed-capacity store: overflowing returns the shared slot 0
-        // instead of reallocating under a concurrent reader.
-        if (error_values.size() >= error_values.capacity())
+        auto& stores = primitive_error_store_registry();
+        const auto it = stores.find(&error_values);
+        PrimitiveErrorStoreState* state = it == stores.end() ? nullptr : it->second.get();
+        if (state != nullptr) {
+            auto& flags = state->free_flag;
+            if (flags.size() < error_values.size())
+                flags.resize(error_values.size(), 0);
+            while (!state->freelist.empty()) {
+                const auto idx = state->freelist.back();
+                state->freelist.pop_back();
+                if (idx < error_values.size() && idx < flags.size() && flags[idx]) {
+                    flags[idx] = 0;
+                    error_values[idx] = cause;
+                    ++state->reused_total;
+                    return idx;
+                }
+            }
+        }
+        if (error_values.size() >= error_values.capacity()) {
+            // Issue #5924: never silently alias the immortal slot 0. Warn
+            // once and ask the collector to sweep before the next error.
+            if (state != nullptr && !state->exhaust_warned) {
+                state->exhaust_warned = true;
+                std::fprintf(stderr,
+                             "aura: error-cause store exhausted (%zu live); "
+                             "further errors report the empty cause\n",
+                             error_values.capacity());
+            }
+            aura_gc_note_pending_reclaim();
             return 0;
+        }
         const auto idx = error_values.size();
         error_values.push_back(cause);
+        if (state != nullptr)
+            state->free_flag.push_back(0);
+        if (state != nullptr && error_values.size() * 4 >= error_values.capacity() * 3 &&
+            !state->reclaim_armed) {
+            // Issue #5924: a tight error loop mints no pairs, so the heap
+            // allocation counters never fire. Arm one reclaim while there is
+            // still room for the slices that sweep the store.
+            state->reclaim_armed = true;
+            aura_gc_note_pending_reclaim();
+        }
         return idx;
     }
 
@@ -9499,6 +9593,9 @@ public:
     // Empty means no compact has happened yet (identity mapping).
     std::vector<std::int64_t> env_id_remap_;
     std::vector<types::EvalValue> error_values_; // error cause values (indexed by ErrorRef)
+    // Issue #5924: free list / reuse flags for error_values_, keyed by the
+    // store address (the inline push helper only sees the vector).
+    std::shared_ptr<primitives_detail::PrimitiveErrorStoreState> primitive_error_state_;
     // Issue #4855: the source location of the form that PRODUCED an error
     // value, parallel to error_values_ by the same error index. The
     // innermost form wins: the entry is written once (the first producer)
@@ -20495,6 +20592,16 @@ public:
     [[nodiscard]] std::uint64_t get_primitive_error_values_size() const noexcept {
         return error_values_.size();
     }
+    // Issue #5924: error-cause store reuse observability.
+    [[nodiscard]] std::uint64_t primitive_error_reused_total() const;
+    // Issue #5924: snapshot the free flags for the full mark's sweep. n is
+    // the slot count at the snapshot; slots minted after it are newborn.
+    std::vector<std::uint8_t> primitive_error_free_snapshot(std::size_t& n) const;
+    // Issue #5924: free every unmarked slot below n that was not already free
+    // when the mark started. Returns the number of slots reclaimed; the
+    // parallel location / kind tables are cleared with each slot.
+    std::size_t sweep_primitive_error_store(const std::vector<std::uint8_t>& seen, std::size_t n,
+                                            const std::vector<std::uint8_t>& free_at_mark);
     // Issue #4855: remember WHERE an error value was produced. The location
     // is written by the first (innermost) producer and never overwritten,
     // so an error that escapes several frames is still located at the form

@@ -237,6 +237,9 @@ Evaluator::Evaluator() {
     string_heap_.set_lock_observer(&string_heap_lock_total_);
     primitives_.set_string_heap(&string_heap_);
     primitives_.set_error_sink(&error_values_, &primitive_error_count_);
+    // Issue #5924: register this store's free list before the first cause;
+    // the inline push helper only receives the vector.
+    primitive_error_state_ = primitives_detail::register_primitive_error_store(&error_values_);
     // Issue #4841: reserve the append-only error-cause store once so a
     // concurrent reader never sees a reallocation; slot 0 is the immortal
     // default cause (make_void), also used as the overflow slot.
@@ -504,6 +507,9 @@ void* Evaluator::ensure_type_registry() {
 extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev);
 
 Evaluator::~Evaluator() {
+    // Issue #5924: the inline error push may not see this store once the
+    // members start tearing down; drop the registry entry first.
+    primitives_detail::unregister_primitive_error_store(&error_values_);
     drop_call_env_memo_5521();
     aura_pair_gc_hook_forget(this);
     // Issue #4854: no body-exit hook may touch this Evaluator from here on.
@@ -656,7 +662,8 @@ Evaluator::~Evaluator() {
     cells_.clear();
     pairs_.clear();
     pair_slot_tenants_.clear(); // Issue #4298: drop owner records with the slots
-    error_values_.clear();
+    primitives_detail::clear_error_cause_store(error_values_);
+    error_locations_.clear();  // Issue #5924: parallel to error_values_
     error_kind_marks_.clear(); // Issue #4909
     (void)primitives_detail::push_error_cause(error_values_, make_void());
     opaque_heap_.clear();
@@ -740,7 +747,8 @@ void Evaluator::discard_offload_job_state() {
         pair_slot_tenants_.clear();
         vector_heap_.clear();
         vector_slot_tenants_.clear();
-        error_values_.clear();
+        primitives_detail::clear_error_cause_store(error_values_);
+        error_locations_.clear(); // Issue #5924: parallel to error_values_
         error_kind_marks_.clear();
         (void)primitives_detail::push_error_cause(error_values_, make_void());
     }

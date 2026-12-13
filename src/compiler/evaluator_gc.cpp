@@ -2618,7 +2618,11 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     std::vector<std::uint8_t> seen_vec(n_vecs, 0);
     std::vector<std::uint8_t> seen_hash;
     std::vector<std::uint8_t> seen_ev_cell(cells_.size(), 0);
-    std::vector<std::uint8_t> seen_err(error_values_.size(), 0);
+    // Issue #5924: sample the free flags with the slot bound; a cause minted
+    // after the snapshot is newborn and never freed below.
+    std::size_t n_errs_file_mode = 0;
+    const auto err_free_at_mark_file_mode = primitive_error_free_snapshot(n_errs_file_mode);
+    std::vector<std::uint8_t> seen_err(n_errs_file_mode, 0);
     std::vector<std::uint8_t> seen_string(n_strings, 0);
     std::vector<std::uint8_t> seen_float(n_floats, 0);
     std::unordered_set<std::uint64_t> seen_ir;
@@ -2950,6 +2954,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         // walk is part of the mark.
         // Issue #5292: free slots are still scanned. A fiber exit mark
         // sees them with a reset mint counter, so count them here.
+        // Issue #5924: free unmarked error causes (slot 0 never).
+        (void)sweep_primitive_error_store(seen_err, n_errs_file_mode, err_free_at_mark_file_mode);
         std::size_t live_cells_mark = 0;
         for (const auto bit : seen_ev_cell)
             live_cells_mark += bit ? 1 : 0;
@@ -3412,6 +3418,8 @@ struct Evaluator::IncGcState {
     std::vector<std::uint8_t> seen_ev_cell;
     std::vector<std::uint8_t> cell_free_at_mark;
     std::vector<std::uint8_t> seen_err;
+    // Issue #5924: free flags sampled with n_errs for the full-cycle sweep.
+    std::vector<std::uint8_t> err_free_at_mark;
     std::vector<std::uint8_t> seen_string;
     std::vector<std::uint8_t> free_at_mark;
     std::vector<std::uint8_t> seen_float;
@@ -3619,8 +3627,10 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     {
         std::scoped_lock lock(alloc_storage_lock_);
         n_cells = cells_.size();
-        n_errs = error_values_.size();
     }
+    // Issue #5924: sample the error store bound and its free flags together;
+    // causes minted after this are newborn and stay live.
+    std::vector<std::uint8_t> err_free_at_mark = primitive_error_free_snapshot(n_errs);
     std::size_t n_frames = 0;
     {
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
@@ -4223,6 +4233,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
         file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
         file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
+        // Issue #5924: full mark -> every reachable error was visited.
+        (void)sweep_primitive_error_store(seen_err, n_errs, err_free_at_mark);
         const std::size_t dead_pairs = reclaim_dead_slots(n_pairs, live_pairs);
         const std::size_t dead_high_water =
             dead_pairs + reclaim_dead_slots(n_vecs, live_vecs) +
@@ -5061,7 +5073,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                         st.sticky_reused_pairs.clear();
                     st.n_vecs = vector_heap_.size();
                     st.n_cells = cells_.size();
-                    st.n_errs = error_values_.size();
+                    // Issue #5924: pair the bound with the free flags so a
+                    // cause minted after the snapshot is treated as newborn.
+                    st.err_free_at_mark = primitive_error_free_snapshot(st.n_errs);
                     if (!st.minor_cycle)
                         pair_on_freelist_.snapshot_to(st.pair_free_at_mark, st.n_pairs);
                     if (!st.minor_cycle || st.minor_sweep_vecs)
@@ -6365,6 +6379,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                 did_sweep_work = true;
             } else {
                 // Stage 6: closures, env_frames, JIT pairs, opaques, channels & cycle finalize.
+                // Issue #5924: only a full cycle may free error causes; a
+                // sticky minor cycle does not visit inside old pairs.
+                (void)sweep_primitive_error_store(st.seen_err, st.n_errs, st.err_free_at_mark);
                 // Issue #5761: with a deferred sink the registry unlink and the
                 // frame clear run after tw_stw_release, matching the full collect.
                 // The freelist is settled here, while the epoch still holds.
@@ -6733,6 +6750,61 @@ void Evaluator::drain_all_pair_tlabs_locked() noexcept {
             if (hit_count > 0)
                 gc_tlab_hits_total_.fetch_add(hit_count, std::memory_order_relaxed);
         });
+}
+
+// Issue #5924: the error-cause store is append-only for address stability,
+// so dead causes are reclaimed through a free list. Only a full mark proves
+// a slot dead: a sticky minor cycle skips old pairs and may not reach an
+// error value stored only inside one.
+std::uint64_t Evaluator::primitive_error_reused_total() const {
+    std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
+    return primitive_error_state_ ? primitive_error_state_->reused_total : 0;
+}
+
+std::vector<std::uint8_t> Evaluator::primitive_error_free_snapshot(std::size_t& n) const {
+    std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
+    n = error_values_.size();
+    std::vector<std::uint8_t> flags(n, 0);
+    if (!primitive_error_state_)
+        return flags;
+    const auto& source = primitive_error_state_->free_flag;
+    const std::size_t copy = std::min(n, source.size());
+    for (std::size_t i = 0; i < copy; ++i)
+        flags[i] = source[i];
+    return flags;
+}
+
+std::size_t Evaluator::sweep_primitive_error_store(const std::vector<std::uint8_t>& seen,
+                                                   std::size_t n,
+                                                   const std::vector<std::uint8_t>& free_at_mark) {
+    std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
+    if (!primitive_error_state_)
+        return 0;
+    auto& state = *primitive_error_state_;
+    if (state.free_flag.size() < error_values_.size())
+        state.free_flag.resize(error_values_.size(), 0);
+    const auto voidv = types::make_void();
+    const std::size_t limit = std::min({n, error_values_.size(), seen.size()});
+    std::size_t freed = 0;
+    for (std::size_t i = 1; i < limit; ++i) {
+        if (seen[i])
+            continue;
+        if (i < free_at_mark.size() && free_at_mark[i])
+            continue;
+        if (state.free_flag[i])
+            continue;
+        error_values_[i] = voidv;
+        state.free_flag[i] = 1;
+        state.freelist.push_back(static_cast<std::uint32_t>(i));
+        if (i < error_locations_.size())
+            error_locations_[i] = {};
+        if (i < error_kind_marks_.size())
+            error_kind_marks_[i] = kErrorKindUnset;
+        ++freed;
+    }
+    if (freed > 0)
+        state.reclaim_armed = false;
+    return freed;
 }
 
 std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, bool check_quota) {

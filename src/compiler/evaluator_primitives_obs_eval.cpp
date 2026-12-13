@@ -3192,6 +3192,11 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             // Issue #5740: PairTlab, SATB overflow fallback, and parallel mark packets.
             insert_kv("gc-tlab-hits", static_cast<std::int64_t>(ev.gc_tlab_hits_total()));
             insert_kv("gc-tlab-refills", static_cast<std::int64_t>(ev.gc_tlab_refills_total()));
+            // Issue #5924: error-cause store high water and slot reuse.
+            insert_kv("gc-error-slots",
+                      static_cast<std::int64_t>(ev.get_primitive_error_values_size()));
+            insert_kv("gc-error-reused",
+                      static_cast<std::int64_t>(ev.primitive_error_reused_total()));
             insert_kv("gc-satb-overflow-fallbacks",
                       static_cast<std::int64_t>(ev.gc_satb_overflow_fallbacks_total()));
             insert_kv("gc-parallel-mark-packets",
