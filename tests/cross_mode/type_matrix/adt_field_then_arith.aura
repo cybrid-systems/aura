@@ -1,0 +1,4 @@
+;; Issue #5933: a bad field must not become 0 and then print 1 from (+ n 1).
+(define-type (P) (MkP Int))
+(define p (MkP "str"))
+(display (match p ((MkP n) (+ n 1))))

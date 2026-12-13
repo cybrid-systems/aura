@@ -1495,6 +1495,28 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
         },
         static_cast<void*>(&ev));
 
+    // Issue #5933: a failed cast/typed boundary in JIT code mints the same
+    // TypeError value the IR and tree walker produce. The hook receives the
+    // base tag (0=Int, 1=String, 2=Bool, 4=Float) and line<<16|col blame.
+    aura_set_jit_cast_error(
+        [](void* user, std::int64_t tag, std::int64_t blame) -> std::int64_t {
+            auto* evp = static_cast<Evaluator*>(user);
+            if (!evp)
+                return 33; // RefError 0
+            const char* expected = tag == 0   ? "Int"
+                                   : tag == 1 ? "String"
+                                   : tag == 2 ? "Bool"
+                                   : tag == 4 ? "Float"
+                                              : "Value";
+            std::string msg = std::string("runtime type mismatch: expected ") + expected;
+            if (blame != 0) {
+                const auto blame_bits = static_cast<std::uint64_t>(blame);
+                msg += std::format(" at {}:{}", (blame_bits >> 16) & 0xFFFFu, blame_bits & 0xFFFFu);
+            }
+            return evp->make_typed_error(msg, aura::diag::ErrorKind::TypeError).val;
+        },
+        static_cast<void*>(&ev));
+
     // Issue #5558: catch binds the cause string (IR Local operands[2]==1).
     // The cause lives in this evaluator's string heap; display reads the
     // JIT pool, so re-intern the bytes the way the vector walk does.

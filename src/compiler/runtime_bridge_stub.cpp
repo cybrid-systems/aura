@@ -142,6 +142,16 @@ extern "C" __attribute__((weak)) std::int64_t aura_fixnum_overflow_error(void) {
     return 33; // RefError 0 when the evaluator hook is not linked
 }
 
+// Issue #5933: no evaluator wired → generic RefError.
+extern "C" __attribute__((weak)) void
+aura_set_jit_cast_error(std::int64_t (* /*hook*/)(void*, std::int64_t, std::int64_t),
+                        void* /*user*/) {}
+
+extern "C" __attribute__((weak)) std::int64_t aura_cast_boundary_error(std::int64_t /*type_tag*/,
+                                                                       std::int64_t /*blame*/) {
+    return 33; // RefError 0
+}
+
 // Issue #5558: strong bodies are aura_jit_runtime.cpp. A non-JIT link of
 // the evaluator partition still registers the catch-cause arm; the no-op
 // keeps that link resolvable (Local then copies the error word).

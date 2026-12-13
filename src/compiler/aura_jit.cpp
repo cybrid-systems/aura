@@ -4857,8 +4857,12 @@ public:
                     return true;
                 }
                 auto val = load(inst.ops[1]);
+                // Issue #5933: ops[3] carries line<<16|col; pack it above
+                // the 8-bit type tag so a failed check reports blame.
+                const std::uint64_t packed_tag = static_cast<std::uint64_t>(inst.ops[2]) |
+                                                 (static_cast<std::uint64_t>(inst.ops[3]) << 8);
                 auto call = irb->CreateCall(llvm::FunctionCallee(fn_cast_op),
-                                            llvm::ArrayRef<llvm::Value*>{val, c64(inst.ops[2])});
+                                            llvm::ArrayRef<llvm::Value*>{val, c64(packed_tag)});
                 store(inst.ops[0], call);
                 return true;
             }

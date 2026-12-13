@@ -1,0 +1,6 @@
+;; Issue #5933: legal casts agree in every face.
+(display (cast "12" Int)) (newline)
+(display (cast 1 Int)) (newline)
+(display (cast "1.5" Float)) (newline)
+(display (cast 2 Float)) (newline)
+(display (cast 3 String)) (newline)

@@ -1,0 +1,2 @@
+;; Issue #5933: the tree walker evaluates a non-literal cast.
+(let ((n (cast (car (list "s")) Int))) (display n))

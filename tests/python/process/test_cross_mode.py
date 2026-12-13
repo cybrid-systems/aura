@@ -26,6 +26,7 @@ PARTS = (
     "xmode_when_unless",
     "xmode_workflow",
     "xmode_typecheck",
+    "xmode_type_matrix",
     "xmode_vector_math",
     "xmode_bytes",
 )
@@ -359,6 +360,16 @@ CASES = (
         5711,
         "test_bytes_same_on_all_faces",
         "xmode_bytes.BytesFaces.test_bytes_same_on_all_faces",
+    ),
+    (
+        5933,
+        "test_5933_typed_boundaries",
+        "xmode_type_matrix.TypeMatrix.test_5933_typed_boundaries",
+    ),
+    (
+        5933,
+        "test_5933_legal_casts_agree",
+        "xmode_type_matrix.TypeMatrix.test_5933_legal_casts_agree",
     ),
 )
 

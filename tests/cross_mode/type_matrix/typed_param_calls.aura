@@ -1,0 +1,8 @@
+;; Issue #5933: every call into an Int parameter is checked, including a
+;; call whose argument does not get a call-site cast.
+(define (f (: n Int)) n)
+(display (f (car (list "12"))))
+(display "\n")
+(display (f (car (list "zz"))))
+(display "\n")
+(display (f (car (list #t))))

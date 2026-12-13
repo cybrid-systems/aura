@@ -3,7 +3,9 @@
 
 #include "core/runtime_config.hh"
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
-#include <atomic> // std::memory_order_relaxed — lifetime_pin.hh uses std::atomic but doesn't include <atomic> itself (relies on transitive include from consumer TUs like render_primitives.cpp; we explicitly include it here since aura_jit_runtime.cpp doesn't pull it transitively).
+#include <atomic>
+#include <charconv>     // Issue #5933: full numeric string parse
+#include <system_error> // Issue #5933: std::errc // std::memory_order_relaxed — lifetime_pin.hh uses std::atomic but doesn't include <atomic> itself (relies on transitive include from consumer TUs like render_primitives.cpp; we explicitly include it here since aura_jit_runtime.cpp doesn't pull it transitively).
 #include "core/atomic_fence_port.h"
 
 #include "compiler/value_tags.h"       // Issue #5640: OSR cell/closure bridge tags
@@ -8003,6 +8005,35 @@ extern "C" int64_t aura_fixnum_overflow_error(void) {
     return hook(user);
 }
 
+// Issue #5933: a failed cast mints the evaluator's TypeError value with
+// the expected/got blame. Unwired (AOT / light link) → generic RefError.
+namespace {
+    struct CastErrorHook {
+        int64_t (*hook)(void*, int64_t, int64_t) = nullptr;
+        void* user = nullptr;
+    };
+    std::mutex g_cast_error_mtx;
+    CastErrorHook g_cast_error;
+} // namespace
+
+extern "C" void aura_set_jit_cast_error(int64_t (*hook)(void*, int64_t, int64_t), void* user) {
+    std::scoped_lock lock(g_cast_error_mtx);
+    g_cast_error = {hook, user};
+}
+
+extern "C" int64_t aura_cast_boundary_error(int64_t type_tag, int64_t blame) {
+    int64_t (*hook)(void*, int64_t, int64_t) = nullptr;
+    void* user = nullptr;
+    {
+        std::scoped_lock lock(g_cast_error_mtx);
+        hook = g_cast_error.hook;
+        user = g_cast_error.user;
+    }
+    if (hook == nullptr)
+        return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
+    return hook(user, type_tag, blame);
+}
+
 // Issue #5558: IR `Local` with operands[2]==1 unwraps an Error to the cause
 // the tree walker binds in catch. The host JIT has no evaluator in the
 // instruction, so the owner installs this hook. Unwired copies the word.
@@ -8279,32 +8310,62 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
     auto is_fixnum = [](int64_t v) { return (v & 1) == 0; }; // #4482
     // Issue #613: v2 float encoding — (v&3)==0 + range check.
     auto is_float = [](int64_t v) { return is_float_raw_v2(v); };
+    // Issue #5933: the JIT passes line<<16|col in the high bits of the
+    // tag operand. Tags 8..15 are the strict (checked, no conversion)
+    // form of 0..7 used by typed parameter / annotation boundaries.
+    const auto tag_bits = static_cast<std::uint64_t>(type_tag);
+    const int64_t blame = static_cast<int64_t>(tag_bits >> 8);
+    const int64_t raw_tag = static_cast<int64_t>(tag_bits & 0xFFu);
+    const bool strict = raw_tag >= 8;
+    const int64_t base_tag = strict ? raw_tag - 8 : raw_tag;
+    auto fail = [&](int64_t tag) -> int64_t { return aura_cast_boundary_error(tag, blame); };
+    // Issue #5933: a full numeric string, not a prefix. `atoll` accepted
+    // "12abc" and a failed parse became 0; the checked boundary only
+    // accepts what `string->number` would.
+    auto parse_int = [&](std::string_view text, int64_t& out) -> bool {
+        if (text.empty())
+            return false;
+        auto res = std::from_chars(text.data(), text.data() + text.size(), out);
+        return res.ec == std::errc{} && res.ptr == text.data() + text.size();
+    };
+    auto parse_float = [&](std::string_view text, double& out) -> bool {
+        if (text.empty())
+            return false;
+        auto res = std::from_chars(text.data(), text.data() + text.size(), out);
+        return res.ec == std::errc{} && res.ptr == text.data() + text.size();
+    };
 
-    switch (type_tag) {
-        case 0: { // Coerce to Int
+    switch (base_tag) {
+        case 0: { // Int
             if (is_fixnum(val))
                 return val;
+            if (strict)
+                return fail(0);
             if (is_bool(val))
                 return (val == 7) ? 2 : 0; // #t→1<<1=2, #f→0<<1=0
             if (is_string(val)) {
                 auto* s = aura_string_ref(val);
-                if (s && *s)
-                    return static_cast<int64_t>(std::atoll(s)) << 1;
+                int64_t parsed = 0;
+                if (s && parse_int(s, parsed))
+                    return static_cast<int64_t>(static_cast<std::uint64_t>(parsed) << 1);
+                return fail(0);
             }
             if (is_float(val)) {
                 std::uint64_t idx = float_idx_raw_v2(val);
                 double d = aura_float_ref(
                     static_cast<std::int64_t>(aura::compiler::types::make_float_raw_v2(idx)));
-                return static_cast<int64_t>(d) << 1;
+                return static_cast<int64_t>(d) * 2;
             }
-            return 0;
+            return fail(0);
         }
-        case 1: { // Coerce to String
+        case 1: { // String
             if (is_string(val))
                 return val;
+            if (strict)
+                return fail(1);
             std::string s;
             if (is_fixnum(val))
-                s = std::to_string(val >> 1);
+                s = std::to_string(val / 2);
             else if (is_bool(val))
                 s = (val == 7) ? "#t" : "#f";
             else if (is_float(val)) {
@@ -8313,25 +8374,33 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
                     static_cast<std::int64_t>(aura::compiler::types::make_float_raw_v2(idx)));
                 s = std::to_string(d);
             } else
-                return val;
+                return fail(1);
             return aura_alloc_string(s.c_str());
         }
-        case 2: {                      // Coerce to Bool
+        case 2: { // Bool
+            if (is_bool(val))
+                return val;
+            if (strict)
+                return fail(2);
             return (val == 3) ? 3 : 7; // #f=3, everything else #t=7
         }
-        case 4: { // Coerce to Float
+        case 4: { // Float
             if (is_float(val))
                 return val;
+            if (strict)
+                return fail(4);
             if (is_fixnum(val))
-                return aura_alloc_float(static_cast<double>(val >> 1));
+                return aura_alloc_float(static_cast<double>(val) / 2.0);
             if (is_string(val)) {
                 auto* s = aura_string_ref(val);
-                if (s && *s)
-                    return aura_alloc_float(std::stod(s));
+                double parsed = 0.0;
+                if (s && parse_float(s, parsed))
+                    return aura_alloc_float(parsed);
+                return fail(4);
             }
             if (is_bool(val))
                 return aura_alloc_float((val == 7) ? 1.0 : 0.0);
-            return val;
+            return fail(4);
         }
         default: // Dynamic / unknown: pass through
             return val;

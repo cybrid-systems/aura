@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Cross-mode type-system matrix.
+
+Issue #5933 starts the four-face regression net that later type-system
+issues extend: plain (default tree/IR file run), --typecheck, --ir and
+--jit. A case declares whether every executing face must agree on a
+success result or on a located type error.
+
+The matrix lives in tests/cross_mode/type_matrix/*.aura so a case can be
+run by hand with any face.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "python"))
+
+from _aura_harness import AURA_BIN  # noqa: E402
+
+CASES = ROOT / "tests" / "cross_mode" / "type_matrix"
+EXEC_FACES = (("plain", ()), ("ir", ("--ir",)), ("jit", ("--jit",)))
+
+ERROR_CASES = (
+    "typed_param_via_dynamic.aura",
+    "adt_field_string.aura",
+    "adt_field_then_arith.aura",
+    "cast_define_invalid.aura",
+    "cast_let_invalid.aura",
+    "typed_param_calls.aura",
+)
+
+
+def _env() -> dict[str, str]:
+    env = os.environ.copy()
+    for key in ("AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT"):
+        env.pop(key, None)
+    env["AURA_RUNTIME_DIR"] = str(ROOT)
+    return env
+
+
+def run_face(case: str, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(AURA_BIN), *args, str(CASES / case)],
+        cwd=CASES,
+        env=_env(),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+class TypeMatrix(unittest.TestCase):
+    def test_5933_typed_boundaries(self) -> None:
+        """Issue #5933: typed slots / explicit casts never invent a value."""
+        for case in ERROR_CASES:
+            seen = []
+            for face, args in EXEC_FACES:
+                done = run_face(case, args)
+                blob = done.stdout + done.stderr
+                self.assertNotEqual(done.returncode, 0, f"{case} {face}: {blob}")
+                self.assertIn("type error", blob, f"{case} {face}: {blob}")
+                self.assertNotIn("internal error", blob, f"{case} {face}: {blob}")
+                seen.append(done.stdout)
+            self.assertEqual(seen[0], seen[1], f"{case}: plain/ir stdout differ: {seen}")
+            self.assertEqual(seen[0], seen[2], f"{case}: plain/jit stdout differ: {seen}")
+
+    def test_5933_legal_casts_agree(self) -> None:
+        """Issue #5933: legal casts produce one result on every face."""
+        expected = "12\n1\n1.5\n2\n3\n"
+        for face, args in EXEC_FACES:
+            done = run_face("cast_legal.aura", args)
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 0, f"cast_legal {face}: {blob}")
+            self.assertEqual(done.stdout, expected, f"cast_legal {face}: {blob}")

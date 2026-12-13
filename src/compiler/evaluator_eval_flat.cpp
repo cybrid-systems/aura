@@ -1522,6 +1522,8 @@ struct TwCallMeta {
     // Issue #5700: package that defined the closure. The inline call does
     // not go through apply_closure, so the continued body reads this.
     std::uint16_t package_frame = 0;
+    // Issue #5933: per-parameter annotation tags (see Closure).
+    std::vector<std::uint8_t> param_annotation_tags;
     // Issue #4758: the (eval ...) program that owns flat / pool. The
     // inline call walks that flat after the caller's closure pin drops,
     // and a sweep erases an unreferenced closure. Copying the owner here
@@ -1543,6 +1545,7 @@ struct TwCallMeta {
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
         c.package_frame = package_frame;
+        c.param_annotation_tags = param_annotation_tags;
         c.program = program;
         return c;
     }
@@ -1580,6 +1583,7 @@ struct TwCallMeta {
         must_deopt_before_next_call = c.must_deopt_before_next_call;
         workspace_epoch = c.workspace_epoch;
         package_frame = c.package_frame;
+        param_annotation_tags = c.param_annotation_tags;
         program = c.program;
         if (c.params.size() <= inline_params.size()) {
             for (std::size_t i = 0; i < c.params.size(); ++i)
@@ -1765,6 +1769,7 @@ namespace {
         dst.must_deopt_before_next_call = src.must_deopt_before_next_call;
         dst.workspace_epoch = src.workspace_epoch;
         dst.package_frame = src.package_frame;
+        dst.param_annotation_tags = src.param_annotation_tags;
         dst.program = src.program;
         if (src.params.size() <= dst.inline_params.size()) {
             for (std::size_t i = 0; i < src.params.size(); ++i)
@@ -4479,6 +4484,51 @@ bool Evaluator::apply_closure_safe_fallback(ClosureId cid, std::span<const EvalV
     return false;
 }
 
+// Issue #5933: CastOp-style tag codes shared with the IR lowering:
+// 0=Int, 1=String, 2=Bool, 3=Dynamic, 4=Float. 255 = no annotation.
+static constexpr std::uint8_t kNoAnnotationTag = 255;
+
+static std::uint8_t runtime_tag_code(const types::EvalValue& v) {
+    if (types::is_int(v))
+        return 0;
+    if (types::is_string(v))
+        return 1;
+    if (types::is_bool(v))
+        return 2;
+    if (types::is_float(v))
+        return 4;
+    return 3; // Dynamic / structural
+}
+
+static std::uint8_t annotation_tag_from_name(std::string_view name) {
+    if (name == "Int")
+        return 0;
+    if (name == "String")
+        return 1;
+    if (name == "Bool")
+        return 2;
+    if (name == "Float")
+        return 4;
+    if (name == "Any" || name == "Dynamic" || name == ":?" || name == "_")
+        return 3;
+    return kNoAnnotationTag;
+}
+
+static const char* annotation_tag_name(std::uint8_t tag) {
+    switch (tag) {
+        case 0:
+            return "Int";
+        case 1:
+            return "String";
+        case 2:
+            return "Bool";
+        case 4:
+            return "Float";
+        default:
+            return "Value";
+    }
+}
+
 std::optional<EvalValue>
 Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> args, Closure& cl_copy,
                                    const aura::ast::FlatAST* snap_flat_4765,
@@ -4513,13 +4563,48 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
             user_arity_message(cl_copy.name, cl_copy.params.size(), cl_copy.dotted, args.size()));
         return std::nullopt;
     }
+    // Issue #5933: typed parameter contract. An annotated parameter is
+    // checked before binding; a mismatch is a TypeError value carrying
+    // blame, never a silent coercion. Float accepts an Int (widening).
+    std::vector<EvalValue> converted_args;
+    std::span<const EvalValue> bind_args = args;
+    if (!cl_copy.param_annotation_tags.empty()) {
+        const auto check_count = std::min(cl_copy.param_annotation_tags.size(), args.size());
+        for (std::size_t i = 0; i < check_count; ++i) {
+            const auto code = cl_copy.param_annotation_tags[i];
+            if (code == kNoAnnotationTag || code == 3)
+                continue;
+            const auto& arg = args[i];
+            const auto actual = runtime_tag_code(arg);
+            if (actual == code)
+                continue;
+            if (code == 4 && is_int(arg)) {
+                if (converted_args.empty())
+                    converted_args.assign(args.begin(), args.end());
+                converted_args[i] = make_float(static_cast<double>(as_int(arg)));
+                bind_args = converted_args;
+                continue;
+            }
+            std::string msg = std::string("runtime type mismatch: expected ") +
+                              annotation_tag_name(code) + ", got " + annotation_tag_name(actual);
+            if (!cl_copy.name.empty())
+                msg += " (in " + cl_copy.name + ")";
+            if (cl_copy.flat && cl_copy.body_id != aura::ast::NULL_NODE) {
+                const auto line = cl_copy.flat->line(cl_copy.body_id);
+                const auto col = cl_copy.flat->col(cl_copy.body_id);
+                if (line != 0)
+                    msg += std::format(" at {}:{}", line, col);
+            }
+            return make_typed_error(msg, aura::diag::ErrorKind::TypeError);
+        }
+    }
     // Issue #5532: the three binding arrays grow once per parameter.
     ne.reserve_bindings(cl_copy.params.size());
     if (cl_copy.dotted) {
         // Dotted rest param: bind named params, collect rest into list
         std::size_t named_count = cl_copy.params.size() - 1;
-        for (std::size_t i = 0; i < named_count && i < args.size(); ++i)
-            ne.bind_symid(cl_copy.params[i], args[i]); // Issue #145: SymId
+        for (std::size_t i = 0; i < named_count && i < bind_args.size(); ++i)
+            ne.bind_symid(cl_copy.params[i], bind_args[i]); // Issue #145: SymId
         // Collect remaining args into a pair list for the rest param.
         // Issue #4733: mint_pair holds alloc_storage_lock_ across the
         // size+append+index. A raw pairs_.push_back here let two fiber
@@ -4527,14 +4612,14 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
         // argument / "car: not a pair") or race the vector growth
         // (vector::reserve length_error / heap corruption).
         types::EvalValue rest = make_void();
-        for (std::size_t i = args.size(); i > named_count; --i) {
-            const auto pid = mint_pair(args[i - 1], rest, /*check_quota=*/false);
+        for (std::size_t i = bind_args.size(); i > named_count; --i) {
+            const auto pid = mint_pair(bind_args[i - 1], rest, /*check_quota=*/false);
             rest = make_pair(pid);
         }
         ne.bind_symid(cl_copy.params.back(), rest);
     } else {
-        for (std::size_t i = 0; i < cl_copy.params.size() && i < args.size(); ++i)
-            ne.bind_symid(cl_copy.params[i], args[i]); // Issue #145: SymId
+        for (std::size_t i = 0; i < cl_copy.params.size() && i < bind_args.size(); ++i)
+            ne.bind_symid(cl_copy.params[i], bind_args[i]); // Issue #145: SymId
     }
     if (cl_copy.flat) {
         // Issue #223: check if the closure's bridge is stale
@@ -5504,40 +5589,6 @@ static aura::core::TypeTag runtime_type_tag(const types::EvalValue& v) {
     if (types::is_hash(v))
         return aura::core::TypeTag::HASH;
     return aura::core::TypeTag::DYNAMIC;
-}
-
-static std::string type_tag_name(aura::core::TypeTag tag) {
-    switch (tag) {
-        case aura::core::TypeTag::INT:
-            return "Int";
-        case aura::core::TypeTag::FLOAT:
-            return "Float";
-        case aura::core::TypeTag::BOOL:
-            return "Bool";
-        case aura::core::TypeTag::STRING:
-            return "String";
-        case aura::core::TypeTag::PAIR:
-            return "Pair";
-        case aura::core::TypeTag::CLOSURE:
-            return "Closure";
-        case aura::core::TypeTag::VECTOR:
-            return "Vector";
-        case aura::core::TypeTag::HASH:
-            return "Hash";
-        default:
-            return "Dynamic";
-    }
-}
-
-// Issue #146 Phase 2: thin legacy wrapper around the pure
-// `coerce_value_pure` in `aura::compiler::pure`. Mirrors the
-// legacy bool API; the underlying Result<void> is discarded.
-// The 1 existing call site (L18281) keeps using the bool
-// interface; new code can use `coerce_value_pure` directly
-// for monadic composition.
-static bool coerce_value(types::EvalValue& val, aura::core::TypeTag from, aura::core::TypeTag to,
-                         ::aura::compiler::LockedStringHeap& heap) {
-    return aura::compiler::pure::coerce_value_pure(val, from, to, heap).has_value();
 }
 
 // ── Phase 4: FlatAST tree-walker evaluator (EvalValue) ───────
@@ -11471,23 +11522,72 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
             me.bind(std::string(var_name), make_cell(ci));
         }
     }
-    // Runtime type check: compare value type against annotation
-    if (type_registry_ && annot_id < f->size()) {
-        auto expected_type_id = f->type_id(annot_id);
-        if (expected_type_id != 0) {
-            auto& treg = *static_cast<aura::core::TypeRegistry*>(type_registry_);
-            auto expected_tag = treg.tag_of(aura::core::TypeId{expected_type_id, 1});
-            auto actual_tag = runtime_type_tag(*child_result);
-            if (actual_tag != expected_tag && actual_tag != aura::core::TypeTag::DYNAMIC) {
-                auto& val = *child_result;
-                // Attempt coercion at runtime
-                bool coerced = coerce_value(val, actual_tag, expected_tag, string_heap_);
-                if (!coerced) {
-                    std::string expected_name(
-                        treg.format_type(aura::core::TypeId{expected_type_id, 1}));
-                    std::string actual_name = type_tag_name(actual_tag);
-                    std::println(std::cerr, "type warning: expected {}, got {}\n", expected_name,
-                                 actual_name);
+    // Issue #5933: `(: name T e)` is a typed boundary. Int/String/Bool
+    // are checked (a mismatch is a TypeError value, not a warning);
+    // Float keeps the Int widening (#4426).
+    {
+        auto actual_tag = runtime_type_tag(*child_result);
+        std::uint8_t expected_code = kNoAnnotationTag;
+        if (type_registry_ && annot_id < f->size()) {
+            auto expected_type_id = f->type_id(annot_id);
+            if (expected_type_id != 0) {
+                auto& treg = *static_cast<aura::core::TypeRegistry*>(type_registry_);
+                auto named_tag = treg.tag_of(aura::core::TypeId{expected_type_id, 1});
+                switch (named_tag) {
+                    case aura::core::TypeTag::INT:
+                        expected_code = 0;
+                        break;
+                    case aura::core::TypeTag::STRING:
+                        expected_code = 1;
+                        break;
+                    case aura::core::TypeTag::BOOL:
+                        expected_code = 2;
+                        break;
+                    case aura::core::TypeTag::FLOAT:
+                        expected_code = 4;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        if (expected_code == kNoAnnotationTag) {
+            auto type_name = p->resolve(static_cast<aura::ast::SymId>(v.sym_id));
+            expected_code = annotation_tag_from_name(type_name);
+        }
+        if (expected_code != kNoAnnotationTag && expected_code != 3 &&
+            actual_tag != aura::core::TypeTag::DYNAMIC) {
+            const bool is_float_widening =
+                expected_code == 4 && actual_tag == aura::core::TypeTag::INT;
+            if (is_float_widening) {
+                *child_result = make_float(static_cast<double>(as_int(*child_result)));
+            } else {
+                const auto actual_code = runtime_tag_code(*child_result);
+                // Existing contract (issue-19): an Int annotation accepts
+                // a fully numeric string and converts it. A non-numeric
+                // string still fails below.
+                if (expected_code == 0 && actual_code == 1) {
+                    const auto sidx = as_string_idx(*child_result);
+                    std::int64_t parsed = 0;
+                    const auto text = sidx < string_heap_.size() ? string_heap_.view_at(sidx)
+                                                                 : std::string_view{};
+                    auto res = std::from_chars(text.data(), text.data() + text.size(), parsed);
+                    if (!text.empty() && res.ec == std::errc{} &&
+                        res.ptr == text.data() + text.size()) {
+                        *child_result = make_int_or_promote(parsed);
+                        return FlatStep::ret(child_result);
+                    }
+                }
+                if (actual_code != expected_code) {
+                    std::string msg = std::string("runtime type mismatch: expected ") +
+                                      annotation_tag_name(expected_code) + ", got " +
+                                      annotation_tag_name(actual_code);
+                    auto line = f->line(annot_id);
+                    auto col = f->col(annot_id);
+                    if (line != 0)
+                        msg += std::format(" at {}:{}", line, col);
+                    return FlatStep::ret(
+                        EvalResult(make_typed_error(msg, aura::diag::ErrorKind::TypeError)));
                 }
             }
         }
@@ -11495,6 +11595,103 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
     return FlatStep::ret(child_result);
 
     return FlatStep::fall();
+}
+
+// Issue #5933: the default tree walker had no Coercion arm, so every
+// non-literal `(cast e T)` died with "eval_flat: unsupported node type".
+// Explicit casts keep conversion semantics; a failed conversion is a
+// TypeError value carrying blame (not a generic 0).
+Evaluator::FlatStep Evaluator::eval_flat_on_coercion(EvalFlatCursor& cur,
+                                                     const aura::ast::NodeView& v,
+                                                     const Env& eval_env) {
+    auto& f = cur.f;
+    auto& p = cur.p;
+    if (v.children.empty())
+        return FlatStep::ret(EvalResult(make_void()));
+    auto child_result = eval_flat(*f, *p, v.child(0), eval_env);
+    if (!child_result)
+        return FlatStep::ret(std::move(child_result));
+    const std::uint32_t type_tag = static_cast<std::uint32_t>(v.int_value) & 0xFFu;
+    auto fail = [&](const char* expected) -> FlatStep {
+        std::string msg = std::string("runtime type mismatch: expected ") + expected + ", got " +
+                          annotation_tag_name(runtime_tag_code(*child_result));
+        const auto line = f->line(cur.current_id);
+        const auto col = f->col(cur.current_id);
+        if (line != 0)
+            msg += std::format(" at {}:{}", line, col);
+        return FlatStep::ret(EvalResult(make_typed_error(msg, aura::diag::ErrorKind::TypeError)));
+    };
+    auto parse_int_text = [](std::string_view text, std::int64_t& out) -> bool {
+        if (text.empty())
+            return false;
+        auto res = std::from_chars(text.data(), text.data() + text.size(), out);
+        return res.ec == std::errc{} && res.ptr == text.data() + text.size();
+    };
+    auto parse_float_text = [](std::string_view text, double& out) -> bool {
+        if (text.empty())
+            return false;
+        auto res = std::from_chars(text.data(), text.data() + text.size(), out);
+        return res.ec == std::errc{} && res.ptr == text.data() + text.size();
+    };
+    switch (type_tag) {
+        case 0: { // Int
+            if (is_int(*child_result))
+                return FlatStep::ret(child_result);
+            if (is_string(*child_result)) {
+                const auto sidx = as_string_idx(*child_result);
+                std::int64_t parsed = 0;
+                if (sidx >= string_heap_.size() ||
+                    !parse_int_text(string_heap_.view_at(sidx), parsed))
+                    return fail("Int");
+                return FlatStep::ret(EvalResult(make_int_or_promote(parsed)));
+            }
+            if (is_bool(*child_result))
+                return FlatStep::ret(EvalResult(make_int(as_bool(*child_result) ? 1 : 0)));
+            if (is_float(*child_result))
+                return FlatStep::ret(EvalResult(
+                    make_int_or_promote(static_cast<std::int64_t>(as_float(*child_result)))));
+            return fail("Int");
+        }
+        case 1: { // String
+            if (is_string(*child_result))
+                return FlatStep::ret(child_result);
+            std::string text;
+            if (is_int(*child_result))
+                text = std::to_string(as_int(*child_result));
+            else if (is_bool(*child_result))
+                text = as_bool(*child_result) ? "#t" : "#f";
+            else if (is_float(*child_result))
+                text = std::to_string(as_float(*child_result));
+            else
+                return fail("String");
+            return FlatStep::ret(EvalResult(make_string(push_string_heap(std::move(text)))));
+        }
+        case 2: { // Bool
+            if (is_bool(*child_result))
+                return FlatStep::ret(child_result);
+            return FlatStep::ret(EvalResult(make_bool(is_truthy(*child_result))));
+        }
+        case 4: { // Float
+            if (is_float(*child_result))
+                return FlatStep::ret(child_result);
+            if (is_int(*child_result))
+                return FlatStep::ret(
+                    EvalResult(make_float(static_cast<double>(as_int(*child_result)))));
+            if (is_string(*child_result)) {
+                const auto sidx = as_string_idx(*child_result);
+                double parsed = 0.0;
+                if (sidx >= string_heap_.size() ||
+                    !parse_float_text(string_heap_.view_at(sidx), parsed))
+                    return fail("Float");
+                return FlatStep::ret(EvalResult(make_float(parsed)));
+            }
+            if (is_bool(*child_result))
+                return FlatStep::ret(EvalResult(make_float(as_bool(*child_result) ? 1.0 : 0.0)));
+            return fail("Float");
+        }
+        default: // Dynamic / unknown: pass through
+            return FlatStep::ret(child_result);
+    }
 }
 
 Evaluator::FlatStep Evaluator::eval_flat_on_quote(EvalFlatCursor& cur, const aura::ast::NodeView& v,
@@ -12246,6 +12443,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
 
         // Count fields to determine if zero-arg constructor
         int field_count = 0;
+        // Issue #5933: remember each declared field type so construction
+        // can check the runtime value (the body is shared by all faces).
+        std::vector<std::uint8_t> field_tags;
         {
             aura::ast::NodeId fields_node = quoted;
             auto fv = f->get_core(fields_node);
@@ -12256,6 +12456,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
                 if (fnv.tag != aura::ast::NodeTag::Pair || fnv.children.empty())
                     break;
                 field_count++;
+                std::uint8_t code = kNoAnnotationTag;
+                auto type_node = f->get_core(fnv.child(0));
+                if (type_node.tag == aura::ast::NodeTag::Variable)
+                    code = annotation_tag_from_name(p->resolve(type_node.sym_id));
+                field_tags.push_back(code);
                 if (fnv.children.size() >= 2)
                     fields_node = fnv.child(1);
                 else
@@ -12265,7 +12470,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_definetype(EvalFlatCursor& cur,
         if (field_count == 0) {
             me.bind(ctor_name, make_adt_zero_arg_ctor(tag_str));
         } else {
-            register_adt_ctor(ctor_name, tag_str, field_count);
+            register_adt_ctor(ctor_name, tag_str, field_count, std::move(field_tags));
         }
     }
     return FlatStep::ret(EvalResult(make_void()));
@@ -12707,6 +12912,18 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
         Closure cl{"", std::move(params), f, p, body_id, cap_id, dotted, target};
         cl.program = eval_program_owner;
         cl.arena_frame_id = req_arena_fid;
+        // Issue #5933: carry the parameter contract with the closure so
+        // every apply checks it, independent of the caller's lowering path.
+        cl.param_annotation_tags.reserve(v.param_annotations.size());
+        for (auto ann_id : v.param_annotations) {
+            std::uint8_t code = kNoAnnotationTag;
+            if (ann_id != aura::ast::NULL_NODE) {
+                auto av = f->get(ann_id);
+                if (av.tag == aura::ast::NodeTag::TypeAnnotation)
+                    code = annotation_tag_from_name(p->resolve(av.sym_id));
+            }
+            cl.param_annotation_tags.push_back(code);
+        }
         // Issue #1365: stamp bridge_epoch at construction
         stamp_closure_bridge_epoch(cl);
         // Issue #5532: a fresh cid is not in any TLS cache.
@@ -13897,6 +14114,34 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 ErrorKind::ArityMismatch,
                 user_arity_message(arity_name, cl.params.size(), cl.dotted, provided.size()),
                 aura::diag::SourceLocation{line, col, diag_fid_4916(f)}, current_id}));
+        }
+        // Issue #5933: the inline TCO path binds the body directly (and a
+        // leaf body returns a parameter without a frame), so the typed
+        // parameter contract has to run here as well. Float widens an Int.
+        if (!cl.param_annotation_tags.empty()) {
+            const auto check_count = std::min(cl.param_annotation_tags.size(), provided.size());
+            for (std::size_t i = 0; i < check_count; ++i) {
+                const auto code = cl.param_annotation_tags[i];
+                if (code == kNoAnnotationTag || code == 3)
+                    continue;
+                const auto actual = runtime_tag_code(provided[i]);
+                if (actual == code)
+                    continue;
+                if (code == 4 && is_int(provided[i])) {
+                    provided[i] = make_float(static_cast<double>(as_int(provided[i])));
+                    continue;
+                }
+                std::string msg = std::string("runtime type mismatch: expected ") +
+                                  annotation_tag_name(code) + ", got " +
+                                  annotation_tag_name(actual);
+                if (!cl.name.empty())
+                    msg += " (in " + cl.name + ")";
+                const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+                const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
+                msg += std::format(" at {}:{}", line, col);
+                return FlatStep::ret(
+                    EvalResult(make_typed_error(msg, aura::diag::ErrorKind::TypeError)));
+            }
         }
         // Issue #5838 phase 3/4: a leaf-bodied closure needs no call frame.
         // The workspace epoch check above already validated a workspace
@@ -15793,6 +16038,36 @@ Evaluator::FlatStep Evaluator::eval_flat_on_inline_lambda(EvalFlatCursor& cur,
                 Diagnostic{ErrorKind::ArityMismatch,
                            user_arity_message("lambda", pspan.size(), dotted, provided.size()),
                            aura::diag::SourceLocation{line, col, diag_fid_4916(f)}, current_id}));
+        }
+        // Issue #5933: an inline lambda is a typed boundary too — check
+        // its parameter annotations before binding (Float widens Int).
+        if (!callee.param_annotations.empty()) {
+            const auto check_count = std::min(callee.param_annotations.size(), provided.size());
+            for (std::size_t i = 0; i < check_count; ++i) {
+                if (callee.param_annotations[i] == aura::ast::NULL_NODE)
+                    continue;
+                auto ann = f->get(callee.param_annotations[i]);
+                if (ann.tag != aura::ast::NodeTag::TypeAnnotation)
+                    continue;
+                const auto code = annotation_tag_from_name(p->resolve(ann.sym_id));
+                if (code == kNoAnnotationTag || code == 3)
+                    continue;
+                const auto actual = runtime_tag_code(provided[i]);
+                if (actual == code)
+                    continue;
+                if (code == 4 && is_int(provided[i])) {
+                    provided[i] = make_float(static_cast<double>(as_int(provided[i])));
+                    continue;
+                }
+                std::string msg = std::string("runtime type mismatch: expected ") +
+                                  annotation_tag_name(code) + ", got " +
+                                  annotation_tag_name(actual);
+                const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
+                const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
+                msg += std::format(" at {}:{}", line, col);
+                return FlatStep::ret(
+                    EvalResult(make_typed_error(msg, aura::diag::ErrorKind::TypeError)));
+            }
         }
         std::vector<EvalValue> iargs;
         TwPinMany pin_iargs(iargs);
@@ -18685,6 +18960,16 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                 case aura::ast::NodeTag::TypeAnnotation: {
                     {
                         auto step = eval_flat_on_typeannotation(cursor, v, eval_env);
+                        if (step.kind == FlatStep::Kind::Cont)
+                            continue;
+                        if (step.kind == FlatStep::Kind::Ret)
+                            return std::move(*step.value);
+                        break;
+                    }
+                }
+                case aura::ast::NodeTag::Coercion: {
+                    {
+                        auto step = eval_flat_on_coercion(cursor, v, eval_env);
                         if (step.kind == FlatStep::Kind::Cont)
                             continue;
                         if (step.kind == FlatStep::Kind::Ret)

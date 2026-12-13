@@ -2185,6 +2185,10 @@ export struct Closure {
     // package stack. The move operations must copy it; a defaulted move
     // would not, because this type defines its own.
     std::uint16_t package_frame = 0;
+    // Issue #5933: per-parameter annotation tags (0=Int, 1=String, 2=Bool,
+    // 4=Float, 255=none). apply_closure checks them at the call boundary;
+    // empty means no parameter carries an annotation.
+    std::vector<std::uint8_t> param_annotation_tags;
 
     Closure() = default;
     ~Closure() = default;
@@ -2223,7 +2227,8 @@ export struct Closure {
         , must_deopt_before_next_call(o.must_deopt_before_next_call)
         , linear_state(o.linear_state)
         , workspace_epoch(o.workspace_epoch)
-        , package_frame(o.package_frame) {
+        , package_frame(o.package_frame)
+        , param_annotation_tags(std::move(o.param_annotation_tags)) {
         o.tombstone_for_views();
         o.must_deopt_before_next_call = false;
         o.linear_state = 0;
@@ -2247,6 +2252,7 @@ export struct Closure {
             linear_state = o.linear_state;
             workspace_epoch = o.workspace_epoch;
             package_frame = o.package_frame;
+            param_annotation_tags = std::move(o.param_annotation_tags);
             o.tombstone_for_views();
             o.must_deopt_before_next_call = false;
             o.linear_state = 0;
@@ -2575,6 +2581,7 @@ namespace primitives_detail {
             // once and ask the collector to sweep before the next error.
             if (state != nullptr && !state->exhaust_warned) {
                 state->exhaust_warned = true;
+                // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
                 std::fprintf(stderr,
                              "aura: error-cause store exhausted (%zu live); "
                              "further errors report the empty cause\n",
@@ -8281,6 +8288,8 @@ private:
     [[nodiscard]] FlatStep eval_flat_on_typeannotation(EvalFlatCursor& cur,
                                                        const aura::ast::NodeView& v,
                                                        const Env& eval_env);
+    [[nodiscard]] FlatStep eval_flat_on_coercion(EvalFlatCursor& cur, const aura::ast::NodeView& v,
+                                                 const Env& eval_env);
     [[nodiscard]] FlatStep eval_flat_on_quote(EvalFlatCursor& cur, const aura::ast::NodeView& v,
                                               const Env& eval_env);
     [[nodiscard]] FlatStep eval_flat_on_set(EvalFlatCursor& cur, const aura::ast::NodeView& v,
@@ -8697,7 +8706,8 @@ private:
     // (require kCapWildcard to invoke).
     void backfill_capability_tiers();
     // Dynamic ADT ctor registration (define-type eval path).
-    void register_adt_ctor(const std::string& ctor_name, types::EvalValue tag_str, int field_count);
+    void register_adt_ctor(const std::string& ctor_name, types::EvalValue tag_str, int field_count,
+                           std::vector<std::uint8_t> field_tags = {});
     [[nodiscard]] types::EvalValue make_adt_zero_arg_ctor(types::EvalValue tag_str);
     // Callback passed to primitives_detail::register_* helpers.
     // Issue #1439: *-stats names go to ObservabilityPrims internal table only

@@ -1,0 +1,5 @@
+;; Issue #5933: an Int parameter keeps its contract when the argument is
+;; dynamic. Every face must report a type error, never print 0.
+(define (f (: n Int)) n)
+(define (dyn) (car (list "s")))
+(display (f (dyn)))

@@ -150,6 +150,17 @@ static std::uint32_t type_tag_for_coercion(aura::core::TypeId tid,
     }
 }
 
+// Issue #5933: a typed boundary (parameter slot, annotation, ADT field)
+// is a contract, not a conversion. Tags 8..10 are the checked Int/String/
+// Bool forms: the runtime reports a TypeError instead of coercing. Float
+// keeps tag 4 because an Int is a legal widening to Float.
+static constexpr std::uint32_t kStrictCastTagOffset = 8;
+static std::uint32_t checked_cast_tag(std::uint32_t base_tag) {
+    if (base_tag == 0 || base_tag == 1 || base_tag == 2)
+        return base_tag + kStrictCastTagOffset;
+    return base_tag;
+}
+
 // Issue #1925: can we elide a CastOp at lower time?
 //   - identity type_id match
 //   - Dynamic target (type_tag==3) passthrough
@@ -357,26 +368,69 @@ static std::uint32_t lower_flat_coercion(
         entry_narrow_ev != 0 ? entry_narrow_ev : state.current_narrowing_evidence;
     // Issue #691 / #1925: expanded lower-time elision (identity,
     // Dynamic passthrough, narrow_ev + type match).
+    // Issue #5933: distinguish the parser's explicit `(cast e T)` from a
+    // CoercionNode the type checker inserted. The explicit node was built
+    // with type_id 0, so the checker later stores the inner type there;
+    // an inserted node stores the target type. A mismatch between the
+    // stored tag and the cast's type_tag therefore means "explicit".
+    bool explicit_cast = target_type_id == 0;
+    if (!explicit_cast && state.type_reg && type_tag <= 4) {
+        const auto stored_tag = state.type_reg->tag_of(aura::core::TypeId{target_type_id, 1});
+        const bool matches = (type_tag == 0 && stored_tag == aura::core::TypeTag::INT) ||
+                             (type_tag == 1 && stored_tag == aura::core::TypeTag::STRING) ||
+                             (type_tag == 2 && stored_tag == aura::core::TypeTag::BOOL) ||
+                             (type_tag == 4 && stored_tag == aura::core::TypeTag::FLOAT);
+        explicit_cast = !matches;
+    }
     // Issue #1425 / #2025 / #2624 AC2: identity elision → no CastOp, no meta stamp.
-    if (can_elide_coercion_cast(target_type_id, inner_type_id, type_tag, narrow_ev,
-                                state.type_reg)) {
+    // An explicit cast is never elided: `(cast "12" Int)` must run its
+    // conversion even though the checker stamped the inner String type.
+    if (!explicit_cast && can_elide_coercion_cast(target_type_id, inner_type_id, type_tag,
+                                                  narrow_ev, state.type_reg)) {
         return inner;
     }
     auto slot = state.alloc_local();
     std::uint32_t blame_loc =
         (static_cast<std::uint32_t>(v.line) << 16) | (static_cast<std::uint32_t>(v.col) & 0xFFFFu);
+    // Inserted CoercionNodes are typed boundaries and CHECK; an explicit
+    // `(cast e T)` keeps conversion semantics (`(cast "12" Int)` → 12,
+    // `(cast "x" Int)` → TypeError).
+    const std::uint32_t emit_tag = explicit_cast ? type_tag : checked_cast_tag(type_tag);
+    // An explicit cast's stored type_id is the INNER type (parser built it
+    // with 0), so DCE would erase the conversion as an identity cast.
+    // Point the instruction at the real target type instead.
+    std::uint32_t cast_type_id = target_type_id;
+    if (explicit_cast && state.type_reg) {
+        const auto pick = [&](aura::core::TypeId t) { return t.index; };
+        switch (type_tag) {
+            case 0:
+                cast_type_id = pick(state.type_reg->int_type());
+                break;
+            case 1:
+                cast_type_id = pick(state.type_reg->string_type());
+                break;
+            case 2:
+                cast_type_id = pick(state.type_reg->bool_type());
+                break;
+            case 4:
+                cast_type_id = pick(state.type_reg->lookup_type("Float"));
+                break;
+            default:
+                break;
+        }
+    }
     // CastOp type_id = coercion target type (stored on the Coercion node)
     // blame info is carried via blame_loc operand and source_id, not type_id
     // Issue #629 / #691 / #1925: attach narrow_evidence to coercion CastOps
     // from entry provenance or enclosing if-branch context.
     if (narrow_ev != 0) {
-        state.emit_with_metadata(IROpcode::CastOp, target_type_id, 0, 0, narrow_ev, slot, inner,
-                                 type_tag, blame_loc);
+        state.emit_with_metadata(IROpcode::CastOp, cast_type_id, 0, 0, narrow_ev, slot, inner,
+                                 emit_tag, blame_loc);
     } else {
-        state.emit_with_type(IROpcode::CastOp, target_type_id, slot, inner, type_tag, blame_loc);
+        state.emit_with_type(IROpcode::CastOp, cast_type_id, slot, inner, emit_tag, blame_loc);
     }
     // Issue #2624 Phase A: non-elided CoercionNode → CastOp + typed meta.
-    stamp_last_castop_typed_meta(state, inner_type_id, target_type_id, narrow_ev, type_tag);
+    stamp_last_castop_typed_meta(state, inner_type_id, cast_type_id, narrow_ev, emit_tag);
     return slot;
 }
 
@@ -418,17 +472,22 @@ static std::uint32_t lower_flat_type_annotation(
                                     state.type_reg)) {
             return inner_slot;
         }
+        // Issue #5933: `(: x T e)` checks a non-literal value. It keeps
+        // the conversion tag because issue-19's contract accepts a
+        // numeric string ("42") for an Int annotation; a failed
+        // conversion is a TypeError instead of a silent 0.
+        const std::uint32_t emit_tag = type_tag;
         auto slot = state.alloc_local();
         std::uint32_t blame_loc = 0;
         if (narrow_ev != 0) {
             state.emit_with_metadata(IROpcode::CastOp, target_id, 0, 0, narrow_ev, slot, inner_slot,
-                                     type_tag, blame_loc);
+                                     emit_tag, blame_loc);
         } else {
-            state.emit_with_type(IROpcode::CastOp, target_id, slot, inner_slot, type_tag,
+            state.emit_with_type(IROpcode::CastOp, target_id, slot, inner_slot, emit_tag,
                                  blame_loc);
         }
         // Issue #2624 Phase A: stamp src/dst typed meta (non-elided).
-        stamp_last_castop_typed_meta(state, inner_type_id, target_id, narrow_ev, type_tag);
+        stamp_last_castop_typed_meta(state, inner_type_id, target_id, narrow_ev, emit_tag);
         return slot;
     }
     return inner_slot;
@@ -1046,18 +1105,22 @@ static std::uint32_t lower_flat_lambda(
             if (!named)
                 continue;
             const auto tag = state.type_reg->tag_of(*named);
-            if (tag == aura::core::TypeTag::FLOAT) {
-                // Issue #4426: a Float parameter converts at entry. The
-                // call's FlatAST does not carry the callee param type, so
-                // the call-arg CastOp is skipped. Tag 4 is not Dynamic.
-                const auto cast_tag = type_tag_for_coercion(*named, state.type_reg);
-                if (cast_tag == 4) {
-                    auto cast_slot = state.alloc_local();
-                    state.emit_with_type(IROpcode::CastOp, named->index, cast_slot, slot, cast_tag,
-                                         0);
-                    stamp_last_castop_typed_meta(state, /*src=*/0, named->index, 0, cast_tag);
-                    state.scopes.back()[param_names[i]] = Binding{BindingKind::Local, cast_slot};
-                }
+            // Issue #5933: every annotated value parameter is checked at
+            // entry, independent of the caller's lowering path. b01/c01
+            // showed a call-site CastOp is inserted for some argument
+            // shapes and not others; the callee owns the contract.
+            const auto base_tag = type_tag_for_coercion(*named, state.type_reg);
+            if (tag == aura::core::TypeTag::FLOAT || base_tag == 0 || base_tag == 1 ||
+                base_tag == 2) {
+                // Float converts an Int at entry (#4426). Int/String/Bool
+                // use the strict tag: a non-matching runtime value raises
+                // a TypeError instead of becoming 0.
+                auto cast_slot = state.alloc_local();
+                state.emit_with_type(IROpcode::CastOp, named->index, cast_slot, slot,
+                                     checked_cast_tag(base_tag), 0);
+                stamp_last_castop_typed_meta(state, /*src=*/0, named->index, 0,
+                                             checked_cast_tag(base_tag));
+                state.scopes.back()[param_names[i]] = Binding{BindingKind::Local, cast_slot};
                 continue;
             }
             // Int/Bool/String/pair/record/... annotations carry a static
@@ -2266,17 +2329,21 @@ static std::uint32_t lower_call_general(
                         state.alloc_local();
                         continue;
                     }
+                    // Issue #5933: a call argument landing in a typed
+                    // parameter is a contract boundary — use the checked
+                    // tag (Float keeps its widening conversion).
+                    const auto emit_tag = checked_cast_tag(cast_tag);
                     auto cast_slot = state.alloc_local();
                     if (narrow_ev != 0) {
                         state.emit_with_metadata(IROpcode::CastOp, expected_type.index, 0, 0,
-                                                 narrow_ev, cast_slot, val_slot, cast_tag, 0);
+                                                 narrow_ev, cast_slot, val_slot, emit_tag, 0);
                     } else {
                         state.emit_with_type(IROpcode::CastOp, expected_type.index, cast_slot,
-                                             val_slot, cast_tag, 0);
+                                             val_slot, emit_tag, 0);
                     }
                     // Issue #2624 Phase A: stamp src/dst typed meta (non-elided).
                     stamp_last_castop_typed_meta(state, arg_type, expected_type.index, narrow_ev,
-                                                 cast_tag);
+                                                 emit_tag);
                     state.emit(IROpcode::Local, arg_base + static_cast<std::uint32_t>(i - 1),
                                cast_slot);
                     state.alloc_local();
