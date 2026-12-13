@@ -3682,6 +3682,12 @@ aura_add_issue_test(test_gc_budget_native)
 aura_issue_test_link_light(test_gc_budget_native)
 add_dependencies(all_test_issue_targets test_gc_budget_native)
 
+# Issue #5929: the TLAB fast path is off from the start of the incremental
+# root snapshot until the cycle is active (drain/activation window).
+aura_add_issue_test(test_gc_tlab_cycle_start)
+aura_issue_test_link_light(test_gc_tlab_cycle_start)
+add_dependencies(all_test_issue_targets test_gc_tlab_cycle_start)
+
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.
 aura_add_issue_test(test_jit_aot_hot_update_unit_batch)

@@ -4828,6 +4828,7 @@ bool Evaluator::inc_gc_in_root_scan() const noexcept {
 
 void Evaluator::inc_gc_abort() noexcept {
     inc_gc_marking_.store(false, std::memory_order_release);
+    inc_gc_starting_.store(false, std::memory_order_release);
     inc_gc_active_.store(false, std::memory_order_release);
     aura_gc_set_scheduler_work_pending(false);
     sticky_pair_cards_.clear_all();
@@ -5065,6 +5066,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                     aura_float_pool_free_snapshot(st.float_free_at_mark);
                 st.float_mint_limit = aura_float_pool_mint_limit();
                 {
+                    // Issue #5929 invariant: the drain runs inside the
+                    // cycle-start window, so no TLAB fast path can refill
+                    // between the drain and the active switch.
+                    contract_assert(inc_gc_starting_.load(std::memory_order_relaxed));
                     std::scoped_lock lock(alloc_storage_lock_);
                     drain_all_pair_tlabs_locked();
                     st.n_pairs = pairs_.size();
@@ -5270,6 +5275,26 @@ bool Evaluator::reclaim_tw_incremental_step(
 
     // ── Phase 1: Idle -> StartCycle (Root Snapshot STW) ────────────────────
     if (st.phase == IncGcState::Phase::Idle) {
+        // Issue #5929: the drain of every PairTlab and the switch to the
+        // slow allocation path are separated by the root scan. The whole
+        // window is inside the STW, but mark it explicitly: the TLAB fast
+        // path checks this flag, so a future edit that releases the STW here
+        // cannot let a refill take a freelist slot without note-reuse.
+        struct IncGcStartingGuard {
+            explicit IncGcStartingGuard(std::atomic<bool>& flag) noexcept
+                : flag_(flag) {
+                flag_.store(true, std::memory_order_release);
+            }
+            ~IncGcStartingGuard() noexcept { flag_.store(false, std::memory_order_release); }
+            IncGcStartingGuard(const IncGcStartingGuard&) = delete;
+            IncGcStartingGuard& operator=(const IncGcStartingGuard&) = delete;
+            IncGcStartingGuard(IncGcStartingGuard&&) = delete;
+            IncGcStartingGuard& operator=(IncGcStartingGuard&&) = delete;
+
+        private:
+            std::atomic<bool>& flag_;
+        };
+        const IncGcStartingGuard starting_guard(inc_gc_starting_);
         const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t roots_w0 = aura::gc_trace::now_wall_ms();
 
@@ -6832,7 +6857,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     // fast path over stable-block PairHeap + PairOwnerHeap. Takes
     // alloc_storage_lock_ only once every 256 pairs on refill.
     if (gc_tlab_enabled_5740() && !inc_gc_active_.load(std::memory_order_relaxed) &&
-        !tenant_stamps_observable() && (!check_quota || !prim_heap_quota_pairs_active())) {
+        !inc_gc_starting_.load(std::memory_order_relaxed) && !tenant_stamps_observable() &&
+        (!check_quota || !prim_heap_quota_pairs_active())) {
         PairTlabNode* tlab = tls_pair_tlab_5740.get_or_create(this, pair_tlab_registry_);
         tlab->lock();
         if (!tlab->detached.load(std::memory_order_relaxed)) {
@@ -6879,6 +6905,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
             {
                 std::scoped_lock lock(alloc_storage_lock_);
                 if (!inc_gc_active_.load(std::memory_order_relaxed) &&
+                    !inc_gc_starting_.load(std::memory_order_relaxed) &&
                     !tenant_stamps_observable() &&
                     (!check_quota || !prim_heap_quota_pairs_active())) {
                     tlab->lock();

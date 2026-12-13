@@ -6950,6 +6950,14 @@ public:
     [[nodiscard]] bool inc_gc_active_probe() const noexcept {
         return inc_gc_active_.load(std::memory_order_relaxed);
     }
+    [[nodiscard]] bool inc_gc_starting_probe() const noexcept {
+        return inc_gc_starting_.load(std::memory_order_relaxed);
+    }
+    // Issue #5929: the start window is entered by the collector under the
+    // STW. A unit test arms it directly to prove the TLAB fast path refuses.
+    void set_inc_gc_starting_for_test(bool value) noexcept {
+        inc_gc_starting_.store(value, std::memory_order_relaxed);
+    }
     [[nodiscard]] std::uint8_t inc_gc_phase_probe() const noexcept;
     [[nodiscard]] std::uint64_t inc_next_slice_alloc_probe() const noexcept {
         return inc_next_slice_alloc_.load(std::memory_order_relaxed);
@@ -11595,6 +11603,11 @@ private:
     };
     std::unique_ptr<IncGcState, IncGcDeleter> inc_gc_;
     std::atomic<bool> inc_gc_active_{false};
+    // Issue #5929: true from the start of the Idle root snapshot until the
+    // cycle becomes active. The TLAB fast path must not refill during it:
+    // the drain and the active flag are both inside the STW, but an explicit
+    // window makes that invariant impossible to break by later edits.
+    std::atomic<bool> inc_gc_starting_{false};
     std::atomic<bool> inc_gc_marking_{false};
     std::atomic<std::uint64_t> inc_next_slice_alloc_{0};
     std::atomic<std::uint64_t> inc_next_slice_closure_{0};
