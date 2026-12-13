@@ -324,17 +324,17 @@ static void ac6_source_4700() {
           "AC6: denseness body mutex released across the park");
     // The channel mutex must never be held across the park (a parked fiber
     // may resume on another worker thread).
-    auto park = src.find("channel_park_fiber(fiber);");
+    auto park = src.find("channel_park_fiber(fiber, park_ms);");
     CHECK(park != std::string::npos, "AC6: park call site present");
     if (park != std::string::npos) {
         auto win = src.substr(park > 900 ? park - 900 : 0, 900);
         CHECK(win.find("ul.unlock();") != std::string::npos,
               "AC6: channel mutex released before the park");
     }
-    // The host-thread path (no fiber) must stay: the condvar wait is still
-    // the fallback for CLI / stdin use.
-    CHECK(src.find("ch.cv.wait(ul, [&]() { return ch.closed || !ch.queue.empty(); });") !=
-              std::string::npos,
+    // The host-thread path (no fiber) must stay: the timed condvar wait is
+    // still the fallback for CLI / stdin use and for an un-parkable fiber
+    // (#5921 keeps the 50 ms cancel cadence and the timeout).
+    CHECK(src.find("ch.cv.wait_for(ul, wait_ms);") != std::string::npos,
           "AC6: host-thread condvar wait preserved for the non-fiber path");
 }
 

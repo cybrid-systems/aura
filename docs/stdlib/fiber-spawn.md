@@ -50,6 +50,35 @@ A timed wait is `(fiber:sleep ms)`: a park with a deadline on the scheduler
 backend, a sliced thread sleep on the thread backend
 ([fiber-sleep.md](fiber-sleep.md)).
 
+## channel:recv waits (#5921)
+
+On the scheduler backend `channel:recv` parks the calling fiber, so a long
+wait (an LLM reply, a job queue) leaves every other fiber runnable. A fiber
+that cannot park — a live mutation boundary rejects `Fiber::yield` — falls
+back to a host wait that occupies its worker. An untimed `channel:recv` in
+that state stalls the other fibers assigned to the same worker until the
+message arrives.
+
+Pass a timeout when the wait can be long:
+
+```scheme
+(channel:recv ch 250)   ; message | #f on timeout | "" when closed
+```
+
+The timeout parks with a deadline and returns `#f` when it expires, so a
+caller can re-check its own stop condition:
+
+```scheme
+(let loop ()
+  (let ((msg (channel:recv ch 250)))
+    (if msg (handle msg)
+        (if (done?) #f (loop)))))
+```
+
+A main tick loop should poll `channel:try-recv` and `fiber:sleep` instead of
+blocking in `channel:recv`. Keep the timeout longer than the expected reply
+only when the caller can tolerate a worker-wide wait.
+
 ## Minimal denseness CLI
 
 ```bash

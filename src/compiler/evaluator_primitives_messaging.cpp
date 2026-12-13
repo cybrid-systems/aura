@@ -970,7 +970,7 @@ namespace {
     // Park the calling fiber until it is woken. Returns true when the fiber
     // suspended, false when a wake was already pending (the caller must
     // re-check its predicate).
-    bool channel_park_fiber(aura::serve::Fiber* fiber) {
+    bool channel_park_fiber(aura::serve::Fiber* fiber, int park_ms = 0) {
         if (!fiber)
             return false;
         const int evfd = fiber->eventfd();
@@ -987,6 +987,11 @@ namespace {
         // Fiber::yield(BlockingIO) keeps the fiber off the worker queue
         // (unstealable) until the IO thread re-queues it after the wake.
         fiber->set_state(aura::serve::FiberState::Waiting);
+        // Issue #5921: a timed channel wait parks with a deadline, so the
+        // scheduler re-queues the fiber even when no sender arrives. This
+        // keeps a long wait from pinning the worker while it polls.
+        if (park_ms > 0)
+            fiber->set_park_deadline_ms(park_ms);
         {
             // Issue #4700 / #2869: release the denseness body mutex across
             // the park. The parked fiber still owns that mutex, so a peer
@@ -995,6 +1000,8 @@ namespace {
             CliBodyLockJoinGuard body_lock_guard;
             aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
         }
+        if (park_ms > 0)
+            fiber->clear_park_deadline();
         // Drain the eventfd so a stale wake cannot confuse the next park.
         std::uint64_t val = 0;
         while (::read(evfd, &val, sizeof(val)) > 0) {
@@ -1007,11 +1014,14 @@ namespace {
     // FIBER (never the worker thread) until a message is queued or the
     // channel is closed. Returns the message, or nullopt when the channel
     // was closed (the caller then returns the empty string).
-    std::optional<ChannelMessage> channel_recv_cooperative(ChannelView& ch,
-                                                           aura::serve::Fiber* fiber,
-                                                           bool* cancelled_out = nullptr) {
+    std::optional<ChannelMessage> channel_recv_cooperative(
+        ChannelView& ch, aura::serve::Fiber* fiber, bool* cancelled_out = nullptr,
+        std::optional<std::int64_t> timeout_ms = std::nullopt, bool* timed_out_out = nullptr) {
         ::aura::observability::SdtChannelWait sdt_wait;
         const void* key = ch.key;
+        const auto deadline = timeout_ms ? std::optional(std::chrono::steady_clock::now() +
+                                                         std::chrono::milliseconds(*timeout_ms))
+                                         : std::nullopt;
         for (;;) {
             // Issue #4708: cancellation safepoint -- this is one of the
             // "blocking prims that already park", so a cancelled fiber must
@@ -1040,6 +1050,14 @@ namespace {
                     ch.cv.notify_all();
                     return std::nullopt;
                 }
+                // The queue/closed check comes first: a 0 ms timeout still
+                // returns an already-queued message.
+                if (deadline && std::chrono::steady_clock::now() >= *deadline) {
+                    if (timed_out_out)
+                        *timed_out_out = true;
+                    ul.unlock();
+                    return std::nullopt;
+                }
                 // Issue #2483: announce the waiting receiver so a rendezvous
                 // send can proceed.
                 ++ch.waiting_receivers;
@@ -1055,11 +1073,42 @@ namespace {
                 // on the channel while owning workspace_mtx_ deadlocks the
                 // peer that needs the lock to produce the message (#5274).
                 (void)aura_mutation_hold_release_before_block();
+            }
+            if (!channel_can_park_fiber()) {
+                // Still held: the worker must host-wait (there is no safe
+                // swapcontext under a real boundary). Keep the timeout and
+                // the 50 ms cancellation cadence; an untimed wait here is
+                // the #5921 whole-worker stall.
                 TwPlainPark park_5274; // Issue #5274: certified park across the wait
                 std::unique_lock ul(ch.mtx);
-                ch.cv.wait(ul, [&]() { return ch.closed || !ch.queue.empty(); });
+                bool host_timed_out = false;
+                while (!(ch.closed || !ch.queue.empty())) {
+                    if (fiber_cancel_take(static_cast<int64_t>(fiber->id()))) {
+                        if (cancelled_out)
+                            *cancelled_out = true;
+                        break;
+                    }
+                    auto wait_ms = std::chrono::milliseconds(50);
+                    if (deadline) {
+                        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            *deadline - std::chrono::steady_clock::now());
+                        if (left <= std::chrono::milliseconds::zero()) {
+                            host_timed_out = true;
+                            break;
+                        }
+                        wait_ms = std::min(wait_ms, left);
+                    }
+                    ch.cv.wait_for(ul, wait_ms);
+                }
                 --ch.waiting_receivers;
                 channel_unregister_waiter(key, fiber, /*sender=*/false);
+                if (host_timed_out) {
+                    if (timed_out_out)
+                        *timed_out_out = true;
+                    ul.unlock();
+                    ch.cv.notify_all();
+                    return std::nullopt;
+                }
                 if (ch.queue.empty()) {
                     ul.unlock();
                     ch.cv.notify_all();
@@ -1074,7 +1123,13 @@ namespace {
                 return msg;
             }
             // Park the fiber — the worker thread stays free for peers.
-            channel_park_fiber(fiber);
+            int park_ms = 0;
+            if (deadline) {
+                const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    *deadline - std::chrono::steady_clock::now());
+                park_ms = static_cast<int>(std::max<std::int64_t>(1, left.count()));
+            }
+            channel_park_fiber(fiber, park_ms);
             {
                 std::scoped_lock lk(ch.mtx);
                 --ch.waiting_receivers;
@@ -3481,12 +3536,24 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         return make_bool(true);
     });
 
-    // (channel:recv channel-id) — Receive a message from a channel
-    // Returns the message string, or empty string if channel closed.
-    // Blocks until a message is available.
+    // (channel:recv channel-id [timeout-ms]) — Receive a message from a
+    // channel. Without the timeout it blocks until a message is available
+    // and returns the empty string when the channel is closed. With a
+    // timeout it returns #f when the deadline passes first (#5921): a long
+    // wait must not pin the scheduler worker when the caller went through
+    // the host (non-parkable) wait.
     add("channel:recv", [&ev, channel_recv_value_4763](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
             return make_string(0);
+        std::optional<std::int64_t> timeout_ms;
+        if (a.size() >= 2) {
+            if (!is_int(a[1]) || as_int(a[1]) < 0 || as_int(a[1]) > 86'400'000)
+                return make_primitive_error(
+                    ev.string_heap_, ev.error_values_,
+                    "channel:recv: timeout must be an integer in 0..86400000 ms",
+                    ev.primitive_error_counter_ptr());
+            timeout_ms = as_int(a[1]);
+        }
         std::size_t ch_id = 0;
         if (!channel_id::decode(as_int(a[0]), ch_id))
             return make_string(0);
@@ -3511,10 +3578,13 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             ChannelView view{
                 &ch, ch.mtx, ch.cv, ch.queue, ch.buffer_size, ch.waiting_receivers, ch.closed};
             bool cancelled = false;
-            auto msg = channel_recv_cooperative(view, fiber, &cancelled);
+            bool timed_out = false;
+            auto msg = channel_recv_cooperative(view, fiber, &cancelled, timeout_ms, &timed_out);
             if (cancelled)
                 return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
                                                     ev.primitive_error_counter_ptr());
+            if (timed_out)
+                return make_bool(false);
             if (!msg)
                 return make_string(0); // channel closed
             // Issue #4744: an immediate payload is returned as itself.
@@ -3527,6 +3597,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         // the decode (#5294).
         ChannelMessage msg;
         bool got_msg = false;
+        bool timed_out = false;
         {
             aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
                                                              "channel:recv");
@@ -3539,6 +3610,11 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             // (fiber:cancel f) only sets the pending flag and wakes the join cv,
             // so a raw cv.wait here parked the body forever and the following
             // fiber:join hung. Poll at the same 50ms cadence as fiber:join.
+            // Issue #5921: the timeout is folded into that polling cadence, so
+            // a bounded recv also wakes at its deadline.
+            const auto deadline = timeout_ms ? std::optional(std::chrono::steady_clock::now() +
+                                                             std::chrono::milliseconds(*timeout_ms))
+                                             : std::nullopt;
             while (!(ch.closed || !ch.queue.empty())) {
                 if (fiber_cancel_take(current_fiber_body_id())) {
                     --ch.waiting_receivers;
@@ -3547,7 +3623,17 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                     return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
                                                         ev.primitive_error_counter_ptr());
                 }
-                ch.cv.wait_for(ul, std::chrono::milliseconds(50));
+                auto wait_ms = std::chrono::milliseconds(50);
+                if (deadline) {
+                    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        *deadline - std::chrono::steady_clock::now());
+                    if (left <= std::chrono::milliseconds::zero()) {
+                        timed_out = true;
+                        break;
+                    }
+                    wait_ms = std::min(wait_ms, left);
+                }
+                ch.cv.wait_for(ul, wait_ms);
             }
             --ch.waiting_receivers;
             if (!ch.queue.empty()) {
@@ -3560,7 +3646,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             ch.cv.notify_all();
         }
         if (!got_msg)
-            return make_string(0);
+            return timed_out ? make_bool(false) : make_string(0);
         // Issue #4744: an immediate payload is returned as itself.
         return channel_recv_value_4763(std::move(msg));
     });

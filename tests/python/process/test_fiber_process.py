@@ -28,6 +28,7 @@ PARTS = (
     "fiber_nonblock_io",
     "fiber_require_concurrent",
     "fiber_backend",
+    "fiber_channel_wait",
 )
 CASES = (
     (
@@ -174,6 +175,16 @@ CASES = (
         5919,
         "test_thread_cap_refuses_spawn_at_the_limit",
         "fiber_backend.FiberBackend5919.test_thread_cap_refuses_spawn_at_the_limit",
+    ),
+    (
+        5921,
+        "test_recv_timeout_returns_false_at_the_deadline",
+        "fiber_channel_wait.FiberChannelWait5921.test_recv_timeout_returns_false_at_the_deadline",
+    ),
+    (
+        5921,
+        "test_long_recv_leaves_sibling_fibers_running",
+        "fiber_channel_wait.FiberChannelWait5921.test_long_recv_leaves_sibling_fibers_running",
     ),
 )
 
