@@ -6954,6 +6954,9 @@ public:
     [[nodiscard]] std::uint64_t inc_next_slice_alloc_probe() const noexcept {
         return inc_next_slice_alloc_.load(std::memory_order_relaxed);
     }
+    [[nodiscard]] std::uint64_t inc_next_slice_bytes_probe() const noexcept {
+        return inc_next_slice_bytes_.load(std::memory_order_relaxed);
+    }
     [[nodiscard]] std::uint64_t inc_gc_satb_writes_total() const noexcept {
         return inc_gc_satb_writes_total_.load(std::memory_order_relaxed);
     }
@@ -6997,6 +7000,11 @@ public:
     }
     [[nodiscard]] std::uint64_t gc_budget_pressure_events() const noexcept {
         return gc_budget_pressure_events_.load(std::memory_order_relaxed);
+    }
+    // Issue #5926: read (do not consume) the cross-path pressure request so
+    // the IR trigger can honor it without stealing the tree-walker's signal.
+    [[nodiscard]] bool gc_budget_pressure_pending() const noexcept {
+        return gc_budget_pressure_pending_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] std::uint64_t gc_budget_idle_triggers() const noexcept {
         return gc_budget_idle_triggers_.load(std::memory_order_relaxed);
@@ -7191,7 +7199,9 @@ public:
             return file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
                        inc_next_slice_alloc_.load(std::memory_order_relaxed) ||
                    tw_closure_allocs_.load(std::memory_order_relaxed) >=
-                       inc_next_slice_closure_.load(std::memory_order_relaxed);
+                       inc_next_slice_closure_.load(std::memory_order_relaxed) ||
+                   file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
+                       inc_next_slice_bytes_.load(std::memory_order_relaxed);
         }
         return tw_closure_allocs_.load(std::memory_order_relaxed) >= tw_closure_allocs_trigger_ ||
                file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
@@ -11562,6 +11572,11 @@ private:
     std::atomic<bool> inc_gc_marking_{false};
     std::atomic<std::uint64_t> inc_next_slice_alloc_{0};
     std::atomic<std::uint64_t> inc_next_slice_closure_{0};
+    // Issue #5926: the byte side of the next-slice mark. Object counts alone
+    // stall an active cycle on a few very large allocations (a 512 KiB
+    // string is one alloc), so a slice also becomes due after this many
+    // bytes were allocated since the last one.
+    std::atomic<std::uint64_t> inc_next_slice_bytes_{0};
     std::atomic<std::uint64_t> inc_gc_slices_total_{0};
     std::atomic<std::uint64_t> inc_gc_cycles_total_{0};
     std::atomic<std::uint64_t> inc_gc_satb_writes_total_{0};

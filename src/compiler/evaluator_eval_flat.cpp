@@ -2281,6 +2281,16 @@ namespace {
     // Issue #5715 / #5739: incremental slice pacing & Go-style adaptive GC pacer.
     constexpr std::uint64_t kIncSliceAllocStride = 4096;
     constexpr std::uint64_t kIncSliceClosureStride = 64;
+    // Issue #5926: an active cycle must advance on bytes too. 4096 objects
+    // is fine for small values, but a workload of 512 KiB strings reaches
+    // the slice threshold after gigabytes. Step once per byte stride, kept
+    // at least the reclaim window's floor and at most 1 MiB so a live set
+    // with a large byte trigger still progresses in bounded increments.
+    constexpr std::uint64_t kIncSliceByteStrideMin = 256ull * 1024ull;
+    constexpr std::uint64_t kIncSliceByteStrideMax = 1ull << 20U;
+    constexpr std::uint64_t kIncSliceByteStrideOf(std::uint64_t trigger) noexcept {
+        return std::min(kIncSliceByteStrideMax, std::max(kIncSliceByteStrideMin, trigger / 4));
+    }
     constexpr std::uint64_t kPacerMinStride = 1024;
     constexpr std::uint64_t kPacerMaxStride = 4096;
     constexpr std::uint64_t kPacerMinCycleUsForCooldown = 150;
@@ -2607,7 +2617,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
                 inc_next_slice_alloc_.load(std::memory_order_relaxed) &&
             tw_closure_allocs_.load(std::memory_order_relaxed) <
-                inc_next_slice_closure_.load(std::memory_order_relaxed))
+                inc_next_slice_closure_.load(std::memory_order_relaxed) &&
+            file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) <
+                inc_next_slice_bytes_.load(std::memory_order_relaxed))
             return;
         if (codec_inflight_roots::active())
             return;
@@ -3177,6 +3189,13 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             inc_next_slice_alloc_.store(cur_allocs + stride, std::memory_order_relaxed);
             inc_next_slice_closure_.store(cur_cl + kIncSliceClosureStride,
                                           std::memory_order_relaxed);
+            // Issue #5926: the next slice is due on the first of allocs,
+            // closures or bytes. Base the byte stride on the reclaim window
+            // the pacer installed; a large live set keeps a bounded step.
+            const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+            const auto byte_stride =
+                kIncSliceByteStrideOf(file_heap_bytes_trigger_.load(std::memory_order_relaxed));
+            inc_next_slice_bytes_.store(cur_bytes + byte_stride, std::memory_order_relaxed);
         }
     }
     return stepped;
