@@ -6755,6 +6755,10 @@ public:
     }
     // Loop-head safepoint. No-op under the allocation threshold.
     void maybe_reclaim_tw_unreachable();
+    // Issue #5099/#5920: a finished thread-backend fiber body frees its
+    // capture frames through bounded incremental slices, not a full STW (a
+    // blocked waiter owns the slice budget). Returns true when a slice ran.
+    bool reclaim_tw_fiber_exit_slices();
     // Issue #5761: the same, taken by a plain walker blocked in a primitive
     // wait (no-op unless this thread is a walking tree-walker segment).
     void reclaim_tw_at_blocked_wait();

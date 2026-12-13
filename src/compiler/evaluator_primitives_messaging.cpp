@@ -2448,14 +2448,21 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             if (result_published && aura_fiber_bodies_running_other() == 0 &&
                 aura_fiber_spawn_starting() == 0 && !codec_inflight_roots::active()) {
                 if (aura::serve::g_current_fiber != nullptr) {
-                    // Issue #5739: under the M:N scheduler, never force a full STW
-                    // reclaim on every fiber exit (which turns 10k fiber drains into
-                    // 10k full STWs). Signal pending GC work and let the pacer +
-                    // cooperative worker yield/idle slices reclaim incrementally.
+                    // Issue #5739: under the M:N scheduler, never force a full
+                    // STW reclaim on every fiber exit (which turns 10k fiber
+                    // drains into 10k full STWs). Signal pending GC work and
+                    // let the pacer + cooperative worker yield/idle slices
+                    // reclaim incrementally.
                     aura_gc_set_scheduler_work_pending(true);
                     ev.maybe_reclaim_tw_unreachable();
                 } else {
-                    (void)ev.reclaim_tw_unreachable_now();
+                    // Issue #5099/#5920: the CLI thread backend must not take
+                    // a full STW here. A blocked waiter (join/sleep/accept)
+                    // owns the collector through bounded slices; between its
+                    // park slices it is unparked, so the old full mark
+                    // bypassed the slice budget (tw_reclaim events, 8-70 ms
+                    // pauses). Advance slices instead.
+                    (void)ev.reclaim_tw_fiber_exit_slices();
                 }
             }
         };

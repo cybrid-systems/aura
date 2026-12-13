@@ -6141,8 +6141,10 @@ static void ac3955_sticky_recover_lock_held() {
     CHECK(rec != std::string::npos, "3955: #3128 recover site");
     // Issue #4928: 1800 -> 2000 (the Phase-5 publish gained the
     // refused-no-move argument). Issue #5151: that argument's cite
-    // pushed the unlock past 2KB. Ordering row unchanged.
-    const auto rwin = mb.substr(rec, 2800);
+    // pushed the unlock past 2KB. Issue #5922 added the not-due throttle
+    // clear before the release; 2800 -> 3600 keeps the ordering row's
+    // headroom. Ordering row unchanged.
+    const auto rwin = mb.substr(rec, 3600);
     CHECK(rwin.find("release_workspace_then_drain_after_densify_()") != std::string::npos,
           "3955: unlock after recover");
     const auto recfn = mb.find("Evaluator::recover_moving_sticky_densify_off");
@@ -7827,9 +7829,10 @@ static void ac4304_phase5_inflight_spans_publish() {
     CHECK(phase5_pub != std::string::npos, "4304: Phase-5 publish present");
     if (phase5_pub != std::string::npos) {
         // Issue #5151: the zero-move refuse cite sits inside the publish
-        // argument list. 1400 stays under the 1500-char window budget and
-        // still requires reset() after the call's ");".
-        const auto after = mb.substr(phase5_pub, 1400);
+        // argument list and must be followed by reset() after the call's
+        // ");". Issue #5922's not-due throttle clear grew the gap past the
+        // old fixed budget; the brace block cannot rot with the body.
+        const auto after = aura::test::aura_source_block_after(mb, phase5_pub);
         const auto reset_at = after.find("phase5_densify_inflight.reset()");
         const auto pub_end = after.find(");");
         CHECK(reset_at != std::string::npos && pub_end != std::string::npos && pub_end < reset_at,

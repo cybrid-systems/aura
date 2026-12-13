@@ -2430,6 +2430,31 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
     (void)reclaim_tw_unreachable_now();
 }
 
+// Issue #5099/#5920: a finished thread-backend fiber body used to take a
+// full STW here to free its capture frames. While the parent sits in a
+// blocked wait (join/sleep/accept/shell), that full mark bypassed the
+// incremental slice budget and showed up as tw_reclaim in the trace. Advance
+// a bounded run of slices instead; the stand-down checks in
+// reclaim_tw_step_incremental still keep it off a parked plain parent. A
+// collector with incremental disabled keeps the old full reclaim.
+bool Evaluator::reclaim_tw_fiber_exit_slices() {
+    if (!inc_gc_enabled_5715())
+        return reclaim_tw_unreachable_now();
+    if (!inc_gc_active_.load(std::memory_order_relaxed) && !tw_reclaim_due() &&
+        !aura_gc_pending_reclaim())
+        return false;
+    constexpr int kFiberExitSliceCap = 16;
+    bool any = false;
+    for (int i = 0; i < kFiberExitSliceCap; ++i) {
+        if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
+            break;
+        any = true;
+        if (!inc_gc_active_.load(std::memory_order_relaxed))
+            break;
+    }
+    return any;
+}
+
 // Issue #5791: 20 ms matches fiber:join's wait slice. Shorter burns the
 // wakeups; longer leaves a stood-down body unreclaimed for that long.
 constexpr int kBlockedWaitSliceMs = 20;
@@ -2548,9 +2573,19 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         // Issue #5920 keeps a blocked wait on bounded incremental slices;
         // a full cycle there is the regression that test polices. A pressure
         // sample taken inside that wait still advances slices.
-        if (!t_tw_blocked_wait_collect &&
-            (budget_pressure || budget_idle || aura_gc_pending_reclaim())) {
+        if (!t_tw_blocked_wait_collect && (budget_pressure || budget_idle)) {
             (void)reclaim_tw_unreachable_now();
+            return;
+        }
+        // Issue #5920/#5922: a stood-down collector leaves a process-global
+        // pending request. While an incremental cycle is active, serve it
+        // with one bounded slice now instead of resetting the cycle to a
+        // full mark: the full path is the pause the blocked-wait contract
+        // and the slice budget exclude, and it times out under a running
+        // sibling body.
+        if (aura_gc_pending_reclaim()) {
+            if (reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
+                gc_pacer_assists_total_.fetch_add(1, std::memory_order_relaxed);
             return;
         }
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <

@@ -94,29 +94,38 @@ def _run(src: str, timeout: float) -> dict[str, object]:
         env["AURA_PIPELINE_STRICT"] = "0"
         env["AURA_GC_TRACE"] = "1"
         env.pop("AURA_FIBER_PRIVATE_HEAP", None)
+        # The GC trace on stderr is larger than a pipe buffer under the
+        # four-body churn. Popen with PIPE and no reader blocks the child in
+        # write(2) until the test times out; write both streams to files
+        # while the peak-RSS loop polls.
+        out_path = Path(td) / "stdout.log"
+        err_path = Path(td) / "stderr.log"
         started = time.perf_counter()
-        proc = subprocess.Popen(
-            [str(AURA_BIN), str(path)],
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        peak = 0
-        try:
-            while proc.poll() is None:
-                if time.perf_counter() - started > timeout:
+        with out_path.open("wb") as out_file, err_path.open("wb") as err_file:
+            proc = subprocess.Popen(
+                [str(AURA_BIN), str(path)],
+                env=env,
+                stdout=out_file,
+                stderr=err_file,
+            )
+            peak = 0
+            try:
+                while proc.poll() is None:
+                    if time.perf_counter() - started > timeout:
+                        proc.kill()
+                        proc.wait(timeout=5)
+                        raise AssertionError(f"timed out after {timeout:.0f}s")
+                    peak = max(peak, _vm_hwm_kb(proc.pid))
+                    time.sleep(0.05)
+                peak = max(peak, _vm_hwm_kb(proc.pid))
+                proc.wait(timeout=10)
+            finally:
+                if proc.poll() is None:
                     proc.kill()
                     proc.wait(timeout=5)
-                    raise AssertionError(f"timed out after {timeout:.0f}s")
-                peak = max(peak, _vm_hwm_kb(proc.pid))
-                time.sleep(0.05)
-            peak = max(peak, _vm_hwm_kb(proc.pid))
-            out, err = proc.communicate(timeout=10)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait(timeout=5)
         wall = time.perf_counter() - started
+        out = out_path.read_bytes()
+        err = err_path.read_bytes()
     stdout = out.decode(errors="replace")
     stderr = err.decode(errors="replace")
     return {
