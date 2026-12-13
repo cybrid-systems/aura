@@ -215,6 +215,20 @@ extern "C" void aura_set_cli_fiber_body_limit(int n) noexcept {
     s_cli_body_limit.store(n > 0 ? n : 0, std::memory_order_release);
 }
 
+// Issue #5919: live OS threads running CLI thread-backend fiber bodies, and
+// the optional cap (`--fiber-threads=N` / AURA_FIBER_THREADS). The thread
+// backend creates one std::thread per fiber, so a server that accepts one
+// connection per fiber grows its thread count with the client count. 0 keeps
+// the historical unlimited default; a positive cap makes fiber:spawn answer
+// #f once the live thread count is at the cap (the caller, e.g. a webhook /
+// websocket accept loop, already treats #f as busy).
+std::atomic<int> s_cli_thread_fiber_live{0};
+std::atomic<int> s_cli_thread_fiber_max{0};
+
+extern "C" void aura_set_cli_thread_fiber_max(int n) noexcept {
+    s_cli_thread_fiber_max.store(n > 0 ? n : 0, std::memory_order_release);
+}
+
 namespace {
 
     // Arm cancellation for fid. Always re-arms (kDelivered -> kPending).
@@ -497,6 +511,36 @@ namespace {
     std::mutex s_cli_body_limit_mu;
     std::condition_variable s_cli_body_limit_cv;
     int s_cli_body_inflight = 0;
+
+    // Issue #5919: reserve one live-thread slot for a thread-backend fiber
+    // body. Admission is CAS-based so concurrent spawns cannot overshoot the
+    // cap; the slot is released when the worker thread's lambda is destroyed.
+    struct CliThreadFiberSlot {
+        bool held = false;
+        bool admitted = false;
+        CliThreadFiberSlot() {
+            const int max = s_cli_thread_fiber_max.load(std::memory_order_acquire);
+            if (max <= 0) {
+                admitted = true;
+                return;
+            }
+            int live = s_cli_thread_fiber_live.load(std::memory_order_relaxed);
+            while (live < max) {
+                if (s_cli_thread_fiber_live.compare_exchange_weak(
+                        live, live + 1, std::memory_order_acq_rel, std::memory_order_relaxed)) {
+                    held = true;
+                    admitted = true;
+                    return;
+                }
+            }
+        }
+        ~CliThreadFiberSlot() {
+            if (held)
+                s_cli_thread_fiber_live.fetch_sub(1, std::memory_order_acq_rel);
+        }
+        CliThreadFiberSlot(const CliThreadFiberSlot&) = delete;
+        CliThreadFiberSlot& operator=(const CliThreadFiberSlot&) = delete;
+    };
 
     struct CliFiberBodyPermit {
         bool held = false;
@@ -2423,6 +2467,15 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
         }
         // Fallback (CLI denseness / stdin): std::thread with positive ids.
         if (fid <= 0) {
+            // Issue #5919: reserve a live-thread slot before any bookkeeping.
+            // At the cap fiber:spawn answers #f (the #2656 failure contract)
+            // so a webhook / websocket accept loop refuses the connection
+            // instead of creating another OS thread.
+            auto thread_slot = std::make_shared<CliThreadFiberSlot>();
+            if (!thread_slot->admitted) {
+                s_cli_body_pending.fetch_sub(1, std::memory_order_acq_rel);
+                return make_bool(false);
+            }
             // Issue #2656: positive thread-fallback ids. High bit set so
             // they never collide with low scheduler Fiber::id() values
             // and never equal -1 (denseness failure sentinel).
@@ -2481,7 +2534,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                         fid,
                         std::make_pair(static_cast<const void*>(&ev),
                                        std::thread([run_body, owner = static_cast<const void*>(&ev),
-                                                    fid, end_spawn_starting]() {
+                                                    fid, end_spawn_starting, thread_slot]() {
                                            // Body enter first, then drop the startup count,
                                            // so the two stand-down inputs overlap.
                                            aura_fiber_body_enter();

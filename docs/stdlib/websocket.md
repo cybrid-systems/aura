@@ -6,6 +6,23 @@ to write more frames later. `std/websocket` is that server. It speaks the
 same HTTP request line and headers as `std/webhook`, on the same
 `tcp-listen` transport and the same fiber scheduler, then switches protocols.
 
+## Threads and the scheduler
+
+Each accepted socket is one reader fiber, and its writer is a second fiber.
+On the file/`aura run` **thread backend** (the default) each of those is a
+real OS thread, so 50 connections add about 100 threads. Run a service with
+the scheduler backend instead:
+
+```bash
+aura run --preset prod --fiber-backend=scheduler
+```
+
+Then both fibers of a connection are M:N fibers on a bounded worker pool
+(`--worker-threads=N`). The thread backend can also be bounded with
+`--fiber-threads=N` (or `AURA_FIBER_THREADS`): at the cap `fiber:spawn`
+returns `#f`, the accept loop answers `503`, and no further OS thread is
+created. `"max-inflight"` independently caps accepted connections.
+
 ```aura
 (require "std/websocket" all:)
 

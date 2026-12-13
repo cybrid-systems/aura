@@ -1641,38 +1641,31 @@ namespace {
     std::atomic<bool> g_serve_async_bench_failed{false};
 } // namespace
 
-void run_serve_async_bench(const std::string& file_path, int num_workers) {
-    // Issue #4231: same holder-survival contract as run_serve_async — a
-    // closed stdout reader must surface as EPIPE, never SIGPIPE process
-    // death of the serve-async holder.
-    ::signal(SIGPIPE, SIG_IGN);
-
-    // 1. Set stdin to non-blocking
-    int flags = ::fcntl(STDIN_FILENO, F_GETFL);
-    ::fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK);
-
-    // 2. Create scheduler with worker threads
-    Scheduler sched(num_workers);
-    // Issue #5702: the bench face runs scripts with fibers, so BLOCKING
-    // aura_ext primitives get the same offload pool as run_serve_async. Its
-    // threads start on first use, so a bench that never offloads keeps its
-    // thread count.
+// Issue #5919: the one-shot script face and the bench face need the same
+// bridge set. Bench denseness pins children to one worker (Soft shared
+// Evaluator, #4048); a service script leaves them unpinned so the scheduler
+// can spread connections over every worker.
+void install_script_scheduler_bridges(Scheduler& sched, bool pin_spawn_to_one_worker) {
+    // Issue #5702: script faces run fibers, so BLOCKING aura_ext primitives
+    // get the same offload pool as run_serve_async. Its threads start on
+    // first use, so a script that never offloads keeps its thread count.
     aura::offload::OffloadPool::Config offload_cfg;
     offload_cfg.lazy_workers = true;
     aura::offload::OffloadService::instance().start(&sched, offload_cfg);
     aura::offload::install_ext_offload_park();
-    // Issue #4854 safety: bench denseness keeps Done fibers owned too.
+    // Issue #4854 safety: script denseness keeps Done fibers owned too.
     sched.set_retire_done_fibers_disabled(true);
 
-    // Register fiber:spawn callback (Issue #4048: affinity inheritance — see
-    // run_serve_async). Bench denseness also shares one Evaluator.
-    aura::messaging::g_fiber_spawn = [&sched](std::function<void()> fn) -> int64_t {
-        int aff = 0;
+    aura::messaging::g_fiber_spawn =
+        [&sched, pin_spawn_to_one_worker](std::function<void()> fn) -> int64_t {
+        int aff = -1;
         if (aura::serve::g_current_fiber) {
             const int parent_aff = aura::serve::g_current_fiber->affinity();
             if (parent_aff >= 0)
                 aff = parent_aff;
-            else {
+            else if (pin_spawn_to_one_worker) {
+                // Issue #4048: Soft shared-Evaluator denseness stays on one
+                // worker. Pin the parent too so later spawns/wakes follow.
                 aura::serve::g_current_fiber->set_affinity(0);
                 aff = 0;
             }
@@ -1755,6 +1748,36 @@ void run_serve_async_bench(const std::string& file_path, int num_workers) {
                                             long timeout_sec) -> std::optional<std::string> {
         return http_post_async_wait_5506(url, body, auth, timeout_sec);
     };
+}
+
+void uninstall_script_scheduler_bridges() {
+    aura::messaging::g_fiber_spawn = {};
+    aura::messaging::g_fiber_lookup = nullptr;
+    aura::messaging::g_fiber_yield = nullptr;
+    aura::messaging::g_fiber_yield_mutation_boundary = nullptr;
+    aura::messaging::g_fiber_block = nullptr;
+    aura::messaging::g_get_scheduler_metrics = nullptr;
+    aura::messaging::g_reset_scheduler_metrics = nullptr;
+    aura::messaging::g_post_offload_completion = nullptr;
+    aura::messaging::g_http_post_async = nullptr;
+    g_async_offload_sched_5506 = nullptr;
+    aura::offload::uninstall_ext_offload_park();
+    aura::offload::OffloadService::instance().stop();
+}
+
+void run_serve_async_bench(const std::string& file_path, int num_workers) {
+    // Issue #4231: same holder-survival contract as run_serve_async — a
+    // closed stdout reader must surface as EPIPE, never SIGPIPE process
+    // death of the serve-async holder.
+    ::signal(SIGPIPE, SIG_IGN);
+
+    // 1. Set stdin to non-blocking
+    int flags = ::fcntl(STDIN_FILENO, F_GETFL);
+    ::fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK);
+
+    // 2. Create scheduler with worker threads
+    Scheduler sched(num_workers);
+    install_script_scheduler_bridges(sched, /*pin_spawn_to_one_worker=*/true);
 
     // 3. Create default session
     void* shared_workspace_tree = aura::compiler::Evaluator::create_workspace_tree();
@@ -1876,8 +1899,7 @@ void run_serve_async_bench(const std::string& file_path, int num_workers) {
 
     // 6. Run the scheduler
     sched.run();
-    aura::offload::uninstall_ext_offload_park();
-    aura::offload::OffloadService::instance().stop();
+    uninstall_script_scheduler_bridges();
     g_serve_async_bench_failed.store(bench_failed.load(std::memory_order_acquire),
                                      std::memory_order_release);
 }

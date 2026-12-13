@@ -16,12 +16,35 @@ even though `(fiber:join -1)` worked.
 
 | Backend | When | Probe |
 |---------|------|--------|
-| **scheduler** | `g_fiber_spawn` set (`--serve-async`, `--serve-async-bench`, serve modes) | `(query :fiber-backend)` → `1` |
-| **thread** | CLI stdin denseness (`AURA_PIPELINE_STRICT=0` file/stdin runs) | `(query :fiber-backend)` → `2` |
+| **scheduler** | `g_fiber_spawn` set (`--serve-async`, `--serve-async-bench`, file / `aura run` with `--fiber-backend=scheduler`) | `(query :fiber-backend)` → `1` |
+| **thread** | CLI stdin denseness (`AURA_PIPELINE_STRICT=0` file/stdin runs, the default) | `(query :fiber-backend)` → `2` |
+
+A file or `aura run` program can pick the scheduler explicitly:
+
+```bash
+aura run --preset prod --fiber-backend=scheduler
+# or
+aura file.aura --fiber-backend=scheduler
+```
+
+`--fiber-backend=scheduler` evaluates the script as one scheduler fiber on a
+worker pool (Linux epoll), so `fiber:spawn` creates an M:N fiber rather than
+one OS thread per body. That is the service face: an HTTP/WebSocket server
+with one fiber per connection keeps its thread count at the worker count.
+`--worker-threads=N` sizes the pool. Without production ABI defaults the
+scheduler starts one worker unless `--worker-threads` asks for more (the same
+Soft shared-Evaluator rule as `--serve-async`). `AURA_FIBER_BACKEND=scheduler`
+is the env form. The REPL stays on the thread backend.
+
+The thread fallback can still be bounded. `--fiber-threads=N` (or
+`AURA_FIBER_THREADS=N`) caps live OS threads running fiber bodies; at the cap
+`fiber:spawn` answers `#f` (the #2656 failure contract), which an accept loop
+already treats as busy. `0` is the historical unlimited default.
 
 Thread fallback is a **supported concurrent denseness backend** for
 Hephaestus axis C (multi-worker rebind under load). Real stackful
-ucontext fibers require serve-async (epoll).
+ucontext fibers require a scheduler face (serve-async or
+`--fiber-backend=scheduler`, Linux epoll).
 
 A timed wait is `(fiber:sleep ms)`: a park with a deadline on the scheduler
 backend, a sliced thread sleep on the thread backend
@@ -34,8 +57,12 @@ backend, a sliced thread sleep on the thread backend
 AURA_PIPELINE_STRICT=0 ./build/aura -e '(fiber:join (fiber:spawn (lambda () 1)))'
 # → 1
 
-# Real scheduler fibers (Linux epoll):
+# Real scheduler fibers (Linux epoll), including the file / aura run face:
 ./build/aura --serve-async-bench path/to/script.aura
+./build/aura --fiber-backend=scheduler path/to/script.aura
+
+# Thread backend with its OS-thread count capped:
+./build/aura --fiber-threads=64 path/to/script.aura
 ```
 
 ## Binding discipline (Issue #2685 / denseness H9 caveat)

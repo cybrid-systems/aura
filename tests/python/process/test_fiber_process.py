@@ -27,6 +27,7 @@ PARTS = (
     "fiber_stats",
     "fiber_nonblock_io",
     "fiber_require_concurrent",
+    "fiber_backend",
 )
 CASES = (
     (
@@ -158,6 +159,21 @@ CASES = (
         5716,
         "test_wait_fd_requires_network_capability",
         "fiber_nonblock_io.TestNonBlockingSchedulerIO5716.test_wait_fd_requires_network_capability",
+    ),
+    (
+        5919,
+        "test_scheduler_backend_keeps_threads_flat",
+        "fiber_backend.FiberBackend5919.test_scheduler_backend_keeps_threads_flat",
+    ),
+    (
+        5919,
+        "test_thread_backend_uses_one_thread_per_fiber",
+        "fiber_backend.FiberBackend5919.test_thread_backend_uses_one_thread_per_fiber",
+    ),
+    (
+        5919,
+        "test_thread_cap_refuses_spawn_at_the_limit",
+        "fiber_backend.FiberBackend5919.test_thread_cap_refuses_spawn_at_the_limit",
     ),
 )
 

@@ -15,6 +15,18 @@
 
 namespace aura::serve {
 
+class Scheduler;
+
+// Issue #5919: one-shot script face (`aura file.aura --fiber-backend=scheduler`
+// and `aura run … --fiber-backend=scheduler`). Installs the same fiber
+// bridges the bench face uses, so `fiber:spawn` builds scheduler fibers
+// instead of one OS thread per body. pin_spawn_to_one_worker keeps the
+// bench/Soft denseness contract (children inherit the parent affinity and
+// default to worker 0); a service script wants unpinned children so the
+// scheduler can use every worker.
+void install_script_scheduler_bridges(Scheduler& sched, bool pin_spawn_to_one_worker);
+void uninstall_script_scheduler_bridges();
+
 // Entry point for --serve-async mode.
 // Issue #4047: under Soft (AURA_SANDBOX=off / !production_defaults_active)
 // main enters this path with a Soft Ready profile — same JSON-line

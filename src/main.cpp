@@ -621,6 +621,10 @@ extern "C" std::uint64_t aura_displayed_error_count() noexcept;
 extern "C" std::uint8_t aura_displayed_error_kind() noexcept;
 // #5066: cap concurrent --load fiber bodies. 0 keeps them unlimited.
 extern "C" void aura_set_cli_fiber_body_limit(int n) noexcept;
+// Issue #5919: cap live OS threads for CLI thread-backend fiber bodies.
+// 0 keeps the historical unlimited default; a positive value makes
+// fiber:spawn answer #f at the cap.
+extern "C" void aura_set_cli_thread_fiber_max(int n) noexcept;
 
 // Issue #4622: length of the Scheme-style character literal that starts at
 // 'i' in 'src' (src[i] == '#' and src[i+1] == '\\'), or 0 when those bytes
@@ -1133,7 +1137,8 @@ static int aura_new_4913(int argc, char** argv) {
 }
 
 static bool caps_flag_with_value_4913(std::string_view a) {
-    return a == "--preset" || a == "--grant" || a == "--deny" || a == "--allow";
+    return a == "--preset" || a == "--grant" || a == "--deny" || a == "--allow" ||
+           a == "--fiber-backend" || a == "--fiber-threads";
 }
 
 // Capabilities the package manifest declares, as `aura test` --grant tokens.
@@ -3141,6 +3146,12 @@ struct OneshotLaunch {
     std::string all_input;
     bool source_from_argv = false;
     bool stop_first_4909 = false;
+    // Issue #5919: file/`aura run` may ask for scheduler fibers instead of
+    // the one-OS-thread-per-fiber fallback. Default (false) is the
+    // historical thread backend.
+    bool fiber_backend_scheduler = false;
+    // Issue #5919: positive cap on live thread-backend fibers; 0 unlimited.
+    int fiber_threads = 0;
     bool soft_launch = false;
     bool soft_explicit_4912 = false;
     std::uint16_t soft_extra = 0;
@@ -5304,6 +5315,12 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "Programs are read from stdin when no file/-e is given.");
     std::println(out, "A program file stops at its first top-level error (rc=1);");
     std::println(out, "  --keep-going (or AURA_KEEP_GOING=1) runs the remaining forms too.");
+    std::println(out, "Fiber backend (file / 'aura run'):");
+    std::println(out, "  --fiber-backend scheduler   M:N fibers on a worker pool (Linux epoll)");
+    std::println(out, "  --fiber-backend thread      one OS thread per fiber (default)");
+    std::println(out, "  --fiber-threads N           cap live thread-backend fiber threads (0 = "
+                      "unlimited)");
+    std::println(out, "  Also AURA_FIBER_BACKEND / AURA_FIBER_THREADS.");
     std::println(out, "Capability presets (#4912):");
     std::println(out,
                  "  {} --preset dev file.aura   mutate + read + write (self-evolving "
@@ -5804,6 +5821,11 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     bool deny_mutate_4912 = false;
     std::uint16_t deny_bits_4912 = 0;
     std::string entry_path_4912;
+    // Issue #5919: `--fiber-backend=scheduler|thread|auto` selects the
+    // file/`aura run` fiber backend; `--fiber-threads=N` caps the thread
+    // fallback (AURA_FIBER_THREADS is the env form).
+    bool fiber_backend_seen = false;
+    bool fiber_threads_seen = false;
     auto take_deny_4912 = [&](std::string_view list) {
         using aura::core::capability::Effect;
         std::size_t p = 0;
@@ -5943,6 +5965,56 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 keep_going_4909 = true;
                 continue;
             }
+            if (a == "--fiber-backend" || a.starts_with("--fiber-backend=")) {
+                std::string_view v;
+                if (!flag_value_4912(i, a, "--fiber-backend", v)) {
+                    std::println(std::cerr, "error: --fiber-backend requires a value");
+                    std::println(std::cerr, "hint: --fiber-backend scheduler | thread | auto");
+                    out.status = 2;
+                    return out;
+                }
+                if (v == "scheduler") {
+                    out.fiber_backend_scheduler = true;
+                } else if (v == "thread" || v == "auto") {
+                    out.fiber_backend_scheduler = false;
+                } else {
+                    std::println(std::cerr, "error: unknown --fiber-backend '{}'", v);
+                    std::println(std::cerr, "hint: --fiber-backend scheduler | thread | auto");
+                    out.status = 2;
+                    return out;
+                }
+                fiber_backend_seen = true;
+                continue;
+            }
+            if (a == "--fiber-threads" || a.starts_with("--fiber-threads=")) {
+                std::string_view v;
+                if (!flag_value_4912(i, a, "--fiber-threads", v)) {
+                    std::println(std::cerr, "error: --fiber-threads requires a count");
+                    std::println(std::cerr, "hint: --fiber-threads N (0 = unlimited)");
+                    out.status = 2;
+                    return out;
+                }
+                int n = 0;
+                bool ok = !v.empty();
+                for (const char c : v) {
+                    if (c < '0' || c > '9' || n > 1000000) {
+                        ok = false;
+                        break;
+                    }
+                    n = n * 10 + (c - '0');
+                }
+                if (!ok) {
+                    std::println(std::cerr,
+                                 "error: --fiber-threads expects a non-negative "
+                                 "integer, got '{}'",
+                                 v);
+                    out.status = 2;
+                    return out;
+                }
+                out.fiber_threads = n;
+                fiber_threads_seen = true;
+                continue;
+            }
             if (a == "--deny-std-leaving") { // Issue #5814
                 cli_migrate_std_5814::deny_std_leaving();
                 continue;
@@ -6029,6 +6101,25 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             all_input += file_text;
             source_from_argv = true;
             from_file_4909 = true;
+        }
+    }
+    // Issue #5919: AURA_FIBER_THREADS is the env spelling of the thread cap;
+    // an explicit flag wins. AURA_FIBER_BACKEND selects the backend.
+    if (!fiber_threads_seen) {
+        if (const char* ev = std::getenv("AURA_FIBER_THREADS"); ev && *ev) {
+            char* end = nullptr;
+            const long n = std::strtol(ev, &end, 10);
+            if (end != ev && n >= 0 && n <= 1000000)
+                out.fiber_threads = static_cast<int>(n);
+        }
+    }
+    if (!fiber_backend_seen) {
+        if (const char* ev = std::getenv("AURA_FIBER_BACKEND"); ev && *ev) {
+            const std::string_view sv(ev);
+            if (sv == "scheduler")
+                out.fiber_backend_scheduler = true;
+            else if (sv == "thread" || sv == "auto")
+                out.fiber_backend_scheduler = false;
         }
     }
     if (fold_oneshot_capabilities(out, all_input, source_from_argv, from_file_4909, keep_going_4909,
@@ -6523,7 +6614,7 @@ static void recover_oneshot_eval_error(aura::compiler::CompilerService& cs,
 // while the service is still alive. A fiber body still running when the
 // service is destroyed then ends the process with that status instead of
 // tearing the evaluator down under it.
-static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv) {
+static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, int num_workers) {
     // ── Normal REPL / pipe / file / -e mode ─────────────────────
     // Issue #2767: denseness span runners (Aether/Hephaestus/Hermes)
     // hit two footguns that look like product bugs:
@@ -6552,6 +6643,9 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv) 
     const OneshotLaunch launch = parse_oneshot_launch(argc, argv);
     if (launch.status >= 0)
         return launch.status;
+    // Issue #5919: apply the thread-fiber cap before any form can spawn.
+    aura_set_cli_thread_fiber_max(launch.fiber_threads);
+    const bool scheduler_backend = launch.fiber_backend_scheduler;
     std::string all_input = std::move(launch.all_input);
     const bool source_from_argv = launch.source_from_argv;
     const bool stop_first_4909 = launch.stop_first_4909;
@@ -6624,6 +6718,12 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv) 
     // while preserving interactive TTY behavior unchanged.
     // Issue #2767: never enter interactive REPL when -e / file supplied.
     bool interactive = (argc == 1) && ::isatty(STDIN_FILENO) && !source_from_argv;
+    if ((interactive || g_repl_4911) && scheduler_backend) {
+        std::println(std::cerr, "error: --fiber-backend=scheduler runs a file or -e program, "
+                                "not an interactive REPL");
+        std::println(std::cerr, "hint: --fiber-backend thread for the REPL");
+        return 2;
+    }
     if (interactive || g_repl_4911) {
         // Issue #4911: `aura repl` honours the preset / grants like a file run.
         if (g_repl_4911)
@@ -6687,11 +6787,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv) 
     std::vector<std::string> exprs = std::move(*oneshot_forms);
 
     bool err = false;
-    // Issue #4356: hold the thread-fiber body mutex for this oneshot eval.
-    // read-line, read-byte, and fiber:join drop it while they block, then
-    // take it back before touching the Evaluator. Destroyed before ~cs
-    // drains still-running workers (they need the mutex to finish).
-    aura::messaging::CliMainEvalBodyLock cli_body_lock;
+    int forced_status = -1;
     cs.evaluator().set_suppress_import_warnings(true);
     // Soft oneshot std prelude (#4178–#4219): auto-load Soft std list /
     // string / hash / math so bare oneshot (`aura -e` / file / pipe) binds
@@ -6740,16 +6836,76 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv) 
     // the file has several defines (4356 read-line/fiber, evolve-moo).
     // Keep the pre-#5420 whole-program face; the IR cache still fills, but
     // env bindings stay on the tree walker.
-    if (const int forced = eval_oneshot_force_soa(cs, all_input, stop_first_4909,
-                                                  oneshot_toplevel_hof_5334(all_input));
-        forced >= 0)
-        return forced;
-    if (auto r = cs.eval(all_input)) {
-        if (!is_void(*r))
-            std::println("{}", fmt_val(*r, cs));
+    auto eval_program = [&]() {
+        if (const int forced = eval_oneshot_force_soa(cs, all_input, stop_first_4909,
+                                                      oneshot_toplevel_hof_5334(all_input));
+            forced >= 0) {
+            forced_status = forced;
+            return;
+        }
+        if (auto r = cs.eval(all_input)) {
+            if (!is_void(*r))
+                std::println("{}", fmt_val(*r, cs));
+        } else {
+            recover_oneshot_eval_error(cs, all_input, exprs, stop_first_4909, err, r.error());
+        }
+    };
+    // Issue #5919: `--fiber-backend=scheduler` (or AURA_FIBER_BACKEND)
+    // evaluates the script as one scheduler fiber, so fiber:spawn builds an
+    // M:N fiber instead of one OS thread per body. The main thread runs the
+    // scheduler's IO loop; background service fibers (http / websocket
+    // accept loops) stay runnable until the script itself returns.
+    if (scheduler_backend) {
+#if AURA_HAVE_EPOLL
+        int worker_count = num_workers;
+        // Match the Soft serve faces: a shared Evaluator without production
+        // ABI is single-worker unless the operator opts in.
+        if (worker_count == 0 && !aura::serve::production_abi_selfcheck_required())
+            worker_count = 1;
+        std::optional<aura::serve::Scheduler> sched;
+        sched.emplace(worker_count);
+        aura::serve::install_script_scheduler_bridges(*sched,
+                                                      /*pin_spawn_to_one_worker=*/false);
+        auto* root = sched->spawn([&]() {
+            // A body that unwinds must still stop the IO loop; otherwise
+            // sched->run() waits forever for a program that is gone.
+            struct StopSchedulerOnExit {
+                aura::serve::Scheduler* sched;
+                ~StopSchedulerOnExit() { sched->stop(); }
+            } stop_guard{sched.operator->()};
+            aura::messaging::g_current_compiler_service = &cs;
+            if (auto* fiber = aura::serve::g_current_fiber)
+                cs.set_wake_eventfd(fiber->eventfd());
+            // Issue #5140: this fiber body is the file face's top-level
+            // program, so it arms the same located-diagnostic root --load
+            // uses.
+            cs.set_file_diag_in_fiber_body(true);
+            eval_program();
+        });
+        if (root == nullptr) {
+            aura::serve::uninstall_script_scheduler_bridges();
+            std::println(std::cerr, "error: --fiber-backend=scheduler could not spawn the "
+                                    "program fiber");
+            return 1;
+        }
+        sched->run();
+        aura::serve::uninstall_script_scheduler_bridges();
+#else
+        std::println(std::cerr, "aura: --fiber-backend=scheduler needs epoll (Linux); "
+                                "this build uses the thread backend");
+        return 2;
+#endif
     } else {
-        recover_oneshot_eval_error(cs, all_input, exprs, stop_first_4909, err, r.error());
+        // Issue #4356: hold the thread-fiber body mutex for this oneshot
+        // eval. read-line, read-byte, and fiber:join drop it while they
+        // block, then take it back before touching the Evaluator. Destroyed
+        // before ~cs drains still-running workers (they need the mutex to
+        // finish).
+        aura::messaging::CliMainEvalBodyLock cli_body_lock;
+        eval_program();
     }
+    if (forced_status >= 0)
+        return forced_status;
     // Clear messaging bridge to prevent dangling pointer access during
     // static destruction (the CompilerService captures 'this' in lambdas
     // and is about to go out of scope).
@@ -9150,7 +9306,7 @@ static int aura_main(int argc, char* argv[]) {
     if (argc > 1 && std::string_view(argv[1]) == "--evo-explain")
         return run_cli_evo_explain(argc, argv);
 
-    return run_oneshot_or_file(argc, argv);
+    return run_oneshot_or_file(argc, argv, num_workers);
 }
 // Issue #4936 (Core Guidelines E.12 / bugprone-exception-escape): an exception
 // that escapes main calls std::terminate with no message. Report it and exit
