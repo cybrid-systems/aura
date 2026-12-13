@@ -609,7 +609,7 @@ class AllocStats(unittest.TestCase):
             e["AURA_S2_USE_ARENA"] = "1" if arena_on else "0"
             e["AURA_S2_LIVE"] = "50000"
             e["AURA_S2_FIBERS"] = "1"
-            e["AURA_S2_REQS"] = "250"
+            e["AURA_S2_REQS"] = "1000"
             r = subprocess.run(
                 [str(AURA_BIN), str(ROOT / "tests" / "bench" / "pause_s2_serve.aura")],
                 capture_output=True,
@@ -627,12 +627,13 @@ class AllocStats(unittest.TestCase):
                     out[k] = int(v)
             return out
 
-        # A single run can pick up one scheduler-jitter pause (CI x86 saw
-        # on=4 against the <=3 cap while the same binary passed locally).
-        # Aggregate three runs and take the adversarial side for each
-        # direction: the noisiest off baseline (so the halving check is not
-        # flattered) and the cleanest on run (so one jitter pause does not
-        # fail a healthy arena). A real regression lifts every on run.
+        # A single run can pick up scheduler-jitter pauses (cross-mode x86
+        # saw on=4 against the old <=3 cap on 250 requests while the same
+        # binary passed locally). Measure 1000 requests so one jitter pause
+        # is a small fraction of the window, and aggregate three runs taking
+        # the adversarial side: the noisiest off baseline (so the halving
+        # check is not flattered) and the cleanest on run. A real regression
+        # lifts every on run.
         off = max((_run_s2(False) for _ in range(3)), key=lambda r: r["req_gc_pauses"])
         on = min((_run_s2(True) for _ in range(3)), key=lambda r: r["req_gc_pauses"])
         # Issue #5739's pacer already collapses the off baseline, and the
@@ -640,12 +641,12 @@ class AllocStats(unittest.TestCase):
         # sweep slice) cut it further: 3-5 request pauses per 250 requests on
         # arm64 (was 6-7, ~10 before the pacer), with the arena at 1. Keep a
         # floor so the halving assertion still measures a live baseline.
-        self.assertGreaterEqual(off["req_gc_pauses"], 3)
-        # 3, not 2: the pacer schedules by slice budget, and a runner that
-        # is also building/other-testing stretches one slice into an extra
-        # pause (dist x86 saw 3 with off=6). The halving assertion below is
-        # what proves the arena is doing the work.
-        self.assertLessEqual(on["req_gc_pauses"], 3, f"expected <=3 request pauses: on={on}")
+        self.assertGreaterEqual(off["req_gc_pauses"], 12)
+        # 6 per 1000 requests is still tighter per request than the old
+        # 3-per-250 cap, while leaving room for two scheduler-jitter pauses
+        # on a loaded x86 runner. The halving assertion below is what proves
+        # the arena is doing the work.
+        self.assertLessEqual(on["req_gc_pauses"], 6, f"expected <=6 request pauses: on={on}")
         # The halving claim is only measurable while the off baseline is well
         # above the pacer floor. At the floor (3-5 pauses per 250 requests) a
         # single scheduling jitter pause moves the ratio by 20-30 percentage
@@ -654,7 +655,7 @@ class AllocStats(unittest.TestCase):
         # is the regression check at the floor: if arena promotion stops doing
         # the work, on climbs to the off baseline and trips it. Keep the ratio
         # form so the claim still holds when a regression re-inflates off.
-        if off["req_gc_pauses"] >= 8:
+        if off["req_gc_pauses"] >= 16:
             self.assertLessEqual(
                 on["req_gc_pauses"] * 2,
                 off["req_gc_pauses"],
