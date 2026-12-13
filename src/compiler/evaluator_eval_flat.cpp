@@ -2397,12 +2397,33 @@ void Evaluator::reclaim_tw_at_blocked_wait() {
         return;
     if (ir_inflight::distinct_drivers() > 0)
         return;
-    // The waiter is idle, so a due cycle runs to completion here instead of
-    // one incremental slice per wait slice (the bodies park at their next
-    // node entry for the mark, as for any tree-walker collection).
     if (!tw_blocked_wait_reclaim_due())
         return;
     const BlockedWaitCollectGuard blocked_wait_collect;
+    // Issue #5920: a due cycle used to run to completion here. At a 1.2 GB
+    // live set that full mark is a 20-70 ms STW, and a server's accept /
+    // sleep / join loop takes it every blocked-wait slice. Advance a bounded
+    // run of incremental slices instead: each slice keeps its own
+    // AURA_GC_SLICE_US STW window and mutators run between them.
+    // The blocked-wait guard certifies the parked bodies for this collector
+    // (see its use in reclaim_tw_step_incremental), so the slice may mark
+    // their segments exactly as the old full cycle did.
+    if (inc_gc_enabled_5715()) {
+        // One blocked wait may advance several slices. Each slice keeps its
+        // own 1.5 ms STW window (mutators run between them), but the idle
+        // waiter keeps the cycle moving instead of depending on the next
+        // 20 ms park: one slice per park could not keep up with a server
+        // allocating per request, and RSS grew (#5761 regression). The cap
+        // bounds how long the accept loop is away from its fd.
+        constexpr int kBlockedWaitSliceCap = 16;
+        for (int i = 0; i < kBlockedWaitSliceCap; ++i) {
+            if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
+                break;
+            if (!inc_gc_active_.load(std::memory_order_relaxed))
+                break;
+        }
+        return;
+    }
     (void)reclaim_tw_unreachable_now();
 }
 
@@ -2721,8 +2742,15 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // the STW epoch, so this sweep no longer stands down for every other
     // plain walker. Issue #5761: a walking sibling fiber body certifies the
     // same way; only uncertified bodies stand this slice down.
+    // Issue #5920: a blocked-wait collector is an idle plain waiter that
+    // holds the STW across the slice, so it may sweep under the bodies that
+    // are parked for it — the same exception reclaim_tw_unreachable_now
+    // takes (#5761). Without it every blocked wait fell back to a full mark
+    // as soon as a server had a running body.
+    const bool uncertified_blocks =
+        !t_tw_blocked_wait_collect && aura_fiber_bodies_uncertified_other() > 0;
     if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
-        aura_fiber_bodies_uncertified_other() > 0 || aura_fiber_spawn_starting() > 0 ||
+        uncertified_blocks || aura_fiber_spawn_starting() > 0 ||
         (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0))
         return false;
     if (::aura::config::raw(::aura::config::Key::AURA_GC_RECLAIM_OFF) != nullptr) {

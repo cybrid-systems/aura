@@ -94,3 +94,43 @@ All measurements pinned to core 0 (`taskset -c 0`) on `linux-x86_64` via `tests/
 | **S2 (100k live, 4 fibers, arena=1)** | STW p99 / max / wall | 2.18 ms / 2.41 ms / 160 ms | **1.51 ms / 2.11 ms / 153 ms** | **-31% p99, faster wall** |
 | **S2 (200k live, 4 fibers, arena=0)** | STW p99 / max / wall | 5.06 ms / 6.14 ms / 175 ms | **1.53 ms / 1.68 ms / 172 ms** | **-70% p99, -73% max** |
 | **S3 (`mutate:rebind` + `evo:trial`)** | STW p99 / max | 0.246 ms / 0.257 ms | **0.240 ms / 0.256 ms** | **No regression (1-slice completion)** |
+
+### Large live set at a blocked wait (Issue #5920)
+
+The S1/S2 rows above allocate on a walking tree-walker thread. A long-lived
+server is different: its accept / `fiber:sleep` / `fiber:join` loop reaches
+`reclaim_tw_at_blocked_wait()` between wait slices. That path used to run a
+**full** tree-walker cycle when the window was due, so a 1.2 GB live set paid
+a 20-70 ms STW every few slices (the #5920 profile: 26 ms p50 / 76 ms max).
+The full cycle bypassed `AURA_GC_SLICE_US` by design.
+
+It now advances **one incremental slice** per blocked wait (and the
+blocked-wait collector may mark the bodies parked for it). At 800k live
+pairs with a churning fiber and a 300-slice `fiber:sleep` loop the trace has
+no `tw_reclaim` full cycle: `tw_inc_gc total` p99 1.98 ms, max 3.1 ms at the
+default 1500 µs slice. A blocked wait that resumes every 20 ms therefore
+drains the cycle at roughly the slice budget instead of one long pause.
+
+`AURA_GC_INCREMENTAL=0` restores the old full-cycle behavior; it is an A/B
+switch, not a large-heap configuration.
+
+### Recommended high-allocation service configuration
+
+- `AURA_GC_INCREMENTAL=1` (default) and `AURA_GC_SLICE_US=1500` (or `1000`
+  for a tighter p99). Do not raise the slice to make the cycle finish
+  sooner; more slices is the point.
+- `AURA_GC_PACE=cpu=5,pause=1500` (default) keeps GC work at a duty cycle.
+  A lower `cpu` target trades reclaim throughput for mutator time.
+- `AURA_HEAP_MAX` sets the RSS ceiling that arms the budget-pressure/idle
+  reclaim path. Leave room for the collector's own mark bitmaps and
+  deferred sweeps; a value at the machine's physical limit turns pressure
+  reclaim into an OOM.
+- `AURA_GC_HEAP_RESERVE_MB` (default 2) keeps warm free regions for
+  scavenging. Raising it holds more RSS between cycles; the region size
+  (`AURA_GC_REGION_KB`, default 256) trades page-return granularity for
+  allocator bookkeeping.
+- `AURA_GC_STICKY=1` is the non-moving generational prototype (#5744), not
+  a production default; it changes old-object marking and should be
+  evaluated on the workload before it is enabled.
+- `AURA_GC_TRACE=/path.jsonl` is the measurement: look for `phase=total`
+  p99/max, and for `source=tw_reclaim` full cycles at a blocked wait.

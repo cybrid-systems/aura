@@ -13,7 +13,7 @@ PROCESS_TIER = "fast"
 # times, so a slow runner multiplies rather than adds: keep 2x headroom
 # over the worst observed run. Job budget is 50 min; the job runs ~20 min.
 PROCESS_TIMEOUT = 600
-PARTS = ("alloc_stats",)
+PARTS = ("alloc_stats", "gc_blocked_wait")
 CASES = (
     (5636, "default cli reads arena and alloc stats", "alloc_stats.AllocStats.test_default_cli_reads_stats"),
     (
@@ -190,6 +190,11 @@ CASES = (
         5740,
         "work packet parallel mark large heap",
         "alloc_stats.Issue5740TlabAndParallelMarkTests.test_work_packet_parallel_mark_large_heap",
+    ),
+    (
+        5920,
+        "blocked wait uses bounded incremental slices",
+        "gc_blocked_wait.GcBlockedWait5920.test_blocked_wait_uses_bounded_incremental_slices",
     ),
 )
 
