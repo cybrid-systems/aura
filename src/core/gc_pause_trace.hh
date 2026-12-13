@@ -4,7 +4,7 @@
 //   - serve-mode STW GC (GCCollector::collect: safepoint/roots/mark/sweep/total)
 //   - tree-walker STW reclaim (Evaluator::reclaim_tw_unreachable_now: safepoint/mark/sweep/total)
 //   - file/IR-mode reclaim (Evaluator::reclaim_file_mode_unreachable: mark/sweep/total)
-//   - compaction (Evaluator::compact_sweep / compact_pairs: compact)
+//   - compaction (Evaluator::compact_sweep: compact)
 //   - arena / SoA array growth exceeding 1 ms (pairs, vectors, strings, env_frames)
 //
 // Exports:

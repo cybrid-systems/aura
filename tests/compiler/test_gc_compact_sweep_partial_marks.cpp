@@ -1,7 +1,7 @@
 // Issue #5915: compact_sweep() must fail closed on a partial pair/string mark
 // bitmap.
 //
-// compact_pairs()/compact_strings() remap ids in pairs_/EnvFrames/cells/
+// The removed compact_pairs()/compact_strings() remapped ids in pairs_/EnvFrames/cells/
 // vector_heap/host slots, but not a tree-walker frame's results/vecs/spans
 // roots or the collector's `held` copy. Moving an id under those roots leaves
 // a stale value (the x86_64 dist process suite caught it as
@@ -52,7 +52,6 @@ int main() {
     const auto r = ev.compact_sweep(&partial_marks);
     CHECK(r.pairs_freed == 0, "AC1: partial marks free no pair");
     CHECK(ev.pairs_size() == n, "AC2: no pair id moved");
-    CHECK(ev.pair_remap_size() == 0, "AC3: identity remap");
     CHECK(m->gc_compact_sweep_partial_marks_skips_total.load(std::memory_order_relaxed) ==
               skips0 + 1,
           "AC4: partial-mark skip counted");
@@ -83,7 +82,6 @@ int main() {
     const auto r_full = ev.compact_sweep(&full_marks);
     CHECK(r_full.pairs_freed == 0, "AC8: all-live marks free no pair");
     CHECK(ev.pairs_size() == n, "AC9: all-live keeps the heap size");
-    CHECK(ev.pair_remap_size() == 0, "AC10: all-live keeps identity remap");
     CHECK(m->gc_compact_sweep_partial_marks_skips_total.load(std::memory_order_relaxed) == skips2,
           "AC11: all-live does not count a skip");
 

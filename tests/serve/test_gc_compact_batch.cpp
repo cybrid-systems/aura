@@ -4,7 +4,7 @@
 // test_compact_batch.cpp
 // B pilot #12 (after walk in af2307d7): consolidated compact family
 // — Issues #1842 + #1666 + #1362 + #1757 (compact_env_frames Guard +
-// compact hook replace/chain + mutation_log compact + compact_pairs
+// compact hook replace/chain + mutation_log compact
 // size_t return) into one batch driver.
 //
 // Per AuraDomainTests.cmake legacy Phase 1 batch convention (per_defuse_batch /
@@ -385,91 +385,6 @@ static void run_1362_no_workspace() {
     CompilerService cs;
     auto d = cs.eval("(mutation-log-compact)");
     CHECK(d && is_int(*d) && as_int(*d) == 0, "compact without workspace → 0");
-}
-
-// ── Issue #1757 — compact_pairs size_t return ──
-static void alloc_pairs(aura::compiler::CompilerService& cs, int n) {
-    for (int i = 0; i < n; ++i) {
-        std::string src = "(cons " + std::to_string(i) + " " + std::to_string(i + 1) + ")";
-        auto r = cs.eval(src);
-        (void)r;
-    }
-}
-
-static void run_1757_source() {
-    std::println("\n--- AC1 (#1757): #1757 size_t compact_pairs ---");
-    std::string gc;
-    for (const char* p : {"src/compiler/evaluator_gc.cpp", "../src/compiler/evaluator_gc.cpp"}) {
-        gc = read_file(p);
-        if (!gc.empty())
-            break;
-    }
-    CHECK(!gc.empty(), "read evaluator_gc.cpp");
-    CHECK(gc.find("#1757") != std::string::npos, "cites #1757");
-    CHECK(gc.find("std::size_t Evaluator::compact_pairs") != std::string::npos,
-          "impl returns size_t");
-
-    std::string ixx;
-    for (const char* p : {"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"}) {
-        ixx = read_file(p);
-        if (!ixx.empty())
-            break;
-    }
-    CHECK(!ixx.empty(), "read evaluator.ixx");
-    CHECK(ixx.find("#1757") != std::string::npos, "decl cites #1757");
-    CHECK(ixx.find("std::size_t compact_pairs") != std::string::npos, "decl is size_t");
-    CHECK(ixx.find("std::int64_t compact_pairs") == std::string::npos,
-          "no int64_t compact_pairs decl");
-}
-
-static void run_1757_empty_mask() {
-    std::println("\n--- AC2 (#1757): empty live_mask all-live size_t ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs(cs, 5);
-    auto& ev = cs.evaluator();
-    std::vector<bool> empty_mask;
-    auto n = ev.compact_pairs(empty_mask);
-    static_assert(std::is_same_v<decltype(n), std::size_t>,
-                  "compact_pairs must return std::size_t");
-    CHECK(n == 5, "5 pairs remain");
-    CHECK(ev.resolve_pair(0) == 0, "identity remap");
-    CHECK(ev.resolve_pair(4) == 4, "identity remap end");
-}
-
-static void run_1757_selective() {
-    std::println("\n--- AC3 (#1757): selective live_mask size_t count ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs(cs, 5);
-    auto& ev = cs.evaluator();
-    std::vector<bool> mask = {true, false, true, false, true};
-    std::size_t n = ev.compact_pairs(mask);
-    CHECK(n == 3, "3 live pairs");
-    CHECK(ev.resolve_pair(0) == 0, "old 0 → 0");
-    CHECK(ev.resolve_pair(1) == -1, "old 1 dead");
-    CHECK(ev.resolve_pair(2) == 1, "old 2 → 1");
-    CHECK(ev.resolve_pair(4) == 2, "old 4 → 2");
-}
-
-static void run_1757_all_dead() {
-    std::println("\n--- AC4 (#1757): all-dead returns 0 size_t ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs(cs, 3);
-    auto& ev = cs.evaluator();
-    std::vector<bool> mask = {false, false, false};
-    std::size_t n = ev.compact_pairs(mask);
-    CHECK(n == 0, "0 pairs remain");
-    CHECK(ev.resolve_pair(0) == -1, "dead 0");
-    CHECK(ev.resolve_pair(2) == -1, "dead 2");
-}
-
-static void run_1757_unsigned() {
-    std::println("\n--- AC5 (#1757): unsigned count (no < 0 error path) ---");
-    static_assert(std::is_unsigned_v<std::size_t>, "size_t unsigned");
-    using Ret = decltype(std::declval<Evaluator&>().compact_pairs(
-        std::declval<const std::vector<bool>&>()));
-    static_assert(std::is_same_v<Ret, std::size_t>, "return is size_t");
-    static_assert(std::is_unsigned_v<Ret>, "return unsigned");
-    CHECK(true, "return type is unsigned size_t");
 }
 
 // ── Issue #261 — FlatAST NodeId lifecycle (ast:recycle / ast:compact / ast:snapshot+restore) ──
@@ -2583,7 +2498,7 @@ static void run_1518_live_compact_freelist_relocate() {
     std::println("\n=== #1518: live compact + freelist relocate + deopt coord ===");
     using aura::ast::ASTArena;
     using aura::ast::SmallObjectPool;
-    auto load_u64 = [](std::atomic<std::uint64_t>& a) { return a.load(std::memory_order_relaxed); };
+    auto load_u64 = [](auto& a) { return a.load(std::memory_order_relaxed); };
     struct Tiny {
         std::uint64_t a = 0;
         std::uint64_t b = 0;
@@ -2711,7 +2626,7 @@ static void run_1519_cxx26_contracts_hotpath() {
     using aura::core::DirtyPropagator;
     using aura::core::ShapeDispatchable;
     using aura::core::SoAColumnar;
-    auto load_u64 = [](std::atomic<std::uint64_t>& a) { return a.load(std::memory_order_relaxed); };
+    auto load_u64 = [](auto& a) { return a.load(std::memory_order_relaxed); };
     static_assert(SoAColumnar<std::vector<int>>, "AC3a");
     static_assert(SoAColumnar<std::vector<std::uint8_t>>, "AC3b");
     struct MockDirty {
@@ -2741,7 +2656,7 @@ static void run_1519_cxx26_contracts_hotpath() {
     }
     {
         std::println("\n--- #1519 AC5: arena hotpath ---");
-        const auto hits0 = load_u64(aura::core::cpp26::hotpath_invariant_hits_total);
+        const auto hits0 = aura::core::cpp26::hotpath_invariant_hits_total.load();
         aura::ast::ASTArena arena;
         struct Tiny {
             std::uint64_t x = 0;
@@ -2756,7 +2671,7 @@ static void run_1519_cxx26_contracts_hotpath() {
     }
     {
         std::println("\n--- #1519 AC6: value hotpath ---");
-        const auto hits0 = load_u64(aura::core::cpp26::hotpath_invariant_hits_total);
+        const auto hits0 = aura::core::cpp26::hotpath_invariant_hits_total.load();
         auto v = make_int(42);
         CHECK(as_int(v) == 42, "as_int(make_int(42))");
         CHECK(load_u64(aura::core::cpp26::hotpath_invariant_hits_total) > hits0,
@@ -2784,9 +2699,9 @@ static void run_1519_cxx26_contracts_hotpath() {
         CompilerService cs;
         CHECK(cs.eval("(set-code \"(define (f x) x)\")").has_value(), "set-code");
         CHECK(cs.eval("(eval-current)").has_value(), "eval-current");
-        const auto hits0 = load_u64(aura::core::cpp26::hotpath_invariant_hits_total);
+        const auto hits0 = aura::core::cpp26::hotpath_invariant_hits_total.load();
         (void)cs.eval("(mutate :rebind \"f\" \"(lambda (x) (+ x 1))\" \"#1519\")");
-        CHECK(load_u64(aura::core::cpp26::hotpath_invariant_hits_total) >= hits0,
+        CHECK(aura::core::cpp26::hotpath_invariant_hits_total.load() >= hits0,
               "hits non-decreasing after rebind");
         aura::ast::ASTArena arena;
         struct Tiny {
@@ -2816,7 +2731,7 @@ static void run_1543_linear_gc_root_registration_audit() {
     auto metrics_of = [](CompilerService& cs) -> CompilerMetrics* {
         return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
     };
-    auto load_u64 = [](std::atomic<std::uint64_t>& a) { return a.load(std::memory_order_relaxed); };
+    auto load_u64 = [](auto& a) { return a.load(std::memory_order_relaxed); };
     auto hash_int_field = [](CompilerService& cs, std::string_view expr,
                              std::string_view key) -> std::int64_t {
         auto r = cs.eval(std::format("(hash-ref {} '{}')", expr, key));
@@ -3063,11 +2978,6 @@ int main() {
     run_1362_many_cycles();
     run_1362_aura_primitives();
     run_1362_no_workspace();
-    run_1757_source();
-    run_1757_empty_mask();
-    run_1757_selective();
-    run_1757_all_dead();
-    run_1757_unsigned();
     run_261_recycle_primitive();
     run_261_compact_primitive();
     run_261_snapshot_restore_hook();

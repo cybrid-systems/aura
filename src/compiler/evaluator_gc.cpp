@@ -142,145 +142,6 @@ using types::make_void;
 using types::opaque_generation_of;
 using types::opaque_slot_index;
 
-// Issue #206 / #1757: Evaluator::compact_pairs. Compacts the
-// pairs_ arena, building a remap table for stable id
-// resolution.
-//
-// Algorithm: linear scan, copy live pairs to the front,
-// build pair_remap_[old_idx] = new_idx. Dead pairs (not
-// in `live_mask`) are skipped and their old index gets
-// remap to -1.
-//
-// Returns the number of pairs after compact as std::size_t
-// (Issue #1757 — matches compact_env_frames count semantic;
-// was signed int64_t).
-//
-// The remap table is sized to the OLD pairs_ size, even
-// after compact (which shrinks pairs_). This is by
-// design: a stale id (e.g., from a saved
-// MutationRecord) might still be in [0, old_size). The
-// remap tells us if that id is live (and what its new
-// index is) or freed (-1).
-std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
-    inc_gc_abort();
-    {
-        std::scoped_lock lock(alloc_storage_lock_);
-        drain_all_pair_tlabs_locked();
-    }
-    const std::size_t n_old = pairs_.size();
-    pair_remap_.clear();
-    pair_remap_.reserve(n_old);
-    std::vector<std::uint64_t> new_pair_tenants;
-    new_pair_tenants.reserve(n_old);
-    std::int64_t new_idx = 0; // remap entries are signed (-1 = dead)
-    for (std::size_t i = 0; i < n_old; ++i) {
-        // If live_mask is empty, treat all as live.
-        // If live_mask is sized to n_old, use the bit.
-        // If live_mask is shorter than i, treat as dead
-        // (defensive).
-        const bool is_live =
-            live_mask.empty() ? true : (i < live_mask.size() ? live_mask[i] : false);
-        if (is_live) {
-            pair_remap_.push_back(new_idx);
-            const auto dst = static_cast<std::size_t>(new_idx);
-            if (dst != i)
-                (void)pairs_.store_slot(PairSlotId::from_size(dst),
-                                        pairs_.load_slot(PairSlotId::from_size(i)));
-            // Issue #4298: the owner record is index-parallel. Move it with
-            // the live slot (missing tail stays never-stamped).
-            const std::uint64_t stamp = (i < pair_slot_tenants_.size()) ? pair_slot_tenants_[i] : 0;
-            new_pair_tenants.push_back(stamp);
-            ++new_idx;
-        } else {
-            pair_remap_.push_back(-1);
-        }
-    }
-    pairs_.resize(static_cast<std::size_t>(new_idx));
-    // Issue #5856 stage 11: every shrink clears the dropped tail, so the
-    // next bulk append knows its fresh range is zero and can skip the
-    // per-batch CellBitmap::clear_range.
-    pair_on_freelist_.clear_from(static_cast<std::size_t>(new_idx));
-    pair_workspace_reachable_.clear_from(static_cast<std::size_t>(new_idx));
-    (void)pairs_.release_unused_tail_blocks();
-    pair_slot_tenants_ = std::move(new_pair_tenants);
-    // Issue #3742: compact_pairs only densifies the pairs_ vector.
-    // Live Closure/EnvFrame/cell/vector EvalValues still hold old pair
-    // indices (RootRemapPass is object-remap, not pair-id). Rewrite via
-    // pair_remap_ or tombstone to void so apply/lookup cannot UAF a
-    // compacted-away slot. Identity remap (all-live) is a no-op walk skip.
-    bool remap_moved = false;
-    for (std::size_t i = 0; i < pair_remap_.size(); ++i) {
-        if (pair_remap_[i] != static_cast<std::int64_t>(i)) {
-            remap_moved = true;
-            break;
-        }
-    }
-    if (remap_moved) {
-        auto rewrite = [this](EvalValue& v) noexcept {
-            if (!is_pair(v))
-                return;
-            const auto old = as_pair_idx(v);
-            if (old >= pair_remap_.size()) {
-                v = make_void();
-                return;
-            }
-            const auto np = pair_remap_[old];
-            if (np < 0)
-                v = make_void();
-            else if (static_cast<std::uint64_t>(np) != old)
-                v = make_pair(static_cast<std::uint64_t>(np));
-        };
-        for (std::size_t idx = 0, limit = pairs_.size(); idx < limit; ++idx) {
-            Pair p = pairs_.load_slot(PairSlotId::from_size(idx));
-            rewrite(p.car);
-            rewrite(p.cdr);
-            (void)pairs_.store_slot(PairSlotId::from_size(idx), p);
-        }
-        {
-            aura::compiler::lock_order::AuditScope lo_env(
-                aura::compiler::lock_order::Level::EnvFrames);
-            std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount> env_lock;
-            for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-                env_lock[ef_i] =
-                    std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
-            for (auto& fr : env_frames_) {
-                for (auto& b : fr.bindings_symid_)
-                    rewrite(b.second);
-                for (auto& b : fr.bindings_)
-                    rewrite(b.second);
-            }
-        }
-        for (std::size_t i = 0; i < cells_.size(); ++i) {
-            EvalValue c = cells_.load_slot(CellSlotId::from_size(i));
-            rewrite(c);
-            (void)cells_.store_slot(CellSlotId::from_size(i), c);
-        }
-        for (auto& vec : vector_heap_) {
-            for (auto& e : vec)
-                rewrite(e);
-        }
-        // Issue #5561: host frames are not in the CLI root set above.
-        // resolve_pair is identity when the remap table is empty.
-        aura_host_gc_visit_slots(
-            [](std::int64_t* slot, void* ud) {
-                if (slot == nullptr || ud == nullptr)
-                    return;
-                auto* self = static_cast<Evaluator*>(ud);
-                EvalValue word{*slot};
-                if (!is_pair(word))
-                    return;
-                const auto old = as_pair_idx(word);
-                const auto mapped = self->resolve_pair(old);
-                if (mapped < 0)
-                    *slot = make_void().val;
-                else if (static_cast<std::uint64_t>(mapped) != old)
-                    *slot = make_pair(static_cast<std::uint64_t>(mapped)).val;
-            },
-            this);
-    }
-    return pairs_.size();
-}
-
 // Issue #5662: a mark/sweep frees unreachable pair slots onto the reuse
 // freelist but leaves pairs_ at its allocation high-water size. Direct
 // pairs_.push_back call sites (def-use index and friends) bypass the
@@ -290,23 +151,21 @@ std::size_t Evaluator::compact_pairs(const std::vector<bool>& live_mask) {
 // walker Env, the top env, a workspace snapshot, or the def-use index needs
 // rewriting.
 //
-// Issue #5915: never compact_pairs() from here. That path remaps ids in
-// pairs_/EnvFrames/cells/vector_heap/host slots, but a tree-walker frame's
-// `results`/`vecs`/`spans` roots (the current call's evaluated argument
-// temporaries) are not rewritten, and neither is the collector's `held`
-// copy. An incremental sweep that outlived its mark sees pairs_.size() >
-// marked_pairs because the mutator minted newborn slots between slices;
-// compacting then moved a live argument's id and the next list primitive
-// raised `reverse: corrupted pair` (reproduced deterministically with
-// AURA_GC_SLICE_US=200 on the evolve-moo demo). Newborn slots above the
-// mark are live and immovable; only the proven-dead tail is dropped. They
-// die in a later cycle, after which the same tail trim removes the prefix
-// they kept alive, so the high-water falls without moving an id.
+// Issue #5915/#5931: never remap pair ids from here. The removed
+// compact_pairs() path remapped ids in pairs_/EnvFrames/cells/vector_heap/
+// host slots, but a tree-walker frame's `results`/`vecs`/`spans` roots (the
+// current call's evaluated argument temporaries) were not rewritten, and
+// neither was the collector's `held` copy. An incremental sweep that
+// outlived its mark sees pairs_.size() > marked_pairs because the mutator
+// minted newborn slots between slices; compacting then moved a live
+// argument's id and the next list primitive raised `reverse: corrupted pair`
+// (reproduced deterministically with AURA_GC_SLICE_US=200 on evolve-moo).
+// Newborn slots above the mark are live and immovable; only the proven-dead
+// tail is dropped. They die in a later cycle, after which the same tail trim
+// removes the prefix they kept alive, so the high-water falls without moving
+// an id.
 void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
                                              std::size_t marked_pairs) {
-    // A live compact remap (serve) forbids resizing under stale old ids.
-    if (!pair_remap_.empty())
-        return;
     const std::size_t marked = std::min(marked_pairs, pairs_.size());
     std::size_t keep = pairs_.size();
     while (keep > 0) {
@@ -374,47 +233,6 @@ void Evaluator::trim_vector_tail_after_reclaim(std::span<const std::uint8_t> see
         vector_arena_owner_.shrink_to_fit();
         vector_reuse_freelist_.shrink_to_fit();
     }
-}
-// Issue #2001: Evaluator::compact_strings. Mirror of compact_pairs for
-// the string_heap_ arena. Builds string_remap_ (sized to old size,
-// -1 for dead) so MutationRecord / stale string indices can resolve
-// post-compact. Returns # strings after compact.
-//
-// string_heap_ is an `std::pmr::vector<std::string>` VALUE member
-// (line 4878 of evaluator.ixx), not a pointer — unlike
-// PrimitiveContext::string_heap_ which is a `std::pmr::vector<std::string>*`.
-// The pmr backing (runtime_resource_) is preserved on shrink/move.
-std::size_t Evaluator::compact_strings(const std::vector<bool>& live_mask) {
-    inc_gc_abort();
-    const std::size_t n_old = string_heap_.size();
-    string_remap_.clear();
-    string_remap_.reserve(n_old);
-    std::pmr::vector<std::string> new_strings{&runtime_resource_};
-    new_strings.reserve(n_old);
-    std::vector<std::uint64_t> new_string_tenants;
-    new_string_tenants.reserve(n_old);
-    std::int64_t new_idx = 0;
-    for (std::size_t i = 0; i < n_old; ++i) {
-        const bool is_live =
-            live_mask.empty() ? true : (i < live_mask.size() ? live_mask[i] : false);
-        if (is_live) {
-            string_remap_.push_back(new_idx);
-            // Issue #5856: move the slot's content out without a lazy
-            // materialization of an inline (short) slot.
-            new_strings.push_back(string_heap_.take_string(i));
-            // Issue #4428: the owner record is index-parallel. Move it with
-            // the live slot (missing tail stays never-stamped).
-            const std::uint64_t stamp =
-                (i < string_slot_tenants_.size()) ? string_slot_tenants_[i] : 0;
-            new_string_tenants.push_back(stamp);
-            ++new_idx;
-        } else {
-            string_remap_.push_back(-1);
-        }
-    }
-    string_heap_.replace(std::move(new_strings)); // Issue #4543
-    string_slot_tenants_ = std::move(new_string_tenants);
-    return string_heap_.size();
 }
 // ── GC root registration (Issue #113) ──────────────────────────
 //
@@ -1420,14 +1238,6 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
         }
     }
 
-    // Issue #1865: drop pair_remap_ at the start of any successful
-    // sweep path. compact_pairs() builds remaps for a prior live_mask;
-    // after sweep reclaims (or reports reclaimable) heap state those
-    // indices can be stale. Clearing forces callers to re-derive via
-    // compact_pairs / resolve_pair identity (empty → identity). Do not
-    // clear on the panic-defer early return above (no heap mutation).
-    pair_remap_.clear();
-
     // 1. closures_ — erase unmarked entries.
     //    This is the main leak-reduction path: each closure holds
     //    an arena-allocated flat, pool, and env that can be
@@ -1488,20 +1298,13 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
         }
     }
 
-    // 2. string_heap_ — Issue #5915: compaction moves ids, so it is only
-    //    safe on the all-live root face flush_gc_roots builds. A partial
-    //    mask (or a heap that outgrew the bitmap) keeps every id in place;
-    //    string_remap_ stays empty (identity). Pinned FFI buffers were
-    //    invalidated by the lifetime_pin block above either way.
+    // 2. string_heap_ — Issue #5915/#5931: slot compaction moved ids and
+    //    was only safe on the all-live root face; the dead mover is gone.
+    //    A partial mask (or a heap that outgrew the bitmap) keeps every id
+    //    in place. Pinned FFI buffers were invalidated by the lifetime_pin
+    //    block above either way.
     if (marks->string_marks) {
         const std::size_t n_old = string_heap_.size();
-        // Issue #5915: moving a string slot is safe only on the all-live root
-        // face that flush_gc_roots builds. A partial or short mask means the
-        // mover cannot rewrite every root (tree-walker results/vecs/spans,
-        // the collector's held copy, ...), so fail closed: keep every id in
-        // place. A caller that owns its root mapping must call
-        // compact_strings() directly.
-        string_remap_.clear();
         result.strings_freed = 0;
         const bool all_live =
             marks->string_marks->size() >= n_old && marks->string_marks->count_dead() == 0;
@@ -1519,14 +1322,10 @@ Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
     //    identity.
     if (marks->pair_marks) {
         const std::size_t n_old = pairs_.size();
-        // Issue #5535: same no-op as strings. pair_remap_ was cleared at
-        // sweep entry, and empty is identity, so a skipped compact leaves
-        // resolve_pair alone. Issue #5915: a partial or short mask means the
-        // mover cannot rewrite every live root (see the string block above),
-        // so never compact_pairs() here. Fail closed with identity ids; the
-        // caller that does own the root mapping can call compact_pairs()
-        // directly. The same applies to a heap that outgrew the mark bitmap:
-        // the uncovered tail is newborn and live.
+        // Issue #5535/#5931: the pair mover is gone. A partial or short mask
+        // still cannot prove every live root was rewritten, so keep every id
+        // in place (identity). The same applies to a heap that outgrew the
+        // mark bitmap: the uncovered tail is newborn and live.
         const bool all_live =
             marks->pair_marks->size() >= n_old && marks->pair_marks->count_dead() == 0;
         if (!all_live) {
@@ -4338,7 +4137,13 @@ namespace {
 
     [[nodiscard]] bool gc_concurrent_mark_enabled_5740() noexcept {
         static const bool enabled = []() {
-            const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_CONCURRENT);
+            // Issue #5931: the knob controls PARALLEL marking (several GC
+            // workers), not concurrent marking with the mutator. The new name
+            // wins when set; AURA_GC_CONCURRENT stays as a compatibility
+            // alias for existing scripts.
+            const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_PARALLEL_MARK);
+            if (!raw || raw[0] == '\0')
+                raw = ::aura::config::raw(::aura::config::Key::AURA_GC_CONCURRENT);
             if (!raw || raw[0] == '\0')
                 return true;
             const std::string_view val(raw);
@@ -7314,7 +7119,7 @@ std::optional<types::EvalValue> Evaluator::mint_pair_rows(std::span<const types:
     if (bulk_count != 0) {
         // Issue #5856 stage 11: the bulk range is the fresh tail above
         // pairs_.size(); blocks are zero-initialized and every shrink path
-        // clears the dropped tail (compact_pairs, trim_pair_tail_after_reclaim,
+        // clears the dropped tail (trim_pair_tail_after_reclaim,
         // panic restore, gc-heap). Clearing it again per batch cost ~225
         // Ir/row on the 10k x 8 pg benchmark.
         pair_arena_owner_.set_range(bulk_start, bulk_count, arena_id);

@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 991 | Preferred destination suites |
-| **Total scanned** | **991** | |
+| `tests/core/test_*.cpp` | 992 | Preferred destination suites |
+| **Total scanned** | **992** | |
 
 ### Related artifacts
 
@@ -35,7 +35,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
-| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 107 | 107 | P0 — well-contained, batch drivers already exist |
+| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 108 | 108 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 292 | 292 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 121 | 121 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 34 | 34 | P1 — small, already partially batched |
@@ -528,6 +528,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_gc_budget_native.cpp`
 - `tests/compiler/test_gc_byte_paced_slices.cpp`
 - `tests/compiler/test_gc_card_table_sticky.cpp`
+- `tests/compiler/test_gc_cleanup_boundaries.cpp`
 - `tests/compiler/test_gc_closures_mtx_flush_sweep.cpp`
 - `tests/compiler/test_gc_codec_inflight.cpp`
 - `tests/serve/test_gc_compact_batch.cpp`
@@ -1213,13 +1214,13 @@ Suggested order starts with well-contained groups (per #1957) and leverages exis
 
 Files listed as ``location/name`` with issue id and one-line summary.
 
-### `arena_compaction` — Arena / compaction / GC (107)
+### `arena_compaction` — Arena / compaction / GC (108)
 
 **Target:** tests/core/ (extend compact/gc family; see test_arena_batch / test_hotpath_matrix_batch)
 
 **Priority:** P0 — well-contained, batch drivers already exist
 
-#### domain/ (107)
+#### domain/ (108)
 
 - `tests/compiler/test_adt_match_exhaust_post_mutate_reliability.cpp` (—) [domain_suite, theme_compiler] — test_adt_match_exhaust_post_mutate_reliability.cpp — Issue #612:
 - `tests/orch/test_agent_name_table_isolation.cpp` (—) [large, domain_suite, theme_orch] — AC1: source cites #2078; no process-static OrchAgentNameTable;
@@ -1264,11 +1265,12 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_gc_budget_native.cpp` (—) [domain_suite, theme_compiler] — AC1: registered native bytes are subtracted from RSS; a reservation that
 - `tests/compiler/test_gc_byte_paced_slices.cpp` (—) [domain_suite, theme_compiler] — AC1: after one bounded slice leaves the cycle open, a 512 KiB vector
 - `tests/compiler/test_gc_card_table_sticky.cpp` (—) [domain_suite, theme_compiler] — AC1: mark -> drain round-trip returns the dirty cards, clears the set
+- `tests/compiler/test_gc_cleanup_boundaries.cpp` (—) [domain_suite, theme_compiler] — AC1: parse_bytes rejects overflow (digits and shifts) instead of wrapping.
 - `tests/compiler/test_gc_closures_mtx_flush_sweep.cpp` (—) [domain_suite, theme_compiler] — AC1: concurrent gc_root_count + register_active_closure + compact_sweep
 - `tests/compiler/test_gc_codec_inflight.cpp` (—) [domain_suite, theme_compiler] — AC1: a Registered codec frame (every mint pushed under CreationGuard)
 - `tests/serve/test_gc_compact_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — tests/serve/test_gc_compact_batch.cpp — GC compact family batch driver.
 - `tests/serve/test_gc_compact_sweep_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — tests/serve/test_gc_compact_sweep_batch.cpp — GC compact sweep batch driver.
-- `tests/compiler/test_gc_compact_sweep_partial_marks.cpp` (—) [domain_suite, theme_compiler] — Issue #5915: compact_sweep() must fail closed on a partial pair/string mark
+- `tests/compiler/test_gc_compact_sweep_partial_marks.cpp` (—) [small, domain_suite, theme_compiler] — Issue #5915: compact_sweep() must fail closed on a partial pair/string mark
 - `tests/compiler/test_gc_coord_scope.cpp` (—) [domain_suite, theme_compiler] — AC1: source cites #2131; GcCoordScope + PrePin/Cascade/PostAudit order
 - `tests/core/test_gc_defer_arm_fetch_or.cpp` (—) [domain_suite, theme_core] — AC1: arm_defer uses fetch_or (no separate load before note)
 - `tests/core/test_gc_defer_overflow_policy_atomic.cpp` (—) [domain_suite, theme_core] — AC1: policy check + arm/reject atomic under g_gc_defer_armed_mtx

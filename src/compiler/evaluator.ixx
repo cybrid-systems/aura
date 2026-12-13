@@ -6569,9 +6569,8 @@ public:
     // counts; never heap-allocates the result (Issue #1732).
     // Issue #1866: null marks bumps gc_compact_sweep_null_marks_total
     // (misconfiguration is not silent).
-    // Issue #1865: clears pair_remap_ on the successful sweep path
-    // (not on nullptr / panic-defer early returns) so compact_pairs
-    // remaps cannot outlive GC reclaim.
+    // Issue #1865: successful compact_sweep path
+    // (not on nullptr / panic-defer early returns).
     // Issue #2473: unique_lock(closures_shards_[closures_shard_index(cid)].mu) for closures_
     // iterate/ erase (blocks register / gc_root_count / flush readers). Bumps
     // gc_sweep_closures_locked_total. Lock order vs env: closures
@@ -7957,49 +7956,9 @@ public:
 
     // Issue #206: remap table + resolve_X helpers.
     //
-    // When the GC sweeps a heap (e.g., after marking), it
-    // compacts the arena: live objects are moved to the
-    // front, freed objects leave a hole. The OLD id of a
-    // live object now points to either a different object
-    // (if the compact moved it) or a hole (if it was freed).
-    //
-    // The remap table is the mechanism for resolving old
-    // ids to new ids:
-    //   - remap_[old_idx] = new_idx (if old was live, moved)
-    //   - remap_[old_idx] = -1 (if old was freed)
-    //
-    // resolve_X(old_id) consults the remap table and returns
-    // the new id, or -1 if the old id was freed.
-    //
-    // The remap is REBUILT on each compact (the table
-    // reflects the most recent compact). Before any compact,
-    // the table is empty and resolve_X returns the input
-    // (identity mapping, since no compact has happened yet).
-    //
-    // Currently: only pairs have a remap table (the test
-    // focuses on pairs). Other heaps (cells, closures,
-    // strings) follow the same pattern; their remap is a
-    // follow-up.
-    [[nodiscard]] std::int64_t resolve_pair(std::uint64_t old_id) const noexcept {
-        if (pair_remap_.empty())
-            return static_cast<std::int64_t>(old_id);
-        if (old_id >= pair_remap_.size())
-            return -1;
-        return pair_remap_[old_id];
-    }
-    [[nodiscard]] std::size_t pair_remap_size() const noexcept { return pair_remap_.size(); }
-    // Issue #2001: string_heap_ remap table (mirrors pair_remap_).
-    // string_remap_[old_idx] = new_idx (live, moved) or -1 (freed).
-    // Empty means no compact has happened yet (identity mapping).
-    [[nodiscard]] std::int64_t resolve_string(std::uint64_t old_id) const noexcept {
-        if (string_remap_.empty())
-            return static_cast<std::int64_t>(old_id);
-        if (old_id >= string_remap_.size())
-            return -1;
-        return string_remap_[old_id];
-    }
-    [[nodiscard]] std::size_t string_remap_size() const noexcept { return string_remap_.size(); }
-    // Issue #2087: env_id remap accessors (mirrors resolve_pair/resolve_string).
+    // Issue #5931: the pair/string compact remaps were removed with the
+    // dead compact_pairs()/compact_strings() code; env_id remap remains the
+    // live compaction path (#2087).
     // resolve_env(old_id) returns the new EnvId after compact, or
     // -1 if the frame was reclaimed (closure should treat as NULL_ENV_ID).
     [[nodiscard]] std::int64_t resolve_env(std::uint64_t old_id) const noexcept {
@@ -8010,26 +7969,6 @@ public:
         return env_id_remap_[old_id];
     }
     [[nodiscard]] std::size_t env_id_remap_size() const noexcept { return env_id_remap_.size(); }
-    // Issue #206: compact the pairs_ arena. `live_mask[i]`
-    // is true if pairs_[i] is live (should be kept). Pairs
-    // not in live_mask are removed, and the remap table is
-    // built:
-    //   pair_remap_[old_idx] = new_idx (if live_mask[old_idx])
-    //   pair_remap_[old_idx] = -1       (otherwise)
-    //
-    // The arena is shrunk to fit the live pairs.
-    // Returns the number of pairs after compact.
-    //
-    // If pair_remap_ is empty after compact (size 0
-    // because live_mask was all-false), resolve_X returns
-    // the input identity (since remap is empty).
-    //
-    // If live_mask is empty (no entries), the compact is
-    // a no-op and pair_remap_ is rebuilt as identity
-    // (all pairs treated as live).
-    // Issue #1757: return std::size_t (count semantic) matching
-    // compact_env_frames — not signed int64_t.
-    [[nodiscard]] std::size_t compact_pairs(const std::vector<bool>& live_mask);
     // Issue #5662: drop the dead tail a mark/sweep left in pairs_ without
     // remapping live ids. The caller holds alloc_storage_lock_ and passes the
     // mark snapshot size; a slot minted after that snapshot is newborn and is
@@ -8040,14 +7979,6 @@ public:
     // capacity after a mark/sweep without moving any live vector id.
     void trim_vector_tail_after_reclaim(std::span<const std::uint8_t> seen_vec,
                                         std::size_t marked_vecs);
-    void clear_pair_remap() noexcept { pair_remap_.clear(); }
-    // Issue #2001: compact string_heap_ + build string_remap_.
-    // `live_mask[i]` is true if string_at(i) is live (keep).
-    // Strings not in live_mask are removed and remapped to -1.
-    // Returns # strings after compact. Empty live_mask → identity
-    // (all strings treated as live).
-    [[nodiscard]] std::size_t compact_strings(const std::vector<bool>& live_mask);
-    void clear_string_remap() noexcept { string_remap_.clear(); }
     // Walk the parent chain starting from `start`, calling
     // `f(EnvId, const EnvFrame&)` for each frame including
     // `start`. Stops when `f` returns false (early exit) or the
@@ -9623,13 +9554,6 @@ public:
     mutable std::deque<EnvFrameRef> live_env_frame_ref_slots_;
     mutable std::mutex live_env_frame_refs_mtx_;
     static constexpr std::size_t kMaxLiveEnvFrameRefs = 4096;
-    // Issue #206: pair remap table. Rebuilt by compact_pairs().
-    // pair_remap_[old_idx] = new_idx (live, moved) or -1 (freed).
-    // Empty means no compact has happened yet (identity mapping).
-    std::vector<std::int64_t> pair_remap_;
-    // Issue #2001: string remap table (mirrors pair_remap_).
-    // string_remap_[old_idx] = new_idx (live, moved) or -1 (freed).
-    std::vector<std::int64_t> string_remap_;
     // Issue #2087: env_id remap table (Phase 2 EnvFrame lifetime).
     // Populated by compact_env_frames (under closures_mtx_ write-lock);
     // env_id_remap_[old_idx] = new_idx (live, moved EnvFrame) or -1
