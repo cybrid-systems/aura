@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <string_view>
 
 #if defined(__unix__) || defined(__APPLE__)
@@ -29,34 +30,44 @@ inline std::uint64_t parse_bytes(std::string_view text) noexcept {
     std::uint64_t value = 0;
     std::size_t i = 0;
     while (i < text.size() && text[i] >= '0' && text[i] <= '9') {
-        value = value * 10 + static_cast<std::uint64_t>(text[i] - '0');
+        // Issue #5931: a 20+ digit value or a big K/M/G/T suffix used to
+        // wrap around (AURA_HEAP_MAX=99999999999G became a tiny budget).
+        // Overflow is invalid, so the caller falls back instead of acting on
+        // an arbitrary number.
+        const auto digit = static_cast<std::uint64_t>(text[i] - '0');
+        if (value > (UINT64_MAX - digit) / 10)
+            return 0;
+        value = value * 10 + digit;
         ++i;
     }
     if (i == 0)
         return 0;
+    unsigned shift = 0;
     if (i < text.size()) {
         switch (text[i]) {
             case 'K':
             case 'k':
-                value <<= 10;
+                shift = 10;
                 break;
             case 'M':
             case 'm':
-                value <<= 20;
+                shift = 20;
                 break;
             case 'G':
             case 'g':
-                value <<= 30;
+                shift = 30;
                 break;
             case 'T':
             case 't':
-                value <<= 40;
+                shift = 40;
                 break;
             default:
                 break;
         }
     }
-    return value;
+    if (shift != 0 && value > (UINT64_MAX >> shift))
+        return 0;
+    return value << shift;
 }
 
 // Issue #5927: native (non-Aura) memory counted by RSS but unrecoverable by
@@ -111,9 +122,73 @@ inline std::uint64_t read_limit_file(const char* path) noexcept {
     return parse_bytes(std::string_view(buf, n)); // "max" parses as 0
 }
 
-// cgroup v2 then v1; a sentinel "unlimited" value is treated as unset.
+inline std::string read_text_file(const char* path) {
+    const aura::core::unique_file file = aura::core::open_file(path, "re");
+    if (file == nullptr)
+        return {};
+    std::string out;
+    char buf[256] = {};
+    while (const std::size_t n = std::fread(buf, 1, sizeof(buf), file.get()))
+        out.append(buf, n);
+    return out;
+}
+
+// Issue #5931: /proc/self/cgroup line "0::/some/path" names the cgroup v2
+// path. Reading only the root memory.max missed every delegation / nested
+// container limit (the root file is usually "max").
+inline std::string parse_cgroup_v2_path(std::string_view text) {
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        const std::size_t end = text.find('\n', pos);
+        const std::string_view line =
+            text.substr(pos, end == std::string_view::npos ? text.size() - pos : end - pos);
+        if (line.starts_with("0::"))
+            return std::string(line.substr(3));
+        if (end == std::string_view::npos)
+            break;
+        pos = end + 1;
+    }
+    return {};
+}
+
+// Walk the cgroup path upward and take the smallest valid memory.max: a
+// nested limit is the binding one, while a parent may cap it further.
+inline std::uint64_t cgroup_v2_limit(std::string_view base, std::string_view cgroup_path) noexcept {
+    std::string path(cgroup_path);
+    if (path.empty() || path.front() != '/')
+        path.insert(path.begin(), '/');
+    while (path.size() > 1 && path.back() == '/')
+        path.pop_back();
+    std::uint64_t best = 0;
+    for (;;) {
+        std::string file(base);
+        file += path;
+        if (path != "/")
+            file.push_back('/');
+        else
+            path.clear();
+        file += "memory.max";
+        const auto value = read_limit_file(file.c_str());
+        if (value != 0 && value < (std::uint64_t{1} << 60) && (best == 0 || value < best))
+            best = value;
+        if (path.empty() || path == "/")
+            break;
+        const auto slash = path.rfind('/');
+        path =
+            (slash == std::string::npos || slash == 0) ? std::string("/") : path.substr(0, slash);
+    }
+    return best;
+}
+
+// cgroup v2 (current path, then root) then v1; a sentinel "unlimited" value
+// is treated as unset.
 inline std::uint64_t cgroup_limit_bytes() noexcept {
-    std::uint64_t limit = read_limit_file("/sys/fs/cgroup/memory.max");
+    std::uint64_t limit = 0;
+    const auto path = parse_cgroup_v2_path(read_text_file("/proc/self/cgroup"));
+    if (!path.empty())
+        limit = cgroup_v2_limit("/sys/fs/cgroup", path);
+    if (limit == 0)
+        limit = read_limit_file("/sys/fs/cgroup/memory.max");
     if (limit == 0)
         limit = read_limit_file("/sys/fs/cgroup/memory/memory.limit_in_bytes");
     if (limit >= (std::uint64_t{1} << 60))

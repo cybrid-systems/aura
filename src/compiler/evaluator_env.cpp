@@ -4285,7 +4285,7 @@ std::size_t Evaluator::compact_env_frames() {
     // Issue #2131: GcCoordScope PrePin → Cascade → PostAudit for compact.
     gc_coord::Scope compact_gc_coord(gc_coord::Path::Compact);
     // Issue #2087: clear env_id_remap_ at start of compact (mirrors
-    // pair_remap_.clear() at start of compact_pairs). After all
+    // the old pair remap, removed in #5931). After all
     // rewrites below, env_id_remap_ is moved-from the local remap
     // vector so resolve_env() can answer the env_id remap from any
     // post-compact caller (test, JIT, FFI).
@@ -4470,7 +4470,7 @@ std::size_t Evaluator::compact_env_frames() {
 
     // Issue #2017: publish env_id_remap_ for post-compact resolve_env()
     // callers (test, JIT, FFI). Empty until next compact. Mirrors the
-    // pair_remap_ / string_remap_ lifecycle in #2001.
+    // pair/string remap lifecycle removed in #5931.
     // Issue #4448 (before the move): keep top_'s parent pointer on the
     // frame it was built from — the pinned frame just moved to its
     // post-compact index.

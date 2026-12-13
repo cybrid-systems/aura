@@ -8,8 +8,6 @@
 //
 //   Issue #1732 — compact_sweep returns typed CompactSweepResult (not
 //                 void*) so callers need no cast (4 ACs)
-//   Issue #1865 — compact_sweep clears pair_remap_ on successful
-//                 sweep so remaps cannot outlive GC (3 ACs)
 //   Issue #1866 — compact_sweep(nullptr) bumps
 //                 gc_compact_sweep_null_marks_total metric (3 ACs)
 //
@@ -130,70 +128,6 @@ static void run_1732_typed_result() {
     }
 }
 
-// ── Block 2: Issue #1865 (3 ACs) ──
-// Original: tests/test_compact_sweep_pair_remap_1865.cpp
-static void run_1865_pair_remap_clear() {
-    std::println("\n=== Issue #1865: compact_sweep clears pair_remap_ ===");
-
-    // AC1: source clears pair_remap_ in compact_sweep; cites #1865
-    {
-        std::println("\n--- AC1: compact_sweep clears pair_remap_ ---");
-        auto gc = read_first({"src/compiler/evaluator_gc.cpp", "../src/compiler/evaluator_gc.cpp"});
-        auto ixx = read_first({"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"});
-        CHECK(!gc.empty(), "read evaluator_gc.cpp");
-        CHECK(gc.find("#1865") != std::string::npos, "cites #1865");
-        auto pos = gc.find("Evaluator::CompactSweepResult Evaluator::compact_sweep");
-        if (pos == std::string::npos)
-            pos = gc.find("Evaluator::compact_sweep");
-        CHECK(pos != std::string::npos, "compact_sweep present");
-        auto win = gc.substr(pos, 6000);
-        CHECK(win.find("pair_remap_.clear()") != std::string::npos ||
-                  win.find("pair_remap_.clear") != std::string::npos,
-              "clears pair_remap_");
-        CHECK(win.find("heap_mutex()") != std::string::npos, "holds heap_mutex");
-        auto clear_pos = win.find("pair_remap_.clear");
-        auto panic_pos = win.find("should_defer_destructive_gc");
-        if (panic_pos == std::string::npos)
-            panic_pos = win.find("has_panic_checkpoint");
-        CHECK(clear_pos != std::string::npos && panic_pos != std::string::npos &&
-                  clear_pos > panic_pos,
-              "clear after panic-defer check");
-        CHECK(!ixx.empty() && ixx.find("#1865") != std::string::npos, "ixx cites #1865");
-    }
-
-    // AC2: compact_pairs builds remap; compact_sweep empties it
-    {
-        std::println("\n--- AC2: compact_pairs then compact_sweep clears remap ---");
-        CompilerService cs;
-        alloc_pairs(cs, 5);
-        auto& ev = cs.evaluator();
-        std::vector<bool> mask = {true, false, true, false, true};
-        std::size_t n = ev.compact_pairs(mask);
-        CHECK(n == 3, "3 live pairs after compact");
-        CHECK(ev.pair_remap_size() == 5, "remap sized to old count");
-        CHECK(ev.resolve_pair(0) == 0, "remap 0→0 before sweep");
-        CHECK(ev.resolve_pair(1) == -1, "remap 1 dead before sweep");
-        CHECK(ev.resolve_pair(2) == 1, "remap 2→1 before sweep");
-
-        GCSweepBuffers marks{};
-        auto r = ev.compact_sweep(&marks);
-        (void)r;
-        CHECK(ev.pair_remap_size() == 0, "remap cleared after sweep");
-        CHECK(ev.resolve_pair(0) == 0, "identity after clear");
-        CHECK(ev.resolve_pair(1) == 1, "identity after clear (stale dead lost)");
-    }
-
-    // AC3: nullptr / early paths do not require remap
-    {
-        std::println("\n--- AC3: nullptr early return leaves empty remap ---");
-        Evaluator ev;
-        CHECK(ev.pair_remap_size() == 0, "starts empty");
-        auto r = ev.compact_sweep(nullptr);
-        CHECK(r.empty(), "null sweep empty result");
-        CHECK(ev.pair_remap_size() == 0, "still empty");
-    }
-}
-
 // ── Block 3: Issue #1866 (3 ACs) ──
 // Original: tests/test_compact_sweep_null_marks_1866.cpp
 static void run_1866_null_marks_metric() {
@@ -254,123 +188,6 @@ static void run_1866_null_marks_metric() {
         CompilerService cs;
         auto r3 = cs.evaluator().compact_sweep(nullptr);
         CHECK(r3.empty(), "service evaluator nullptr path ok");
-    }
-}
-
-// ── Issue #206 — GC sweep compact_pairs + resolve_pair (folded from
-// tests/issues/test_issue_206.cpp via #1957) ── Verifies the Evaluator's compact_pairs() /
-// resolve_pair() / clear_pair_remap() contract: live pairs move to the front, dead pairs get remap
-// entry -1, stale PairIds from before the compact resolve to the latest remap.
-
-static void alloc_pairs_206(aura::compiler::CompilerService& cs, int n) {
-    for (int i = 0; i < n; ++i) {
-        std::string src = "(cons " + std::to_string(i) + " " + std::to_string(i + 1) + ")";
-        (void)cs.eval(src);
-    }
-}
-
-static void run_206_resolve_identity() {
-    std::println("\n--- #206: resolve_pair identity before any compact ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs_206(cs, 5);
-    auto& ev = cs.evaluator();
-    CHECK(ev.pair_remap_size() == 0, "remap is empty (no compact yet)");
-    for (std::uint64_t i = 0; i < 5; ++i) {
-        CHECK(ev.resolve_pair(i) == static_cast<std::int64_t>(i),
-              "resolve_pair returns identity for id " + std::to_string(i));
-    }
-}
-
-static void run_206_empty_mask_all_live() {
-    std::println("\n--- #206: compact_pairs empty live_mask = all-live ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs_206(cs, 5);
-    auto& ev = cs.evaluator();
-    std::vector<bool> empty_mask;
-    std::size_t n_after = ev.compact_pairs(empty_mask);
-    CHECK(n_after == 5, "5 pairs remain after compact (all live)");
-    for (std::uint64_t i = 0; i < 5; ++i) {
-        CHECK(ev.resolve_pair(i) == static_cast<std::int64_t>(i),
-              "resolve_pair(" + std::to_string(i) + ") is identity after all-live compact");
-    }
-}
-
-static void run_206_selective_mask() {
-    std::println("\n--- #206: compact_pairs selective live_mask (some dead) ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs_206(cs, 5);
-    auto& ev = cs.evaluator();
-    // Live: 0, 2, 4; dead: 1, 3.
-    std::vector<bool> mask = {true, false, true, false, true};
-    std::size_t n_after = ev.compact_pairs(mask);
-    CHECK(n_after == 3, "3 pairs remain after compact (5 - 2 dead)");
-    CHECK(ev.resolve_pair(0) == 0, "old 0 (live) -> new 0");
-    CHECK(ev.resolve_pair(1) == -1, "old 1 (dead) -> -1");
-    CHECK(ev.resolve_pair(2) == 1, "old 2 (live) -> new 1");
-    CHECK(ev.resolve_pair(3) == -1, "old 3 (dead) -> -1");
-    CHECK(ev.resolve_pair(4) == 2, "old 4 (live) -> new 2");
-}
-
-static void run_206_multi_step() {
-    std::println("\n--- #206: multi-step compact rebuilds the remap ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs_206(cs, 6);
-    auto& ev = cs.evaluator();
-    // First compact: dead = 1, 4. Live: 0, 2, 3, 5.
-    std::vector<bool> mask1 = {true, false, true, true, false, true};
-    ev.compact_pairs(mask1);
-    CHECK(ev.resolve_pair(0) == 0, "after compact1: old 0 -> new 0");
-    CHECK(ev.resolve_pair(1) == -1, "after compact1: old 1 -> -1");
-    CHECK(ev.resolve_pair(2) == 1, "after compact1: old 2 -> new 1");
-    // Add 2 more pairs; arena is now 4 + 2 = 6.
-    alloc_pairs_206(cs, 2);
-    // Second compact: dead at index 4 of the new arena.
-    std::vector<bool> mask2 = {true, true, true, true, false, true};
-    ev.compact_pairs(mask2);
-    CHECK(ev.resolve_pair(0) == 0, "after compact2: old 0 -> new 0");
-    CHECK(ev.resolve_pair(1) == 1, "after compact2: old 1 -> new 1");
-    CHECK(ev.resolve_pair(4) == -1, "after compact2: old 4 -> -1");
-    CHECK(ev.resolve_pair(5) == 4, "after compact2: old 5 -> new 4");
-}
-
-static void run_206_clear_remap() {
-    std::println("\n--- #206: clear_pair_remap resets to identity ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs_206(cs, 3);
-    auto& ev = cs.evaluator();
-    std::vector<bool> mask = {true, false, true};
-    ev.compact_pairs(mask);
-    CHECK(ev.resolve_pair(1) == -1, "before clear: old 1 -> -1");
-    ev.clear_pair_remap();
-    CHECK(ev.pair_remap_size() == 0, "remap is empty after clear");
-    CHECK(ev.resolve_pair(0) == 0, "after clear: resolve_pair(0) is identity");
-    CHECK(ev.resolve_pair(1) == 1, "after clear: resolve_pair(1) is identity");
-    CHECK(ev.resolve_pair(2) == 2, "after clear: resolve_pair(2) is identity");
-}
-
-static void run_206_out_of_range() {
-    std::println("\n--- #206: resolve_pair handles out-of-range ids ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs_206(cs, 3);
-    auto& ev = cs.evaluator();
-    CHECK(ev.resolve_pair(999) == 999,
-          "resolve_pair(999) is identity when no compact has happened");
-    std::vector<bool> empty_mask;
-    ev.compact_pairs(empty_mask);
-    CHECK(ev.resolve_pair(999) == -1, "resolve_pair(999) returns -1 (out of remap range)");
-    CHECK(ev.resolve_pair(2) == 2, "resolve_pair(2) is in range, identity");
-}
-
-static void run_206_all_dead() {
-    std::println("\n--- #206: compact_pairs with all-dead mask ---");
-    aura::compiler::CompilerService cs;
-    alloc_pairs_206(cs, 4);
-    auto& ev = cs.evaluator();
-    std::vector<bool> mask = {false, false, false, false};
-    std::size_t n_after = ev.compact_pairs(mask);
-    CHECK(n_after == 0, "0 pairs remain after all-dead compact");
-    for (std::uint64_t i = 0; i < 4; ++i) {
-        CHECK(ev.resolve_pair(i) == -1, "resolve_pair(" + std::to_string(i) + ") is -1 (all dead)");
     }
 }
 
@@ -585,9 +402,9 @@ static void run_3679_guard_scan_order() {
     }
 }
 
-// ── Issue #3742: Soft gen-advance restamp + pair-id rewrite after compact_pairs ──
-static void run_3742_gen_restamp_and_pair_idx() {
-    std::println("\n=== Issue #3742: gen-advance restamp + pair-idx rewrite ===");
+// ── Issue #3742: Soft gen-advance restamp ──
+static void run_3742_gen_restamp() {
+    std::println("\n=== Issue #3742: gen-advance restamp ===");
     using aura::compiler::Closure;
     using aura::compiler::ClosureId;
     using aura::compiler::NULL_ENV_ID;
@@ -625,58 +442,6 @@ static void run_3742_gen_restamp_and_pair_idx() {
             read_first({"src/compiler/evaluator_gc.cpp", "../src/compiler/evaluator_gc.cpp"});
         CHECK(gc.find("lc.new_gen != 0 && lc.new_gen != gen_at_entry") != std::string::npos,
               "3742 AC1: restamp on new_gen advance");
-        CHECK(gc.find("rewrite") != std::string::npos &&
-                  gc.find("pair_remap_") != std::string::npos,
-              "3742 AC1: compact_pairs rewrites pair_remap_ consumers");
-    }
-
-    // AC2: closure/env holding a compacted-away pair idx cannot UAF.
-    {
-        std::println("\n--- #3742 AC2: dead pair idx tombstoned / remapped ---");
-        CompilerService cs;
-        auto& ev = cs.evaluator();
-        const auto i0 = static_cast<std::uint64_t>(ev.push_pair(make_int(10), make_int(11)));
-        const auto i1 = static_cast<std::uint64_t>(ev.push_pair(make_int(20), make_int(21)));
-        const auto i2 = static_cast<std::uint64_t>(ev.push_pair(make_int(30), make_int(31)));
-        CHECK(i0 == 0 && i1 == 1 && i2 == 2, "3742 AC2: three consecutive pair slots");
-        auto eid = ev.alloc_env_frame(NULL_ENV_ID);
-        auto* fr = ev.resolve_env_frame_mut(eid);
-        CHECK(fr != nullptr, "3742 AC2: env frame");
-        fr->bind("dead", make_pair(i1));
-        fr->bind("live", make_pair(i2));
-        Closure cl;
-        cl.env_id = eid;
-        auto cid = ev.register_active_closure(std::move(cl));
-        (void)cid;
-        std::vector<bool> mask = {true, false, true};
-        const auto n = ev.compact_pairs(mask);
-        CHECK(n == 2, "3742 AC2: two live pairs remain");
-        CHECK(ev.resolve_pair(i1) == -1, "3742 AC2: old 1 compacted away");
-        CHECK(ev.resolve_pair(i2) == 1, "3742 AC2: old 2 remapped to 1");
-        fr = ev.resolve_env_frame_mut(eid);
-        CHECK(fr != nullptr, "3742 AC2: frame still live");
-        bool saw_dead_void = false;
-        bool saw_live_remap = false;
-        auto scan_bindings = [&](const auto& bindings) {
-            for (auto& b : bindings) {
-                if (is_void(b.second))
-                    saw_dead_void = true;
-                if (is_pair(b.second)) {
-                    const auto idx = as_pair_idx(b.second);
-                    CHECK(idx < ev.pairs().size(), "3742 AC2: live pair idx in range (no UAF)");
-                    if (idx == 1)
-                        saw_live_remap = true;
-                }
-            }
-        };
-        scan_bindings(fr->bindings_symid_);
-        scan_bindings(fr->bindings_);
-        CHECK(saw_dead_void, "3742 AC2: compacted-away pair binding tombstoned to void");
-        CHECK(saw_live_remap, "3742 AC2: surviving pair idx rewritten via pair_remap_");
-        auto applied = ev.apply_closure(cid, {});
-        (void)applied;
-        CHECK(true, "3742 AC2: apply after pair compact did not UAF");
-        CHECK(read_file("tests/serve/test_issue_3742.cpp").empty(), "3742: no test_issue_N.cpp");
     }
 
     // AC3: MutationBoundary still soft-gates live_compact (existing).
@@ -756,14 +521,14 @@ static void run_3809_boundary_soft_densify_restamp() {
             Evaluator::MutationBoundaryGuard g(ev, &ok);
             CHECK(ok, "3809 AC1: guard ok");
             // Freelist holes so Soft may bump gen on exit (destroy → recycle).
-            if (ev.arena()) {
-                auto& arena = *ev.arena();
-                int* a = arena.create_with_cover<int>(nullptr, "test-3809-temp", 1);
-                int* b = arena.create_with_cover<int>(nullptr, "test-3809-temp", 2);
+            {
+                auto& probe = ev.arena_group().module_arena("__test_3809");
+                int* a = probe.create_with_cover<int>(nullptr, "test-3809-temp", 1);
+                int* b = probe.create_with_cover<int>(nullptr, "test-3809-temp", 2);
                 if (a)
-                    arena.destroy(a);
+                    probe.destroy(a);
                 if (b)
-                    arena.destroy(b);
+                    probe.destroy(b);
             }
         }
         CHECK(ok, "3809 AC1: success after Guard");
@@ -816,20 +581,18 @@ static void run_3809_boundary_soft_densify_restamp() {
         LifetimePin pin;
         int dummy = 0;
         std::uint64_t aid = 0, agen = 0;
-        if (ev.arena()) {
-            aid = ev.arena()->arena_id();
-            agen = ev.arena()->generation();
-        }
+        (void)ev.arena_group().primary_arena_id_and_gen(aid, agen);
         pin.pin(&dummy, agen, aid);
         const auto gen0 = m->arena_live_compact_gen_restamps_total.load(std::memory_order_relaxed);
         const auto rs0 = aura::ast::unified_restamp_calls_total_v_read();
         bool ok = true;
         {
             Evaluator::MutationBoundaryGuard g(ev, &ok);
-            if (ev.arena()) {
-                int* q = ev.arena()->create_with_cover<int>(nullptr, "test-3809-temp", 7);
+            {
+                auto& probe = ev.arena_group().module_arena("__test_3809");
+                int* q = probe.create_with_cover<int>(nullptr, "test-3809-temp", 7);
                 if (q)
-                    ev.arena()->destroy(q);
+                    probe.destroy(q);
             }
         }
         const auto gen1 = m->arena_live_compact_gen_restamps_total.load(std::memory_order_relaxed);
@@ -1046,16 +809,16 @@ static void run_3811_agent_soft_densify_restamp() {
         const auto seq0 = mdh::g_last_window_seq.load(std::memory_order_relaxed);
         const auto had0 = mdh::g_last_had_moving_densify.load(std::memory_order_relaxed);
         // Freelist holes so Soft may bump gen (destroy → recycle this-window).
-        if (ev.arena()) {
-            auto& arena = *ev.arena();
-            int* a = arena.create_with_cover<int>(nullptr, "test-3811-temp", 1);
-            int* b = arena.create_with_cover<int>(nullptr, "test-3811-temp", 2);
+        {
+            auto& probe = ev.arena_group().module_arena("__test_3811");
+            int* a = probe.create_with_cover<int>(nullptr, "test-3811-temp", 1);
+            int* b = probe.create_with_cover<int>(nullptr, "test-3811-temp", 2);
             if (a)
-                arena.destroy(a);
+                probe.destroy(a);
             if (b)
-                arena.destroy(b);
+                probe.destroy(b);
             // Recycle so Soft sees this-window freelist activity (#3810).
-            int* c = arena.create_with_cover<int>(nullptr, "test-3811-temp", 3);
+            int* c = probe.create_with_cover<int>(nullptr, "test-3811-temp", 3);
             (void)c;
         }
         const auto lc = ev.live_compact(LiveCompactMode::Soft);
@@ -1122,10 +885,7 @@ static void run_3811_agent_soft_densify_restamp() {
         LifetimePin pin;
         int dummy = 0;
         std::uint64_t aid = 0, agen = 0;
-        if (ev.arena()) {
-            aid = ev.arena()->arena_id();
-            agen = ev.arena()->generation();
-        }
+        (void)ev.arena_group().primary_arena_id_and_gen(aid, agen);
         pin.pin(&dummy, agen, aid);
         // Register a trivial closure for apply_closure post-Soft.
         Closure cl;
@@ -1133,11 +893,12 @@ static void run_3811_agent_soft_densify_restamp() {
         auto cid = ev.register_active_closure(std::move(cl));
         const auto gen0 = m->arena_live_compact_gen_restamps_total.load(std::memory_order_relaxed);
         const auto rs0 = aura::ast::unified_restamp_calls_total_v_read();
-        if (ev.arena()) {
-            int* q = ev.arena()->create_with_cover<int>(nullptr, "test-3811-temp", 7);
+        {
+            auto& probe = ev.arena_group().module_arena("__test_3811");
+            int* q = probe.create_with_cover<int>(nullptr, "test-3811-temp", 7);
             if (q)
-                ev.arena()->destroy(q);
-            int* r = ev.arena()->create_with_cover<int>(nullptr, "test-3811-temp", 8);
+                probe.destroy(q);
+            int* r = probe.create_with_cover<int>(nullptr, "test-3811-temp", 8);
             (void)r;
         }
         const auto lc = ev.live_compact(LiveCompactMode::Soft);
@@ -1164,18 +925,10 @@ static void run_3811_agent_soft_densify_restamp() {
 
 int main() {
     aura_compact_sweep_batch::run_1732_typed_result();
-    aura_compact_sweep_batch::run_1865_pair_remap_clear();
     aura_compact_sweep_batch::run_1866_null_marks_metric();
-    aura_compact_sweep_batch::run_206_resolve_identity();
-    aura_compact_sweep_batch::run_206_empty_mask_all_live();
-    aura_compact_sweep_batch::run_206_selective_mask();
-    aura_compact_sweep_batch::run_206_multi_step();
-    aura_compact_sweep_batch::run_206_clear_remap();
-    aura_compact_sweep_batch::run_206_out_of_range();
-    aura_compact_sweep_batch::run_206_all_dead();
     aura_compact_sweep_batch::run_3677_soft_compact_restamp();
     aura_compact_sweep_batch::run_3679_guard_scan_order();
-    aura_compact_sweep_batch::run_3742_gen_restamp_and_pair_idx();
+    aura_compact_sweep_batch::run_3742_gen_restamp();
     aura_compact_sweep_batch::run_3809_boundary_soft_densify_restamp();
     aura_compact_sweep_batch::run_3810_soft_gen_bump_this_window();
     aura_compact_sweep_batch::run_3811_agent_soft_densify_restamp();
