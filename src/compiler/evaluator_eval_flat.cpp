@@ -6,6 +6,8 @@ module;
 #include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
 #include <ctime>                          // Issue #5732: CPU time for the pause budget
 #include <cerrno>
+#include <new>
+#include <utility>
 #include <poll.h>                   // Issue #5791: 20 ms sleep that can sit inside a park
 #include <sys/wait.h>               // Issue #5791: WNOHANG reap between park slices
 #include <unistd.h>                 // Issue #5791: read() between poll slices
@@ -1280,6 +1282,28 @@ namespace {
     // Issue #5922: the forced full cycle below can hit the same visit
     // back-edge; do not recurse into it.
     thread_local bool t_budget_force_reclaim = false;
+    // Issue #5927: test-only injection; a bad_alloc escaping the forced
+    // reclaim must leave the flag reset (the RAII guard below).
+    thread_local bool t_inject_badalloc_on_reclaim = false;
+    thread_local std::uint64_t t_gc_budget_force_sample_us = 0;
+
+    // Issue #5927: F5. The forced reclaim throws std::bad_alloc near OOM, so
+    // a plain `flag = true; call; flag = false` leaves the thread permanently
+    // unable to force a reclaim. The destructor resets even on unwind.
+    struct BudgetForceReclaimGuard {
+        BudgetForceReclaimGuard() noexcept
+            : previous(t_budget_force_reclaim) {
+            t_budget_force_reclaim = true;
+        }
+        ~BudgetForceReclaimGuard() noexcept { t_budget_force_reclaim = previous; }
+        BudgetForceReclaimGuard(const BudgetForceReclaimGuard&) = delete;
+        BudgetForceReclaimGuard& operator=(const BudgetForceReclaimGuard&) = delete;
+        BudgetForceReclaimGuard(BudgetForceReclaimGuard&&) = delete;
+        BudgetForceReclaimGuard& operator=(BudgetForceReclaimGuard&&) = delete;
+
+    private:
+        const bool previous;
+    };
 
     TwRootSet& tw_new_segment(bool fiber_owned) {
         auto sp = std::make_shared<TwRootSet>();
@@ -2600,7 +2624,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         // Issue #5923 safety valve: if the incremental heap still climbs
         // past 4 GiB resident, stop slicing and run full STW cycles until
         // it is back under control. Full cycles trim the dead tail.
-        if (aura::heap_budget::rss_bytes() > (4ull << 30) && reclaim_tw_unreachable_now()) {
+        if (aura::heap_budget::aura_rss_now() > (4ull << 30) && reclaim_tw_unreachable_now()) {
             return;
         }
         const std::size_t live_pairs = tw_last_live_.load(std::memory_order_relaxed);
@@ -2677,10 +2701,10 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // is due, the normal incremental cycle owns the collection (the idle
     // flag is still consumed, so the next quiet sample re-arms it).
     if (budget_idle && !due) {
-        const auto before = aura::heap_budget::rss_bytes();
+        const auto before = aura::heap_budget::aura_rss_now();
         if (reclaim_tw_unreachable_now()) {
             gc_budget_idle_reclaims_.fetch_add(1, std::memory_order_relaxed);
-            const auto after = aura::heap_budget::rss_bytes();
+            const auto after = aura::heap_budget::aura_rss_now();
             // Publish the watermark only when the cycle actually returned a
             // meaningful share of RSS. A cycle run while the load is still
             // live must not suppress the post-load one, but a genuinely
@@ -2807,6 +2831,11 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // scheduler-cooperative slices.
     if (gc_alloc_only()) [[unlikely]]
         return false;
+    // Issue #5927: the M:N scheduler's yield/idle slices are a safepoint on
+    // a path that may never enter the tree walker. Sample (throttled to one
+    // /proc read per 5 ms) so budget pressure still reaches the collector.
+    if (sched_mode >= 0)
+        sample_heap_budget(/*force=*/true);
     struct SweepGate4768 {
         bool held;
         SweepGate4768()
@@ -3234,6 +3263,10 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
 // by the trigger above and an explicit (gc-heap) under --load. True = the
 // mark/sweep ran; false = it stood down (gate held, uncertified body, knob).
 bool Evaluator::reclaim_tw_unreachable_now() {
+    // Issue #5927: test-only injection to prove the forced-reclaim flag is
+    // reset by RAII when this call unwinds with std::bad_alloc.
+    if (std::exchange(t_inject_badalloc_on_reclaim, false))
+        throw std::bad_alloc();
     // Issue #4713: fiber segments certify through the process registry
     // (parked_epoch / kTwQuiescent), so reclaim runs with more than one
     // RUNNING fiber thread.
@@ -16687,6 +16720,105 @@ void Evaluator::eval_flat_sample_memory() {
     }
 }
 
+void Evaluator::sample_heap_budget(bool force) {
+    if (force) {
+        // A native/IR/scheduler caller may arrive far more often than a node
+        // visit; one /proc read per 5 ms is enough to feed the pacer.
+        const auto now_us = aura::gc_trace::now_steady_us();
+        if (now_us - t_gc_budget_force_sample_us < 5'000)
+            return;
+        t_gc_budget_force_sample_us = now_us;
+    } else if ((++t_gc_budget_poll_tick & 0x3FF) != 0) {
+        return;
+    }
+    const auto budget = aura::heap_budget::snapshot();
+    gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
+    gc_heap_budget_bytes_.store(budget.budget, std::memory_order_relaxed);
+    gc_heap_rss_bytes_.store(budget.rss, std::memory_order_relaxed);
+    gc_heap_native_bytes_.store(budget.native_reserved, std::memory_order_relaxed);
+    gc_heap_aura_rss_bytes_.store(budget.aura_rss, std::memory_order_relaxed);
+    if (budget.pressure) {
+        gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
+        gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
+    }
+    // Issue #5742: idle-shaped pressure. Above half the budget, ask for a
+    // full reclaim at most every 5 s; after it, the Aura-heap watermark keeps
+    // a large live set from triggering again until it grows another 50%.
+    if (budget.budget != 0 && budget.aura_rss >= budget.budget / 2) {
+        const auto now_us = aura::gc_trace::now_steady_us();
+        auto last_us = gc_budget_idle_last_us_.load(std::memory_order_relaxed);
+        const auto post = gc_idle_post_reclaim_rss_.load(std::memory_order_relaxed);
+        const bool grew = post == 0 || budget.aura_rss > post + post / 2;
+        if (grew && now_us >= last_us + 5'000'000 &&
+            gc_budget_idle_last_us_.compare_exchange_strong(last_us, now_us,
+                                                            std::memory_order_relaxed)) {
+            gc_budget_idle_triggers_.fetch_add(1, std::memory_order_relaxed);
+            gc_budget_idle_reclaim_pending_.store(true, std::memory_order_relaxed);
+        }
+    }
+    if (budget.exceeded)
+        force_reclaim_on_budget_exceeded(budget.budget, budget.aura_rss);
+}
+
+void Evaluator::force_reclaim_on_budget_exceeded(std::uint64_t budget_bytes,
+                                                 std::uint64_t aura_rss) {
+    if (budget_bytes == 0)
+        return;
+    // Issue #5922: an incremental cycle can advance one bounded slice per
+    // safepoint while the heap keeps climbing; latching OOM then aborts a run
+    // whose garbage a full cycle would have returned. Give the full collector
+    // one chance first. A failed/stood-down cycle still latches, so a
+    // genuinely live set remains fail-closed.
+    std::uint64_t final_rss = aura_rss;
+    if (!gc_heap_budget_exceeded_.load(std::memory_order_relaxed) && !t_budget_force_reclaim &&
+        !t_tw_blocked_wait_collect) {
+        // Issue #5927: RAII, so a bad_alloc from the reclaim does not leave
+        // this thread permanently unable to force the next one.
+        const BudgetForceReclaimGuard force_reclaim;
+        (void)reclaim_tw_unreachable_now();
+        const auto after = aura::heap_budget::snapshot();
+        final_rss = after.aura_rss;
+        gc_heap_rss_bytes_.store(after.rss, std::memory_order_relaxed);
+        gc_heap_native_bytes_.store(after.native_reserved, std::memory_order_relaxed);
+        gc_heap_aura_rss_bytes_.store(after.aura_rss, std::memory_order_relaxed);
+        if (!after.exceeded) {
+            gc_budget_force_reclaim_attempts_.store(0, std::memory_order_relaxed);
+            gc_budget_pressure_pending_.store(false, std::memory_order_relaxed);
+            gc_budget_idle_reclaim_pending_.store(false, std::memory_order_relaxed);
+        } else if (gc_budget_force_reclaim_attempts_.load(std::memory_order_relaxed) < 2) {
+            // A full cycle may need a second sample to settle after
+            // returning pages; do not abort on the first over-line snapshot.
+            gc_budget_force_reclaim_attempts_.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+    if (final_rss > budget_bytes &&
+        gc_budget_force_reclaim_attempts_.load(std::memory_order_relaxed) >= 2 &&
+        !gc_heap_budget_exceeded_.exchange(true, std::memory_order_relaxed)) {
+        gc_heap_budget_exceeded_total_.fetch_add(1, std::memory_order_relaxed);
+        std::fprintf(stderr,
+                     "AURA_HEAP_BUDGET: exceeded: %llu MiB resident (%llu MiB aura, "
+                     "%llu MiB native reserved) of %llu MiB budget (AURA_HEAP_MAX); "
+                     "evaluation returns OutOfMemory\n",
+                     static_cast<unsigned long long>(gc_heap_rss_bytes_.load() >> 20),
+                     static_cast<unsigned long long>(gc_heap_aura_rss_bytes_.load() >> 20),
+                     static_cast<unsigned long long>(gc_heap_native_bytes_.load() >> 20),
+                     static_cast<unsigned long long>(budget_bytes >> 20));
+    }
+}
+
+void Evaluator::run_budget_force_reclaim_for_test(std::uint64_t budget_bytes,
+                                                  std::uint64_t aura_rss) {
+    force_reclaim_on_budget_exceeded(budget_bytes, aura_rss);
+}
+
+bool Evaluator::tw_budget_force_reclaim_probe_for_test() const noexcept {
+    return t_budget_force_reclaim;
+}
+
+void Evaluator::arm_reclaim_badalloc_for_test() noexcept {
+    t_inject_badalloc_on_reclaim = true;
+}
+
 std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur,
                                                              std::uint16_t& body_gen,
                                                              aura::ast::FlatAST*& body_gen_flat,
@@ -16713,74 +16845,9 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // safepoint per node is the park; the second pair used to repeat the
     // same two loads on the miss path (Issue #5532).
     tw_stw_safepoint();
-    // Issue #5742: sample the process budget on the visit back-edge (one
-    // /proc read per 1024 visits). >=90% asks the reclaim path for a cycle;
-    // >=100% latches the catchable OutOfMemory below.
-    // (2026-12-09 review: Evaluator::sample_name_res_cap_once also samples
-    // limit_bytes(), once per Evaluator, for the memo cap.)
-    if ((++t_gc_budget_poll_tick & 0x3FF) == 0) {
-        const auto budget = aura::heap_budget::snapshot();
-        gc_heap_limit_bytes_.store(budget.limit, std::memory_order_relaxed);
-        gc_heap_budget_bytes_.store(budget.budget, std::memory_order_relaxed);
-        gc_heap_rss_bytes_.store(budget.rss, std::memory_order_relaxed);
-        if (budget.pressure) {
-            gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
-            gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
-        }
-        // Issue #5742: idle-shaped pressure. Above half the budget, ask for a
-        // full reclaim at most every 5 s; after it, the RSS watermark keeps a
-        // large live set from triggering again until it grows another 50%.
-        if (budget.budget != 0 && budget.rss >= budget.budget / 2) {
-            const auto now_us = aura::gc_trace::now_steady_us();
-            auto last_us = gc_budget_idle_last_us_.load(std::memory_order_relaxed);
-            const auto post = gc_idle_post_reclaim_rss_.load(std::memory_order_relaxed);
-            const bool grew = post == 0 || budget.rss > post + post / 2;
-            if (grew && now_us >= last_us + 5'000'000 &&
-                gc_budget_idle_last_us_.compare_exchange_strong(last_us, now_us,
-                                                                std::memory_order_relaxed)) {
-                gc_budget_idle_triggers_.fetch_add(1, std::memory_order_relaxed);
-                gc_budget_idle_reclaim_pending_.store(true, std::memory_order_relaxed);
-            }
-        }
-        if (budget.exceeded) {
-            // Issue #5922: an incremental cycle can advance one bounded slice
-            // per safepoint while RSS keeps climbing; latching OOM at the
-            // budget then aborts a run whose garbage a full cycle would have
-            // returned. Give the full collector one chance before surfacing
-            // OutOfMemory. A failed/stood-down cycle still latches, so a
-            // genuinely live set remains fail-closed.
-            auto final_rss = budget.rss;
-            if (!gc_heap_budget_exceeded_.load(std::memory_order_relaxed) &&
-                !t_budget_force_reclaim && !t_tw_blocked_wait_collect) {
-                t_budget_force_reclaim = true;
-                (void)reclaim_tw_unreachable_now();
-                t_budget_force_reclaim = false;
-                const auto after = aura::heap_budget::snapshot();
-                final_rss = after.rss;
-                gc_heap_rss_bytes_.store(after.rss, std::memory_order_relaxed);
-                if (!after.exceeded) {
-                    gc_budget_force_reclaim_attempts_.store(0, std::memory_order_relaxed);
-                    gc_budget_pressure_pending_.store(false, std::memory_order_relaxed);
-                    gc_budget_idle_reclaim_pending_.store(false, std::memory_order_relaxed);
-                } else if (gc_budget_force_reclaim_attempts_.load(std::memory_order_relaxed) < 2) {
-                    // A full cycle may need a second sample to settle after
-                    // returning pages; do not abort on the first over-line
-                    // snapshot (CI measured 4926 MiB then 885 MiB after).
-                    gc_budget_force_reclaim_attempts_.fetch_add(1, std::memory_order_relaxed);
-                }
-            }
-            if (final_rss > budget.budget &&
-                gc_budget_force_reclaim_attempts_.load(std::memory_order_relaxed) >= 2 &&
-                !gc_heap_budget_exceeded_.exchange(true, std::memory_order_relaxed)) {
-                gc_heap_budget_exceeded_total_.fetch_add(1, std::memory_order_relaxed);
-                std::fprintf(stderr,
-                             "AURA_HEAP_BUDGET: exceeded: %llu MiB resident of %llu MiB budget "
-                             "(AURA_HEAP_MAX); evaluation returns OutOfMemory\n",
-                             static_cast<unsigned long long>(final_rss >> 20),
-                             static_cast<unsigned long long>(budget.budget >> 20));
-            }
-        }
-    }
+    // Issue #5742 / #5927: one budget sample every 1024 visits (plus the
+    // IR / scheduler / JIT call sites that never reach this back-edge).
+    sample_heap_budget();
     // Issue #5729: the allocation window is the primary trigger; the
     // process-global pending flag is polled on a stride so a sibling loop
     // that allocates nothing still serves a sweep a fiber exit asked for.

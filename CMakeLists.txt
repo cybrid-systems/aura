@@ -3676,6 +3676,12 @@ aura_add_issue_test(test_gc_codec_inflight)
 aura_issue_test_link_light(test_gc_codec_inflight)
 add_dependencies(all_test_issue_targets test_gc_codec_inflight)
 
+# Issue #5927: native memory is outside the Aura heap budget; the sample is
+# shared by walker/IR/scheduler/JIT; the forced-reclaim flag is RAII.
+aura_add_issue_test(test_gc_budget_native)
+aura_issue_test_link_light(test_gc_budget_native)
+add_dependencies(all_test_issue_targets test_gc_budget_native)
+
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.
 aura_add_issue_test(test_jit_aot_hot_update_unit_batch)

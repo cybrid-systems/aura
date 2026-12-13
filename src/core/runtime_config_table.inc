@@ -91,6 +91,7 @@ AURA_CONFIG_ENTRY(AURA_HARD_FIBER_ISOLATION, "AURA_HARD_FIBER_ISOLATION", Flag, 
 AURA_CONFIG_ENTRY(AURA_HARD_RESIDUAL_DEFER, "AURA_HARD_RESIDUAL_DEFER", Flag, "", "Legacy alias: hard residual defer policy.")
 AURA_CONFIG_ENTRY(AURA_HARD_TYPE_GATE_ABORT, "AURA_HARD_TYPE_GATE_ABORT", Flag, "", "Abort on hard post-mutate type gate findings.")
 AURA_CONFIG_ENTRY(AURA_HEAP_MAX, "AURA_HEAP_MAX", Text, "", "Process memory limit override for the heap budget, e.g. 2G / 512M. Default: 60% of the cgroup (v2 memory.max / v1 limit_in_bytes) or physical memory (#5742).")
+AURA_CONFIG_ENTRY(AURA_HEAP_NATIVE_RESERVED, "AURA_HEAP_NATIVE_RESERVED", Text, "", "Native (non-Aura) memory reserved out of the #5742 heap budget, e.g. 512M. Subtracted from RSS before pressure/OOM; extensions may also register bytes at runtime via heap_budget::note_native_reserved (#5927).")
 AURA_CONFIG_ENTRY(AURA_HOLD_BUDGET_INBODY_BOUND_US, "AURA_HOLD_BUDGET_INBODY_BOUND_US", Duration, "", "In-body hold budget for bounded loops, in microseconds.")
 AURA_CONFIG_ENTRY(AURA_HOT_HARDEN, "AURA_HOT_HARDEN", Flag, "", "Enable hot-path hardening contracts.")
 AURA_CONFIG_ENTRY(AURA_HTTP_PORT, "AURA_HTTP_PORT", Integer, "", "Port for the HTTP serve endpoint.")
