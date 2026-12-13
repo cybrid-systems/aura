@@ -2315,6 +2315,12 @@ namespace {
     constexpr std::uint64_t kIncSliceByteStrideOf(std::uint64_t trigger) noexcept {
         return std::min(kIncSliceByteStrideMax, std::max(kIncSliceByteStrideMin, trigger / 4));
     }
+    // Issue #5930: a pending request served one slice per safepoint can be
+    // starved by a continuously running sibling body. After this many
+    // consecutive attempts, or on byte pressure, take a bounded burst.
+    constexpr std::uint32_t kPendingEscalateAfter = 4;
+    constexpr int kPendingSliceBurst = 16;
+    constexpr std::uint64_t kPendingEscalateBytes = 8ull << 20U;
     constexpr std::uint64_t kPacerMinStride = 1024;
     constexpr std::uint64_t kPacerMaxStride = 4096;
     constexpr std::uint64_t kPacerMinCycleUsForCooldown = 150;
@@ -2643,10 +2649,38 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         // and the slice budget exclude, and it times out under a running
         // sibling body.
         if (aura_gc_pending_reclaim()) {
-            if (reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
+            // Issue #5930: one slice per safepoint is the pause the
+            // blocked-wait contract wants, but a sibling body that keeps
+            // running can make every slice stand down or leave the cycle
+            // open forever. After a few consecutive attempts (or when the
+            // allocation window is also due / pressure is armed from this
+            // sample), run a bounded burst of slices in this safepoint. Each
+            // slice still owns its own STW budget; this is still not a full
+            // tw_reclaim, so the blocked-wait test keeps its bound.
+            const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+            const auto streak = inc_pending_slice_streak_.fetch_add(1) + 1;
+            if (streak == 1)
+                inc_pending_bytes_origin_.store(cur_bytes, std::memory_order_relaxed);
+            const auto origin = inc_pending_bytes_origin_.load(std::memory_order_relaxed);
+            const bool grew = cur_bytes >= origin && cur_bytes - origin >= kPendingEscalateBytes;
+            const bool escalate =
+                budget_pressure || budget_idle || streak >= kPendingEscalateAfter || grew;
+            const int cap = escalate ? kPendingSliceBurst : 1;
+            int stepped = 0;
+            for (int i = 0; i < cap; ++i) {
+                if (!reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
+                    break;
+                ++stepped;
                 gc_pacer_assists_total_.fetch_add(1, std::memory_order_relaxed);
-            else
+                if (!inc_gc_active_.load(std::memory_order_relaxed))
+                    break;
+            }
+            if (stepped == 0)
                 restore_pressure();
+            if (!inc_gc_active_.load(std::memory_order_relaxed)) {
+                inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
+                inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
+            }
             return;
         }
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <

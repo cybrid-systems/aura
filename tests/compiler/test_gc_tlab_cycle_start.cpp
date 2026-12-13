@@ -89,9 +89,11 @@ void ac5929_drain_asserts_the_window() {
     std::println("\n--- #5929 AC4: the drain asserts the invariant ---");
     const auto gc = read_source("src/compiler/evaluator_gc.cpp");
     CHECK(!gc.empty(), "5929: evaluator_gc.cpp is readable");
+    CHECK(gc.find("IncGcStartingGuard starting_guard(inc_gc_starting_)") != std::string::npos,
+          "5929: the root snapshot opens the cycle-start window");
     CHECK(gc.find("contract_assert(inc_gc_starting_.load(std::memory_order_relaxed))") !=
               std::string::npos,
-          "5929: the drain asserts the cycle-start window invariant");
+          "5929: the window is asserted before the drain");
 }
 
 } // namespace

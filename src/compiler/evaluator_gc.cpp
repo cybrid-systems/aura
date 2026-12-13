@@ -4635,6 +4635,8 @@ void Evaluator::inc_gc_abort() noexcept {
     inc_gc_marking_.store(false, std::memory_order_release);
     inc_gc_starting_.store(false, std::memory_order_release);
     inc_gc_active_.store(false, std::memory_order_release);
+    inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
+    inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
     aura_gc_set_scheduler_work_pending(false);
     sticky_pair_cards_.clear_all();
     sticky_vec_cards_.clear_all();
@@ -4871,10 +4873,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                     aura_float_pool_free_snapshot(st.float_free_at_mark);
                 st.float_mint_limit = aura_float_pool_mint_limit();
                 {
-                    // Issue #5929 invariant: the drain runs inside the
-                    // cycle-start window, so no TLAB fast path can refill
-                    // between the drain and the active switch.
-                    contract_assert(inc_gc_starting_.load(std::memory_order_relaxed));
+                    // Issue #5929: the drain runs inside the cycle-start
+                    // window (asserted below at the guard), so no TLAB fast
+                    // path can refill between the drain and the active switch.
                     std::scoped_lock lock(alloc_storage_lock_);
                     drain_all_pair_tlabs_locked();
                     st.n_pairs = pairs_.size();
@@ -5100,6 +5101,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             std::atomic<bool>& flag_;
         };
         const IncGcStartingGuard starting_guard(inc_gc_starting_);
+        contract_assert(inc_gc_starting_.load(std::memory_order_relaxed));
         const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t roots_w0 = aura::gc_trace::now_wall_ms();
 
@@ -6212,6 +6214,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.minor_cycle = false;
                 inc_gc_move_phase(st.phase, IncGcPhase::Idle);
                 inc_gc_active_.store(false, std::memory_order_release);
+                inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
+                inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
                 gc_sticky_minor_cycles_.fetch_add(1, std::memory_order_relaxed);
                 gc_sticky_minor_marked_.fetch_add(st.marked_count, std::memory_order_relaxed);
@@ -6476,6 +6480,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.minor_cycle = false;
                 inc_gc_move_phase(st.phase, IncGcPhase::Idle);
                 inc_gc_active_.store(false, std::memory_order_release);
+                inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
+                inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
                 gc_sticky_new_live_pairs_.store(st.sticky_new_live_pairs,
                                                 std::memory_order_relaxed);

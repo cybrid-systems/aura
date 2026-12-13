@@ -6964,6 +6964,9 @@ public:
     [[nodiscard]] std::uint64_t inc_next_slice_bytes_probe() const noexcept {
         return inc_next_slice_bytes_.load(std::memory_order_relaxed);
     }
+    [[nodiscard]] std::uint32_t inc_pending_slice_streak_probe() const noexcept {
+        return inc_pending_slice_streak_.load(std::memory_order_relaxed);
+    }
     [[nodiscard]] std::uint64_t inc_gc_satb_writes_total() const noexcept {
         return inc_gc_satb_writes_total_.load(std::memory_order_relaxed);
     }
@@ -11540,6 +11543,14 @@ private:
     // string is one alloc), so a slice also becomes due after this many
     // bytes were allocated since the last one.
     std::atomic<std::uint64_t> inc_next_slice_bytes_{0};
+    // Issue #5930: consecutive safepoints that served a stood-down collector's
+    // pending request with one slice. Past kPendingEscalateAfter the branch
+    // runs a bounded burst (kPendingSliceBurst) so a running sibling body
+    // cannot pin the request to one slice per safepoint forever.
+    std::atomic<std::uint32_t> inc_pending_slice_streak_{0};
+    // Bytes at the first pending attempt of the current streak; escalation
+    // also fires when the workload grows by 8 MiB while the request waits.
+    std::atomic<std::uint64_t> inc_pending_bytes_origin_{0};
     std::atomic<std::uint64_t> inc_gc_slices_total_{0};
     std::atomic<std::uint64_t> inc_gc_cycles_total_{0};
     std::atomic<std::uint64_t> inc_gc_satb_writes_total_{0};
