@@ -3630,7 +3630,13 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                     return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
                                                         ev.primitive_error_counter_ptr());
                 }
-                auto wait_ms = std::chrono::milliseconds(50);
+                // Issue #5925: a due reclaim polled at the 50 ms cancellation
+                // cadence lets a fast 32-fiber burst add tens of MB between
+                // cycles. The waiter is idle on the channel anyway; poll the
+                // collector every 10 ms while it is due. An idle server keeps
+                // the 50 ms slice (nothing due).
+                auto wait_ms =
+                    std::chrono::milliseconds(ev.tw_blocked_wait_reclaim_due() ? 10 : 50);
                 if (deadline) {
                     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
                         *deadline - std::chrono::steady_clock::now());
@@ -3641,6 +3647,20 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                     wait_ms = std::min(wait_ms, left);
                 }
                 ch.cv.wait_for(ul, wait_ms);
+                // Issue #5925: the plain receiver is the idle waiter a
+                // long-lived server's bodies defer collection to (#4758).
+                // Without this the receive sat parked for the whole stream
+                // while sibling bodies stayed uncertified and every slice
+                // stood down; the heap only shrank after the joins. Step out
+                // of the park between slices and take the due cycle, like
+                // fiber:join and (ms:int).
+                if (!(ch.closed || !ch.queue.empty()) && ev.tw_blocked_wait_reclaim_due()) {
+                    ul.unlock();
+                    park_5274.unpark();
+                    ev.reclaim_tw_at_blocked_wait();
+                    park_5274.repark();
+                    ul.lock();
+                }
             }
             --ch.waiting_receivers;
             if (!ch.queue.empty()) {

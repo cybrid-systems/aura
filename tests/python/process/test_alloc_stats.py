@@ -13,7 +13,7 @@ PROCESS_TIER = "fast"
 # times, so a slow runner multiplies rather than adds: keep 2x headroom
 # over the worst observed run. Job budget is 50 min; the job runs ~20 min.
 PROCESS_TIMEOUT = 600
-PARTS = ("alloc_stats", "gc_blocked_wait", "error_store_reclaim")
+PARTS = ("alloc_stats", "gc_blocked_wait", "error_store_reclaim", "fiber_reclaim_rss")
 CASES = (
     (5636, "default cli reads arena and alloc stats", "alloc_stats.AllocStats.test_default_cli_reads_stats"),
     (
@@ -230,6 +230,11 @@ CASES = (
         5924,
         "concurrent errors keep their payload",
         "error_store_reclaim.ErrorStore5924.test_concurrent_errors_keep_their_payload",
+    ),
+    (
+        5925,
+        "plain waiter reclaims during fiber allocations",
+        "fiber_reclaim_rss.FiberReclaimRss5925.test_plain_waiter_reclaims_during_fiber_allocations",
     ),
 )
 
