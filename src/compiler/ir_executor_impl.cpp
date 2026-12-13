@@ -4006,6 +4006,10 @@ void IRInterpreter::maybe_reclaim_unreachable() {
     if (reclaiming_ || !context_.evaluator)
         return;
     auto* ev = context_.evaluator;
+    // Issue #5927: an IR hot loop never reaches the tree-walker visit
+    // back-edge, so the process budget was never sampled there. The stride
+    // caller throttles; the sample itself is one /proc read per 1024 calls.
+    ev->sample_heap_budget();
     // Issue #5761: graduate a full fiber-private window (see the tree-walker
     // hook in maybe_reclaim_tw_unreachable).
     ev->maybe_graduate_fiber_private_heap();

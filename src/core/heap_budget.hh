@@ -13,6 +13,7 @@
 #include "core/runtime_config.hh"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <string_view>
@@ -56,6 +57,45 @@ inline std::uint64_t parse_bytes(std::string_view text) noexcept {
         }
     }
     return value;
+}
+
+// Issue #5927: native (non-Aura) memory counted by RSS but unrecoverable by
+// the collector. It is subtracted before pressure/OOM, so an extension that
+// maps hundreds of MiB no longer makes the Aura heap look exhausted. Bytes
+// come from AURA_HEAP_NATIVE_RESERVED (a fixed reservation) plus runtime
+// registrations for dynamically sized native buffers.
+inline std::atomic<std::uint64_t>& registered_native_bytes() {
+    static std::atomic<std::uint64_t> bytes{0};
+    return bytes;
+}
+
+inline void note_native_reserved(std::uint64_t bytes) noexcept {
+    (void)registered_native_bytes().fetch_add(bytes, std::memory_order_relaxed);
+}
+
+inline void release_native_reserved(std::uint64_t bytes) noexcept {
+    auto& cell = registered_native_bytes();
+    std::uint64_t cur = cell.load(std::memory_order_relaxed);
+    while (cur != 0) {
+        const std::uint64_t next = cur > bytes ? cur - bytes : 0;
+        if (cell.compare_exchange_weak(cur, next, std::memory_order_relaxed))
+            break;
+    }
+}
+
+inline void reset_native_reserved_for_test() noexcept {
+    registered_native_bytes().store(0, std::memory_order_relaxed);
+}
+
+inline std::uint64_t native_reserved_bytes() noexcept {
+    std::uint64_t bytes = registered_native_bytes().load(std::memory_order_relaxed);
+    if (const char* env = ::aura::config::raw(::aura::config::Key::AURA_HEAP_NATIVE_RESERVED);
+        env != nullptr) {
+        const auto configured = parse_bytes(env);
+        const auto cap = UINT64_MAX - bytes;
+        bytes += std::min(configured, cap);
+    }
+    return bytes;
 }
 
 inline std::uint64_t read_limit_file(const char* path) noexcept {
@@ -132,21 +172,37 @@ inline std::uint64_t rss_bytes() noexcept {
 struct Snapshot {
     std::uint64_t limit = 0;
     std::uint64_t budget = 0;
-    std::uint64_t rss = 0;
+    std::uint64_t rss = 0;             // whole-process resident set
+    std::uint64_t native_reserved = 0; // #5927 native memory inside rss
+    std::uint64_t aura_rss = 0;        // rss - native_reserved (the budget's unit)
     std::uint64_t utilization_pct = 0;
     bool pressure = false; // >= 90% of budget
     bool exceeded = false; // >= budget
 };
+
+// Issue #5927: the Aura-owned share of the resident set. Registered native
+// memory is unrecoverable by the collector, so it must not drive pressure or
+// the OutOfMemory latch (otherwise a large ONNX / extension allocation made
+// every sample force a useless STW and eventually aborted a healthy heap).
+inline std::uint64_t aura_rss_bytes(std::uint64_t rss, std::uint64_t native) noexcept {
+    return rss > native ? rss - native : 0;
+}
+
+inline std::uint64_t aura_rss_now() noexcept {
+    return aura_rss_bytes(rss_bytes(), native_reserved_bytes());
+}
 
 inline Snapshot snapshot() noexcept {
     Snapshot s;
     s.limit = limit_bytes();
     s.budget = budget_bytes();
     s.rss = rss_bytes();
+    s.native_reserved = native_reserved_bytes();
+    s.aura_rss = aura_rss_bytes(s.rss, s.native_reserved);
     if (s.budget != 0) {
-        s.utilization_pct = s.rss * 100 / s.budget;
-        s.pressure = s.rss * 10 >= s.budget * 9;
-        s.exceeded = s.rss >= s.budget;
+        s.utilization_pct = s.aura_rss * 100 / s.budget;
+        s.pressure = s.aura_rss * 10 >= s.budget * 9;
+        s.exceeded = s.aura_rss >= s.budget;
     }
     return s;
 }

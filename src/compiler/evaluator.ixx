@@ -7020,6 +7020,24 @@ public:
     [[nodiscard]] std::uint64_t gc_budget_idle_standdowns() const noexcept {
         return gc_budget_idle_standdowns_.load(std::memory_order_relaxed);
     }
+    // Issue #5927: native (non-Aura) bytes inside the sampled RSS.
+    [[nodiscard]] std::uint64_t gc_heap_native_bytes() const noexcept {
+        return gc_heap_native_bytes_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_heap_aura_rss_bytes() const noexcept {
+        return gc_heap_aura_rss_bytes_.load(std::memory_order_relaxed);
+    }
+    // Issue #5927: one budget sample. The tree-walker visit back-edge calls
+    // this every 1024 visits; the IR stride, scheduler slices and JIT float
+    // mints call it too (force = at most one per 5 ms), so a native/IR loop
+    // that never returns to the walker still feeds budget pressure.
+    void sample_heap_budget(bool force = false);
+    void force_reclaim_on_budget_exceeded(std::uint64_t budget_bytes, std::uint64_t aura_rss);
+    // Issue #5927 AC: expose the #5922 force path to a unit test that injects
+    // a bad_alloc from the reclaim (the RAII guard must still reset).
+    void run_budget_force_reclaim_for_test(std::uint64_t budget_bytes, std::uint64_t aura_rss);
+    [[nodiscard]] bool tw_budget_force_reclaim_probe_for_test() const noexcept;
+    void arm_reclaim_badalloc_for_test() noexcept;
     // Issue #5742: one-shot budget-exceeded latch consumed by the eval loop,
     // which returns a catchable OutOfMemory diagnostic (#5057 pattern).
     [[nodiscard]] bool gc_heap_budget_exceeded_pending() const noexcept {
@@ -7309,6 +7327,9 @@ public:
     // defeats the #5302 raw-double fast path would never reach the trigger.
     void note_runtime_float_mint() noexcept {
         file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+        // Issue #5927: a JIT float loop is another path that never visits the
+        // walker; the per-thread tick keeps this to one sample per 1024 mints.
+        sample_heap_budget();
     }
     // Issue #4816: an explicit (gc-heap) that stood down arms the next
     // periodic safepoint (IR stride poll / TW back-edge) instead of waiting
@@ -11593,6 +11614,8 @@ private:
     std::atomic<std::uint64_t> gc_heap_limit_bytes_{0};
     std::atomic<std::uint64_t> gc_heap_budget_bytes_{0};
     std::atomic<std::uint64_t> gc_heap_rss_bytes_{0};
+    std::atomic<std::uint64_t> gc_heap_native_bytes_{0};
+    std::atomic<std::uint64_t> gc_heap_aura_rss_bytes_{0};
     std::atomic<std::uint64_t> gc_budget_pressure_events_{0};
     std::atomic<bool> gc_heap_budget_exceeded_{false};
     std::atomic<std::uint64_t> gc_heap_budget_exceeded_total_{0};
