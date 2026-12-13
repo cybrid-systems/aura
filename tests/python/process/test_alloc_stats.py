@@ -236,6 +236,11 @@ CASES = (
         "plain waiter reclaims during fiber allocations",
         "fiber_reclaim_rss.FiberReclaimRss5925.test_plain_waiter_reclaims_during_fiber_allocations",
     ),
+    (
+        5928,
+        "concurrent codec decodes do not starve GC",
+        "fiber_reclaim_rss.CodecInflightRss5928.test_concurrent_codec_decodes_do_not_starve_gc",
+    ),
 )
 
 

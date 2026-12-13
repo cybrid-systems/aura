@@ -2344,7 +2344,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     if (aura::gc_hooks::should_defer_destructive_gc())
         (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
-        has_panic_checkpoint() || codec_inflight_roots::active())
+        has_panic_checkpoint() || codec_inflight_roots::collection_blocked())
         return false;
     inc_gc_abort();
     struct Active {
@@ -3566,7 +3566,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     if (aura::gc_hooks::should_defer_destructive_gc())
         (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();
     if (file_reclaim_active_ || aura::gc_hooks::should_defer_destructive_gc() ||
-        has_panic_checkpoint() || codec_inflight_roots::active() ||
+        has_panic_checkpoint() || codec_inflight_roots::collection_blocked() ||
         aura::core::envframe_lifetime::should_block_compact_for_guards()) {
         note_deferred_reclaim_window();
         tw_closure_allocs_.store(0, std::memory_order_relaxed);

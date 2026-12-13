@@ -1488,7 +1488,10 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
         // reads an empty hash or a broken list). The frame spans the whole
         // decode, not one recursive node: a child value stays rooted while
         // its parent attaches it.
-        codec_inflight_roots::ScopedFrame frame;
+        // Issue #5928: every mint is published under CreationGuard before the
+        // next sweep can see it, so this decode frame does not have to make
+        // the process-wide collector stand down.
+        codec_inflight_roots::ScopedFrame frame(codec_inflight_roots::FrameRooting::Registered);
         auto l2v = ev.primitives_.lookup("list->vector");
         auto mkhash = ev.primitives_.lookup("hash"); // (hash) = an empty table
         auto hset = ev.primitives_.lookup("hash-set!");
@@ -2446,7 +2449,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // a decode is in flight anywhere in the process - the next
             // allocation outside the decode runs it.
             if (result_published && aura_fiber_bodies_running_other() == 0 &&
-                aura_fiber_spawn_starting() == 0 && !codec_inflight_roots::active()) {
+                aura_fiber_spawn_starting() == 0 && !codec_inflight_roots::collection_blocked()) {
                 if (aura::serve::g_current_fiber != nullptr) {
                     // Issue #5739: under the M:N scheduler, never force a full
                     // STW reclaim on every fiber exit (which turns 10k fiber

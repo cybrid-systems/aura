@@ -7006,6 +7006,11 @@ public:
     [[nodiscard]] bool gc_budget_pressure_pending() const noexcept {
         return gc_budget_pressure_pending_.load(std::memory_order_relaxed);
     }
+    // Issue #5928: the producer is the once-per-1024-visit /proc sample; a
+    // unit test arms the consumed-and-must-survive path directly.
+    void arm_gc_budget_pressure_for_test() noexcept {
+        gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
+    }
     [[nodiscard]] std::uint64_t gc_budget_idle_triggers() const noexcept {
         return gc_budget_idle_triggers_.load(std::memory_order_relaxed);
     }
