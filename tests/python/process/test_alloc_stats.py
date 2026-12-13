@@ -13,7 +13,7 @@ PROCESS_TIER = "fast"
 # times, so a slow runner multiplies rather than adds: keep 2x headroom
 # over the worst observed run. Job budget is 50 min; the job runs ~20 min.
 PROCESS_TIMEOUT = 600
-PARTS = ("alloc_stats", "gc_blocked_wait")
+PARTS = ("alloc_stats", "gc_blocked_wait", "error_store_reclaim")
 CASES = (
     (5636, "default cli reads arena and alloc stats", "alloc_stats.AllocStats.test_default_cli_reads_stats"),
     (
@@ -195,6 +195,36 @@ CASES = (
         5920,
         "blocked wait uses bounded incremental slices",
         "gc_blocked_wait.GcBlockedWait5920.test_blocked_wait_uses_bounded_incremental_slices",
+    ),
+    (
+        5924,
+        "dead error causes are reclaimed and slots reused",
+        "error_store_reclaim.ErrorStore5924.test_cumulative_errors_reuse_slots",
+    ),
+    (
+        5924,
+        "raise payloads survive error slot reclamation",
+        "error_store_reclaim.ErrorStore5924.test_raise_payloads_survive_all_collectors",
+    ),
+    (
+        5924,
+        "causes past the old store cap stay correct",
+        "error_store_reclaim.ErrorStore5924.test_causes_survive_past_reclaimed_slots",
+    ),
+    (
+        5924,
+        "reclaim off keeps error causes correct",
+        "error_store_reclaim.ErrorStore5924.test_reclaim_off_keeps_causes_correct",
+    ),
+    (
+        5924,
+        "non incremental collector sweeps error slots",
+        "error_store_reclaim.ErrorStore5924.test_non_incremental_collector_also_sweeps",
+    ),
+    (
+        5924,
+        "concurrent errors keep their payload",
+        "error_store_reclaim.ErrorStore5924.test_concurrent_errors_keep_their_payload",
     ),
 )
 
