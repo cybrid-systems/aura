@@ -2580,6 +2580,15 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             gc_budget_pressure_pending_.exchange(false, std::memory_order_relaxed);
         const bool budget_idle =
             gc_budget_idle_reclaim_pending_.exchange(false, std::memory_order_relaxed);
+        // Issue #5928: a sample consumed above must survive every stand-down
+        // return. Before this, a codec/eval gate dropped the pressure signal
+        // and no later sample could see it (lost wake-up).
+        const auto restore_pressure = [&]() noexcept {
+            if (budget_pressure)
+                gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
+            if (budget_idle)
+                gc_budget_idle_reclaim_pending_.store(true, std::memory_order_relaxed);
+        };
         // Issue #5920 keeps a blocked wait on bounded incremental slices;
         // a full cycle there is the regression that test polices. A pressure
         // sample taken inside that wait still advances slices.
@@ -2612,6 +2621,8 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         if (aura_gc_pending_reclaim()) {
             if (reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
                 gc_pacer_assists_total_.fetch_add(1, std::memory_order_relaxed);
+            else
+                restore_pressure();
             return;
         }
         if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
@@ -2619,16 +2630,23 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             tw_closure_allocs_.load(std::memory_order_relaxed) <
                 inc_next_slice_closure_.load(std::memory_order_relaxed) &&
             file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) <
-                inc_next_slice_bytes_.load(std::memory_order_relaxed))
+                inc_next_slice_bytes_.load(std::memory_order_relaxed)) {
+            restore_pressure();
             return;
-        if (codec_inflight_roots::active())
+        }
+        if (codec_inflight_roots::collection_blocked()) {
+            restore_pressure();
             return;
+        }
         if (ir_inflight::distinct_drivers() > 0) {
-            (void)reclaim_tw_unreachable_now();
+            if (!reclaim_tw_unreachable_now())
+                restore_pressure();
             return;
         }
         if (reclaim_tw_step_incremental(/*sched_mode=*/-1, /*budget_override_us=*/0))
             gc_pacer_assists_total_.fetch_add(1, std::memory_order_relaxed);
+        else
+            restore_pressure();
         return;
     }
     const bool due =
@@ -2643,6 +2661,13 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     bool budget_pressure = gc_budget_pressure_pending_.exchange(false, std::memory_order_relaxed);
     const bool budget_idle =
         gc_budget_idle_reclaim_pending_.exchange(false, std::memory_order_relaxed);
+    // Issue #5928: keep a consumed pressure sample across a stand-down return.
+    const auto restore_pressure = [&]() noexcept {
+        if (budget_pressure)
+            gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
+        if (budget_idle)
+            gc_budget_idle_reclaim_pending_.store(true, std::memory_order_relaxed);
+    };
     if (!due && !pending_reclaim && !budget_pressure && !budget_idle)
         return;
     // Issue #5742: >=50% of the budget with no allocation window to serve is
@@ -2679,11 +2704,15 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     if (!due && pending_reclaim) {
         const auto since = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
         const auto nbytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
-        if (since >= kReclaimTriggerFloor || nbytes >= (kReclaimBytesFloor / 2))
+        if (since >= kReclaimTriggerFloor || nbytes >= (kReclaimBytesFloor / 2)) {
+            restore_pressure();
             return;
+        }
     }
-    if (codec_inflight_roots::active())
+    if (codec_inflight_roots::collection_blocked()) {
+        restore_pressure();
         return;
+    }
 
     // Issue #5732 / #5739: Go-style adaptive CPU-budget pacer.
     // Prevents high-allocation ticks from thrashing into per-tick full GCs while
@@ -2796,7 +2825,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // #4758/#5294: (eval ...) and a codec decode hold a FlatAST/closure that
     // the walker roots cannot name yet; a slice here recycled a live node and
     // the caller saw StaleWorkspace / "unsupported node type". Stand down.
-    if (codec_inflight_roots::active())
+    if (codec_inflight_roots::collection_blocked())
         return false;
     // Scheduler idle/yield entry: only run if an incremental cycle is active or
     // sufficient pending work has accumulated; never churn an empty heap.
@@ -3238,7 +3267,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // #4758/#5294: an in-flight (eval ...) / codec decode has not published
     // its FlatAST or closure to the walker roots; stand down and leave the
     // request pending for the next walker.
-    if (codec_inflight_roots::active()) {
+    if (codec_inflight_roots::collection_blocked()) {
         aura_gc_note_pending_reclaim();
         return false;
     }

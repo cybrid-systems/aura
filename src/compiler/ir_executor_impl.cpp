@@ -4025,7 +4025,7 @@ void IRInterpreter::maybe_reclaim_unreachable() {
     // Issue #5294: a channel payload decode is building a value in a C++
     // frame; its mints charged that window. Defer to the next allocation
     // outside the decode (see codec_inflight_roots.hh).
-    if (codec_inflight_roots::active())
+    if (codec_inflight_roots::collection_blocked())
         return;
     (void)reclaim_unreachable_now();
 }

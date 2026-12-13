@@ -23,13 +23,14 @@
 #ifndef AURA_COMPILER_CODEC_INFLIGHT_ROOTS_HH_
 #define AURA_COMPILER_CODEC_INFLIGHT_ROOTS_HH_
 
-#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <shared_mutex>
 #include <span>
+#include <unordered_set>
 #include <vector>
 
 namespace aura::compiler::codec_inflight_roots {
@@ -55,7 +56,18 @@ namespace detail {
         return counter;
     }
 
+    // Issue #5928: every frame keeps the process-wide "a decode is in
+    // flight" count, but only frames that do NOT publish each minted value
+    // immediately (an (eval ...) FlatAST, an aura_ext call that batches its
+    // roots) set the stand-down count. A registered codec frame is safe for
+    // a mark that collects the registry under the same mutex as its size
+    // snapshot, so it must not starve the whole process's collector.
     inline std::atomic<std::uint32_t>& active_count() {
+        static std::atomic<std::uint32_t> counter{0};
+        return counter;
+    }
+
+    inline std::atomic<std::uint32_t>& standdown_count() {
         static std::atomic<std::uint32_t> counter{0};
         return counter;
     }
@@ -72,22 +84,26 @@ namespace detail {
 
     // Issue #5294: hash slots the last published payload still names. A release
     // must not free a table the caller can still reach through a payload it just
-    // received, even when the mark's pair walk did not reach it. Atomics only:
-    // the release runs under the hash lock and must not take the registry mutex.
-    inline constexpr std::size_t kProtectedSlots = std::size_t{1} << 20U;
+    // received, even when the mark's pair walk did not reach it.
+    //
+    // Issue #5928: this used to be a fixed 1 << 20 atomic array; a slot minted
+    // at index >= that bound was silently reported unprotected, so a long-lived
+    // process could free a table a payload just delivered. It is a growable set
+    // now. A dedicated mutex (never the registry mutex) keeps the release path
+    // off the registry lock; publish_frame swaps the whole set, so a sweep sees
+    // either the previous payload's slots or the new payload's, never a mix.
+    inline std::shared_mutex& protected_mutex() {
+        static std::shared_mutex mutex;
+        return mutex;
+    }
 
-    inline std::array<std::atomic<std::uint8_t>, kProtectedSlots>& protected_slots() {
-        static std::array<std::atomic<std::uint8_t>, kProtectedSlots> flags{};
-        return flags;
+    inline std::unordered_set<std::uint64_t>& protected_slots() {
+        static std::unordered_set<std::uint64_t> slots;
+        return slots;
     }
 
     inline std::map<std::uint64_t, std::vector<std::uint64_t>>& frame_hash_slots() {
         static std::map<std::uint64_t, std::vector<std::uint64_t>> slots;
-        return slots;
-    }
-
-    inline std::vector<std::uint64_t>& pending_hash_slots() {
-        static std::vector<std::uint64_t> slots;
         return slots;
     }
 
@@ -126,11 +142,22 @@ private:
     std::unique_lock<std::recursive_mutex> lock_;
 };
 
+// Issue #5928: a frame either publishes every value it mints to the registry
+// before it can be swept (Registered: the channel/JSON codec does this under
+// CreationGuard), or it keeps values only in a C++ frame that the registry
+// cannot name (Deferred: (eval ...) builds a FlatAST, aura_ext batches its
+// roots). Only Deferred frames block the collector; Registered frames let it
+// run because collect() under the same mutex sees everything they made.
+enum class FrameRooting : std::uint8_t { Deferred, Registered };
+
 // One in-flight top-level decode. Nested decodes reuse the frame: a child
 // value must stay rooted while its parent attaches it.
 class ScopedFrame {
 public:
-    ScopedFrame() {
+    explicit ScopedFrame(FrameRooting rooting = FrameRooting::Deferred)
+        : blocks_(rooting == FrameRooting::Deferred) {
+        if (blocks_)
+            detail::standdown_count().fetch_add(1, std::memory_order_acq_rel);
         detail::active_count().fetch_add(1, std::memory_order_acq_rel);
         const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
         detail::frames()[frame_id];
@@ -140,6 +167,8 @@ public:
         detail::frames().erase(frame_id);
         detail::frame_hash_slots().erase(frame_id);
         detail::active_count().fetch_sub(1, std::memory_order_acq_rel);
+        if (blocks_)
+            detail::standdown_count().fetch_sub(1, std::memory_order_acq_rel);
     }
     ScopedFrame(const ScopedFrame&) = delete;
     ScopedFrame& operator=(const ScopedFrame&) = delete;
@@ -149,6 +178,7 @@ public:
     [[nodiscard]] std::uint64_t id() const { return frame_id; }
 
 private:
+    const bool blocks_ = true;
     const std::uint64_t frame_id = detail::next_frame_id().fetch_add(1, std::memory_order_relaxed);
 };
 
@@ -179,18 +209,21 @@ inline void push_hash_slot(std::uint64_t frame_id, std::uint64_t hidx) {
 }
 
 [[nodiscard]] inline bool is_hash_slot_protected(std::uint64_t hidx) {
-    if (hidx >= detail::kProtectedSlots)
-        return false;
-    return detail::protected_slots().at(hidx).load(std::memory_order_acquire) != 0;
+    const std::shared_lock<std::shared_mutex> lock(detail::protected_mutex());
+    return detail::protected_slots().contains(hidx);
 }
 
-// True while any decode is in flight. The automatic reclaims defer to the
-// next allocation when a decode is building a value: the codec's own mints
-// charge the reclaim window, and a mark that starts between a mint and the
-// moment the value reaches this registry can only free what the program is
-// still filling.
+// True while any decode is in flight.
 inline bool active() {
     return detail::active_count().load(std::memory_order_acquire) > 0;
+}
+
+// Issue #5928: true while a frame holds values the registry cannot name
+// (an (eval ...) FlatAST, a batched aura_ext call). Only these frames make a
+// collector stand down; a Registered codec frame is collected through
+// collect() and no longer starves the process-wide reclaim.
+inline bool collection_blocked() {
+    return detail::standdown_count().load(std::memory_order_acquire) > 0;
 }
 
 inline void publish_result(std::int64_t raw) {
@@ -213,19 +246,17 @@ inline void publish_frame(std::uint64_t frame_id) {
         detail::pending_results() = frame_it->second;
     // Hand the slot protection over to this payload: the previous payload's
     // tables stop being protected only now, so a value the caller received
-    // one call ago stays alive through this call too.
-    for (const auto old : detail::pending_hash_slots()) {
-        if (old < detail::kProtectedSlots)
-            detail::protected_slots().at(old).store(0, std::memory_order_release);
-    }
-    detail::pending_hash_slots().clear();
+    // one call ago stays alive through this call too. A swap under the
+    // protection mutex replaces the set atomically with respect to a sweep.
+    std::unordered_set<std::uint64_t> next;
     const auto slot_it = detail::frame_hash_slots().find(frame_id);
     if (slot_it != detail::frame_hash_slots().end()) {
-        for (const auto hidx : slot_it->second) {
-            if (hidx < detail::kProtectedSlots)
-                detail::protected_slots().at(hidx).store(1, std::memory_order_release);
-            detail::pending_hash_slots().push_back(hidx);
-        }
+        next.reserve(slot_it->second.size());
+        next.insert(slot_it->second.begin(), slot_it->second.end());
+    }
+    {
+        const std::unique_lock<std::shared_mutex> lock(detail::protected_mutex());
+        detail::protected_slots().swap(next);
     }
 }
 

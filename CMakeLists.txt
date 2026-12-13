@@ -3670,6 +3670,12 @@ aura_add_issue_test(test_gc_byte_paced_slices)
 aura_issue_test_link_light(test_gc_byte_paced_slices)
 add_dependencies(all_test_issue_targets test_gc_byte_paced_slices)
 
+# Issue #5928: a registered codec decode no longer makes the whole process's
+# collector stand down; the hash-slot protection set is growable.
+aura_add_issue_test(test_gc_codec_inflight)
+aura_issue_test_link_light(test_gc_codec_inflight)
+add_dependencies(all_test_issue_targets test_gc_codec_inflight)
+
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.
 aura_add_issue_test(test_jit_aot_hot_update_unit_batch)

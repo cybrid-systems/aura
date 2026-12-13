@@ -65,9 +65,45 @@ def _hwm_kb(pid: int) -> int:
     return 0
 
 
+CODEC_PROGRAM = r"""
+(define NF 16)
+(define ITERS 2000)
+(define done (channel:create 64))
+(define (mk i)
+  (let ((h (make-hash)))
+    (hash-set! h "i" i)
+    (hash-set! h "s" (string-append "payload-" (number->string i)))
+    (hash-set! h "v" (vector i (+ i 1) (list i "x" (vector 1 2 3))))
+    h))
+(define (body id)
+  (lambda ()
+    (let ((c (channel:create 8)))
+      (let loop ((i 0) (bad 0))
+        (if (< i ITERS)
+          (let ((p (mk i)))
+            (channel:send c p)
+            (let ((q (channel:recv c)))
+              (loop (+ i 1)
+                    (+ bad (if (and (hash? q)
+                                    (equal? (hash-ref q "s" #f) (string-append "payload-" (number->string i)))
+                                    (equal? (hash-ref q "v" #f) (vector i (+ i 1) (list i "x" (vector 1 2 3)))))
+                               0 1)))))
+          (begin (channel:send done (list id bad)) bad))))))
+(define fs (map (lambda (id) (fiber:spawn (body id))) (iota NF)))
+(define rs (map (lambda (k) (channel:recv done)) (iota NF)))
+(map fiber:join fs)
+(display "bad=") (display (apply + (map cadr rs))) (newline)
+"""
+
+
 def run_peak(iters: int, extra_env: dict[str, str] | None = None) -> tuple[int, str]:
+    source = PROGRAM.replace("(define ITERS 10000)", f"(define ITERS {iters})")
+    return run_source_peak(source, extra_env)
+
+
+def run_source_peak(source: str, extra_env: dict[str, str] | None = None) -> tuple[int, str]:
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
-        sf.write(PROGRAM.replace("(define ITERS 10000)", f"(define ITERS {iters})"))
+        sf.write(source)
         src = sf.name
     env = dict(os.environ)
     env.update({"AURA_SANDBOX": "off", "AURA_PIPELINE_STRICT": "0", "AURA_PATH": str(ROOT / "lib")})
@@ -113,6 +149,21 @@ class FiberReclaimRss5925(unittest.TestCase):
         self.assertEqual(out_20k, "bad=0 sumbad=0 hbad=0", out_20k)
         self.assertLess(on_20k, reclaim_20k * 0.6, (on_20k, reclaim_20k))
         self.assertLess(on_20k, on_10k * 2.2, (on_10k, on_20k))
+
+
+class CodecInflightRss5928(unittest.TestCase):
+    def test_concurrent_codec_decodes_do_not_starve_gc(self) -> None:
+        # Issue #5928: every fiber decodes a nested hash payload per iteration.
+        # Before the fix any one in-flight decode made every collector stand
+        # down, so peak RSS tracked AURA_GC_RECLAIM_OFF under concurrency.
+        off_peak, off_out = run_source_peak(CODEC_PROGRAM, {"AURA_GC_RECLAIM_OFF": "1"})
+        self.assertEqual(off_out, "bad=0", off_out)
+        on_peak, on_out = run_source_peak(CODEC_PROGRAM)
+        self.assertEqual(on_out, "bad=0", on_out)
+        self.assertLess(on_peak, off_peak * 0.75, (on_peak, off_peak))
+        # 16 x 2000 iterations peaked at 80 MiB default vs 170 MiB reclaim-off
+        # on the reference runner; the loaded-runner contract is the ratio.
+        self.assertLess(on_peak, 400, on_peak)
 
 
 if __name__ == "__main__":
