@@ -241,6 +241,11 @@ CASES = (
         "concurrent codec decodes do not starve GC",
         "fiber_reclaim_rss.CodecInflightRss5928.test_concurrent_codec_decodes_do_not_starve_gc",
     ),
+    (
+        5925,
+        "scheduler backend reclaims during fiber run",
+        "fiber_reclaim_rss.FiberReclaimScheduler5925.test_scheduler_backend_reclaims_during_fiber_run",
+    ),
 )
 
 

@@ -211,6 +211,17 @@ extern "C" void aura_gc_frequency_tune_ratio_store(std::uint32_t v) {
 
 // TLS: current running fiber (nullptr = worker loop context)
 thread_local Fiber* g_current_fiber = nullptr;
+// Issue #5925: true while every script fiber is pinned to one worker (the
+// Soft scheduler face). A pinned fiber cannot migrate, so its suspended IR
+// providers stay on the worker that can collect them; the tree-walker may
+// then sweep with a local parent driver instead of standing down.
+std::atomic<int> g_scheduler_fibers_pinned{0};
+extern "C" void aura_set_scheduler_fibers_pinned(int pinned) noexcept {
+    g_scheduler_fibers_pinned.store(pinned != 0 ? 1 : 0, std::memory_order_release);
+}
+extern "C" int aura_scheduler_fibers_pinned() noexcept {
+    return g_scheduler_fibers_pinned.load(std::memory_order_acquire);
+}
 
 // Issue #4031: register owner + lazy-arm hooks for pin_linear_root
 // (lifetime_pin.hh cannot include fiber.h). Runs before main().

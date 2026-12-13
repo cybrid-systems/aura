@@ -96,12 +96,14 @@ CODEC_PROGRAM = r"""
 """
 
 
-def run_peak(iters: int, extra_env: dict[str, str] | None = None) -> tuple[int, str]:
+def run_peak(iters: int, extra_env: dict[str, str] | None = None, backend: str | None = None) -> tuple[int, str]:
     source = PROGRAM.replace("(define ITERS 10000)", f"(define ITERS {iters})")
-    return run_source_peak(source, extra_env)
+    return run_source_peak(source, extra_env, backend)
 
 
-def run_source_peak(source: str, extra_env: dict[str, str] | None = None) -> tuple[int, str]:
+def run_source_peak(
+    source: str, extra_env: dict[str, str] | None = None, backend: str | None = None
+) -> tuple[int, str]:
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
         sf.write(source)
         src = sf.name
@@ -111,9 +113,11 @@ def run_source_peak(source: str, extra_env: dict[str, str] | None = None) -> tup
         env.update(extra_env)
     peak = 0
     try:
-        proc = subprocess.Popen(
-            [str(AURA_BIN), "--load", src], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True
-        )
+        cmd = [str(AURA_BIN)]
+        if backend:
+            cmd.extend(["--fiber-backend", backend])
+        cmd.extend(["--load", src])
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True)
         while proc.poll() is None:
             peak = max(peak, _hwm_kb(proc.pid))
             time.sleep(0.02)
@@ -164,6 +168,33 @@ class CodecInflightRss5928(unittest.TestCase):
         # 16 x 2000 iterations peaked at 80 MiB default vs 170 MiB reclaim-off
         # on the reference runner; the loaded-runner contract is the ratio.
         self.assertLess(on_peak, 400, on_peak)
+
+
+class FiberReclaimScheduler5925(unittest.TestCase):
+    def test_scheduler_backend_reclaims_during_fiber_run(self) -> None:
+        # Issue #5925: the M:N scheduler runs the root program as a fiber.
+        # Every body sweep used to stand down while the suspended root IR
+        # driver was on the same pinned worker, so the heap only shrank at
+        # the joins (245 MiB at 10k). Local providers are collectable; only
+        # a foreign drain still stands the sweep down.
+        reclaim_off, out_off = run_peak(10000, {"AURA_GC_RECLAIM_OFF": "1"}, backend="scheduler")
+        self.assertEqual(out_off, "bad=0 sumbad=0 hbad=0", out_off)
+        on_10k, out_on = run_peak(10000, backend="scheduler")
+        self.assertEqual(out_on, "bad=0 sumbad=0 hbad=0", out_on)
+        self.assertLess(on_10k, reclaim_off * 0.6, (on_10k, reclaim_off))
+
+        inc_off, out_inc = run_peak(
+            10000,
+            {"AURA_GC_INCREMENTAL": "0", "AURA_GC_CONCURRENT": "0"},
+            backend="scheduler",
+        )
+        self.assertEqual(out_inc, "bad=0 sumbad=0 hbad=0", out_inc)
+        self.assertLess(inc_off, reclaim_off * 0.6, (inc_off, reclaim_off))
+
+        # Constant active set: the peak must not track the iteration count.
+        on_20k, out_20k = run_peak(20000, backend="scheduler")
+        self.assertEqual(out_20k, "bad=0 sumbad=0 hbad=0", out_20k)
+        self.assertLess(on_20k, on_10k * 1.5, (on_10k, on_20k))
 
 
 if __name__ == "__main__":

@@ -6891,6 +6891,18 @@ public:
     [[nodiscard]] std::uint64_t gc_sched_idle_reclaimed_total() const noexcept {
         return gc_sched_idle_reclaimed_total_.load(std::memory_order_relaxed);
     }
+    [[nodiscard]] std::uint64_t gc_sched_step_calls_total() const noexcept {
+        return gc_sched_step_calls_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sched_step_not_due_total() const noexcept {
+        return gc_sched_step_not_due_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sched_step_stood_down_total() const noexcept {
+        return gc_sched_step_stood_down_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_sched_step_ran_total() const noexcept {
+        return gc_sched_step_ran_total_.load(std::memory_order_relaxed);
+    }
     [[nodiscard]] std::uint64_t gc_pacer_ewma_cycle_us() const noexcept {
         return gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
     }
@@ -11631,6 +11643,13 @@ private:
     std::atomic<std::uint64_t> gc_sched_yield_slices_total_{0};
     std::atomic<std::uint64_t> gc_sched_idle_slices_total_{0};
     std::atomic<std::uint64_t> gc_sched_idle_reclaimed_total_{0};
+    // Issue #5925: why the scheduler's cooperative step did nothing. A
+    // stand-down resets the allocation window, so a silent reset hides a
+    // collector that never runs under a busy fiber pool.
+    std::atomic<std::uint64_t> gc_sched_step_calls_total_{0};
+    std::atomic<std::uint64_t> gc_sched_step_not_due_total_{0};
+    std::atomic<std::uint64_t> gc_sched_step_stood_down_total_{0};
+    std::atomic<std::uint64_t> gc_sched_step_ran_total_{0};
     std::atomic<std::uint64_t> gc_pacer_ewma_cycle_us_{0};
     // Issue #5740: PairTlab + work-packet parallel mark + SATB overflow counters.
     aura::core::ShardedCounter gc_tlab_hits_total_{0};
