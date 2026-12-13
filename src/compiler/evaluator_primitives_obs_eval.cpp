@@ -3185,6 +3185,13 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(ev.gc_sched_yield_slices_total()));
             insert_kv("gc-sched-idle-slices",
                       static_cast<std::int64_t>(ev.gc_sched_idle_slices_total()));
+            insert_kv("gc-sched-step-calls",
+                      static_cast<std::int64_t>(ev.gc_sched_step_calls_total()));
+            insert_kv("gc-sched-step-not-due",
+                      static_cast<std::int64_t>(ev.gc_sched_step_not_due_total()));
+            insert_kv("gc-sched-step-stood-down",
+                      static_cast<std::int64_t>(ev.gc_sched_step_stood_down_total()));
+            insert_kv("gc-sched-step-ran", static_cast<std::int64_t>(ev.gc_sched_step_ran_total()));
             insert_kv("gc-sched-idle-reclaimed",
                       static_cast<std::int64_t>(ev.gc_sched_idle_reclaimed_total()));
             insert_kv("gc-pacer-ewma-cycle-us",

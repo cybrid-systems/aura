@@ -84,6 +84,7 @@ extern "C" int aura_ir_active_drains_total() noexcept;
 extern "C" void aura_gc_reclaim_off_note_tw_skip() noexcept;
 // Issue #4915: 0 outside a fiber body (src/serve/fiber.cpp).
 extern "C" std::uint64_t aura_fiber_current_id();
+extern "C" int aura_scheduler_fibers_pinned() noexcept;
 // #5064: CLI thread-backend bodies do not set g_current_fiber.
 extern "C" int aura_fiber_body_active() noexcept;
 // Issue #4768: publish the closure-id cursor at the stand-down check (see
@@ -2870,6 +2871,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // /proc read per 5 ms) so budget pressure still reaches the collector.
     if (sched_mode >= 0)
         sample_heap_budget(/*force=*/true);
+    if (sched_mode >= 0)
+        gc_sched_step_calls_total_.fetch_add(1, std::memory_order_relaxed);
     struct SweepGate4768 {
         bool held;
         SweepGate4768()
@@ -2899,6 +2902,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                                  (kReclaimBytesFloor / 2) ||
                              aura_gc_pending_reclaim();
         if (!any_due) {
+            gc_sched_step_not_due_total_.fetch_add(1, std::memory_order_relaxed);
             aura_gc_set_scheduler_work_pending(false);
             return false;
         }
@@ -2924,7 +2928,17 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // as soon as a server had a running body.
     const bool uncertified_blocks =
         !t_tw_blocked_wait_collect && aura_fiber_bodies_uncertified_other() > 0;
-    if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
+    // Issue #5925: every local IR driver is on THIS thread's provider stack
+    // and collect() below absorbs its roots, even when the driver belongs to
+    // a suspended parent fiber on the same worker (the M:N script face pins
+    // its fibers to one worker). The old `local_ir_drivers > 0 && current
+    // fiber` stand-down was therefore over-conservative and froze every body
+    // sweep while the root program sat in IR: the 32-fiber scheduler peak
+    // stayed at 245 MiB until the joins. A drain on another thread is still
+    // foreign and still stands this sweep down.
+    if (foreign_ir_drains > 0 ||
+        (local_ir_drivers > 0 && aura_fiber_current_id() != 0 &&
+         aura_scheduler_fibers_pinned() == 0) ||
         uncertified_blocks || aura_fiber_spawn_starting() > 0 ||
         (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0))
         return false;
@@ -3290,6 +3304,12 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             inc_next_slice_bytes_.store(cur_bytes + byte_stride, std::memory_order_relaxed);
         }
     }
+    if (sched_mode >= 0) {
+        if (stepped)
+            gc_sched_step_ran_total_.fetch_add(1, std::memory_order_relaxed);
+        else
+            gc_sched_step_stood_down_total_.fetch_add(1, std::memory_order_relaxed);
+    }
     return stepped;
 }
 
@@ -3362,7 +3382,11 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     // is the exception — it holds STW across the free.
     const bool uncertified_blocks =
         !t_tw_blocked_wait_collect && aura_fiber_bodies_uncertified_other() > 0;
-    if (foreign_ir_drains > 0 || (local_ir_drivers > 0 && aura_fiber_current_id() != 0) ||
+    // Issue #5925: local IR drivers are collectable on this thread (see the
+    // incremental gate); only a foreign drain stands the full sweep down.
+    if (foreign_ir_drains > 0 ||
+        (local_ir_drivers > 0 && aura_fiber_current_id() != 0 &&
+         aura_scheduler_fibers_pinned() == 0) ||
         uncertified_blocks || aura_fiber_spawn_starting() > 0 ||
         (aura_fiber_body_active() != 0 && aura_tw_plain_parked_now() > 0)) {
         aura_gc_note_pending_reclaim();

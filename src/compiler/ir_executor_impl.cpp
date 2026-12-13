@@ -68,6 +68,7 @@ extern "C" int aura_tw_plain_walkers_other() noexcept;
 // the thread-local ir_inflight provider stack, so a sweep on this thread cannot
 // mark them. See the definition in runtime_ssot.cpp.
 extern "C" int aura_ir_active_drains_total() noexcept;
+extern "C" int aura_scheduler_fibers_pinned() noexcept;
 // Issue #4768: the process-wide skip probe for the control-arm knob.
 extern "C" void aura_gc_reclaim_off_note_ir_skip() noexcept;
 // Issue #4768: publish the closure-id cursor at the stand-down check so the
@@ -4070,10 +4071,16 @@ bool IRInterpreter::reclaim_unreachable_now() {
     } sweep_gate_4768;
     if (!sweep_gate_4768.held)
         return false;
-    // Issue #4747: subtract this interpreter — the sweeping body is itself a
-    // drain. What remains are bodies this sweep cannot mark.
-    const int foreign_drains =
-        aura_ir_active_drains_total() - (drain_depth_.load(std::memory_order_acquire) > 0 ? 1 : 0);
+    // Issue #4747/#5925: subtract every interpreter draining on THIS thread,
+    // not just this one instance. The M:N scheduler stacks the root program's
+    // suspended driver and the running fiber's driver on one worker thread;
+    // ir_inflight is thread-local and collect() below gathers all of them, so
+    // counting the root as "foreign" made every scheduler fiber's sweep stand
+    // down for the whole run (32-fiber peak 245 MiB vs 217 MiB with reclaim
+    // off). A drain on another thread is still foreign.
+    const int local_ir_drivers =
+        aura_scheduler_fibers_pinned() != 0 ? ir_inflight::distinct_drivers() : 1;
+    const int foreign_drains = aura_ir_active_drains_total() - local_ir_drivers;
     // Issue #4768: snapshot BEFORE the stand-down read. A body that starts
     // after this line mints ids at/above the snapshot, and the sweep's
     // release keeps them instead of erasing a closure the mark never saw.

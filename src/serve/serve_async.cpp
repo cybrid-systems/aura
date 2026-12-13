@@ -1645,7 +1645,12 @@ namespace {
 // bridge set. Bench denseness pins children to one worker (Soft shared
 // Evaluator, #4048); a service script leaves them unpinned so the scheduler
 // can spread connections over every worker.
+extern "C" void aura_set_scheduler_fibers_pinned(int pinned) noexcept;
+
 void install_script_scheduler_bridges(Scheduler& sched, bool pin_spawn_to_one_worker) {
+    // Issue #5925: tell the collector whether a suspended parent fiber's IR
+    // provider can be trusted to stay on this worker (no migration).
+    aura_set_scheduler_fibers_pinned((pin_spawn_to_one_worker || sched.num_workers() <= 1) ? 1 : 0);
     // Issue #5702: script faces run fibers, so BLOCKING aura_ext primitives
     // get the same offload pool as run_serve_async. Its threads start on
     // first use, so a script that never offloads keeps its thread count.
@@ -1751,6 +1756,7 @@ void install_script_scheduler_bridges(Scheduler& sched, bool pin_spawn_to_one_wo
 }
 
 void uninstall_script_scheduler_bridges() {
+    aura_set_scheduler_fibers_pinned(0);
     aura::messaging::g_fiber_spawn = {};
     aura::messaging::g_fiber_lookup = nullptr;
     aura::messaging::g_fiber_yield = nullptr;
