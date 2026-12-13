@@ -3392,6 +3392,9 @@ struct Evaluator::IncGcState {
     Phase phase = Phase::Idle;
     bool satb_registered = false;
     bool pair_reused_in_cycle = false;
+    // Issue #5923: the remark root snapshot is taken once per cycle; a
+    // second snapshot after the slice budget is spent livelocks the mark.
+    bool remark_roots_done = false;
 
     // Snapshot bounds at cycle start.
     std::size_t n_pairs = 0;
@@ -3547,9 +3550,9 @@ std::uint8_t Evaluator::inc_gc_phase_probe() const noexcept {
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
                                        TwSweepDeferred* deferred) {
-    // Issue #5744: a full STW reclaim rebuilds freelists directly outside
-    // IncGcState, so invalidate sticky old marks before collecting.
-    inc_gc_abort();
+    // Issue #5923: aborting the incremental cycle before the stand-down
+    // checks discarded a viable cycle whenever a full reclaim was then
+    // refused (defer/codec roots). Abort only after the full cycle commits.
     // Issue #4768: newborn-closure bound published at the caller's stand-down
     // check (see aura_gc_sweep_publish_closure_hi).
     const std::uint64_t closure_hi_at_mark = aura_gc_sweep_published_closure_hi() != 0
@@ -3596,6 +3599,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         ~HostGcEnd() { aura_host_gc_end(); }
     } host_gc_end;
     (void)host_gc_end;
+    // Issue #5744: a full STW reclaim rebuilds freelists directly outside
+    // IncGcState, so invalidate sticky old marks before collecting.
+    inc_gc_abort();
     const std::uint64_t trace_fm_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_fm_wall_start_ms = aura::gc_trace::now_wall_ms();
 
@@ -4812,7 +4818,7 @@ bool Evaluator::inc_gc_needs_roots() const noexcept {
     if (st == nullptr)
         return true;
     return st->phase == IncGcState::Phase::Idle || st->phase == IncGcState::Phase::RootScan ||
-           st->phase == IncGcState::Phase::Remark;
+           (st->phase == IncGcState::Phase::Remark && !st->remark_roots_done);
 }
 
 bool Evaluator::inc_gc_in_root_scan() const noexcept {
@@ -4897,7 +4903,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     if (!inc_gc_)
         inc_gc_.reset(new IncGcState());
     IncGcState& st = *inc_gc_;
-    const std::uint64_t deadline_us = slice_start_us + slice_budget_us;
+    std::uint64_t deadline_us = slice_start_us + slice_budget_us;
 
     auto push_env_to = [&](const Env& e, std::vector<EvalValue>& dst) {
         auto bind_guard = e.lock_bindings_shared();
@@ -5538,6 +5544,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                                          aura::gc_trace::now_wall_ms());
     }
 
+    // Issue #5923: a remark root scan can consume the whole slice budget.
+    // Without a fresh deadline the remark body is skipped forever and the
+    // same root scan repeats; grant the bounded remark one more budget.
+    if (st.phase == IncGcState::Phase::Remark && have_roots)
+        deadline_us =
+            aura::gc_trace::now_steady_us() + std::max<std::uint64_t>(slice_budget_us, 100'000);
     // ── Phase 2: Incremental Mark Slice ────────────────────────────────────
     if (st.phase == IncGcState::Phase::Marking &&
         (!have_roots || aura::gc_trace::now_steady_us() < deadline_us)) {
@@ -5573,6 +5585,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel)) {
             gc_satb_overflow_fallbacks_total_.fetch_add(1, std::memory_order_relaxed);
             inc_gc_move_phase(st.phase, IncGcPhase::Remark);
+            st.remark_roots_done = false;
         }
         // Issue #5740: parallel WorkPacket pair-chain pre-mark on large full heaps.
         // Issue #5739 follow-up: it honours the slice deadline (the serial
@@ -5672,6 +5685,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         if (st.work.empty() && st.pending_closures.empty() &&
             (!budget_exhausted || slice_marked == 0)) {
             inc_gc_move_phase(st.phase, IncGcPhase::Remark);
+            st.remark_roots_done = false;
         }
     }
 
@@ -5681,8 +5695,9 @@ bool Evaluator::reclaim_tw_incremental_step(
     // That one STW was 63 ms on arm64 while p99 stayed on the sliced marks
     // (#5715 max < 20 ms). The loop yields like the incremental mark. SATB
     // stays armed until the worklist drains.
-    if (st.phase == IncGcState::Phase::Remark && have_roots &&
-        (st.marked_count == 0 || aura::gc_trace::now_steady_us() < deadline_us)) {
+    if (st.phase == IncGcState::Phase::Remark && (have_roots || st.remark_roots_done) &&
+        (st.marked_count == 0 || st.remark_roots_done ||
+         aura::gc_trace::now_steady_us() < deadline_us)) {
         const std::uint64_t rem_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t rem_w0 = aura::gc_trace::now_wall_ms();
 
@@ -5803,6 +5818,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.freed_floats = 0;
         }
 
+        st.remark_roots_done = true;
         aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0,
                                          aura::gc_trace::now_steady_us(), rem_w0,
                                          aura::gc_trace::now_wall_ms());

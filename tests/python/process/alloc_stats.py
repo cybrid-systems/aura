@@ -2208,6 +2208,32 @@ class Issue5744StickyEvalTests(unittest.TestCase):
 class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
     """Issue #5740: PairTlab scaling/stress, SATB overflow fallback, and WorkPacket parallel mark."""
 
+    def test_remark_root_snapshot_is_one_shot(self) -> None:
+        """Issue #5923: a small slice must not re-root and livelock remark."""
+        prog = r"""
+(define (work n acc)
+  (if (= n 0) acc (work (- n 1) (cons (make-list 32 n) acc))))
+(define fibers
+  (let loop ((i 0) (out '()))
+    (if (= i 200)
+        out
+        (loop (+ i 1)
+              (cons (fiber:spawn (lambda () (work 200 '()))) out)))))
+(for-each (lambda (f) (fiber:join f)) fibers)
+(display "ok") (newline)
+"""
+        r = self._run_aura(
+            prog,
+            extra_env={
+                "AURA_GC_INCREMENTAL": "1",
+                "AURA_GC_SLICE_US": "200",
+                "AURA_HEAP_MAX": "4G",
+            },
+        )
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        self.assertIn("ok", r.stdout)
+        self.assertNotIn("heap budget exceeded", r.stderr)
+
     def _run_aura(
         self, prog: str, *, extra_env: dict[str, str] | None = None, argv_prefix: list[str] | None = None
     ) -> subprocess.CompletedProcess[str]:

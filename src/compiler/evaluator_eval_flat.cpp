@@ -2288,7 +2288,7 @@ namespace {
     struct GcPaceConfig5739 {
         bool enabled = true;
         std::uint32_t target_cpu_pct = 5;     // default <5% GC CPU share (#5739)
-        std::uint64_t target_pause_us = 1500; // default 1.5 ms per slice
+        std::uint64_t target_pause_us = 8000; // #5923: finish remark/mark under offload load
     };
 
     [[nodiscard]] bool inc_gc_enabled_5715() noexcept {
@@ -2573,8 +2573,24 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         // Issue #5920 keeps a blocked wait on bounded incremental slices;
         // a full cycle there is the regression that test polices. A pressure
         // sample taken inside that wait still advances slices.
-        if (!t_tw_blocked_wait_collect && (budget_pressure || budget_idle)) {
-            (void)reclaim_tw_unreachable_now();
+        // Issue #5923: incremental mark leaves newborn slots above the
+        // mark at the tail, so trim_pair_tail_after_reclaim can never drop
+        // the dead prefix while the workload keeps allocating. Once the
+        // high-water outgrows the live set, take one full STW cycle: it
+        // marks without a concurrent mutator and trims the tail back.
+        // Issue #5923 safety valve: if the incremental heap still climbs
+        // past 4 GiB resident, stop slicing and run full STW cycles until
+        // it is back under control. Full cycles trim the dead tail.
+        if (aura::heap_budget::rss_bytes() > (4ull << 30) && reclaim_tw_unreachable_now()) {
+            return;
+        }
+        const std::size_t live_pairs = tw_last_live_.load(std::memory_order_relaxed);
+        if (pairs_.size() > std::max<std::size_t>(1uz << 20, live_pairs * 8) &&
+            reclaim_tw_unreachable_now()) {
+            return;
+        }
+        if (!t_tw_blocked_wait_collect && (budget_pressure || budget_idle) &&
+            reclaim_tw_unreachable_now()) {
             return;
         }
         // Issue #5920/#5922: a stood-down collector leaves a process-global
@@ -3325,7 +3341,9 @@ bool Evaluator::reclaim_tw_unreachable_now() {
         for (const auto raw : ir_roots)
             held.push_back(types::EvalValue(raw));
     }
-    inc_gc_abort();
+    // Issue #5923: the full reclaim aborts the incremental cycle only after
+    // its own stand-down guards commit (inside reclaim_tw_unreachable).
+    // Aborting here discarded a viable cycle when the full mark refused.
     // Issue #5761: dead snapshots and closures are unlinked under the epoch
     // and freed below, after tw_stw_end, so the parked threads do not wait
     // on those frees.

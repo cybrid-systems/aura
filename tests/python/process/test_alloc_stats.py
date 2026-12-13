@@ -177,6 +177,11 @@ CASES = (
         "alloc_stats.Issue5744StickyEvalTests.test_periodic_full_gc_reclaims_dead_old_objects",
     ),
     (
+        5923,
+        "remark root snapshot is one-shot under a small slice",
+        "alloc_stats.Issue5740TlabAndParallelMarkTests.test_remark_root_snapshot_is_one_shot",
+    ),
+    (
         5740,
         "pair tlab multifiber stress and kill switch",
         "alloc_stats.Issue5740TlabAndParallelMarkTests.test_pair_tlab_multifiber_stress_and_kill_switch",

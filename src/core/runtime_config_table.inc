@@ -76,7 +76,7 @@ AURA_CONFIG_ENTRY(AURA_GC_REGION_KB, "AURA_GC_REGION_KB", Text, "256", "Region s
 AURA_CONFIG_ENTRY(AURA_GC_HEAP_RESERVE_MB, "AURA_GC_HEAP_RESERVE_MB", Text, "2", "Warm free-region reserve watermark in MiB retained before scavenging pages to OS (#5738).")
 AURA_CONFIG_ENTRY(AURA_GC_RECLAIM_OFF, "AURA_GC_RECLAIM_OFF", Flag, "", "Disable arena reclamation.")
 AURA_CONFIG_ENTRY(AURA_GC_SATB_MAX, "AURA_GC_SATB_MAX", Size, "262144", "SATB queue entry cap before degrading concurrent/incremental mark to short STW remark (#5740).")
-AURA_CONFIG_ENTRY(AURA_GC_SLICE_US, "AURA_GC_SLICE_US", Duration, "1500", "Target per-slice STW budget in microseconds for incremental GC (#5715).")
+AURA_CONFIG_ENTRY(AURA_GC_SLICE_US, "AURA_GC_SLICE_US", Duration, "8000", "Target per-slice STW budget in microseconds for incremental GC (#5715). 8 ms lets a remark/mark slice finish under offload-heavy load (#5923).")
 AURA_CONFIG_ENTRY(AURA_GC_STICKY, "AURA_GC_STICKY", Flag, "", "Enable the non-moving sticky-mark-bit generational minor GC prototype and evaluation counters (#5744).")
 AURA_CONFIG_ENTRY(AURA_GC_TLAB, "AURA_GC_TLAB", Text, "1", "Enable per-thread 256-slot PairTlab lock-free bump allocation over chunked PairHeap (#5740).")
 AURA_CONFIG_ENTRY(AURA_GC_TRACE, "AURA_GC_TRACE", Text, "", "Emit JSONL runtime GC/grow pause trace events to stderr (=1) or a file path (#5713).")
