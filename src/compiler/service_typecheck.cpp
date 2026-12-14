@@ -10,11 +10,23 @@ module aura.compiler.service;
 
 import std;
 import aura.compiler.type_checker; // TypeCheckWrap
+import aura.compiler.evaluator;
 import aura.diag;
 import aura.parser.lexer; // SourceLineOrigin (#5347)
 import aura.parser.parser;
 
 namespace aura::compiler {
+
+// Issue #5939: a name the evaluator registered as a primitive but the
+// type environment has no signature for is Dynamic at its call site, not
+// an unbound variable. Mirrors evaluator_typecheck.cpp's probe so
+// `--typecheck` agrees with the executing faces.
+static bool service_prim_name_registered(const void* ctx, std::string_view name) noexcept {
+    if (ctx == nullptr || name.empty())
+        return false;
+    const auto* prims = static_cast<const Primitives*>(ctx);
+    return prims->slot_for_name(name) < prims->slot_count();
+}
 
 CompilerService::TypecheckResult
 CompilerService::typecheck_full(std::string_view input,
@@ -45,6 +57,7 @@ CompilerService::typecheck_full(std::string_view input,
     // diagnostics that pass through `has_errors() == false` (Bug A).
     tc.set_strict(true);
     tc.set_gradual_permissiveness(gradual_permissiveness_);
+    tc.set_registered_prim_probe(&service_prim_name_registered, &evaluator_.primitives());
 
     // Issue #168: gate the type cache by the global mutation
     // epoch. Any mutation since the last infer_flat bumps the
@@ -165,6 +178,7 @@ std::size_t CompilerService::incremental_infer(const aura::ast::MutationRecord& 
     aura::diag::DiagnosticCollector diag;
     tc.set_strict(true); // match the typecheck() default
     tc.set_gradual_permissiveness(gradual_permissiveness_);
+    tc.set_registered_prim_probe(&service_prim_name_registered, &evaluator_.primitives());
     // Issue #168: gate by global mutation epoch (same as
     // the typecheck() path).
     tc.set_cache_epoch(aura::core::current_mutation_epoch());
@@ -282,6 +296,7 @@ std::size_t CompilerService::auto_invoke_incremental_typecheck_for(
     aura::compiler::TypeChecker tc(type_registry_);
     aura::diag::DiagnosticCollector diag;
     tc.set_strict(strict_mode_);
+    tc.set_registered_prim_probe(&service_prim_name_registered, &evaluator_.primitives());
     // Match the existing incremental_infer epoch gate
     // (Issue #168): use the current mutation epoch so
     // cache entries captured under a prior epoch are

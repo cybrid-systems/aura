@@ -1,0 +1,5 @@
+(define xs (list 1 2 3))
+(display (car (cdr xs)))
+(display " ")
+(display (car (list "a" "b")))
+(newline)

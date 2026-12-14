@@ -291,6 +291,71 @@ class TypeMatrix(unittest.TestCase):
                 self.assertEqual(done.stdout, want, f"{name} {face}: {blob}")
                 self.assertNotIn("? -> ?", blob, f"{name} {face}: {blob}")
 
+    def test_5939_builtins_and_containers(self) -> None:
+        """Issue #5939: raise is known; element types reach refs and setters."""
+
+        def typecheck(name: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(CASES / name)],
+                cwd=CASES,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        for name in ("builtin_raise.aura", "named_let_ok.aura", "container_poly_ok.aura"):
+            done = typecheck(name)
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 0, f"{name}: {blob}")
+            self.assertIn("no errors", blob, f"{name}: {blob}")
+            self.assertNotIn("unbound variable", blob, f"{name}: {blob}")
+
+        for name in (
+            "named_let_bad.aura",
+            "foldl_bad.aura",
+            "letrec_bad.aura",
+            "hash_ref_int.aura",
+            "list_car_int.aura",
+            "hash_set_mixed.aura",
+        ):
+            done = typecheck(name)
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 1, f"{name}: {blob}")
+            self.assertIn("type error", blob, f"{name}: {blob}")
+
+        # Runtime primitives the type environment has no signature for
+        # must be gradual (Dynamic), never UnboundVariable. The only
+        # whitelisted names are the std/test + std/diagnose helpers that
+        # those modules bind at require time.
+        import json
+
+        inventory = json.loads((ROOT / "docs" / "generated" / "primitive-inventory.json").read_text(encoding="utf-8"))
+        names = inventory["names"]
+        self.assertGreater(len(names), 400)
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            probe = Path(td) / "primitives.aura"
+            probe.write_text("(display (list " + " ".join(names) + "))\n", encoding="utf-8")
+            done = subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(probe)],
+                cwd=td,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+            )
+        missing = {
+            line.split("unbound variable: ", 1)[1].strip()
+            for line in (done.stdout + done.stderr).splitlines()
+            if "unbound variable: " in line
+        }
+        self.assertEqual(missing, {"check-success", "diagnose"}, done.stdout + done.stderr)
+        self.assertNotIn("raise", missing)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

@@ -396,6 +396,11 @@ CASES = (
         "test_5938_adt_ctor_arity_and_match",
         "xmode_type_matrix.TypeMatrix.test_5938_adt_ctor_arity_and_match",
     ),
+    (
+        5939,
+        "test_5939_builtins_and_containers",
+        "xmode_type_matrix.TypeMatrix.test_5939_builtins_and_containers",
+    ),
 )
 
 
