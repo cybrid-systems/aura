@@ -1,0 +1,5 @@
+;; Issue #5934: no clause matches and there is no fallback — every face
+;; must raise one match failure, never 9 (IR last arm) or 0 (plain/JIT).
+(define-type (Shape) (Circle Int) (Sq Int))
+(define (area s) (match s ((Circle r) (* r r))))
+(display (area (Sq 3)))

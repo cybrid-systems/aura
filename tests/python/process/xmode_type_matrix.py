@@ -79,3 +79,22 @@ class TypeMatrix(unittest.TestCase):
             blob = done.stdout + done.stderr
             self.assertEqual(done.returncode, 0, f"cast_legal {face}: {blob}")
             self.assertEqual(done.stdout, expected, f"cast_legal {face}: {blob}")
+
+    def test_5934_match_fallthrough(self) -> None:
+        """Issue #5934: no silent last arm; else is the ADT fallback."""
+        for case in ("match_nonexhaustive_adt.aura", "match_list_fallthrough.aura"):
+            for face, args in EXEC_FACES:
+                done = run_face(case, args)
+                blob = done.stdout + done.stderr
+                self.assertNotEqual(done.returncode, 0, f"{case} {face}: {blob}")
+                self.assertIn("match: no clause matched", blob, f"{case} {face}: {blob}")
+                self.assertNotIn("9", done.stdout, f"{case} {face}: {blob}")
+        for face, args in EXEC_FACES:
+            else_case = run_face("match_adt_else.aura", args)
+            blob = else_case.stdout + else_case.stderr
+            self.assertEqual(else_case.returncode, 0, f"adt-else {face}: {blob}")
+            self.assertEqual(else_case.stdout, "-1\n9\n", f"adt-else {face}: {blob}")
+            legal = run_face("match_legal.aura", args)
+            legal_blob = legal.stdout + legal.stderr
+            self.assertEqual(legal.returncode, 0, f"legal {face}: {legal_blob}")
+            self.assertEqual(legal.stdout, "other other\n4 9", f"legal {face}: {legal_blob}")

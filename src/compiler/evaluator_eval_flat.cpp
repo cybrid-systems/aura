@@ -12693,7 +12693,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
                         aura::compiler::typed_audit::g_typed_mutation_audit_counters
                             .adt_exhaustiveness_hard_reject_face.store(1,
                                                                        std::memory_order_release);
-                        return FlatStep::ret(EvalResult{}); // force reject; no Dynamic fallback
+                        // Issue #5934: the reject must be a catchable
+                        // match-failure value, not a silent 0. The parser
+                        // tail produces the same message when this guard
+                        // is not active.
+                        return FlatStep::ret(EvalResult(make_typed_error(
+                            "match: no clause matched", aura::diag::ErrorKind::UserError)));
                     }
                 }
             }
