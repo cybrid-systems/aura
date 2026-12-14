@@ -112,6 +112,7 @@
 
 #include "core/runtime_config.hh"
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -387,6 +388,25 @@ inline thread_local std::uint32_t g_depth[static_cast<std::uint8_t>(Level::kCoun
 
 [[nodiscard]] inline bool is_held(Level L) noexcept {
     return g_depth[static_cast<std::uint8_t>(L)] > 0;
+}
+
+// Issue #5950: the depth table is thread-local, but a worker switches
+// fibers on one OS thread. A fiber that yields while holding a rank used
+// to leave that depth on the worker, so the next fiber saw a phantom
+// SocketWait/WaitMap hold. Fiber resume/yield save and restore this table
+// per fiber, making the ranks follow the logical execution context.
+constexpr std::size_t kDepthSlotCount = static_cast<std::size_t>(Level::kCount);
+inline void save_depth(std::uint32_t* out) noexcept {
+    for (const std::uint32_t depth : g_depth)
+        *out++ = depth;
+}
+inline void restore_depth(const std::uint32_t* in) noexcept {
+    for (std::uint32_t& depth : g_depth)
+        depth = *in++;
+}
+inline void clear_depth() noexcept {
+    for (std::uint32_t& depth : g_depth)
+        depth = 0;
 }
 
 [[nodiscard]] inline bool any_higher_held(Level L) noexcept {

@@ -561,6 +561,10 @@ private:
         }
     };
     std::priority_queue<ParkDeadline, std::vector<ParkDeadline>, ParkDeadlineLater> park_deadlines_;
+    // Issue #5950: leaf lock. Callers may arm a deadline from fiber:sleep
+    // while an IO wait rank is live on the same worker; no path acquires
+    // an audited lock while holding this one, so it stays outside the
+    // global rank table (plain mutex, not AuditedMutexLock).
     mutable std::mutex park_deadlines_mutex_;
     // Nearest live armed deadline; stale heads are dropped. False when no
     // timed park is armed.

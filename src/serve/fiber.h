@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -952,6 +953,9 @@ public:
     // Issue #5211: actual PROT_NONE guard region before stack_.
     std::size_t guard_size() const noexcept { return guard_size_; }
     FiberState state() const { return state_.load(std::memory_order_acquire); }
+    // Issue #5950: lock_order ranks follow the logical fiber, not the OS
+    // thread. Fiber::yield saves here; Fiber::resume restores here.
+    std::uint32_t* lock_depth_storage() noexcept { return lock_depths_.data(); }
 
     // Issue #4883: offload wait generation. A completion carries the
     // generation observed at submit time; a late completion for an older
@@ -1858,6 +1862,9 @@ private:
     // Resume re-applies TenantScope from a *real* tenant (has_assigned_tenant);
     // kUnsetTenant is a baseline for mismatch, not a TenantScope id.
     // Off still skips the hook before mismatch work (AC5).
+    // Issue #5950: 32 slots cover lock_order::Level::kCount with headroom;
+    // save/restore only copy kCount entries.
+    std::array<std::uint32_t, 32> lock_depths_{};
     std::atomic<std::uint64_t> assigned_tenant_id_{0};
     // Issue #3049: tenant id charged against ResourceQuota at spawn.
     std::atomic<std::uint64_t> quota_tenant_id_{0};

@@ -550,8 +550,11 @@ void Scheduler::note_park_deadline(Fiber* fiber, std::uint64_t deadline_ns,
     if (fiber == nullptr || deadline_ns == 0)
         return;
     {
-        ::aura::compiler::lock_order::AuditedMutexLock lock(
-            park_deadlines_mutex_, ::aura::compiler::lock_order::Level::ParkDeadline);
+        // Issue #5950: leaf lock. It is never held while another rank is
+        // acquired and no path takes an audited lock under it, so the
+        // rank table must not reject a deadline armed from a fiber:sleep
+        // that already has an IO wait rank on this worker.
+        std::lock_guard<std::mutex> lock(park_deadlines_mutex_);
         park_deadlines_.push(ParkDeadline{deadline_ns, generation, fiber});
     }
     // Issue #5444: the loop may be inside epoll_wait with a timeout computed
@@ -561,8 +564,7 @@ void Scheduler::note_park_deadline(Fiber* fiber, std::uint64_t deadline_ns,
 }
 
 bool Scheduler::next_park_deadline_ns(std::uint64_t& out) noexcept {
-    ::aura::compiler::lock_order::AuditedMutexLock lock(
-        park_deadlines_mutex_, ::aura::compiler::lock_order::Level::ParkDeadline);
+    std::lock_guard<std::mutex> lock(park_deadlines_mutex_);
     while (!park_deadlines_.empty()) {
         const ParkDeadline& top = park_deadlines_.top();
         Fiber* fiber = top.fiber;
@@ -578,8 +580,7 @@ bool Scheduler::next_park_deadline_ns(std::uint64_t& out) noexcept {
 
 std::vector<Fiber*> Scheduler::take_expired_park_deadlines(std::uint64_t now_ns) {
     std::vector<Fiber*> expired;
-    ::aura::compiler::lock_order::AuditedMutexLock lock(
-        park_deadlines_mutex_, ::aura::compiler::lock_order::Level::ParkDeadline);
+    std::lock_guard<std::mutex> lock(park_deadlines_mutex_);
     for (;;) {
         if (park_deadlines_.empty())
             break;
@@ -613,8 +614,7 @@ std::vector<Fiber*> Scheduler::take_expired_park_deadlines(std::uint64_t now_ns)
 void Scheduler::forget_park_deadline(Fiber* fiber) noexcept {
     if (fiber == nullptr)
         return;
-    ::aura::compiler::lock_order::AuditedMutexLock lock(
-        park_deadlines_mutex_, ::aura::compiler::lock_order::Level::ParkDeadline);
+    std::lock_guard<std::mutex> lock(park_deadlines_mutex_);
     if (park_deadlines_.empty())
         return;
     std::vector<ParkDeadline> kept;

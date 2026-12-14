@@ -5,6 +5,7 @@
 // hot-update during stolen-fiber / complex-agent-orchestration paths
 // are deferred. See docs/hot-update.md and #1929 / #1931 / #1947 /
 // #1950 / #1953 / #1954 for the deferred correctness work.
+#include "compiler/lock_order_audit.h"
 #include "core/runtime_config.hh"
 #include "fiber.h"
 #include "scheduler.h"
@@ -2173,6 +2174,9 @@ void Fiber::resume() {
     aura_pair_roots_bind(pair_roots_ctx_);
     aura_host_bind_owner(pair_roots_ctx_);
 
+    // Issue #5950: lock_order ranks are logical-fiber state. Replace the
+    // worker's TLS table with this fiber's saved table before entering it.
+    ::aura::compiler::lock_order::restore_depth(lock_depths_.data());
     // Swap from worker's loop context to fiber's context.
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&wctx->sw, &sw_);
@@ -2183,6 +2187,8 @@ void Fiber::resume() {
     }
 #endif
 
+    // Issue #5950: do not leak the yielded fiber's ranks into the worker.
+    ::aura::compiler::lock_order::clear_depth();
     // Issue #5518: back on the worker — drop the fiber's chain binding.
     aura_pair_roots_bind(nullptr);
     aura_host_bind_owner(nullptr);
@@ -2429,6 +2435,9 @@ void Fiber::yield() {
     // thread's cached pointer and publishes the segment quiescent, so the
     // resuming thread (possibly a different one) sees it markable.
     (void)aura_tw_roots_detach();
+    // Issue #5950: save this fiber's ranks and clear the worker's table.
+    ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
+    ::aura::compiler::lock_order::clear_depth();
     // Swap from fiber's context back to worker's loop context
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
@@ -2438,6 +2447,7 @@ void Fiber::yield() {
     }
 #endif
     rebind_tls_after_swap(fb, wctx);
+    ::aura::compiler::lock_order::restore_depth(fb->lock_depth_storage());
 }
 
 // ── yield(YieldReason) — yield with reason ────────────
@@ -2554,6 +2564,9 @@ void Fiber::yield(YieldReason reason) {
     // thread's cached pointer and publishes the segment quiescent, so the
     // resuming thread (possibly a different one) sees it markable.
     (void)aura_tw_roots_detach();
+    // Issue #5950: save this fiber's ranks and clear the worker's table.
+    ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
+    ::aura::compiler::lock_order::clear_depth();
     // Swap from fiber's context back to worker's loop context
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
@@ -2563,6 +2576,7 @@ void Fiber::yield(YieldReason reason) {
     }
 #endif
     rebind_tls_after_swap(fb, wctx);
+    ::aura::compiler::lock_order::restore_depth(fb->lock_depth_storage());
 }
 
 // Issue #4853: unconditional completion hand-back (see header). Mirrors the
@@ -2580,6 +2594,9 @@ void Fiber::yield_completion() {
     // Issue #4713: publish the root segment quiescent for a cross-thread
     // resume; the fiber is done, so the next owner only needs to reclaim it.
     (void)aura_tw_roots_detach();
+    // Issue #5950: the completion hand-back never resumes this fiber.
+    ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
+    ::aura::compiler::lock_order::clear_depth();
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
 #else
