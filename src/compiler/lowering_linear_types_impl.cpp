@@ -59,12 +59,15 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
                     if (cv.tag == NT::LiteralInt || cv.tag == NT::LiteralFloat ||
                         cv.tag == NT::LiteralString) {
                         // Copy literal → no ownership transfer surface.
+                        // Issue #5935: the binding-name state machine in the
+                        // IR executor still tracks move/borrow for Variables,
+                        // so eliding the wrapper keeps m4-linear-move = 42.
                         return inner;
                     }
                 }
             }
-            auto slot = state.alloc_local();
             const auto narrow = state.current_narrowing_evidence;
+            auto slot = state.alloc_local();
             state.emit_with_metadata(aura::ir::IROpcode::LinearWrap, 0, 1, 0, narrow, slot, inner);
             return slot;
         }
@@ -165,6 +168,13 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto slot = state.alloc_local();
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::MoveOp, 0, 1, 0, narrow, slot, inner);
+            if (!binding_name.empty() && !state.cur_func->blocks.empty() &&
+                !state.cur_func->blocks[state.cur_block].instructions.empty()) {
+                // Issue #5935: ops[3] = source SymId for the runtime
+                // moved/borrowed name state machine.
+                const auto sid = flat.get(v.child(0)).sym_id;
+                state.cur_func->blocks[state.cur_block].instructions.back().operands[3] = sid;
+            }
             return slot;
         }
         case aura::ast::NodeTag::Borrow: {
@@ -174,6 +184,11 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto slot = state.alloc_local();
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::BorrowOp, 0, 1, 0, narrow, slot, inner);
+            if (!v.children.empty() && v.child(0) < flat.size() &&
+                flat.get(v.child(0)).tag == aura::ast::NodeTag::Variable &&
+                !state.cur_func->blocks[state.cur_block].instructions.empty())
+                state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
+                    flat.get(v.child(0)).sym_id;
             return slot;
         }
         case aura::ast::NodeTag::MutBorrow: {
@@ -182,6 +197,11 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto slot = state.alloc_local();
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::MutBorrowOp, 0, 1, 0, narrow, slot, inner);
+            if (!v.children.empty() && v.child(0) < flat.size() &&
+                flat.get(v.child(0)).tag == aura::ast::NodeTag::Variable &&
+                !state.cur_func->blocks[state.cur_block].instructions.empty())
+                state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
+                    flat.get(v.child(0)).sym_id;
             return slot;
         }
         case aura::ast::NodeTag::Drop: {
@@ -189,6 +209,11 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto inner = lower_inner(v.child(0));
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::DropOp, 0, 1, 0, narrow, inner, 0, 0);
+            if (!v.children.empty() && v.child(0) < flat.size() &&
+                flat.get(v.child(0)).tag == aura::ast::NodeTag::Variable &&
+                !state.cur_func->blocks[state.cur_block].instructions.empty())
+                state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
+                    flat.get(v.child(0)).sym_id;
             auto slot = state.alloc_local();
             state.emit(aura::ir::IROpcode::ConstVoid, slot);
             return slot;

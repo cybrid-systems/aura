@@ -98,3 +98,31 @@ class TypeMatrix(unittest.TestCase):
             legal_blob = legal.stdout + legal.stderr
             self.assertEqual(legal.returncode, 0, f"legal {face}: {legal_blob}")
             self.assertEqual(legal.stdout, "other other\n4 9", f"legal {face}: {legal_blob}")
+
+    def test_5935_runtime_ownership(self) -> None:
+        """Issue #5935: every face rejects the same ownership violations."""
+        cases = (
+            "ownership_use_after_move.aura",
+            "ownership_double_move.aura",
+            "ownership_borrow_then_move.aura",
+            "ownership_mutborrow_twice.aura",
+            "ownership_closure_moved.aura",
+            "ownership_move_then_borrow.aura",
+        )
+        for case in cases:
+            for face, args in EXEC_FACES:
+                done = run_face(case, args)
+                blob = done.stdout + done.stderr
+                self.assertNotEqual(done.returncode, 0, f"{case} {face}: {blob}")
+                self.assertIn("type error", blob, f"{case} {face}: {blob}")
+                self.assertNotIn("unbound variable", blob, f"{case} {face}: {blob}")
+        expected = "42\n7\n9\n5\n"
+        for face, args in EXEC_FACES:
+            done = run_face("ownership_legal.aura", args)
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 0, f"ownership_legal {face}: {blob}")
+            self.assertEqual(done.stdout, expected, f"ownership_legal {face}: {blob}")
+            caught = run_face("ownership_catchable.aura", args)
+            caught_blob = caught.stdout + caught.stderr
+            self.assertEqual(caught.returncode, 0, f"ownership_catchable {face}: {caught_blob}")
+            self.assertEqual(caught.stdout, "caught", f"ownership_catchable {face}: {caught_blob}")

@@ -1,0 +1,2 @@
+;; Issue #5935: the second mut-borrow is rejected; the first is legal.
+(let ((x (Linear 42))) (let ((a (mut-borrow x)) (b (mut-borrow x))) (display (list a b))))

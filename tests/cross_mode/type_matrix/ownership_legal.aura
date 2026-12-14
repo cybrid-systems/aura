@@ -1,0 +1,5 @@
+;; Issue #5935: legal single borrow / mut-borrow / move stay valid.
+(display (borrow (Linear 42))) (newline)
+(let ((x (Linear 7))) (display (borrow x))) (newline)
+(let ((y (Linear 9))) (display (mut-borrow y))) (newline)
+(let ((z (Linear 5))) (display (move z))) (newline)

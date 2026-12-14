@@ -1,0 +1,4 @@
+;; Issue #5935: borrowing after a move is use-after-move.
+(define x (Linear 42))
+(move x)
+(display (borrow x))

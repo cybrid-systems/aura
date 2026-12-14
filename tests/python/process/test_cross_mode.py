@@ -376,6 +376,11 @@ CASES = (
         "test_5934_match_fallthrough",
         "xmode_type_matrix.TypeMatrix.test_5934_match_fallthrough",
     ),
+    (
+        5935,
+        "test_5935_runtime_ownership",
+        "xmode_type_matrix.TypeMatrix.test_5935_runtime_ownership",
+    ),
 )
 
 

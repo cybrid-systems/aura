@@ -1629,6 +1629,16 @@ namespace {
         }
     };
 
+    // Issue #5935: ownership violations are error VALUES (catchable by
+    // try/catch), never a stderr line plus 0. The message names the op and
+    // the violation family; callers still bump the existing counters.
+    static types::EvalValue linear_violation_error(IrFnState& st, std::string msg) {
+        if (st.context.evaluator)
+            return st.context.evaluator->make_typed_error(msg, aura::diag::ErrorKind::TypeError);
+        return types::make_error(0);
+    }
+
+
     static IrFlow ir_exec_arith(IrFnState& st, const IRFunction& func,
                                 std::vector<EvalValue>& locals, const IRInstruction& instr,
                                 std::uint32_t& current, std::size_t ii, feedback::Recorder& fb) {
@@ -3160,12 +3170,24 @@ namespace {
     }
 
     template <class LinearHeap>
-    static IrFlow ir_exec_linear(IrFnState& st, const IRFunction& func,
-                                 std::vector<EvalValue>& locals, std::span<const EvalValue> args,
-                                 LinearHeap& linear_heap, const IRInstruction& instr,
-                                 std::uint32_t& current, std::size_t ii, feedback::Recorder& fb) {
+    static IrFlow
+    ir_exec_linear(IrFnState& st, const IRFunction& func, std::vector<EvalValue>& locals,
+                   std::span<const EvalValue> args, LinearHeap& linear_heap,
+                   std::unordered_set<std::uint32_t>& moved_names,
+                   std::unordered_set<std::uint32_t>& borrowed_names, const IRInstruction& instr,
+                   std::uint32_t& current, std::size_t ii, feedback::Recorder& fb) {
         using Entry = typename LinearHeap::value_type;
         auto& ops = instr.operands;
+        // Issue #5935: a violation stores an error value in the result
+        // slot so the enclosing try's IsError sees it; Drop has no result
+        // slot and exits the function with the error.
+        auto fail = [&](std::string msg) -> IrFlow {
+            auto err = linear_violation_error(st, std::move(msg));
+            if (instr.opcode == IROpcode::DropOp)
+                return IrFlow::ret_eval(std::move(err));
+            locals[ops[0]] = err;
+            return IrFlow::cont();
+        };
         switch (instr.opcode) {
             case IROpcode::LinearWrap: {
                 // Wrap value in a linear container with refcount=1
@@ -3191,9 +3213,18 @@ namespace {
                 // provenance on non-linear payloads — matches interpreter
                 // and AOT emit-binary elision of Move of literals.
                 auto val = locals[ops[1]];
+                const std::uint32_t move_name = ops[3];
+                if (move_name != 0) {
+                    if (moved_names.contains(move_name))
+                        return fail("cannot move — value already moved (double move)");
+                    if (borrowed_names.contains(move_name))
+                        return fail("cannot move — value is borrowed");
+                }
                 if (!types::is_linear(val)) {
                     if (instr.linear_ownership_state != 0)
                         record_linear_runtime_safety(st.metrics, false);
+                    if (move_name != 0)
+                        moved_names.insert(move_name);
                     locals[ops[0]] = val;
                     locals[ops[1]] = types::make_int(0);
                     break;
@@ -3201,9 +3232,12 @@ namespace {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::MoveOp);
                 // State-machine gate before heap check (Issue #1515 / #2103).
-                const bool state_ok = enforce_linear_ownership_state(
-                    instr.linear_ownership_state, LinearOpKind::Move, instr.provenance, 0,
-                    st.context.metrics, st.context.evaluator);
+                // Issue #5935: consult the state precondition only. The
+                // provenance/readiness half refused a legal move of a
+                // closure-captured Linear (o05); the heap ref_count below
+                // is the authoritative double-move / borrowed check.
+                const bool state_ok =
+                    linear_state_allows_op(instr.linear_ownership_state, LinearOpKind::Move);
                 // Issue #2067: pre-capture violation (always-on, not gated
                 // on linear_ownership_state != 0) so the post-mutate
                 // revalidate can correlate the violation with the
@@ -3221,41 +3255,43 @@ namespace {
                 // local slot makes the no-double-drop invariant
                 // explicit in the IR.
                 if (!state_ok) {
-                    std::println(std::cerr, "error: move of non-Owned linear_ownership_state");
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::MoveOp, 0,
                                                      instr.linear_ownership_state, 1);
                     record_linear_runtime_safety(st.metrics, true);
-                    locals[ops[0]] = types::make_int(0);
-                    locals[ops[1]] = types::make_int(0);
-                    break;
+                    return fail("cannot move — linear state / commit-readiness refused");
                 }
                 // Linear-typed value: consume heap entry.
                 auto lin_id = types::as_linear_id(val);
                 if (lin_id < linear_heap.size() && linear_heap[lin_id].live) {
                     auto& entry = linear_heap[lin_id];
                     if (entry.ref_count <= 0) {
-                        std::println(std::cerr, "error: double move — value already moved");
                         if (instr.linear_ownership_state != 0)
                             capture_linear_runtime_violation(st.metrics, 0, IROpcode::MoveOp, 0,
                                                              instr.linear_ownership_state, 1);
                         record_linear_runtime_safety(st.metrics, true);
-                        locals[ops[0]] = entry.value;
-                    } else {
-                        auto result = entry.value;
-                        if (--entry.ref_count == 0)
-                            entry.live = false;
-                        if (instr.linear_ownership_state != 0)
-                            record_linear_runtime_safety(st.metrics, false);
-                        locals[ops[0]] = result;
+                        return fail("cannot move — value already moved (double move)");
                     }
+                    if (entry.ref_count > 1) {
+                        if (instr.linear_ownership_state != 0)
+                            capture_linear_runtime_violation(st.metrics, 0, IROpcode::MoveOp, 0,
+                                                             instr.linear_ownership_state, 1);
+                        record_linear_runtime_safety(st.metrics, true);
+                        return fail("cannot move — value is borrowed");
+                    }
+                    auto result = entry.value;
+                    if (--entry.ref_count == 0)
+                        entry.live = false;
+                    if (instr.linear_ownership_state != 0)
+                        record_linear_runtime_safety(st.metrics, false);
+                    if (move_name != 0)
+                        moved_names.insert(move_name);
+                    locals[ops[0]] = result;
                 } else {
-                    // Already moved/consumed — error
-                    std::println(std::cerr, "error: use after move — value already consumed");
                     if (instr.linear_ownership_state != 0)
                         capture_linear_runtime_violation(st.metrics, 0, IROpcode::MoveOp, 0,
                                                          instr.linear_ownership_state, 1);
                     record_linear_runtime_safety(st.metrics, true);
-                    locals[ops[0]] = types::make_int(0);
+                    return fail("cannot move — value already consumed");
                 }
                 // Source slot is now invalid — clear it so a
                 // later DropOp on this slot is a no-op.
@@ -3265,36 +3301,34 @@ namespace {
             case IROpcode::BorrowOp: {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::MoveOp);
-                const bool state_ok = enforce_linear_ownership_state(
-                    instr.linear_ownership_state, LinearOpKind::Borrow, instr.provenance, 0,
-                    st.context.metrics, st.context.evaluator);
+                // Issue #5935: state precondition only; the provenance
+                // half refused a legal single borrow (lb/lb2). The heap
+                // ref_count is the moved/borrowed authority.
+                const bool state_ok =
+                    linear_state_allows_op(instr.linear_ownership_state, LinearOpKind::Borrow);
                 // Immutable borrow: increment refcount
                 // Runtime check: use-after-move detection
                 auto val = locals[ops[1]];
+                const std::uint32_t borrow_name = ops[3];
+                if (borrow_name != 0 && moved_names.contains(borrow_name))
+                    return fail("cannot borrow — value already moved");
                 if (!state_ok) {
-                    // Issue #4667: the refusal can come from the
-                    // linear state machine OR from the per-op
-                    // readiness re-sample (commit-readiness-refused).
-                    std::println(std::cerr,
-                                 "error: borrow denied (linear state / commit-readiness)");
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::BorrowOp, 0,
                                                      instr.linear_ownership_state, 1);
                     record_linear_runtime_safety(st.metrics, true);
-                    locals[ops[0]] = types::make_int(0);
-                    break;
+                    return fail("cannot borrow — linear state / commit-readiness refused");
                 }
                 if (types::is_linear(val)) {
                     auto lin_id = types::as_linear_id(val);
                     if (lin_id < linear_heap.size() && linear_heap[lin_id].live) {
                         auto& entry = linear_heap[lin_id];
                         if (entry.ref_count <= 0) {
-                            std::println(std::cerr, "error: double move — value already moved");
                             if (instr.linear_ownership_state != 0)
                                 capture_linear_runtime_violation(st.metrics, 0, IROpcode::BorrowOp,
                                                                  0, instr.linear_ownership_state,
                                                                  1);
                             record_linear_runtime_safety(st.metrics, true);
-                            locals[ops[0]] = entry.value;
+                            return fail("cannot borrow — value already moved");
                         } else {
                             entry.ref_count++;
                             if (instr.linear_ownership_state != 0)
@@ -3302,97 +3336,113 @@ namespace {
                             locals[ops[0]] = entry.value;
                         }
                     } else {
-                        std::println(std::cerr, "error: use after move — borrow of consumed value");
                         if (instr.linear_ownership_state != 0)
                             capture_linear_runtime_violation(st.metrics, 0, IROpcode::BorrowOp, 0,
                                                              instr.linear_ownership_state, 1);
                         record_linear_runtime_safety(st.metrics, true);
-                        locals[ops[0]] = types::make_int(0);
+                        return fail("cannot borrow — value already consumed");
                     }
                 } else {
                     if (instr.linear_ownership_state != 0)
                         record_linear_runtime_safety(st.metrics, false);
                     locals[ops[0]] = val;
                 }
+                if (borrow_name != 0)
+                    borrowed_names.insert(borrow_name);
                 break;
             }
             case IROpcode::MutBorrowOp: {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::MoveOp);
-                const bool state_ok = enforce_linear_ownership_state(
-                    instr.linear_ownership_state, LinearOpKind::MutBorrow, instr.provenance, 0,
-                    st.context.metrics, st.context.evaluator);
-                // Mutable borrow: treat as move (exclusive access)
+                // Issue #5935: MutBorrow needs the state precondition
+                // (Owned). The per-op provenance/readiness face denied the
+                // FIRST legal mut-borrow too, so this op consults the state
+                // machine directly; exclusivity is enforced by the heap
+                // ref_count below.
                 auto val = locals[ops[1]];
-                if (!state_ok) {
-                    // Issue #4667: the refusal can come from the
-                    // linear state machine OR from the per-op
-                    // readiness re-sample (commit-readiness-refused).
-                    std::println(std::cerr,
-                                 "error: mut-borrow denied (linear state / commit-readiness)");
+                const std::uint32_t mut_name = ops[3];
+                if (mut_name != 0) {
+                    if (moved_names.contains(mut_name))
+                        return fail("cannot mut-borrow — value already moved");
+                    if (borrowed_names.contains(mut_name))
+                        return fail("cannot mut-borrow — value is already borrowed");
+                }
+                if (!linear_state_allows_op(instr.linear_ownership_state,
+                                            LinearOpKind::MutBorrow)) {
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::MutBorrowOp, 0,
                                                      instr.linear_ownership_state, 1);
                     record_linear_runtime_safety(st.metrics, true);
-                    locals[ops[0]] = types::make_int(0);
-                    break;
+                    return fail("cannot mut-borrow — value is not Owned");
                 }
                 if (types::is_linear(val)) {
                     auto lin_id = types::as_linear_id(val);
                     if (lin_id < linear_heap.size() && linear_heap[lin_id].live) {
                         auto& entry = linear_heap[lin_id];
                         if (entry.ref_count <= 0) {
-                            std::println(std::cerr, "error: mut-borrow of moved value");
                             if (instr.linear_ownership_state != 0)
                                 capture_linear_runtime_violation(st.metrics, 0,
                                                                  IROpcode::MutBorrowOp, 0,
                                                                  instr.linear_ownership_state, 1);
                             record_linear_runtime_safety(st.metrics, true);
-                        } else {
-                            if (instr.linear_ownership_state != 0)
-                                record_linear_runtime_safety(st.metrics, false);
+                            return fail("cannot mut-borrow — value already moved");
                         }
+                        if (entry.ref_count > 1) {
+                            if (instr.linear_ownership_state != 0)
+                                capture_linear_runtime_violation(st.metrics, 0,
+                                                                 IROpcode::MutBorrowOp, 0,
+                                                                 instr.linear_ownership_state, 1);
+                            record_linear_runtime_safety(st.metrics, true);
+                            return fail("cannot mut-borrow — value is already borrowed");
+                        }
+                        ++entry.ref_count; // exclusive borrow
+                        if (instr.linear_ownership_state != 0)
+                            record_linear_runtime_safety(st.metrics, false);
                         locals[ops[0]] = entry.value;
                     } else {
-                        std::println(std::cerr, "error: mut-borrow of consumed value");
                         if (instr.linear_ownership_state != 0)
                             capture_linear_runtime_violation(st.metrics, 0, IROpcode::MutBorrowOp,
                                                              0, instr.linear_ownership_state, 1);
                         record_linear_runtime_safety(st.metrics, true);
-                        locals[ops[0]] = types::make_int(0);
+                        return fail("cannot mut-borrow — value already consumed");
                     }
                 } else {
                     if (instr.linear_ownership_state != 0)
                         record_linear_runtime_safety(st.metrics, false);
                     locals[ops[0]] = val;
                 }
+                if (mut_name != 0)
+                    borrowed_names.insert(mut_name);
                 break;
             }
             case IROpcode::DropOp: {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::DropOp);
-                const bool state_ok = enforce_linear_ownership_state(
-                    instr.linear_ownership_state, LinearOpKind::Drop, instr.provenance, 0,
-                    st.context.metrics, st.context.evaluator);
+                // Issue #5935: same state-only gate as Move/Borrow; the
+                // heap/entry check below catches double drop.
+                const bool state_ok =
+                    linear_state_allows_op(instr.linear_ownership_state, LinearOpKind::Drop);
                 // Explicit destruct: decrement refcount, erase if zero
                 // Runtime check: double-drop detection
                 auto val = locals[ops[0]];
+                const std::uint32_t drop_name = ops[3];
+                if (drop_name != 0 && moved_names.contains(drop_name))
+                    return fail("cannot drop — value already moved");
                 if (!state_ok) {
-                    std::println(std::cerr, "error: drop of Moved/Borrowed linear state");
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::DropOp, 0,
                                                      instr.linear_ownership_state, 1);
                     record_linear_runtime_safety(st.metrics, true);
-                    break;
+                    return fail("cannot drop — linear state / commit-readiness refused");
                 }
                 if (types::is_linear(val)) {
                     auto lin_id = types::as_linear_id(val);
                     if (lin_id < linear_heap.size() && linear_heap[lin_id].live) {
                         auto& entry = linear_heap[lin_id];
                         if (entry.ref_count <= 0) {
-                            std::println(std::cerr, "error: double drop — value already dropped");
                             if (instr.linear_ownership_state != 0)
                                 capture_linear_runtime_violation(st.metrics, 0, IROpcode::DropOp, 0,
                                                                  instr.linear_ownership_state, 1);
                             record_linear_runtime_safety(st.metrics, true);
+                            return fail("cannot drop — value already moved/dropped");
                         } else {
                             if (--entry.ref_count == 0)
                                 entry.live = false;
@@ -3780,8 +3830,22 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                         // bridged high bit; mask it back to the cell_heap_ index.
                         auto cell_id = as_cell_id(cell_id_val) &
                                        (aura::compiler::types::kClosureIdHighBit - 1);
-                        locals[ops[0]] =
+                        auto stored =
                             (cell_id < cell_heap_.size()) ? cell_heap_[cell_id] : make_void();
+                        // Issue #5935: a moved binding is a use-after-move
+                        // even when lowering elided the Linear wrapper.
+                        if (ops[2] != 0 && linear_moved_names_.contains(ops[2]))
+                            stored = linear_violation_error(
+                                st, "use after move — linear value already consumed");
+                        // A cell still names a linear id after Move consumed
+                        // the heap entry. Reading it is a use-after-move.
+                        if (is_linear(stored)) {
+                            const auto lin_id = as_linear_id(stored);
+                            if (lin_id >= linear_heap_.size() || !linear_heap_[lin_id].live)
+                                stored = linear_violation_error(
+                                    st, "use after move — linear value already consumed");
+                        }
+                        locals[ops[0]] = stored;
                     } else {
                         locals[ops[0]] = make_void();
                     }
@@ -3849,8 +3913,8 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 case IROpcode::RefCountOp:
                 case IROpcode::ArenaPush:
                 case IROpcode::ArenaPop:
-                    flow = ir_exec_linear(st, func, locals, args, linear_heap_, instr, current, ii,
-                                          fb);
+                    flow = ir_exec_linear(st, func, locals, args, linear_heap_, linear_moved_names_,
+                                          linear_borrowed_names_, instr, current, ii, fb);
                     break;
 
                 default:

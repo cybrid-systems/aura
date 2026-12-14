@@ -501,6 +501,11 @@ private:
     };
     std::uint64_t next_linear_id_ = 1;
     std::vector<LinearEntry> linear_heap_;
+    // Issue #5935: binding-name ownership state for literal-elided Linear
+    // values (the heap entry does not exist). SymIds are stable within one
+    // executed module.
+    std::unordered_set<std::uint32_t> linear_moved_names_;
+    std::unordered_set<std::uint32_t> linear_borrowed_names_;
 
     // Issue #4608: the IR keeps NO index-parallel copy of the string
     // heap. The evaluator's heap (primitives.string_heap()) is the only

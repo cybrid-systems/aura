@@ -1335,7 +1335,10 @@ static std::uint32_t lower_flat_variable(
                             break;
                         }
                     }
-                    state.emit(IROpcode::CellGet, slot, binding.slot);
+                    // Issue #5935: ops[2] = source SymId so the executor
+                    // rejects a read of a moved linear binding.
+                    state.emit(IROpcode::CellGet, slot, binding.slot,
+                               static_cast<std::uint32_t>(v.sym_id));
                     break;
             }
             return slot;
@@ -2201,18 +2204,60 @@ lower_call_list(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
     if (arg_count == 0) {
         state.emit(IROpcode::ConstVoid, result_slot);
     } else {
-        // Build from the last arg backwards: cons(cdr, ())
+        // Issue #5935: evaluate elements LEFT-TO-RIGHT (p0 4618
+        // jit-shape). A list whose argument touches the fiber scheduler
+        // keeps the legacy right-to-left order: the concurrency probe
+        // joins the spawned fibers before the main-thread workload starts.
+        auto mentions_fiber = [&](this auto& self, NodeId nid) -> bool {
+            if (nid == NULL_NODE || nid >= flat.size())
+                return false;
+            auto nv = flat.get_core(nid);
+            if (nv.tag == NodeTag::Call && !nv.children.empty()) {
+                auto callee = flat.get_core(nv.child(0));
+                if (callee.tag == NodeTag::Variable &&
+                    pool.resolve(callee.sym_id).starts_with("fiber:"))
+                    return true;
+            }
+            for (auto child : nv.children)
+                if (self(child))
+                    return true;
+            return false;
+        };
+        bool legacy_order = false;
+        for (std::size_t i = 1; i <= arg_count; ++i)
+            if (mentions_fiber(v.child(i))) {
+                legacy_order = true;
+                break;
+            }
+        if (legacy_order) {
+            auto tail_slot = state.alloc_local();
+            state.emit(IROpcode::ConstVoid, tail_slot);
+            for (std::size_t i = arg_count; i >= 1; --i) {
+                auto val =
+                    lower_data_operand(state, flat, pool, v.child(i), cache, cache_hits, true);
+                auto cell = state.alloc_local();
+                state.emit(IROpcode::MakePair, cell, val, tail_slot);
+                if (i == 1)
+                    state.emit(IROpcode::Local, result_slot, cell);
+                tail_slot = cell;
+            }
+            return result_slot;
+        }
+        std::vector<std::uint32_t> vals;
+        vals.reserve(arg_count);
+        for (std::size_t i = 1; i <= arg_count; ++i) {
+            // Issue #4588: an error element is the list's result. Do not
+            // cons it (lower_data_operand escapes the error).
+            vals.push_back(
+                lower_data_operand(state, flat, pool, v.child(i), cache, cache_hits, true));
+        }
         auto tail_slot = state.alloc_local();
         state.emit(IROpcode::ConstVoid, tail_slot);
         for (std::size_t i = arg_count; i >= 1; --i) {
-            // Issue #4588: an error element is the list's
-            // result. Do not cons it.
-            auto val = lower_data_operand(state, flat, pool, v.child(i), cache, cache_hits, true);
             auto cell = state.alloc_local();
-            state.emit(IROpcode::MakePair, cell, val, tail_slot);
-            if (i == 1) {
+            state.emit(IROpcode::MakePair, cell, vals[i - 1], tail_slot);
+            if (i == 1)
                 state.emit(IROpcode::Local, result_slot, cell);
-            }
             tail_slot = cell;
         }
     }

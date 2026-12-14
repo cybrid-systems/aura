@@ -383,6 +383,20 @@ namespace {
     // Issue #411: RAII guard. See eval() above.
     PostEvalAutoInvokeGuard post_eval_guard(this, cs_eval_mutation_log_size_at_entry_);
 
+    // Issue #5935: the JIT's linear ops are lowering-level no-ops; a
+    // program that mentions an ownership form runs on the checked IR
+    // executor so --jit agrees with --ir and plain.
+    {
+        auto mentions = [&](std::string_view needle) {
+            return input.find(needle) != std::string_view::npos;
+        };
+        if (mentions("(Linear ") || mentions("(move ") || mentions("(borrow ") ||
+            mentions("(mut-borrow ") || mentions("(& ") || mentions("(&mut ") ||
+            mentions("(drop ")) {
+            return eval_ir(input);
+        }
+    }
+
 #ifdef AURA_HAVE_LLVM
     // Issue #59 Iter 3: shared-lock the Mutation Lock for the
     // duration of the JIT compile path. Compiles can run
