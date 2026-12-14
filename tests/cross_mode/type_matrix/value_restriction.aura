@@ -1,0 +1,5 @@
+;; Issue #5937: a non-syntactic top-level define stays monomorphic.
+(define (ident x) x)
+(define v (ident 1))
+(display (+ v 1))
+(display (string-length v))

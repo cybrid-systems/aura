@@ -386,6 +386,11 @@ CASES = (
         "test_5936_ninety_three_cases_four_faces",
         "xmode_type_matrix.TypeMatrix.test_5936_ninety_three_cases_four_faces",
     ),
+    (
+        5937,
+        "test_5937_top_level_poly_and_forward",
+        "xmode_type_matrix.TypeMatrix.test_5937_top_level_poly_and_forward",
+    ),
 )
 
 

@@ -1,0 +1,3 @@
+(define (ev? n) (if (= n 0) #t (od? (- n 1))))
+(define (od? n) (if (= n 0) #f (ev? "s")))
+(display (ev? 2))
