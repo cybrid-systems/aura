@@ -6624,22 +6624,26 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
                 const bool rec_fn = !def_name.empty() && flat.get(v.child(0)).tag == Tag::Lambda;
                 if (rec_fn) {
                     // Annotated parameters ride on the forward type so the
-                    // recursive call is checked. Unannotated stays a var.
-                    rec_fwd =
-                        lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)));
-                    if (!rec_fwd.valid()) {
-                        // Issue #5937: reuse the Begin pre-bind so a mutual
-                        // partner's call shares this type variable.
-                        auto pre = env_.lookup(std::string(def_name));
-                        rec_fwd = pre.valid() && reg_.tag_of(pre) != TypeTag::DYNAMIC
-                                      ? pre
-                                      : cs_.fresh_var();
-                    }
+                    // recursive call is checked. Unannotated stays a var: the
+                    // Begin pre-bind already covers forward/mutual calls to
+                    // *other* defines, while a self-recursive call must keep
+                    // the pre-#5937 variable face so Soft rebind does not
+                    // hard-reject an own-body arity mismatch (#4362).
+                    rec_fwd = annotated_lambda_forward_type(cs_, env_, reg_, flat, pool,
+                                                            flat.get(v.child(0)));
+                    if (!rec_fwd.valid())
+                        rec_fwd = cs_.fresh_var();
                     env_.bind(std::string(def_name), rec_fwd);
                 }
                 auto val_type = synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
                 if (rec_fn)
-                    (void)cs_.consistent_unify(rec_fwd, val_type);
+                    // Issue #5937: the forward type and the lambda's own
+                    // synthesized type come from the same lambda, so strict
+                    // unify is exact. consistent_unify would record a
+                    // CONSISTENT(func, func) delta that the var-rooted delta
+                    // worklist cannot reach, leaving dirty_count_ > 0 and
+                    // latching the production residual face.
+                    (void)cs_.unify(rec_fwd, val_type);
                 if (def_name.size() > 0) {
                     // Issue #5937: value-restricted let-generalization for
                     // a syntactic top-level value (lambda), so ident/twice
@@ -10183,13 +10187,12 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             const bool rec_fn = !def_name.empty() && flat.get(val_id).tag == NodeTag::Lambda;
             if (rec_fn) {
                 // Annotated parameters ride on the forward type so the
-                // recursive call is checked. Unannotated stays a var.
-                rec_fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(val_id));
-                if (!rec_fwd.valid()) {
-                    auto pre = env_.lookup(std::string(def_name));
-                    rec_fwd =
-                        pre.valid() && reg_.tag_of(pre) != TypeTag::DYNAMIC ? pre : cs_.fresh_var();
-                }
+                // recursive call is checked. Unannotated stays a var (same
+                // #4362 self-recursive face as the synthesize path).
+                rec_fwd =
+                    annotated_lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(val_id));
+                if (!rec_fwd.valid())
+                    rec_fwd = cs_.fresh_var();
                 env_.bind(std::string(def_name), rec_fwd);
             }
             TypeId val_expected = annotation_type_of(reg_, flat, pool, val_id);
@@ -10205,7 +10208,9 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
                 val_type = synthesize_flat(flat, pool, val_id, flat.get(val_id));
             }
             if (rec_fn)
-                (void)cs_.consistent_unify(rec_fwd, val_type);
+                // Issue #5937: same exact forward binding as the
+                // synthesize path — no composite CONSISTENT delta.
+                (void)cs_.unify(rec_fwd, val_type);
             if (def_name.size() > 0) {
                 auto norm = cs_.normalize(val_type);
                 if (is_syntactic_value(v.child(0), flat)) {

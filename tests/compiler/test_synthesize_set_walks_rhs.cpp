@@ -285,7 +285,9 @@ int run_test_synthesize_set_walks_rhs() {
         CHECK(contains(let_branch, "check_flat(flat, pool, val_id, val_expected)"),
               "3698: Let check_flat value");
         CHECK(contains(let_branch, "check_flat_match"), "3698 AC4: __match_tmp still match");
-        const auto def_pos = check_after.find("NodeTag::Define");
+        // Issue #5937: the Begin arm now also names NodeTag::Define in its
+        // pre-bind loop; anchor on the Define branch condition instead.
+        const auto def_pos = check_after.find("v.tag == NodeTag::Define");
         const auto def_end = check_after.find("} else {", def_pos);
         const auto def_branch = check_after.substr(
             def_pos, def_end == std::string::npos ? std::string::npos : def_end - def_pos);

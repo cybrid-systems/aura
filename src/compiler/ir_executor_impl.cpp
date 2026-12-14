@@ -294,7 +294,8 @@ static bool enforce_linear_ownership_state(std::uint8_t state, LinearOpKind op,
                                            std::uint32_t provenance_id = 0,
                                            std::uint64_t mutation_id = 0,
                                            CompilerMetrics* metrics = nullptr,
-                                           Evaluator* ev = nullptr) noexcept {
+                                           Evaluator* ev = nullptr,
+                                           bool complete_provenance_required = true) noexcept {
     if (!linear_state_allows_op(state, op))
         return false;
     // Issue #4667: per-op readiness re-sample for Borrow / MutBorrow -
@@ -340,10 +341,12 @@ static bool enforce_linear_ownership_state(std::uint8_t state, LinearOpKind op,
     // booleans in scope.
     const bool require_strict_signal = aura::core::provenance::linear_enforce_mode() ==
                                        aura::core::provenance::LinearEnforceMode::Strict;
-    bool require = linear_enforce_require_complete_effective(
-        /*production_defaults=*/require_strict_signal,
-        /*fiber_boundary_hold=*/aura::core::provenance::linear_enforce_boundary_strict_active(),
-        /*env_force_strict=*/false);
+    bool require = complete_provenance_required &&
+                   linear_enforce_require_complete_effective(
+                       /*production_defaults=*/require_strict_signal,
+                       /*fiber_boundary_hold=*/
+                       aura::core::provenance::linear_enforce_boundary_strict_active(),
+                       /*env_force_strict=*/false);
     // Issue #3982: pass live EnvFrame/bridge from the executing Evaluator
     // (same pair IRClosure dual-check already uses). 0/0 only when no
     // Evaluator is bound — then production/Full require_complete refuses
@@ -3232,12 +3235,18 @@ namespace {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::MoveOp);
                 // State-machine gate before heap check (Issue #1515 / #2103).
-                // Issue #5935: consult the state precondition only. The
-                // provenance/readiness half refused a legal move of a
-                // closure-captured Linear (o05); the heap ref_count below
-                // is the authoritative double-move / borrowed check.
+                // Issue #5935: consult the state precondition. The heap
+                // ref_count below is the authoritative double-move /
+                // borrowed check. Issue #3982: still run the version/bridge
+                // half of the provenance check (with the incomplete-trail
+                // strictness off, which is what refused the legal o05 move)
+                // so a remount-last-zero strip forces the rollback counter.
                 const bool state_ok =
                     linear_state_allows_op(instr.linear_ownership_state, LinearOpKind::Move);
+                const bool provenance_ok = enforce_linear_ownership_state(
+                    instr.linear_ownership_state, LinearOpKind::Move, instr.provenance, 0,
+                    st.context.metrics, st.context.evaluator,
+                    /*complete_provenance_required=*/false);
                 // Issue #2067: pre-capture violation (always-on, not gated
                 // on linear_ownership_state != 0) so the post-mutate
                 // revalidate can correlate the violation with the
@@ -3254,7 +3263,7 @@ namespace {
                 // ref-count-decremented above; clearing the
                 // local slot makes the no-double-drop invariant
                 // explicit in the IR.
-                if (!state_ok) {
+                if (!state_ok || !provenance_ok) {
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::MoveOp, 0,
                                                      instr.linear_ownership_state, 1);
                     record_linear_runtime_safety(st.metrics, true);
@@ -3417,17 +3426,23 @@ namespace {
             case IROpcode::DropOp: {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::DropOp);
-                // Issue #5935: same state-only gate as Move/Borrow; the
-                // heap/entry check below catches double drop.
+                // Issue #5935: same state gate as Move/Borrow; the heap
+                // check below catches double drop. Issue #3982: keep the
+                // version/bridge provenance half (incomplete-trail strict
+                // off) so the remount strip is observed here too.
                 const bool state_ok =
                     linear_state_allows_op(instr.linear_ownership_state, LinearOpKind::Drop);
+                const bool provenance_ok = enforce_linear_ownership_state(
+                    instr.linear_ownership_state, LinearOpKind::Drop, instr.provenance, 0,
+                    st.context.metrics, st.context.evaluator,
+                    /*complete_provenance_required=*/false);
                 // Explicit destruct: decrement refcount, erase if zero
                 // Runtime check: double-drop detection
                 auto val = locals[ops[0]];
                 const std::uint32_t drop_name = ops[3];
                 if (drop_name != 0 && moved_names.contains(drop_name))
                     return fail("cannot drop — value already moved");
-                if (!state_ok) {
+                if (!state_ok || !provenance_ok) {
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::DropOp, 0,
                                                      instr.linear_ownership_state, 1);
                     record_linear_runtime_safety(st.metrics, true);

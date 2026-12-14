@@ -1014,7 +1014,10 @@ static void ac3698_let_define_annotation() {
           "3698 AC4: __match_tmp still routed before Let value check");
     CHECK(let_branch.find("check_flat_match") != std::string::npos,
           "3698 AC4: __match_tmp still check_flat_match");
-    const auto def_pos = check_after.find("NodeTag::Define");
+    // Issue #5937: anchor on the Define branch condition itself. The Begin
+    // arm now also mentions NodeTag::Define (its pre-bind loop), so a plain
+    // substring find would stop there and never reach this branch.
+    const auto def_pos = check_after.find("v.tag == NodeTag::Define");
     CHECK(def_pos != std::string::npos, "3698: Define branch");
     const auto def_end = check_after.find("} else {", def_pos);
     const auto def_branch = check_after.substr(

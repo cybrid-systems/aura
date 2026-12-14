@@ -42,6 +42,11 @@ CASES = (
         "mutate_densify.DensifyWedge5151.test_lambda_workspace",
     ),
     (
+        5937,
+        "test_top_level_poly_rebind_commits",
+        "mutate_densify.DensifyWedge5151.test_top_level_poly_rebind_commits",
+    ),
+    (
         5151,
         "test_refused_mutate_then_admits",
         "mutate_densify.DensifyWedge5151.test_refused_mutate_then_admits",

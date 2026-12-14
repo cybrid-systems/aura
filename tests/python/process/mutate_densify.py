@@ -53,6 +53,17 @@ PROG_LAMBDA = r"""
 (display (format "reason=~a\n" (query :snapshot-fail-reason)))
 """
 
+# Issue #5937 regression: a top-level generic define (value-restricted
+# let-generalization) followed by an unrelated rebind must still commit.
+# The Define forward binding is unified strictly, so it leaves no dirty
+# CONSISTENT(func, func) delta constraint for solve_delta to prune and
+# latch as a production residual ("solve_delta not SOLVED").
+PROG_POLY = r"""
+(set-code "(define (p x) x)\n(define (e1 x) (p x))")
+(eval-current)
+(display (format "rb=~a\n" (mutate :rebind "p" "(lambda (x) (> x 3))" "v")))
+"""
+
 # A refused mutate, then a valid rebind + snapshot + restore.
 PROG_RECOVER = r"""
 (define bad (mutate :snapshot "nope"))
@@ -114,6 +125,7 @@ class DensifyWedge5151(unittest.TestCase):
         (cls.dir / "sugar.aura").write_text(PROG_SUGAR)
         (cls.dir / "lambda.aura").write_text(PROG_LAMBDA)
         (cls.dir / "recover.aura").write_text(PROG_RECOVER)
+        (cls.dir / "poly.aura").write_text(PROG_POLY)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -157,6 +169,14 @@ class DensifyWedge5151(unittest.TestCase):
                 self.assertEqual(got.get("call"), "#t", got)
                 self.assertEqual(got.get("mapped"), "(1)", got)
                 self.assertEqual(got.get("reason"), ":none", got)
+
+    def test_top_level_poly_rebind_commits(self) -> None:
+        # Issue #5937: generalization of a top-level define must not leave
+        # a production residual that refuses the next rebind.
+        for name, args in SESSIONS.items():
+            with self.subTest(session=name):
+                got = self._assert_clean(self._run(args, "poly.aura"))
+                self.assertEqual(got.get("rb"), "#t", got)
 
     def test_refused_mutate_then_admits(self) -> None:
         for name, args in SESSIONS.items():
