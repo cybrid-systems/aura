@@ -612,6 +612,40 @@ class TypeMatrix(unittest.TestCase):
         ):
             self.assertIn(needle, doc)
 
+    def test_5944_same_file_redefinition_rechecks_dependents(self) -> None:
+        """Issue #5944: redefine/set! changing a global type rechecks callers."""
+
+        def typecheck(path: Path, args: tuple[str, ...] = ("--typecheck",)):
+            return subprocess.run(
+                [str(AURA_BIN), *args, str(path)],
+                cwd=path.parent,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        for name in ("redef_callers_bad.aura", "set_redef_callers_bad.aura"):
+            done = typecheck(CASES / name)
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 1, f"{name}: {blob}")
+            self.assertIn("type error", blob, f"{name}: {blob}")
+            self.assertIn("rechecked 1 dependent definition(s) after redefinition of 'g'", blob)
+            self.assertIn("4:2:", blob, f"{name}: {blob}")
+            self.assertIn("2:24:", blob, f"{name}: {blob}")
+
+        same = typecheck(CASES / "redef_same_type.aura")
+        sblob = same.stdout + same.stderr
+        self.assertEqual(same.returncode, 0, sblob)
+        self.assertIn("no errors", sblob)
+        self.assertNotIn("rechecked", sblob)
+
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        self.assertIn("Same-file redefinition", doc)
+
+        # Existing mutate:rebind gate code path is untouched by this change.
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

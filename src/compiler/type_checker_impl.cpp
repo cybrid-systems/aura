@@ -360,6 +360,8 @@ static std::string diagnostic_type_name(TypeRegistry& reg, ConstraintSystem& cs,
     }
 }
 
+static bool has_later_rebind_in_begin(const FlatAST& flat, const StringPool& pool, NodeId id,
+                                      std::string_view name);
 static std::string closest_match(std::string_view name, const std::vector<std::string>& candidates,
                                  std::size_t max_dist = 3) {
     std::string best;
@@ -6706,13 +6708,17 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
             // (#5052). Otherwise `(walk (cdr xs))` is UnboundVariable and
             // the call returns Any into the production join.
             auto def_name = pool.resolve(v.sym_id);
+            const bool later_rebind =
+                !def_name.empty() && has_later_rebind_in_begin(flat, pool, id, def_name);
             if (!v.children.empty()) {
                 TypeId rec_fwd{};
                 const bool rec_fn = !def_name.empty() && flat.get(v.child(0)).tag == Tag::Lambda;
                 // Issue #5941: a preceding (: f (-> …)) signature is the
-                // expected type of this define.
+                // expected type of this define. Issue #5944: an earlier
+                // definition that is redefined later keeps the final env
+                // binding instead of overwriting it with its stale type.
                 TypeId declared_sig{};
-                if (!def_name.empty()) {
+                if (!def_name.empty() && !later_rebind) {
                     auto pre = env_.lookup(std::string(def_name));
                     if (pre.valid() && reg_.func_of(cs_.find(pre)) != nullptr)
                         declared_sig = cs_.find(pre);
@@ -6724,7 +6730,8 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
                                                                   flat.get(v.child(0)));
                     if (!rec_fwd.valid())
                         rec_fwd = cs_.fresh_var();
-                    env_.bind(std::string(def_name), rec_fwd);
+                    if (!later_rebind)
+                        env_.bind(std::string(def_name), rec_fwd);
                 }
                 TypeId val_type =
                     declared_sig.valid() && rec_fn
@@ -6738,7 +6745,7 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
                     // worklist cannot reach, leaving dirty_count_ > 0 and
                     // latching the production residual face.
                     (void)cs_.unify(rec_fwd, val_type);
-                if (def_name.size() > 0) {
+                if (def_name.size() > 0 && !later_rebind) {
                     // Issue #5937: value-restricted let-generalization for
                     // a syntactic top-level value (lambda), so ident/twice
                     // can be used at several types.
@@ -10442,25 +10449,109 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     return body_type;
 }
 
+// Issue #5944: true when a later sibling Define/Set in the enclosing Begin
+// binds the same global name. Its final type must govern uses in between.
+static bool has_later_rebind_in_begin(const FlatAST& flat, const StringPool& pool, NodeId id,
+                                      std::string_view name) {
+    const NodeId parent = flat.parent_of(id);
+    if (parent == NULL_NODE || parent >= flat.size())
+        return false;
+    const auto pv = flat.get(parent);
+    if (pv.tag != NodeTag::Begin)
+        return false;
+    bool seen = false;
+    for (auto cid : pv.children) {
+        if (cid == id) {
+            seen = true;
+            continue;
+        }
+        if (!seen || cid == NULL_NODE || cid >= flat.size())
+            continue;
+        const auto cv = flat.get(cid);
+        if ((cv.tag == NodeTag::Define || cv.tag == NodeTag::Set) && cv.sym_id != INVALID_SYM &&
+            pool.resolve(cv.sym_id) == name)
+            return true;
+    }
+    return false;
+}
+
+static bool subtree_references_sym(const FlatAST& flat, NodeId root, SymId sym, int depth = 0) {
+    if (root == NULL_NODE || root >= flat.size() || depth > 64)
+        return false;
+    const auto v = flat.get(root);
+    if (v.tag == NodeTag::Variable && v.sym_id == sym)
+        return true;
+    for (auto c : v.children)
+        if (subtree_references_sym(flat, c, sym, depth + 1))
+            return true;
+    return false;
+}
+
 TypeId InferenceEngine::synthesize_flat_begin(FlatAST& flat, StringPool& pool, NodeView v) {
     if (v.children.empty())
         return reg_.void_type();
     // Issue #5937: pre-bind every direct lambda define of this sequence so
     // forward references and mutual recursion resolve. A name that is not
     // defined here is still reported as unbound.
-    for (auto child_id : v.children) {
-        if (!flat.is_live_node(child_id) || flat.tag(child_id) != NodeTag::Define)
+    // Issue #5944: a name redefined (define/set!) later in the same Begin is
+    // pre-bound to its FINAL type before the earlier bodies are checked, so
+    // downstream callers are rechecked against the changed signature.
+    std::unordered_map<std::string, std::vector<std::pair<std::size_t, NodeId>>> binds;
+    for (std::size_t bi = 0; bi < v.children.size(); ++bi) {
+        const auto cid = v.children[bi];
+        if (!flat.is_live_node(cid))
             continue;
-        auto dv = flat.get(child_id);
-        if (dv.sym_id == INVALID_SYM || dv.children.empty())
+        const auto cv = flat.get(cid);
+        if ((cv.tag != NodeTag::Define && cv.tag != NodeTag::Set) || cv.sym_id == INVALID_SYM ||
+            cv.children.empty())
             continue;
-        if (flat.tag(dv.child(0)) != NodeTag::Lambda)
+        binds[std::string(pool.resolve(cv.sym_id))].push_back({bi, cid});
+    }
+    for (const auto& [name, list] : binds) {
+        if (list.size() < 2) {
+            const auto cid = list.front().second;
+            auto cv = flat.get(cid);
+            if (cv.tag == NodeTag::Define && flat.tag(cv.child(0)) == NodeTag::Lambda) {
+                auto fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(cv.child(0)));
+                env_.bind(name, fwd.valid() ? fwd : cs_.fresh_var());
+            }
             continue;
-        const auto name = std::string(pool.resolve(dv.sym_id));
-        if (name.empty())
-            continue;
-        auto fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(dv.child(0)));
-        env_.bind(name, fwd.valid() ? fwd : cs_.fresh_var());
+        }
+        auto synth_value = [&](NodeId cid) -> TypeId {
+            const auto cv = flat.get(cid);
+            if (cv.children.empty() || cv.child(0) == NULL_NODE)
+                return reg_.void_type();
+            return cs_.normalize(synthesize_flat(flat, pool, cv.child(0), flat.get(cv.child(0))));
+        };
+        const TypeId old_ty = synth_value(list.front().second);
+        const TypeId new_ty = synth_value(list.back().second);
+        if (new_ty.valid())
+            env_.bind(name, new_ty);
+        const bool changed = old_ty.valid() && new_ty.valid() && old_ty != new_ty;
+        if (changed) {
+            std::size_t affected = 0;
+            const SymId sym = flat.get(list.front().second).sym_id;
+            for (std::size_t bi = 0; bi < v.children.size(); ++bi) {
+                if (bi == list.back().first)
+                    continue;
+                const auto cid = v.children[bi];
+                if (!flat.is_live_node(cid) || flat.tag(cid) != NodeTag::Define)
+                    continue;
+                const auto dv = flat.get(cid);
+                if (dv.children.empty())
+                    continue;
+                if (subtree_references_sym(flat, dv.child(0), sym))
+                    ++affected;
+            }
+            const auto redef_id = list.back().second;
+            const aura::diag::SourceLocation loc{flat.line(redef_id), flat.col(redef_id)};
+            diag_.report(Diagnostic(ErrorKind::Note,
+                                    "typecheck: rechecked " + std::to_string(affected) +
+                                        " dependent definition(s) after redefinition of '" + name +
+                                        "'",
+                                    loc)
+                             .with_blame(BlameInfo{BlameParty::System, name, "compile"}));
+        }
     }
     TypeId last = reg_.void_type();
     for (auto child_id : v.children)

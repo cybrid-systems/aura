@@ -1,0 +1,5 @@
+(define (g y) (+ y 1))
+(define (h z) (+ (g z) 10))
+(display (h 1))(newline)
+(set! g (lambda (y) "str"))
+(display (h 1))(newline)

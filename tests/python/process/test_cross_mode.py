@@ -421,6 +421,11 @@ CASES = (
         "test_5943_strict_execution_and_permissiveness",
         "xmode_type_matrix.TypeMatrix.test_5943_strict_execution_and_permissiveness",
     ),
+    (
+        5944,
+        "test_5944_same_file_redefinition_rechecks_dependents",
+        "xmode_type_matrix.TypeMatrix.test_5944_same_file_redefinition_rechecks_dependents",
+    ),
 )
 
 

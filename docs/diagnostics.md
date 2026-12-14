@@ -102,6 +102,16 @@ therefore matches the behavior: setting it to `permissive` removes the
 diagnostic and returns 0 when nothing else failed. The knob also chooses
 the runtime strict primitive behavior (`strict` enables it).
 
+### Same-file redefinition
+
+A later top-level `(define name …)` or `(set! name (lambda …))` in the same
+file that changes a global binding's type invalidates the definitions
+referencing `name` (directly or transitively). `--typecheck` pre-binds the
+final type and rechecks only that dependent subgraph, reporting the
+redefinition location plus any affected call, and emits a
+`rechecked N dependent definition(s)` note. A redefinition with the same
+type produces no diagnostic.
+
 ### Type expressions
 
 Annotation positions (`(: name T)`, `(: name T e)`, lambda parameters and
