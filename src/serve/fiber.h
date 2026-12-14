@@ -956,6 +956,10 @@ public:
     // Issue #5950: lock_order ranks follow the logical fiber, not the OS
     // thread. Fiber::yield saves here; Fiber::resume restores here.
     std::uint32_t* lock_depth_storage() noexcept { return lock_depths_.data(); }
+    // Issue #5950: pointer slot for the active aura_ext ExtCallRootScope.
+    // Read by ffi_primitives_impl through an extern C hook so roots follow
+    // the logical fiber without relying on worker-thread TLS across switches.
+    void** ext_call_roots_slot() noexcept { return &ext_call_roots_; }
 
     // Issue #4883: offload wait generation. A completion carries the
     // generation observed at submit time; a late completion for an older

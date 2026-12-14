@@ -386,6 +386,23 @@ namespace {
         bool jit_pushed = false;
     };
     thread_local ExtCallRoots* t_ext_roots = nullptr;
+    extern "C" void** aura_ext_current_roots_slot() noexcept __attribute__((weak));
+    ExtCallRoots* current_ext_roots() noexcept {
+        if (aura_ext_current_roots_slot != nullptr) {
+            if (void** slot = aura_ext_current_roots_slot(); slot != nullptr)
+                return static_cast<ExtCallRoots*>(*slot);
+        }
+        return t_ext_roots;
+    }
+    void set_current_ext_roots(ExtCallRoots* roots) noexcept {
+        if (aura_ext_current_roots_slot != nullptr) {
+            if (void** slot = aura_ext_current_roots_slot(); slot != nullptr) {
+                *slot = roots;
+                return;
+            }
+        }
+        t_ext_roots = roots;
+    }
 } // namespace
 extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count)
     __attribute__((weak));
@@ -398,12 +415,12 @@ namespace {
     public:
         ExtCallRootScope()
             : previous_(t_ext_roots) {
-            t_ext_roots = &roots_;
+            set_current_ext_roots(&roots_);
         }
         ~ExtCallRootScope() {
             if (roots_.jit_pushed && aura_pair_roots_pop != nullptr)
                 aura_pair_roots_pop();
-            t_ext_roots = previous_;
+            set_current_ext_roots(previous_);
         }
         ExtCallRootScope(const ExtCallRootScope&) = delete;
         ExtCallRootScope& operator=(const ExtCallRootScope&) = delete;
@@ -424,7 +441,7 @@ namespace {
     }
 
     void ext_keep_eval(aura_v value) {
-        auto* roots = t_ext_roots;
+        auto* roots = current_ext_roots();
         if (roots == nullptr || AURA_IS_FIXNUM(value))
             return;
         if (!roots->frame)
@@ -440,7 +457,7 @@ namespace {
     // it always names the current buffer. Callers pop their own records
     // first; this one is then on top.
     void ext_keep_jit_pair(std::int64_t value) {
-        auto* roots = t_ext_roots;
+        auto* roots = current_ext_roots();
         if (roots == nullptr || aura_pair_roots_push == nullptr || aura_pair_roots_pop == nullptr)
             return;
         if (roots->jit_pushed)
@@ -1399,19 +1416,6 @@ namespace {
         return aura_ext_invoke(fn, args, nargs, 0, out, err, err_cap) == 0 ? 0 : -1;
     }
 } // namespace
-
-// Issue #5950: the ext-call root frame is stack state on the logical fiber.
-// A fiber can yield inside an ext call (wait_fd / host offload), so save and
-// restore this pointer across fiber switches instead of leaking it in worker
-// TLS where another fiber's ext_keep_eval would write a dead frame.
-extern "C" void* aura_ext_roots_take() noexcept {
-    ExtCallRoots* const current = t_ext_roots;
-    t_ext_roots = nullptr;
-    return current;
-}
-extern "C" void aura_ext_roots_put(void* roots) noexcept {
-    t_ext_roots = static_cast<ExtCallRoots*>(roots);
-}
 
 extern "C" void aura_ext_set_offload_park(int (*park)(void (*run)(void*), void* ctx,
                                                       int cancellable)) {

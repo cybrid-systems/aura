@@ -176,8 +176,9 @@ extern "C" void aura_orch_note_join_drain_reclaim_still_running_drop() __attribu
 // OrchModuleStats counters for body-age + env-opt-in force-safepoint path.
 extern "C" int aura_force_safepoint_on_orphan_enabled_default() __attribute__((weak));
 
-extern "C" void* aura_ext_roots_take() noexcept __attribute__((weak));
-extern "C" void aura_ext_roots_put(void* roots) noexcept __attribute__((weak));
+extern "C" void** aura_ext_current_roots_slot() noexcept {
+    return g_current_fiber != nullptr ? g_current_fiber->ext_call_roots_slot() : nullptr;
+}
 extern "C" void aura_orch_note_residual_body_age_ms(std::uint64_t age_ms) __attribute__((weak));
 extern "C" void aura_orch_bump_force_safepoint_on_orphan_total() __attribute__((weak));
 
@@ -2065,8 +2066,6 @@ void Fiber::resume() {
         std::fprintf(stderr, "fiber[%lu]: resume on reclaimed fiber (no-op, UB guard #2468)\n",
                      (unsigned long)id_);
         ::aura::compiler::lock_order::clear_depth();
-        if (aura_ext_roots_take != nullptr)
-            (void)aura_ext_roots_take();
         return;
     }
 
@@ -2183,8 +2182,6 @@ void Fiber::resume() {
     // Issue #5950: lock_order ranks are logical-fiber state. Replace the
     // worker's TLS table with this fiber's saved table before entering it.
     ::aura::compiler::lock_order::restore_depth(lock_depths_.data());
-    if (aura_ext_roots_put != nullptr)
-        aura_ext_roots_put(ext_call_roots_);
     // Swap from worker's loop context to fiber's context.
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&wctx->sw, &sw_);
@@ -2197,8 +2194,6 @@ void Fiber::resume() {
 
     // Issue #5950: do not leak the yielded fiber's ranks/root scope into the worker.
     ::aura::compiler::lock_order::clear_depth();
-    if (aura_ext_roots_take != nullptr)
-        (void)aura_ext_roots_take();
     // Issue #5518: back on the worker — drop the fiber's chain binding.
     aura_pair_roots_bind(nullptr);
     aura_host_bind_owner(nullptr);
@@ -2448,8 +2443,6 @@ void Fiber::yield() {
     // Issue #5950: save this fiber's ranks and clear the worker's table.
     ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
     ::aura::compiler::lock_order::clear_depth();
-    if (aura_ext_roots_take != nullptr)
-        fb->ext_call_roots_ = aura_ext_roots_take();
     // Swap from fiber's context back to worker's loop context
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
@@ -2460,8 +2453,6 @@ void Fiber::yield() {
 #endif
     rebind_tls_after_swap(fb, wctx);
     ::aura::compiler::lock_order::restore_depth(fb->lock_depth_storage());
-    if (aura_ext_roots_put != nullptr)
-        aura_ext_roots_put(fb->ext_call_roots_);
 }
 
 // ── yield(YieldReason) — yield with reason ────────────
@@ -2581,8 +2572,6 @@ void Fiber::yield(YieldReason reason) {
     // Issue #5950: save this fiber's ranks and clear the worker's table.
     ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
     ::aura::compiler::lock_order::clear_depth();
-    if (aura_ext_roots_take != nullptr)
-        fb->ext_call_roots_ = aura_ext_roots_take();
     // Swap from fiber's context back to worker's loop context
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
@@ -2593,8 +2582,6 @@ void Fiber::yield(YieldReason reason) {
 #endif
     rebind_tls_after_swap(fb, wctx);
     ::aura::compiler::lock_order::restore_depth(fb->lock_depth_storage());
-    if (aura_ext_roots_put != nullptr)
-        aura_ext_roots_put(fb->ext_call_roots_);
 }
 
 // Issue #4853: unconditional completion hand-back (see header). Mirrors the
@@ -2615,8 +2602,6 @@ void Fiber::yield_completion() {
     // Issue #5950: the completion hand-back never resumes this fiber.
     ::aura::compiler::lock_order::save_depth(fb->lock_depth_storage());
     ::aura::compiler::lock_order::clear_depth();
-    if (aura_ext_roots_take != nullptr)
-        fb->ext_call_roots_ = aura_ext_roots_take();
 #if defined(AURA_FIBER_FAST_SWITCH)
     aura_fiber_switch(&fb->sw_, &wctx->sw);
 #else
