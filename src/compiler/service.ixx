@@ -8257,6 +8257,25 @@ public:
             if (!shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
+                if (tier_jit_trace_4682_()) {
+                    if (!job)
+                        std::fprintf(stderr, "[tier4682] loop %s ineligible: snapshot refused\n",
+                                     name.data());
+                    else if (job->self_calls == 0)
+                        std::fprintf(stderr,
+                                     "[tier4682] loop %s ineligible: no guarded self-call\n",
+                                     name.data());
+                    else if (job->makes_ref)
+                        std::fprintf(stderr,
+                                     "[tier4682] loop %s ineligible: allocates heap ref "
+                                     "(makes_ref; self_calls=%llu)\n",
+                                     name.data(), static_cast<unsigned long long>(job->self_calls));
+                    else
+                        std::fprintf(stderr,
+                                     "[tier4682] loop %s ineligible: self cell missing "
+                                     "(self_calls=%llu)\n",
+                                     name.data(), static_cast<unsigned long long>(job->self_calls));
+                }
                 return std::nullopt;
             }
             job->slot = e.slot;
@@ -8418,8 +8437,48 @@ public:
                 if (types::is_closure(fnv))
                     evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_())
-                    std::fprintf(stderr, "[tier4682] tw %s ineligible\n", nm.c_str());
+                if (tier_jit_trace_4682_()) {
+                    if (!job)
+                        std::fprintf(stderr, "[tier4682] tw %s ineligible: snapshot refused\n",
+                                     nm.c_str());
+                    else if (job->self_calls == 0) {
+                        if (slot.self_cell != UINT32_MAX)
+                            std::fprintf(stderr,
+                                         "[tier4682] tw %s ineligible: self cell present without "
+                                         "a guarded self-call\n",
+                                         nm.c_str());
+                        else if (job->makes_ref)
+                            std::fprintf(stderr,
+                                         "[tier4682] tw %s ineligible: zero-self body allocates "
+                                         "heap ref (makes_ref)\n",
+                                         nm.c_str());
+                        else if (job->zero_self_unsafe)
+                            std::fprintf(stderr,
+                                         "[tier4682] tw %s ineligible: zero-self body uses "
+                                         "non-scalar/list opcode (zero_self_unsafe)\n",
+                                         nm.c_str());
+                        else
+                            std::fprintf(stderr,
+                                         "[tier4682] tw %s ineligible: inconsistent "
+                                         "zero-self shape\n",
+                                         nm.c_str());
+                    } else if (slot.self_cell == UINT32_MAX) {
+                        std::fprintf(stderr,
+                                     "[tier4682] tw %s ineligible: self-call without a self cell "
+                                     "(self_calls=%llu)\n",
+                                     nm.c_str(), static_cast<unsigned long long>(job->self_calls));
+                    } else if (job->makes_ref) {
+                        std::fprintf(stderr,
+                                     "[tier4682] tw %s ineligible: self-recursive body allocates "
+                                     "heap ref (makes_ref; self_calls=%llu)\n",
+                                     nm.c_str(), static_cast<unsigned long long>(job->self_calls));
+                    } else {
+                        std::fprintf(stderr,
+                                     "[tier4682] tw %s ineligible: inconsistent self "
+                                     "shape\n",
+                                     nm.c_str());
+                    }
+                }
                 return std::nullopt;
             }
             job->slot = slot_ref;
@@ -8483,8 +8542,29 @@ public:
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_())
-                    std::fprintf(stderr, "[tier4682] %s ineligible\n", name.c_str());
+                if (tier_jit_trace_4682_()) {
+                    if (!job)
+                        std::fprintf(stderr, "[tier4682] %s ineligible: snapshot refused\n",
+                                     name.c_str());
+                    else if (job->makes_ref)
+                        std::fprintf(stderr,
+                                     "[tier4682] %s ineligible: body allocates heap ref "
+                                     "(makes_ref; self_calls=%llu self_cell=%d)\n",
+                                     name.c_str(), static_cast<unsigned long long>(job->self_calls),
+                                     slot.self_cell != UINT32_MAX ? 1 : 0);
+                    else if (job->zero_self_unsafe)
+                        std::fprintf(stderr,
+                                     "[tier4682] %s ineligible: non-scalar/list opcode "
+                                     "(zero_self_unsafe; self_calls=%llu)\n",
+                                     name.c_str(),
+                                     static_cast<unsigned long long>(job->self_calls));
+                    else
+                        std::fprintf(stderr,
+                                     "[tier4682] %s ineligible: self shape mismatch "
+                                     "(self_calls=%llu self_cell=%d)\n",
+                                     name.c_str(), static_cast<unsigned long long>(job->self_calls),
+                                     slot.self_cell != UINT32_MAX ? 1 : 0);
+                }
                 return std::nullopt;
             }
             tw_state_4682_().self_cell[name] = {self_cell, b.bound_closure};
@@ -8733,10 +8813,19 @@ public:
                 if (tier_jit_trace_4682_()) {
                     std::fprintf(stderr, "[tier4682] %s ineligible (%s shape)\n", nm,
                                  self_env == UINT32_MAX ? "define" : "named-let");
-                    // The snapshot names its own refusals; only the two
-                    // consistent self shapes above are accepted.
-                    if (job && !((job->self_calls == 0 && slot.self_cell == UINT32_MAX) ||
-                                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX)))
+                    // Issue #5988: name the concrete shape limitation.
+                    if (job && job->makes_ref)
+                        std::fprintf(stderr,
+                                     "[tier4682] %s: allocates heap ref (makes_ref; "
+                                     "self_calls=%llu)\n",
+                                     nm, static_cast<unsigned long long>(job->self_calls));
+                    else if (job && job->zero_self_unsafe)
+                        std::fprintf(stderr,
+                                     "[tier4682] %s: non-scalar/list opcode "
+                                     "(zero_self_unsafe; self_calls=%llu)\n",
+                                     nm, static_cast<unsigned long long>(job->self_calls));
+                    else if (job && !((job->self_calls == 0 && slot.self_cell == UINT32_MAX) ||
+                                      (job->self_calls > 0 && slot.self_cell != UINT32_MAX)))
                         std::fprintf(stderr, "[tier4682] %s: inconsistent self shape\n", nm);
                 }
                 return std::nullopt;

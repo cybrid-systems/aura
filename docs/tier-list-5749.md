@@ -1,9 +1,14 @@
 # #5749 first slice: native list/pair loops, local cells, and frame roots
 
-Status: the per-binding tier now accepts list/pair bodies (`MakePair`,
-`Car`, `Cdr`, `ConstVoid`, and `PrimCall` only for the pure list reads
-`pair?`, `null?`, `length` and `list-ref`), passes pair and empty-list
-arguments/results, and runs them natively. A `list-ref` bounds error is a
+Status: the per-binding tier attempted to accept list/pair bodies
+(`MakePair`, `Car`, `Cdr`, `ConstVoid`, and `PrimCall` only for the pure
+list reads `pair?`, `null?`, `length` and `list-ref`). **Current limit
+(#5965/#5988):** `MakePair`/`MakeClosure` set `makes_ref` and are refused
+again for both zero-self and self-recursive bodies (a returned native pair
+was not rooted in the caller's TW frame); zero-self bodies must be scalar.
+Only a self-recursive body with no `makes_ref` can use `Car`/`Cdr`/
+`ConstVoid`/pure-list `PrimCall`/local cells. See
+`docs/tier-ineligible-5988.md` for the exact reasons and rewrites. A `list-ref` bounds error is a
 `RefError` result, which the runner rejects and re-runs on the
 interpreter.
 

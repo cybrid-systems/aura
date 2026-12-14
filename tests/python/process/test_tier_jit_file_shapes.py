@@ -33,6 +33,7 @@ CASES = (
     (5969, "named let native loop", "TierJitFileShapes.test_named_let_loop"),
     (5969, "sibling fibers still tier", "TierJitFileShapes.test_sibling_fibers_tier"),
     (5969, "rebind retires native body", "TierJitFileShapes.test_rebind_retires"),
+    (5988, "ineligible reason named", "TierJitFileShapes.test_ineligible_reasons_named_5988"),
 )
 
 GLOBAL_PROBE = """\
@@ -101,6 +102,21 @@ def run_probe(probe: str, extra_env: dict[str, str] | None = None) -> tuple[int,
         return proc.returncode, stdout or "", (stderr or "") + perf_text
 
 
+INELIGIBLE_PROBE = """\
+(define n 0)
+(define (bump!) (set! n (+ n 1)))
+(define (mkp x) (cons x x))
+(define (callee x) (+ x 1))
+(define (caller x) (callee x))
+(define (mkvec x) (vector x))
+(let loop ((i 0))
+  (if (< i 200)
+      (begin (bump!) (mkp i) (caller i) (mkvec i) (loop (+ i 1)))
+      #f))
+(display n) (newline)
+"""
+
+
 class TierJitFileShapes(unittest.TestCase):
     def test_top_level_value_global(self) -> None:
         rc, out, err = run_probe(GLOBAL_PROBE)
@@ -141,6 +157,28 @@ class TierJitFileShapes(unittest.TestCase):
         self.assertEqual(rc, 0, text[-1600:])
         self.assertIn("102", out, text[-1600:])
         self.assertNotIn("42", out, text[-1600:])
+
+    def test_ineligible_reasons_named_5988(self) -> None:
+        rc, out, err = run_probe(INELIGIBLE_PROBE, {"AURA_TIER_JIT_HOT": "1"})
+        text = out + err
+        self.assertEqual(rc, 0, text[-1600:])
+        self.assertIn("200", out, text[-1600:])
+        self.assertIn("[tier4682] tw bump! ineligible: sets a nonlocal", text)
+        self.assertIn("zero-self body allocates heap ref (makes_ref)", text)
+        self.assertIn("Call is not a guarded self-call", text)
+        self.assertIn("PrimCall outside the pure list-read subset", text)
+        rc_off, out_off, err_off = run_probe(INELIGIBLE_PROBE, {"AURA_TIER_JIT_HOT": "1", "AURA_TIER_JIT": "0"})
+        self.assertEqual(rc_off, 0, (err_off or "")[-1200:])
+        self.assertEqual(out_off, out)
+        # The lowered-then-shape-refused path no longer emits a bare line
+        # without a colon-qualified reason.
+        self.assertNotRegex(
+            text,
+            r"\[tier4682\] (?:tw )?\S+ ineligible\n",
+        )
+        doc = (ROOT / "docs" / "tier-ineligible-5988.md").read_text(encoding="utf-8")
+        for needle in ("pump!", "one-step!", "state-msg", "live-kernel-step", "send-new-chunks"):
+            self.assertIn(needle, doc)
 
 
 if __name__ == "__main__":

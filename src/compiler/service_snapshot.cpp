@@ -687,7 +687,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     for (const auto& blk : f.blocks) {
         for (const auto& in : blk.instructions) {
             if (in.source_marker == 1)
-                return nullptr;
+                return tier_refuse_4682("macro-introduced source marker");
             switch (in.opcode) {
                 case Op::Nop:
                 case Op::ConstI64:
@@ -718,10 +718,10 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     break;
                 case Op::TopCellLoad:
                     if (in.operands[0] >= f.local_count)
-                        return nullptr;
+                        return tier_refuse_4682("TopCellLoad destination slot out of range");
                     if (mk_self_cell != UINT32_MAX && in.operands[1] == mk_self_cell) {
                         if (self_cell != UINT32_MAX && self_cell != in.operands[1])
-                            return nullptr;
+                            return tier_refuse_4682("multiple self cells");
                         self_cell = in.operands[1];
                         self_slot[in.operands[0]] = 1;
                     } else {
@@ -769,14 +769,15 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     if (mk_self_cell == UINT32_MAX || in.operands[1] != f.id ||
                         in.operands[2] != 0 || in.operands[0] >= f.local_count ||
                         (self_cell != UINT32_MAX && self_cell != mk_self_cell))
-                        return nullptr;
+                        return tier_refuse_4682(
+                            "MakeClosure is not the guarded self closure (or slot out of range)");
                     self_cell = mk_self_cell;
                     self_slot[in.operands[0]] = 1;
                     break;
                 case Op::NewCell:
                     job_zero_self_unsafe = true;
                     if (in.operands[0] >= f.local_count)
-                        return nullptr;
+                        return tier_refuse_4682("NewCell destination slot out of range");
                     local_cell[in.operands[0]] = 1;
                     break;
                 case Op::CellSet:
@@ -793,7 +794,8 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     // function is a plain local-cell read.
                     if (self_env_slot != UINT32_MAX && in.operands[1] == self_env_slot) {
                         if (in.operands[0] >= f.local_count)
-                            return nullptr;
+                            return tier_refuse_4682(
+                                "named-let self CellGet destination out of range");
                         self_cell = mk_self_cell;
                         self_slot[in.operands[0]] = 1;
                         break;
@@ -805,7 +807,8 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 case Op::Call:
                     if (in.operands[0] >= f.local_count || !self_slot[in.operands[0]] ||
                         in.operands[2] != f.arg_count)
-                        return nullptr;
+                        return tier_refuse_4682(
+                            "Call is not a guarded self-call (callee or argc mismatch)");
                     ++self_calls;
                     break;
                 default:
@@ -836,7 +839,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     // the direct self-call guard would miss and leave native code.
     if (self_cell != UINT32_MAX) {
         if (self_cell >= evaluator_.cells().size() || evaluator_.cells()[self_cell] != self_word)
-            return nullptr;
+            return tier_refuse_4682("self cell does not hold this closure word");
     }
     auto job = std::make_unique<TierJob4682>();
     static std::atomic<std::uint64_t> seq{0};
