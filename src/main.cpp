@@ -9064,6 +9064,19 @@ static int normalize_tool_mode_5170(int& argc, char** argv) {
 }
 
 static int aura_main(int argc, char* argv[]) {
+    // Issue #5965: --no-jit is a modifier for every face (file / run /
+    // serve / --preset prod). Write AURA_JIT=0 before any service is
+    // constructed and drop the token so the face parsers see a plain
+    // command line.
+    for (int i = 1; i < argc; ++i) {
+        if (std::string_view(argv[i]) != "--no-jit")
+            continue;
+        ::aura::config::set_override(::aura::config::Key::AURA_JIT, "0");
+        for (int j = i; j + 1 < argc; ++j)
+            argv[j] = argv[j + 1];
+        --argc;
+        --i;
+    }
     // Issue #5907: `aura run` is the long-lived project-server face. Its
     // webhook/WS fibers publish and apply under one process-wide Moving
     // densify window; one fiber's rebind can leave that window red and every

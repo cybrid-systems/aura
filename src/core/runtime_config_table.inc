@@ -213,6 +213,7 @@ AURA_CONFIG_ENTRY(AURA_SYNC_REMOUNT_ANON, "AURA_SYNC_REMOUNT_ANON", Flag, "", "S
 AURA_CONFIG_ENTRY(AURA_SYNC_REMOUNT_PURE_ANON_BUDGET, "AURA_SYNC_REMOUNT_PURE_ANON_BUDGET", Size, "", "Budget for pure-anonymous sync remounts.")
 AURA_CONFIG_ENTRY(AURA_TEST_FIBER_MPROTECT_FAIL, "AURA_TEST_FIBER_MPROTECT_FAIL", Flag, "", "Test hook: force mprotect failure in fiber stacks.")
 AURA_CONFIG_ENTRY(AURA_TIER_JIT, "AURA_TIER_JIT", Flag, "", "Enable the JIT tier.")
+AURA_CONFIG_ENTRY(AURA_JIT, "AURA_JIT", Flag, "", "Enable JIT/tier execution (0 disables).")
 AURA_CONFIG_ENTRY(AURA_TIER_JIT_HOT, "AURA_TIER_JIT_HOT", Flag, "", "Enable hot-function JIT promotion.")
 AURA_CONFIG_ENTRY(AURA_TIER_JIT_SYNC, "AURA_TIER_JIT_SYNC", Flag, "", "Synchronous JIT compilation.")
 AURA_CONFIG_ENTRY(AURA_TIER_JIT_TRACE, "AURA_TIER_JIT_TRACE", Flag, "", "Trace JIT tier transitions.")

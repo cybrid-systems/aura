@@ -14951,6 +14951,7 @@ void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
         // is not set (legacy standalone use), all counters are 0.
         std::uint64_t calls = 0, ffi_c = 0, tw_c = 0, ir_c = 0;
         std::uint64_t bridge_c = 0, stale_c = 0;
+        std::uint64_t tier_n = 0;
         if (ev.compiler_metrics_) {
             auto* m = static_cast<struct CompilerMetrics*>(ev.compiler_metrics_);
             calls = m->closure_calls_total.load(std::memory_order_relaxed);
@@ -14959,6 +14960,7 @@ void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
             ir_c = m->closure_ir_calls.load(std::memory_order_relaxed);
             bridge_c = m->closure_bridge_calls.load(std::memory_order_relaxed);
             stale_c = m->closure_stale_returns.load(std::memory_order_relaxed);
+            tier_n = m->closure_tier_native_calls.load(std::memory_order_relaxed);
         }
         std::uint64_t bridge = bridge_c;
         // bridge-fraction * 100 (integer percent). 0 if no calls.
@@ -14971,6 +14973,10 @@ void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
             {"bridge-calls", make_int(static_cast<std::int64_t>(bridge))},
             {"stale-returns", make_int(static_cast<std::int64_t>(stale_c))},
             {"bridge-fraction-pct", make_int(bridge_pct)},
+            // Issue #5965: split compiled native calls out of the TW total.
+            {"tier-native-calls", make_int(static_cast<std::int64_t>(tier_n))},
+            {"tw-interpreted-calls",
+             make_int(static_cast<std::int64_t>(tw_c > tier_n ? tw_c - tier_n : 0))},
         };
         return build_hash(kv);
     });
@@ -15027,6 +15033,7 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
             std::uint64_t calls = 0, ffi_c = 0, tw_c = 0, ir_c = 0;
             std::uint64_t bridge_c = 0, stale_c = 0;
             std::uint64_t bridge_epoch_hits = 0, bridge_epoch_drifts = 0;
+            std::uint64_t tier_n = 0;
             if (ev.compiler_metrics()) {
                 auto* m = static_cast<struct CompilerMetrics*>(ev.compiler_metrics());
                 calls = m->closure_calls_total.load(std::memory_order_relaxed);
@@ -15035,6 +15042,7 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
                 ir_c = m->closure_ir_calls.load(std::memory_order_relaxed);
                 bridge_c = m->closure_bridge_calls.load(std::memory_order_relaxed);
                 stale_c = m->closure_stale_returns.load(std::memory_order_relaxed);
+                tier_n = m->closure_tier_native_calls.load(std::memory_order_relaxed);
                 bridge_epoch_hits = m->bridge_epoch_hit_count_.load(std::memory_order_relaxed);
                 bridge_epoch_drifts =
                     m->closure_stale_refresh_count_.load(std::memory_order_relaxed);
@@ -15057,6 +15065,9 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
                 {"bridge-calls", make_int(static_cast<std::int64_t>(bridge_c))},
                 {"stale-returns", make_int(static_cast<std::int64_t>(stale_c))},
                 {"bridge-fraction-pct", make_int(bridge_pct)},
+                {"tier-native-calls", make_int(static_cast<std::int64_t>(tier_n))},
+                {"tw-interpreted-calls",
+                 make_int(static_cast<std::int64_t>(tw_c > tier_n ? tw_c - tier_n : 0))},
                 {"bridge-epoch-hits", make_int(static_cast<std::int64_t>(bridge_epoch_hits))},
                 {"bridge-epoch-drift-pct", make_int(drift_pct)},
                 // Issue #2238: anonymous AOT-bound closure policy surface.

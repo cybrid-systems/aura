@@ -7018,10 +7018,22 @@ public:
     };
     static bool tier_jit_enabled_4682_() noexcept {
         static const bool on = [] {
-            // Default-on (#4679); AURA_TIER_JIT=0 opts out.
-            const char* e = ::aura::config::raw(::aura::config::Key::AURA_TIER_JIT);
-            return !(e && e[0] == '0');
+            // Default-on (#4679); AURA_TIER_JIT=0 or AURA_JIT=0 opts out
+            // (#5965). --no-jit writes AURA_JIT=0 through the CLI override.
+            const char* tier = ::aura::config::raw(::aura::config::Key::AURA_TIER_JIT);
+            const char* jit = ::aura::config::raw(::aura::config::Key::AURA_JIT);
+            return !(tier && tier[0] == '0') && !(jit && jit[0] == '0');
         }();
+#ifndef AURA_HAVE_LLVM
+        if (on) {
+            static const bool noted = [] {
+                std::println(stderr, "[jit] LLVM not linked; tier disabled, using interpreter");
+                return true;
+            }();
+            (void)noted;
+            return false;
+        }
+#endif
         return on;
     }
     static std::uint64_t tier_jit_hot_4682_() noexcept {
@@ -8147,10 +8159,9 @@ public:
         e.func_id = fid;
         e.module = std::make_shared<aura::ir::IRModule>(std::move(mod));
         if (tier_jit_trace_4682_())
-            // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
-            std::fprintf(stderr, "[tier4682] loop %s.%s prepared func=%u env=%zu self=%u\n",
-                         define_name.c_str(), std::string(loop_name).c_str(), e.func_id,
-                         e.free_vars.size(), e.self_index);
+            std::println(stderr, "[tier4682] loop {}.{} prepared func={} env={} self={}",
+                         define_name, std::string(loop_name), e.func_id, e.free_vars.size(),
+                         e.self_index);
         return true;
     }
 
@@ -8250,9 +8261,8 @@ public:
             slot.state.store(1, std::memory_order_release);
             tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace_4682_())
-                // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
-                std::fprintf(stderr, "[tier4682] loop %s queued as %s\n", std::string(name).c_str(),
-                             job->name.c_str());
+                std::println(stderr, "[tier4682] loop {} queued as {}", std::string(name),
+                             job->name);
             ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
             if (tier_jit_sync_4682_())
                 tier_worker_4682_->drain();
@@ -8630,10 +8640,10 @@ public:
         }
         if (tier_jit_trace_4682_() && !slot.traced_native) {
             slot.traced_native = true;
-            // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
-            std::fprintf(stderr, "[tier4682] %s native call ok\n", slot.debug_name.c_str());
+            std::println(stderr, "[tier4682] {} native call ok", slot.debug_name);
         }
         tier_stats_4682_.native_calls.fetch_add(1, std::memory_order_relaxed);
+        metrics_.closure_tier_native_calls.fetch_add(1, std::memory_order_relaxed);
         return rv;
     }
 

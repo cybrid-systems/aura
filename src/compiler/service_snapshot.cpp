@@ -39,6 +39,8 @@ CompilerSnapshot CompilerService::snapshot() const {
     s.closure_calls_total = metrics_.closure_calls_total.load(std::memory_order_relaxed);
     s.closure_ffi_calls = metrics_.closure_ffi_calls.load(std::memory_order_relaxed);
     s.closure_tw_calls = metrics_.closure_tw_calls.load(std::memory_order_relaxed);
+    s.closure_tier_native_calls =
+        metrics_.closure_tier_native_calls.load(std::memory_order_relaxed);
     s.closure_ir_calls = metrics_.closure_ir_calls.load(std::memory_order_relaxed);
     s.closure_bridge_calls = metrics_.closure_bridge_calls.load(std::memory_order_relaxed);
     s.closure_stale_returns = metrics_.closure_stale_returns.load(std::memory_order_relaxed);
@@ -739,6 +741,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 // list-ref bounds error is a RefError result, which the
                 // runner rejects and re-runs on the interpreter.
                 case Op::MakePair:
+                    // Issue #5965: a pair returned by a native frame is not
+                    // registered in the caller's TW frame before a GC can
+                    // run; keep the zero-self shape scalar-only.
                     job_makes_ref = true;
                     job_zero_self_unsafe = true;
                     break;

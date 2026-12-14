@@ -511,6 +511,9 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> closure_calls_total{0};
     std::atomic<std::uint64_t> closure_ffi_calls{0};
     std::atomic<std::uint64_t> closure_tw_calls{0};
+    // Issue #5965: TW closure calls that ran the compiled native body
+    // (a subset of closure_tw_calls).
+    std::atomic<std::uint64_t> closure_tier_native_calls{0};
     std::atomic<std::uint64_t> closure_ir_calls{0};
     std::atomic<std::uint64_t> closure_bridge_calls{0};
     std::atomic<std::uint64_t> closure_stale_returns{0};
