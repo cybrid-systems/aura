@@ -49,6 +49,11 @@ CASES = (
         "host offload() and script mode run inline correctly",
         "ExtOffload.test_script_mode_inline",
     ),
+    (
+        5950,
+        "blocking handles resolved concurrently stay rooted under GC churn",
+        "ExtOffload.test_blocking_handle_roots",
+    ),
 )
 
 _PRELUDE = """
@@ -81,7 +86,7 @@ def _build_demo(dest: Path) -> None:
         raise AssertionError(built.stderr)
 
 
-def _run(work: Path, body: str, bench: bool = True) -> subprocess.CompletedProcess[str]:
+def _run(work: Path, body: str, bench: bool = True, workers: int = 1) -> subprocess.CompletedProcess[str]:
     so = work / "demo.so"
     if not so.exists():
         _build_demo(so)
@@ -93,7 +98,7 @@ def _run(work: Path, body: str, bench: bool = True) -> subprocess.CompletedProce
     env["AURA_PIPELINE_STRICT"] = "0"
     env["AURA_OFFLOAD_THREADS"] = "8"
     if bench:
-        args = ["--serve-async-bench", str(path), "--worker-threads=1"]
+        args = ["--serve-async-bench", str(path), f"--worker-threads={workers}"]
     else:
         args = ["--quiet", "--preset", "dev", "--grant", "ffi", str(path)]
     return subprocess.run([str(AURA_BIN), *args], cwd=work, env=env, capture_output=True, text=True, timeout=120)
@@ -234,6 +239,33 @@ class ExtOffload(unittest.TestCase):
             self._ok(_run(Path(td), body, bench=False))
         with tempfile.TemporaryDirectory() as td:
             self._ok(_run(Path(td), bench_body))
+
+    def test_blocking_handle_roots(self) -> None:
+        # Scheduler workers resolve pending BLOCKING handles while sibling
+        # fibers allocate and reclaim; a resolved handle must be rooted before
+        # the caller stores it, or GC finalizes the native object under it.
+        body = """
+(define hs-fibers
+  (map (lambda (i) (fiber:spawn (lambda () (slow-handle (+ 10 (modulo i 20))))))
+       (iota 32)))
+(define (churn-worker id)
+  (let loop ((i 0) (acc (list)))
+    (if (< i 40000)
+        (begin
+          (string-append "pad-" (number->string id) "-" (number->string i))
+          (vector id i (list id (number->string i)))
+          (loop (+ i 1) (if (= (modulo i 64) 0) (list) (cons i acc))))
+        #t)))
+(define cs (map (lambda (i) (fiber:spawn (lambda () (churn-worker i)))) (iota 4)))
+(define hs (map fiber:join hs-fibers))
+(for-each fiber:join cs)
+(check "handle-count" (length hs) 32)
+(check "handles-still-live" (finalized) 0)
+(display "DONE\\n")
+"""
+        with tempfile.TemporaryDirectory() as td:
+            proc = _run(Path(td), body, workers=4)
+            self._ok(proc)
 
 
 if __name__ == "__main__":

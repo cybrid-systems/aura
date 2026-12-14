@@ -1077,6 +1077,12 @@ namespace {
             }
             if (ptr == nullptr || g_ext_runtime == nullptr || g_ext_opaques == nullptr)
                 return ext_host_error("make_handle: null");
+            // Same lock as ext_mint_bytes: a scheduler worker resolving a
+            // BLOCKING result can run beside GC/opaque sweeps and other
+            // workers; heap growth and add_native_handle need exclusion.
+            std::unique_lock<std::recursive_mutex> lock;
+            if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+                lock = std::unique_lock<std::recursive_mutex>(*mu);
             auto& heap = *g_ext_opaques;
             auto packed = g_ext_runtime->mint_opaque_slot(heap, ptr);
             if (packed == ~std::uint64_t{0}) {
@@ -1088,7 +1094,13 @@ namespace {
             aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
             g_ext_runtime->add_native_handle(types::opaque_slot_index(packed),
                                              void_from_fn(finalizer), "ext");
-            return types::make_opaque(packed).val;
+            const aura_v out = types::make_opaque(packed).val;
+            // Issue #5950: a handle resolved from a BLOCKING pending result
+            // must stay rooted until the caller stores it; otherwise a GC
+            // sweep on a sibling scheduler worker finalizes the native
+            // object (e.g. ORT Embedder) while it is still in use.
+            ext_keep_eval(out);
+            return out;
         } catch (const std::exception&) {
             return ext_host_error("make_handle: failed");
         }
@@ -1114,6 +1126,9 @@ namespace {
         const types::EvalValue boxed{value};
         if (!types::is_opaque(boxed))
             return -1;
+        std::unique_lock<std::recursive_mutex> lock;
+        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+            lock = std::unique_lock<std::recursive_mutex>(*mu);
         std::uint32_t slot = 0;
         if (!g_ext_runtime->locate_opaque(*g_ext_opaques, types::as_opaque_idx(boxed), slot))
             return -1;
