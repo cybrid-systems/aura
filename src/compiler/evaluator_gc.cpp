@@ -4675,8 +4675,8 @@ void Evaluator::inc_gc_abort() noexcept {
 bool Evaluator::reclaim_tw_incremental_step(
     std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
     std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms, std::uint64_t slice_budget_us,
-    bool have_roots, bool more_root_chunks, bool remark_roots_complete, bool& out_cycle_done,
-    std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred) {
+    bool have_roots, bool more_root_chunks, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us,
+    TwSweepDeferred* deferred) {
     out_cycle_done = false;
     out_cycle_gc_us = 0;
 
@@ -5639,13 +5639,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                                             std::memory_order_relaxed);
         gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
                                              std::memory_order_relaxed);
-        if (!remark_roots_complete) {
-            // Some fiber in the snapshot was not parked for the remark root
-            // scan. Do not enter Sweeping with partial roots; drop this cycle
-            // and retry on a later slice.
-            inc_gc_abort();
-            return false;
-        }
         const bool remark_done =
             !remark_budget_exhausted && st.work.empty() && st.pending_closures.empty();
         if (remark_done) {

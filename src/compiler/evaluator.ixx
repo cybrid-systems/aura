@@ -6940,9 +6940,8 @@ public:
     [[nodiscard]] bool reclaim_tw_incremental_step(
         std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
         std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms,
-        std::uint64_t slice_budget_us, bool have_roots, bool more_root_chunks,
-        bool remark_roots_complete, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us,
-        TwSweepDeferred* deferred = nullptr);
+        std::uint64_t slice_budget_us, bool have_roots, bool more_root_chunks, bool& out_cycle_done,
+        std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred = nullptr);
     [[nodiscard]] bool inc_gc_needs_roots() const noexcept;
     [[nodiscard]] bool inc_gc_in_root_scan() const noexcept;
     void inc_gc_abort() noexcept;
