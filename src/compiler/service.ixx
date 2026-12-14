@@ -6769,6 +6769,11 @@ public:
         // self-call (#4601). A generic aura_closure_call on an IR closure
         // word is not routable natively, so a shortfall refuses the code.
         std::uint64_t self_calls = 0;
+        // Issue #5951: a non-recursive body that allocates a fresh pair or
+        // closure cannot hand that ref back through the evaluator from a
+        // native frame yet. Only scalar leaf bodies may use the zero-self
+        // shape; direct self-recursion keeps its existing contract.
+        bool makes_ref = false;
     };
     struct TierStats4682 {
         std::atomic<std::uint64_t> queued{0}, compiled{0}, failed{0}, ineligible{0},
@@ -8058,7 +8063,15 @@ public:
                 return std::nullopt;
             const std::string nm(name);
             auto job = tw_tier_lower_4682_(nm, fnv, slot, flat, pool, body_id);
-            if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
+            // Issue #5951: a non-recursive hot closure has self_calls == 0 and
+            // no private self cell. Accept exactly that shape; a body that
+            // references a self cell without a counted self-call is not the
+            // non-recursive form this relaxation is for.
+            const bool self_shape_ok =
+                job != nullptr &&
+                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref) ||
+                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
+            if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 if (types::is_closure(fnv))
                     evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
@@ -8117,13 +8130,14 @@ public:
             auto job = tier_snapshot_4682_(b.module, b.bound_closure, slot, name, self_cell);
             cells[self_cell] = cell_prev;
             Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), self_cell);
-            // The define tier exists for direct self-recursion. A body with
-            // no self-call (e.g. a pure accessor returning a pair) would run
-            // natively but its result crosses back through the evaluator,
-            // where a freshly built JIT pair must survive every consumer;
-            // don't take that route for functions the tier cannot keep
-            // native end-to-end. The IR named-let path keeps its own check.
-            if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
+            // Issue #5951: non-recursive hot defines have no self-call and no
+            // self cell. Accept exactly that shape; a body that references a
+            // self cell without a counted self-call stays ineligible.
+            const bool self_shape_ok =
+                job != nullptr &&
+                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref) ||
+                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
+            if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
                 if (tier_jit_trace_4682_())
@@ -8350,17 +8364,22 @@ public:
             auto job =
                 tier_snapshot_4682_(b.module, self_word, slot, nm, b.ir_func_self_cell_5491,
                                     func_id, self_env, static_cast<std::uint32_t>(env.size()));
-            if (!job || job->self_calls == 0 || slot.self_cell == UINT32_MAX) {
+            const bool self_shape_ok =
+                job != nullptr &&
+                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref) ||
+                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
+            if (!self_shape_ok) {
                 cells[b.ir_func_self_cell_5491] = cell_prev;
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
                 if (tier_jit_trace_4682_()) {
                     std::fprintf(stderr, "[tier4682] %s ineligible (%s shape)\n", nm,
                                  self_env == UINT32_MAX ? "define" : "named-let");
-                    // The snapshot names its own refusals; when it accepted
-                    // the shape but the self-call count was zero, say so.
-                    if (job && job->self_calls == 0)
-                        std::fprintf(stderr, "[tier4682] %s: no self-call\n", nm);
+                    // The snapshot names its own refusals; only the two
+                    // consistent self shapes above are accepted.
+                    if (job && !((job->self_calls == 0 && slot.self_cell == UINT32_MAX) ||
+                                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX)))
+                        std::fprintf(stderr, "[tier4682] %s: inconsistent self shape\n", nm);
                 }
                 return std::nullopt;
             }

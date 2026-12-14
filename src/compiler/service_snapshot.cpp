@@ -671,6 +671,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     }
     std::uint32_t self_cell = UINT32_MAX;
     std::uint64_t self_calls = 0;
+    bool job_makes_ref = false;
     std::vector<std::uint8_t> self_slot(f.local_count, 0);
     // Issue #5749 (cell slice): a NewCell made by this function is safe to
     // read/write natively — on a whole-function fallback the cell is local
@@ -727,6 +728,8 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 // list-ref bounds error is a RefError result, which the
                 // runner rejects and re-runs on the interpreter.
                 case Op::MakePair:
+                    job_makes_ref = true;
+                    break;
                 case Op::Car:
                 case Op::Cdr:
                 case Op::ConstVoid:
@@ -740,6 +743,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                         return tier_refuse_4682("PrimCall outside the pure list-read subset");
                     break;
                 case Op::MakeClosure:
+                    job_makes_ref = true;
                     // TW tier: the self reference is rewritten to a load
                     // of a private cell holding the TW closure word.
                     if (mk_self_cell == UINT32_MAX || in.operands[1] != f.id ||
@@ -848,6 +852,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                            static_cast<std::uint32_t>(job->instrs[bi].size())};
     }
     job->self_calls = self_calls;
+    job->makes_ref = job_makes_ref;
     job->fn.entry_block = f.entry_block;
     job->fn.local_count = f.local_count;
     // Issue #5491: keep the IR arity (user params only) and record the
