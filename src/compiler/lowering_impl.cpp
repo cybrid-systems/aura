@@ -458,7 +458,16 @@ static std::uint32_t lower_flat_type_annotation(
             force_float = true;
         }
     }
-    const std::uint32_t target_id = force_float ? named_float.index : ann_type_id;
+    // Issue #5936: the annotation NAME is the contract. The checker stores
+    // the inner type on a `(check e T)` node when it cannot narrow, which
+    // made the target look identical and skipped the runtime check.
+    std::uint32_t named_target = 0;
+    if (!force_float && state.type_reg) {
+        if (auto named = annotation_type(pool, flat.get(id), state.type_reg))
+            named_target = named->index;
+    }
+    const std::uint32_t target_id =
+        force_float ? named_float.index : (named_target != 0 ? named_target : ann_type_id);
     // Emit CastOp for type boundary when:
     // 1. Both types are known and differ (static → static coercion)
     // 2. Annotation is static but inner is dynamic (runtime type check)

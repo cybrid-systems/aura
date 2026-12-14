@@ -126,3 +126,130 @@ class TypeMatrix(unittest.TestCase):
             caught_blob = caught.stdout + caught.stderr
             self.assertEqual(caught.returncode, 0, f"ownership_catchable {face}: {caught_blob}")
             self.assertEqual(caught.stdout, "caught", f"ownership_catchable {face}: {caught_blob}")
+
+    def test_5936_ninety_three_cases_four_faces(self) -> None:
+        """Issue #5936: >=93 cases on plain/typecheck/ir/jit.
+
+        Executing faces must agree on (success?, stdout). The static face
+        must never leak the old `unbound variable: Int/check` or an
+        internal error. Differences print every face's result.
+        """
+        import tempfile
+
+        cases: list[tuple[str, str | None]] = []
+        for path in sorted(CASES.glob("*.aura")):
+            cases.append((path.name, None))
+        cases.extend(GENERATED)
+        self.assertGreaterEqual(len(cases), 93, f"matrix cases={len(cases)}")
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            for name, src in GENERATED:
+                (work / f"{name}.aura").write_text(src, encoding="utf-8")
+            for name, src in cases:
+                path = work / name if src is not None else CASES / name
+                seen: dict[str, tuple[int, bool, str]] = {}
+                for face, args in EXEC_FACES:
+                    done = subprocess.run(
+                        [str(AURA_BIN), *args, str(path)],
+                        cwd=path.parent,
+                        env=_env(),
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
+                        check=False,
+                    )
+                    blob = done.stdout + done.stderr
+                    self.assertNotIn("internal error", blob, f"{name} {face}: {blob}")
+                    self.assertNotIn("unbound variable: Int", blob, f"{name} {face}: {blob}")
+                    self.assertNotIn("unbound variable: check", blob, f"{name} {face}: {blob}")
+                    seen[face] = (done.returncode, done.returncode == 0, done.stdout)
+                ref = seen["plain"]
+                for face in ("ir", "jit"):
+                    self.assertEqual(
+                        (seen[face][1], seen[face][2]),
+                        (ref[1], ref[2]),
+                        f"{name}: plain={ref} {face}={seen[face]}",
+                    )
+                tc = subprocess.run(
+                    [str(AURA_BIN), "--typecheck", str(path)],
+                    cwd=path.parent,
+                    env=_env(),
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+                tc_blob = tc.stdout + tc.stderr
+                self.assertIn(tc.returncode, (0, 1), f"{name} typecheck: {tc_blob}")
+                self.assertNotIn("internal error", tc_blob, f"{name} typecheck: {tc_blob}")
+                self.assertNotIn("unbound variable: Int", tc_blob, f"{name} typecheck: {tc_blob}")
+                self.assertNotIn("unbound variable: check", tc_blob, f"{name} typecheck: {tc_blob}")
+
+
+# ── Issue #5936: 93-case four-face corpus ─────────────────────────────
+# 19 checked-in files + 74 generated snippets (the modulo keeps the file
+# table and generated table disjoint).
+
+
+def _generated_snippets() -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    types = ("Int", "String", "Bool", "Float", "Any")
+    literals = (("42", "Int"), ('"s"', "String"), ("#t", "Bool"), ("1.5", "Float"))
+    for li, (lit, _unused) in enumerate(literals):
+        for ti, ty in enumerate(types):
+            out.append((f"gen-check-{li}-{ti}", f"(display (check {lit} {ty}))\n"))
+    for li, (lit, type_name) in enumerate(literals):
+        out.append((f"gen-param-{li}", f"(define (f (: x {type_name})) x) (display (f {lit}))\n"))
+        out.append(
+            (
+                f"gen-param-bad-{li}",
+                f'(define (f (: x {type_name})) x) (display (f "zz"))\n',
+            )
+        )
+        out.append((f"gen-cast-{li}", f"(display (cast {lit} {type_name}))\n"))
+        out.append((f"gen-annot-{li}", f"(: x {type_name} {lit})\n"))
+    out += [
+        ("gen-cast-bad-int", '(display (cast "notint" Int))\n'),
+        ("gen-cast-bad-float", '(display (cast "x" Float))\n'),
+        ("gen-cast-numeric", '(display (cast "12" Int))\n'),
+        ("gen-annot-numeric", '(: x Int "42")\n'),
+        ("gen-add-bad", '(display (+ 1 "s"))\n'),
+        ("gen-length-bad", "(display (string-length 42))\n"),
+        ("gen-list-order", "(define n 0) (define (f) (set! n (+ n 1)) n) (display (list (f) (f)))\n"),
+        ("gen-match-ok", "(display (match (list 1 2) ((list a b) (+ a b)) (else 0)))\n"),
+        ("gen-match-len", "(display (match (list 1 2 3) ((list a b) 1) (else 2)))\n"),
+        ("gen-match-adt", "(define-type (P) (A Int) (B Int)) (display (match (A 7) ((A x) x) (else 0)))\n"),
+        ("gen-match-none", "(define-type (P) (A Int) (B Int)) (display (match (B 7) ((A x) x)))\n"),
+        ("gen-match-else", "(define-type (P) (A Int) (B Int)) (display (match (B 7) ((A x) x) (else -1)))\n"),
+        ("gen-linear-borrow", "(display (borrow (Linear 3)))\n"),
+        ("gen-linear-mut", "(let ((x (Linear 4))) (display (mut-borrow x)))\n"),
+        ("gen-linear-move", "(let ((x (Linear 5))) (display (move x)))\n"),
+        ("gen-linear-use", "(let ((x (Linear 5))) (move x) (display (+ x 1)))\n"),
+        ("gen-linear-double", "(let ((x (Linear 5))) (move x) (move x) 0)\n"),
+        ("gen-linear-borrow-move", "(let ((x (Linear 5))) (let ((r (borrow x))) (move x)) 0)\n"),
+        ("gen-linear-mut-twice", "(let ((x (Linear 5))) (mut-borrow x) (mut-borrow x) 0)\n"),
+        ("gen-adt-field", '(define-type (P) (MkP Int)) (display (MkP "s"))\n'),
+        ("gen-adt-field-ok", "(define-type (P) (MkP Int)) (display (match (MkP 3) ((MkP n) n)))\n"),
+        ("gen-catch-linear", '(display (try (let ((x (Linear 6))) (move x) (move x) 0) (catch (e) "caught")))\n'),
+        ("gen-check-bad-int", '(display (check "s" Int))\n'),
+        ("gen-check-ok-string", '(display (check "s" String))\n'),
+        ("gen-check-ok-int", "(display (check 42 Int))\n"),
+        ("gen-try-check", '(display (try (check "s" Int) (catch (e) "caught")))\n'),
+        ("gen-check-numeric-string", '(display (check "12" Int))\n'),
+        ("gen-check-bool-string", "(display (check #t String))\n"),
+        ("gen-check-float-int", "(display (check 2 Float))\n"),
+        ("gen-cast-int-float", "(display (cast 2 Float))\n"),
+        ("gen-param-float-int", "(define (f (: x Float)) x) (display (f 2))\n"),
+        ("gen-param-int-float", "(define (f (: x Int)) x) (display (f 2.5))\n"),
+        ("gen-match-empty", "(display (match (list) ((list a b) 1) (else 2)))\n"),
+        ("gen-match-wild", "(display (match 9 ((A x) 0) (_ 3)))\n"),
+        ("gen-linear-global", "(define g (Linear 8)) (move g) (display (borrow g))\n"),
+        ("gen-linear-closure", "(define h (let ((x (Linear 9))) (move x) (lambda () x))) (display (h))\n"),
+        ("gen-annot-bad", "(: x Int 1.5)\n"),
+        ("gen-check-any", "(display (check (list 1) Any))\n"),
+    ]
+    return out
+
+
+GENERATED = _generated_snippets()
+assert len(GENERATED) >= 74, len(GENERATED)

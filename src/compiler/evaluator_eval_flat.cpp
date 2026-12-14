@@ -11661,7 +11661,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
     {
         auto actual_tag = runtime_type_tag(*child_result);
         std::uint8_t expected_code = kNoAnnotationTag;
-        if (type_registry_ && annot_id < f->size()) {
+        // Issue #5936: prefer the annotation name (the contract) over the
+        // stamped node type; `(check "s" Int)` stamps String on the node.
+        {
+            auto type_name = p->resolve(static_cast<aura::ast::SymId>(v.sym_id));
+            expected_code = annotation_tag_from_name(type_name);
+        }
+        if (expected_code == kNoAnnotationTag && type_registry_ && annot_id < f->size()) {
             auto expected_type_id = f->type_id(annot_id);
             if (expected_type_id != 0) {
                 auto& treg = *static_cast<aura::core::TypeRegistry*>(type_registry_);

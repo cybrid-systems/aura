@@ -2301,6 +2301,43 @@ NodeId parse_check(ParserState& s) {
         return id;
     }
 
+    // Issue #5936: the historical `(check expr Type)` spelling (no `:`) is
+    // the type-check form too. It used to parse as a call to a primitive
+    // named `check` with `Type` as an unbound argument, so plain/JIT exited
+    // 4 and --ir returned the truthiness primitive's 1.
+    if (s.lex.peek().kind == TokenKind::Identifier) {
+        const std::string_view type_text = s.lex.peek().text;
+        const bool type_like = type_text == "Int" || type_text == "String" || type_text == "Bool" ||
+                               type_text == "Float" || type_text == "Any" || type_text == "Void" ||
+                               type_text == ":?" || type_text == "_";
+        s.lex.consume(); // TypeName or first extra argument
+        if (type_like && s.lex.peek().kind == TokenKind::RParen) {
+            s.lex.consume();
+            auto type_sym = s.pool.intern(type_text);
+            auto id = s.flat.add_type_annotation(type_sym, expr);
+            s.flat.set_loc(id, tok.line, tok.column);
+            return id;
+        }
+        // Not the two-argument type form: `check` is a regular function
+        // with the consumed identifier as its second argument.
+        auto check_sym2 = s.pool.intern("check");
+        auto func2 = s.flat.add_variable(check_sym2);
+        std::vector<NodeId> args2;
+        args2.push_back(expr);
+        args2.push_back(s.flat.add_variable(s.pool.intern(type_text)));
+        while (s.lex.peek().kind != TokenKind::RParen && !s.lex.eof()) {
+            auto arg2 = parse_expr(s);
+            if (arg2 == NULL_NODE)
+                break;
+            args2.push_back(arg2);
+        }
+        if (s.lex.peek().kind == TokenKind::RParen)
+            s.lex.consume();
+        auto call2 = s.flat.add_call(func2, args2);
+        s.flat.set_loc(call2, tok.line, tok.column);
+        return call2;
+    }
+
     // Not a valid type annotation — treat (check ...) as regular function call
     // Build a Call node with 'check' as the operator
     auto check_sym = s.pool.intern("check");
