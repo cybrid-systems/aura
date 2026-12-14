@@ -1159,8 +1159,10 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                 }
                 // #5736: one flag-word load covers SATB, card barrier, and arena promotion.
                 const auto barrier = aura_gc_barrier_load();
-                if ((barrier & kAuraGcBarrierSatb) != 0)
+                if ((barrier & kAuraGcBarrierSatb) != 0) {
                     ev.gc_satb_write_slow(pairs.load_car(PairSlotId::from_size(idx)));
+                    ev.inc_gc_satb_push(a[1]);
+                }
                 (void)pairs.store_car(PairSlotId::from_size(idx), a[1]);
                 if ((barrier & kAuraGcBarrierCard) != 0)
                     ev.gc_card_mark_pair(idx, a[1]);
@@ -1204,6 +1206,7 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                 const auto barrier = aura_gc_barrier_load();
                 if ((barrier & kAuraGcBarrierSatb) != 0)
                     ev.gc_satb_write_slow(EvalValue{g_pair_slots[idx]->car});
+                ev.inc_gc_satb_push(a[1]);
                 g_pair_slots[idx]->car = a[1].val;
                 if ((barrier & kAuraGcBarrierCard) != 0)
                     ev.gc_card_mark_jit_pair(a[1]);
@@ -1254,8 +1257,10 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                                                aura::diag::ErrorKind::EffectDenied);
                 }
                 const auto barrier = aura_gc_barrier_load();
-                if ((barrier & kAuraGcBarrierSatb) != 0)
+                if ((barrier & kAuraGcBarrierSatb) != 0) {
                     ev.gc_satb_write_slow(pairs.load_cdr(PairSlotId::from_size(idx)));
+                    ev.inc_gc_satb_push(a[1]);
+                }
                 (void)pairs.store_cdr(PairSlotId::from_size(idx), a[1]);
                 if ((barrier & kAuraGcBarrierCard) != 0)
                     ev.gc_card_mark_pair(idx, a[1]);
@@ -1291,6 +1296,7 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                 const auto barrier = aura_gc_barrier_load();
                 if ((barrier & kAuraGcBarrierSatb) != 0)
                     ev.gc_satb_write_slow(EvalValue{g_pair_slots[idx]->cdr});
+                ev.inc_gc_satb_push(a[1]);
                 g_pair_slots[idx]->cdr = a[1].val;
                 if ((barrier & kAuraGcBarrierCard) != 0)
                     ev.gc_card_mark_jit_pair(a[1]);

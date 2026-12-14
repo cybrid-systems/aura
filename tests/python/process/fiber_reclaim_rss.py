@@ -170,6 +170,44 @@ class CodecInflightRss5928(unittest.TestCase):
         self.assertLess(on_peak, 400, on_peak)
 
 
+class ThreadFiberHashIntegrity5987(unittest.TestCase):
+    def test_thread_fiber_hash_and_string_isolated_under_churn(self) -> None:
+        # Issue #5987: concurrent thread fibers parse/build hash payloads and
+        # mutate containers while the incremental collector marks/sweeps.
+        # A missed incoming-value barrier drops a live string (hash-ref of a
+        # replaced key returns "", or another fiber's field value leaks in).
+        prog = r"""
+(define NF 8)
+(define ITERS 800)
+(define (body id)
+  (lambda ()
+    (let ((h (make-hash))
+          (v (make-vector 4 ""))
+          (p (cons "" "")))
+      (hash-set! h "k" "init")
+      (let loop ((i 0) (bad 0))
+        (if (< i ITERS)
+          (let ((s (string-append "payload-" (number->string i))))
+            (hash-set! h "k" s)
+            (vector-set! v 0 s)
+            (set-car! p s)
+            (set-cdr! p s)
+            (loop (+ i 1)
+                  (+ bad (if (and (equal? (hash-ref h "k" #f) s)
+                                  (equal? (vector-ref v 0) s)
+                                  (equal? (car p) s)
+                                  (equal? (cdr p) s))
+                             0 1))))
+        bad)))))
+(define fs (map (lambda (id) (fiber:spawn (body id))) (iota NF)))
+(define rs (map (lambda (f) (fiber:join f)) fs))
+(display "bad=") (display (apply + rs)) (newline)
+"""
+        for round_index in range(5):
+            _peak, out = run_source_peak(prog)
+            self.assertEqual(out, "bad=0", f"round {round_index}: {out}")
+
+
 class FiberReclaimScheduler5925(unittest.TestCase):
     def test_scheduler_backend_reclaims_during_fiber_run(self) -> None:
         # Issue #5925: the M:N scheduler runs the root program as a fiber.

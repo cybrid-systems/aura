@@ -1035,8 +1035,10 @@ void RegSplitParts::register_vector_core_primitives(
                     aura::diag::ErrorKind::EffectDenied);
             }
             const auto barrier = aura_gc_barrier_load();
-            if ((barrier & kAuraGcBarrierSatb) != 0)
+            if ((barrier & kAuraGcBarrierSatb) != 0) {
                 ev.gc_satb_write_slow(vector_heap[idx][pos]);
+                ev.inc_gc_satb_push(a[2]);
+            }
             vector_heap[idx][pos] = a[2];
             if ((barrier & kAuraGcBarrierCard) != 0)
                 ev.gc_card_mark_vector(idx, a[2]);
@@ -1378,6 +1380,7 @@ void RegSplitParts::register_vector_seq_primitives(
             if ((barrier & kAuraGcBarrierSatb) != 0) {
                 for (const auto& slot : vector_heap[idx])
                     ev.gc_satb_write_slow(slot);
+                ev.inc_gc_satb_push(a[1]);
             }
             for (auto& slot : vector_heap[idx])
                 slot = a[1];
@@ -1689,8 +1692,13 @@ void RegSplitParts::register_vector_mutate_primitives(
             const auto slot =
                 eval_hash_probe(ht, kh, a[1], string_heap, &pairs, &vector_heap, &ev, "hash-set!");
             if (slot != kNoHashSlot) {
-                if ((barrier & kAuraGcBarrierSatb) != 0)
+                if ((barrier & kAuraGcBarrierSatb) != 0) {
                     ev.gc_satb_write_slow(EvalValue{ht->values()[slot]});
+                    // Issue #5987: the marker may already have scanned this
+                    // table; shade the incoming value as well (it can be an
+                    // old object held only in a temporary).
+                    ev.inc_gc_satb_push(a[2]);
+                }
                 ht->values()[slot] = a[2].val;
                 if ((barrier & kAuraGcBarrierCard) != 0)
                     ev.gc_card_mark_hash(hidx, a[1], a[2]);

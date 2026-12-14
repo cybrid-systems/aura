@@ -242,6 +242,11 @@ CASES = (
         "fiber_reclaim_rss.CodecInflightRss5928.test_concurrent_codec_decodes_do_not_starve_gc",
     ),
     (
+        5987,
+        "thread fiber hash and string isolated under churn",
+        "fiber_reclaim_rss.ThreadFiberHashIntegrity5987.test_thread_fiber_hash_and_string_isolated_under_churn",
+    ),
+    (
         5925,
         "scheduler backend reclaims during fiber run",
         "fiber_reclaim_rss.FiberReclaimScheduler5925.test_scheduler_backend_reclaims_during_fiber_run",
