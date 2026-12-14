@@ -130,6 +130,129 @@ using types::make_string;
 using types::make_vector;
 using types::make_void;
 
+// Issue #5945: canonical type-expression printer for .aura-type files.
+// Uses the same `(-> …)`, `(List T)`, `(Vector T)`, `(Hash K V)`,
+// `(Variant …)`, `(forall a …)` syntax the signature loader/injector parse.
+static std::string format_sig_type(aura::core::TypeRegistry& treg, aura::core::TypeId t,
+                                   int depth = 0) {
+    if (!t.valid() || depth > 24)
+        return "Any";
+    using aura::core::TypeTag;
+    switch (treg.tag_of(t)) {
+        case TypeTag::INT:
+            return "Int";
+        case TypeTag::BOOL:
+            return "Bool";
+        case TypeTag::STRING:
+            return "String";
+        case TypeTag::FLOAT:
+            return "Float";
+        case TypeTag::VOID:
+            return "Void";
+        case TypeTag::DYNAMIC:
+            return "Any";
+        case TypeTag::TYPE_VAR: {
+            auto name = treg.name_of(t);
+            if (name.empty() || (name.size() > 3 && name.substr(0, 3) == "__t"))
+                return "Any";
+            return std::string(name);
+        }
+        case TypeTag::FUNC: {
+            // Collapse the homogeneous pair chain produced by (list …):
+            // (a -> (a -> … -> Any)) prints as (List a).
+            {
+                std::vector<aura::core::TypeId> elems;
+                aura::core::TypeId cur = t;
+                bool chain = true;
+                while (chain) {
+                    auto* f = treg.func_of(cur);
+                    if (f == nullptr || f->args.size() != 1) {
+                        chain = false;
+                        break;
+                    }
+                    elems.push_back(f->args[0]);
+                    cur = f->ret;
+                    if (treg.tag_of(cur) == TypeTag::DYNAMIC)
+                        break;
+                }
+                if (chain && elems.size() >= 1 && treg.tag_of(cur) == TypeTag::DYNAMIC) {
+                    const auto first = format_sig_type(treg, elems[0], depth + 1);
+                    bool same = true;
+                    for (auto e : elems)
+                        if (format_sig_type(treg, e, depth + 1) != first) {
+                            same = false;
+                            break;
+                        }
+                    if (same)
+                        return "(List " + first + ")";
+                }
+            }
+            auto* ft = treg.func_of(t);
+            if (ft == nullptr)
+                return "Any";
+            std::string out = "(->";
+            for (auto a : ft->args)
+                out += " " + format_sig_type(treg, a, depth + 1);
+            out += " " + format_sig_type(treg, ft->ret, depth + 1) + ")";
+            return out;
+        }
+        case TypeTag::FORALL: {
+            auto* f = treg.forall_of(t);
+            if (f == nullptr)
+                return "Any";
+            auto vname = treg.name_of(f->var);
+            std::string v = (!vname.empty() && !(vname.size() > 3 && vname.substr(0, 3) == "__t"))
+                                ? std::string(vname)
+                                : std::string("a");
+            return "(forall " + v + " " + format_sig_type(treg, f->body, depth + 1) + ")";
+        }
+        case TypeTag::LINEAR: {
+            auto* l = treg.linear_of(t);
+            return l == nullptr ? "Any"
+                                : "(Linear " + format_sig_type(treg, l->inner, depth + 1) + ")";
+        }
+        case TypeTag::VARIANT: {
+            auto* vt = treg.variant_of(t);
+            if (vt == nullptr)
+                return std::string(treg.format_type(t));
+            std::string out = "(Variant";
+            for (auto& [name, fields] : vt->variants) {
+                out += " (" + name;
+                for (auto f : fields)
+                    out += " " + format_sig_type(treg, f, depth + 1);
+                out += ")";
+            }
+            return out + ")";
+        }
+        case TypeTag::VECTOR:
+            return std::string(treg.format_type(t));
+        case TypeTag::HASH:
+            return std::string(treg.format_type(t));
+        default:
+            return std::string(treg.format_type(t));
+    }
+}
+
+static std::string signature_for_value(aura::core::TypeRegistry& treg,
+                                       aura::core::TypeId val_type) {
+    if (treg.func_of(val_type) != nullptr || treg.forall_of(val_type) != nullptr) {
+        std::unordered_set<std::string> seen;
+        std::vector<aura::core::TypeId> fvs;
+        for (auto fv : treg.free_vars(val_type)) {
+            if (treg.tag_of(fv) != aura::core::TypeTag::TYPE_VAR || fv.index == 0)
+                continue;
+            auto nm = treg.name_of(fv);
+            if (nm.empty() || (nm.size() > 3 && nm.substr(0, 3) == "__t"))
+                continue;
+            if (seen.insert(std::string(nm)).second)
+                fvs.push_back(fv);
+        }
+        for (auto it = fvs.rbegin(); it != fvs.rend(); ++it)
+            val_type = treg.register_forall(*it, val_type);
+    }
+    return format_sig_type(treg, val_type, 0);
+}
+
 void RegSplitParts::register_declare_type_primitive(PrimRegistrar add, Evaluator& ev) {
     // 示例: (declare-type add "Int Int" "Int") → add: (Int, Int) -> Int
     // 这些签名在 typecheck-current 时注入到类型环境中。
@@ -247,40 +370,11 @@ void RegSplitParts::register_generate_type_sigs_primitive(PrimRegistrar add, Eva
                 type_sig_path = type_sig_path.substr(0, dot_pos) + ".aura-type";
         }
 
-        std::function<std::string(std::uint32_t)> type_name_for =
-            [&](std::uint32_t tid) -> std::string {
-            auto t = aura::core::TypeId{tid, 1};
-            auto tag = treg.tag_of(t);
-            switch (tag) {
-                case aura::core::TypeTag::INT:
-                    return "Int";
-                case aura::core::TypeTag::BOOL:
-                    return "Bool";
-                case aura::core::TypeTag::STRING:
-                    return "String";
-                case aura::core::TypeTag::FLOAT:
-                    return "Float";
-                case aura::core::TypeTag::VOID:
-                    return "Void";
-                case aura::core::TypeTag::FUNC: {
-                    if (auto* ft = treg.func_of(t)) {
-                        std::string s;
-                        for (auto& a : ft->args) {
-                            if (!s.empty())
-                                s += " ";
-                            s += type_name_for(a.index);
-                        }
-                        s += " -> " + type_name_for(ft->ret.index);
-                        return s;
-                    }
-                    return "Any";
-                }
-                default:
-                    return "Any";
-            }
+        auto type_name_for = [&](aura::core::TypeId t) -> std::string {
+            return format_sig_type(treg, t, 0);
         };
 
-        std::string body;
+        std::string body = ";; aura-type-format 2\n";
         std::size_t written = 0;
         for (auto& name : fn_names) {
             auto it = define_map.find(name);
@@ -295,7 +389,7 @@ void RegSplitParts::register_generate_type_sigs_primitive(PrimRegistrar add, Eva
                 if (val_type.valid() && val_type.index != 0) {
                     body += name;
                     body += ": ";
-                    body += type_name_for(val_type.index);
+                    body += signature_for_value(treg, val_type);
                     body += "\n";
                     ++written;
                 }
@@ -396,7 +490,7 @@ void RegSplitParts::register_check_module_signature_primitive(PrimRegistrar add,
                     auto val_id = nv.child(0);
                     auto val_type = tc.infer_flat(flat, pool, val_id, diag);
                     if (val_type.valid() && val_type.index != 0) {
-                        fn_infos.push_back({name, treg.format_type(val_type)});
+                        fn_infos.push_back({name, signature_for_value(treg, val_type)});
                     }
                 }
             }
@@ -426,24 +520,35 @@ void RegSplitParts::register_check_module_signature_primitive(PrimRegistrar add,
         if (read_regular_nofollow(sig_gated, sig_text, ev, "check-module-signature")) {
             std::istringstream tf(sig_text);
             std::string line;
+            bool first_line = true;
             while (std::getline(tf, line)) {
-                // Issue #2578: namespaced names (orch:parallel) contain
-                // ':'. Split on last ':' before "->" (not first ':').
-                auto arrow = line.find("->");
-                if (arrow == std::string::npos)
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                    line.pop_back();
+                if (line.empty())
                     continue;
-                auto colon = line.rfind(':', arrow);
+                if (line.starts_with(";;")) {
+                    if (first_line && line.starts_with(";; aura-type-format ")) {
+                        const auto ver = line.size() > 20 ? line.substr(20) : std::string();
+                        if (ver != "2")
+                            std::println(std::cerr,
+                                         "check-module-signature: unsupported signature format "
+                                         "'{}' (reading v1/v2 syntax)",
+                                         ver);
+                    }
+                    first_line = false;
+                    continue;
+                }
+                first_line = false;
+                auto colon = line.find(':');
                 if (colon == std::string::npos)
                     continue;
                 auto name = line.substr(0, colon);
-                name.erase(name.find_last_not_of(" \t\r") + 1);
-                auto params_str = line.substr(colon + 1, arrow - colon - 1);
-                params_str.erase(0, params_str.find_first_not_of(" \t\r"));
-                params_str.erase(params_str.find_last_not_of(" \t\r") + 1);
-                auto ret_str = line.substr(arrow + 2);
-                ret_str.erase(0, ret_str.find_first_not_of(" \t\r"));
-                ret_str.erase(ret_str.find_last_not_of(" \t\r\n") + 1);
-                sig_decls.push_back({name, params_str + " -> " + ret_str});
+                name.erase(name.find_last_not_of(" \t") + 1);
+                auto rest = line.substr(colon + 1);
+                rest.erase(0, rest.find_first_not_of(" \t"));
+                rest.erase(rest.find_last_not_of(" \t") + 1);
+                if (!name.empty() && !rest.empty())
+                    sig_decls.push_back({name, rest});
             }
         }
 
@@ -453,27 +558,12 @@ void RegSplitParts::register_check_module_signature_primitive(PrimRegistrar add,
         for (auto& sd : sig_decls) {
             bool found = false;
             bool match = false;
+            std::string inferred;
             for (auto& fi : fn_infos) {
                 if (fi.name == sd.name) {
                     found = true;
-                    // treg.format_type 返回 "(Int Int -> Int)"，sd.decl_type 是 "Int Int -> Int"
-                    // 标准化比较：去掉 format_type 中的括号
-                    std::string fmt = fi.inferred_type;
-                    // format_type 像 "(Int Int -> Int)"，去掉首尾括号
-                    if (fmt.size() >= 2 && fmt.front() == '(' && fmt.back() == ')')
-                        fmt = fmt.substr(1, fmt.size() - 2);
-                    // 替换类型变量 __tN 为 Any（未标注类型时推断出 "__t0 -> __t0"）
-                    for (auto ci = fmt.find("__t"); ci != std::string::npos;
-                         ci = fmt.find("__t", ci)) {
-                        auto end = ci + 3;
-                        while (end < fmt.size() && (std::isalnum(fmt[end]) || fmt[end] == '_'))
-                            ++end;
-                        fmt.replace(ci, end - ci, "Any");
-                        ci += 3;
-                    }
-                    if (fmt == sd.decl_type) {
-                        match = true;
-                    }
+                    inferred = fi.inferred_type;
+                    match = (inferred == sd.decl_type);
                     break;
                 }
             }
@@ -482,32 +572,8 @@ void RegSplitParts::register_check_module_signature_primitive(PrimRegistrar add,
                              sd.name);
                 ++missing;
             } else if (!match) {
-                // 查找推断的类型字符串
-                std::string inferred_fmt;
-                for (auto& fi2 : fn_infos) {
-                    if (fi2.name == sd.name) {
-                        auto f = fi2.inferred_type;
-                        if (f.size() >= 2 && f.front() == '(' && f.back() == ')')
-                            f = f.substr(1, f.size() - 2);
-                        // 替换类型变量 __tN 为 Any
-                        std::string clean;
-                        for (std::size_t ci = 0; ci < f.size(); ++ci) {
-                            if (f[ci] == '_' && ci + 3 < f.size() && f[ci + 1] == '_' &&
-                                f[ci + 2] == 't') {
-                                clean += "Any";
-                                while (ci < f.size() && (std::isalnum(f[ci]) || f[ci] == '_'))
-                                    ++ci;
-                                --ci;
-                            } else {
-                                clean += f[ci];
-                            }
-                        }
-                        inferred_fmt = clean;
-                        break;
-                    }
-                }
                 std::println(std::cerr, "  MISMATCH '{}': declared '{}', inferred '{}'", sd.name,
-                             sd.decl_type, inferred_fmt);
+                             sd.decl_type, inferred);
                 ++mismatched;
             } else {
                 ++matched;

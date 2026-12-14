@@ -646,6 +646,130 @@ class TypeMatrix(unittest.TestCase):
 
         # Existing mutate:rebind gate code path is untouched by this change.
 
+    def test_5945_cross_module_signatures(self) -> None:
+        """Issue #5945: full .aura-type signatures and cross-module propagation."""
+        import os
+        import tempfile
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("AURA")}
+        env["PATH"] = os.environ.get("PATH", "")
+
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            lib = work / "lib.aura"
+            lib.write_text("(define (f x) (+ x 1))\n(export f)\n", encoding="utf-8")
+            main = work / "main.aura"
+            main.write_text(
+                '(require "lib")\n(display (string-length (f 1)))\n(newline)\n',
+                encoding="utf-8",
+            )
+            done = subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(main)],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 1, blob)
+            self.assertIn("expected String, got Int", blob)
+            self.assertNotIn("got ?", blob)
+
+            lib.write_text('(define (f x) "s")\n(export f)\n', encoding="utf-8")
+            main2 = work / "main2.aura"
+            main2.write_text('(require "lib")\n(display (+ 1 (f 1)))\n(newline)\n', encoding="utf-8")
+            done2 = subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(main2)],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            blob2 = done2.stdout + done2.stderr
+            self.assertEqual(done2.returncode, 1, blob2)
+            self.assertIn("arithmetic operands Int and String", blob2)
+
+            mod = work / "mod.aura"
+            mod.write_text(
+                "(define (mk x) (list x x))\n(export mk)\n"
+                "(define-type (Box a) (MkBox a))\n"
+                "(define (box x) (MkBox x))\n(export box)\n"
+                "(define (id x) x)\n(export id)\n",
+                encoding="utf-8",
+            )
+            gen = work / "gen.aura"
+            gen.write_text(f'(display (generate-type-sigs "{mod}"))\n', encoding="utf-8")
+            run_env = env.copy()
+            run_env["AURA_SANDBOX"] = "off"
+            run_env["AURA_PIPELINE_STRICT"] = "0"
+            done = subprocess.run(
+                [str(AURA_BIN), "--preset", "dev", "--quiet", str(gen)],
+                cwd=work,
+                env=run_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            sig = work / "mod.aura-type"
+            self.assertTrue(sig.exists(), done.stdout + done.stderr)
+            text = sig.read_text(encoding="utf-8")
+            lines = text.splitlines()
+            self.assertEqual(lines[0], ";; aura-type-format 2")
+            by_name = {
+                line.split(":", 1)[0]: line.split(":", 1)[1].strip()
+                for line in lines
+                if ":" in line and not line.startswith(";;")
+            }
+            self.assertIn("(List x)", by_name["mk"])
+            self.assertIn("(Variant (MkBox x))", by_name["box"])
+            self.assertIn("(forall x", by_name["id"])
+            for name in ("mk", "box", "id"):
+                self.assertNotIn("Any", by_name[name], f"{name}: {by_name[name]}")
+
+            chk = work / "chk.aura"
+            chk.write_text(f'(display (check-module-signature "{mod}"))\n', encoding="utf-8")
+            done = subprocess.run(
+                [str(AURA_BIN), "--preset", "dev", "--quiet", str(chk)],
+                cwd=work,
+                env=run_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            cblob = done.stdout + done.stderr
+            self.assertIn("3/0/0", cblob)
+            self.assertIn("#t", done.stdout)
+
+            mod.write_text(
+                "(define (mk x) x)\n(export mk)\n"
+                "(define-type (Box a) (MkBox a))\n"
+                "(define (box x) (MkBox x))\n(export box)\n"
+                "(define (id x) x)\n(export id)\n",
+                encoding="utf-8",
+            )
+            done = subprocess.run(
+                [str(AURA_BIN), "--preset", "dev", "--quiet", str(chk)],
+                cwd=work,
+                env=run_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            cblob2 = done.stdout + done.stderr
+            self.assertIn("MISMATCH 'mk'", cblob2)
+
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        for needle in ("aura-type-format 2", "Cross-module signatures"):
+            self.assertIn(needle, doc)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

@@ -112,6 +112,20 @@ redefinition location plus any affected call, and emits a
 `rechecked N dependent definition(s)` note. A redefinition with the same
 type produces no diagnostic.
 
+### Cross-module signatures
+
+`.aura-type` files start with `;; aura-type-format 2` and store one
+canonical type expression per exported name (`f: (-> Int Int)`,
+`mk: (forall x (List x))`, `box: (forall x (-> x (Variant (MkBox x))))`).
+`generate-type-sigs` prints the full inferred type (composites, ADT
+variants, `forall` polymorphic variables), never substituting `Any` for
+those shapes, and uses the registry's real `TypeId` generation. The
+loader still reads v1 `name: param1 param2 -> ret` lines and reports an
+unsupported header version explicitly. `require` injects the imported
+module's real signatures into the caller's type environment, and a
+changed export return type makes the dependent module's `--typecheck`
+fail.
+
 ### Type expressions
 
 Annotation positions (`(: name T)`, `(: name T e)`, lambda parameters and

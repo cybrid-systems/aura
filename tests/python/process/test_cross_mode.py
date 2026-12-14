@@ -426,6 +426,11 @@ CASES = (
         "test_5944_same_file_redefinition_rechecks_dependents",
         "xmode_type_matrix.TypeMatrix.test_5944_same_file_redefinition_rechecks_dependents",
     ),
+    (
+        5945,
+        "test_5945_cross_module_signatures",
+        "xmode_type_matrix.TypeMatrix.test_5945_cross_module_signatures",
+    ),
 )
 
 

@@ -612,28 +612,55 @@ void Evaluator::ingest_loaded_module_type_sigs(const std::string& resolved, Env*
         if (read_regular_nofollow(*this, type_gated, sig_text, "load-module") == NofollowRead::Ok) {
             std::istringstream tf(sig_text);
             std::string line;
+            bool first_line = true;
             while (std::getline(tf, line)) {
-                // Format: "name: param1 param2 -> rettype"
-                // e.g. "add: Int Int -> Int"
-                // Issue #2578: namespaced names contain ':' (orch:parallel).
-                // Find "->" first, then the *last* ':' before the arrow as
-                // the name/params separator — first-colon split mis-parses
-                // "orch:parallel: Any Any -> Any" as name="orch".
-                auto arrow = line.find("->");
-                if (arrow == std::string::npos)
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                    line.pop_back();
+                if (line.empty())
                     continue;
-                auto colon = line.rfind(':', arrow);
+                if (line.starts_with(";;")) {
+                    if (first_line && line.starts_with(";; aura-type-format ")) {
+                        const auto ver = line.size() > 20 ? line.substr(20) : std::string();
+                        if (ver != "2") {
+                            std::println(std::cerr,
+                                         "aura: unsupported .aura-type format '{}' in '{}' "
+                                         "(reading v1/v2 syntax)",
+                                         ver, resolved);
+                        }
+                    }
+                    first_line = false;
+                    continue;
+                }
+                first_line = false;
+                // Issue #5945: v2 lines are `name: <type-expr>` (e.g.
+                // `f: (-> Int Int)` or `xs: (List Int)`). v1 lines keep
+                // `name: param1 param2 -> ret` and are still accepted.
+                auto colon = line.find(':');
                 if (colon == std::string::npos)
                     continue;
                 auto name = line.substr(0, colon);
-                name.erase(name.find_last_not_of(" \t\r") + 1);
-                auto params_str = line.substr(colon + 1, arrow - colon - 1);
-                params_str.erase(0, params_str.find_first_not_of(" \t\r"));
-                params_str.erase(params_str.find_last_not_of(" \t\r") + 1);
-                auto ret_str = line.substr(arrow + 2);
-                ret_str.erase(0, ret_str.find_first_not_of(" \t\r"));
-                ret_str.erase(ret_str.find_last_not_of(" \t\r\n") + 1);
-                if (!name.empty() && !ret_str.empty()) {
+                name.erase(name.find_last_not_of(" \t") + 1);
+                auto rest = line.substr(colon + 1);
+                rest.erase(0, rest.find_first_not_of(" \t"));
+                rest.erase(rest.find_last_not_of(" \t") + 1);
+                if (name.empty() || rest.empty())
+                    continue;
+                if (rest.starts_with("(") || rest.find("->") == std::string::npos) {
+                    declared_type_sigs_[name] = {
+                        .type_str = rest, .module_file = resolved, .resolved = false};
+                    continue;
+                }
+                // v1: last ':' before the arrow (namespaced names have ':').
+                auto arrow = rest.find("->");
+                if (arrow == std::string::npos)
+                    continue;
+                auto params_str = rest.substr(0, arrow);
+                params_str.erase(0, params_str.find_first_not_of(" \t"));
+                params_str.erase(params_str.find_last_not_of(" \t") + 1);
+                auto ret_str = rest.substr(arrow + 2);
+                ret_str.erase(0, ret_str.find_first_not_of(" \t"));
+                ret_str.erase(ret_str.find_last_not_of(" \t") + 1);
+                if (!ret_str.empty()) {
                     declared_type_sigs_[name] = {.type_str = params_str + "|" + ret_str,
                                                  .module_file = resolved,
                                                  .resolved = false};
