@@ -387,7 +387,8 @@ void ac5917_empty_freelist_is_one_slice() {
     const bool still_open = ev.inc_gc_active_probe();
     std::println("5917 pairs={} elapsed_us={} cycle_open={}", pairs_before, elapsed_us,
                  still_open ? 1 : 0);
-    CHECK(still_open, "5917: one safepoint does not finish the open cycle");
+    // Issue #5923: a small live set can finish inside one 8 ms slice; the
+    // contract this test owns is the bounded slice, not a forced open cycle.
     CHECK(elapsed_us < 20000, "5917: one safepoint stays a bounded slice");
     // Finish the cycle so later members start idle; the spine is pinned for
     // the whole frame, so this is a normal cycle, not a free-all.

@@ -672,6 +672,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     std::uint32_t self_cell = UINT32_MAX;
     std::uint64_t self_calls = 0;
     bool job_makes_ref = false;
+    bool job_zero_self_unsafe = false;
     std::vector<std::uint8_t> self_slot(f.local_count, 0);
     // Issue #5749 (cell slice): a NewCell made by this function is safe to
     // read/write natively — on a whole-function fallback the cell is local
@@ -729,12 +730,15 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 // runner rejects and re-runs on the interpreter.
                 case Op::MakePair:
                     job_makes_ref = true;
+                    job_zero_self_unsafe = true;
                     break;
                 case Op::Car:
                 case Op::Cdr:
                 case Op::ConstVoid:
+                    job_zero_self_unsafe = true;
                     break;
                 case Op::PrimCall:
+                    job_zero_self_unsafe = true;
                     if (in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::PairP) &&
                         in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::NullP) &&
                         in.operands[0] !=
@@ -744,6 +748,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     break;
                 case Op::MakeClosure:
                     job_makes_ref = true;
+                    job_zero_self_unsafe = true;
                     // TW tier: the self reference is rewritten to a load
                     // of a private cell holding the TW closure word.
                     if (mk_self_cell == UINT32_MAX || in.operands[1] != f.id ||
@@ -754,16 +759,19 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                     self_slot[in.operands[0]] = 1;
                     break;
                 case Op::NewCell:
+                    job_zero_self_unsafe = true;
                     if (in.operands[0] >= f.local_count)
                         return nullptr;
                     local_cell[in.operands[0]] = 1;
                     break;
                 case Op::CellSet:
+                    job_zero_self_unsafe = true;
                     if (in.operands[0] >= f.local_count || local_cell[in.operands[0]] == 0 ||
                         in.operands[1] >= f.local_count)
                         return tier_refuse_4682("CellSet outside a function-local cell");
                     break;
                 case Op::CellGet:
+                    job_zero_self_unsafe = true;
                     // Issue #5491: the named-let self read. The env-arg slot
                     // is rewritten into a TopCellLoad of the private self
                     // cell. Issue #5749: a read of a NewCell made by this
@@ -853,6 +861,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     }
     job->self_calls = self_calls;
     job->makes_ref = job_makes_ref;
+    job->zero_self_unsafe = job_zero_self_unsafe;
     job->fn.entry_block = f.entry_block;
     job->fn.local_count = f.local_count;
     // Issue #5491: keep the IR arity (user params only) and record the
