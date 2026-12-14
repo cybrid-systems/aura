@@ -1,0 +1,4 @@
+;; Issue #5935: a closure that reads a moved binding raises ownership,
+;; never "unbound variable: x".
+(define f (let ((x (Linear 7))) (move x) (lambda () x)))
+(display (f))

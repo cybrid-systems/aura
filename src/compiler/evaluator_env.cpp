@@ -2619,9 +2619,10 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
     // recursive — nesting would deadlock. Same counter family as
     // #1478 (`linear_post_mutate_enforcements`).
     //
-    // On Moved capture: safe fallback to empty Env (globals still
-    // reachable) — matches INVALID_VERSION / OOB recovery shape so
-    // call sites never walk a frame with use-after-move tags.
+    // On Moved capture: Issue #5935 keeps the bindings and their linear
+    // state instead of returning an empty Env. The empty fallback turned a
+    // use-after-move inside a closure into "unbound variable"; the Variable
+    // read now sees state Moved and raises the ownership error.
     if (!linear_post_mutate_enforce(cl.env_id)) {
         ne.set_env_version(defuse_version_.load(std::memory_order_acquire));
         bump_dangling_env("materialize-linear");
@@ -3384,20 +3385,47 @@ bool Evaluator::linear_post_mutate_enforce(EnvId env_id) const noexcept {
     return true;
 }
 
-bool Evaluator::mark_linear_binding_moved(Env& env, aura::ast::SymId s) {
-    bool any = env.set_linear_ownership_state(s, linear_rt::Moved).has_value();
+bool Evaluator::mark_linear_binding_moved(Env& env, aura::ast::SymId sym) {
+    bool any = env.set_linear_ownership_state(sym, linear_rt::Moved).has_value();
     const EnvId pid = env.parent_id();
     if (pid != NULL_ENV_ID && pid < env_frames_.size()) {
         std::unique_lock<std::shared_mutex> wlock(
             env_frame_shards_[env_frame_shard_index(pid)].mu); // Issue #3900
         if (pid < env_frames_.size()) {
-            const bool wrote = env_frames_[pid].set_linear_ownership_state(s, linear_rt::Moved);
+            const bool wrote = env_frames_[pid].set_linear_ownership_state(sym, linear_rt::Moved);
             if (wrote)
                 drop_cap_snap_cache(pid);
             any = wrote || any;
         }
     }
     return any;
+}
+
+std::uint8_t Evaluator::linear_binding_state(const Env& env, aura::ast::SymId sym) const {
+    auto bs = env.bindings_symid();
+    auto st = env.bindings_linear_ownership_state();
+    for (std::size_t i = 0; i < bs.size(); ++i) {
+        if (bs[i].first == sym)
+            return i < st.size() ? st[i] : linear_rt::Untracked;
+    }
+    EnvId pid = env.parent_id();
+    while (pid != NULL_ENV_ID && pid < env_frames_.size()) {
+        std::shared_lock<std::shared_mutex> rlock(env_frame_shards_[env_frame_shard_index(pid)].mu);
+        if (pid >= env_frames_.size())
+            break;
+        const EnvFrame& fr = env_frames_[pid];
+        if (fr.bindings_linear_ownership_state_.size() != fr.bindings_symid_.size() &&
+            !fr.bindings_linear_ownership_state_.empty())
+            break;
+        for (std::size_t i = 0; i < fr.bindings_symid_.size(); ++i) {
+            if (fr.bindings_symid_[i].first == sym)
+                return i < fr.bindings_linear_ownership_state_.size()
+                           ? fr.bindings_linear_ownership_state_[i]
+                           : linear_rt::Untracked;
+        }
+        pid = fr.parent_id;
+    }
+    return linear_rt::Untracked;
 }
 
 bool Evaluator::mark_linear_binding_moved_by_name(Env& env, std::string_view name) {

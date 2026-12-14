@@ -2185,11 +2185,6 @@ export struct Closure {
     // package stack. The move operations must copy it; a defaulted move
     // would not, because this type defines its own.
     std::uint16_t package_frame = 0;
-    // Issue #5933: per-parameter annotation tags (0=Int, 1=String, 2=Bool,
-    // 4=Float, 255=none). apply_closure checks them at the call boundary;
-    // empty means no parameter carries an annotation.
-    std::vector<std::uint8_t> param_annotation_tags;
-
     Closure() = default;
     ~Closure() = default;
     Closure(const Closure&) = default;
@@ -2227,8 +2222,7 @@ export struct Closure {
         , must_deopt_before_next_call(o.must_deopt_before_next_call)
         , linear_state(o.linear_state)
         , workspace_epoch(o.workspace_epoch)
-        , package_frame(o.package_frame)
-        , param_annotation_tags(std::move(o.param_annotation_tags)) {
+        , package_frame(o.package_frame) {
         o.tombstone_for_views();
         o.must_deopt_before_next_call = false;
         o.linear_state = 0;
@@ -2252,7 +2246,6 @@ export struct Closure {
             linear_state = o.linear_state;
             workspace_epoch = o.workspace_epoch;
             package_frame = o.package_frame;
-            param_annotation_tags = std::move(o.param_annotation_tags);
             o.tombstone_for_views();
             o.must_deopt_before_next_call = false;
             o.linear_state = 0;
@@ -7655,8 +7648,11 @@ public:
     bool linear_post_mutate_enforce(EnvId env_id) const noexcept;
     // Issue #1539: test/helper — mark most-recent binding as Moved on Env
     // and its parent_id EnvFrame (if registered), for use-after-move tests.
-    bool mark_linear_binding_moved(Env& env, aura::ast::SymId s);
+    bool mark_linear_binding_moved(Env& env, aura::ast::SymId sym);
     bool mark_linear_binding_moved_by_name(Env& env, std::string_view name);
+    // Issue #5935: read a binding's runtime ownership state across the
+    // materialized Env and its EnvFrame parent chain (0=Untracked).
+    [[nodiscard]] std::uint8_t linear_binding_state(const Env& env, aura::ast::SymId sym) const;
     // Issue #1538: sweep all live env frames with linear_post_mutate_enforce.
     // Used by the combined post-mutation linear pipeline (with
     // post_mutation_invariant_check) so typed_mutate surfaces both

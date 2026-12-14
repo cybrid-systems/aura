@@ -1545,7 +1545,6 @@ struct TwCallMeta {
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
         c.package_frame = package_frame;
-        c.param_annotation_tags = param_annotation_tags;
         c.program = program;
         return c;
     }
@@ -1583,7 +1582,6 @@ struct TwCallMeta {
         must_deopt_before_next_call = c.must_deopt_before_next_call;
         workspace_epoch = c.workspace_epoch;
         package_frame = c.package_frame;
-        param_annotation_tags = c.param_annotation_tags;
         program = c.program;
         if (c.params.size() <= inline_params.size()) {
             for (std::size_t i = 0; i < c.params.size(); ++i)
@@ -1691,11 +1689,12 @@ namespace {
     }
 
     void tw_meta_store_5066(std::uint64_t instance, std::uint64_t cid, std::uint64_t epoch,
-                            const Closure& src) {
+                            const Closure& src, std::vector<std::uint8_t> tags) {
         auto& cache = tls_tw_meta_5066;
         for (auto& s : cache.slots) {
             if (s.ok && s.instance_id == instance && s.cid == cid) {
                 s.cl.assign(src);
+                s.cl.param_annotation_tags = std::move(tags);
                 s.epoch = epoch;
                 s.tier_ineligible = false;
                 s.fb_cooled_epoch = 0;
@@ -1714,6 +1713,7 @@ namespace {
             ++cache.clock;
         }
         slot->cl.assign(src);
+        slot->cl.param_annotation_tags = std::move(tags);
         slot->instance_id = instance;
         slot->cid = cid;
         slot->epoch = epoch;
@@ -4529,6 +4529,120 @@ static const char* annotation_tag_name(std::uint8_t tag) {
     }
 }
 
+// Issue #5933: per-closure parameter annotation tags. Kept outside
+// Closure/Evaluator so the GC-visible footprint is unchanged.
+thread_local std::unordered_map<std::uint64_t, std::vector<std::uint8_t>> tls_closure_tags_5933;
+static void set_closure_tags_5933(std::uint64_t cid, std::vector<std::uint8_t> tags) {
+    if (tags.empty())
+        return;
+    if (tls_closure_tags_5933.size() > 4096)
+        tls_closure_tags_5933.clear();
+    tls_closure_tags_5933[cid] = std::move(tags);
+}
+static std::vector<std::uint8_t> closure_tags_5933(std::uint64_t cid) {
+    auto it = tls_closure_tags_5933.find(cid);
+    return it == tls_closure_tags_5933.end() ? std::vector<std::uint8_t>{} : it->second;
+}
+
+// Issue #5935: runtime borrow scopes. A borrow is active while the
+// nearest enclosing let form still encloses the use. This keeps
+// (borrow x) in an inner let from leaking into a later move after that
+// let (m4:scope-end-move), while borrow-then-move inside the same let
+// is rejected.
+struct LinearBorrowRecord {
+    const aura::ast::FlatAST* flat = nullptr;
+    std::uint64_t generation = 0;
+    aura::ast::NodeId scope = aura::ast::NULL_NODE;
+    aura::ast::SymId sym = aura::ast::INVALID_SYM;
+    bool mut = false;
+};
+struct LinearMovedRecord {
+    const aura::ast::FlatAST* flat = nullptr;
+    std::uint64_t generation = 0;
+    aura::ast::SymId sym = aura::ast::INVALID_SYM;
+};
+thread_local std::vector<LinearBorrowRecord> tls_linear_borrows_5935;
+
+thread_local std::vector<LinearMovedRecord> tls_linear_moved_5935;
+
+static bool linear_name_is_moved(const aura::ast::FlatAST& flat, aura::ast::SymId sym) {
+    if (tls_linear_moved_5935.empty() || sym == aura::ast::INVALID_SYM)
+        return false;
+    const auto gen = static_cast<std::uint64_t>(flat.generation());
+    for (auto& r : tls_linear_moved_5935)
+        if (r.flat == &flat && r.generation == gen && r.sym == sym)
+            return true;
+    return false;
+}
+
+static void linear_note_moved(const aura::ast::FlatAST& flat, aura::ast::SymId sym) {
+    if (sym == aura::ast::INVALID_SYM || linear_name_is_moved(flat, sym))
+        return;
+    if (tls_linear_moved_5935.size() > 8192)
+        tls_linear_moved_5935.clear();
+    tls_linear_moved_5935.push_back({&flat, static_cast<std::uint64_t>(flat.generation()), sym});
+}
+
+static aura::ast::NodeId linear_borrow_scope(const aura::ast::FlatAST& flat,
+                                             aura::ast::NodeId node) {
+    using aura::ast::NodeTag;
+    auto cur = node;
+    for (int depth = 0; depth < 4096; ++depth) {
+        auto parent = flat.parent_of(cur);
+        if (parent == aura::ast::NULL_NODE || parent >= flat.size())
+            return aura::ast::NULL_NODE;
+        auto tag = flat.tag(parent);
+        if (tag == NodeTag::Let || tag == NodeTag::LetRec)
+            return parent;
+        cur = parent;
+    }
+    return aura::ast::NULL_NODE;
+}
+
+static bool linear_scope_encloses(const aura::ast::FlatAST& flat, aura::ast::NodeId node,
+                                  aura::ast::NodeId scope) {
+    if (scope == aura::ast::NULL_NODE)
+        return true;
+    auto cur = node;
+    for (int depth = 0; depth < 4096; ++depth) {
+        if (cur == scope)
+            return true;
+        auto parent = flat.parent_of(cur);
+        if (parent == aura::ast::NULL_NODE || parent >= flat.size())
+            return false;
+        cur = parent;
+    }
+    return false;
+}
+
+static bool linear_has_active_borrow(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
+                                     aura::ast::SymId sym, bool mut_only = false) {
+    const auto gen = static_cast<std::uint64_t>(flat.generation());
+    for (auto& rec : tls_linear_borrows_5935) {
+        if (rec.flat != &flat || rec.generation != gen || rec.sym != sym)
+            continue;
+        if (mut_only && !rec.mut)
+            continue;
+        if (linear_scope_encloses(flat, at, rec.scope))
+            return true;
+    }
+    return false;
+}
+
+static void linear_note_borrow(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
+                               aura::ast::SymId sym, bool mut) {
+    const auto gen = static_cast<std::uint64_t>(flat.generation());
+    if (tls_linear_borrows_5935.size() > 8192) {
+        std::erase_if(tls_linear_borrows_5935, [&](const LinearBorrowRecord& r) {
+            return r.flat == &flat && r.generation != gen;
+        });
+        if (tls_linear_borrows_5935.size() > 8192)
+            tls_linear_borrows_5935.clear();
+    }
+    tls_linear_borrows_5935.push_back({&flat, gen, linear_borrow_scope(flat, at), sym, mut});
+}
+
+
 std::optional<EvalValue>
 Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> args, Closure& cl_copy,
                                    const aura::ast::FlatAST* snap_flat_4765,
@@ -4568,10 +4682,11 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
     // blame, never a silent coercion. Float accepts an Int (widening).
     std::vector<EvalValue> converted_args;
     std::span<const EvalValue> bind_args = args;
-    if (!cl_copy.param_annotation_tags.empty()) {
-        const auto check_count = std::min(cl_copy.param_annotation_tags.size(), args.size());
+    const auto tag_contract = closure_tags_5933(cid);
+    if (!tag_contract.empty()) {
+        const auto check_count = std::min(tag_contract.size(), args.size());
         for (std::size_t i = 0; i < check_count; ++i) {
-            const auto code = cl_copy.param_annotation_tags[i];
+            const auto code = tag_contract[i];
             if (code == kNoAnnotationTag || code == 3)
                 continue;
             const auto& arg = args[i];
@@ -11397,12 +11512,30 @@ Evaluator::FlatStep Evaluator::eval_flat_on_linear_move(EvalFlatCursor& cur,
     if (v.children.empty())
         return FlatStep::ret(EvalResult(make_void()));
     const auto inner = v.child(0);
+    const auto inner_v = (inner != aura::ast::NULL_NODE && inner < f->size())
+                             ? f->get_core(inner)
+                             : aura::ast::NodeView{};
+    const auto sym =
+        inner_v.tag == aura::ast::NodeTag::Variable ? inner_v.sym_id : aura::ast::INVALID_SYM;
+    bool tracked = false;
+    if (sym != aura::ast::INVALID_SYM) {
+        tracked = linear_binding_state(eval_env, sym) != linear_rt::Untracked;
+        if (tracked && linear_name_is_moved(*f, sym)) {
+            return FlatStep::ret(
+                EvalResult(make_typed_error("cannot move — value already moved (double move)",
+                                            aura::diag::ErrorKind::TypeError)));
+        }
+        if (tracked && linear_has_active_borrow(*f, current_id, sym)) {
+            return FlatStep::ret(EvalResult(make_typed_error("cannot move — value is borrowed",
+                                                             aura::diag::ErrorKind::TypeError)));
+        }
+    }
     auto result = eval_flat(*f, *p, inner, eval_env);
     if (!result) [[unlikely]]
         return FlatStep::ret(result);
-    if (inner != aura::ast::NULL_NODE && inner < f->size() &&
-        f->get_core(inner).tag == aura::ast::NodeTag::Variable) {
-        (void)mark_linear_binding_moved(const_cast<Env&>(eval_env), f->get(inner).sym_id);
+    if (tracked) {
+        (void)mark_linear_binding_moved(const_cast<Env&>(eval_env), sym);
+        linear_note_moved(*f, sym);
     }
     return FlatStep::ret(result);
 
@@ -12337,10 +12470,18 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
             auto bind_guard = me.lock_bindings_exclusive();
             if (p)
                 me.set_pool(p);
-            if (v.sym_id != aura::ast::INVALID_SYM)
-                me.bind_symid(v.sym_id, make_cell(ci));
-            else
+            const std::uint8_t lin_state = (val_id != aura::ast::NULL_NODE && val_id < f->size() &&
+                                            f->get_core(val_id).tag == aura::ast::NodeTag::Linear)
+                                               ? linear_rt::Owned
+                                               : linear_rt::Untracked;
+            if (v.sym_id != aura::ast::INVALID_SYM) {
+                if (lin_state != linear_rt::Untracked)
+                    me.bind_symid_with_linear_state(v.sym_id, make_cell(ci), lin_state);
+                else
+                    me.bind_symid(v.sym_id, make_cell(ci));
+            } else {
                 me.bind(std::string(name), make_cell(ci));
+            }
         }
         if (is_closure(*vv)) {
             name_live_closure(as_closure_id(*vv), name);
@@ -12806,6 +12947,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
     auto* target = (temp_arena_ && in_task_context_) ? temp_arena_ : arena_;
     auto cid = next_id();
     auto body_id = v.children.empty() ? aura::ast::NULL_NODE : v.child(0);
+
     // P0: legacy env pointer removed. Register captured env in SoA for this
     // closure.
     // Issue #4350 / #4474: a closure created directly in top_
@@ -12917,9 +13059,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
         Closure cl{"", std::move(params), f, p, body_id, cap_id, dotted, target};
         cl.program = eval_program_owner;
         cl.arena_frame_id = req_arena_fid;
-        // Issue #5933: carry the parameter contract with the closure so
+        // Issue #5933: carry the parameter contract in the side table so
         // every apply checks it, independent of the caller's lowering path.
-        cl.param_annotation_tags.reserve(v.param_annotations.size());
+        std::vector<std::uint8_t> tag_contract;
+        tag_contract.reserve(v.param_annotations.size());
         for (auto ann_id : v.param_annotations) {
             std::uint8_t code = kNoAnnotationTag;
             if (ann_id != aura::ast::NULL_NODE) {
@@ -12927,8 +13070,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
                 if (av.tag == aura::ast::NodeTag::TypeAnnotation)
                     code = annotation_tag_from_name(p->resolve(av.sym_id));
             }
-            cl.param_annotation_tags.push_back(code);
+            tag_contract.push_back(code);
         }
+        if (std::ranges::any_of(tag_contract, [](std::uint8_t c) { return c != kNoAnnotationTag; }))
+            set_closure_tags_5933(cid, std::move(tag_contract));
         // Issue #1365: stamp bridge_epoch at construction
         stamp_closure_bridge_epoch(cl);
         // Issue #5532: a fresh cid is not in any TLS cache.
@@ -12979,6 +13124,12 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
     if (primitives_detail::t_fiber_cow_overlay_depth != 0 || flat == nullptr || pool == nullptr ||
         sym_id == aura::ast::INVALID_SYM)
         return false;
+    // Issue #5935: the fast read must not bypass the moved-binding check.
+    if (linear_name_is_moved(*flat, sym_id)) {
+        out = const_cast<Evaluator*>(this)->make_typed_error(
+            "use after move — linear value already consumed", aura::diag::ErrorKind::TypeError);
+        return true;
+    }
     if (eval_env.pool() == pool && &eval_env != &top_ && eval_env.binding_mirrors_aligned()) {
         if (auto loc = local_symid_fast_5838(eval_env, sym_id)) {
             if (!is_cell(*loc)) {
@@ -13064,6 +13215,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     auto& tail_env = cur.tail_env;
     auto& tco_pinned = cur.tco_pinned;
     auto& tco = cur.tco;
+    // Issue #5935: a moved linear binding is a runtime ownership error on
+    // every read. Guarded by the process-wide state flag so programs
+    // without Linear pay nothing.
+    if (linear_name_is_moved(*f, v.sym_id)) {
+        return FlatStep::ret(EvalResult(make_typed_error(
+            "use after move — linear value already consumed", aura::diag::ErrorKind::TypeError)));
+    }
     // Issue #5740/#5838 phase 2: local/top cell leaf read without the
     // string resolve or a reevaluation of this node.
     {
@@ -13937,7 +14095,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     return FlatStep::ret(std::unexpected(Diagnostic{
                         ErrorKind::InvalidClosure, "eval_flat: freed/tombstoned closure"}));
                 }
-                tw_meta_store_5066(tw_instance, cid, closure_epoch, it->second);
+                tw_meta_store_5066(tw_instance, cid, closure_epoch, it->second,
+                                   closure_tags_5933(cid));
                 if (auto* stored = tw_meta_lookup_5066(tw_instance, cid, closure_epoch))
                     copy_tw_meta_5066(cl, stored->cl);
                 tw_closure = true;
@@ -19012,11 +19171,46 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                 case aura::ast::NodeTag::Borrow:
                 case aura::ast::NodeTag::MutBorrow:
                 case aura::ast::NodeTag::Drop: {
-                    // Borrow/Drop: evaluate inner; Borrow may stamp Borrowed
-                    // in a follow-up. Drop leaves Moved stamping to Move.
+                    // Issue #5935: runtime ownership state machine. The
+                    // borrow is active while its nearest enclosing let
+                    // encloses the use (see linear_borrow_scope).
                     if (v.children.empty())
                         return EvalResult(make_void());
-                    return eval_flat(*f, *p, v.child(0), eval_env);
+                    const auto inner = v.child(0);
+                    const auto iv = (inner != aura::ast::NULL_NODE && inner < f->size())
+                                        ? f->get_core(inner)
+                                        : aura::ast::NodeView{};
+                    const auto sym =
+                        iv.tag == aura::ast::NodeTag::Variable ? iv.sym_id : aura::ast::INVALID_SYM;
+                    if (sym != aura::ast::INVALID_SYM) {
+                        const auto state = linear_binding_state(eval_env, sym);
+                        if (linear_name_is_moved(*f, sym)) {
+                            return EvalResult(make_typed_error(
+                                v.tag == aura::ast::NodeTag::Drop
+                                    ? "cannot drop — value already moved"
+                                    : (v.tag == aura::ast::NodeTag::Borrow
+                                           ? "cannot borrow — value already moved"
+                                           : "cannot mut-borrow — value already moved"),
+                                aura::diag::ErrorKind::TypeError));
+                        }
+                        if (state != linear_rt::Untracked && v.tag == aura::ast::NodeTag::Borrow &&
+                            linear_has_active_borrow(*f, current_id, sym, /*mut_only=*/true)) {
+                            return EvalResult(
+                                make_typed_error("cannot borrow — value is mutably borrowed",
+                                                 aura::diag::ErrorKind::TypeError));
+                        }
+                        if (state != linear_rt::Untracked &&
+                            v.tag == aura::ast::NodeTag::MutBorrow &&
+                            linear_has_active_borrow(*f, current_id, sym)) {
+                            return EvalResult(
+                                make_typed_error("cannot mut-borrow — value is already borrowed",
+                                                 aura::diag::ErrorKind::TypeError));
+                        }
+                        if (state != linear_rt::Untracked && v.tag != aura::ast::NodeTag::Drop)
+                            linear_note_borrow(*f, current_id, sym,
+                                               v.tag == aura::ast::NodeTag::MutBorrow);
+                    }
+                    return eval_flat(*f, *p, inner, eval_env);
                 }
                 default:
                     return std::unexpected(

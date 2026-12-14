@@ -1,0 +1,2 @@
+;; Issue #5935: reading a moved Linear is a runtime ownership error.
+(let ((x (Linear 42))) (move x) (display (+ x 1)))

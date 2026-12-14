@@ -1,0 +1,4 @@
+;; Issue #5935: the ownership error is catchable by try/catch.
+(display (try
+  (let ((x (Linear 42))) (move x) (move x) 0)
+  (catch (e) "caught")))

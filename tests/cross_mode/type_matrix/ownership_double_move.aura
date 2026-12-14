@@ -1,0 +1,2 @@
+;; Issue #5935: the second move of the same value is rejected.
+(let ((x (Linear 42))) (move x) (move x) (display "double-move-ok"))
