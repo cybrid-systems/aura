@@ -2083,6 +2083,17 @@ export class InferenceEngine {
     std::optional<aura::core::TypeId> synthesize_flat_container_call(aura::ast::FlatAST& flat,
                                                                      aura::ast::StringPool& pool,
                                                                      aura::ast::NodeView v);
+    // Issue #5941: resolve a canonical type expression (`Int`, `(List Int)`,
+    // `(-> Int Int)`, `(Hash String Int)`, an ADT application, …). Reports
+    // an unknown name (with a did-you-mean) when `report` is set.
+    std::optional<aura::core::TypeId> resolve_type_spec(std::string_view spec, bool report,
+                                                        aura::diag::SourceLocation loc);
+    // Issue #5941: instantiate an ADT definition with concrete type args.
+    aura::core::TypeId instantiate_adt_instance(const AdtCtorDef& def,
+                                                const std::vector<aura::core::TypeId>& args);
+    // Issue #5941: resolved type of a TypeAnnotation node (simple or compound).
+    aura::core::TypeId annotation_type(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+                                       aura::ast::NodeId id, bool report);
     aura::core::TypeId container_instance_type(aura::core::TypeTag tag, std::string_view prefix,
                                                std::string_view suffix);
     // Issue #5938: subject type of the innermost __match_tmp being

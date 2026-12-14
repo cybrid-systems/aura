@@ -826,6 +826,10 @@ def gen_typeck_stress():
     yield "(: map-fn (-> (-> Int Int) (List Int) (List Int)))"
     yield "(define map-fn (lambda (f lst) (map f lst)))"
     yield "(display (map-fn (lambda (x) (+ x 1)) '(1 2 3)))"
+    # Issue #5941: compound annotations and Float casts are legal input.
+    yield "(: xs (List Int))"
+    yield "(define xs (: xs (List Int) (list 1 2)))"
+    yield "(display (cast 1.5 Float))"
 
 
 # ═══════════════════════════════════════════════════════════

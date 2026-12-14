@@ -11642,6 +11642,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
     auto& tco = cur.tco;
     if (v.children.empty())
         return FlatStep::ret(EvalResult(make_void()));
+    // Issue #5941: (: name T) is a static declaration, not a value.
+    if (f->is_annot_declaration(current_id))
+        return FlatStep::ret(EvalResult(make_void()));
     auto annot_id = current_id;
     auto child_result = eval_flat(*f, *p, v.child(0), eval_env);
     if (!child_result)

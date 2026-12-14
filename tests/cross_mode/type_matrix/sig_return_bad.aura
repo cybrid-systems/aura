@@ -1,0 +1,4 @@
+(: h (-> Int String))
+(define (h n) (+ n 1))
+(display (h 1))
+(newline)

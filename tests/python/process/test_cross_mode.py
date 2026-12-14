@@ -406,6 +406,11 @@ CASES = (
         "test_5940_diagnostics_and_exit_code",
         "xmode_type_matrix.TypeMatrix.test_5940_diagnostics_and_exit_code",
     ),
+    (
+        5941,
+        "test_5941_compound_annotations_and_cast_registry",
+        "xmode_type_matrix.TypeMatrix.test_5941_compound_annotations_and_cast_registry",
+    ),
 )
 
 

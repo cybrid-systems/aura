@@ -441,6 +441,12 @@ static std::uint32_t lower_flat_type_annotation(
     const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache,
     std::vector<std::string>* cache_hits) {
+    // Issue #5941: (: name T) is a static declaration, not a value.
+    if (flat.is_annot_declaration(id)) {
+        auto slot = state.alloc_local();
+        state.emit(IROpcode::ConstI64, slot, 0, 0);
+        return slot;
+    }
     // Lower the inner expression first
     auto inner_slot = lower_flat_expr(state, flat, pool, v.child(0), cache, cache_hits);
     // Check if coercion is needed: compare annotation type_id with inner type_id

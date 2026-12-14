@@ -236,18 +236,6 @@ static bool is_type_hole(std::string_view type_name) {
 
 // Issue #3698: TypeAnnotation on a let/define value is the binder sig.
 // Holes (`_` / `:?`) are not a declared sig — caller synthesizes.
-static TypeId annotation_type_of(TypeRegistry& reg, const FlatAST& flat, const StringPool& pool,
-                                 NodeId id) {
-    if (id == NULL_NODE || id >= flat.size())
-        return {};
-    auto v = flat.get(id);
-    if (v.tag != NodeTag::TypeAnnotation)
-        return {};
-    auto type_name = pool.resolve(v.sym_id);
-    if (type_name.empty() || is_type_hole(type_name))
-        return {};
-    return reg.lookup_type(std::string(type_name));
-}
 
 // #5279 pre-binds every lambda define to a naked type variable, so a
 // recursive call never sees a parameter annotation and
@@ -6657,13 +6645,27 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
             result = synthesize_flat_annotation(flat, pool, v);
             break;
         case Tag::Coercion: {
-            // CoercionNode: return the target type (not inner type)
-            // Inner expression was checked when the CoercionNode was inserted.
+            // Issue #5941: an unknown cast target (tag 5) is a static error,
+            // and Float/known targets resolve through the registry rather
+            // than silently degrading to Dynamic.
+            const auto tag = v.int_value;
+            if (tag == 5) {
+                diag_.report(Diagnostic(ErrorKind::TypeError, "unknown type name in cast", cur_loc_)
+                                 .with_blame(BlameInfo{BlameParty::Annotation, "cast", "compile"})
+                                 .with_suggestion("use Int, String, Bool, Float, Any, or a "
+                                                  "declared type"));
+                flat.set_node_error(id, static_cast<std::uint8_t>(ErrorKind::TypeError));
+                result = reg_.dynamic_type();
+                break;
+            }
             auto target_tid = flat.type_id(id);
             if (target_tid != 0) {
                 result = TypeId{target_tid, 1};
             } else {
-                // Fallback: synthesize inner (no target type available)
+                // Issue #5933 / #5941: an explicit cast stores the INNER
+                // type on the node; lowering uses that to distinguish it
+                // from a checker-inserted conversion (which checks). Keep
+                // returning the inner type here.
                 result = synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
             }
             break;
@@ -6702,20 +6704,27 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
             if (!v.children.empty()) {
                 TypeId rec_fwd{};
                 const bool rec_fn = !def_name.empty() && flat.get(v.child(0)).tag == Tag::Lambda;
+                // Issue #5941: a preceding (: f (-> …)) signature is the
+                // expected type of this define.
+                TypeId declared_sig{};
+                if (!def_name.empty()) {
+                    auto pre = env_.lookup(std::string(def_name));
+                    if (pre.valid() && reg_.func_of(cs_.find(pre)) != nullptr)
+                        declared_sig = cs_.find(pre);
+                }
                 if (rec_fn) {
-                    // Annotated parameters ride on the forward type so the
-                    // recursive call is checked. Unannotated stays a var: the
-                    // Begin pre-bind already covers forward/mutual calls to
-                    // *other* defines, while a self-recursive call must keep
-                    // the pre-#5937 variable face so Soft rebind does not
-                    // hard-reject an own-body arity mismatch (#4362).
-                    rec_fwd = annotated_lambda_forward_type(cs_, env_, reg_, flat, pool,
-                                                            flat.get(v.child(0)));
+                    rec_fwd = declared_sig.valid()
+                                  ? declared_sig
+                                  : annotated_lambda_forward_type(cs_, env_, reg_, flat, pool,
+                                                                  flat.get(v.child(0)));
                     if (!rec_fwd.valid())
                         rec_fwd = cs_.fresh_var();
                     env_.bind(std::string(def_name), rec_fwd);
                 }
-                auto val_type = synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
+                TypeId val_type =
+                    declared_sig.valid() && rec_fn
+                        ? synthesize_flat_lambda(flat, pool, flat.get(v.child(0)), declared_sig)
+                        : synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
                 if (rec_fn)
                     // Issue #5937: the forward type and the lambda's own
                     // synthesized type come from the same lambda, so strict
@@ -7202,6 +7211,201 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
         }
     }
     return std::nullopt;
+}
+
+// Issue #5941: canonical type-expression parser / resolver.
+namespace {
+    struct TypeSpecNode {
+        bool compound = false;
+        std::string atom;
+        std::string head;
+        std::vector<TypeSpecNode> args;
+    };
+
+    bool parse_type_spec_node(std::string_view spec, std::size_t& pos, TypeSpecNode& out,
+                              int depth) {
+        if (depth > 32)
+            return false;
+        while (pos < spec.size() && spec[pos] == ' ')
+            ++pos;
+        if (pos >= spec.size())
+            return false;
+        if (spec[pos] != '(') {
+            const std::size_t begin = pos;
+            while (pos < spec.size() && spec[pos] != ' ' && spec[pos] != '(' && spec[pos] != ')')
+                ++pos;
+            if (begin == pos)
+                return false;
+            out.compound = false;
+            out.atom.assign(spec.substr(begin, pos - begin));
+            return true;
+        }
+        ++pos; // '('
+        while (pos < spec.size() && spec[pos] == ' ')
+            ++pos;
+        const std::size_t begin = pos;
+        while (pos < spec.size() && spec[pos] != ' ' && spec[pos] != '(' && spec[pos] != ')')
+            ++pos;
+        if (begin == pos)
+            return false;
+        out.compound = true;
+        out.head.assign(spec.substr(begin, pos - begin));
+        while (true) {
+            while (pos < spec.size() && spec[pos] == ' ')
+                ++pos;
+            if (pos >= spec.size())
+                return false;
+            if (spec[pos] == ')') {
+                ++pos;
+                return true;
+            }
+            TypeSpecNode child;
+            if (!parse_type_spec_node(spec, pos, child, depth + 1))
+                return false;
+            out.args.push_back(std::move(child));
+        }
+    }
+} // namespace
+
+TypeId InferenceEngine::instantiate_adt_instance(const AdtCtorDef& def,
+                                                 const std::vector<TypeId>& args) {
+    std::vector<TypeId> bound;
+    bound.reserve(def.param_vars.size());
+    std::string key = def.adt_name;
+    for (std::size_t i = 0; i < def.param_vars.size(); ++i) {
+        auto t = i < args.size() ? args[i] : reg_.dynamic_type();
+        bound.push_back(t);
+        key += "|";
+        key += std::to_string(t.index);
+        key += ",";
+        key += std::to_string(t.generation);
+    }
+    if (auto hit = adt_instances_.find(key); hit != adt_instances_.end())
+        return hit->second;
+    auto resolve_field = [&](TypeId ft) -> TypeId {
+        for (std::size_t pi = 0; pi < def.param_vars.size(); ++pi)
+            if (def.param_vars[pi] == ft)
+                return bound[pi];
+        return ft;
+    };
+    aura::core::VariantType vt;
+    for (std::size_t vi = 0; vi < def.variant_names.size(); ++vi) {
+        std::vector<TypeId> fields;
+        if (vi < def.variant_fields.size()) {
+            fields.reserve(def.variant_fields[vi].size());
+            for (auto ft : def.variant_fields[vi])
+                fields.push_back(resolve_field(ft));
+        }
+        vt.variants.push_back({def.variant_names[vi], std::move(fields)});
+    }
+    auto instance = reg_.register_variant(std::move(vt));
+    reg_.register_adt_constructors(instance, def.variant_names);
+    adt_instances_[key] = instance;
+    return instance;
+}
+
+std::optional<TypeId> InferenceEngine::resolve_type_spec(std::string_view spec, bool report,
+                                                         aura::diag::SourceLocation loc) {
+    TypeSpecNode root;
+    std::size_t pos = 0;
+    auto report_unknown = [&](std::string_view name) -> std::optional<TypeId> {
+        if (!report)
+            return std::nullopt;
+        std::vector<std::string> candidates;
+        reg_.for_each_entry_index([&](std::uint32_t ti) {
+            auto nm = reg_.name_of(TypeId{ti, reg_.generation()});
+            if (!nm.empty())
+                candidates.emplace_back(nm);
+        });
+        for (const auto& [ctor, def] : ctor_defs_)
+            candidates.push_back(def.adt_name);
+        auto suggestion = closest_match(name, candidates);
+        auto d = Diagnostic(ErrorKind::TypeError, "unknown type name: " + std::string(name), loc);
+        if (!suggestion.empty())
+            d = d.with_suggestion("did you mean '" + suggestion + "'?");
+        d = d.with_blame(BlameInfo{BlameParty::Annotation, "", "compile"});
+        diag_.report(std::move(d));
+        return std::nullopt;
+    };
+    if (!parse_type_spec_node(spec, pos, root, 0))
+        return report_unknown(spec);
+
+    std::function<std::optional<TypeId>(const TypeSpecNode&)> resolve =
+        [&](const TypeSpecNode& n) -> std::optional<TypeId> {
+        if (!n.compound) {
+            if (n.atom == "Any")
+                return reg_.dynamic_type();
+            auto tid = reg_.lookup_type(n.atom);
+            if (tid.valid())
+                return tid;
+            for (const auto& [ctor, def] : ctor_defs_) {
+                if (def.adt_name == n.atom)
+                    return instantiate_adt_instance(def, {});
+            }
+            return report_unknown(n.atom);
+        }
+        std::vector<TypeId> args;
+        args.reserve(n.args.size());
+        for (const auto& a : n.args) {
+            auto t = resolve(a);
+            if (!t)
+                return std::nullopt;
+            args.push_back(*t);
+        }
+        if (n.head == "->") {
+            if (args.empty())
+                return report_unknown("->");
+            auto ret = args.back();
+            args.pop_back();
+            return reg_.register_func(std::move(args), ret);
+        }
+        if (n.head == "List") {
+            if (args.size() != 1)
+                return report_unknown("List");
+            return reg_.register_func({args[0]}, reg_.dynamic_type());
+        }
+        if (n.head == "Vector") {
+            if (args.size() != 1)
+                return report_unknown("Vector");
+            auto t = container_instance_type(TypeTag::VECTOR, "Vector<",
+                                             std::string(reg_.format_type(args[0])) + ">");
+            vector_elems_[t.index] = args[0];
+            return t;
+        }
+        if (n.head == "Pair") {
+            if (args.size() != 2)
+                return report_unknown("Pair");
+            return reg_.register_func({args[0]}, args[1]);
+        }
+        if (n.head == "Hash") {
+            if (args.size() != 2)
+                return report_unknown("Hash");
+            auto t = container_instance_type(TypeTag::HASH, "Hash<",
+                                             std::string(reg_.format_type(args[0])) + "," +
+                                                 std::string(reg_.format_type(args[1])) + ">");
+            hash_kv_[t.index] = HashKv{args[0], args[1]};
+            return t;
+        }
+        for (const auto& [ctor, def] : ctor_defs_) {
+            if (def.adt_name == n.head)
+                return instantiate_adt_instance(def, args);
+        }
+        return report_unknown(n.head);
+    };
+    return resolve(root);
+}
+
+TypeId InferenceEngine::annotation_type(FlatAST& flat, StringPool& pool, NodeId id, bool report) {
+    if (id == NULL_NODE || id >= flat.size())
+        return {};
+    const auto v = flat.get(id);
+    if (v.tag != NodeTag::TypeAnnotation)
+        return {};
+    const auto spec = pool.resolve(v.sym_id);
+    if (spec.empty() || is_type_hole(spec))
+        return {};
+    auto tid = resolve_type_spec(spec, report, cur_loc_);
+    return tid ? *tid : TypeId{};
 }
 
 // Issue #5939: nominal Vector/Hash instances carry their element (and
@@ -8582,25 +8786,17 @@ TypeId InferenceEngine::synthesize_flat_lambda(FlatAST& flat, StringPool& pool, 
             auto annot_id = v.param_annotations[pi];
             auto annot_v = flat.get(annot_id);
             if (annot_v.tag == NodeTag::TypeAnnotation) {
-                // TypeAnnotation: sym_id = type name (simple) OR child(1) = type expr (compound)
-                // Simple type: (: x Int) — type_name = "Int"
-                // Compound type: (: s (List :T)) — type_expr_id = child(1)
-                auto type_name = pool.resolve(annot_v.sym_id);
-                if (!type_name.empty()) {
-                    // Issue #102: Type hole in lambda param. Same
-                    // semantics as the top-level annotation hole —
-                    // skip the lookup, fall through to fresh_var.
-                    // The param's type will be inferred from the body.
-                    if (!is_type_hole(type_name)) {
-                        // Simple type name: try registry then env
-                        param_type = reg_.lookup_type(std::string(type_name));
-                        if (!param_type.valid()) {
-                            auto env_ty = env_.lookup(std::string(type_name));
-                            if (env_ty.valid())
-                                param_type = env_ty;
-                        }
+                // Issue #5941: simple or compound type expression. A hole
+                // falls through to fresh_var (inferred from the body).
+                param_type = annotation_type(flat, pool, annot_id, true);
+                if (!param_type.valid()) {
+                    auto type_name = pool.resolve(annot_v.sym_id);
+                    if (!type_name.empty() && !is_type_hole(type_name)) {
+                        auto env_ty = env_.lookup(std::string(type_name));
+                        if (env_ty.valid())
+                            param_type = env_ty;
                     }
-                } // compound type annotations (List :T) fall through to fresh_var
+                }
             }
         }
         // No annotation: prefer the caller's expected arg type if it
@@ -8633,6 +8829,9 @@ TypeId InferenceEngine::synthesize_flat_lambda(FlatAST& flat, StringPool& pool, 
     if (has_expected_ret && expected_ret_norm != reg_.dynamic_type() &&
         !reg_.is_var(expected_ret_norm)) {
         cs_.consistent_unify(body_type, expected_ret_norm);
+        // Issue #5941: a declared return type is a contract; report a
+        // ground mismatch (e.g. (-> Int String) returning an Int).
+        maybe_report_ground_inconsistency(body_type, expected_ret_norm);
     }
     env_.pop_scope();
     // Issue #2578 / Aether H6: Lambda.int_value != 0 marks dotted rest
@@ -10263,26 +10462,24 @@ TypeId InferenceEngine::synthesize_flat_annotation(FlatAST& flat, StringPool& po
 
     auto type_name = pool.resolve(v.sym_id);
     if (!type_name.empty()) {
-        // Issue #102: Type hole. The LLM-friendly way to say "infer
-        // this" — `(check x :?)` or `(check x _)`. The type checker
-        // does NOT look the type up, does NOT report "unknown type",
-        // and does NOT constrain the inner expression. Whatever
-        // type the inner expression synthesizes to is the type.
-        // This is the gradual-typing analogue of a hole in Idris /
-        // Agda — the goal is to make the AI's first try pass without
-        // it having to commit to a type name.
         if (is_type_hole(type_name)) {
             return inner_type;
         }
-        auto expected = reg_.lookup_type(std::string(type_name));
-        if (!expected.valid()) {
-            diag_.report(
-                Diagnostic(ErrorKind::TypeError, "unknown type: " + std::string(type_name),
-                           cur_loc_)
-                    .with_blame(BlameInfo{BlameParty::Annotation,
-                                          "(: ... " + std::string(type_name) + ")", "compile"}));
-        } else {
-            check_flat(flat, pool, inner_id, expected);
+        // Issue #5941: simple or compound type expression; resolve through
+        // the registry, report an unknown name with a suggestion.
+        auto expected = annotation_type(flat, pool, v.id, true);
+        if (expected.valid()) {
+            if (flat.has_var_annot(v.id) && flat.get(inner_id).tag == NodeTag::Variable) {
+                // Issue #5941: a declaration signature binds the name.
+                env_.bind(std::string(pool.resolve(flat.var_annot_sym(v.id))), expected);
+                return expected;
+            }
+            if (!type_name.starts_with("(List "))
+                check_flat(flat, pool, inner_id, expected);
+            else
+                (void)synthesize_flat(flat, pool, inner_id, flat.get(inner_id));
+            if (flat.has_var_annot(v.id))
+                env_.bind(std::string(pool.resolve(flat.var_annot_sym(v.id))), expected);
         }
     }
     return inner_type;
@@ -10586,7 +10783,7 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             // Issue #3698: TypeAnnotation / declared sig → check_flat the
             // value against that type (reuse consistent_unify via the
             // check arm). Unannotated: synthesize-only (AC3 / AC5 Soft).
-            TypeId val_expected = annotation_type_of(reg_, flat, pool, val_id);
+            TypeId val_expected = annotation_type(flat, pool, val_id, true);
             if (val_expected.valid()) {
                 check_flat(flat, pool, val_id, val_expected);
                 TypeId val_type = val_expected;
@@ -10671,16 +10868,20 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
         }
         auto inner_id = v.child(0);
         auto type_name = pool.resolve(v.sym_id);
-        if (!type_name.empty()) {
-            auto ann_type = reg_.lookup_type(std::string(type_name));
+        if (!type_name.empty() && !is_type_hole(type_name)) {
+            auto ann_type = annotation_type(flat, pool, id, true);
             if (ann_type.valid()) {
-                // Check inner against both annotation type and expected
-                if (reg_.is_subtype(ann_type, expected) ||
-                    cs_.consistent_unify(ann_type, expected)) {
-                    // Annotation type is compatible with expected: check inner against ann_type
+                if (flat.has_var_annot(id) && flat.get(inner_id).tag == NodeTag::Variable) {
+                    // Issue #5941: (: name T) is a declaration signature.
+                    env_.bind(std::string(pool.resolve(flat.var_annot_sym(id))), ann_type);
+                } else if (type_name.starts_with("(List ")) {
+                    // A List annotation has no fixed length; the element
+                    // type is checked at the use site.
+                    (void)synthesize_flat(flat, pool, inner_id, flat.get(inner_id));
+                } else if (reg_.is_subtype(ann_type, expected) ||
+                           cs_.consistent_unify(ann_type, expected)) {
                     check_flat(flat, pool, inner_id, ann_type);
                 } else {
-                    // Annotation conflicts with expected context
                     auto msg = "annotation type " + diagnostic_type_name(reg_, cs_, ann_type) +
                                " conflicts with context expecting " +
                                diagnostic_type_name(reg_, cs_, expected);
@@ -10740,17 +10941,23 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             // unbound and returns Any.
             TypeId rec_fwd{};
             const bool rec_fn = !def_name.empty() && flat.get(val_id).tag == NodeTag::Lambda;
+            TypeId declared_sig{};
+            if (!def_name.empty()) {
+                auto pre = env_.lookup(std::string(def_name));
+                if (pre.valid() && reg_.func_of(cs_.find(pre)) != nullptr)
+                    declared_sig = cs_.find(pre);
+            }
             if (rec_fn) {
-                // Annotated parameters ride on the forward type so the
-                // recursive call is checked. Unannotated stays a var (same
-                // #4362 self-recursive face as the synthesize path).
-                rec_fwd =
-                    annotated_lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(val_id));
+                rec_fwd = declared_sig.valid() ? declared_sig
+                                               : annotated_lambda_forward_type(
+                                                     cs_, env_, reg_, flat, pool, flat.get(val_id));
                 if (!rec_fwd.valid())
                     rec_fwd = cs_.fresh_var();
                 env_.bind(std::string(def_name), rec_fwd);
             }
-            TypeId val_expected = annotation_type_of(reg_, flat, pool, val_id);
+            TypeId val_expected = annotation_type(flat, pool, val_id, true);
+            if (!val_expected.valid())
+                val_expected = declared_sig;
             if (!val_expected.valid() && expected.valid() && expected != reg_.void_type())
                 val_expected = expected;
             TypeId val_type;

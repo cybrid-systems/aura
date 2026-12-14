@@ -73,7 +73,7 @@ class TypeMatrix(unittest.TestCase):
 
     def test_5933_legal_casts_agree(self) -> None:
         """Issue #5933: legal casts produce one result on every face."""
-        expected = "12\n1\n1.5\n2\n3\n"
+        expected = "12\n1\n1.5\n2.0\n3\n"
         for face, args in EXEC_FACES:
             done = run_face("cast_legal.aura", args)
             blob = done.stdout + done.stderr
@@ -413,6 +413,70 @@ class TypeMatrix(unittest.TestCase):
         tc = run(["--typecheck"], "uncalled_unbound.aura")
         self.assertEqual(tc.returncode, 1, tc.stdout + tc.stderr)
         self.assertIn("unbound variable: undefined-thing", tc.stdout + tc.stderr)
+
+    def test_5941_compound_annotations_and_cast_registry(self) -> None:
+        """Issue #5941: type expressions, signatures, and known cast names."""
+        import tempfile
+
+        def typecheck(path: Path) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(path)],
+                cwd=path.parent,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        ok = typecheck(CASES / "compound_annot.aura")
+        blob = ok.stdout + ok.stderr
+        self.assertEqual(ok.returncode, 0, blob)
+        self.assertIn("no errors", blob)
+        self.assertNotIn("parse error", blob)
+        for face, args in EXEC_FACES:
+            done = run_face("compound_annot.aura", args)
+            self.assertEqual(done.returncode, 0, f"{face}: {done.stdout}{done.stderr}")
+            self.assertEqual(done.stdout, "(1 2)\n", f"{face}: {done.stdout}{done.stderr}")
+
+        # g01: (-> Int Int) signature then (f "a") is an argument error.
+        with tempfile.TemporaryDirectory() as td:
+            sig = Path(td) / "sig_param_bad.aura"
+            sig.write_text(
+                '(: f (-> Int Int))\n(define (f x) (+ x 1))\n(display (f "a"))\n',
+                encoding="utf-8",
+            )
+            done = typecheck(sig)
+            sblob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 1, sblob)
+            self.assertIn("expected Int, got String", sblob)
+            self.assertNotIn("parse error", sblob)
+            self.assertNotIn("unbound variable", sblob)
+
+        # g03: (-> Int String) return contract rejects (+ n 1).
+        ret = typecheck(CASES / "sig_return_bad.aura")
+        rblob = ret.stdout + ret.stderr
+        self.assertEqual(ret.returncode, 1, rblob)
+        self.assertIn("expected String, got Int", rblob)
+        self.assertNotIn("unbound variable", rblob)
+
+        # Unknown cast names error; Float is recognized and castable.
+        unknown = typecheck(CASES / "cast_unknown.aura")
+        ublob = unknown.stdout + unknown.stderr
+        self.assertEqual(unknown.returncode, 1, ublob)
+        self.assertIn("unknown type name", ublob)
+        flt = typecheck(CASES / "cast_float.aura")
+        fblob = flt.stdout + flt.stderr
+        self.assertEqual(flt.returncode, 0, fblob)
+        self.assertIn("no errors", fblob)
+        for face, args in EXEC_FACES:
+            done = run_face("cast_float.aura", args)
+            self.assertEqual(done.returncode, 0, f"{face}: {done.stdout}{done.stderr}")
+            self.assertEqual(done.stdout, "1.5\n", f"{face}: {done.stdout}{done.stderr}")
+
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        for needle in ("(List T)", "(-> A B R)", "(Hash K V)", "declare-type"):
+            self.assertIn(needle, doc)
 
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────

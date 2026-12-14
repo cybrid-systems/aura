@@ -1,0 +1,3 @@
+(define xs (: xs (List Int) (list 1 2)))
+(display xs)
+(newline)

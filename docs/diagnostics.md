@@ -76,6 +76,38 @@ Notes:
 A failed cast or a non-numeric arithmetic operand names the expected and
 actual types; the cast form also carries its line:column.
 
+### Type expressions
+
+Annotation positions (`(: name T)`, `(: name T e)`, lambda parameters and
+`(cast e T)`) accept a type expression:
+
+| Form | Meaning |
+| --- | --- |
+| `Int`, `String`, `Bool`, `Float`, `Any`, `Void` | ground type |
+| `(List T)` | homogeneous list (`(list 1 2)` has `(List Int)`) |
+| `(Vector T)` | vector with element type `T` |
+| `(Hash K V)` | hash table with key/value types |
+| `(Pair A B)` | pair with head `A` and tail `B` |
+| `(-> A B R)` | function from `A B` to `R` (nested `(-> (-> Int Int) Int Int)` works) |
+| `(Maybe T)`, `(Box Int)` | ADT application, with type arguments substituted |
+
+Examples:
+
+```scheme
+(: f (-> Int Int))            ; top-level signature: checked against the next (define f …)
+(define xs (: xs (List Int) (list 1 2)))
+(define (first (: xs (List Int))) (car xs))
+(define y (cast 1.5 Float))   ; Float is a first-class cast target
+```
+
+A top-level `(: f (-> Int String))` is a declaration, not a value: it is a
+runtime no-op and the following `define` must satisfy it. `declare-type`
+remains the cross-module string-signature entry (for example
+`(declare-type add "Int Int" "Int")`); module signatures are covered in
+`docs/generated/stdlib-index.md`. An unknown type name in a cast or
+annotation is a static error with a `did you mean` suggestion instead of a
+silent fallback to `Any`.
+
 ### Uncalled function bodies
 
 `--typecheck` walks every body, so an unbound name or type error inside a

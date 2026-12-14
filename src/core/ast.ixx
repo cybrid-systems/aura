@@ -5329,20 +5329,29 @@ public:
     }
 
     [[nodiscard]] NodeId add_type_annotation(SymId type_name, NodeId inner,
-                                             SymId var_sym = INVALID_SYM) {
+                                             SymId var_sym = INVALID_SYM,
+                                             bool declaration = false) {
         auto id = add_node(NodeTag::TypeAnnotation);
         sym_id_[id] = type_name;
         children_[id] =
             PersistentChildVector<NodeId>(1, [&](std::size_t i) -> NodeId { return inner; });
         if (var_sym != INVALID_SYM) {
-            int_val_[id] = static_cast<std::int64_t>(var_sym);
+            // Issue #5941: a 2-arg (: name T) declaration stores -SymId; it
+            // is a static signature and a runtime no-op.
+            int_val_[id] = declaration ? -static_cast<std::int64_t>(var_sym)
+                                       : static_cast<std::int64_t>(var_sym);
         }
         link_children(id);
         return id;
     }
 
     bool has_var_annot(NodeId id) const { return id < size() && int_val_[id] != 0; }
-    SymId var_annot_sym(NodeId id) const { return static_cast<SymId>(int_val_[id]); }
+    // Issue #5941: a 2-arg (: name T) declaration stores -SymId; it is a
+    // static signature and a runtime no-op (no value expression).
+    bool is_annot_declaration(NodeId id) const { return id < size() && int_val_[id] < 0; }
+    SymId var_annot_sym(NodeId id) const {
+        return static_cast<SymId>(id < size() && int_val_[id] < 0 ? -int_val_[id] : int_val_[id]);
+    }
 
     // Issue #4670: a recycled slot keeps children_ until the next reuse.
     // Linking that inner from a freshly popped id closes a cycle when the

@@ -2198,6 +2198,8 @@ NodeId parse_drop(ParserState& s) {
     return id;
 }
 
+bool parse_type_expr(ParserState& s, std::string& out);
+
 NodeId parse_cast(ParserState& s) {
     // Syntax: (cast expr : TypeName) or (cast expr TypeName)
     // Creates Coercion node: child[0]=expr, int_val=type_tag
@@ -2213,18 +2215,25 @@ NodeId parse_cast(ParserState& s) {
         s.lex.consume(); // :
     }
 
-    auto type_tok = s.lex.peek();
-    auto type_name = type_tok.text;
-    std::uint32_t type_tag = 3; // default: Dynamic
-    if (type_name == "Int")
+    // Issue #5941: resolve through the tag table; Float is a first-class
+    // cast and an unknown name is tag 5 so --typecheck reports it instead
+    // of silently treating the cast as Dynamic.
+    std::string type_text;
+    if (!parse_type_expr(s, type_text)) {
+        skip_rparen(s);
+        return NULL_NODE;
+    }
+    std::uint32_t type_tag = 5; // unknown type name
+    if (type_text == "Int")
         type_tag = 0;
-    else if (type_name == "String")
+    else if (type_text == "String")
         type_tag = 1;
-    else if (type_name == "Bool")
+    else if (type_text == "Bool")
         type_tag = 2;
-    else if (type_name == "Any")
+    else if (type_text == "Any")
         type_tag = 3;
-    s.lex.consume(); // TypeName
+    else if (type_text == "Float")
+        type_tag = 4;
 
     if (s.lex.peek().kind == TokenKind::RParen)
         s.lex.consume();
@@ -2358,6 +2367,40 @@ NodeId parse_check(ParserState& s) {
     return id;
 }
 
+// Issue #5941: parse a type expression in annotation position and render
+// it canonically: `Int`, `(List Int)`, `(-> Int Int)`, nested to any
+// depth. The TypeAnnotation sym_id holds this canonical string; the type
+// checker resolves it against the registry.
+bool parse_type_expr(ParserState& s, std::string& out) {
+    auto tok = s.lex.peek();
+    if (tok.kind == TokenKind::Identifier) {
+        out.assign(tok.text);
+        s.lex.consume();
+        return true;
+    }
+    if (tok.kind != TokenKind::LParen)
+        return false;
+    s.lex.consume(); // '('
+    auto head = s.lex.peek();
+    if (head.kind != TokenKind::Identifier)
+        return false;
+    out.assign("(");
+    out.append(head.text);
+    s.lex.consume();
+    while (s.lex.peek().kind != TokenKind::RParen && !s.lex.eof()) {
+        std::string part;
+        if (!parse_type_expr(s, part))
+            return false;
+        out += " ";
+        out += part;
+    }
+    if (s.lex.peek().kind != TokenKind::RParen)
+        return false;
+    s.lex.consume(); // ')'
+    out += ")";
+    return true;
+}
+
 NodeId parse_type_annot(ParserState& s) {
     // Syntax:
     //   (: name TypeName)       — annotate variable with type (no-op at runtime)
@@ -2372,14 +2415,14 @@ NodeId parse_type_annot(ParserState& s) {
     auto var_sym = s.pool.intern(name_tok.text);
     s.lex.consume(); // name
 
-    auto type_tok = s.lex.peek();
-    // Compound type expression: (: name (List :T)) or (: name (Maybe :T))
-    if (type_tok.kind != TokenKind::Identifier) {
+    // Issue #5941: simple or compound type expression, including a
+    // top-level (-> …) signature.
+    std::string type_text;
+    if (!parse_type_expr(s, type_text)) {
         skip_rparen(s);
         return NULL_NODE;
     }
-    auto type_sym = s.pool.intern(type_tok.text);
-    s.lex.consume(); // TypeName
+    auto type_sym = s.pool.intern(type_text);
 
     // Check for 3-arg form: (: name Type value-expr)
     if (s.lex.peek().kind != TokenKind::RParen) {
@@ -2400,7 +2443,9 @@ NodeId parse_type_annot(ParserState& s) {
     s.lex.consume(); // RParen
 
     auto var_node = s.flat.add_variable(var_sym);
-    auto id = s.flat.add_type_annotation(type_sym, var_node);
+    // Issue #5941: the 2-arg form declares a signature for `name`; the
+    // declaration flag distinguishes it from the 3-arg binding form.
+    auto id = s.flat.add_type_annotation(type_sym, var_node, var_sym, /*declaration=*/true);
     s.flat.set_loc(id, tok.line, tok.column);
     return id;
 }
