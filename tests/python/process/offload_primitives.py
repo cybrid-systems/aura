@@ -161,13 +161,13 @@ class TestOffloadPrimitives(unittest.TestCase):
         env["AURA_OFFLOAD_THREADS"] = "1"
         program = (
             "(begin "
-            '(set-code "(: x String 1)") (eval-current) '
+            '(set-code "(define (bad (: x String)) (string-append x 1))") (eval-current) '
             "(define b1 (offload:await (offload:submit (offload:snapshot) "
             "'(typecheck) :class 'compile) :timeout-ms 30000)) "
-            '(set-code "(: x Int 1)") (eval-current) '
+            '(set-code "(define (bad (: x Int)) (string-append x 1))") (eval-current) '
             "(define a (offload:await (offload:submit (offload:snapshot) "
             "'(typecheck) :class 'compile) :timeout-ms 30000)) "
-            '(set-code "(: x String 1)") (eval-current) '
+            '(set-code "(define (bad (: x String)) (string-append x 1))") (eval-current) '
             "(define b2 (offload:await (offload:submit (offload:snapshot) "
             "'(typecheck) :class 'compile) :timeout-ms 30000)) "
             '(define db (hash-ref b1 "diagnostics")) '

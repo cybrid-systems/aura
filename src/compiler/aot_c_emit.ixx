@@ -2757,6 +2757,14 @@ static void aura_c_use_runtime(void) {
                 switch (inst.opcode) {
                     case IROpcode::Nop:
                         break;
+                    case IROpcode::CastOp:
+                        // Issue #5952: a typed boundary between two slots of
+                        // the same scalar kind is an identity in the typed
+                        // body (the Arg unbox already produced that C type).
+                        if (!is_scalar(kind_of(ops[0])) || kind_of(ops[0]) != kind_of(ops[1]))
+                            return false;
+                        body += std::format("  n_{} = n_{};\n", ops[0], ops[1]);
+                        break;
                     case IROpcode::Arg: {
                         const auto dst = ops[0];
                         const auto buf = ops[1];

@@ -1,5 +1,6 @@
 module;
 #include <bit>
+#include <cstdlib>
 
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
 #include "jit_typed_mutation_stats.h"
@@ -1112,6 +1113,21 @@ static std::uint32_t lower_flat_lambda(
             const auto base_tag = type_tag_for_coercion(*named, state.type_reg);
             if (tag == aura::core::TypeTag::FLOAT || base_tag == 0 || base_tag == 1 ||
                 base_tag == 2) {
+                // Issue #5952: the raw OpArg result otherwise inherits the
+                // enclosing lambda's function type (AOT-C saw a FUNC tag
+                // and refused to specialize). The annotation is the static
+                // assumption for this slot; the CastOp below remains the
+                // runtime check.
+                static const bool emit_c_lower = []() {
+                    const char* env = std::getenv("AURA_EMIT_C_LOWER");
+                    return env != nullptr && env[0] == '1';
+                }();
+                if (emit_c_lower && state.cur_func &&
+                    state.cur_block < state.cur_func->blocks.size()) {
+                    auto& insns = state.cur_func->blocks[state.cur_block].instructions;
+                    if (!insns.empty() && insns.back().opcode == IROpcode::Arg)
+                        insns.back().type_id = named->index;
+                }
                 // Float converts an Int at entry (#4426). Int/String/Bool
                 // use the strict tag: a non-matching runtime value raises
                 // a TypeError instead of becoming 0.

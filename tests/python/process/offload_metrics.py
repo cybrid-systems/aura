@@ -76,6 +76,9 @@ class TestOffloadMetrics(unittest.TestCase):
 
             assert proc.stdin is not None
             proc.stdin.close()
+            # Python 3.13 communicate() flushes a closed stdin and raises
+            # ValueError; detach it after the explicit close.
+            proc.stdin = None
             out, err = proc.communicate(timeout=60)
         finally:
             if proc.poll() is None:

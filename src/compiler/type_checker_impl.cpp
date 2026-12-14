@@ -5111,7 +5111,12 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     // error, and the post-mutate production solve then rejected EVERY
     // rebind in a workspace that called string-index. The trailing true
     // marks the last parameter optional (same shape as hash-ref's default).
-    register_primitive("string-index", {String, String, Int}, Int, true);
+    // Issue #5952: the runtime accepts a char needle (returns the current
+    // code-point index contract; non-string needles yield 0). Declaring the
+    // second slot String made `(string-index "abcb" #\b)` a strict runtime
+    // type error in the walker/IR while AOT-C kept running, splitting the
+    // cross-mode corpus. Keep the needle Dynamic; the start offset stays Int.
+    register_primitive("string-index", {String, Dyn, Int}, Int, true);
     register_primitive("string->number", {String}, Dyn);
     register_primitive("string->number", {String, Int}, Int, true);
     // Issue #5056: (format template args…) -> String. It was unbound, so

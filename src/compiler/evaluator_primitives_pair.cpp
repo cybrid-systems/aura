@@ -1947,7 +1947,7 @@ void RegSplitParts::register_string_number_ops(
             if (!is_string(a[0]))
                 return make_int(-1);
             if (!is_string(a[1]))
-                return make_int(0);
+                return make_int(-1);
             // Issue #5341: the lookup reads both slots under the heap lock
             // (no whole-string copies) and converts both offsets through
             // the cached code-point index.
