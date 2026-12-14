@@ -2109,7 +2109,7 @@ namespace {
                 // printed a warning and stored 0 (Int) / 0.0 (Float).
                 auto cast_fail = [&](const char* expected) -> IrFlow {
                     std::string msg = std::string("runtime type mismatch: expected ") + expected +
-                                      ", got " + ir_value_type_name(val) +
+                                      ", got " + ir_value_type_name(val) + " — blame: caller" +
                                       ir_cast_blame_suffix(blame_loc);
                     EvalValue err =
                         st.context.evaluator

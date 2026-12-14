@@ -411,6 +411,11 @@ CASES = (
         "test_5941_compound_annotations_and_cast_registry",
         "xmode_type_matrix.TypeMatrix.test_5941_compound_annotations_and_cast_registry",
     ),
+    (
+        5942,
+        "test_5942_runtime_boundary_contracts",
+        "xmode_type_matrix.TypeMatrix.test_5942_runtime_boundary_contracts",
+    ),
 )
 
 

@@ -1,0 +1,4 @@
+(define (dyn) (car (list "s")))
+(define v (: v Int (dyn)))
+(display v)
+(newline)

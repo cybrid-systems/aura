@@ -478,6 +478,56 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("(List T)", "(-> A B R)", "(Hash K V)", "declare-type"):
             self.assertIn(needle, doc)
 
+    def test_5942_runtime_boundary_contracts(self) -> None:
+        """Issue #5942: strict boundaries blame; legal calls stay unchanged."""
+        strict_env = _env()
+        strict_env["AURA_GRADUAL_PERMISSIVENESS"] = "strict"
+
+        def run(args: tuple[str, ...], name: str, env: dict[str, str]):
+            return subprocess.run(
+                [str(AURA_BIN), *args, str(CASES / name)],
+                cwd=CASES,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        for name in ("boundary_blame.aura", "boundary_hof.aura", "cast_define_invalid.aura"):
+            for face, args in EXEC_FACES:
+                done = run(args, name, strict_env)
+                blob = done.stdout + done.stderr
+                self.assertNotEqual(done.returncode, 0, f"{name} {face}: {blob}")
+                self.assertIn("type error", blob, f"{name} {face}: {blob}")
+                self.assertIn("blame: caller", blob, f"{name} {face}: {blob}")
+
+        for env_name, env in (("default", _env()), ("strict", strict_env)):
+            for face, args in EXEC_FACES:
+                done = run(args, "boundary_legal.aura", env)
+                blob = done.stdout + done.stderr
+                self.assertEqual(done.returncode, 0, f"legal {env_name} {face}: {blob}")
+                self.assertEqual(done.stdout, "5\n", f"legal {env_name} {face}: {blob}")
+
+        # string-length keeps the documented 0 default; strict raises.
+        for face, args in EXEC_FACES:
+            done = run(args, "string_length_nonstr.aura", _env())
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 0, f"strlen default {face}: {blob}")
+            self.assertEqual(done.stdout, "0\n", f"strlen default {face}: {blob}")
+            strict = run(args, "string_length_nonstr.aura", strict_env)
+            sblob = strict.stdout + strict.stderr
+            self.assertNotEqual(strict.returncode, 0, f"strlen strict {face}: {sblob}")
+            self.assertIn("type error", sblob, f"strlen strict {face}: {sblob}")
+        plain_strict = run((), "string_length_nonstr.aura", strict_env)
+        pblob = plain_strict.stdout + plain_strict.stderr
+        self.assertIn("string-length: expected String, got Int", pblob)
+        self.assertIn("blame: caller", pblob)
+
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        for needle in ("Gradual boundary contracts", "string-length", "--strict-types"):
+            self.assertIn(needle, doc)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

@@ -1510,8 +1510,8 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
                                               : "Value";
             // Issue #5940: name the actual type, exactly like the IR face.
             const char* got = aura::compiler::pure::numeric_operand_type_name(EvalValue{value});
-            std::string msg =
-                std::string("runtime type mismatch: expected ") + expected + ", got " + got;
+            std::string msg = std::string("runtime type mismatch: expected ") + expected +
+                              ", got " + got + " — blame: caller";
             if (blame != 0) {
                 const auto blame_bits = static_cast<std::uint64_t>(blame);
                 msg += std::format(" at {}:{}", (blame_bits >> 16) & 0xFFFFu, blame_bits & 0xFFFFu);
@@ -1544,7 +1544,8 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
             const std::string_view op_name = op == 1 ? "-" : op == 2 ? "*" : op == 3 ? "/" : "+";
             std::string msg =
                 aura::compiler::pure::numeric_type_mismatch_detail(bad, text) +
-                aura::compiler::pure::numeric_type_mismatch_op_suffix(op_name, arg_index);
+                aura::compiler::pure::numeric_type_mismatch_op_suffix(op_name, arg_index) +
+                " — blame: caller";
             if (blame != 0) {
                 const auto blame_bits = static_cast<std::uint64_t>(blame);
                 msg += std::format(" at {}:{}", (blame_bits >> 16) & 0xFFFFu, blame_bits & 0xFFFFu);

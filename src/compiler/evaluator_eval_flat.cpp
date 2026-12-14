@@ -11726,7 +11726,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_typeannotation(EvalFlatCursor& cur,
                 if (actual_code != expected_code) {
                     std::string msg = std::string("runtime type mismatch: expected ") +
                                       annotation_tag_name(expected_code) + ", got " +
-                                      annotation_tag_name(actual_code);
+                                      annotation_tag_name(actual_code) + " — blame: caller";
                     auto line = f->line(annot_id);
                     auto col = f->col(annot_id);
                     if (line != 0)
@@ -11759,7 +11759,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_coercion(EvalFlatCursor& cur,
     const std::uint32_t type_tag = static_cast<std::uint32_t>(v.int_value) & 0xFFu;
     auto fail = [&](const char* expected) -> FlatStep {
         std::string msg = std::string("runtime type mismatch: expected ") + expected + ", got " +
-                          annotation_tag_name(runtime_tag_code(*child_result));
+                          annotation_tag_name(runtime_tag_code(*child_result)) + " — blame: caller";
         const auto line = f->line(cur.current_id);
         const auto col = f->col(cur.current_id);
         if (line != 0)
@@ -14311,7 +14311,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 }
                 std::string msg = std::string("runtime type mismatch: expected ") +
                                   annotation_tag_name(code) + ", got " +
-                                  annotation_tag_name(actual);
+                                  annotation_tag_name(actual) + " — blame: caller";
                 if (!cl.name.empty())
                     msg += " (in " + cl.name + ")";
                 const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
@@ -16239,7 +16239,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_inline_lambda(EvalFlatCursor& cur,
                 }
                 std::string msg = std::string("runtime type mismatch: expected ") +
                                   annotation_tag_name(code) + ", got " +
-                                  annotation_tag_name(actual);
+                                  annotation_tag_name(actual) + " — blame: caller";
                 const auto line = f->line(current_id) == 0 ? 1u : f->line(current_id);
                 const auto col = f->col(current_id) == 0 ? 1u : f->col(current_id);
                 msg += std::format(" at {}:{}", line, col);

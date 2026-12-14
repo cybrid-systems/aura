@@ -20721,6 +20721,22 @@ public:
     }
     // Issue #5241: one error created with its kind. The label a face
     // prints is this kind; nothing re-reads the message text.
+    // Issue #5942: runtime strict type mode. Off by default (gradual
+    // faces keep their historical permissive behavior); enabled by the
+    // CLI/--strict-types or AURA_GRADUAL_PERMISSIVENESS=strict. Controls
+    // runtime contract checks whose default is a silent value (e.g.
+    // string-length on a non-string).
+    void set_strict_runtime_types(bool on) noexcept {
+        strict_runtime_types_forced_ = true;
+        strict_runtime_types_ = on;
+    }
+    [[nodiscard]] bool strict_runtime_types() const noexcept {
+        if (strict_runtime_types_forced_)
+            return strict_runtime_types_;
+        const char* env = std::getenv("AURA_GRADUAL_PERMISSIVENESS");
+        return env != nullptr && std::string_view(env) == "strict";
+    }
+
     [[nodiscard]] types::EvalValue make_typed_error(std::string_view msg,
                                                     aura::diag::ErrorKind kind) {
         auto err = primitives_detail::make_primitive_error(string_heap_, error_values_, msg,
@@ -20731,6 +20747,9 @@ public:
     // Issue #5241: build a refusal error value that already carries its
     // kind. Callers pass the Agent-readable reason; the kind never has to
     // be re-derived from that text.
+    bool strict_runtime_types_ = false;
+    bool strict_runtime_types_forced_ = false;
+
     [[nodiscard]] types::EvalValue make_refusal_error(std::string_view msg) {
         return make_typed_error(msg, aura::diag::ErrorKind::EffectDenied);
     }

@@ -1402,6 +1402,14 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
         [&ev, &pairs, &string_heap, &error_values](std::span<const EvalValue> a) {
             if (a.empty())
                 return make_int(0);
+            // Issue #5942: strict runtime mode turns the historical
+            // silent 0 for a non-string into a blamed TypeError.
+            if (!is_string(a[0]) && ev.strict_runtime_types()) {
+                return ev.make_typed_error(std::string("string-length: expected String, got ") +
+                                               aura::compiler::pure::value_type_name(a[0]) +
+                                               " — blame: caller",
+                                           aura::diag::ErrorKind::TypeError);
+            }
             std::size_t len = 0;
             // Issue #4472: code points, not UTF-8 bytes. A non-string is 0
             // (an integer is not measured as its decimal spelling).
@@ -1433,6 +1441,12 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
         [&ev, &string_heap, &error_values](std::span<const EvalValue> a) {
             if (a.empty())
                 return make_int(0);
+            if (!is_string(a[0]) && ev.strict_runtime_types()) {
+                return ev.make_typed_error(
+                    std::string("string-byte-length: expected String, got ") +
+                        aura::compiler::pure::value_type_name(a[0]) + " — blame: caller",
+                    aura::diag::ErrorKind::TypeError);
+            }
             std::size_t len = 0;
             if (is_string(a[0])) {
                 auto idx = as_string_idx(a[0]);

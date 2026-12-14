@@ -11480,7 +11480,7 @@ void InferenceEngine::check_flat_call(FlatAST& flat, StringPool& pool, NodeView 
             }
             auto msg = "call return type mismatch: expected " +
                        diagnostic_type_name(reg_, cs_, expected) + ", got " +
-                       diagnostic_type_name(reg_, cs_, inferred);
+                       diagnostic_type_name(reg_, cs_, inferred) + " — blame: caller";
             diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
                              .with_blame(BlameInfo{BlameParty::Caller, "", "compile"}));
         }

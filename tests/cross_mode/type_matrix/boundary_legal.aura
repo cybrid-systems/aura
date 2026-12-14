@@ -1,0 +1,3 @@
+(define (keep (: x Any) (: n Int)) n)
+(display (keep "s" 5))
+(newline)

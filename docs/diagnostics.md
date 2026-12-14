@@ -108,6 +108,22 @@ remains the cross-module string-signature entry (for example
 annotation is a static error with a `did you mean` suggestion instead of a
 silent fallback to `Any`.
 
+### Gradual boundary contracts
+
+A parameter annotation, `(: v T e)`, and a typed slot/return check are runtime
+contracts across the typed ↔ untyped (`Any`) boundary. A violation raises a
+catchable `TypeError` naming the expected and actual types and the blame
+party (`caller` for an argument or dynamic supply, `callee` for a returned
+contract), on plain / `--ir` / `--jit` alike. Legal values cross the
+boundary unchanged.
+
+Strict runtime mode is enabled by `--strict-types` (or
+`AURA_GRADUAL_PERMISSIVENESS=strict`); `--preset prod` keeps the historical
+zero-cost runtime policy unless strict is requested. In strict mode the
+lenient primitives that otherwise return a silent default raise instead:
+`string-length` and `string-byte-length` on a non-string raise a blamed
+`TypeError`. In the default face they keep returning 0 (`#4472`).
+
 ### Uncalled function bodies
 
 `--typecheck` walks every body, so an unbound name or type error inside a

@@ -1,0 +1,4 @@
+(define (apply-int (: g Any) (: n Int)) (g n))
+(define (strf (: s String)) (string-length s))
+(display (apply-int strf 5))
+(newline)
