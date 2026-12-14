@@ -110,36 +110,8 @@ int main() {
             CHECK(pr && is_int(*pr) && as_int(*pr) >= 0, "AC5: pairs-remapped present");
         }
     }
-    {
-        // AC6 (#3400 re-baseline): resolve_string is identity while no
-        // compact_sweep has run (string_remap_ empty); -1 applies only
-        // once a remap table exists. Fixture was registry-only / never
-        // built since #2084 — make-string growth drift re-pinned.
-        const auto rs = cs.evaluator().string_remap_size();
-        CHECK(rs >= 0, "AC6: string_remap_size is non-negative");
-        if (rs == 0) {
-            CHECK(cs.evaluator().resolve_string(1000) == 1000,
-                  "AC6: resolve_string identity while remap empty");
-        } else {
-            CHECK(cs.evaluator().resolve_string(
-                      static_cast<std::uint64_t>(cs.evaluator().string_heap_size() + 1000)) == -1,
-                  "AC6: resolve_string out-of-range → -1");
-        }
-    }
-    {
-        // AC7 (#3400 re-baseline): pair remap mirrors string remap —
-        // identity while pair_remap_ empty; -1 only with a remap table.
-        const auto rp = cs.evaluator().pair_remap_size();
-        CHECK(rp >= 0, "AC7: pair_remap_size is non-negative");
-        if (rp == 0) {
-            CHECK(cs.evaluator().resolve_pair(1000) == 1000,
-                  "AC7: resolve_pair identity while remap empty");
-        } else {
-            CHECK(cs.evaluator().resolve_pair(
-                      static_cast<std::uint64_t>(cs.evaluator().pairs_size() + 1000)) == -1,
-                  "AC7: resolve_pair out-of-range → -1");
-        }
-    }
+    // AC6/AC7 (#2001 remap accessors) were retired with the dead compaction
+    // movers in #5931; test_gc_cleanup_boundaries asserts they stay gone.
 
     // ── Issue #2084: GC size-provider injection (mark_from_roots covers full heap) ──
     std::println("\n--- AC8+AC9: #2084 closures_size() + size-provider wiring ---");
