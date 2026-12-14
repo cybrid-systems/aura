@@ -381,6 +381,11 @@ CASES = (
         "test_5935_runtime_ownership",
         "xmode_type_matrix.TypeMatrix.test_5935_runtime_ownership",
     ),
+    (
+        5936,
+        "test_5936_ninety_three_cases_four_faces",
+        "xmode_type_matrix.TypeMatrix.test_5936_ninety_three_cases_four_faces",
+    ),
 )
 
 
