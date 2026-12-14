@@ -1,0 +1,2 @@
+(let ((x (Linear 1))) (move x) (set! x 2) (display x))
+(newline)

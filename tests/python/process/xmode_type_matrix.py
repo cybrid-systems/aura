@@ -770,6 +770,63 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("aura-type-format 2", "Cross-module signatures"):
             self.assertIn(needle, doc)
 
+    def test_5946_ownership_control_flow(self) -> None:
+        """Issue #5946: loop/closure/interprocedural/leak/set! ownership checks."""
+
+        def typecheck(name: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(CASES / name)],
+                cwd=CASES,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        loop = typecheck("ownership_loop_move.aura")
+        lblob = loop.stdout + loop.stderr
+        self.assertEqual(loop.returncode, 1, lblob)
+        self.assertIn("moved more than once across loop iterations", lblob)
+
+        closure = typecheck("ownership_closure_moved.aura")
+        cblob = closure.stdout + closure.stderr
+        self.assertEqual(closure.returncode, 1, cblob)
+        self.assertIn("use-after-move", cblob)
+
+        via_fn = typecheck("ownership_move_via_fn.aura")
+        vblob = via_fn.stdout + via_fn.stderr
+        self.assertEqual(via_fn.returncode, 1, vblob)
+        self.assertIn("use-after-move", vblob)
+
+        leak = typecheck("ownership_leak.aura")
+        kb = leak.stdout + leak.stderr
+        self.assertEqual(leak.returncode, 1, kb)
+        self.assertIn("leaked", kb)
+
+        setm = typecheck("ownership_set_after_move.aura")
+        sb = setm.stdout + setm.stderr
+        self.assertEqual(setm.returncode, 1, sb)
+        self.assertIn("cannot set!", sb)
+
+        # Existing violations still report; legal ownership stays clean.
+        for name in (
+            "ownership_double_move.aura",
+            "ownership_borrow_then_move.aura",
+            "ownership_move_then_borrow.aura",
+            "ownership_mutborrow_twice.aura",
+            "ownership_use_after_move.aura",
+        ):
+            done = typecheck(name)
+            self.assertEqual(done.returncode, 1, f"{name}: {done.stdout}{done.stderr}")
+        legal = typecheck("ownership_legal.aura")
+        self.assertEqual(legal.returncode, 0, legal.stdout + legal.stderr)
+        self.assertIn("no errors", legal.stdout + legal.stderr)
+
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        for needle in ("Ownership (Linear) control flow", "leaked-linear", "moved value cannot"):
+            self.assertIn(needle, doc)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

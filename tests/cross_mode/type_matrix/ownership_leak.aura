@@ -1,0 +1,3 @@
+(define (f) (let ((x (Linear 9))) 1))
+(display (f))
+(newline)

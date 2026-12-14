@@ -102,6 +102,18 @@ therefore matches the behavior: setting it to `permissive` removes the
 diagnostic and returns 0 when nothing else failed. The knob also chooses
 the runtime strict primitive behavior (`strict` enables it).
 
+### Ownership (Linear) control flow
+
+The static ownership pass is control-flow and interprocedural aware:
+moves/drops of an outer linear binding inside a recursive lambda (named let
+/ letrec) are rejected as repeated moves; a closure that captures a moved
+or borrowed linear binding reports `use-after-move`; a function that moves
+a parameter (`(define (consume v) (move v))`) marks the argument moved at
+every call site; a linear binding that reaches scope exit still owned is a
+`leaked-linear` diagnostic; and `set!` on a linear binding after a move or
+while borrowed is rejected — a moved value cannot be rebound. Same-file
+redefinition diagnostics are below.
+
 ### Same-file redefinition
 
 A later top-level `(define name …)` or `(set! name (lambda …))` in the same

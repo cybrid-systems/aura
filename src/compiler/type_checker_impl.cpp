@@ -14711,6 +14711,111 @@ bool OwnershipEnv::validate_ownership_impl(const FlatAST& flat, const StringPool
         }
     };
 
+    // Issue #5946: interprocedural "consumes parameter i" summaries,
+    // recursive-lambda detection (named let / letrec), and loop-move checks.
+    std::unordered_map<std::string, std::vector<std::pair<std::size_t, std::string>>> fn_params;
+    std::unordered_map<std::string, NodeId> fn_body;
+    for (NodeId nid = 0; nid < flat.size(); ++nid) {
+        if (flat.tag(nid) != NodeTag::Define)
+            continue;
+        const auto dv = flat.get(nid);
+        if (dv.sym_id == INVALID_SYM || dv.children.empty())
+            continue;
+        const auto lv = flat.get(dv.child(0));
+        if (lv.tag != NodeTag::Lambda)
+            continue;
+        std::string fname(pool.resolve(dv.sym_id));
+        std::vector<std::pair<std::size_t, std::string>> ps;
+        for (std::size_t i = 0; i < lv.params.size(); ++i)
+            if (lv.params[i] != INVALID_SYM)
+                ps.push_back({i, std::string(pool.resolve(lv.params[i]))});
+        fn_params[fname] = std::move(ps);
+        fn_body[fname] = dv.child(0);
+    }
+    auto subtree_moves_name = [&](this const auto& self, NodeId id,
+                                  std::string_view pname) -> bool {
+        if (id == NULL_NODE || id >= flat.size())
+            return false;
+        const auto v = flat.get(id);
+        if (v.tag == NodeTag::Move || v.tag == NodeTag::Drop) {
+            if (!v.children.empty()) {
+                const auto iv = flat.get(v.child(0));
+                if (iv.tag == NodeTag::Variable && iv.sym_id != INVALID_SYM &&
+                    pool.resolve(iv.sym_id) == pname)
+                    return true;
+            }
+        }
+        for (auto c : v.children)
+            if (self(c, pname))
+                return true;
+        return false;
+    };
+    std::unordered_map<std::string, std::unordered_set<std::size_t>> consumes;
+    for (const auto& [fname, ps] : fn_params) {
+        for (const auto& [idx, pname] : ps)
+            if (subtree_moves_name(fn_body[fname], pname))
+                consumes[fname].insert(idx);
+    }
+    // Transitive: a callee forwarding a parameter to a consuming callee.
+    for (int iter = 0; iter < 3; ++iter) {
+        for (const auto& [fname, ps] : fn_params) {
+            const NodeId body = fn_body[fname];
+            std::function<void(NodeId)> scan = [&](NodeId id) {
+                if (id == NULL_NODE || id >= flat.size())
+                    return;
+                const auto v = flat.get(id);
+                if (v.tag == NodeTag::Call && !v.children.empty()) {
+                    const auto callee = flat.get(v.child(0));
+                    if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM) {
+                        auto cit = consumes.find(std::string(pool.resolve(callee.sym_id)));
+                        if (cit != consumes.end()) {
+                            for (auto idx : cit->second) {
+                                if (idx + 1 >= v.children.size())
+                                    continue;
+                                const auto av = flat.get(v.child(idx + 1));
+                                if (av.tag != NodeTag::Variable || av.sym_id == INVALID_SYM)
+                                    continue;
+                                const auto an = pool.resolve(av.sym_id);
+                                for (const auto& [pi, pname] : ps)
+                                    if (pname == an)
+                                        consumes[fname].insert(pi);
+                            }
+                        }
+                    }
+                }
+                for (auto c : v.children)
+                    scan(c);
+            };
+            scan(body);
+        }
+    }
+    std::unordered_set<NodeId> recursive_lambdas;
+    for (NodeId nid = 0; nid < flat.size(); ++nid) {
+        if (flat.tag(nid) != NodeTag::LetRec)
+            continue;
+        const auto lr = flat.get(nid);
+        if (lr.sym_id == INVALID_SYM || lr.children.empty())
+            continue;
+        const auto lv = flat.get(lr.child(0));
+        if (lv.tag != NodeTag::Lambda)
+            continue;
+        const auto lname = pool.resolve(lr.sym_id);
+        std::function<bool(NodeId)> refs = [&](NodeId id) -> bool {
+            if (id == NULL_NODE || id >= flat.size())
+                return false;
+            const auto v = flat.get(id);
+            if (v.tag == NodeTag::Variable && v.sym_id != INVALID_SYM &&
+                pool.resolve(v.sym_id) == lname)
+                return true;
+            for (auto c : v.children)
+                if (refs(c))
+                    return true;
+            return false;
+        };
+        if (refs(lr.child(0)))
+            recursive_lambdas.insert(lr.child(0));
+    }
+
     std::vector<std::uint8_t> sym_dirty_memo_4682; // 0 unknown, 1 no, 2 yes
     auto sym_is_dirty_4682 = [&](SymId sym) -> bool {
         const auto i = static_cast<std::size_t>(sym);
@@ -14771,6 +14876,58 @@ bool OwnershipEnv::validate_ownership_impl(const FlatAST& flat, const StringPool
             return;
         }
 
+        // Issue #5946: calls to a function that consumes a parameter move
+        // the corresponding linear argument at the call site.
+        if (v.tag == NodeTag::Call && !v.children.empty()) {
+            const auto callee = flat.get(v.child(0));
+            std::string fname;
+            if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM)
+                fname = std::string(pool.resolve(callee.sym_id));
+            self(v.child(0));
+            for (std::size_t ci = 1; ci < v.children.size(); ++ci)
+                if (v.child(ci) != NULL_NODE)
+                    self(v.child(ci));
+            auto cit = consumes.find(fname);
+            if (cit != consumes.end()) {
+                for (auto idx : cit->second) {
+                    if (idx + 1 >= v.children.size())
+                        continue;
+                    const auto av = flat.get(v.child(idx + 1));
+                    if (av.tag != NodeTag::Variable || av.sym_id == INVALID_SYM)
+                        continue;
+                    const auto an = std::string(pool.resolve(av.sym_id));
+                    if (dirty_bindings.count(an) == 0)
+                        continue;
+                    if (!tmp_env.can_move(an)) {
+                        auto st = tmp_env.get(an);
+                        notes_out.push_back(
+                            {v.id, "use-after-move: " + an + " is " + tmp_env.state_name(st),
+                             "use-after-move"});
+                        all_pass = false;
+                    }
+                    tmp_env.mark(an, OwnershipState::Moved);
+                }
+            }
+            return;
+        }
+        // Issue #5946: set! on a linear binding after move / while borrowed
+        // is rejected (a moved resource cannot be rebound).
+        if (v.tag == NodeTag::Set) {
+            if (!v.children.empty() && v.child(0) != NULL_NODE)
+                self(v.child(0));
+            if (v.sym_id != INVALID_SYM) {
+                const auto an = std::string(pool.resolve(v.sym_id));
+                if (dirty_bindings.count(an) != 0 && tmp_env.get(an) != OwnershipState::Owned) {
+                    notes_out.push_back({id,
+                                         "use-after-move: cannot set! " + an + " — " + an + " is " +
+                                             tmp_env.state_name(tmp_env.get(an)),
+                                         "use-after-move"});
+                    all_pass = false;
+                }
+            }
+            return;
+        }
+
         // Handle scope-introducing nodes.
         if (v.tag == NodeTag::Let) {
             // add_let layout: children = [val, body]; name in sym_id_
@@ -14800,6 +14957,40 @@ bool OwnershipEnv::validate_ownership_impl(const FlatAST& flat, const StringPool
             return;
         }
         if (v.tag == NodeTag::Lambda) {
+            // Issue #5946: a move/drop of an outer linear binding inside a
+            // recursive lambda (named let / letrec) can execute on every
+            // iteration; report it even though the AST has one move node.
+            if (recursive_lambdas.count(id) != 0) {
+                std::unordered_set<std::string> locals;
+                for (auto ps : v.params)
+                    if (ps != INVALID_SYM)
+                        locals.insert(std::string(pool.resolve(ps)));
+                std::function<void(NodeId)> scan_loop = [&](NodeId nid) {
+                    if (nid == NULL_NODE || nid >= flat.size())
+                        return;
+                    const auto nv = flat.get(nid);
+                    if (nv.tag == NodeTag::Let && nv.sym_id != INVALID_SYM)
+                        locals.insert(std::string(pool.resolve(nv.sym_id)));
+                    if ((nv.tag == NodeTag::Move || nv.tag == NodeTag::Drop) &&
+                        !nv.children.empty()) {
+                        const auto iv = flat.get(nv.child(0));
+                        if (iv.tag == NodeTag::Variable && iv.sym_id != INVALID_SYM) {
+                            const auto nm = std::string(pool.resolve(iv.sym_id));
+                            if (dirty_bindings.count(nm) != 0 && locals.count(nm) == 0) {
+                                notes_out.push_back(
+                                    {nid,
+                                     "use-after-move: " + nm +
+                                         " may be moved more than once across loop iterations",
+                                     "use-after-move"});
+                                all_pass = false;
+                            }
+                        }
+                    }
+                    for (auto c : nv.children)
+                        scan_loop(c);
+                };
+                scan_loop(id);
+            }
             // Issue #1290: Lambda params live in param_data_ (NodeView::params),
             // NOT in children_. FlatAST::add_lambda stores children_ as size 1
             // (body only). Pre-#1290 iterated v.children for "params" — with

@@ -1,0 +1,2 @@
+(let ((x (Linear 3))) (let loop ((i 0)) (if (< i 3) (begin (move x) (loop (+ i 1))) (display "loop-done"))))
+(newline)

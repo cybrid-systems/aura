@@ -1,0 +1,3 @@
+(define (consume v) (move v))
+(let ((x (Linear 5))) (consume x) (display (+ x 1)))
+(newline)

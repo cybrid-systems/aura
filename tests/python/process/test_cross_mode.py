@@ -431,6 +431,11 @@ CASES = (
         "test_5945_cross_module_signatures",
         "xmode_type_matrix.TypeMatrix.test_5945_cross_module_signatures",
     ),
+    (
+        5946,
+        "test_5946_ownership_control_flow",
+        "xmode_type_matrix.TypeMatrix.test_5946_ownership_control_flow",
+    ),
 )
 
 

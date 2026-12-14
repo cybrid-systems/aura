@@ -92,6 +92,24 @@ CompilerService::typecheck_full(std::string_view input,
     type_registry_.set_meet_precision_counter(&metrics_.meet_precision_hit_total);
 
     auto result = tc.infer_flat(flat, pool, pr.root, diag);
+    // Issue #5946: control-flow / interprocedural ownership validation runs
+    // as part of the static face. It covers loops, closure captures,
+    // move-through-parameter summaries, scope leaks and move-then-set!.
+    {
+        std::vector<OwnershipNote> notes;
+        OwnershipEnv::validate_ownership_full(flat, pool, type_registry_, pr.root, notes);
+        for (const auto& note : notes) {
+            aura::diag::SourceLocation loc{};
+            if (note.node != aura::ast::NULL_NODE && note.node < flat.size()) {
+                loc.line = flat.line(note.node);
+                loc.column = flat.col(note.node);
+            }
+            diag.report(aura::diag::Diagnostic(aura::diag::ErrorKind::TypeError,
+                                               "ownership: " + note.message, loc)
+                            .with_blame(aura::diag::BlameInfo{aura::diag::BlameParty::System,
+                                                              note.kind, "compile"}));
+        }
+    }
 
     // Issue #258: accumulate incremental typecheck stats
     // into CompilerMetrics (lifetime totals). The per-call
