@@ -11534,6 +11534,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_linear_move(EvalFlatCursor& cur,
     if (!result) [[unlikely]]
         return FlatStep::ret(result);
     if (tracked) {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) — the
+        // linear move flag mutates the per-fiber env; every other caller
+        // of mark_linear_binding_moved has a non-const Env.
         (void)mark_linear_binding_moved(const_cast<Env&>(eval_env), sym);
         linear_note_moved(*f, sym);
     }
@@ -13126,6 +13129,8 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
         return false;
     // Issue #5935: the fast read must not bypass the moved-binding check.
     if (linear_name_is_moved(*flat, sym_id)) {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) — the
+        // typed-error sink updates the evaluator's error store.
         out = const_cast<Evaluator*>(this)->make_typed_error(
             "use after move — linear value already consumed", aura::diag::ErrorKind::TypeError);
         return true;
