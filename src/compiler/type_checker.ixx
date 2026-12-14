@@ -2057,7 +2057,30 @@ export class InferenceEngine {
     // Any. An inner binding is excluded at the call site.
     TypeEnv::HostNameSet seeded_host_dyn_;
 
-    // ADT constructors are looked up via TypeRegistry::get_adt_constructors()
+    // ADT constructors are looked up via TypeRegistry::get_adt_constructors().
+    // Issue #5938: parametric ADTs need a concrete Variant instance per
+    // constructor call (`(Box Int)` distinct from `(Box String)`), so the
+    // constructor definition and the instance cache live here.
+    struct AdtCtorDef {
+        std::string adt_name;
+        std::vector<std::string> param_names;
+        std::vector<aura::core::TypeId> param_vars;
+        std::vector<aura::core::TypeId> field_types;
+        std::vector<std::string> variant_names;
+        std::vector<std::vector<aura::core::TypeId>> variant_fields;
+    };
+    std::unordered_map<std::string, AdtCtorDef> ctor_defs_;
+    std::unordered_map<std::string, aura::core::TypeId> adt_instances_;
+    // Issue #5938: subject type of the innermost __match_tmp being
+    // synthesized, so pattern bindings can take their field types from the
+    // ADT variant instead of the tag-list extraction expression.
+    std::vector<aura::core::TypeId> active_match_subjects_;
+    std::optional<aura::core::TypeId> synthesize_flat_adt_ctor_call(aura::ast::FlatAST& flat,
+                                                                    aura::ast::StringPool& pool,
+                                                                    aura::ast::NodeView v);
+    std::optional<aura::core::TypeId> match_binding_field_type(const aura::ast::FlatAST& flat,
+                                                               const aura::ast::StringPool& pool,
+                                                               aura::ast::NodeId node_id) const;
 
     // Issue #280: most recent IfExpr's narrowing evidence bitmask.
     // Bit assignments (match the bitmask tests in tests/test_issue_280.cpp):

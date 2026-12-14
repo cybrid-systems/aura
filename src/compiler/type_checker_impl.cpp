@@ -6823,7 +6823,14 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
         variant_type = type_params[0];
     }
 
-    // Register each constructor with field types
+    // Issue #5938: constructors are non-curried n-ary functions. Parse
+    // every constructor first so the ADT instance carries the complete
+    // variant table (match exhaustiveness and field extraction read it).
+    struct ParsedCtor {
+        std::string name;
+        std::vector<TypeId> fields;
+    };
+    std::vector<ParsedCtor> ctors;
     for (auto cid : v.children) {
         if (cid >= flat.size())
             continue;
@@ -6836,9 +6843,7 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
 
         // Extract constructor name and field types from the quoted list
         // Format: (cons 'ctor-name (cons 'ft1 (cons 'ft2 ...)))
-        std::string ctor_name;
-        std::vector<TypeId> field_types;
-
+        ParsedCtor parsed;
         auto walk = quoted;
         while (walk < flat.size()) {
             auto nv = flat.get(walk);
@@ -6850,81 +6855,273 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
                 break;
 
             auto car_v = flat.get(car_id);
-            if (car_v.tag == aura::ast::NodeTag::Variable && ctor_name.empty()) {
-                // First element is constructor name
-                ctor_name = std::string(pool.resolve(car_v.sym_id));
+            if (car_v.tag == aura::ast::NodeTag::Variable && parsed.name.empty()) {
+                parsed.name = std::string(pool.resolve(car_v.sym_id));
             } else if (car_v.tag == aura::ast::NodeTag::Variable) {
-                // Field type name — look up or create a type variable
                 auto ft_name = std::string(pool.resolve(car_v.sym_id));
-                // Check if it's a type parameter
                 bool is_param = false;
                 for (std::size_t pi = 0; pi < v.params.size(); ++pi) {
-                    auto pname = std::string(pool.resolve(v.params[pi]));
-                    if (pname == ft_name) {
-                        field_types.push_back(type_params[pi]);
+                    if (std::string(pool.resolve(v.params[pi])) == ft_name) {
+                        parsed.fields.push_back(type_params[pi]);
                         is_param = true;
                         break;
                     }
                 }
                 if (!is_param) {
-                    // Look up built-in type name
                     auto ftid = reg_.lookup_type(ft_name);
-                    if (ftid.valid())
-                        field_types.push_back(ftid);
-                    else
-                        field_types.push_back(reg_.dynamic_type());
+                    parsed.fields.push_back(ftid.valid() ? ftid : reg_.dynamic_type());
                 }
             }
             walk = cdr_id;
         }
+        if (!parsed.name.empty())
+            ctors.push_back(std::move(parsed));
+    }
 
-        if (ctor_name.empty())
-            continue;
-
-        // Record constructor for match exhaustiveness checking
-        auto tid = reg_.lookup_type(type_name);
-        if (tid.valid()) {
-            // Collect all constructors for this ADT
-            auto existing = reg_.get_adt_constructors(tid);
-            if (!existing ||
-                std::find(existing->begin(), existing->end(), ctor_name) == existing->end()) {
-                auto ctors = existing ? *existing : std::vector<std::string>{};
-                ctors.push_back(ctor_name);
-                reg_.register_adt_constructors(tid, ctors);
-            }
+    // Issue #5938: a non-parametric ADT is one structural Variant instance.
+    // Parametric ADTs get a fresh instance per constructor call below.
+    if (type_params.empty()) {
+        aura::core::VariantType vt;
+        for (auto& c : ctors)
+            vt.variants.push_back({c.name, c.fields});
+        if (!vt.variants.empty()) {
+            variant_type = reg_.register_variant(std::move(vt));
+            std::vector<std::string> names;
+            names.reserve(ctors.size());
+            for (auto& c : ctors)
+                names.push_back(c.name);
+            reg_.register_adt_constructors(variant_type, names);
+            adt_instances_[type_name] = variant_type;
         }
+    }
 
-        // Build constructor type: (field-type-1 ... -> variant-type)
-        TypeId ctor_type;
-        if (field_types.empty()) {
-            // No fields: (-> variant-type)
-            ctor_type = reg_.register_func({}, variant_type);
-        } else if (field_types.size() == 1) {
-            // Single field: (field-type -> variant-type)
-            ctor_type = reg_.register_func(field_types, variant_type);
-        } else {
-            // Multiple fields: nested functions (field1 -> (field2 -> ... (->
-            // variant-type)))
-            TypeId rest = variant_type;
-            for (auto it = field_types.rbegin(); it != field_types.rend(); ++it)
-                rest = reg_.register_func({*it}, rest);
-            ctor_type = rest;
-        }
+    // Issue #5938: remember each constructor's definition so a call site
+    // can instantiate the parametric instance instead of treating the
+    // constructor as a curried chain.
+    std::vector<std::string> param_names;
+    for (auto pid : v.params)
+        param_names.emplace_back(pool.resolve(pid));
+    std::vector<std::string> variant_names;
+    std::vector<std::vector<TypeId>> variant_fields;
+    for (auto& c : ctors) {
+        variant_names.push_back(c.name);
+        variant_fields.push_back(c.fields);
+    }
+    for (auto& c : ctors) {
+        AdtCtorDef def;
+        def.adt_name = type_name;
+        def.param_names = param_names;
+        def.param_vars = type_params;
+        def.field_types = c.fields;
+        def.variant_names = variant_names;
+        def.variant_fields = variant_fields;
+        ctor_defs_[c.name] = std::move(def);
 
-        // Wrap in forall for polymorphic types (e.g. ∀a. (a -> Option a))
+        // First-class constructor value: n-ary function. A parametric ADT
+        // cannot be instantiated without arguments, so it keeps the named
+        // ADT as its return marker; call sites go through the instance path.
+        const TypeId ret = type_params.empty() ? variant_type : named_tid;
+        TypeId ctor_type = reg_.register_func(c.fields, ret);
         if (!type_params.empty()) {
-            TypeId poly_type = ctor_type;
-            // Build nested forall from last to first
-            for (auto it = type_params.rbegin(); it != type_params.rend(); ++it) {
-                poly_type = reg_.register_forall(*it, poly_type);
-            }
-            env_.bind(ctor_name, poly_type);
-        } else {
-            env_.bind(ctor_name, ctor_type);
+            for (auto it = type_params.rbegin(); it != type_params.rend(); ++it)
+                ctor_type = reg_.register_forall(*it, ctor_type);
         }
+        env_.bind(c.name, ctor_type);
     }
     result = reg_.void_type();
     return result;
+}
+
+// Issue #5938: instantiate an ADT constructor at its call site. The
+// constructor is n-ary (arity checked here), and a parametric ADT gets a
+// concrete Variant instance whose field types are the argument types.
+std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& flat,
+                                                                     StringPool& pool, NodeView v) {
+    if (v.children.empty())
+        return std::nullopt;
+    const auto callee_v = flat.get(v.child(0));
+    if (callee_v.tag != NodeTag::Variable || callee_v.sym_id == INVALID_SYM)
+        return std::nullopt;
+    const auto ctor_it = ctor_defs_.find(std::string(pool.resolve(callee_v.sym_id)));
+    if (ctor_it == ctor_defs_.end())
+        return std::nullopt;
+    const AdtCtorDef& def = ctor_it->second;
+
+    const std::size_t num_args = v.children.size() > 1 ? v.children.size() - 1 : 0;
+    std::vector<TypeId> arg_types;
+    arg_types.reserve(num_args);
+    for (std::size_t i = 0; i < num_args; ++i) {
+        const auto arg_id = v.child(i + 1);
+        arg_types.push_back(synthesize_flat(flat, pool, arg_id, flat.get(arg_id)));
+    }
+    if (num_args != def.field_types.size()) {
+        auto msg = std::string("constructor '") + std::string(pool.resolve(callee_v.sym_id)) +
+                   "': expected " + std::to_string(def.field_types.size()) + " fields, got " +
+                   std::to_string(num_args);
+        diag_.report(Diagnostic(ErrorKind::ArityMismatch, std::move(msg), cur_loc_));
+        flat.set_node_error(v.id, static_cast<std::uint8_t>(ErrorKind::ArityMismatch));
+    }
+
+    // Non-parametric ADTs share the instance registered by define-type.
+    if (def.param_vars.empty()) {
+        const auto direct = adt_instances_.find(def.adt_name);
+        if (direct != adt_instances_.end())
+            return direct->second;
+        return reg_.dynamic_type();
+    }
+
+    // Bind each type parameter from the field it appears in. A parameter
+    // that no field mentions has no evidence at this call site.
+    std::unordered_map<std::uint32_t, TypeId> subst;
+    for (std::size_t i = 0; i < def.field_types.size() && i < arg_types.size(); ++i) {
+        for (auto pv : def.param_vars) {
+            if (def.field_types[i] == pv && subst.find(pv.index) == subst.end())
+                subst[pv.index] = arg_types[i];
+        }
+    }
+    std::vector<TypeId> bound_params;
+    bound_params.reserve(def.param_vars.size());
+    std::string key = def.adt_name;
+    for (auto pv : def.param_vars) {
+        auto it = subst.find(pv.index);
+        const auto t = it == subst.end() ? reg_.dynamic_type() : it->second;
+        bound_params.push_back(t);
+        key += "|";
+        key += std::to_string(t.index);
+        key += ",";
+        key += std::to_string(t.generation);
+    }
+    if (auto hit = adt_instances_.find(key); hit != adt_instances_.end())
+        return hit->second;
+
+    auto resolve_field = [&](TypeId ft) -> TypeId {
+        for (std::size_t pi = 0; pi < def.param_vars.size(); ++pi)
+            if (def.param_vars[pi] == ft)
+                return bound_params[pi];
+        return ft;
+    };
+    aura::core::VariantType vt;
+    for (std::size_t vi = 0; vi < def.variant_names.size(); ++vi) {
+        std::vector<TypeId> fields;
+        if (vi < def.variant_fields.size()) {
+            fields.reserve(def.variant_fields[vi].size());
+            for (auto ft : def.variant_fields[vi])
+                fields.push_back(resolve_field(ft));
+        }
+        vt.variants.push_back({def.variant_names[vi], std::move(fields)});
+    }
+    auto instance = reg_.register_variant(std::move(vt));
+    reg_.register_adt_constructors(instance, def.variant_names);
+    adt_instances_[key] = instance;
+    return instance;
+}
+
+// Issue #5938: a constructor pattern binding reads its field type from the
+// enclosing match subject's Variant table, not from the compiler-generated
+// tag-list extraction expression (which is Dynamic-typed at runtime).
+std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& flat,
+                                                                const StringPool& pool,
+                                                                NodeId node_id) const {
+    if (active_match_subjects_.empty() || node_id == NULL_NODE || node_id >= flat.size())
+        return std::nullopt;
+    const auto nv = flat.get(node_id);
+    if (nv.tag != NodeTag::Let || nv.children.empty())
+        return std::nullopt;
+
+    // Nearest IfExpr ancestor entered through its then-branch is the
+    // clause this binding lives in.
+    NodeId cond = NULL_NODE;
+    NodeId child = node_id;
+    for (int depth = 0; depth < 64; ++depth) {
+        const NodeId par = flat.parent_of(child);
+        if (par == NULL_NODE || par >= flat.size())
+            break;
+        const auto pv = flat.get(par);
+        if (pv.tag == NodeTag::IfExpr && pv.children.size() >= 2 && pv.child(1) == child) {
+            cond = pv.child(0);
+            break;
+        }
+        child = par;
+    }
+    if (cond == NULL_NODE || cond >= flat.size())
+        return std::nullopt;
+
+    // Constructor name: the tag test is (string=? (car tmp) "Ctor").
+    std::string ctor;
+    std::vector<NodeId> stack{cond};
+    while (!stack.empty()) {
+        const NodeId cur = stack.back();
+        stack.pop_back();
+        if (cur == NULL_NODE || cur >= flat.size())
+            continue;
+        const auto cv = flat.get(cur);
+        if (cv.tag == NodeTag::Call && cv.children.size() >= 3) {
+            const auto fn = flat.get(cv.child(0));
+            if (fn.tag == NodeTag::Variable && fn.sym_id != INVALID_SYM &&
+                pool.resolve(fn.sym_id) == "string=?") {
+                const auto lit = flat.get(cv.child(2));
+                if (lit.tag == NodeTag::LiteralString)
+                    ctor = std::string(pool.resolve(lit.sym_id));
+            }
+        }
+        for (auto c : cv.children)
+            stack.push_back(c);
+    }
+    if (ctor.empty())
+        return std::nullopt;
+
+    // Extraction shape: (car (cdr ... tmp)); N cdrs => field N-1.
+    NodeId val = nv.child(0);
+    if (val == NULL_NODE || val >= flat.size())
+        return std::nullopt;
+    if (flat.get(val).tag == NodeTag::IfExpr && flat.get(val).children.size() >= 3)
+        val = flat.get(val).child(2);
+    if (val == NULL_NODE || val >= flat.size())
+        return std::nullopt;
+    const auto car = flat.get(val);
+    if (car.tag != NodeTag::Call || car.children.size() < 2)
+        return std::nullopt;
+    const auto car_fn = flat.get(car.child(0));
+    if (car_fn.tag != NodeTag::Variable || car_fn.sym_id == INVALID_SYM ||
+        pool.resolve(car_fn.sym_id) != "car")
+        return std::nullopt;
+    NodeId cur = car.child(1);
+    std::size_t cdrs = 0;
+    while (cur != NULL_NODE && cur < flat.size()) {
+        const auto cv = flat.get(cur);
+        if (cv.tag != NodeTag::Call || cv.children.size() < 2)
+            break;
+        const auto fn = flat.get(cv.child(0));
+        if (fn.tag != NodeTag::Variable || fn.sym_id == INVALID_SYM ||
+            pool.resolve(fn.sym_id) != "cdr")
+            break;
+        ++cdrs;
+        cur = cv.child(1);
+    }
+    if (cdrs == 0 || cur == NULL_NODE || cur >= flat.size())
+        return std::nullopt;
+    const auto tmp = flat.get(cur);
+    if (tmp.tag != NodeTag::Variable || tmp.sym_id == INVALID_SYM ||
+        pool.resolve(tmp.sym_id) != "__match_tmp")
+        return std::nullopt;
+    const std::size_t field_index = cdrs - 1;
+
+    TypeId subject = active_match_subjects_.back();
+    if (reg_.tag_of(subject) == TypeTag::FUNC) {
+        if (auto* f = reg_.func_of(subject))
+            subject = f->ret;
+    }
+    const auto* vt = reg_.variant_of(subject);
+    if (vt == nullptr)
+        return std::nullopt;
+    for (const auto& [name, fields] : vt->variants) {
+        if (name == ctor) {
+            if (field_index < fields.size())
+                return fields[field_index];
+            return std::nullopt;
+        }
+    }
+    return std::nullopt;
 }
 
 std::optional<TypeId> InferenceEngine::synthesize_flat_try_cache(FlatAST& flat, NodeId id) {
@@ -7298,6 +7495,32 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                 // rejects every later mutate of that workspace.
                 if (cname == "require" || cname == "import")
                     return synthesize_flat_require_form(flat, pool, v);
+            }
+        }
+    }
+
+    // Issue #5938: ADT constructor call — n-ary arity + parametric instance.
+    if (auto ctor_result = synthesize_flat_adt_ctor_call(flat, pool, v))
+        return *ctor_result;
+
+    // Issue #5938: car/cdr over the compiler-generated tag-list extraction
+    // of an ADT match subject. The representation is a runtime tagged list
+    // built from pairs, not a function-shaped Pair, so a non-function
+    // argument is a gradual boundary here rather than a call error.
+    {
+        const auto callee_id = v.child(0);
+        const auto callee = flat.get(callee_id);
+        if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM) {
+            const auto cname = pool.resolve(callee.sym_id);
+            if ((cname == "car" || cname == "cdr") && v.children.size() >= 2) {
+                const auto arg_id = v.child(1);
+                auto arg_type = cs_.find(synthesize_flat(flat, pool, arg_id, flat.get(arg_id)));
+                if (auto* f = reg_.func_of(arg_type)) {
+                    if (cname == "car")
+                        return f->args.empty() ? cs_.fresh_var() : f->args[0];
+                    return f->ret;
+                }
+                return cs_.fresh_var_named(cname == "car" ? "list-elem" : "list-tail");
             }
         }
     }
@@ -9525,8 +9748,13 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     env_.push_scope();
     ownership_env_.push_scope();
     TypeId val_type = reg_.void_type();
-    if (!v.children.empty() && v.child(0) != NULL_NODE)
+    // Issue #5938: a constructor-pattern binding takes the field type from
+    // the enclosing match subject's Variant table.
+    if (auto field_type = match_binding_field_type(flat, pool, node_id)) {
+        val_type = *field_type;
+    } else if (!v.children.empty() && v.child(0) != NULL_NODE) {
         val_type = synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
+    }
 
     // Value Restriction (design §13.4):
     // Only generalize syntactic values. Non-value lets (calls, if, etc.)
@@ -9554,6 +9782,7 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     }
 
     // ── Match exhaustiveness check (Issue #260: shared with post-mutation) ──
+    bool pushed_match_subject = false;
     auto let_name = std::string(pool.resolve(v.sym_id));
     if (let_name == "__match_tmp" && !v.children.empty()) {
         // Issue #341: bump the match-subject counter for
@@ -9600,6 +9829,45 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
             if (auto* f = reg_.func_of(subject_type))
                 subject_type = f->ret;
         }
+        // Issue #5938: an unannotated lambda parameter has a bare type
+        // variable as its subject. If every used constructor belongs to
+        // one registered ADT instance, that instance is the subject type
+        // (and field extraction can then take its field types).
+        if (reg_.tag_of(subject_type) == TypeTag::TYPE_VAR) {
+            if (const auto* mi = flat.get_match_info(node_id);
+                mi != nullptr && !mi->used_constructors.empty()) {
+                TypeId found{};
+                reg_.for_each_entry_index([&](std::uint32_t ti) {
+                    if (found.valid())
+                        return;
+                    auto cand = TypeId{ti, reg_.generation()};
+                    // Prefer a structural Variant instance: a nominal
+                    // `define-type` name carries no field table.
+                    if (reg_.variant_of(cand) == nullptr)
+                        return;
+                    const auto* cand_ctors = reg_.get_adt_constructors(cand);
+                    if (cand_ctors == nullptr)
+                        return;
+                    bool all = true;
+                    for (auto sid : mi->used_constructors) {
+                        const auto cname = std::string(pool.resolve(sid));
+                        if (std::find(cand_ctors->begin(), cand_ctors->end(), cname) ==
+                            cand_ctors->end()) {
+                            all = false;
+                            break;
+                        }
+                    }
+                    if (all)
+                        found = cand;
+                });
+                if (found.valid()) {
+                    cs_.consistent_unify(subject_type, found);
+                    subject_type = found;
+                }
+            }
+        }
+        active_match_subjects_.push_back(subject_type);
+        pushed_match_subject = true;
         if (auto* scan_minfo = flat.get_match_info(node_id)) {
             MatchClauseInfo updated = *scan_minfo;
             updated.exhaustiveness_checked = true;
@@ -9669,6 +9937,8 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     TypeId body_type = reg_.void_type();
     if (v.children.size() >= 2 && v.child(1) != NULL_NODE)
         body_type = synthesize_flat(flat, pool, v.child(1), flat.get(v.child(1)));
+    if (pushed_match_subject)
+        active_match_subjects_.pop_back();
     ownership_env_.pop_scope();
     env_.pop_scope();
     return body_type;

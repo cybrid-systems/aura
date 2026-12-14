@@ -1,0 +1,3 @@
+(define-type (P) (MkP Int Int))
+(display (MkP 1))
+(newline)

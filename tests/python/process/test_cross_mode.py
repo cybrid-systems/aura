@@ -391,6 +391,11 @@ CASES = (
         "test_5937_top_level_poly_and_forward",
         "xmode_type_matrix.TypeMatrix.test_5937_top_level_poly_and_forward",
     ),
+    (
+        5938,
+        "test_5938_adt_ctor_arity_and_match",
+        "xmode_type_matrix.TypeMatrix.test_5938_adt_ctor_arity_and_match",
+    ),
 )
 
 

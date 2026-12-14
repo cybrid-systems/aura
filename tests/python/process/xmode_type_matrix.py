@@ -243,6 +243,54 @@ class TypeMatrix(unittest.TestCase):
         self.assertEqual(mono.returncode, 1, mono.stdout + mono.stderr)
         self.assertIn("type error", mono.stdout + mono.stderr)
 
+    def test_5938_adt_ctor_arity_and_match(self) -> None:
+        """Issue #5938: n-ary constructors and Variant field extraction."""
+
+        def typecheck(name: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(CASES / name)],
+                cwd=CASES,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        arity = typecheck("adt_ctor_arity.aura")
+        arity_blob = arity.stdout + arity.stderr
+        self.assertEqual(arity.returncode, 1, arity_blob)
+        self.assertIn("constructor 'MkP': expected 2 fields, got 1", arity_blob)
+        self.assertNotIn("? -> ?", arity_blob)
+
+        for name in ("adt_multi_field_match.aura", "adt_poly_field_ok.aura"):
+            ok = typecheck(name)
+            blob = ok.stdout + ok.stderr
+            self.assertEqual(ok.returncode, 0, f"{name}: {blob}")
+            self.assertIn("no errors", blob, f"{name}: {blob}")
+            self.assertNotIn("? -> ?", blob, f"{name}: {blob}")
+            self.assertNotIn("exhaustiveness unproven", blob, f"{name}: {blob}")
+
+        bad = typecheck("adt_poly_field_bad.aura")
+        bad_blob = bad.stdout + bad.stderr
+        self.assertEqual(bad.returncode, 1, bad_blob)
+        self.assertIn("expected String, got Int", bad_blob)
+        self.assertNotIn("? -> ?", bad_blob)
+
+        expected = {
+            "adt_ctor_arity.aura": "(MkP 1)\n",
+            "adt_multi_field_match.aura": "6\n6 9\n",
+            "adt_poly_field_bad.aura": "0\n",
+            "adt_poly_field_ok.aura": "1\n",
+        }
+        for name, want in expected.items():
+            for face, args in EXEC_FACES:
+                done = run_face(name, args)
+                blob = done.stdout + done.stderr
+                self.assertEqual(done.returncode, 0, f"{name} {face}: {blob}")
+                self.assertEqual(done.stdout, want, f"{name} {face}: {blob}")
+                self.assertNotIn("? -> ?", blob, f"{name} {face}: {blob}")
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file
