@@ -39,7 +39,7 @@
 | `std/exception` | `with-exception-handler` `raise-continuable` `error-object?` `error-object-message` `error-object-irritants` `guard` `raise` | lib/std/exception.aura — R7RS (scheme base) exception surface (Issue #5005) |
 | `std/extract` | `extract-code` `trim-str` `find-in-str` | lib/std/extract.aura — Code extraction from LLM responses |
 | `std/feedback` | `feedback:fields` `feedback:snapshot` `feedback:record` `feedback:transform` `feedback:rebind` `feedback:test-result` `feedback:test-selection` `feedback:metrics-keys` … (+1) | lib/std/feedback.aura — one transformation's feedback record (Issue #5254) |
-| `std/ffi` | `c-load` `c-func` `c-alloc` `c-free` `c-opaque` `c-opaque?` `c-opaque->int` `c-struct-size` … (+17) | ffi.aura — C FFI host prims (Issue #3176) |
+| `std/ffi` | `c-load` `c-func` `c-alloc` `c-free` `c-opaque` `c-opaque?` `c-opaque->int` `c-struct-size` … (+18) | ffi.aura — C FFI host prims (Issue #3176) |
 | `std/fs` | `path-join` `path-dirname` `path-basename` `path-extname` `file-read` `file-write` `file-exists?` `file-size` … (+3) | lib/std/fs.aura — File system utilities |
 | `std/gate` | `gate:schema` `gate:help` `gate:new` `gate:gate?` `gate:name` `gate:potential` `gate:compare` `gate:invariants` … (+25) | — |
 | `std/hash` | `hash-set` `hash-ref` `hash-get` `hash-remove` `hash-copy` `hash-keys` `hash-values` `hash-length` … (+39) | hash.aura -- Hash table operations. hash-set / hash-remove are COPY-ON-WRITE (#4614): they return a NEW hash and leave the argument unchanged. |

@@ -1608,6 +1608,45 @@ void RegSplitParts::register_view_consistent_primitive(PrimRegistrar add, Evalua
             std::memcpy(dst + k * 8, &d, 8);
         }
     };
+    auto f64_src_gate = [&ev](const EvalValue& v, const char* who, std::size_t& idx,
+                              std::string& err) -> bool {
+        if (!is_string(v)) {
+            err = std::format("{}: source must be an f64vector", who);
+            return false;
+        }
+        idx = static_cast<std::size_t>(types::as_string_idx(v));
+        if (idx >= ev.string_heap_.size() || ev.string_at(idx).size() % 8 != 0) {
+            err = std::format("{}: source must be an f64vector", who);
+            return false;
+        }
+        if (!ev.inrange_string_tenant_allows(idx, /*required_effects=*/0, who)) {
+            err = std::format("{}: cross-tenant slot read denied (#4505)", who);
+            return false;
+        }
+        return true;
+    };
+    auto store_view = [](char* p, double d, ViewKind k) {
+        switch (k) {
+            case ViewKind::F64:
+                std::memcpy(p, &d, 8);
+                break;
+            case ViewKind::I64:
+            case ViewKind::U64: {
+                const std::int64_t n = static_cast<std::int64_t>(d);
+                std::memcpy(p, &n, 8);
+                break;
+            }
+            case ViewKind::I32:
+            case ViewKind::U32: {
+                const auto x = static_cast<std::uint32_t>(static_cast<std::int64_t>(d));
+                std::memcpy(p, &x, 4);
+                break;
+            }
+            case ViewKind::U8:
+                *p = static_cast<char>(static_cast<unsigned char>(static_cast<std::int64_t>(d)));
+                break;
+        }
+    };
     // (c-view-copy! view f64vector [dst-index]) → count copied.
     ev.defer_std_host_prim(
         "c-view-copy!",
@@ -1638,6 +1677,67 @@ void RegSplitParts::register_view_consistent_primitive(PrimRegistrar add, Evalua
             copy_view(s.data() + static_cast<std::size_t>(dst_off) * 8, base, m);
             ev.string_heap_.note_write(idx); // Issue #4548: in-place bytes
             return make_int(static_cast<std::int64_t>(m.count));
+        });
+    // (f64vector->c-view! view f64vector [dst-index src-index count]) →
+    // count copied. Symmetric batch write; f64 views use one memcpy, other
+    // numeric views convert each element.
+    ev.defer_std_host_prim(
+        "f64vector->c-view!",
+        [&ev, f64err, view_at, f64_src_gate, store_view](const auto& a) -> EvalValue {
+            if (a.size() < 2)
+                return f64err(
+                    "f64vector->c-view!: expected (view f64vector [dst-index src-index count])");
+            std::scoped_lock lock(ev.alloc_storage_lock_);
+            char* base = nullptr;
+            NativeView m;
+            if (auto e = view_at(a[0], "f64vector->c-view!", base, m); !e.empty())
+                return f64err(std::move(e));
+            std::size_t idx = 0;
+            std::string err;
+            if (!f64_src_gate(a[1], "f64vector->c-view!", idx, err))
+                return f64err(std::move(err));
+            const std::string& src = ev.string_at(idx);
+            const auto src_len = static_cast<std::int64_t>(src.size() / 8);
+            std::int64_t dst_off = 0;
+            std::int64_t src_off = 0;
+            std::int64_t count = src_len;
+            auto opt_nonneg = [&a](std::size_t pos, const char* name, std::int64_t& out,
+                                   std::string& e) -> bool {
+                if (a.size() <= pos)
+                    return true;
+                if (!is_int(a[pos]) || as_int(a[pos]) < 0) {
+                    e = std::format("f64vector->c-view!: {} must be a non-negative integer", name);
+                    return false;
+                }
+                out = as_int(a[pos]);
+                return true;
+            };
+            if (!opt_nonneg(2, "dst-index", dst_off, err) ||
+                !opt_nonneg(3, "src-index", src_off, err) || !opt_nonneg(4, "count", count, err))
+                return f64err(std::move(err));
+            if (src_off > src_len || count > src_len - src_off)
+                return f64err(std::format(
+                    "f64vector->c-view!: {} elements at source index {} exceed f64vector length {}",
+                    count, src_off, src_len));
+            if (static_cast<std::uint64_t>(dst_off) > m.count ||
+                static_cast<std::uint64_t>(count) > m.count - static_cast<std::uint64_t>(dst_off))
+                return f64err(
+                    std::format("f64vector->c-view!: {} elements at index {} do not fit length {}",
+                                count, dst_off, m.count));
+            const char* sp = src.data() + static_cast<std::size_t>(src_off) * 8;
+            const auto w = FFIRuntime::view_width(m.kind);
+            char* dp = base + static_cast<std::size_t>(dst_off) * w;
+            if (m.kind == ViewKind::F64) {
+                if (count > 0)
+                    std::memcpy(dp, sp, static_cast<std::size_t>(count) * 8);
+            } else {
+                for (std::int64_t k = 0; k < count; ++k) {
+                    double d = 0.0;
+                    std::memcpy(&d, sp + static_cast<std::size_t>(k) * 8, 8);
+                    store_view(dp + static_cast<std::size_t>(k) * w, d, m.kind);
+                }
+            }
+            return make_int(count);
         });
     // (c-view->f64vector view) → fresh f64vector with the window as doubles.
     ev.defer_std_host_prim(

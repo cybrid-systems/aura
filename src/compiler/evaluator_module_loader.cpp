@@ -261,7 +261,9 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
             match = name.starts_with("crypto:");
         else if (want == (1u << 4))
             // Issue #5699: ext:load / ext:func / ext:registered? share this fence.
-            match = name.starts_with("c-") || name.starts_with("ext:");
+            // Issue #5961: f64vector->c-view! is the c-view write sibling.
+            match =
+                name.starts_with("c-") || name.starts_with("ext:") || name == "f64vector->c-view!";
         // Issue #4919: the call-time check is the dispatch choke —
         // infer_required_effects_from_name stamps tcp-/http- (network),
         // git-/sys- (write|exec), shell/command- (exec), file-copy/delete

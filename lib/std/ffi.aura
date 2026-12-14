@@ -31,6 +31,7 @@
 ;       c-close! of the owner it raises a catchable error.
 ;   (c-view? x)  (c-view-length v)  (c-view-ref v i)  (c-view-set! v i x)
 ;   (c-view-copy! v f64vec [dst-i]) → n   one native copy into an f64vector
+;   (f64vector->c-view! v f64vec [dst-i src-i n]) → n  one native copy into a view
 ;   (c-view->f64vector v)           → fresh f64vector
 ;   (c-view-read-consistent! v f64vec seq-view [seq-i max-tries]) → retries
 ;       seqlock read: copy only between two equal even sequence words.
@@ -54,7 +55,7 @@
         c-opaque c-opaque? c-opaque->int
         c-struct-size c-struct-set! c-struct-ref
         c-view c-view? c-view-length c-view-ref c-view-set!
-        c-view-copy! c-view->f64vector c-view-read-consistent!
+        c-view-copy! f64vector->c-view! c-view->f64vector c-view-read-consistent!
         c-handle c-close! c-handle-live? c-handle-tag
         ext:load ext:func ext:registered?)
 
@@ -74,6 +75,7 @@
 (define c-view-ref c-view-ref)
 (define c-view-set! c-view-set!)
 (define c-view-copy! c-view-copy!)
+(define f64vector->c-view! f64vector->c-view!)
 (define c-view->f64vector c-view->f64vector)
 (define c-view-read-consistent! c-view-read-consistent!)
 (define c-handle c-handle)
