@@ -1,0 +1,11 @@
+;; Issue #5934: control — list length mismatch falls to else, and an
+;; exhaustive two-constructor match keeps its results.
+(display (match (list 1 2 3) ((list a b) "two") (else "other")))
+(display " ")
+(display (match (list 1) ((list a b) "two") (else "other")))
+(newline)
+(define-type (Shape) (Circle Int) (Sq Int))
+(define (area s) (match s ((Circle r) (* r r)) ((Sq x) (* x x))))
+(display (area (Circle 2)))
+(display " ")
+(display (area (Sq 3)))

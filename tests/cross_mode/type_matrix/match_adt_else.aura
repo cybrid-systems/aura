@@ -1,0 +1,5 @@
+;; Issue #5934: `else` is the ADT fallback; a matching constructor arm runs.
+(define-type (Shape) (Circle Int) (Sq Int))
+(define (area s) (match s ((Circle r) (* r r)) (else -1)))
+(display (area (Sq 3))) (newline)
+(display (area (Circle 3))) (newline)

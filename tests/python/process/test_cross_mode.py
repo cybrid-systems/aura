@@ -371,6 +371,11 @@ CASES = (
         "test_5933_legal_casts_agree",
         "xmode_type_matrix.TypeMatrix.test_5933_legal_casts_agree",
     ),
+    (
+        5934,
+        "test_5934_match_fallthrough",
+        "xmode_type_matrix.TypeMatrix.test_5934_match_fallthrough",
+    ),
 )
 
 

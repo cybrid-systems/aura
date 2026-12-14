@@ -1956,7 +1956,11 @@ NodeId parse_match(ParserState& s) {
         auto pv = s.flat.get(c.pattern);
         if (pv.tag == NodeTag::Variable) {
             auto pname = s.pool.resolve(pv.sym_id);
-            if (pname == "_" || (pname.size() > 1 && pname[0] == '_')) {
+            if (pname == "_" || pname == "else" || (pname.size() > 1 && pname[0] == '_')) {
+                // Issue #5934: `else` is the documented ADT fallback, the
+                // same role it has in `cond`. Without this flag the runtime
+                // exhaustiveness face rejected an ADT subject even though
+                // the else arm would have handled it.
                 minfo.has_wildcard = true;
             } else {
                 // Bare-identifier pattern: ambiguous — could be a constructor
@@ -1974,9 +1978,18 @@ NodeId parse_match(ParserState& s) {
         }
     }
 
-    // Build nested if chain from right to left
-    NodeId result = clauses.back().body;
-    for (auto it = clauses.rbegin() + 1; it != clauses.rend(); ++it)
+    // Build nested if chain from right to left. Issue #5934: EVERY clause
+    // tests its own pattern. The old chain made the final body the
+    // unconditional tail, so `((list a b) …)` matched a 3-element list and
+    // a non-exhaustive ADT match in IR executed the last arm. The tail is
+    // now a catchable match-failure error.
+    auto fail_sym = s.pool.intern("error");
+    auto fail_msg_sym = s.pool.intern("match: no clause matched");
+    auto fail_func = s.flat.add_variable(fail_sym);
+    auto fail_msg = s.flat.add_literalstring(fail_msg_sym);
+    NodeId result = s.flat.add_call(fail_func, std::vector<NodeId>{fail_msg});
+    s.flat.set_loc(result, tok.line, tok.column);
+    for (auto it = clauses.rbegin(); it != clauses.rend(); ++it)
         result = s.flat.add_if(it->test, it->body, result);
 
     // Wrap in (let ((__match_tmp subject)) result)
@@ -2382,8 +2395,10 @@ std::vector<std::pair<SymId, NodeId>> compile_pattern(ParserState& s, NodeId pat
     // Variable/wildcard pattern
     if (v.tag == NodeTag::Variable) {
         auto name = s.pool.resolve(v.sym_id);
-        if (name == "_" || (name.size() > 1 && name[0] == '_' && name != "__match_tmp")) {
-            // Wildcard: match anything, no bindings
+        if (name == "_" || name == "else" ||
+            (name.size() > 1 && name[0] == '_' && name != "__match_tmp")) {
+            // Wildcard: match anything, no bindings. Issue #5934: `else`
+            // is a fallback, not a variable binding of the whole subject.
             *out_test = bool_lit(1);
             return bindings;
         }

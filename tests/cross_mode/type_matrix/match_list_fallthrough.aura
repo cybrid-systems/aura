@@ -1,0 +1,4 @@
+;; Issue #5934: the last clause still tests its own pattern; a two-element
+;; list pattern must not match a three-element list.
+(define (f x) (match x ((list a b) (+ a b))))
+(display (f (list 1 2 3)))
