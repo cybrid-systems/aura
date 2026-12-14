@@ -392,7 +392,7 @@ namespace {
         };
         if (mentions("(Linear ") || mentions("(move ") || mentions("(borrow ") ||
             mentions("(mut-borrow ") || mentions("(& ") || mentions("(&mut ") ||
-            mentions("(drop ")) {
+            mentions("(drop ") || mentions("(linear-drop ")) {
             return eval_ir(input);
         }
     }

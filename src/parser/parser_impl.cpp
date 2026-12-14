@@ -759,9 +759,11 @@ NodeId parse_list(ParserState& s) {
             return parse_mut_borrow(s);
         if (kw == "datatype")
             return parse_datatype(s);
-        // Note: 'drop' is intentionally NOT a parser special form.
-        // It's a C++ primitive (list drop) defined in evaluator_primitives_list.cpp.
-        // The linear-type drop is accessible via a different name if needed.
+        // Issue #5947: 'drop' stays the list primitive; explicit Linear
+        // release is 'linear-drop'. It lowers to NodeTag::Drop exactly like
+        // move/borrow do.
+        if (kw == "linear-drop")
+            return parse_drop(s);
         if (kw == "export") {
             s.lex.consume(); // consume 'export'
             std::vector<aura::ast::NodeId> syms;

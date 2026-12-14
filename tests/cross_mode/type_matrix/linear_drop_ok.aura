@@ -1,0 +1,3 @@
+(let ((x (Linear 42))) (linear-drop x))
+(display "dropped")
+(newline)

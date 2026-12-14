@@ -102,6 +102,13 @@ therefore matches the behavior: setting it to `permissive` removes the
 diagnostic and returns 0 when nothing else failed. The knob also chooses
 the runtime strict primitive behavior (`strict` enables it).
 
+### Explicit Linear release
+
+`(linear-drop x)` is the explicit release form for a Linear binding. It
+marks `x` consumed statically and at runtime (plain / `--ir` / `--jit`), so
+a later use or second `linear-drop` on `x` is a use-after-move / cannot-drop
+error. The list primitive `(drop lst n)` is unchanged.
+
 ### Ownership (Linear) control flow
 
 The static ownership pass is control-flow and interprocedural aware:

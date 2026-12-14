@@ -3474,6 +3474,10 @@ namespace {
                 } else if (instr.linear_ownership_state != 0) {
                     record_linear_runtime_safety(st.metrics, false);
                 }
+                // Issue #5947: a drop consumes the binding name; a second
+                // drop or a later read is use-after-move.
+                if (drop_name != 0)
+                    moved_names.insert(drop_name);
                 break;
             }
             case IROpcode::RefCountOp: {

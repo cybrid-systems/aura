@@ -19220,9 +19220,27 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                                 make_typed_error("cannot mut-borrow — value is already borrowed",
                                                  aura::diag::ErrorKind::TypeError));
                         }
+                        if (state != linear_rt::Untracked && v.tag == aura::ast::NodeTag::Drop &&
+                            linear_has_active_borrow(*f, current_id, sym)) {
+                            return EvalResult(make_typed_error("cannot drop — value is borrowed",
+                                                               aura::diag::ErrorKind::TypeError));
+                        }
                         if (state != linear_rt::Untracked && v.tag != aura::ast::NodeTag::Drop)
                             linear_note_borrow(*f, current_id, sym,
                                                v.tag == aura::ast::NodeTag::MutBorrow);
+                        if (state != linear_rt::Untracked && v.tag == aura::ast::NodeTag::Drop) {
+                            // Issue #5947: explicit drop consumes the binding.
+                            (void)mark_linear_binding_moved(const_cast<Env&>(eval_env), sym);
+                            linear_note_moved(*f, sym);
+                        }
+                    }
+                    if (v.tag == aura::ast::NodeTag::Drop) {
+                        // Evaluate the inner expression (side effects) and
+                        // return Void; the value is released.
+                        auto drop_res = eval_flat(*f, *p, inner, eval_env);
+                        if (!drop_res)
+                            return drop_res;
+                        return EvalResult(make_void());
                     }
                     return eval_flat(*f, *p, inner, eval_env);
                 }

@@ -827,6 +827,71 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("Ownership (Linear) control flow", "leaked-linear", "moved value cannot"):
             self.assertIn(needle, doc)
 
+    def test_5947_linear_drop_syntax_and_fiber_design(self) -> None:
+        """Issue #5947: linear-drop release, m4 cleanup, fiber ownership design."""
+
+        def typecheck(name: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(CASES / name)],
+                cwd=CASES,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        ok = typecheck("linear_drop_ok.aura")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn("no errors", ok.stdout + ok.stderr)
+        for name, needle in (
+            ("linear_drop_twice.aura", "cannot drop"),
+            ("linear_use_after_drop.aura", "use-after-move"),
+            ("linear_drop_moved.aura", "cannot drop"),
+        ):
+            tc = typecheck(name)
+            self.assertEqual(tc.returncode, 1, f"{name}: {tc.stdout}{tc.stderr}")
+            self.assertIn(needle, tc.stdout + tc.stderr, f"{name}: {tc.stdout}{tc.stderr}")
+            for face, args in EXEC_FACES:
+                done = run_face(name, args)
+                blob = done.stdout + done.stderr
+                self.assertNotEqual(done.returncode, 0, f"{name} {face}: {blob}")
+                self.assertIn("type error", blob, f"{name} {face}: {blob}")
+                self.assertEqual(done.stdout, "", f"{name} {face}: {blob}")
+
+        # Python list drop primitive unchanged on every face.
+        for face, args in EXEC_FACES:
+            done = run_face("list_drop_unchanged.aura", args)
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 0, f"{face}: {blob}")
+            self.assertEqual(done.stdout, "(2 3)\n", f"{face}: {blob}")
+
+        # m4 suite: no tautological catch-all assertions.
+        m4 = (ROOT / "tests" / "suite" / "m4.aura").read_text(encoding="utf-8")
+        self.assertNotIn("(catch (e) #t)", m4)
+        self.assertIn("linear-drop", m4)
+        suite_env = _env()
+        suite_env["AURA_SANDBOX"] = "off"
+        suite_env["AURA_PIPELINE_STRICT"] = "0"
+        ran = subprocess.run(
+            [str(AURA_BIN), "--load", str(ROOT / "tests" / "suite" / "m4.aura")],
+            cwd=ROOT,
+            env=suite_env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+
+        design = ROOT / "docs" / "type-system-fiber-ownership.md"
+        self.assertTrue(design.exists())
+        dtext = design.read_text(encoding="utf-8")
+        for needle in ("o11", "fiber:spawn", "Linear", "channel", "AURA_SANDBOX=off"):
+            self.assertIn(needle, dtext)
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        self.assertIn("(linear-drop x)", doc)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

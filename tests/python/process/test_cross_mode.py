@@ -436,6 +436,11 @@ CASES = (
         "test_5946_ownership_control_flow",
         "xmode_type_matrix.TypeMatrix.test_5946_ownership_control_flow",
     ),
+    (
+        5947,
+        "test_5947_linear_drop_syntax_and_fiber_design",
+        "xmode_type_matrix.TypeMatrix.test_5947_linear_drop_syntax_and_fiber_design",
+    ),
 )
 
 
