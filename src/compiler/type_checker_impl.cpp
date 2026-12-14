@@ -296,6 +296,25 @@ static TypeId annotated_lambda_forward_type(ConstraintSystem& solver, TypeEnv& e
     return registry.register_func(std::move(param_types), solver.fresh_var(), dotted);
 }
 
+// Issue #5937: forward binding must be callable even with unannotated
+// parameters; an unconstrained TYPE_VAR callee answers Any.
+static TypeId lambda_forward_type(ConstraintSystem& solver, TypeEnv& env, TypeRegistry& registry,
+                                  const FlatAST& flat, const StringPool& pool,
+                                  const NodeView& lambda_node) {
+    if (auto annotated =
+            annotated_lambda_forward_type(solver, env, registry, flat, pool, lambda_node);
+        annotated.valid())
+        return annotated;
+    if (lambda_node.tag != NodeTag::Lambda)
+        return {};
+    std::vector<TypeId> params;
+    params.reserve(lambda_node.params.size());
+    for (auto param : lambda_node.params)
+        params.push_back(solver.fresh_var_named(pool.resolve(param)));
+    return registry.register_func(std::move(params), solver.fresh_var(),
+                                  lambda_node.int_value != 0);
+}
+
 static std::string closest_match(std::string_view name, const std::vector<std::string>& candidates,
                                  std::size_t max_dist = 3) {
     std::string best;
@@ -6492,6 +6511,8 @@ bool call_ground_type_error(const FlatAST& flat, NodeId id) noexcept {
     return flat.node_error(id) == static_cast<std::uint8_t>(ErrorKind::TypeError);
 }
 
+static bool is_syntactic_value(NodeId id, const FlatAST& flat);
+
 TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId id, NodeView v) {
     // Issue #5321: attribute diagnostics reported while typing this node.
     struct CurNodeGuard {
@@ -6604,17 +6625,34 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
                 if (rec_fn) {
                     // Annotated parameters ride on the forward type so the
                     // recursive call is checked. Unannotated stays a var.
-                    rec_fwd = annotated_lambda_forward_type(cs_, env_, reg_, flat, pool,
-                                                            flat.get(v.child(0)));
-                    if (!rec_fwd.valid())
-                        rec_fwd = cs_.fresh_var();
+                    rec_fwd =
+                        lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)));
+                    if (!rec_fwd.valid()) {
+                        // Issue #5937: reuse the Begin pre-bind so a mutual
+                        // partner's call shares this type variable.
+                        auto pre = env_.lookup(std::string(def_name));
+                        rec_fwd = pre.valid() && reg_.tag_of(pre) != TypeTag::DYNAMIC
+                                      ? pre
+                                      : cs_.fresh_var();
+                    }
                     env_.bind(std::string(def_name), rec_fwd);
                 }
                 auto val_type = synthesize_flat(flat, pool, v.child(0), flat.get(v.child(0)));
                 if (rec_fn)
                     (void)cs_.consistent_unify(rec_fwd, val_type);
-                if (def_name.size() > 0)
-                    env_.bind(std::string(def_name), val_type);
+                if (def_name.size() > 0) {
+                    // Issue #5937: value-restricted let-generalization for
+                    // a syntactic top-level value (lambda), so ident/twice
+                    // can be used at several types.
+                    auto norm = cs_.normalize(val_type);
+                    if (is_syntactic_value(v.child(0), flat)) {
+                        for (auto& fv : reg_.free_vars(norm)) {
+                            cs_.mark_let_poly_dirty(fv);
+                            norm = reg_.register_forall(fv, norm);
+                        }
+                    }
+                    env_.bind(std::string(def_name), norm);
+                }
             }
             result = reg_.void_type();
             break;
@@ -9635,6 +9673,23 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
 TypeId InferenceEngine::synthesize_flat_begin(FlatAST& flat, StringPool& pool, NodeView v) {
     if (v.children.empty())
         return reg_.void_type();
+    // Issue #5937: pre-bind every direct lambda define of this sequence so
+    // forward references and mutual recursion resolve. A name that is not
+    // defined here is still reported as unbound.
+    for (auto child_id : v.children) {
+        if (!flat.is_live_node(child_id) || flat.tag(child_id) != NodeTag::Define)
+            continue;
+        auto dv = flat.get(child_id);
+        if (dv.sym_id == INVALID_SYM || dv.children.empty())
+            continue;
+        if (flat.tag(dv.child(0)) != NodeTag::Lambda)
+            continue;
+        const auto name = std::string(pool.resolve(dv.sym_id));
+        if (name.empty())
+            continue;
+        auto fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(dv.child(0)));
+        env_.bind(name, fwd.valid() ? fwd : cs_.fresh_var());
+    }
     TypeId last = reg_.void_type();
     for (auto child_id : v.children)
         last = synthesize_flat(flat, pool, child_id, flat.get(child_id));
@@ -9998,6 +10053,22 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
         ownership_env_.pop_scope();
         env_.pop_scope();
     } else if (v.tag == NodeTag::Begin) {
+        // Issue #5937: same pre-bind as synthesize (forward / mutual
+        // recursion); names outside this sequence stay unbound.
+        for (auto child_id : v.children) {
+            if (!flat.is_live_node(child_id) || flat.tag(child_id) != NodeTag::Define)
+                continue;
+            auto dv = flat.get(child_id);
+            if (dv.sym_id == INVALID_SYM || dv.children.empty())
+                continue;
+            if (flat.tag(dv.child(0)) != NodeTag::Lambda)
+                continue;
+            const auto name = std::string(pool.resolve(dv.sym_id));
+            if (name.empty())
+                continue;
+            auto fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(dv.child(0)));
+            env_.bind(name, fwd.valid() ? fwd : cs_.fresh_var());
+        }
         // Begin in check mode: check last expression against expected,
         // synthesize all others for side effects
         for (std::size_t i = 0; i < v.children.size(); ++i) {
@@ -10113,10 +10184,12 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             if (rec_fn) {
                 // Annotated parameters ride on the forward type so the
                 // recursive call is checked. Unannotated stays a var.
-                rec_fwd =
-                    annotated_lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(val_id));
-                if (!rec_fwd.valid())
-                    rec_fwd = cs_.fresh_var();
+                rec_fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(val_id));
+                if (!rec_fwd.valid()) {
+                    auto pre = env_.lookup(std::string(def_name));
+                    rec_fwd =
+                        pre.valid() && reg_.tag_of(pre) != TypeTag::DYNAMIC ? pre : cs_.fresh_var();
+                }
                 env_.bind(std::string(def_name), rec_fwd);
             }
             TypeId val_expected = annotation_type_of(reg_, flat, pool, val_id);
@@ -10133,8 +10206,16 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             }
             if (rec_fn)
                 (void)cs_.consistent_unify(rec_fwd, val_type);
-            if (def_name.size() > 0)
-                env_.bind(std::string(def_name), val_type);
+            if (def_name.size() > 0) {
+                auto norm = cs_.normalize(val_type);
+                if (is_syntactic_value(v.child(0), flat)) {
+                    for (auto& fv : reg_.free_vars(norm)) {
+                        cs_.mark_let_poly_dirty(fv);
+                        norm = reg_.register_forall(fv, norm);
+                    }
+                }
+                env_.bind(std::string(def_name), norm);
+            }
         }
     } else {
         // Issue #3044: remaining tags (literals, Linear, SV, …) go through

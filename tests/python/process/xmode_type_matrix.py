@@ -185,6 +185,64 @@ class TypeMatrix(unittest.TestCase):
                 self.assertNotIn("unbound variable: Int", tc_blob, f"{name} typecheck: {tc_blob}")
                 self.assertNotIn("unbound variable: check", tc_blob, f"{name} typecheck: {tc_blob}")
 
+    def test_5937_top_level_poly_and_forward(self) -> None:
+        """Issue #5937: generalize syntactic defines; pre-bind recursion."""
+        good = (
+            "poly_ident.aura",
+            "poly_twice.aura",
+            "forward_ref.aura",
+            "mutual_rec.aura",
+            "mutual_rec_inner.aura",
+        )
+        for name in good:
+            done = subprocess.run(
+                [str(AURA_BIN), "--typecheck", str(CASES / name)],
+                cwd=CASES,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 0, f"{name}: {blob}")
+            self.assertIn("no errors", blob, f"{name}: {blob}")
+            self.assertNotIn("unbound variable", blob, f"{name}: {blob}")
+        bad = subprocess.run(
+            [str(AURA_BIN), "--typecheck", str(CASES / "mutual_rec_bad.aura")],
+            cwd=CASES,
+            env=_env(),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        bad_blob = bad.stdout + bad.stderr
+        self.assertEqual(bad.returncode, 1, bad_blob)
+        self.assertIn("type error", bad_blob, bad_blob)
+        self.assertNotIn("unbound variable", bad_blob, bad_blob)
+        undef = subprocess.run(
+            [str(AURA_BIN), "--typecheck", str(CASES / "unbound_name.aura")],
+            cwd=CASES,
+            env=_env(),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertIn("unbound variable: undefined-thing", undef.stdout + undef.stderr)
+        mono = subprocess.run(
+            [str(AURA_BIN), "--typecheck", str(CASES / "value_restriction.aura")],
+            cwd=CASES,
+            env=_env(),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(mono.returncode, 1, mono.stdout + mono.stderr)
+        self.assertIn("type error", mono.stdout + mono.stderr)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

@@ -1,0 +1,2 @@
+(define (ident x) x)
+(display (+ (ident 1) (string-length (ident "ab"))))

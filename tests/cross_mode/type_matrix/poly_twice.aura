@@ -1,0 +1,4 @@
+(define (twice g x) (g (g x)))
+(display (twice (lambda (s) (string-append s "!")) "a"))
+(newline)
+(display (twice (lambda (n) (+ n 1)) 1))
