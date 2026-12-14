@@ -55,8 +55,18 @@ CompilerService::typecheck_full(std::string_view input,
     // purpose is to surface type errors; without strict mode, the
     // gradual-coercion path reports cross-type mismatches as `Note`
     // diagnostics that pass through `has_errors() == false` (Bug A).
-    tc.set_strict(true);
-    tc.set_gradual_permissiveness(gradual_permissiveness_);
+    // Issue #5943: an explicit AURA_GRADUAL_PERMISSIVENESS selects the
+    // --typecheck face: permissive suppresses gradual ground diagnostics,
+    // balanced warns, strict raises TypeError. Unset keeps the historical
+    // strict --typecheck behavior.
+    bool strict_tc = true;
+    GradualPermissiveness tc_mode = gradual_permissiveness_;
+    if (const char* env = std::getenv("AURA_GRADUAL_PERMISSIVENESS"); env != nullptr && *env) {
+        tc_mode = parse_gradual_permissiveness(env);
+        strict_tc = (tc_mode == GradualPermissiveness::Strict);
+    }
+    tc.set_strict(strict_tc);
+    tc.set_gradual_permissiveness(tc_mode);
     tc.set_registered_prim_probe(&service_prim_name_registered, &evaluator_.primitives());
 
     // Issue #168: gate the type cache by the global mutation

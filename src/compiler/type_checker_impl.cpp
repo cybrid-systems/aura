@@ -4943,7 +4943,12 @@ bool InferenceEngine::is_coercible(TypeId from, TypeId to) {
 // Issue #4409: a failed same-tag structural compare uses this same stamp
 // so the check_flat success arm cannot stay silent.
 void InferenceEngine::maybe_report_ground_inconsistency(TypeId inferred, TypeId expected) {
-    const auto mode = effective_gradual_permissiveness();
+    // Issue #5943: the process env overrides the effective mode here so
+    // AURA_GRADUAL_PERMISSIVENESS actually distinguishes the three faces:
+    // permissive silences, balanced warns, strict raises TypeError.
+    GradualPermissiveness mode = effective_gradual_permissiveness();
+    if (const char* env = std::getenv("AURA_GRADUAL_PERMISSIVENESS"); env != nullptr && *env)
+        mode = parse_gradual_permissiveness(env);
     if (mode == GradualPermissiveness::Permissive)
         return;
     inferred = cs_.find(inferred);
@@ -8194,11 +8199,26 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                                           cs_.active_mutation_id(), last_predicate_cond_id_,
                                           last_if_narrowing_);
                 } else {
-                    auto msg = std::string("argument ") + std::to_string(i) + ": expected " +
-                               diagnostic_type_name(reg_, cs_, ft.args[i]) + ", got " +
-                               diagnostic_type_name(reg_, cs_, arg_type);
-                    diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), saved_loc)
-                                     .with_blame(BlameInfo{BlameParty::Caller, "", "compile"}));
+                    // Issue #5943: the explicit AURA_GRADUAL_PERMISSIVENESS
+                    // face selects the severity: permissive silent,
+                    // balanced warning, strict/unset type error.
+                    GradualPermissiveness dmode = effective_gradual_permissiveness();
+                    if (const char* env = std::getenv("AURA_GRADUAL_PERMISSIVENESS");
+                        env != nullptr && *env)
+                        dmode = parse_gradual_permissiveness(env);
+                    if (dmode != GradualPermissiveness::Permissive) {
+                        auto msg = std::string("argument ") + std::to_string(i) + ": expected " +
+                                   diagnostic_type_name(reg_, cs_, ft.args[i]) + ", got " +
+                                   diagnostic_type_name(reg_, cs_, arg_type);
+                        const auto kind = dmode == GradualPermissiveness::Balanced
+                                              ? ErrorKind::Warning
+                                              : ErrorKind::TypeError;
+                        diag_.report(
+                            Diagnostic(kind, std::move(msg), saved_loc)
+                                .with_blame(BlameInfo{BlameParty::Caller, "", "compile"})
+                                .with_suggestion("set AURA_GRADUAL_PERMISSIVENESS=permissive to "
+                                                 "silence"));
+                    }
                 }
             } else {
                 // Issue #2992: unify succeeded (incl. ground fallback).

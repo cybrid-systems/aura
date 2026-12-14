@@ -1542,6 +1542,7 @@ static void print_top_help_4935() {
     std::println("Common options:");
     std::println("  -e, --eval EXPR    evaluate EXPR");
     std::println("  --preset dev|ci|prod, --grant CAPS, --deny CAPS   capabilities");
+    std::println("  --strict-types       static gate first (exit 4 on error) + runtime contracts");
     std::println("  --error-format json|text   one JSON diagnostic object (file runs)");
     std::println("  --heap-max SIZE            process memory budget (AURA_HEAP_MAX), e.g. 2G");
     std::println("  --fmt, --typecheck, --query Q, --inspect           tools");
@@ -3169,6 +3170,9 @@ struct OneshotLaunch {
     // is prod's network grant (Read|Network, no Mutate).
     bool rebind_grant_5885 = false;
     bool soft_without_mutate_5885 = false;
+    // Issue #5943: --strict-types runs the static gate before any form
+    // (exit 4 on errors) and enables the runtime boundary contracts.
+    bool strict_types_5943 = false;
 };
 
 // Issue #4575 / #4912: mint the soft session and print the one caps line.
@@ -4494,7 +4498,7 @@ static int parse_emit_args(int argc, char** argv, EmitArgs& out) {
         const std::string_view a(argv[i]);
         if (a == "--emit-c" || a == "--emit-binary" || a == "--doctor")
             continue;
-        if (a == "--quiet" || a == "--keep-going" || a == "--no-arena")
+        if (a == "--quiet" || a == "--keep-going" || a == "--no-arena" || a == "--strict-types")
             continue;
         if (a == "--profile" || a.starts_with("--profile=")) {
             std::string_view v;
@@ -5822,6 +5826,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     std::string preset_4912;
     bool preset_bad_4912 = false;
     bool quiet_4912 = false;
+    bool strict_types_5943 = false;
     bool grant_seen_4912 = false;
     bool deny_mutate_4912 = false;
     std::uint16_t deny_bits_4912 = 0;
@@ -5885,6 +5890,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             }
             if (a == "--quiet") { // Issue #4912
                 quiet_4912 = true;
+                continue;
+            }
+            if (a == "--strict-types") { // Issue #5943
+                strict_types_5943 = true;
                 continue;
             }
             if (a == "--preset" || a.starts_with("--preset=")) { // Issue #4912
@@ -6134,6 +6143,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                                   entry_path_4912, soft_allow_list, rebind_grant_5885,
                                   broad_grant_5885) != 0)
         return out;
+    out.strict_types_5943 = strict_types_5943;
     return out;
 }
 
@@ -6841,6 +6851,17 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     // the file has several defines (4356 read-line/fiber, evolve-moo).
     // Keep the pre-#5420 whole-program face; the IR cache still fills, but
     // env bindings stay on the tree walker.
+    // Issue #5943: --strict-types runs the static gate before any top-level
+    // form executes. A type error prints the diagnostics and exits 4
+    // (static bucket); the runtime boundary contracts then default on.
+    if (launch.strict_types_5943) {
+        cs.evaluator().set_strict_runtime_types(true);
+        auto tc = cs.typecheck_full(all_input);
+        if (tc.has_errors) {
+            std::print("{}", tc.output);
+            return 4;
+        }
+    }
     auto eval_program = [&]() {
         if (const int forced = eval_oneshot_force_soa(cs, all_input, stop_first_4909,
                                                       oneshot_toplevel_hof_5334(all_input));
@@ -8980,8 +9001,8 @@ static bool cli_dispatch_mode_5170(std::string_view a) {
 // 0 = not one of the options that may sit in front of a tool mode.
 // 1 = drop this token. 2 = drop this token and the following value.
 static int cli_leading_option_5170(std::string_view a) {
-    if (a == "--quiet" || a == "--no-arena" || a == "--keep-going" || a.starts_with("--preset=") ||
-        a.starts_with("--grant=") || a.starts_with("--deny=") ||
+    if (a == "--quiet" || a == "--no-arena" || a == "--keep-going" || a == "--strict-types" ||
+        a.starts_with("--preset=") || a.starts_with("--grant=") || a.starts_with("--deny=") ||
         a.starts_with("--worker-threads=") || a.starts_with("--health-port="))
         return 1;
     if (a == "--preset" || a == "--grant" || a == "--deny" || a == "--worker-threads" ||

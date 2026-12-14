@@ -528,6 +528,90 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("Gradual boundary contracts", "string-length", "--strict-types"):
             self.assertIn(needle, doc)
 
+    def test_5943_strict_execution_and_permissiveness(self) -> None:
+        """Issue #5943: --strict-types gate, prod policy, permissiveness knob."""
+        import tempfile
+
+        env = _env()
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            bad = work / "g02.aura"
+            bad.write_text('(define (g y) (+ y "s"))\n(display "loaded")\n', encoding="utf-8")
+            good = work / "ok.aura"
+            good.write_text("(display (+ 1 2))\n(newline)\n", encoding="utf-8")
+
+            def run(args: list[str], path: Path, extra_env: dict[str, str] | None = None):
+                e = env.copy()
+                if extra_env:
+                    e.update(extra_env)
+                return subprocess.run(
+                    [str(AURA_BIN), *args, str(path)],
+                    cwd=work,
+                    env=e,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+
+            strict = run(["--strict-types"], bad)
+            sblob = strict.stdout + strict.stderr
+            self.assertEqual(strict.returncode, 4, sblob)
+            self.assertIn("type error", sblob)
+            self.assertNotIn("loaded", strict.stdout)
+
+            for args in ([], ["--strict-types"]):
+                done = run(args, good)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(done.stdout, "3\n", done.stdout + done.stderr)
+
+            # --preset prod alone keeps executing; strict must be explicit.
+            prod = run(["--preset", "prod", "--quiet"], bad)
+            self.assertEqual(prod.returncode, 0, prod.stdout + prod.stderr)
+            self.assertIn("loaded", prod.stdout)
+            prod_strict = run(["--strict-types", "--preset", "prod", "--quiet"], bad)
+            self.assertEqual(prod_strict.returncode, 4, prod_strict.stdout + prod_strict.stderr)
+            self.assertNotIn("loaded", prod_strict.stdout)
+
+            # a12-style mismatch: permissive silent, balanced warning, strict error.
+            mute = work / "a12.aura"
+            mute.write_text('(define (f x) (+ x 1))\n(display (f "s"))\n', encoding="utf-8")
+            permissive = run(["--typecheck"], mute, {"AURA_GRADUAL_PERMISSIVENESS": "permissive"})
+            pblob = permissive.stdout + permissive.stderr
+            self.assertEqual(permissive.returncode, 0, pblob)
+            self.assertIn("no errors", pblob)
+            balanced = run(["--typecheck"], mute, {"AURA_GRADUAL_PERMISSIVENESS": "balanced"})
+            bblob = balanced.stdout + balanced.stderr
+            self.assertEqual(balanced.returncode, 1, bblob)
+            self.assertIn("warning:", bblob)
+            self.assertIn("expected Int, got String", bblob)
+            self.assertIn("set AURA_GRADUAL_PERMISSIVENESS=permissive to silence", bblob)
+            hard = run(["--typecheck"], mute, {"AURA_GRADUAL_PERMISSIVENESS": "strict"})
+            hblob = hard.stdout + hard.stderr
+            self.assertEqual(hard.returncode, 1, hblob)
+            self.assertIn("type error:", hblob)
+            self.assertIn("expected Int, got String", hblob)
+
+            # Runtime boundary contract is active under --strict-types even
+            # when the static face passed (higher-order dynamic callback).
+            hof = run(["--strict-types"], CASES / "boundary_hof.aura")
+            hof_blob = hof.stdout + hof.stderr
+            self.assertEqual(hof.returncode, 1, hof_blob)
+            self.assertIn("blame: caller", hof_blob)
+
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        for needle in (
+            "--strict-types",
+            "--preset prod",
+            "AURA_GRADUAL_PERMISSIVENESS",
+            "permissive",
+            "balanced",
+        ):
+            self.assertIn(needle, doc)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

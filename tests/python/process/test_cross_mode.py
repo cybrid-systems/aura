@@ -416,6 +416,11 @@ CASES = (
         "test_5942_runtime_boundary_contracts",
         "xmode_type_matrix.TypeMatrix.test_5942_runtime_boundary_contracts",
     ),
+    (
+        5943,
+        "test_5943_strict_execution_and_permissiveness",
+        "xmode_type_matrix.TypeMatrix.test_5943_strict_execution_and_permissiveness",
+    ),
 )
 
 

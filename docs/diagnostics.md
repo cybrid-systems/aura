@@ -76,6 +76,32 @@ Notes:
 A failed cast or a non-numeric arithmetic operand names the expected and
 actual types; the cast form also carries its line:column.
 
+### Strict execution mode (`--strict-types`)
+
+`aura --strict-types file.aura` (and `-e`) runs the static gate before any
+top-level form executes: a type error prints the diagnostics, runs nothing,
+and exits **4** (the static bucket). A type-correct program produces the
+same result as the default face. Strict mode also enables the runtime
+boundary contracts and the strict primitive behavior above.
+
+`--preset prod` keeps the historical zero-cost policy: it does not enable
+`--strict-types` by itself (the preset banner still names the capability
+set). Pass both (`--strict-types --preset prod`) to enforce the static gate
+and runtime contracts under prod.
+
+`AURA_GRADUAL_PERMISSIVENESS` selects the gradual diagnostic face:
+
+| Value | `--typecheck` behavior |
+| --- | --- |
+| `permissive` | gradual ground/argument mismatches are not reported (silenced) |
+| `balanced` | reported as warnings (exit 1) |
+| `strict` (and unset, the historical `--typecheck` face) | reported as type errors (exit 1) |
+
+The diagnostic hint `set AURA_GRADUAL_PERMISSIVENESS=permissive to silence`
+therefore matches the behavior: setting it to `permissive` removes the
+diagnostic and returns 0 when nothing else failed. The knob also chooses
+the runtime strict primitive behavior (`strict` enables it).
+
 ### Type expressions
 
 Annotation positions (`(: name T)`, `(: name T e)`, lambda parameters and
