@@ -1400,6 +1400,19 @@ namespace {
     }
 } // namespace
 
+// Issue #5950: the ext-call root frame is stack state on the logical fiber.
+// A fiber can yield inside an ext call (wait_fd / host offload), so save and
+// restore this pointer across fiber switches instead of leaking it in worker
+// TLS where another fiber's ext_keep_eval would write a dead frame.
+extern "C" void* aura_ext_roots_take() noexcept {
+    ExtCallRoots* const current = t_ext_roots;
+    t_ext_roots = nullptr;
+    return current;
+}
+extern "C" void aura_ext_roots_put(void* roots) noexcept {
+    t_ext_roots = static_cast<ExtCallRoots*>(roots);
+}
+
 extern "C" void aura_ext_set_offload_park(int (*park)(void (*run)(void*), void* ctx,
                                                       int cancellable)) {
     g_ext_offload_park.store(park, std::memory_order_release);

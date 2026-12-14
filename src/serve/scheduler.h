@@ -403,8 +403,11 @@ private:
     mutable std::mutex wait_map_mutex_;
 
     // Issue #5716 / #5702 / #5727: Non-blocking IO fd watcher table (supports
-    // concurrent reader + writer fibers on the same full-duplex socket; guarded
-    // under LockOrder Level::SocketWait).
+    // concurrent reader + writer fibers on the same full-duplex socket).
+    // fd_wait_mutex_ is an internal leaf lock (taken alone, no audited lock
+    // acquired under it); per #5950 it stays out of the per-fiber rank table,
+    // so a stale SocketWait depth after a fiber park never surfaces as a
+    // phantom held rank in GC/worker slices.
     struct FdWaitEntry {
         Fiber* fiber = nullptr;
         std::atomic<std::uint32_t> revents{0};

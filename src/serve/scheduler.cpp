@@ -2003,8 +2003,7 @@ void Scheduler::handle_fd_epoll_event(int fd, std::uint32_t gen, std::uint32_t e
     Fiber* wake_reader = nullptr;
     Fiber* wake_writer = nullptr;
     {
-        ::aura::compiler::lock_order::AuditedMutexLock lk(
-            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        std::unique_lock<std::mutex> lk(fd_wait_mutex_);
         auto it = fd_wait_map_.find(fd);
         if (it == fd_wait_map_.end() || it->second.gen != gen)
             return;
@@ -2064,8 +2063,7 @@ void Scheduler::unwatch_fd(int fd) noexcept {
     Fiber* wake_reader = nullptr;
     Fiber* wake_writer = nullptr;
     {
-        ::aura::compiler::lock_order::AuditedMutexLock lk(
-            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        std::unique_lock<std::mutex> lk(fd_wait_mutex_);
         auto it = fd_wait_map_.find(fd);
         if (it == fd_wait_map_.end())
             return;
@@ -2172,8 +2170,7 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
     entry->fiber = fiber;
 
     auto arm_fd = [&]() -> bool {
-        ::aura::compiler::lock_order::AuditedMutexLock lk(
-            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        std::unique_lock<std::mutex> lk(fd_wait_mutex_);
         auto& slot = fd_wait_map_[fd];
         if (want_in)
             slot.reader = entry;
@@ -2212,8 +2209,7 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
 
     auto disarm_fd = [&]() noexcept {
         entry->active.store(false, std::memory_order_release);
-        ::aura::compiler::lock_order::AuditedMutexLock lk(
-            fd_wait_mutex_, ::aura::compiler::lock_order::Level::SocketWait);
+        std::unique_lock<std::mutex> lk(fd_wait_mutex_);
         auto it = fd_wait_map_.find(fd);
         if (it == fd_wait_map_.end())
             return;

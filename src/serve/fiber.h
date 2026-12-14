@@ -1865,6 +1865,9 @@ private:
     // Issue #5950: 32 slots cover lock_order::Level::kCount with headroom;
     // save/restore only copy kCount entries.
     std::array<std::uint32_t, 32> lock_depths_{};
+    // Issue #5950: active aura_ext ExtCallRootScope pointer while this fiber
+    // is running; saved/cleared across switches like lock_depths_.
+    void* ext_call_roots_ = nullptr;
     std::atomic<std::uint64_t> assigned_tenant_id_{0};
     // Issue #3049: tenant id charged against ResourceQuota at spawn.
     std::atomic<std::uint64_t> quota_tenant_id_{0};
