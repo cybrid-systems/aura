@@ -3440,7 +3440,7 @@ public:
     using TwTierHookFn = std::optional<EvalValue> (*)(void* ctx, EvalValue fn,
                                                       std::string_view name, const void* flat,
                                                       const void* pool, std::uint32_t body_id,
-                                                      std::uint64_t lifetime_version,
+                                                      std::uint64_t lifetime_version, EnvId env_id,
                                                       std::span<const EvalValue> args);
     void set_tw_tier_hook_4682(TwTierHookFn fn, void* ctx) noexcept {
         // Issue #4715 crash follow-up: a fiber body reads these two fields one
@@ -8100,6 +8100,21 @@ public:
     std::optional<types::EvalValue>
     lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
                           const aura::ast::StringPool* query_pool) const pre(start != NULL_ENV_ID);
+    // Issue #5969: name-keyed parent-chain lookup that returns the RAW
+    // binding (a cell sentinel stays a sentinel). The TW native tier needs
+    // the raw form for a named-let loop's env prefix: the self binding is a
+    // cell, and the snapshot rewrites its CellGet to a private self cell.
+    // A value free var exposes the cell sentinel too, so the tier can
+    // refuse a mutable capture it cannot pass through natively.
+    [[nodiscard]] std::optional<types::EvalValue>
+    lookup_raw_by_name_chain(EnvId start, std::string_view name) const
+        pre(start != NULL_ENV_ID && !name.empty());
+    // Issue #5969: a global value cell is read through TopCellLoad; any
+    // top-level bind/rebind invalidates that compiled read. The tier slot
+    // samples this generation at compile time and retires on a change.
+    [[nodiscard]] std::uint64_t top_bind_generation() const noexcept {
+        return top_bind_gen_.load(std::memory_order_acquire);
+    }
     // Issue #2268: Ref-returning overload for parent-chain
     // lookup. Returns the EnvFrameRef of the first frame whose
     // `bindings_symid_` contains `s` (closest frame wins,

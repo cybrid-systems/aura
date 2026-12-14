@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Issue #5969: file-mode tier reaches real hot functions.
+
+The TW tier used to refuse a body that read any top-level binding
+("unresolved free name"), refuse every named-let loop ("more than one
+body"), and stand down whenever a sibling fiber body was evaluating
+(#4758), which under serve meant it never armed. It also ran only on the
+service's constructing thread, so a fiber worker body never tiered.
+
+These probes drive the real binary and check:
+  * a top-level value cell is a valid free read (TopCellLoad) and a later
+    rebind does not leave the native body with the old value;
+  * a named-let loop is compiled as one native function and runs native;
+  * two concurrently evaluating fibers still tier their own bodies.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+AURA_BIN = ROOT / "build" / "aura"
+
+PROCESS_THEME = "jit"
+PROCESS_TIMEOUT = 120
+PROCESS_TIER = "fast"
+CASES = (
+    (5969, "top-level value global", "TierJitFileShapes.test_top_level_value_global"),
+    (5969, "named let native loop", "TierJitFileShapes.test_named_let_loop"),
+    (5969, "sibling fibers still tier", "TierJitFileShapes.test_sibling_fibers_tier"),
+    (5969, "rebind retires native body", "TierJitFileShapes.test_rebind_retires"),
+)
+
+GLOBAL_PROBE = """\
+(define N 60000)
+(define (f-global)
+  (let loop ((i 0) (s 0))
+    (if (< i N) (loop (+ i 1) (+ s 2)) s)))
+(define (run k) (if (> k 0) (begin (f-global) (run (- k 1))) #t))
+(run 4)
+(display (f-global)) (newline)
+"""
+
+NAMED_LET_PROBE = """\
+(define (f-param n)
+  (let loop ((i 0) (s 0))
+    (if (< i n) (loop (+ i 1) (+ s 1)) s)))
+(define (run k) (if (> k 0) (begin (f-param 60000) (run (- k 1))) #t))
+(run 4)
+(display (f-param 60000)) (newline)
+"""
+
+SIBLING_PROBE = """\
+(define (add1 x) (+ x 1))
+(define (run k acc) (if (> k 0) (run (- k 1) (add1 acc)) acc))
+(define f1 (fiber:spawn (lambda () (run 2000 0))))
+(define f2 (fiber:spawn (lambda () (run 2000 0))))
+(display (fiber:join f1)) (display " ") (display (fiber:join f2)) (newline)
+"""
+
+REBIND_PROBE = """\
+(define N 40)
+(define (f) (+ N 2))
+(define (run k) (if (> k 0) (begin (f) (run (- k 1))) #t))
+(run 4)
+(define N 100)
+(display (f)) (newline)
+"""
+
+
+def run_probe(probe: str, extra_env: dict[str, str] | None = None) -> tuple[int, str, str]:
+    with tempfile.TemporaryDirectory() as workdir:
+        path = Path(workdir) / "probe.aura"
+        path.write_text(probe, encoding="utf-8")
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_TIER_JIT"] = "1"
+        env["AURA_TIER_JIT_HOT"] = "2"
+        env["AURA_TIER_JIT_SYNC"] = "1"
+        env["AURA_TIER_JIT_TRACE"] = "1"
+        env["AURA_PERF_MAP"] = "1"
+        env.pop("AURA_PIPELINE_STRICT", None)
+        if extra_env:
+            env.update(extra_env)
+        proc = subprocess.Popen(
+            [str(AURA_BIN), "--quiet", "--preset", "dev", str(path)],
+            cwd=workdir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        stdout, stderr = proc.communicate(timeout=PROCESS_TIMEOUT)
+        perf = Path("/tmp") / f"perf-{proc.pid}.map"
+        perf_text = perf.read_text() if perf.exists() else ""
+        perf.unlink(missing_ok=True)
+        return proc.returncode, stdout or "", (stderr or "") + perf_text
+
+
+class TierJitFileShapes(unittest.TestCase):
+    def test_top_level_value_global(self) -> None:
+        rc, out, err = run_probe(GLOBAL_PROBE)
+        text = out + err
+        self.assertEqual(rc, 0, text[-1600:])
+        self.assertIn("120000", out, text[-1600:])
+        self.assertNotIn("unresolved free name: N", text, text[-1600:])
+        self.assertRegex(text, r"\[tier4682\] loop \S+ prepared", text[-1600:])
+        self.assertRegex(text, r"queued as \S*__tier5969__loop", text[-1600:])
+
+    def test_named_let_loop(self) -> None:
+        rc, out, err = run_probe(NAMED_LET_PROBE)
+        text = out + err
+        self.assertEqual(rc, 0, text[-1600:])
+        self.assertIn("60000", out, text[-1600:])
+        self.assertRegex(
+            text,
+            r"\[tier4682\] loop loop queued as \S*__tier5969__loop",
+            text[-1600:],
+        )
+        self.assertIn("__tier5969__loop native call ok", err, text[-1600:])
+
+    def test_sibling_fibers_tier(self) -> None:
+        for backend in ("thread", "scheduler"):
+            rc, out, err = run_probe(SIBLING_PROBE, {"AURA_FIBER_BACKEND": backend})
+            text = out + err
+            self.assertEqual(rc, 0, f"{backend}: {text[-1600:]}")
+            self.assertIn("2000 2000", out, f"{backend}: {text[-1600:]}")
+            self.assertRegex(
+                text,
+                r"\[tier4682\] tw add1 (queued|ineligible)|__tier4682__add1",
+                f"{backend}: {text[-1600:]}",
+            )
+
+    def test_rebind_retires(self) -> None:
+        rc, out, err = run_probe(REBIND_PROBE)
+        text = out + err
+        self.assertEqual(rc, 0, text[-1600:])
+        self.assertIn("102", out, text[-1600:])
+        self.assertNotIn("42", out, text[-1600:])
+
+
+if __name__ == "__main__":
+    unittest.main()

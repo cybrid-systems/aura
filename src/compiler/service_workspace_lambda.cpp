@@ -15,14 +15,14 @@ namespace aura::compiler {
 
 [[nodiscard]] bool CompilerService::workspace_lambda_free_name_unresolved(
     const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
-    const std::string& self_name) const {
+    const std::string& self_name, decltype(ir_value_cell_bindings_)& value_cells) const {
     struct Walk {
         const aura::ast::FlatAST& f;
         const aura::ast::StringPool& p;
         const std::string& self_name;
         const Primitives& prims;
-        const decltype(ir_value_cell_bindings_)& cells;
-        const decltype(ir_cache_)& cache;
+        decltype(ir_value_cell_bindings_)& cells;
+        const Env& top;
         bool hit = false;
         bool in_try = false;
         std::vector<std::unordered_set<std::string>> scopes;
@@ -34,16 +34,29 @@ namespace aura::compiler {
             }
             return false;
         }
-        [[nodiscard]] bool resolvable(const std::string& nm) const {
+        [[nodiscard]] bool resolvable(std::string nm) {
             if (nm.empty() || nm[0] == ':')
                 return true;
             if (local_bound(nm) || nm == self_name)
                 return true;
             if (prims.slot_for_name(nm) < prims.slot_count())
                 return true;
-            if (cells.count(nm) != 0 || cache.count(nm) != 0)
-                return true;
-            return false;
+            // Issue #5969: a file-mode top-level value lives in an evaluator
+            // cell. The service value-cell map can hold a stale row for the
+            // same name (observed: N -> cell 0 while the live binding is
+            // another cell), so the live top binding wins here. Record it so
+            // lowering emits TopCellLoad; the tier slot samples top_bind_gen
+            // and retires on any rebind. A non-cell top binding cannot be
+            // lowered safely, so it stays unresolved.
+            if (auto v = top.lookup(nm)) {
+                if (types::is_cell(*v)) {
+                    cells[std::move(nm)] = types::as_cell_id(*v);
+                    return true;
+                }
+                return false;
+            }
+            // No live top binding: an IR-only value cell (not a file define).
+            return cells.count(nm) != 0;
         }
         static bool syntax_callee(std::string_view n) {
             return n == "list" || n == "with-arena" || n == "with-request-arena" ||
@@ -190,7 +203,7 @@ namespace aura::compiler {
                 walk(c);
         }
     };
-    Walk w{flat, pool, self_name, evaluator_.primitives(), ir_value_cell_bindings_, ir_cache_};
+    Walk w{flat, pool, self_name, evaluator_.primitives(), value_cells, evaluator_.top_env()};
     w.walk(root);
     return w.hit;
 }

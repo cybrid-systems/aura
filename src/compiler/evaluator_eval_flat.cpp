@@ -14387,7 +14387,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (tier_armed && !tw_tier_name.empty()) {
                 if (auto tr = tw_tier_hook_4682_(
                         tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
-                        cl.lifetime_version,
+                        cl.lifetime_version, cl.env_id,
                         std::span<const EvalValue>(provided.data(), provided.size())))
                     return FlatStep::ret(*tr);
             }

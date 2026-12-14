@@ -4794,6 +4794,57 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
     return result;
 }
 
+// Issue #5969: name-keyed parent-chain lookup returning the raw binding.
+// Mirrors lookup_by_symid_chain's fence / shard-lock protocol, but does
+// NOT dereference a cell sentinel: the TW native tier passes the loop env
+// prefix through to the JIT, and the self binding must stay a cell so the
+// snapshot's CellGet rewrite can find it.
+std::optional<types::EvalValue> Evaluator::lookup_raw_by_name_chain(EnvId start,
+                                                                    std::string_view name) const {
+    std::optional<types::EvalValue> result;
+    const std::string key(name);
+    const auto version_snap = defuse_version_.load(std::memory_order_acquire);
+    std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
+    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
+        rlock[ef_i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
+    if (start != NULL_ENV_ID && start < env_frames_.size()) {
+        const auto& fr = env_frames_[start];
+        if (fr.env_gen_stamp_ != 0 && fr.env_gen_stamp_ != env_generation_) {
+            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
+                m->env_gen_fence_reject_total.fetch_add(1, std::memory_order_relaxed);
+            return std::nullopt;
+        }
+    }
+    EnvId cur = start;
+    std::size_t hops = 0;
+    const auto hop_cap = env_frames_.size() + 1;
+    while (cur != NULL_ENV_ID && hops < hop_cap) {
+        if (static_cast<std::size_t>(cur) >= env_frames_.size())
+            break;
+        const EnvFrame& fr = env_frames_[cur];
+        if (fr.version_ == INVALID_VERSION) {
+            bump_envframe_version_mismatch_in_walk();
+            cur = fr.parent_id;
+            ++hops;
+            continue;
+        }
+        if (fr.version_ < version_snap) {
+            bump_envframe_version_mismatch_in_walk();
+            refresh_stale_frame_in_walk(cur, "lookup_raw_by_name_chain");
+            cur = fr.parent_id;
+            ++hops;
+            continue;
+        }
+        if (auto v = fr.lookup_local(key)) {
+            result = *v;
+            break;
+        }
+        cur = fr.parent_id;
+        ++hops;
+    }
+    return result;
+}
+
 // Issue #2268: Ref-returning parent-chain lookup. Returns the
 // EnvFrameRef of the first frame whose `bindings_symid_`
 // contains `s` (closest frame wins, shadowing semantics match

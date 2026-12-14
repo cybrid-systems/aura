@@ -614,19 +614,23 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     // Host cells and cached callees are real loads. Anything else
     // stays on the tree walker, which reports unbound. Checked
     // before the erase so a refused define keeps its TW cell.
-    if (workspace_lambda_free_name_unresolved(flat, pool, flat.root, name))
+    // Issue #5969: the walker/lowering consume one private snapshot of the
+    // value cells (the service map is rewritten by other fibers).
+    auto value_cells = tw_value_cells_snapshot_4682_();
+    if (workspace_lambda_free_name_unresolved(flat, pool, flat.root, name, value_cells))
         return false;
     // Value-cell rows point at the tree-walker closure from eval_flat.
     // Drop this name before lowering so a later caller copies the
     // specialised body instead of TopCellLoad of that closure.
     // Issue #4372 / #4587 keep the row when the body stays on the walker.
     ir_value_cell_bindings_.erase(name);
+    value_cells.erase(name);
     auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
     auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
     auto ir_mod = lower_to_ir_with_cache_tracked(
         flat, pool, arena_, cache_ptr, nullptr, &evaluator_.primitives(), cache_bridge_ptr,
-        cache_strings_ptr, &name, &type_registry_, value_cells_for_lowering());
+        cache_strings_ptr, &name, &type_registry_, &value_cells);
     // Issue #4630: hash-cons the inlined callee copies (one copy per
     // callee instead of one per call site) so the specialised bundle
     // stays O(depth) instead of 2^depth.

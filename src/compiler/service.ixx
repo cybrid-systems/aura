@@ -6747,6 +6747,11 @@ public:
     // fills the orphaned slot it holds. Native code is never unmapped while
     // the worker lives (unique symbol per compile), so a body that is still
     // on the stack stays valid.
+    // Issue #5969: the name→evaluator-cell map lowering consumes. Declared
+    // here so the tier helpers above the member declaration can spell it.
+    using TierValueCells4682 =
+        std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
+                           std::equal_to<>>;
     struct TierSlot4682 {
         std::atomic<aura::jit::ScalarFn> fn{nullptr};
         // 0 counting, 1 queued, 2 ready, 3 ineligible / failed
@@ -6758,6 +6763,50 @@ public:
         // Issue #5491: position of the self cell value in the closure env of
         // a named-let loop; the native call substitutes a placeholder int.
         std::uint32_t self_env_index_5491 = UINT32_MAX;
+        // Issue #5969: top-level value cells the body reads through
+        // TopCellLoad. Any top-level bind/rebind can replace one of these
+        // cells, so the runner samples top_bind_gen at compile time and
+        // retires the body when it moves.
+        std::vector<std::uint32_t> global_cells;
+        std::uint64_t top_gen = 0;
+        // Issue #5969: trace/debug name and a one-shot native-call marker.
+        std::string debug_name;
+        bool traced_native = false;
+        // Issue #5969: the named-let self cell is pinned and holds the loop
+        // closure for the slot's lifetime. The runner must not repin/restore
+        // it, or a GC sweep between two native calls reclaims the scratch
+        // cell (observed: first loop call native, every later call retired).
+        bool self_cell_owned = false;
+    };
+    // Issue #5969: a named-let loop body reached through the tree walker.
+    // The outer define lowers to a module whose loop function takes its
+    // captured values as leading args; the loop closure call supplies them
+    // from its live env every time. Keyed by the defining flat/node (not the
+    // closure word: a fresh loop closure is minted per outer call).
+    struct TwLoopEntry4682 {
+        std::shared_ptr<aura::ir::IRModule> module;
+        std::uint32_t func_id = UINT32_MAX;
+        std::vector<std::string> free_vars;
+        std::uint32_t self_index = UINT32_MAX;
+        std::shared_ptr<TierSlot4682> slot;
+    };
+    struct TwLoopKey4682 {
+        const void* flat = nullptr;
+        std::uint32_t define_id = 0;
+        std::uint64_t lv = 0;
+        std::string name;
+        [[nodiscard]] bool operator==(const TwLoopKey4682& o) const noexcept {
+            return flat == o.flat && define_id == o.define_id && lv == o.lv && name == o.name;
+        }
+    };
+    struct TwLoopKeyHash4682 {
+        [[nodiscard]] std::size_t operator()(const TwLoopKey4682& k) const noexcept {
+            std::size_t h = std::hash<const void*>{}(k.flat);
+            h ^= static_cast<std::size_t>(k.define_id) * 0x9e3779b97f4a7c15ull;
+            h ^= static_cast<std::size_t>(k.lv) * 0xbf58476d1ce4e5b9ull;
+            h ^= std::hash<std::string>{}(k.name);
+            return h;
+        }
     };
     struct TierJob4682 {
         std::shared_ptr<TierSlot4682> slot;
@@ -7513,10 +7562,16 @@ public:
     // Issue #4587: true when IR lowering of this define would emit ConstI64 0
     // for a free name. Quote is data. Let binds the name in the body, and
     // letrec also binds it in the init. A syntax callee is not a value load.
+    // Issue #5969: a top-level value binding resolves through its evaluator
+    // cell and is recorded into `value_cells` so lowering emits TopCellLoad.
+    // A cached function reference stays unresolved here: lowering without
+    // the cache would substitute const 0 for it, and a native Call on that
+    // word is not something the snapshot may accept.
     [[nodiscard]] bool workspace_lambda_free_name_unresolved(const aura::ast::FlatAST& flat,
                                                              const aura::ast::StringPool& pool,
                                                              aura::ast::NodeId root,
-                                                             const std::string& self_name) const;
+                                                             const std::string& self_name,
+                                                             TierValueCells4682& value_cells) const;
 
     // Issue #4357: lower one cached define and bind the IR-interpreter closure.
     // Copies non-entry functions into ir_cache_ first so a later caller lower
@@ -7818,30 +7873,60 @@ public:
         // tw_tier_self_bound_4682_ whether this entry can still run native.
         types::EvalValue fn{};
     };
-    std::unordered_map<std::int64_t, TwTierEntry4682> tw_tier_4682_;
-    // Issue #5760: size at which the next insert prunes entries whose closure
-    // is no longer the top binding of its name (amortised: doubles each time).
+    // Issue #5969: the tree-walker tier used to run only on the service's
+    // constructing thread. Under serve every request body runs on a fiber
+    // worker thread, so that gate meant the tier never armed. The maps and
+    // slots are now per eval thread; the shared worker still compiles, and
+    // first-time lowering is serialized by tw_lower_mu_4682_.
+    struct TwTierState4682 {
+        std::unordered_map<std::int64_t, TwTierEntry4682> entries;
+        // Issue #5760: size at which the next insert prunes entries whose
+        // closure is no longer the top binding of its name.
+        std::size_t prune_at = 64;
+        // call-head name -> closure word currently stored in entries.
+        std::unordered_map<std::string, std::int64_t> live_name;
+        // name -> (self cell index, closure word last stored there)
+        std::unordered_map<std::string, std::pair<std::uint32_t, types::EvalValue>> self_cell;
+        // Issue #5969: named-let loop bodies, keyed by defining flat/node.
+        std::unordered_map<TwLoopKey4682, TwLoopEntry4682, TwLoopKeyHash4682> loops;
+    };
+    static TwTierState4682& tw_state_4682_() {
+        static thread_local TwTierState4682 state;
+        return state;
+    }
     static constexpr std::size_t kTwTierPruneFloor4682 = 64;
-    std::size_t tw_tier_prune_at_4682_ = kTwTierPruneFloor4682;
-    // call-head name -> closure word currently stored in tw_tier_4682_.
-    // A rebind under the same variable replaces the word; the previous entry
-    // is dropped so evo:trial does not keep one slot per trial (#5662).
-    std::unordered_map<std::string, std::int64_t> tw_tier_live_name_4682_;
-    // name -> (self cell index, closure word last stored there)
-    std::unordered_map<std::string, std::pair<std::uint32_t, types::EvalValue>> tw_self_cell_4682_;
-    std::thread::id tw_tier_thread_4682_ = std::this_thread::get_id();
+    // Issue #5969: parse/lower the live workspace under one lock; the
+    // per-thread maps are independent, but the lowering arena and type
+    // registry are shared. LLVM codegen is still on the worker thread.
+    std::recursive_mutex tw_lower_mu_4682_;
+    // Issue #5969: every eval thread lazily creates the shared worker once.
+    std::mutex tw_worker_mu_4682_;
+    TierWorker4682& ensure_tier_worker_4682_() {
+        std::scoped_lock lk(tw_worker_mu_4682_);
+        if (!tier_worker_4682_)
+            tier_worker_4682_ = std::make_unique<TierWorker4682>();
+        // Issue #5969: native bodies that read a top-level value cell go
+        // through aura_top_cell_get. That bridge is wired by the main JIT
+        // init; file/run mode never initialized it, so the read returned 0.
+        if (!jit_initialized_) {
+            register_jit_primitives();
+            jit_initialized_ = true;
+        }
+        return *tier_worker_4682_;
+    }
 
     static std::optional<types::EvalValue>
     tw_tier_hook_thunk_4682_(void* ctx, types::EvalValue fn, std::string_view name,
                              const void* flat, const void* pool, std::uint32_t body_id,
-                             std::uint64_t lv, std::span<const types::EvalValue> args) {
+                             std::uint64_t lv, EnvId env_id,
+                             std::span<const types::EvalValue> args) {
         // A teardown can clear the hook while a fiber body is between its
         // two reads; never dereference a null context (arm64 dist crash:
         // test_agent_ask_answers, tw_tier_try_4682_+80 at si_addr=0x2a8).
         auto* svc = static_cast<CompilerService*>(ctx);
         if (svc == nullptr)
             return std::nullopt;
-        return svc->tw_tier_try_4682_(fn, name, flat, pool, body_id, lv, args);
+        return svc->tw_tier_try_4682_(fn, name, flat, pool, body_id, lv, env_id, args);
     }
 
     static void exit_quiesce_thunk_(void* ctx) noexcept {
@@ -7864,6 +7949,9 @@ public:
                                                      const void* closure_flat,
                                                      const void* closure_pool,
                                                      std::uint32_t closure_body_id) {
+        // The lowering arena / type registry are shared across eval threads;
+        // serialize parse+lower. Codegen stays on the tier worker.
+        std::scoped_lock lower_lock(tw_lower_mu_4682_);
         const auto refuse = [&](const char* why) -> std::unique_ptr<TierJob4682> {
             if (tier_jit_trace_4682_())
                 std::fprintf(stderr, "[tier4682] tw %s ineligible: %s\n", name.c_str(), why);
@@ -7916,11 +8004,16 @@ public:
         flat.root = pr.root;
         if (define_body_sets_nonlocal_4618(flat, pool, pr.root, name))
             return refuse("sets a nonlocal");
-        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name))
+        // Issue #5969: copy the value-cell map under the cache gate and add
+        // the top-level cells the walker resolves, so lowering reads one
+        // private map (no cross-fiber race on the service map) and emits
+        // TopCellLoad for a file-mode global.
+        auto value_cells = tw_value_cells_snapshot_4682_();
+        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name, value_cells))
             return refuse("unresolved free name");
-        auto ir_mod = lower_to_ir_with_cache_tracked(
-            flat, pool, arena_, nullptr, nullptr, &evaluator_.primitives(), nullptr, nullptr, &name,
-            &type_registry_, value_cells_for_lowering());
+        auto ir_mod = lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
+                                                     &evaluator_.primitives(), nullptr, nullptr,
+                                                     &name, &type_registry_, &value_cells);
         if (tier_jit_trace_4682_()) {
             std::fprintf(stderr, "[tier4682] tw %s lowered funcs=%zu entry=%u\n", name.c_str(),
                          ir_mod.functions.size(), ir_mod.entry_function_id);
@@ -7943,13 +8036,13 @@ public:
         // binding of `name` runs native (tw_tier_self_bound_4682_), so the
         // previous closure word in the cell is dead.
         auto& cells = evaluator_.cells();
-        auto sc = tw_self_cell_4682_.find(name);
+        auto sc = tw_state_4682_().self_cell.find(name);
         // Issue #5909 residual: the slot is a GC pin and holds void between
         // calls, so reuse only needs a live id. Arm it for the snapshot (the
         // generated self guard compares against this word).
         const auto sentinel = tier_self_sentinel_5909_();
-        const bool reuse = sc != tw_self_cell_4682_.end() && sc->second.first < cells.size() &&
-                           cells[sc->second.first] == sentinel;
+        const bool reuse = sc != tw_state_4682_().self_cell.end() &&
+                           sc->second.first < cells.size() && cells[sc->second.first] == sentinel;
         const auto ci = reuse ? sc->second.first : alloc_tier_self_cell_5909_();
         types::EvalValue prev = cells[ci];
         evaluator_.pin_gc_root_cell_slot(ci);
@@ -7958,7 +8051,7 @@ public:
         cells[ci] = prev;
         Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), ci);
         if (job)
-            tw_self_cell_4682_[name] = {ci, self_word};
+            tw_state_4682_().self_cell[name] = {ci, self_word};
         return job;
     }
 
@@ -7981,25 +8074,256 @@ public:
     // since the last prune. A queued job keeps its own shared_ptr to the
     // slot, so erasing here never frees a slot the worker still writes.
     void tw_tier_prune_4682_() {
-        if (tw_tier_4682_.size() < tw_tier_prune_at_4682_)
+        if (tw_state_4682_().entries.size() < tw_state_4682_().prune_at)
             return;
-        std::erase_if(tw_tier_4682_, [this](const auto& kv) {
+        std::erase_if(tw_state_4682_().entries, [this](const auto& kv) {
             return !tw_tier_self_bound_4682_(kv.second.name, kv.second.fn);
         });
-        tw_tier_prune_at_4682_ = std::max(kTwTierPruneFloor4682, tw_tier_4682_.size() * 2);
+        tw_state_4682_().prune_at =
+            std::max(kTwTierPruneFloor4682, tw_state_4682_().entries.size() * 2);
+    }
+
+    // Issue #5969: one private value-cell map per lowering. The service map
+    // is rewritten by other fibers; a compile-time copy under the cache gate
+    // keeps the walker and lowering on one stable view.
+    [[nodiscard]] TierValueCells4682 tw_value_cells_snapshot_4682_() {
+        IrCacheGate ir_gate(ir_cache_gate_);
+        return ir_value_cell_bindings_;
+    }
+
+    // Issue #5969: lower the define that encloses a named-let loop and pick
+    // the loop's IR function. The loop function takes its captured values as
+    // leading args (free_vars), so the native call can supply them from the
+    // live closure env instead of baking them in.
+    bool tw_loop_prepare_4682_(const aura::ast::FlatAST& live_flat,
+                               const aura::ast::StringPool& live_pool, aura::ast::NodeId loop_body,
+                               aura::ast::NodeId define_id, std::string_view loop_name,
+                               TwLoopEntry4682& e) {
+        std::scoped_lock lower_lock(tw_lower_mu_4682_);
+        const auto define_name = std::string(live_pool.resolve(live_flat.sym_id(define_id)));
+        if (define_name.empty())
+            return false;
+        const std::string source = aura::ast::unparse_to_string(live_flat, live_pool, define_id);
+        if (source.empty())
+            return false;
+        std::pmr::monotonic_buffer_resource scratch;
+        const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
+        aura::ast::StringPool pool(alloc);
+        aura::ast::FlatAST flat(alloc);
+        auto pr = aura::parser::parse_to_flat(source, flat, pool);
+        if (!pr.success || pr.root == aura::ast::NULL_NODE)
+            return false;
+        flat.root = pr.root;
+        if (define_body_sets_nonlocal_4618(flat, pool, pr.root, define_name))
+            return false;
+        auto value_cells = tw_value_cells_snapshot_4682_();
+        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, define_name, value_cells))
+            return false;
+        auto mod = lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
+                                                  &evaluator_.primitives(), nullptr, nullptr,
+                                                  &define_name, &type_registry_, &value_cells);
+        const auto nparams = live_flat.get(loop_body).params.size();
+        const aura::ir::IRFunction* cand = nullptr;
+        for (const auto& f : mod.functions) {
+            if (f.id == mod.entry_function_id || f.arg_count != nparams)
+                continue;
+            const bool names_self = std::ranges::any_of(
+                f.free_vars, [&](const std::string& s) { return s == loop_name; });
+            if (!names_self)
+                continue;
+            if (cand != nullptr)
+                return false; // ambiguous: more than one loop-shaped body
+            cand = &f;
+        }
+        if (cand == nullptr)
+            return false;
+        const auto fid = cand->id;
+        auto free_vars = cand->free_vars;
+        auto self_it = std::find(free_vars.begin(), free_vars.end(), std::string(loop_name));
+        if (self_it == free_vars.end())
+            return false;
+        e.self_index = static_cast<std::uint32_t>(self_it - free_vars.begin());
+        e.free_vars = std::move(free_vars);
+        e.func_id = fid;
+        e.module = std::make_shared<aura::ir::IRModule>(std::move(mod));
+        if (tier_jit_trace_4682_())
+            // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
+            std::fprintf(stderr, "[tier4682] loop %s.%s prepared func=%u env=%zu self=%u\n",
+                         define_name.c_str(), std::string(loop_name).c_str(), e.func_id,
+                         e.free_vars.size(), e.self_index);
+        return true;
+    }
+
+    // Issue #5969: native tier for a hot named-let loop closure. The body is
+    // one function; env values are read raw (the self binding stays a cell)
+    // and passed as the leading args on every call.
+    std::optional<types::EvalValue> tw_loop_tier_try_4682_(types::EvalValue fnv,
+                                                           std::string_view name, const void* flat,
+                                                           const void* pool, std::uint32_t body_id,
+                                                           std::uint64_t lv, EnvId env_id,
+                                                           std::span<const types::EvalValue> args) {
+        if (name.empty() || env_id == NULL_ENV_ID || flat == nullptr || pool == nullptr)
+            return std::nullopt;
+        const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
+        const auto* cp = static_cast<const aura::ast::StringPool*>(pool);
+        if (body_id >= cf->size())
+            return std::nullopt;
+        // TwCallMeta carries the Lambda's body expression, not the Lambda.
+        auto loop_lambda = body_id;
+        for (int hop = 0; hop < 8 && loop_lambda != aura::ast::NULL_NODE; ++hop) {
+            if (cf->tag(loop_lambda) == aura::ast::NodeTag::Lambda)
+                break;
+            loop_lambda = cf->parent_of(loop_lambda);
+        }
+        if (loop_lambda == aura::ast::NULL_NODE ||
+            cf->tag(loop_lambda) != aura::ast::NodeTag::Lambda)
+            return std::nullopt;
+        // A letrec loop has its own cell in the captured env and that cell
+        // currently holds this closure; anything else is not this shape.
+        const auto raw_self = evaluator_.lookup_raw_by_name_chain(env_id, name);
+        if (!raw_self || !types::is_cell(*raw_self))
+            return std::nullopt;
+        auto& cells = evaluator_.cells();
+        const auto self_cell = types::as_cell_id(*raw_self);
+        if (self_cell >= cells.size() || cells[self_cell] != fnv)
+            return std::nullopt;
+        auto cur = loop_lambda;
+        aura::ast::NodeId def = aura::ast::NULL_NODE;
+        for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
+            if (cf->tag(cur) == aura::ast::NodeTag::Define) {
+                def = cur;
+                break;
+            }
+            cur = cf->parent_of(cur);
+        }
+        if (def == aura::ast::NULL_NODE)
+            return std::nullopt;
+        TwLoopKey4682 key{flat, def, lv, std::string(name)};
+        if (tw_state_4682_().loops.size() >= 256)
+            tw_state_4682_().loops.clear(); // bounded: one entry per hot loop body
+        auto [it, inserted] = tw_state_4682_().loops.try_emplace(key);
+        auto& e = it->second;
+        if (inserted) {
+            if (!tw_loop_prepare_4682_(*cf, *cp, loop_lambda, def, name, e)) {
+                e.func_id = UINT32_MAX;
+                e.module.reset();
+            }
+        }
+        if (!e.module || e.func_id == UINT32_MAX)
+            return std::nullopt;
+        if (!e.slot)
+            e.slot = std::make_shared<TierSlot4682>();
+        auto slot_ref = e.slot; // the per-thread map may rehash under a nested call
+        auto& slot = *slot_ref;
+        if (!slot.fn.load(std::memory_order_acquire)) {
+            if (slot.state.load(std::memory_order_acquire) != 0)
+                return std::nullopt;
+            // Issue #5969: a named-let loop's call site only sees the entry
+            // call; later iterations are TCO back-edges, which never reach
+            // the hook. Waiting for tier_jit_hot_ *calls* would mean the
+            // loop never tiers in a single-shot file. The body is
+            // intrinsically hot, so compile on first entry (one per body).
+            (void)slot.calls.fetch_add(1, std::memory_order_relaxed);
+            const auto sentinel = tier_self_sentinel_5909_();
+            const auto mk_cell = alloc_tier_self_cell_5909_();
+            cells[mk_cell] = fnv;
+            const std::string nm = "__tier5969__" + std::string(name);
+            auto job =
+                tier_snapshot_4682_(*e.module, fnv, slot, nm, mk_cell, e.func_id, e.self_index,
+                                    static_cast<std::uint32_t>(e.free_vars.size()));
+            if (job) {
+                // The loop closure word stays pinned for the slot's life; a
+                // sweep between two native calls must not reclaim the cell.
+                evaluator_.pin_gc_root_cell_slot(mk_cell);
+                slot.self_cell_owned = true;
+            } else {
+                cells[mk_cell] = sentinel;
+            }
+            const bool shape_ok =
+                job != nullptr && job->self_calls > 0 && slot.self_cell != UINT32_MAX;
+            if (!shape_ok) {
+                slot.state.store(3, std::memory_order_release);
+                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
+                return std::nullopt;
+            }
+            job->slot = e.slot;
+            slot.state.store(1, std::memory_order_release);
+            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
+            if (tier_jit_trace_4682_())
+                // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
+                std::fprintf(stderr, "[tier4682] loop %s queued as %s\n", std::string(name).c_str(),
+                             job->name.c_str());
+            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
+            if (tier_jit_sync_4682_())
+                tier_worker_4682_->drain();
+            if (!slot.fn.load(std::memory_order_acquire))
+                return std::nullopt;
+        }
+        // Raw env prefix in the loop function's free-var order. The self
+        // binding stays a cell; its native slot is rewritten to the private
+        // self cell, so a placeholder keeps the arg list shaped.
+        std::vector<types::EvalValue> native_args;
+        native_args.reserve(e.free_vars.size() + args.size());
+        for (std::size_t i = 0; i < e.free_vars.size(); ++i) {
+            const auto raw = evaluator_.lookup_raw_by_name_chain(env_id, e.free_vars[i]);
+            if (!raw) {
+                slot.state.store(3, std::memory_order_release);
+                return std::nullopt;
+            }
+            if (types::is_cell(*raw)) {
+                if (i != e.self_index) {
+                    // A mutable captured value would need a cell-aware arg;
+                    // the current native contract passes plain values.
+                    slot.state.store(3, std::memory_order_release);
+                    return std::nullopt;
+                }
+                native_args.push_back(types::make_int(0));
+            } else {
+                native_args.push_back(*raw);
+            }
+        }
+        for (const auto& a : args)
+            native_args.push_back(a);
+        if (native_args.size() != slot.arg_count)
+            return std::nullopt;
+        return tier_run_native_4682_(slot, fnv, native_args);
     }
 
     std::optional<types::EvalValue> tw_tier_try_4682_(types::EvalValue fnv, std::string_view name,
                                                       const void* flat, const void* pool,
                                                       std::uint32_t body_id, std::uint64_t lv,
+                                                      EnvId env_id,
                                                       std::span<const types::EvalValue> args) {
-        if (std::this_thread::get_id() != tw_tier_thread_4682_)
-            return std::nullopt;
-        // A sibling fiber is in eval. Skip the hook entirely: unparse and
-        // lower read the live flat, and a concurrent walker reports the
-        // gen mismatch as StaleWorkspace (#4758).
-        if (aura_fiber_bodies_running_other() > 0)
-            return std::nullopt;
+        // Issue #5969: no service-thread gate. A serve request body runs on
+        // a fiber worker thread; the tier state is per eval thread and the
+        // worker queue is shared, so every thread can tier its own slots.
+        // Issue #5969: per-call-site native fast path. Resolving the top
+        // binding and walking the closure map cost ~0.5 us, more than a
+        // scalar leaf body saves. A direct-mapped TLS cache keyed by the
+        // closure word skips both until the binding generation moves.
+        struct TwFast4682 {
+            std::uint64_t fn = 0;
+            const void* flat = nullptr;
+            std::uint32_t body = 0;
+            std::uint64_t lv = 0;
+            std::uint64_t gen = 0;
+            std::shared_ptr<TierSlot4682> slot;
+        };
+        static thread_local std::array<TwFast4682, 64> tw_fast_4682;
+        auto& fast = tw_fast_4682[fnv.val & 63u];
+        if (fast.slot && fast.fn == fnv.val && fast.flat == flat && fast.body == body_id &&
+            fast.lv == lv && fast.gen == evaluator_.top_bind_generation()) {
+            if (fast.slot->state.load(std::memory_order_acquire) != 3) {
+                if (fast.slot->fn.load(std::memory_order_acquire))
+                    return tier_run_native_4682_(*fast.slot, fnv, args);
+            }
+        }
+        // Issue #5969: a named-let loop closure is not a top-level binding.
+        // Its body is compiled as one function whose captured values are
+        // the leading native args; the call supplies them from the live env.
+        // The #4758 blanket "a sibling fiber is in eval" stand-down is gone:
+        // the lowering reads a scratch parse plus a gate-copied value-cell
+        // map, and the live flat is only read by unparse, not mutated.
         // Issue #5760: closure words come from a monotonic id allocator, so
         // every fresh closure is a new key. Only the current top binding of
         // `name` can ever run native (tw_tier_self_bound_4682_ below), so a
@@ -8007,12 +8331,12 @@ public:
         // reaching the hook through its call-head name (#5491) - gets no
         // entry at all. Before this, each such closure left an entry and a
         // TierSlot behind for the life of the service (~980 B per evo:trial).
-        auto it = tw_tier_4682_.find(fnv.val);
-        if (it == tw_tier_4682_.end()) {
+        auto it = tw_state_4682_().entries.find(fnv.val);
+        if (it == tw_state_4682_().entries.end()) {
             if (!tw_tier_self_bound_4682_(name, fnv))
-                return std::nullopt;
+                return tw_loop_tier_try_4682_(fnv, name, flat, pool, body_id, lv, env_id, args);
             tw_tier_prune_4682_();
-            it = tw_tier_4682_.try_emplace(fnv.val).first;
+            it = tw_state_4682_().entries.try_emplace(fnv.val).first;
         }
         auto& e = it->second;
         if (!e.slot || e.flat != flat || e.body_id != body_id || e.lifetime_version != lv ||
@@ -8025,12 +8349,12 @@ public:
             e.fn = fnv;
         }
         if (!e.name.empty()) {
-            auto live = tw_tier_live_name_4682_.find(e.name);
-            if (live == tw_tier_live_name_4682_.end()) {
-                tw_tier_live_name_4682_.emplace(e.name, fnv.val);
+            auto live = tw_state_4682_().live_name.find(e.name);
+            if (live == tw_state_4682_().live_name.end()) {
+                tw_state_4682_().live_name.emplace(e.name, fnv.val);
             } else if (live->second != fnv.val) {
-                auto old = tw_tier_4682_.find(live->second);
-                if (old != tw_tier_4682_.end()) {
+                auto old = tw_state_4682_().entries.find(live->second);
+                if (old != tw_state_4682_().entries.end()) {
                     const int state = old->second.slot
                                           ? old->second.slot->state.load(std::memory_order_acquire)
                                           : 0;
@@ -8050,7 +8374,7 @@ public:
                     }
                     // State 1: a queued compile still holds this slot.
                     if (state != 1)
-                        tw_tier_4682_.erase(old);
+                        tw_state_4682_().entries.erase(old);
                 }
                 live->second = fnv.val;
             }
@@ -8091,14 +8415,14 @@ public:
             if (tier_jit_trace_4682_())
                 std::fprintf(stderr, "[tier4682] tw %s queued as %s\n", nm.c_str(),
                              job->name.c_str());
-            if (!tier_worker_4682_)
-                tier_worker_4682_ = std::make_unique<TierWorker4682>();
-            tier_worker_4682_->enqueue(std::move(job), tier_stats_4682_);
+            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
             if (tier_jit_sync_4682_())
                 tier_worker_4682_->drain();
         }
         if (!slot.fn.load(std::memory_order_acquire) || !tw_tier_self_bound_4682_(name, fnv))
             return std::nullopt;
+        fast = TwFast4682{static_cast<std::uint64_t>(fnv.val), flat,    body_id, lv,
+                          evaluator_.top_bind_generation(),    slot_ref};
         return tier_run_native_4682_(slot, fnv, args);
     }
 
@@ -8122,9 +8446,9 @@ public:
             // body byte-identical; only the current top binding runs native
             // (tw_tier_self_bound_4682_).
             auto& cells = evaluator_.cells();
-            auto cell_row = tw_self_cell_4682_.find(name);
+            auto cell_row = tw_state_4682_().self_cell.find(name);
             const auto sentinel = tier_self_sentinel_5909_();
-            const bool cell_reuse = cell_row != tw_self_cell_4682_.end() &&
+            const bool cell_reuse = cell_row != tw_state_4682_().self_cell.end() &&
                                     cell_row->second.first < cells.size() &&
                                     cells[cell_row->second.first] == sentinel;
             const auto self_cell =
@@ -8149,16 +8473,14 @@ public:
                     std::fprintf(stderr, "[tier4682] %s ineligible\n", name.c_str());
                 return std::nullopt;
             }
-            tw_self_cell_4682_[name] = {self_cell, b.bound_closure};
+            tw_state_4682_().self_cell[name] = {self_cell, b.bound_closure};
             job->slot = b.tier;
             slot.state.store(1, std::memory_order_release);
             tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace_4682_())
                 std::fprintf(stderr, "[tier4682] %s queued as %s\n", name.c_str(),
                              job->name.c_str());
-            if (!tier_worker_4682_)
-                tier_worker_4682_ = std::make_unique<TierWorker4682>();
-            tier_worker_4682_->enqueue(std::move(job), tier_stats_4682_);
+            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
             if (tier_jit_sync_4682_())
                 tier_worker_4682_->drain();
             fn = slot.fn.load(std::memory_order_acquire);
@@ -8197,6 +8519,13 @@ public:
         auto fn = slot.fn.load(std::memory_order_acquire);
         if (!fn)
             return std::nullopt;
+        // Issue #5969: a body that reads a top-level value cell is only
+        // exact while that binding is unchanged. Any top bind/rebind moves
+        // the generation; retire the body and let the interpreter re-run it.
+        if (!slot.global_cells.empty() && evaluator_.top_bind_generation() != slot.top_gen) {
+            slot.state.store(3, std::memory_order_release);
+            return std::nullopt;
+        }
         // Entry guards: exact arity, scalar args, no outer deopt host, and
         // the self cell still names this closure. Issue #5747: a boxed
         // float is an immediate tagged word, so the same ScalarFn entry
@@ -8217,8 +8546,12 @@ public:
         const auto sentinel = tier_self_sentinel_5909_();
         auto self_cell_id = slot.self_cell;
         bool manage_self_cell = false;
-        if (self_cell_id == UINT32_MAX) {
-            // No self cell: the caller shape has no self reference.
+        if (self_cell_id == UINT32_MAX || slot.self_cell_owned) {
+            // No self cell, or a named-let slot whose cell is a permanent
+            // pinned root. A fresh loop closure is minted per outer call;
+            // refresh the root (no restore: the cell is never reclaimed).
+            if (self_cell_id != UINT32_MAX)
+                self_cells[self_cell_id] = self_word;
         } else if (self_cell_id >= self_cells.size() || (self_cells[self_cell_id] != sentinel &&
                                                          self_cells[self_cell_id] != self_word)) {
             // The idle scratch slot was reclaimed (or reused) by a sweep.
@@ -8294,6 +8627,11 @@ public:
                 slot.state.store(3, std::memory_order_release);
             tier_stats_4682_.fallbacks.fetch_add(1, std::memory_order_relaxed);
             return std::nullopt;
+        }
+        if (tier_jit_trace_4682_() && !slot.traced_native) {
+            slot.traced_native = true;
+            // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
+            std::fprintf(stderr, "[tier4682] %s native call ok\n", slot.debug_name.c_str());
         }
         tier_stats_4682_.native_calls.fetch_add(1, std::memory_order_relaxed);
         return rv;
@@ -8394,9 +8732,7 @@ public:
             tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
             if (tier_jit_trace_4682_())
                 std::fprintf(stderr, "[tier4682] %s queued as %s\n", nm, job->name.c_str());
-            if (!tier_worker_4682_)
-                tier_worker_4682_ = std::make_unique<TierWorker4682>();
-            tier_worker_4682_->enqueue(std::move(job), tier_stats_4682_);
+            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
             if (tier_jit_sync_4682_())
                 tier_worker_4682_->drain();
             fn = slot.fn.load(std::memory_order_acquire);

@@ -659,7 +659,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     // cell (CellGet of a slot loaded from Arg(self_env_index)). Locate that
     // slot once; the scan below rewrites the read to the private self cell.
     std::uint32_t self_env_slot = UINT32_MAX;
-    if (target_func_id != 0 && self_env_index != UINT32_MAX) {
+    if (target_func_id != UINT32_MAX && self_env_index != UINT32_MAX) {
         for (const auto& blk : f.blocks) {
             for (const auto& in : blk.instructions) {
                 if (in.opcode == Op::Arg && in.operands[1] == self_env_index)
@@ -673,6 +673,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     std::uint64_t self_calls = 0;
     bool job_makes_ref = false;
     bool job_zero_self_unsafe = false;
+    // Issue #5969: top-level value cells this body reads. They are not the
+    // self cell; the runner retires the body when top_bind_gen moves.
+    std::vector<std::uint32_t> job_globals;
     std::vector<std::uint8_t> self_slot(f.local_count, 0);
     // Issue #5749 (cell slice): a NewCell made by this function is safe to
     // read/write natively — on a whole-function fallback the cell is local
@@ -712,12 +715,19 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 case Op::Return:
                     break;
                 case Op::TopCellLoad:
-                    if (self_cell != UINT32_MAX && self_cell != in.operands[1])
-                        return nullptr;
-                    self_cell = in.operands[1];
                     if (in.operands[0] >= f.local_count)
                         return nullptr;
-                    self_slot[in.operands[0]] = 1;
+                    if (mk_self_cell != UINT32_MAX && in.operands[1] == mk_self_cell) {
+                        if (self_cell != UINT32_MAX && self_cell != in.operands[1])
+                            return nullptr;
+                        self_cell = in.operands[1];
+                        self_slot[in.operands[0]] = 1;
+                    } else {
+                        // Issue #5969: a global value cell. It is a plain
+                        // value load, never a call target.
+                        job_globals.push_back(in.operands[1]);
+                        self_slot[in.operands[0]] = 0;
+                    }
                     break;
                 case Op::IsError:
                     break;
@@ -862,6 +872,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     job->self_calls = self_calls;
     job->makes_ref = job_makes_ref;
     job->zero_self_unsafe = job_zero_self_unsafe;
+    slot.global_cells = std::move(job_globals);
+    slot.top_gen = evaluator_.top_bind_generation();
+    slot.debug_name = name;
     job->fn.entry_block = f.entry_block;
     job->fn.local_count = f.local_count;
     // Issue #5491: keep the IR arity (user params only) and record the
