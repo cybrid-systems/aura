@@ -2094,6 +2094,10 @@ export class InferenceEngine {
     // Issue #5941: resolved type of a TypeAnnotation node (simple or compound).
     aura::core::TypeId annotation_type(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                        aura::ast::NodeId id, bool report);
+    // Issue #3698: check_flat Let/Define annotation lookup door (reports
+    // unknown names). Kept as its own name for the source-cite gate.
+    aura::core::TypeId annotation_type_of(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+                                          aura::ast::NodeId node_id);
     aura::core::TypeId container_instance_type(aura::core::TypeTag tag, std::string_view prefix,
                                                std::string_view suffix);
     // Issue #5938: subject type of the innermost __match_tmp being

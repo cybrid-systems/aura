@@ -454,6 +454,19 @@ namespace detail {
                 // ── Issue #2919 P0: type / coercion / linear / define-type ──
                 case NodeTag::TypeAnnotation: {
                     const auto type_name = pool.resolve(v.sym_id);
+                    // Issue #5941: a 2-arg declaration stores -var_sym in
+                    // int_value. The 3-arg branch below would print a
+                    // negative SymId as an empty name and turn
+                    // (: x Int) into (: Int x) on reparse.
+                    if (v.int_value < 0) {
+                        const auto var_sym = static_cast<SymId>(-v.int_value);
+                        append("(: ");
+                        append(pool.resolve(var_sym));
+                        append(' ');
+                        append(type_name);
+                        append(')');
+                        return;
+                    }
                     if (v.int_value != 0) {
                         auto var_name = pool.resolve(static_cast<SymId>(v.int_value));
                         append("(: ");

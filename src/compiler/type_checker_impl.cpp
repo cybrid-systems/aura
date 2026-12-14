@@ -341,6 +341,9 @@ static std::string diagnostic_type_name(TypeRegistry& reg, ConstraintSystem& cs,
                        : "(Linear " + diagnostic_type_name(reg, cs, l->inner, depth + 1) + ")";
         }
         case TypeTag::VARIANT: {
+            const auto vname = reg.name_of(t);
+            if (!vname.empty() && !vname.starts_with("Variant{"))
+                return std::string(vname);
             auto* v = reg.variant_of(t);
             if (v == nullptr)
                 return std::string(reg.format_type(t));
@@ -2329,6 +2332,24 @@ bool ConstraintSystem::consistent_unify(TypeId t1, TypeId t2) {
     // Nominal equality
     if (t1 == t2)
         return true;
+
+    // Issue #5939: Vector<Int> / Hash<String,Int> are instances of the
+    // base Vector / Hash type. Strict mode must not reject passing an
+    // instance where the generic container is expected.
+    const auto tag_a = reg_.tag_of(t1);
+    const auto tag_b = reg_.tag_of(t2);
+    if (tag_a == tag_b && (tag_a == TypeTag::VECTOR || tag_a == TypeTag::HASH)) {
+        const auto name_a = reg_.name_of(t1);
+        const auto name_b = reg_.name_of(t2);
+        const bool base_a = (tag_a == TypeTag::VECTOR) ? (name_a == "Vector") : (name_a == "Hash");
+        const bool base_b = (tag_a == TypeTag::VECTOR) ? (name_b == "Vector") : (name_b == "Hash");
+        const bool inst_a = (tag_a == TypeTag::VECTOR) ? name_a.starts_with("Vector<")
+                                                       : name_a.starts_with("Hash<");
+        const bool inst_b = (tag_a == TypeTag::VECTOR) ? name_b.starts_with("Vector<")
+                                                       : name_b.starts_with("Hash<");
+        if ((base_a && inst_b) || (base_b && inst_a))
+            return true;
+    }
 
     // Strict unify for variables (via Union-Find)
     if (reg_.is_var(t1) || reg_.is_var(t2))
@@ -4977,6 +4998,20 @@ void InferenceEngine::maybe_report_ground_inconsistency(TypeId inferred, TypeId 
         return;
     const auto from_tag = reg_.tag_of(inferred);
     const auto to_tag = reg_.tag_of(expected);
+    if (from_tag == to_tag && (from_tag == TypeTag::VECTOR || from_tag == TypeTag::HASH)) {
+        const auto name_a = reg_.name_of(inferred);
+        const auto name_b = reg_.name_of(expected);
+        const bool base_a =
+            (from_tag == TypeTag::VECTOR) ? (name_a == "Vector") : (name_a == "Hash");
+        const bool base_b =
+            (from_tag == TypeTag::VECTOR) ? (name_b == "Vector") : (name_b == "Hash");
+        const bool inst_a = (from_tag == TypeTag::VECTOR) ? name_a.starts_with("Vector<")
+                                                          : name_a.starts_with("Hash<");
+        const bool inst_b = (from_tag == TypeTag::VECTOR) ? name_b.starts_with("Vector<")
+                                                          : name_b.starts_with("Hash<");
+        if ((base_a && inst_b) || (base_b && inst_a))
+            return;
+    }
     auto is_prim = [](TypeTag t) {
         return t == TypeTag::INT || t == TypeTag::BOOL || t == TypeTag::STRING ||
                t == TypeTag::FLOAT || t == TypeTag::VOID;
@@ -5393,10 +5428,8 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
     auto _num = reg_.make_var("num");
 
     // std/list: (a -> b) -> (list a) -> (list b)
-    register_poly_primitive("map", {reg_.register_func({_a}, _b), reg_.register_func({}, Dyn)}, Dyn,
-                            {_a, _b});
-    register_poly_primitive("filter", {reg_.register_func({_a}, Bool), reg_.register_func({}, Dyn)},
-                            Dyn, {_a});
+    register_poly_primitive("map", {reg_.register_func({_a}, _b), Dyn}, Dyn, {_a, _b});
+    register_poly_primitive("filter", {reg_.register_func({_a}, Bool), Dyn}, Dyn, {_a});
     // Issue #5939: the list argument is a homogeneous pair chain; its
     // element type ties the callback's input so a String accumulator
     // cannot fold an Int list silently.
@@ -5692,10 +5725,14 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     if ((a == int_ty && b == float_ty) || (a == float_ty && b == int_ty))
         return float_ty;
     // Issue #5939: a branch that is still a type variable joined with a
-    // concrete ground takes that ground. Without this, `(if test "done"
-    // (rec ...))` joined String with the recursive call's unresolved return
-    // and published Dynamic, so the caller never saw the String.
-    {
+    // concrete ground takes that ground on the gradual (soft) face.
+    // Under production typing the #5300 rule below must stay in charge:
+    // an unbound parameter joined with Int must remain a remembered
+    // variable, not collapse to a ground (which breaks gradual rebind
+    // gates and ac4515/ac5300/ac5303).
+    const bool production_join = aura::compiler::typed_audit::production_hard_face_active() ||
+                                 aura::compiler::typed_audit::production_defaults_active();
+    if (!production_join) {
         const auto an = cs_.normalize(a);
         const auto bn = cs_.normalize(b);
         if (an != bn && reg_.is_var(an) && !reg_.is_var(bn)) {
@@ -5729,8 +5766,7 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     // one expression away.
     // infer_flat demotes the type-export authority when that error was
     // reported (last_type_export_authoritative_).
-    if (!(aura::compiler::typed_audit::production_hard_face_active() ||
-          aura::compiler::typed_audit::production_defaults_active()))
+    if (!production_join)
         return reg_.dynamic_type(); // safe fallback
 
     a = cs_.normalize(a);
@@ -6994,7 +7030,7 @@ TypeId InferenceEngine::synthesize_flat_define_type(FlatAST& flat, StringPool& p
         for (auto& c : ctors)
             vt.variants.push_back({c.name, c.fields});
         if (!vt.variants.empty()) {
-            variant_type = reg_.register_variant(std::move(vt));
+            variant_type = reg_.register_named_variant(type_name, std::move(vt));
             std::vector<std::string> names;
             names.reserve(ctors.size());
             for (auto& c : ctors)
@@ -7428,6 +7464,10 @@ TypeId InferenceEngine::annotation_type(FlatAST& flat, StringPool& pool, NodeId 
     return tid ? *tid : TypeId{};
 }
 
+TypeId InferenceEngine::annotation_type_of(FlatAST& flat, StringPool& pool, NodeId node_id) {
+    return annotation_type(flat, pool, node_id, true);
+}
+
 // Issue #5939: nominal Vector/Hash instances carry their element (and
 // key/value) types in the engine side table, keyed by TypeId.index.
 TypeId InferenceEngine::container_instance_type(TypeTag tag, std::string_view prefix,
@@ -7480,7 +7520,7 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         return chain;
     }
     if (name == "list-ref") {
-        if (nargs < 2)
+        if (nargs != 2)
             return std::nullopt;
         auto list_type = cs_.find(synth_arg(0));
         auto index_type = cs_.find(synth_arg(1));
@@ -7516,7 +7556,7 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         return type;
     }
     if (name == "vector-ref") {
-        if (nargs < 1)
+        if (nargs != 2)
             return std::nullopt;
         auto vec = cs_.find(synth_arg(0));
         if (nargs >= 2)
@@ -7528,7 +7568,7 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         return reg_.dynamic_type();
     }
     if (name == "vector-set!") {
-        if (nargs < 3)
+        if (nargs != 3)
             return std::nullopt;
         auto vec = cs_.find(synth_arg(0));
         (void)synth_arg(1);
@@ -7572,7 +7612,7 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         return type;
     }
     if (name == "hash-ref") {
-        if (nargs < 2)
+        if (nargs < 2 || nargs > 3)
             return std::nullopt;
         auto h = cs_.find(synth_arg(0));
         (void)synth_arg(1);
@@ -7586,7 +7626,7 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
         return fallback.valid() ? fallback : reg_.dynamic_type();
     }
     if (name == "hash-set!") {
-        if (nargs < 3)
+        if (nargs != 3)
             return std::nullopt;
         auto h = cs_.find(synth_arg(0));
         auto k = cs_.find(synth_arg(1));
@@ -7996,6 +8036,8 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
     // of an ADT match subject. The representation is a runtime tagged list
     // built from pairs, not a function-shaped Pair, so a non-function
     // argument is a gradual boundary here rather than a call error.
+    // Only the compiler-generated (car (cdr ... __match_tmp)) shape gets
+    // this door: a user (car 5) must still be a real type error (#4748).
     {
         const auto callee_id = v.child(0);
         const auto callee = flat.get(callee_id);
@@ -8003,13 +8045,34 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
             const auto cname = pool.resolve(callee.sym_id);
             if ((cname == "car" || cname == "cdr") && v.children.size() >= 2) {
                 const auto arg_id = v.child(1);
-                auto arg_type = cs_.find(synthesize_flat(flat, pool, arg_id, flat.get(arg_id)));
-                if (auto* f = reg_.func_of(arg_type)) {
-                    if (cname == "car")
-                        return f->args.empty() ? cs_.fresh_var() : f->args[0];
-                    return f->ret;
+                bool match_tag_extract = false;
+                NodeId cur = arg_id;
+                for (int depth = 0; depth < 64 && cur != NULL_NODE && cur < flat.size(); ++depth) {
+                    const auto cv = flat.get(cur);
+                    if (cv.tag == NodeTag::Variable) {
+                        match_tag_extract =
+                            cv.sym_id != INVALID_SYM && pool.resolve(cv.sym_id) == "__match_tmp";
+                        break;
+                    }
+                    if (cv.tag != NodeTag::Call || cv.children.size() < 2)
+                        break;
+                    const auto fn = flat.get(cv.child(0));
+                    if (fn.tag != NodeTag::Variable || fn.sym_id == INVALID_SYM)
+                        break;
+                    const auto fn_name = pool.resolve(fn.sym_id);
+                    if (fn_name != "car" && fn_name != "cdr")
+                        break;
+                    cur = cv.child(1);
                 }
-                return cs_.fresh_var_named(cname == "car" ? "list-elem" : "list-tail");
+                if (match_tag_extract) {
+                    auto arg_type = cs_.find(synthesize_flat(flat, pool, arg_id, flat.get(arg_id)));
+                    if (auto* f = reg_.func_of(arg_type)) {
+                        if (cname == "car")
+                            return f->args.empty() ? cs_.fresh_var() : f->args[0];
+                        return f->ret;
+                    }
+                    return cs_.fresh_var_named(cname == "car" ? "list-elem" : "list-tail");
+                }
             }
         }
     }
@@ -8153,8 +8216,15 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                     const bool numeric_coercion =
                         (a_tag == TypeTag::INT && p_tag == TypeTag::FLOAT) ||
                         (a_tag == TypeTag::FLOAT && p_tag == TypeTag::INT);
-                    if (!numeric_coercion &&
-                        (a_tag != p_tag || reg_.name_of(a_norm) != reg_.name_of(p_norm))) {
+                    const auto an = reg_.name_of(a_norm);
+                    const auto pn = reg_.name_of(p_norm);
+                    const bool container_base =
+                        a_tag == p_tag && (a_tag == TypeTag::VECTOR || a_tag == TypeTag::HASH) &&
+                        (((an == "Vector" || an == "Hash") &&
+                          (pn.starts_with("Vector<") || pn.starts_with("Hash<"))) ||
+                         ((pn == "Vector" || pn == "Hash") &&
+                          (an.starts_with("Vector<") || an.starts_with("Hash<"))));
+                    if (!numeric_coercion && !container_base && (a_tag != p_tag || an != pn)) {
                         arg_exp_unify = false;
                     }
                 }
@@ -10902,7 +10972,7 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             // Issue #3698: TypeAnnotation / declared sig → check_flat the
             // value against that type (reuse consistent_unify via the
             // check arm). Unannotated: synthesize-only (AC3 / AC5 Soft).
-            TypeId val_expected = annotation_type(flat, pool, val_id, true);
+            TypeId val_expected = annotation_type_of(flat, pool, val_id);
             if (val_expected.valid()) {
                 check_flat(flat, pool, val_id, val_expected);
                 TypeId val_type = val_expected;

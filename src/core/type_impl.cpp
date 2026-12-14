@@ -479,6 +479,25 @@ TypeId TypeRegistry::register_variant(VariantType vt) {
     return id;
 }
 
+TypeId TypeRegistry::register_named_variant(std::string name, VariantType variant_type) {
+    std::scoped_lock lock(type_registry_mutex_);
+    for (std::uint32_t i = 0; i < entries_.size(); ++i) {
+        Entry* entry = entries_[i];
+        if (entry != nullptr && entry->tag == TypeTag::VARIANT && entry->name == name) {
+            entry->variant = std::move(variant_type);
+            return TypeId{i, current_generation()};
+        }
+    }
+    const auto result_id = TypeId{
+        .index = next_index_unlocked(),
+        .generation = current_generation(),
+    };
+    entries_.push_back(arena_.allocate(Entry{
+        TypeTag::VARIANT, std::move(name), std::nullopt, std::nullopt, std::nullopt, std::nullopt,
+        std::nullopt, std::nullopt, std::nullopt, std::move(variant_type), std::nullopt}));
+    return result_id;
+}
+
 TypeId TypeRegistry::register_record(RecordType rt) {
     // Issue #1431: lock TypeRegistry for mutator `register_record`
     std::scoped_lock lock(type_registry_mutex_);
@@ -1373,6 +1392,12 @@ std::string TypeRegistry::format_type(TypeId id) const {
             return s + "}";
         }
         case TypeTag::VARIANT: {
+            {
+                const auto stored_name = name_of(id);
+                if (!stored_name.empty() && stored_name != "<variant>" &&
+                    !stored_name.starts_with("Variant{"))
+                    return std::string(stored_name);
+            }
             auto* vt = variant_of(id);
             if (!vt) {
                 // Registered via register_type(name) — use the stored name

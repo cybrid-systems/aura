@@ -96,7 +96,7 @@ std::vector<std::string> collect_user_bindings(const aura::ast::FlatAST& flat,
                 names.push_back(std::string(name));
         }
         if (v.tag == aura::ast::NodeTag::TypeAnnotation && v.int_value != 0) {
-            auto name = pool.resolve(static_cast<aura::ast::SymId>(v.int_value));
+            auto name = pool.resolve(flat.var_annot_sym(id));
             if (!name.empty())
                 names.push_back(std::string(name));
         }

@@ -966,6 +966,26 @@ public:
             auto is_tag = [&](std::uint32_t tid, aura::core::TypeTag tag) {
                 return tid != 0 && type_reg_->tag_of(aura::core::TypeId{tid, 1}) == tag;
             };
+            // Issue #4899: error-escape blocks carry an Error value out of
+            // a non-tail statement or a try body. A CastOp inserted before
+            // their Return/Jump turns the propagated error into a bogus
+            // "expected T, got Error" at a later form instead of letting
+            // the vector-ref/car diagnostic surface at its own site.
+            std::unordered_set<std::uint32_t> is_error_slots;
+            for (const auto& blk : func.blocks) {
+                for (const auto& ins : blk.instructions) {
+                    if (ins.opcode == aura::ir::IROpcode::IsError)
+                        is_error_slots.insert(ins.operands[0]);
+                }
+            }
+            std::unordered_set<std::uint32_t> error_escape_blocks;
+            for (const auto& blk : func.blocks) {
+                for (const auto& ins : blk.instructions) {
+                    if (ins.opcode == aura::ir::IROpcode::Branch &&
+                        is_error_slots.contains(ins.operands[0]))
+                        error_escape_blocks.insert(ins.operands[1]);
+                }
+            }
             for (auto& block : func.blocks) {
                 std::size_t i = 0;
                 while (i < block.instructions.size()) {
@@ -1022,7 +1042,8 @@ public:
                     // ── Insert CastOp for Return with non-matching types ──
                     // When the Return instruction has a type annotation that differs
                     // from the value being returned, insert CastOp.
-                    if (instr.opcode == aura::ir::IROpcode::Return) {
+                    if (instr.opcode == aura::ir::IROpcode::Return &&
+                        !error_escape_blocks.contains(block.id)) {
                         auto val_type = slot_type(ops[0]);
                         auto ret_type = instr.type_id;
                         // Issue #3699: a tag-3 target (Dynamic / TYPE_VAR /
@@ -1084,7 +1105,8 @@ public:
                             auto then_blk = ops[1];
                             auto else_blk = ops[2];
                             auto check_and_cast = [&](std::uint32_t blk_id) {
-                                if (blk_id >= func.blocks.size())
+                                if (blk_id >= func.blocks.size() ||
+                                    error_escape_blocks.contains(blk_id))
                                     return;
                                 auto& blk = func.blocks[blk_id];
                                 // Find the Local instruction (phi_slot write) before the Jump

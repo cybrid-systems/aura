@@ -1023,7 +1023,7 @@ NodeId parse_lambda(ParserState& s) {
             // Type-annotated parameter: ((: x Int)) or ((: x Int val))
             // The outer '(' before ':' is consumed here, parse_type_annot handles the rest
             s.lex.consume();
-            auto annot_node = parse_type_annot(s);
+            auto annot_node = parse_type_annot(s, /*in_param_list=*/true);
             if (annot_node == NULL_NODE)
                 return NULL_NODE;
             // TypeAnnotation node: child[0] = Variable with the parameter name
@@ -1146,7 +1146,7 @@ NodeId parse_define(ParserState& s) {
             // Check for type-annotated parameter: (define (f (x : Int)) ...)
             if (s.lex.peek().kind == TokenKind::LParen) {
                 s.lex.consume();
-                auto annot_node = parse_type_annot(s);
+                auto annot_node = parse_type_annot(s, /*in_param_list=*/true);
                 if (annot_node == NULL_NODE)
                     return NULL_NODE;
                 auto annot_tag = s.flat.get(annot_node);
@@ -2403,7 +2403,7 @@ bool parse_type_expr(ParserState& s, std::string& out) {
     return true;
 }
 
-NodeId parse_type_annot(ParserState& s) {
+NodeId parse_type_annot(ParserState& s, bool in_param_list) {
     // Syntax:
     //   (: name TypeName)       — annotate variable with type (no-op at runtime)
     //   (: name Type val)        — bind, annotate, and return val
@@ -2445,9 +2445,20 @@ NodeId parse_type_annot(ParserState& s) {
     s.lex.consume(); // RParen
 
     auto var_node = s.flat.add_variable(var_sym);
-    // Issue #5941: the 2-arg form declares a signature for `name`; the
-    // declaration flag distinguishes it from the 3-arg binding form.
-    auto id = s.flat.add_type_annotation(type_sym, var_node, var_sym, /*declaration=*/true);
+    // Issue #5941: a top-level 2-arg function signature (: f (-> ...))
+    // is a static declaration, not a value. A bare (: x Int) keeps the
+    // legacy value-annotation semantics (it evaluates x, so an unbound x
+    // is reported); parameter annotations are never evaluated as values.
+    if (!in_param_list && type_text.starts_with("(->")) {
+        auto id = s.flat.add_type_annotation(type_sym, var_node, var_sym,
+                                             /*declaration=*/true);
+        s.flat.set_loc(id, tok.line, tok.column);
+        return id;
+    }
+    // Parameter annotations and bare value annotations keep the legacy
+    // shape (int_value 0, inner Variable): unparse round-trips them as
+    // (: name Type), and a dangling (: x Int) still evaluates x.
+    auto id = s.flat.add_type_annotation(type_sym, var_node);
     s.flat.set_loc(id, tok.line, tok.column);
     return id;
 }

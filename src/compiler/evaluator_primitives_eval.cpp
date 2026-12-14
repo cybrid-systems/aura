@@ -2685,8 +2685,14 @@ void RegSplitParts::register_mutate_check_primitive(PrimRegistrar add, Evaluator
                 aura::compiler::TypeChecker tc(treg);
                 aura::diag::DiagnosticCollector diag;
                 (void)tc.infer_flat(flat, pool, flat.root, diag);
-                for (auto& d : diag.diagnostics())
+                for (auto& d : diag.diagnostics()) {
+                    // Issue #5944: a redefinition emits an informational
+                    // "rechecked N dependent definitions" Note; a dry-run
+                    // candidate must not turn that into a type-error.
+                    if (d.kind == aura::diag::ErrorKind::Note)
+                        continue;
                     out.push_back(d);
+                }
                 return true;
             };
 

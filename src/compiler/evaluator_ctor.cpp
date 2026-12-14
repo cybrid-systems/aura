@@ -232,8 +232,7 @@ Evaluator::Evaluator() {
         this);
     string_heap_.set_publish_hook(
         [](void* ctx, std::uint64_t idx) noexcept {
-            static_cast<Evaluator*>(ctx)->inc_gc_note_string_mint(
-                static_cast<std::size_t>(idx));
+            static_cast<Evaluator*>(ctx)->inc_gc_note_string_mint(static_cast<std::size_t>(idx));
         },
         this);
     // Issue #4714 Row 2: measure every lock acquisition on the shared heap

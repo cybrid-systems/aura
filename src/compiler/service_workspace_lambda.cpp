@@ -208,7 +208,12 @@ namespace aura::compiler {
                 walk(c);
         }
     };
-    Walk w{flat, pool,   self_name, evaluator_.primitives(), value_cells, evaluator_.top_env(),
+    Walk w{flat,
+           pool,
+           self_name,
+           evaluator_.primitives(),
+           value_cells,
+           evaluator_.top_env(),
            resolve_top_values};
     w.walk(root);
     return w.hit;

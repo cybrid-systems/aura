@@ -1546,12 +1546,12 @@ static void print_top_help_4935() {
     std::println("  --error-format json|text   one JSON diagnostic object (file runs)");
     std::println("  --heap-max SIZE            process memory budget (AURA_HEAP_MAX), e.g. 2G");
     std::println("  --fmt, --typecheck, --query Q, --inspect           tools");
-    std::println("  A tool positional that exists as a file is that file;");
-    std::println("  any other positional is source text.");
+    std::println(
+        "  A tool positional that exists as a file is that file; any other is source text.");
     std::println("  -V, --version      print version");
     std::println("");
-    std::println("Exit codes (one-shot runs): 0 ok, 1 runtime, 2 usage, 3 parse, 4 static");
-    std::println("  --typecheck: 0 clean / 1 diagnostics (static-analysis tool, not a run)");
+    std::println("Exit codes: 0 ok, 1 runtime, 2 usage, 3 parse, 4 static; --typecheck: 0 clean / "
+                 "1 diagnostics");
     std::println("");
     std::println("'aura help <command>' for details; 'aura help --all' for every option.");
 }

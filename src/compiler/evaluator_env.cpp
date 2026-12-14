@@ -2942,7 +2942,7 @@ void Evaluator::rehome_live_safe_top_captures_from(std::uint64_t first_cid) {
         if (cap == NULL_ENV_ID)
             continue;
         const auto fr = resolve_env_frame_detailed(cap);
-        if (!fr || fr.frame == nullptr || !fr.frame->live_safe_top_)
+        if (!fr || fr.frame() == nullptr || !fr.frame()->live_safe_top_)
             continue;
         if (rehome_id == NULL_ENV_ID) {
             rehome_id = alloc_env_frame_from_env(top_);

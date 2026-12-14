@@ -163,7 +163,7 @@ namespace detail {
     aura::ast::NodeId parse_drop(ParserState& s);
     aura::ast::NodeId parse_cast(ParserState& s);
     aura::ast::NodeId parse_check(ParserState& s);
-    aura::ast::NodeId parse_type_annot(ParserState& s);
+    aura::ast::NodeId parse_type_annot(ParserState& s, bool in_param_list = false);
     aura::ast::NodeId parse_val(ParserState& s);
     aura::ast::NodeId expand_qq(ParserState& s, aura::ast::NodeId expr, int depth);
     aura::ast::NodeId expand_qq_pair(ParserState& s, aura::ast::NodeId expr, int depth);

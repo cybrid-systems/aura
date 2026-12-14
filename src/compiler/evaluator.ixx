@@ -1376,24 +1376,44 @@ export enum class EnvFrameResolveStatus : std::uint8_t {
     STALE_VERSION = 5,       // Issue #1890: exists, version_ < defuse (refreshable)
 };
 
-export struct EnvFrameResolveResult {
-    const EnvFrame* frame = nullptr;
-    EnvFrameResolveStatus status = EnvFrameResolveStatus::NULL_ID;
+export class EnvFrameResolveResult {
+public:
+    EnvFrameResolveResult(const EnvFrame* frame_ptr, EnvFrameResolveStatus resolve_status,
+                          std::uint64_t frame_version = 0) noexcept
+        : frame_(frame_ptr)
+        , status_(resolve_status)
+        , version_(frame_version) {}
     // Issue #4536: version copied under the frame's shard lock — consumers
-    // that only need the version must not deref `frame` after the lock
+    // that only need the version must not deref frame() after the lock
     // (compact's deque move invalidates it).
-    std::uint64_t version = 0;
+    [[nodiscard]] const EnvFrame* frame() const noexcept { return frame_; }
+    [[nodiscard]] EnvFrameResolveStatus status() const noexcept { return status_; }
+    [[nodiscard]] std::uint64_t version() const noexcept { return version_; }
     [[nodiscard]] explicit operator bool() const noexcept {
-        return status == EnvFrameResolveStatus::OK && frame != nullptr;
+        return status_ == EnvFrameResolveStatus::OK && frame_ != nullptr;
     }
+
+private:
+    const EnvFrame* frame_ = nullptr;
+    EnvFrameResolveStatus status_ = EnvFrameResolveStatus::NULL_ID;
+    std::uint64_t version_ = 0;
 };
 
-export struct EnvFrameResolveResultMut {
-    EnvFrame* frame = nullptr;
-    EnvFrameResolveStatus status = EnvFrameResolveStatus::NULL_ID;
+export class EnvFrameResolveResultMut {
+public:
+    EnvFrameResolveResultMut(EnvFrame* frame_ptr, EnvFrameResolveStatus resolve_status) noexcept
+        : frame_(frame_ptr)
+        , status_(resolve_status) {}
+    [[nodiscard]] EnvFrame* frame() noexcept { return frame_; }
+    [[nodiscard]] const EnvFrame* frame() const noexcept { return frame_; }
+    [[nodiscard]] EnvFrameResolveStatus status() const noexcept { return status_; }
     [[nodiscard]] explicit operator bool() const noexcept {
-        return status == EnvFrameResolveStatus::OK && frame != nullptr;
+        return status_ == EnvFrameResolveStatus::OK && frame_ != nullptr;
     }
+
+private:
+    EnvFrame* frame_ = nullptr;
+    EnvFrameResolveStatus status_ = EnvFrameResolveStatus::NULL_ID;
 };
 
 // Issue #4717 step 2: a scalar frame field that two bodies publish to
@@ -8051,9 +8071,9 @@ public:
             const auto r = resolve_env_frame_detailed_assume_env_frame_locks(cur);
             if (!r)
                 return;
-            if (!f(cur, *r.frame)) // called per frame: never forward/move f
+            if (!f(cur, *r.frame())) // called per frame: never forward/move f
                 return;
-            cur = r.frame->parent_id;
+            cur = r.frame()->parent_id;
         }
     }
     // Issue #4529: face for callers that ALREADY hold the env-frame
@@ -8073,9 +8093,9 @@ public:
             const auto r = resolve_env_frame_detailed_assume_env_frame_locks(cur);
             if (!r)
                 return;
-            if (!f(cur, *r.frame)) // called per frame: never forward/move f
+            if (!f(cur, *r.frame())) // called per frame: never forward/move f
                 return;
-            cur = r.frame->parent_id;
+            cur = r.frame()->parent_id;
         }
     }
     // Introspection: number of frames in the parent chain
@@ -10864,6 +10884,9 @@ private:
     // pair_slot_tenants_ (0 = never stamped, else tenant+1). Writers hold
     // alloc_storage_lock_ (push_string_heap and the user string constructors).
     std::vector<std::uint64_t> string_slot_tenants_;
+    // Snapshot of string_heap_.mint_serial_limit() at the current full
+    // reclaim's mark start; read by release_unreachable_string_slots.
+    std::uint64_t string_mint_limit_at_mark_ = 0;
     // Issue #4714: per-fiber string nurseries (fiber id -> arena). A
     // fiber mints into its own unbound heap (no alloc_storage_lock_);
     // publish deep-copies into string_heap_ under one narrow lock, and
@@ -12703,8 +12726,7 @@ public:
     // reset with the slot, so a reused slot never carries the old
     // owner's tenant. Returns the number of live string slots.
     std::size_t release_unreachable_string_slots(const std::vector<std::uint8_t>& seen_string,
-                                                 const std::vector<std::uint8_t>& free_at_mark,
-                                                 std::uint64_t mint_limit = UINT64_MAX) {
+                                                 const std::vector<std::uint8_t>& free_at_mark) {
         std::scoped_lock lock(alloc_storage_lock_);
         // Issue #5714: protect slots currently owned by a live request arena
         // from global STW sweep — the arena bulk-releases them on pop.
@@ -12718,7 +12740,7 @@ public:
                 effective_seen[i] = 1;
         }
         const auto live =
-            string_heap_.release_unmarked(effective_seen, free_at_mark, mint_limit);
+            string_heap_.release_unmarked(effective_seen, free_at_mark, string_mint_limit_at_mark_);
         const auto n = std::min(string_slot_tenants_.size(), string_heap_.size());
         for (std::size_t i = 0; i < n; ++i) {
             if (string_heap_.slot_is_free(i))

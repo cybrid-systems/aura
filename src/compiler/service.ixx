@@ -7579,12 +7579,12 @@ public:
     // A cached function reference stays unresolved here: lowering without
     // the cache would substitute const 0 for it, and a native Call on that
     // word is not something the snapshot may accept.
-    [[nodiscard]] bool
-    workspace_lambda_free_name_unresolved(const aura::ast::FlatAST& flat,
-                                          const aura::ast::StringPool& pool, aura::ast::NodeId root,
-                                          const std::string& self_name,
-                                          TierValueCells4682& value_cells,
-                                          bool resolve_top_values) const;
+    [[nodiscard]] bool workspace_lambda_free_name_unresolved(const aura::ast::FlatAST& flat,
+                                                             const aura::ast::StringPool& pool,
+                                                             aura::ast::NodeId root,
+                                                             const std::string& self_name,
+                                                             TierValueCells4682& value_cells,
+                                                             bool resolve_top_values) const;
 
     // Issue #4357: lower one cached define and bind the IR-interpreter closure.
     // Copies non-entry functions into ir_cache_ first so a later caller lower
@@ -8252,8 +8252,8 @@ public:
             } else {
                 cells[mk_cell] = sentinel;
             }
-            const bool shape_ok =
-                job != nullptr && job->self_calls > 0 && slot.self_cell != UINT32_MAX;
+            const bool shape_ok = job != nullptr && job->self_calls > 0 &&
+                                  slot.self_cell != UINT32_MAX && !job->makes_ref;
             if (!shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
@@ -8409,9 +8409,10 @@ public:
             // references a self cell without a counted self-call is not the
             // non-recursive form this relaxation is for.
             const bool self_shape_ok =
-                job != nullptr && ((job->self_calls == 0 && slot.self_cell == UINT32_MAX &&
-                                    !job->makes_ref && !job->zero_self_unsafe) ||
-                                   (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
+                job != nullptr &&
+                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref &&
+                  !job->zero_self_unsafe) ||
+                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX && !job->makes_ref));
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 if (types::is_closure(fnv))
@@ -8475,9 +8476,10 @@ public:
             // self cell. Accept exactly that shape; a body that references a
             // self cell without a counted self-call stays ineligible.
             const bool self_shape_ok =
-                job != nullptr && ((job->self_calls == 0 && slot.self_cell == UINT32_MAX &&
-                                    !job->makes_ref && !job->zero_self_unsafe) ||
-                                   (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
+                job != nullptr &&
+                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref &&
+                  !job->zero_self_unsafe) ||
+                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX && !job->makes_ref));
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
@@ -8720,9 +8722,10 @@ public:
                 tier_snapshot_4682_(b.module, self_word, slot, nm, b.ir_func_self_cell_5491,
                                     func_id, self_env, static_cast<std::uint32_t>(env.size()));
             const bool self_shape_ok =
-                job != nullptr && ((job->self_calls == 0 && slot.self_cell == UINT32_MAX &&
-                                    !job->makes_ref && !job->zero_self_unsafe) ||
-                                   (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
+                job != nullptr &&
+                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref &&
+                  !job->zero_self_unsafe) ||
+                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX && !job->makes_ref));
             if (!self_shape_ok) {
                 cells[b.ir_func_self_cell_5491] = cell_prev;
                 slot.state.store(3, std::memory_order_release);

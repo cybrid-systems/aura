@@ -223,6 +223,9 @@ public:
     TypeId register_forall(TypeId var, TypeId body);
     TypeId register_linear(TypeId inner);
     TypeId register_variant(VariantType variant_type);
+    // Issue #5938: a named ADT registers its structural constructor table
+    // under the ADT name so diagnostics print BoolOption, not Variant{...}.
+    TypeId register_named_variant(std::string name, VariantType variant_type);
     TypeId register_record(RecordType record_type);
     TypeId register_module(ModuleType module_type);
     TypeId register_effect(std::string name, TypeId arg = {});

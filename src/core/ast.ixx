@@ -5345,12 +5345,15 @@ public:
         return id;
     }
 
-    bool has_var_annot(NodeId id) const { return id < size() && int_val_[id] != 0; }
+    bool has_var_annot(NodeId node_id) const { return node_id < size() && int_val_[node_id] != 0; }
     // Issue #5941: a 2-arg (: name T) declaration stores -SymId; it is a
     // static signature and a runtime no-op (no value expression).
-    bool is_annot_declaration(NodeId id) const { return id < size() && int_val_[id] < 0; }
-    SymId var_annot_sym(NodeId id) const {
-        return static_cast<SymId>(id < size() && int_val_[id] < 0 ? -int_val_[id] : int_val_[id]);
+    bool is_annot_declaration(NodeId node_id) const {
+        return node_id < size() && int_val_[node_id] < 0;
+    }
+    SymId var_annot_sym(NodeId node_id) const {
+        return static_cast<SymId>(node_id < size() && int_val_[node_id] < 0 ? -int_val_[node_id]
+                                                                            : int_val_[node_id]);
     }
 
     // Issue #4670: a recycled slot keeps children_ until the next reuse.

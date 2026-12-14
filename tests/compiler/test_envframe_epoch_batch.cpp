@@ -541,14 +541,14 @@ static void run_1756_resolve_env_frame_detailed() {
         std::println("\n--- AC2/AC3/AC6: NULL and OOB ---");
         Evaluator ev;
         auto n = ev.resolve_env_frame_detailed(NULL_ENV_ID);
-        CHECK(n.status == EnvFrameResolveStatus::NULL_ID, "NULL → NULL_ID");
-        CHECK(n.frame == nullptr, "NULL frame null");
+        CHECK(n.status() == EnvFrameResolveStatus::NULL_ID, "NULL → NULL_ID");
+        CHECK(n.frame() == nullptr, "NULL frame null");
         CHECK(!n, "NULL not ok");
         CHECK(ev.resolve_env_frame(NULL_ENV_ID) == nullptr, "thin NULL null");
 
         auto o = ev.resolve_env_frame_detailed(999999);
-        CHECK(o.status == EnvFrameResolveStatus::OOB, "OOB → OOB");
-        CHECK(o.frame == nullptr, "OOB frame null");
+        CHECK(o.status() == EnvFrameResolveStatus::OOB, "OOB → OOB");
+        CHECK(o.frame() == nullptr, "OOB frame null");
         CHECK(ev.resolve_env_frame(999999) == nullptr, "thin OOB null");
     }
 
@@ -557,10 +557,10 @@ static void run_1756_resolve_env_frame_detailed() {
         Evaluator ev;
         EnvId id = ev.alloc_env_frame();
         auto r = ev.resolve_env_frame_detailed(id);
-        CHECK(r.status == EnvFrameResolveStatus::OK, "status OK");
-        CHECK(r.frame != nullptr, "frame non-null");
+        CHECK(r.status() == EnvFrameResolveStatus::OK, "status OK");
+        CHECK(r.frame() != nullptr, "frame non-null");
         CHECK(static_cast<bool>(r), "bool true");
-        CHECK(ev.resolve_env_frame(id) == r.frame, "thin matches detailed");
+        CHECK(ev.resolve_env_frame(id) == r.frame(), "thin matches detailed");
     }
 
     {
@@ -575,8 +575,8 @@ static void run_1756_resolve_env_frame_detailed() {
         EnvId doomed = static_cast<EnvId>(ev.env_frames_size() - 1);
         CHECK(ev.is_env_frame_invalid(doomed), "doomed invalid");
         auto d = ev.resolve_env_frame_detailed(doomed);
-        CHECK(d.status == EnvFrameResolveStatus::INVALID_VERSION, "detailed INVALID_VERSION");
-        CHECK(d.frame == nullptr, "detailed nulls poison frame");
+        CHECK(d.status() == EnvFrameResolveStatus::INVALID_VERSION, "detailed INVALID_VERSION");
+        CHECK(d.frame() == nullptr, "detailed nulls poison frame");
         CHECK(ev.resolve_env_frame(doomed) != nullptr, "thin still returns in-range pointer");
     }
 }

@@ -123,19 +123,19 @@ namespace detail {
 // collect() through pending_slots(), and its destructor removes it so an
 // exited fiber thread does not retain its last payload forever.
 struct PendingSlot {
-    std::uint64_t id = 0;
+    std::uint64_t slot_id = 0;
     std::vector<std::int64_t> values;
     std::vector<std::uint64_t> committed_slots;
 
     PendingSlot() {
-        id = detail::next_pending_id().fetch_add(1, std::memory_order_relaxed);
+        slot_id = detail::next_pending_id().fetch_add(1, std::memory_order_relaxed);
         const std::scoped_lock lock(detail::registry_mutex());
-        detail::pending_slots().emplace(id, this);
+        detail::pending_slots().emplace(slot_id, this);
     }
     ~PendingSlot() {
         {
             const std::scoped_lock lock(detail::registry_mutex());
-            detail::pending_slots().erase(id);
+            detail::pending_slots().erase(slot_id);
         }
         if (!committed_slots.empty()) {
             const std::unique_lock<std::shared_mutex> lock(detail::protected_mutex());

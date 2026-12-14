@@ -915,7 +915,7 @@ static bool ir_closure_needs_safe_fallback(const IRClosure& cl, Evaluator* ev,
             if (!ev->is_env_frame_invalid(eid)) {
                 const auto r = ev->resolve_env_frame_detailed(eid);
                 if (r)
-                    frame_ver = r.version;
+                    frame_ver = r.version();
             }
         }
         if (!Evaluator::validate_linear_ownership_state(

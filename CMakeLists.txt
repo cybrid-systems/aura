@@ -1517,6 +1517,10 @@ if(LLVM_FOUND)
     set_source_files_properties(src/compiler/aura_jit_runtime.cpp PROPERTIES COMPILE_FLAGS "-fno-rtti")
     target_link_libraries(test_ir PRIVATE ${llvm_libs})
     target_compile_definitions(test_ir PRIVATE AURA_HAVE_LLVM=1)
+    # ORC JIT resolves aura_jit_frame_enter/leave and aura_pair_roots_*
+    # from the process symbol table; without -rdynamic the sanitizer
+    # test_ir builds fail with "Symbols not found".
+    target_link_options(test_ir PRIVATE -rdynamic)
 endif()
 
 add_test(NAME ir_basic COMMAND ./test_ir

@@ -34,13 +34,13 @@ Commands:
 Common options:
   -e, --eval EXPR    evaluate EXPR
   --preset dev|ci|prod, --grant CAPS, --deny CAPS   capabilities
+  --strict-types       static gate first (exit 4 on error) + runtime contracts
   --error-format json|text   one JSON diagnostic object (file runs)
   --heap-max SIZE            process memory budget (AURA_HEAP_MAX), e.g. 2G
   --fmt, --typecheck, --query Q, --inspect           tools
-  A tool positional that exists as a file is that file;
-  any other positional is source text.
+  A tool positional that exists as a file is that file; any other is source text.
   -V, --version      print version
 
-Exit codes (one-shot runs): 0 ok, 1 runtime, 2 usage, 3 parse, 4 static
+Exit codes: 0 ok, 1 runtime, 2 usage, 3 parse, 4 static; --typecheck: 0 clean / 1 diagnostics
 
 'aura help <command>' for details; 'aura help --all' for every option.

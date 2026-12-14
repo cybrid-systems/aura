@@ -55,24 +55,24 @@ void ac1_detailed_statuses() {
     std::println("\n--- AC1: resolve_env_frame_detailed statuses ---");
     Evaluator ev;
     auto n = ev.resolve_env_frame_detailed(NULL_ENV_ID);
-    CHECK(n.status == EnvFrameResolveStatus::NULL_ID, "NULL_ID");
-    CHECK(n.frame == nullptr, "NULL frame");
+    CHECK(n.status() == EnvFrameResolveStatus::NULL_ID, "NULL_ID");
+    CHECK(n.frame() == nullptr, "NULL frame");
 
     auto o = ev.resolve_env_frame_detailed(999999);
-    CHECK(o.status == EnvFrameResolveStatus::OOB, "OOB");
-    CHECK(o.frame == nullptr, "OOB frame");
+    CHECK(o.status() == EnvFrameResolveStatus::OOB, "OOB");
+    CHECK(o.frame() == nullptr, "OOB frame");
 
     EnvId id = ev.alloc_env_frame();
     auto ok = ev.resolve_env_frame_detailed(id);
-    CHECK(ok.status == EnvFrameResolveStatus::OK, "fresh OK");
-    CHECK(ok.frame != nullptr, "fresh frame");
+    CHECK(ok.status() == EnvFrameResolveStatus::OK, "fresh OK");
+    CHECK(ok.frame() != nullptr, "fresh frame");
     CHECK(static_cast<bool>(ok), "bool OK");
 
     // Force version stale without INVALID_VERSION.
     ev.bump_defuse_version_for_test();
     auto st = ev.resolve_env_frame_detailed(id);
-    CHECK(st.status == EnvFrameResolveStatus::STALE_VERSION, "STALE_VERSION");
-    CHECK(st.frame != nullptr, "stale still has frame for refresh");
+    CHECK(st.status() == EnvFrameResolveStatus::STALE_VERSION, "STALE_VERSION");
+    CHECK(st.frame() != nullptr, "stale still has frame for refresh");
     CHECK(!static_cast<bool>(st), "bool false for stale");
 }
 
