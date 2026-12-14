@@ -16,7 +16,7 @@ namespace aura::compiler {
 [[nodiscard]] bool CompilerService::workspace_lambda_free_name_unresolved(
     const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
     const std::string& self_name, decltype(ir_value_cell_bindings_)& value_cells,
-    bool resolve_top_values) const {
+    bool resolve_top_values, const decltype(ir_cache_)* ir_cache) const {
     struct Walk {
         const aura::ast::FlatAST& f;
         const aura::ast::StringPool& p;
@@ -25,6 +25,7 @@ namespace aura::compiler {
         decltype(ir_value_cell_bindings_)& cells;
         const Env& top;
         bool resolve_top;
+        const decltype(ir_cache_)* cache;
         bool hit = false;
         bool in_try = false;
         std::vector<std::unordered_set<std::string>> scopes;
@@ -59,6 +60,13 @@ namespace aura::compiler {
                     return false;
                 }
             }
+            // Issue #5969/#5986: pre-#5969 specialization also accepted a
+            // cached callee by name. The specialize path passes the cache
+            // with resolve_top_values=false so workspace set-code/eval-current
+            // still inlines helpers (e.g. inc in hot) without letting a
+            // redefined top binding overwrite an older closure's IR binding.
+            if (cache != nullptr && cache->count(nm) != 0)
+                return true;
             // No live top binding (or live resolution disabled): an IR-only
             // value cell.
             return cells.count(nm) != 0;
@@ -214,7 +222,8 @@ namespace aura::compiler {
            evaluator_.primitives(),
            value_cells,
            evaluator_.top_env(),
-           resolve_top_values};
+           resolve_top_values,
+           ir_cache};
     w.walk(root);
     return w.hit;
 }

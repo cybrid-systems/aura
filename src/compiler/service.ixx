@@ -7579,12 +7579,12 @@ public:
     // A cached function reference stays unresolved here: lowering without
     // the cache would substitute const 0 for it, and a native Call on that
     // word is not something the snapshot may accept.
-    [[nodiscard]] bool workspace_lambda_free_name_unresolved(const aura::ast::FlatAST& flat,
-                                                             const aura::ast::StringPool& pool,
-                                                             aura::ast::NodeId root,
-                                                             const std::string& self_name,
-                                                             TierValueCells4682& value_cells,
-                                                             bool resolve_top_values) const;
+    [[nodiscard]] bool workspace_lambda_free_name_unresolved(
+        const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+        const std::string& self_name, TierValueCells4682& value_cells, bool resolve_top_values,
+        const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
+                                 aura::core::TransparentStringHash, std::equal_to<>>* ir_cache =
+            nullptr) const;
 
     // Issue #4357: lower one cached define and bind the IR-interpreter closure.
     // Copies non-entry functions into ir_cache_ first so a later caller lower

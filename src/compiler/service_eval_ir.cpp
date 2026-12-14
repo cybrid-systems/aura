@@ -621,7 +621,8 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     // contract: only cells already in the IR value map/cache, never a live
     // top-env cell. Allowing a new top binding here made a redefined define
     // replace the IR binding that an older closure still points at (#4354).
-    if (workspace_lambda_free_name_unresolved(flat, pool, flat.root, name, value_cells, false))
+    if (workspace_lambda_free_name_unresolved(flat, pool, flat.root, name, value_cells, false,
+                                              &ir_cache_))
         return false;
     // Value-cell rows point at the tree-walker closure from eval_flat.
     // Drop this name before lowering so a later caller copies the
