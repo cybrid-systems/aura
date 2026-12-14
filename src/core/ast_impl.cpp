@@ -1519,6 +1519,7 @@ void FlatAST::mark_dirty_upward(const NodeId id, std::uint8_t reasons, std::uint
                     .binding_gen_at_bump = binding_gen(tgv.sym_id),
                 });
                 invalidation_trace_records_total_.fetch_add(1, std::memory_order_relaxed);
+                note_invalidation_trace_appended();
             }
         }
     }

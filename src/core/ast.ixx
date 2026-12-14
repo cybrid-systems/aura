@@ -4588,7 +4588,13 @@ public:
         , schema_cache_(alloc)
         , error_kind_(alloc)
         // Issue #1371: tag_arity hash map (declared before value_cache_).
-        , tag_arity_index_(alloc)
+        // Issue #5721 follow-up: this index is invalidated and rebuilt on
+        // workspace rebind. Allocating its nodes/buckets from the FlatAST's
+        // monotonic arena left every rebuild's map nodes behind (gdb stack:
+        // defines_for_sym -> ensure_tag_arity_index -> rebuild_tag_arity_index
+        // -> CountingMR::do_allocate); keep the cache on new_delete so clear/
+        // rebuild returns memory. The #300 SoA columns stay on `alloc`.
+        , tag_arity_index_()
         , value_cache_(alloc)
         // Issue #4583: the workspace flat is allocated on a monotonic
         // arena. Two records per mutate:rebind grow this log, and
@@ -8432,6 +8438,7 @@ public:
         define_index_sym_of_4682_.clear();
         type_id_.clear();
         mutation_log_.clear();
+        invalidation_trace_.clear();
         live_rebind_rollback_.clear();
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
@@ -9882,6 +9889,7 @@ public:
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
         rebuild_live_rebind_rollback();
+        compact_invalidation_trace_for_log();
         return old_size - mutation_log_.size();
     }
     std::uint64_t next_mutation_id() const { return next_mutation_id_; }
@@ -11992,6 +12000,7 @@ public:
         mutation_log_frozen_.clear();
         mutation_log_prefix_dirty_ = false;
         rebuild_live_rebind_rollback();
+        compact_invalidation_trace_for_log();
         return dropped;
     }
 
@@ -12150,13 +12159,51 @@ public:
     // Issue #413: invalidation trace accessors. The
     // invalidation_trace_ vector grows by one entry per
     // per-binding gen bump (one per mark_dirty_upward on
-    // a binding node with valid sym_id). Cleared on full
-    // FlatAST reset, same lifecycle as mutation_log_.
+    // a binding node with valid sym_id). Issue #5989: it is an audit
+    // tail, not an unbounded journal: compact_mutation_log prunes entries
+    // whose mutation record was dropped, and the append path caps it to a
+    // recent tail so a rebind storm cannot ratchet RSS.
     // size_invalidations() returns the lifetime total.
     // last_invalidation_for(mutation_id) returns the
     // most recent InvalidationRecord for that mutation
     // (a single mutation may invalidate multiple bindings
-    // — the trace keeps all of them).
+    // — the trace keeps all of them while retained).
+    static constexpr std::size_t kInvalidationTraceAutoCompactThreshold = 32'768;
+    static constexpr std::size_t kInvalidationTraceAutoCompactKeepRecent = 8'192;
+    void compact_invalidation_trace_for_log() {
+        if (invalidation_trace_.empty())
+            return;
+        std::unordered_set<std::uint64_t> retained;
+        retained.reserve(mutation_log_.size());
+        for (const auto& rec : mutation_log_.view())
+            retained.insert(rec.mutation_id);
+        std::pmr::vector<InvalidationRecord> kept{invalidation_trace_.get_allocator()};
+        if (!retained.empty()) {
+            const std::size_t reserve_n = retained.size() <= invalidation_trace_.size() / 16
+                                              ? retained.size() * 16
+                                              : invalidation_trace_.size();
+            kept.reserve(std::min(invalidation_trace_.size(), reserve_n + 64));
+        }
+        for (const auto& rec : invalidation_trace_) {
+            if (retained.contains(rec.mutation_id))
+                kept.push_back(rec);
+        }
+        invalidation_trace_.swap(kept);
+    }
+    void note_invalidation_trace_appended() {
+        if (invalidation_trace_.size() <= kInvalidationTraceAutoCompactThreshold)
+            return;
+        compact_invalidation_trace_for_log();
+        if (invalidation_trace_.size() > kInvalidationTraceAutoCompactThreshold) {
+            std::pmr::vector<InvalidationRecord> kept{invalidation_trace_.get_allocator()};
+            kept.reserve(kInvalidationTraceAutoCompactKeepRecent);
+            const auto first = invalidation_trace_.end() -
+                               static_cast<std::ptrdiff_t>(kInvalidationTraceAutoCompactKeepRecent);
+            for (auto it = first; it != invalidation_trace_.end(); ++it)
+                kept.push_back(*it);
+            invalidation_trace_.swap(kept);
+        }
+    }
     std::size_t invalidation_trace_size() const { return invalidation_trace_.size(); }
     std::optional<InvalidationRecord> last_invalidation_for(std::uint64_t mutation_id) const {
         for (auto it = invalidation_trace_.rbegin(); it != invalidation_trace_.rend(); ++it) {

@@ -1755,6 +1755,40 @@ static void run_5667_rebind_storm() {
     CHECK(bytes_per_iter < 4096.0, "5667: second-half malloc slope bounded");
 }
 
+// ── Issue #5989 — rebind rebuild must not leak tag/arity index from the arena ──
+static void run_5989_rebind_arena_bounded() {
+    std::println("\n--- Issue #5989: rebind storm keeps arena upstream bounded ---");
+    CompilerService cs;
+    CHECK(cs.eval("(set-code \"(define (score x) (+ x 1))\")").has_value(), "5989: set-code");
+    CHECK(cs.eval("(eval-current)").has_value(), "5989: eval-current");
+    const auto rebind = [&](int i) {
+        const std::string src = "(mutate :rebind \"score\" \"(lambda (x) (+ x " +
+                                std::to_string(2 + (i & 1)) + "))\" \"5989\")";
+        return cs.eval(src);
+    };
+    for (int i = 0; i < 200; ++i)
+        (void)rebind(i);
+    const auto arena_at = [&] {
+        return cs.arena_upstream_for_test().bytes_allocated.load(std::memory_order_relaxed);
+    };
+    const auto mid = arena_at();
+    constexpr int kWindowIters = 10000;
+    for (int i = 0; i < kWindowIters; ++i)
+        (void)rebind(i);
+    const auto end = arena_at();
+    auto* flat = cs.evaluator().workspace_flat();
+    CHECK(flat != nullptr, "5989: workspace flat");
+    if (flat)
+        flat->ensure_tag_arity_index();
+    const double arena_per_iter = end >= mid ? static_cast<double>(end - mid) / kWindowIters : 0.0;
+    const auto trace_size = flat ? flat->invalidation_trace_size() : 0;
+    const auto log_size = flat ? flat->mutation_log_size() : 0;
+    std::println("5989: arena upstream {}->{} {:.2f} B/iter; trace={} log={}", mid, end,
+                 arena_per_iter, trace_size, log_size);
+    CHECK(arena_per_iter < 64.0, "5989: arena upstream bounded across rebind rebuilds");
+    CHECK(trace_size < 20'000, "5989: invalidation trace bounded after mutation-log compaction");
+}
+
 // ── Issue #5472 — Mutate before Workspace ──
 // The outermost boundary and eval-current's exclusive pin take the service
 // mutation lock before the workspace lock. A body that reached mutate_mtx_
@@ -1885,6 +1919,7 @@ int main() {
     run_1700_wrap();
     run_4689_rollback_since_id();
     run_5667_rebind_storm();
+    run_5989_rebind_arena_bounded();
     run_5472_mutate_before_workspace();
     run_5664_replace_type_ids();
     std::println("\n=== Mutate batch: {} passed, {} failed ===", g_passed, g_failed);
