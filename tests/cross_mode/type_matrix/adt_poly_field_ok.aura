@@ -1,0 +1,4 @@
+(define-type (Box a) (MkBox a))
+(define b (MkBox "x"))
+(display (match b ((MkBox v) (string-length v))))
+(newline)
