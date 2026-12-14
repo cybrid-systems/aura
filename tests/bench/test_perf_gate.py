@@ -76,11 +76,11 @@ class PerfGateTests(unittest.TestCase):
         self.assertLess(limits["jit.primitive_speedup"]["min"], 1)
         self.assertGreater(limits["ffi.call_ratio"]["max"], 1)
 
-        extra = [f"s1_full.{k}" for k in gate.PAUSE_KEYS] + [
-            "io.jitter_fraction",
-            "alloc.speedup_8",
-            "s3.rss_mib_per_hour",
-        ]
+        extra = (
+            [f"s1_full.{k}" for k in gate.PAUSE_KEYS]
+            + [f"s2.{k}" for k in gate.NIGHTLY_S2_EXTRA_KEYS]
+            + ["io.jitter_fraction", "alloc.speedup_8", "s3.rss_mib_per_hour"]
+        )
         nightly = {
             **fast,
             "profile": "nightly",
@@ -146,6 +146,15 @@ class PerfGateTests(unittest.TestCase):
         stats = gate.metered_stats(samples)
         self.assertEqual(stats["p99_ms"], 20.0)
         self.assertEqual(stats["metered_p99_ms"], 20.0)
+
+    def test_s2_reference_floor_stabilizes_ratio(self):
+        events = [{"event": "gc_stw", "phase": "total", "start_us": 11000, "end_us": 12500}]
+        summary = {"start_ms": 10, "wall_ms": 10, "ref_ms": 12, "gc_pauses": 1, "req_gc_pauses": 0}
+        fast = window_metrics(events, summary, [], min_ref_ms=gate.S2_REF_FLOOR_MS)
+        slow = window_metrics(events, {**summary, "ref_ms": 30}, [], min_ref_ms=gate.S2_REF_FLOOR_MS)
+        self.assertAlmostEqual(fast["p99_to_ref"], 1.5 / 25.0)
+        self.assertAlmostEqual(slow["p99_to_ref"], 1.5 / 30.0)
+        self.assertLessEqual(fast["p99_to_ref"], slow["p99_to_ref"] * 1.2)
 
     def test_parse_metered_summary_and_samples(self):
         samples, summary = gate._parse_metered('SAMPLE 0 5\nSAMPLE 100 130\nS2M {"gc_overrun_windows": 2}\n')

@@ -1291,7 +1291,7 @@ jobs:
 
   perf-gate:
     needs: aura-bin
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/cybrid-systems/aura-ci:latest
@@ -1335,7 +1335,8 @@ jobs:
         emacs="${{ needs.emacs-ert.result }}"
         xm="${{ needs.cross-mode.result }}"
         echo "gate=$gate build-test=$bt issue-farm=$farm clang-module-arm64=$arm emacs-ert=$emacs cross-mode=$xm"
-        if [ "${{ github.event_name }}" = pull_request ] && [ "${{ needs.aura-bin.result }}" != skipped ]; then
+        # #5721: fast perf gate covers PR and main push (both reuse aura-bin).
+        if [ "${{ needs.aura-bin.result }}" != skipped ]; then
           test "${{ needs.perf-gate.result }}" = success || { echo "Performance gate failed or incomplete"; exit 1; }
         fi
         if [ "$gate" != "success" ]; then

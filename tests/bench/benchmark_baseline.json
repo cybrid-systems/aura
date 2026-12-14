@@ -792,14 +792,14 @@
           "pipeline": "eval",
           "time_s": 0.005056,
           "output": "",
-          "error": "error: 1:2: type error: type mismatch \u2014 expected Int, got String '2' (in +, argument 2)\n   |\n  1 | (+ 1 \"2\")\n   |  ^",
+          "error": "error: 1:2: type error: type mismatch — expected Int, got String '2' (in +, argument 2)\n   |\n  1 | (+ 1 \"2\")\n   |  ^",
           "passed": true,
           "memory_stats": {},
           "returncode": 1,
           "timed_out": false,
           "cpu_s": 0.004479,
           "stdout": "",
-          "stderr": "error: 1:2: type error: type mismatch \u2014 expected Int, got String '2' (in +, argument 2)\n   |\n  1 | (+ 1 \"2\")\n   |  ^",
+          "stderr": "error: 1:2: type error: type mismatch — expected Int, got String '2' (in +, argument 2)\n   |\n  1 | (+ 1 \"2\")\n   |  ^",
           "time_samples": [
             0.004595,
             0.00924,
@@ -3374,33 +3374,33 @@
     "platforms": {
       "linux-aarch64": {
         "pr": {
-          "git_sha": "cc96103af0c6e6bf69af62520acc70c040dad457",
-          "aura_version": "aura dev (cfa89cd4ff629e8d6085240d7693ec5dc8d6b7fb)",
+          "git_sha": "365c25423000df21b7e8fbadc99c824f75f252ac",
+          "aura_version": "aura dev (365c25423000df21b7e8fbadc99c824f75f252ac)",
           "runs": 20,
           "limits": {
             "s1.p99_to_ref": {
-              "median": 0.03370909090909091,
-              "max": 0.06746666666666666
+              "median": 0.052371212121212124,
+              "max": 0.06602916666666667
             },
             "s1.max_to_ref": {
-              "median": 0.03503333333333333,
-              "max": 0.08018636363636363
+              "median": 0.054363636363636364,
+              "max": 0.06920909090909091
             },
             "s1.pause_fraction": {
-              "median": 0.13981153846153846,
-              "max": 0.17716652892561982
+              "median": 0.2043080357142857,
+              "max": 0.2403933962264151
             },
             "s2.p99_to_ref": {
-              "median": 0.10815,
-              "max": 0.13179
+              "median": 0.056499999999999995,
+              "max": 0.068862
             },
             "s2.max_to_ref": {
-              "median": 0.10950454545454547,
-              "max": 0.134895
+              "median": 0.056499999999999995,
+              "max": 0.068862
             },
             "s2.pause_fraction": {
-              "median": 0.0324515873015873,
-              "max": 0.047971428571428575
+              "median": 0.04706896551724138,
+              "max": 0.05900689655172414
             },
             "s2.request_p99_pause_to_ref": {
               "median": 0.0,
@@ -3411,40 +3411,73 @@
               "max": 0.0071875
             },
             "s2.metered_p99_ms": {
-              "median": 3.0,
-              "max": 8.05
+              "median": 7.0,
+              "max": 12.65
             },
             "s2.gc_cpu_overrun_windows": {
               "median": 0.0,
-              "max": 0.0
+              "max": 4.6
             },
             "s2.lbo_cpu_ratio": {
-              "median": 1.048477750064007,
-              "max": 1.288043133971216
+              "median": 1.1178850711078843,
+              "max": 1.458233669243635
             },
             "arena.collections_per_request": {
-              "median": 0.0,
+              "median": 0.004,
               "max": 0.0046
             },
             "jit.primitive_speedup": {
-              "median": 0.7058823529411764,
-              "min": 0.5828571428571429
+              "median": 5.0,
+              "min": 4.018181818181818
             },
             "jit.ffi_speedup": {
-              "median": 1.1313938618925832,
-              "min": 0.8613333333333334
+              "median": 84.99999999999999,
+              "min": 25.216666666666665
             },
             "aot.speedup_over_jit": {
-              "median": 5.150307398770405,
-              "min": 3.9939759036144578
+              "median": 4.680851063829787,
+              "min": 3.777777777777778
             },
             "ffi.call_ratio": {
-              "median": 1.0073529411764706,
-              "max": 1.2007352941176468
+              "median": 0.09090909090909091,
+              "max": 0.345
             },
             "ext.call_ratio": {
-              "median": 1.1470588235294117,
-              "max": 1.3913580246913582
+              "median": 1.0954545454545455,
+              "max": 1.5681818181818181
+            }
+          }
+        },
+        "nightly": {
+          "git_sha": "b9609b73587ed6f57767f129ede55acfdc8f74da",
+          "aura_version": "aura dev (b9609b73587ed6f57767f129ede55acfdc8f74da)",
+          "runs": 4,
+          "git_shas": [
+            "b5d1622ce06101d7ab5319ff5f066cf60f462589",
+            "ce86ec8308a38169639d538cd1a4f5e97c8bb2eb",
+            "42019c9d72846862830e65c90c408a22922ae493",
+            "b9609b73587ed6f57767f129ede55acfdc8f74da"
+          ],
+          "limits": {
+            "s1_full.p99_to_ref": {
+              "median": 0.07870117647058823,
+              "max": 0.10505588235294118
+            },
+            "s1_full.max_to_ref": {
+              "median": 0.08021764705882353,
+              "max": 0.10546176470588235
+            },
+            "s1_full.pause_fraction": {
+              "median": 0.18900444940454755,
+              "max": 0.24229305513250074
+            },
+            "alloc.speedup_8": {
+              "median": 2.5793675,
+              "min": 1.9714288
+            },
+            "io.jitter_fraction": {
+              "median": 0.2,
+              "max": 0.22999999999999998
             }
           }
         }
@@ -3526,15 +3559,42 @@
           }
         },
         "nightly": {
-          "git_sha": "fff41deb82f25e4cbe568438e79749cb7c55f6a1",
-          "aura_version": "aura nightly (fff41deb82f25e4cbe568438e79749cb7c55f6a1)",
-          "runs": 1,
+          "git_sha": "b9609b73587ed6f57767f129ede55acfdc8f74da",
+          "aura_version": "aura dev (b9609b73587ed6f57767f129ede55acfdc8f74da)",
+          "runs": 4,
+          "git_shas": [
+            "b5d1622ce06101d7ab5319ff5f066cf60f462589",
+            "ce86ec8308a38169639d538cd1a4f5e97c8bb2eb",
+            "42019c9d72846862830e65c90c408a22922ae493",
+            "b9609b73587ed6f57767f129ede55acfdc8f74da"
+          ],
           "limits": {
+            "s1_full.p99_to_ref": {
+              "median": 0.07400108225108225,
+              "max": 0.08564761904761904
+            },
+            "s1_full.max_to_ref": {
+              "median": 0.07476190476190477,
+              "max": 0.0901181818181818
+            },
+            "s1_full.pause_fraction": {
+              "median": 0.12192636557700637,
+              "max": 0.18630331507639086
+            },
+            "alloc.speedup_8": {
+              "median": 1.9156469999999999,
+              "min": 1.31952385
+            },
+            "io.jitter_fraction": {
+              "median": 0.1,
+              "max": 0.1725
+            },
             "s3.rss_mib_per_hour": {
               "median": 505.1575784560841,
               "max": 580.9312152244967
             }
-          }
+          },
+          "retained_s3_from": "fff41deb82f25e4cbe568438e79749cb7c55f6a1"
         }
       }
     }

@@ -97,6 +97,7 @@
 
 (define wall-ms (- (monotonic-ms) t-start))
 (define gstats (engine:metrics "query:gc-pause-stats"))
+(define astats (engine:metrics "query:alloc-stats"))
 (display "SUMMARY live=") (display s2-live)
 (display " fibers=") (display s2-fibers)
 (display " reqs=") (display total-reqs)
@@ -109,5 +110,7 @@
 (display " gc_max_us=") (display (hash-ref gstats "gc-pause-max-us" 0))
 (display " gc_p99_us=") (display (hash-ref gstats "gc-pause-p99-us" 0))
 (display " grow_over1ms=") (display (hash-ref gstats "grow-events-over-1ms" 0))
+(display " promo_pct=") (display (hash-ref astats "promotion-rate-pct" 0))
+(display " region_frag_pct=") (display (hash-ref gstats "gc-region-fragmentation-pct" 0))
 (newline)
 (if (pair? keep) 0 1)

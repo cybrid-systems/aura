@@ -21,26 +21,45 @@ PAUSE_KEYS = ("p99_to_ref", "max_to_ref", "pause_fraction")
 REQUEST_KEYS = ("request_p99_pause_to_ref", "collections_per_request")
 METERED_KEYS = ("s2.metered_p99_ms", "s2.gc_cpu_overrun_windows", "s2.lbo_cpu_ratio")
 FLOORS = {"jit.primitive_speedup", "jit.ffi_speedup", "aot.speedup_over_jit", "alloc.speedup_8"}
+# S2's serving window usually contains one native GC pause (~1.4-1.7 ms) whose
+# duration does not scale with the interpreted arithmetic control loop. The
+# control loop itself spans 13-37 ms across shared runners, so dividing by it
+# made the pause ratio drift by >30% while pause duration stayed flat. Cap the
+# denominator at a 25 ms floor; arena-off regressions still push pauses to
+# 4-9 ms (>0.16 against the same bound).
+S2_REF_FLOOR_MS = 25.0
+NIGHTLY_S2_EXTRA_KEYS = ("promotion_rate_pct", "region_fragmentation_pct")
 PENDING = {}
 METERED_SCRIPT = Path(__file__).resolve().parent / "metered_s2.aura"
 
 
-def measure_pauses(name, core, details, full=False):
+def measure_pauses(name, core, details, full=False, *, extended=False):
     if name.startswith("s1"):
         runs = [pause.run_s1_once(200000 if full else 40000, 500 if full else 40, core, True) for _ in range(5)]
         keys = PAUSE_KEYS
     else:
-        runs = [pause.run_s2_once(100000, 4, 40, core, True) for _ in range(5)]
+        runs = [pause.run_s2_once(100000, 4, 40, core, True, min_ref_ms=S2_REF_FLOOR_MS) for _ in range(5)]
         keys = PAUSE_KEYS + REQUEST_KEYS
+        if extended:
+            keys = keys + NIGHTLY_S2_EXTRA_KEYS
     # Keep the actual milliseconds and their paired controls for diagnosis.
     details[name] = [
         {
             "ref_ms": r["ref_ms"],
+            "effective_ref_ms": max(r["ref_ms"], S2_REF_FLOOR_MS) if name == "s2" else r["ref_ms"],
             "p999_ms": r["p999_ms"],
             "pause_fraction": r["pause_fraction"],
-            "p99_ms": r["p99_to_ref"] * r["ref_ms"],
-            "max_ms": r["max_to_ref"] * r["ref_ms"],
-            **({"request_p99_pause_ms": r["request_p99_pause_to_ref"] * r["ref_ms"]} if name == "s2" else {}),
+            "p99_ms": r["p99_to_ref"] * (max(r["ref_ms"], S2_REF_FLOOR_MS) if name == "s2" else r["ref_ms"]),
+            "max_ms": r["max_to_ref"] * (max(r["ref_ms"], S2_REF_FLOOR_MS) if name == "s2" else r["ref_ms"]),
+            **(
+                {
+                    "request_p99_pause_ms": r["request_p99_pause_to_ref"] * max(r["ref_ms"], S2_REF_FLOOR_MS),
+                    "promotion_rate_pct": r["promotion_rate_pct"],
+                    "region_fragmentation_pct": r["region_fragmentation_pct"],
+                }
+                if name == "s2"
+                else {}
+            ),
         }
         for r in runs
     ]
@@ -196,6 +215,10 @@ def calibrated_platform(reports):
     """Generate a candidate stanza; changing a checked-in limit requires review."""
     first = reports[0]
     identity = ("schema", "profile", "platform", "git_sha", "aura_version")
+    if first["profile"] == "nightly":
+        # Nightly baselines may aggregate the first complete report and later
+        # nightly samples; PR baselines stay one revision/binary/code.
+        identity = ("schema", "profile", "platform")
     minimum = 20 if first["profile"] == "pr" else 1
     if len(reports) < minimum or any(
         any(r[k] != first[k] for k in identity) or r.get("errors") or r.get("complete") is False for r in reports
@@ -214,11 +237,11 @@ def calibrated_platform(reports):
             *METERED_KEYS,
         )
     )
-    exclusive = {f"s1_full.{key}" for key in PAUSE_KEYS} | {
-        "alloc.speedup_8",
-        "io.jitter_fraction",
-        "s3.rss_mib_per_hour",
-    }
+    exclusive = (
+        {f"s1_full.{key}" for key in PAUSE_KEYS}
+        | {f"s2.{key}" for key in NIGHTLY_S2_EXTRA_KEYS}
+        | {"alloc.speedup_8", "io.jitter_fraction", "s3.rss_mib_per_hour"}
+    )
     if first["profile"] == "nightly":
         expected.update(exclusive)
     for report in reports:
@@ -242,14 +265,18 @@ def calibrated_platform(reports):
             "median": statistics.median(values),
             ("min" if floor else "max"): edge - slack if floor else edge + slack,
         }
-    return {
-        first["profile"]: {
-            "git_sha": first["git_sha"],
-            "aura_version": first["aura_version"],
-            "runs": len(reports),
-            "limits": limits,
-        }
+    source = reports[-1] if first["profile"] == "nightly" else first
+    stanza = {
+        "git_sha": source["git_sha"],
+        "aura_version": source["aura_version"],
+        "runs": len(reports),
+        "limits": limits,
     }
+    if first["profile"] == "nightly":
+        shas = list(dict.fromkeys(r["git_sha"] for r in reports))
+        if len(shas) > 1:
+            stanza["git_shas"] = shas
+    return {first["profile"]: stanza}
 
 
 def markdown(report):
@@ -320,7 +347,10 @@ def main():
 
     measurements = [
         ("S1", lambda: measure_pauses("s1", core, details)),
-        ("S2", lambda: measure_pauses("s2", core, details)),
+        (
+            "S2",
+            lambda: measure_pauses("s2", core, details, extended=args.profile == "nightly"),
+        ),
         ("S2 metered", lambda: measure_metered(core, details)),
         ("S2 LBO", lambda: measure_lbo(core, details)),
         ("request arena", lambda: measure_arena(core)),

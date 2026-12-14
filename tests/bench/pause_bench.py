@@ -243,8 +243,16 @@ def summarize_pause_events(events: list[dict[str, Any]], wall_ms: int) -> dict[s
     }
 
 
-def window_metrics(events: list[dict], summary: dict, requests: list[tuple[int, int]]) -> dict:
-    """Measure the churn/serving window on the same steady clock as the trace."""
+def window_metrics(
+    events: list[dict], summary: dict, requests: list[tuple[int, int]], *, min_ref_ms: float = 0.0
+) -> dict:
+    """Measure the churn/serving window on the same steady clock as the trace.
+
+    min_ref_ms floors the interpreted control-loop denominator for workload S2:
+    its serving window usually holds one native GC pause whose duration does not
+    scale with interpreter speed, so an uncapped denominator made the ratio drift
+    with runner speed (#5721).
+    """
     begin = summary["start_ms"] * 1000
     end = begin + summary["wall_ms"] * 1000
     if end <= begin or summary["ref_ms"] <= 0:
@@ -271,7 +279,7 @@ def window_metrics(events: list[dict], summary: dict, requests: list[tuple[int, 
             merged[-1] = (merged[-1][0], max(right, merged[-1][1]))
         else:
             merged.append((left, right))
-    ref_us = summary["ref_ms"] * 1000
+    ref_us = max(float(summary["ref_ms"]), float(min_ref_ms)) * 1000.0
     result = {
         "p99_to_ref": percentile(pauses, 0.99) / ref_us,
         "p999_ms": percentile(pauses, 0.999) / 1000,
@@ -330,7 +338,9 @@ def run_s1_once(live: int, batches: int, pin_core: int | None, trace: bool) -> d
         }
 
 
-def run_s2_once(live: int, fibers: int, reqs: int, pin_core: int | None, trace: bool) -> dict[str, Any]:
+def run_s2_once(
+    live: int, fibers: int, reqs: int, pin_core: int | None, trace: bool, *, min_ref_ms: float = 0.0
+) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as td:
         trace_file = Path(td) / "s2.jsonl"
         env = {
@@ -366,11 +376,13 @@ def run_s2_once(live: int, fibers: int, reqs: int, pin_core: int | None, trace: 
             "wall_ms": wall_ms,
             "ref_ms": ref_ms,
             "wall_to_ref_ratio": round(wall_ms / ref_ms, 4),
-            **(window_metrics(events, summary, requests) if trace else {}),
+            **(window_metrics(events, summary, requests, min_ref_ms=min_ref_ms) if trace else {}),
             "req_latency_p50_ms": round(percentile(req_durs, 0.50), 2),
             "req_latency_p99_ms": round(percentile(req_durs, 0.99), 2),
             "req_latency_p99_pause_ms": round(percentile(req_pause_durs, 0.99), 2),
             "peak_rss_bytes": res["peak_rss_bytes"],
+            "promotion_rate_pct": summary.get("promo_pct", 0),
+            "region_fragmentation_pct": summary.get("region_frag_pct", 0),
             **pause,
         }
 
