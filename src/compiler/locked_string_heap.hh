@@ -754,6 +754,11 @@ public:
         bool operator!=(const const_iterator& o) const { return i != o.i; }
     };
     using MintHook = void (*)(void* ctx, std::size_t idx) noexcept;
+    // Called under the heap lock for every claimed slot that is published
+    // (close_locked). The GC uses it to mark the slot live for an active
+    // incremental cycle: a slot claimed before the cycle started is skipped
+    // by the sweep while claimed, then becomes visible only here.
+    using PublishHook = void (*)(void* ctx, std::uint64_t idx) noexcept;
 
     LockedStringHeap() = default;
     explicit LockedStringHeap(std::pmr::memory_resource* r)
@@ -771,6 +776,10 @@ public:
     void set_mint_hook(MintHook fn, void* ctx) noexcept {
         hook_ = fn;
         hook_ctx_ = ctx;
+    }
+    void set_publish_hook(PublishHook fn, void* ctx) noexcept {
+        publish_hook_ = fn;
+        publish_ctx_ = ctx;
     }
     [[nodiscard]] std::recursive_mutex* mutex() const noexcept { return mu_; }
 
@@ -958,6 +967,14 @@ private:
             // Published now: the bytes are a real string. Index after the
             // claim bit drops, or find_content skips the slot as claimed.
             index_slot_locked(i);
+            {
+                const auto serial = ++mint_serial_next_;
+                if (mint_serial_.size() <= i)
+                    mint_serial_.resize(i + 1, 0);
+                mint_serial_[i] = serial;
+            }
+            if (publish_hook_)
+                publish_hook_(publish_ctx_, static_cast<std::uint64_t>(i));
         }
         std::size_t released = 0;
         for (const auto raw : unused) {
@@ -1023,6 +1040,12 @@ private:
             // unindexed; this covers a slot that was freed without one.
             unindex_slot_locked(idx);
             v_[idx].assign(std::forward<Args>(args)...);
+            {
+                const auto serial = ++mint_serial_next_;
+                if (mint_serial_.size() <= idx)
+                    mint_serial_.resize(idx + 1, 0);
+                mint_serial_[idx] = serial;
+            }
             // Issue #4608 + #4548: the reused slot is a fresh content
             // write, so the cached code-point index for that slot
             // must go (the same obligation note_write carries for an
@@ -1044,6 +1067,12 @@ private:
         const auto idx = v_.size();
         v_.emplace_back(std::forward<Args>(args)...);
         slot_free_.push_back(0);
+        {
+            const auto serial = ++mint_serial_next_;
+            if (mint_serial_.size() <= idx)
+                mint_serial_.resize(idx + 1, 0);
+            mint_serial_[idx] = serial;
+        }
         if (hook && hook_)
             hook_(hook_ctx_, idx);
         if (index && aura::req_arena::active_frame_id() == 0)
@@ -1065,6 +1094,11 @@ public:
     // to tell "already free" apart from "free and re-minted since
     // the mark" (a concurrent mint may pop a free slot; such a slot
     // holds a live string again and must not be released).
+    [[nodiscard]] std::uint64_t mint_serial_limit() const {
+        Guard g(mu_, lock_observer_);
+        return mint_serial_next_;
+    }
+
     [[nodiscard]] std::vector<std::uint8_t> free_slot_snapshot() const {
         Guard g(mu_, lock_observer_);
         return slot_free_;
@@ -1084,7 +1118,8 @@ public:
     release_unmarked_range(const std::vector<std::uint8_t>& seen,
                            const std::vector<std::uint8_t>& free_at_mark, std::size_t begin_idx,
                            std::size_t end_idx, std::vector<std::uint64_t>* tenants = nullptr,
-                           const std::vector<std::uint64_t>* arena_owners = nullptr) {
+                           const std::vector<std::uint64_t>* arena_owners = nullptr,
+                           std::uint64_t mint_limit = UINT64_MAX) {
         Guard g(mu_, lock_observer_);
         const auto limit = std::min({end_idx, seen.size(), v_.size()});
         const auto start = std::max<std::size_t>(1, begin_idx);
@@ -1092,7 +1127,9 @@ public:
         std::size_t freed = 0;
         for (std::size_t i = start; i < limit; ++i) {
             if (seen[i] ||
-                (arena_owners != nullptr && i < arena_owners->size() && (*arena_owners)[i] != 0)) {
+                (arena_owners != nullptr && i < arena_owners->size() && (*arena_owners)[i] != 0) ||
+                (mint_limit != UINT64_MAX && i < mint_serial_.size() &&
+                 mint_serial_[i] > mint_limit)) {
                 ++live;
                 continue;
             }
@@ -1127,7 +1164,8 @@ public:
     // already, or a concurrent mint re-used them). Returns the
     // number of slots that are still live after the release.
     std::size_t release_unmarked(const std::vector<std::uint8_t>& seen,
-                                 const std::vector<std::uint8_t>& free_at_mark) {
+                                 const std::vector<std::uint8_t>& free_at_mark,
+                                 std::uint64_t mint_limit = UINT64_MAX) {
         Guard g(mu_, lock_observer_);
         const auto n = std::min(seen.size(), v_.size());
         std::size_t live = 0;
@@ -1135,6 +1173,11 @@ public:
             // Slot 0 is the immortal empty string (the default error
             // cause sentinel) — it is never released.
             if (seen[i]) {
+                ++live;
+                continue;
+            }
+            if (mint_limit != UINT64_MAX && i < mint_serial_.size() &&
+                mint_serial_[i] > mint_limit) {
                 ++live;
                 continue;
             }
@@ -1881,6 +1924,10 @@ private:
     std::atomic<std::uint64_t>* lock_observer_ = nullptr;
     MintHook hook_ = nullptr;
     void* hook_ctx_ = nullptr;
+    PublishHook publish_hook_ = nullptr;
+    void* publish_ctx_ = nullptr;
+    std::vector<std::uint64_t> mint_serial_;
+    std::uint64_t mint_serial_next_ = 0;
     // Issue #4608: reusable slots (the reclaim hands the slots it
     // proved unreachable back). free_slots_ is the LIFO of free slot
     // indices; slot_free_ is index-parallel to v_ (1 = the slot is on

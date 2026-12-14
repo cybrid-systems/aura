@@ -704,8 +704,17 @@ struct StructuralEqual {
                 if (cx == cy)
                     return true;
                 auto xi = as_pair_idx(cx), yi = as_pair_idx(cy);
-                if (xi >= e.pairs().size() || yi >= e.pairs().size())
-                    return false;
+                // Concurrent pair mints grow pairs_ under alloc_storage_lock_;
+                // copy both cells under the same lock so a reallocation cannot
+                // free the element while this walk reads it.
+                Pair px{}, py{};
+                {
+                    const std::scoped_lock lk(e.cells_storage_mutex());
+                    if (xi >= e.pairs().size() || yi >= e.pairs().size())
+                        return false;
+                    px = e.pairs()[xi];
+                    py = e.pairs()[yi];
+                }
                 // Issue #4530: the spine walk answers structural
                 // facts — gate the visited slots like string-join.
                 if (!e.inrange_slot_tenant_allows(xi, /*vector_heap=*/false,
@@ -720,11 +729,10 @@ struct StructuralEqual {
                     overflow = true;
                     return false;
                 }
-                const EvalValue car_x = e.pairs()[xi].car, car_y = e.pairs()[yi].car;
-                if (!(*this)(car_x, car_y, depth + 1))
+                if (!(*this)(px.car, py.car, depth + 1))
                     return false;
-                cx = e.pairs()[xi].cdr;
-                cy = e.pairs()[yi].cdr;
+                cx = px.cdr;
+                cy = py.cdr;
             }
             // Tails (nil sentinel / improper tail / length mismatch) are
             // compared at nested depth so the void<->0 nil unification
@@ -733,17 +741,22 @@ struct StructuralEqual {
         }
         if (is_vector(x) && is_vector(y)) {
             auto xi = as_vector_idx(x), yi = as_vector_idx(y);
-            if (xi < e.vector_heap().size() && yi < e.vector_heap().size()) {
-                auto& vx = e.vector_heap()[xi];
-                auto& vy = e.vector_heap()[yi];
-                if (vx.size() != vy.size())
+            // A concurrent vector mint can reallocate vector_heap_; snapshot
+            // both elements under the allocation lock before walking them.
+            EvalVector vx, vy;
+            {
+                const std::scoped_lock lk(e.cells_storage_mutex());
+                if (xi >= e.vector_heap().size() || yi >= e.vector_heap().size())
                     return false;
-                for (std::size_t i = 0; i < vx.size(); ++i)
-                    if (!(*this)(vx[i], vy[i], depth + 1))
-                        return false;
-                return true;
+                vx = e.vector_heap()[xi];
+                vy = e.vector_heap()[yi];
             }
-            return false;
+            if (vx.size() != vy.size())
+                return false;
+            for (std::size_t i = 0; i < vx.size(); ++i)
+                if (!(*this)(vx[i], vy[i], depth + 1))
+                    return false;
+            return true;
         }
         // Issue #5741: persistent structures compare by content. Two
         // versions of the same structural-sharing structure are equal?

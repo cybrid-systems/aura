@@ -2383,6 +2383,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // release which slots were already reusable / re-minted / newborn.
     std::size_t n_floats = 0;
     std::vector<std::uint8_t> float_free_at_mark;
+    std::uint64_t string_mint_limit = 0;
     std::uint64_t float_mint_limit = 0;
     {
         codec_inflight_roots::RegistryLock codec_registry;
@@ -2398,6 +2399,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         // stays live); the free-slot snapshot tells the release which slots
         // were already reusable (or re-minted since the mark).
         n_strings = string_heap_.size();
+        string_mint_limit = string_heap_.mint_serial_limit();
         free_at_mark = string_heap_.free_slot_snapshot();
         n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
         aura_float_pool_free_snapshot(float_free_at_mark);
@@ -2640,7 +2642,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // reuses a slot instead of growing the heap — a loop that mints
     // and drops strings keeps a flat heap (and a flat RSS) instead of
     // one slot per minted string.
-    const auto live_strings = release_unreachable_string_slots(seen_string, free_at_mark);
+    const auto live_strings =
+        release_unreachable_string_slots(seen_string, free_at_mark, string_mint_limit);
     // Issue #4613: release the hash tables the mark found unreachable.
     // The table's block is freed and the slot goes on the hash free
     // list, so the next (hash) mint reuses the slot instead of leaking
@@ -3206,6 +3209,7 @@ struct Evaluator::IncGcState {
     std::size_t n_hashes = 0;
     std::uint64_t closure_hi_at_mark = 0;
     std::uint64_t hash_mint_limit = 0;
+    std::uint64_t string_mint_limit = 0;
     std::uint64_t float_mint_limit = 0;
     std::uint32_t mints_at_mark = 0;
     std::uint64_t cycle_gc_us = 0;
@@ -3428,6 +3432,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // Float-pool mark snapshot (same contract as the file-mode reclaim).
     std::size_t n_floats = 0;
     std::vector<std::uint8_t> float_free_at_mark;
+    std::uint64_t string_mint_limit = 0;
     std::uint64_t float_mint_limit = 0;
     {
         std::scoped_lock lock(alloc_storage_lock_);
@@ -3575,6 +3580,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 work.push_back(EvalValue(raw));
         }
         n_strings = string_heap_.size();
+        string_mint_limit = string_heap_.mint_serial_limit();
         free_at_mark = string_heap_.free_slot_snapshot();
         n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
         aura_float_pool_free_snapshot(float_free_at_mark);
@@ -3907,7 +3913,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // reuses a slot instead of growing the heap — a loop that mints
     // and drops strings keeps a flat heap (and a flat RSS) instead of
     // one slot per minted string.
-    const auto live_strings = release_unreachable_string_slots(seen_string, free_at_mark);
+    const auto live_strings =
+        release_unreachable_string_slots(seen_string, free_at_mark, string_mint_limit);
     // Issue #4613: release the hash tables the mark found unreachable.
     // The table's block is freed and the slot goes on the hash free
     // list, so the next (hash) mint reuses the slot instead of leaking
@@ -4583,6 +4590,14 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
     }
 }
 
+void Evaluator::inc_gc_note_string_mint(std::size_t index) noexcept {
+    IncGcState* st = inc_gc_.get();
+    if (st == nullptr || st->phase == IncGcState::Phase::Idle)
+        return;
+    if (index < st->seen_string.size())
+        st->seen_string[index] = 1;
+}
+
 void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -4664,8 +4679,8 @@ void Evaluator::inc_gc_abort() noexcept {
 bool Evaluator::reclaim_tw_incremental_step(
     std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
     std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms, std::uint64_t slice_budget_us,
-    bool have_roots, bool more_root_chunks, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us,
-    TwSweepDeferred* deferred) {
+    bool have_roots, bool more_root_chunks, bool remark_roots_complete, bool& out_cycle_done,
+    std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred) {
     out_cycle_done = false;
     out_cycle_gc_us = 0;
 
@@ -4866,6 +4881,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
             if (initial_snapshot) {
                 st.n_strings = string_heap_.size();
+                st.string_mint_limit = string_heap_.mint_serial_limit();
                 if (!st.minor_cycle || st.minor_sweep_strings)
                     string_heap_.free_slot_snapshot_into(st.free_at_mark);
                 st.n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
@@ -5627,6 +5643,13 @@ bool Evaluator::reclaim_tw_incremental_step(
                                             std::memory_order_relaxed);
         gc_pair_chain_fast_marked_.fetch_add(mark_ctx.pair_chain_fast_marked,
                                              std::memory_order_relaxed);
+        if (!remark_roots_complete) {
+            // Some fiber in the snapshot was not parked for the remark root
+            // scan. Do not enter Sweeping with partial roots; drop this cycle
+            // and retry on a later slice.
+            inc_gc_abort();
+            return false;
+        }
         const bool remark_done =
             !remark_budget_exhausted && st.work.empty() && st.pending_closures.empty();
         if (remark_done) {
@@ -5971,7 +5994,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 const std::size_t end = std::min(str_n, st.sweep_cursor + sweep_chunk_cap);
                 const auto [chunk_live, chunk_freed] = string_heap_.release_unmarked_range(
                     st.seen_string, st.free_at_mark, st.sweep_cursor, end, &string_slot_tenants_,
-                    &string_arena_owner_);
+                    &string_arena_owner_, st.string_mint_limit);
                 if (st.minor_cycle) {
                     const std::size_t norm_end = std::min(end, st.seen_string.size());
                     for (std::size_t i = st.sweep_cursor; i < norm_end; ++i) {

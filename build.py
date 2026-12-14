@@ -230,7 +230,7 @@ def cmd_format():
     print(f"{B}═══ Format {'(fix)' if fix else '(check)'}{('+changed' if changed_only else '')} ═══{N}")
     clang_format = shutil.which("clang-format")
     if not clang_format:
-        fail("clang-format not found — install clang-format (CI: llvm 22.x)")
+        fail("clang-format not found — install clang-format matching the CI aura-ci image llvm")
         return 1
     files = _cpp_source_files()
     if changed_only:

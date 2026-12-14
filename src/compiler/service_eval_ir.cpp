@@ -617,7 +617,11 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     // Issue #5969: the walker/lowering consume one private snapshot of the
     // value cells (the service map is rewritten by other fibers).
     auto value_cells = tw_value_cells_snapshot_4682_();
-    if (workspace_lambda_free_name_unresolved(flat, pool, flat.root, name, value_cells))
+    // Keep the IR-specialization eligibility identical to the pre-#5969
+    // contract: only cells already in the IR value map/cache, never a live
+    // top-env cell. Allowing a new top binding here made a redefined define
+    // replace the IR binding that an older closure still points at (#4354).
+    if (workspace_lambda_free_name_unresolved(flat, pool, flat.root, name, value_cells, false))
         return false;
     // Value-cell rows point at the tree-walker closure from eval_flat.
     // Drop this name before lowering so a later caller copies the

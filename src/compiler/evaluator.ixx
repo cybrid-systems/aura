@@ -6920,8 +6920,9 @@ public:
     [[nodiscard]] bool reclaim_tw_incremental_step(
         std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
         std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms,
-        std::uint64_t slice_budget_us, bool have_roots, bool more_root_chunks, bool& out_cycle_done,
-        std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred = nullptr);
+        std::uint64_t slice_budget_us, bool have_roots, bool more_root_chunks,
+        bool remark_roots_complete, bool& out_cycle_done, std::uint64_t& out_cycle_gc_us,
+        TwSweepDeferred* deferred = nullptr);
     [[nodiscard]] bool inc_gc_needs_roots() const noexcept;
     [[nodiscard]] bool inc_gc_in_root_scan() const noexcept;
     void inc_gc_abort() noexcept;
@@ -6953,6 +6954,13 @@ public:
     // Issue #5856: inc_gc_note_pair_reuse for a batch, one SATB lock.
     void inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexcept;
     void inc_gc_note_vec_reuse(std::size_t index) noexcept;
+    // A string minted or reused while an incremental cycle is active is
+    // marked live for that cycle's sweep. Reused slots from the free list
+    // are normally protected by free_at_mark, but a slot claimed by a fiber
+    // at mark start (not free then) and published mid-cycle had seen=0,
+    // free_at_mark=0 and no claimed bit left: the sweep cleared a live
+    // string to "".
+    void inc_gc_note_string_mint(std::size_t index) noexcept;
     void inc_gc_note_cell_reuse(std::size_t index) noexcept;
     void inc_gc_note_frame_reuse(EnvId index) noexcept;
     [[nodiscard]] std::uint64_t inc_gc_slices_total() const noexcept {
@@ -12611,6 +12619,7 @@ public:
                 string_arena_owner_[idx] = 0;
             file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
         }
+        inc_gc_note_string_mint(idx);
         if (!tenant_stamps_observable())
             return;
         if (string_slot_tenants_.size() <= idx)
@@ -12635,6 +12644,7 @@ public:
                     ++paced;
                     continue;
                 }
+                inc_gc_note_string_mint(idx);
                 string_arena_owner_[idx] = req_frame->id;
                 req_frame->push_slot(req_frame->strings_head, idx);
                 req_frame->note_alloc(sizeof(std::string) + 32);
@@ -12693,7 +12703,8 @@ public:
     // reset with the slot, so a reused slot never carries the old
     // owner's tenant. Returns the number of live string slots.
     std::size_t release_unreachable_string_slots(const std::vector<std::uint8_t>& seen_string,
-                                                 const std::vector<std::uint8_t>& free_at_mark) {
+                                                 const std::vector<std::uint8_t>& free_at_mark,
+                                                 std::uint64_t mint_limit = UINT64_MAX) {
         std::scoped_lock lock(alloc_storage_lock_);
         // Issue #5714: protect slots currently owned by a live request arena
         // from global STW sweep — the arena bulk-releases them on pop.
@@ -12706,7 +12717,8 @@ public:
             if (string_arena_owner_[i] != 0)
                 effective_seen[i] = 1;
         }
-        const auto live = string_heap_.release_unmarked(effective_seen, free_at_mark);
+        const auto live =
+            string_heap_.release_unmarked(effective_seen, free_at_mark, mint_limit);
         const auto n = std::min(string_slot_tenants_.size(), string_heap_.size());
         for (std::size_t i = 0; i < n; ++i) {
             if (string_heap_.slot_is_free(i))

@@ -1706,6 +1706,13 @@ void RegSplitParts::register_vector_mutate_primitives(
             (void)flat_hash_insert_eval(ht, a[1], a[2], string_heap,
                                         /*destroy_old_on_grow=*/false);
             g_hash_tables[hidx] = ht;
+            // A new key inserted into a hash the mark already traced must
+            // keep its key/value alive for this cycle (SATB over-approximates
+            // the insertion; the replace path above records the old value).
+            if ((barrier & kAuraGcBarrierSatb) != 0) {
+                ev.gc_satb_write_slow(a[1]);
+                ev.gc_satb_write_slow(a[2]);
+            }
             if ((barrier & kAuraGcBarrierCard) != 0)
                 ev.gc_card_mark_hash(hidx, a[1], a[2]);
             aura_hash_note_kv_layout(hidx, a[1].val, a[2].val);

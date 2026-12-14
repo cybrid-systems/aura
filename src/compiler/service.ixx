@@ -7579,11 +7579,12 @@ public:
     // A cached function reference stays unresolved here: lowering without
     // the cache would substitute const 0 for it, and a native Call on that
     // word is not something the snapshot may accept.
-    [[nodiscard]] bool workspace_lambda_free_name_unresolved(const aura::ast::FlatAST& flat,
-                                                             const aura::ast::StringPool& pool,
-                                                             aura::ast::NodeId root,
-                                                             const std::string& self_name,
-                                                             TierValueCells4682& value_cells) const;
+    [[nodiscard]] bool
+    workspace_lambda_free_name_unresolved(const aura::ast::FlatAST& flat,
+                                          const aura::ast::StringPool& pool, aura::ast::NodeId root,
+                                          const std::string& self_name,
+                                          TierValueCells4682& value_cells,
+                                          bool resolve_top_values) const;
 
     // Issue #4357: lower one cached define and bind the IR-interpreter closure.
     // Copies non-entry functions into ir_cache_ first so a later caller lower
@@ -8021,7 +8022,7 @@ public:
         // private map (no cross-fiber race on the service map) and emits
         // TopCellLoad for a file-mode global.
         auto value_cells = tw_value_cells_snapshot_4682_();
-        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name, value_cells))
+        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name, value_cells, true))
             return refuse("unresolved free name");
         auto ir_mod = lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
                                                      &evaluator_.primitives(), nullptr, nullptr,
@@ -8129,7 +8130,8 @@ public:
         if (define_body_sets_nonlocal_4618(flat, pool, pr.root, define_name))
             return false;
         auto value_cells = tw_value_cells_snapshot_4682_();
-        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, define_name, value_cells))
+        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, define_name, value_cells,
+                                                  true))
             return false;
         auto mod = lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
                                                   &evaluator_.primitives(), nullptr, nullptr,

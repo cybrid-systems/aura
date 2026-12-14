@@ -30,7 +30,7 @@
 #include <mutex>
 #include <shared_mutex>
 #include <span>
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 namespace aura::compiler::codec_inflight_roots {
@@ -42,8 +42,10 @@ namespace detail {
     // Recursive: a CreationGuard holds it across a mint and the push that
     // publishes the minted value, and push()/publish_result() re-enter it.
     inline std::recursive_mutex& registry_mutex() {
-        static std::recursive_mutex mutex;
-        return mutex;
+        // Leaked on purpose: thread-local teardown can run after static
+        // destructors at process exit and still needs this lock.
+        static auto* mutex = new std::recursive_mutex();
+        return *mutex;
     }
 
     inline std::map<std::uint64_t, std::vector<std::int64_t>>& frames() {
@@ -72,34 +74,32 @@ namespace detail {
         return counter;
     }
 
-    // The value a decode just handed back to its primitive. The decode frame is
-    // destroyed on return, but the primitive's caller stores the value one frame
-    // up; a sweep that starts in that gap (a fiber body exiting on another
-    // thread) saw neither root. Keeping the last returned value here covers the
-    // gap; the next channel call replaces it, so retention stays bounded.
-    inline std::vector<std::int64_t>& pending_results() {
-        static std::vector<std::int64_t> pending;
-        return pending;
-    }
-
+    // The "just handed back" payload used to be ONE process-wide vector.
+    // Another fiber's channel call cleared and replaced it while this
+    // fiber was still between the decode return and the interpreter storing
+    // the value, so a concurrent sweep reclaimed the payload
+    // (bad=2 / SIGSEGV in StructuralEqual under 16 concurrent fibers).
+    // Each thread now owns its pending slot, registered so every collector
+    // sees all of them.
+    //
     // Issue #5294: hash slots the last published payload still names. A release
     // must not free a table the caller can still reach through a payload it just
     // received, even when the mark's pair walk did not reach it.
     //
     // Issue #5928: this used to be a fixed 1 << 20 atomic array; a slot minted
     // at index >= that bound was silently reported unprotected, so a long-lived
-    // process could free a table a payload just delivered. It is a growable set
-    // now. A dedicated mutex (never the registry mutex) keeps the release path
-    // off the registry lock; publish_frame swaps the whole set, so a sweep sees
-    // either the previous payload's slots or the new payload's, never a mix.
+    // process could free a table a payload just delivered. It is growable now.
+    // Each publish replaces only the calling thread's set; a refcount map
+    // keeps the union across live threads so another fiber's publish cannot
+    // drop this fiber's protection.
     inline std::shared_mutex& protected_mutex() {
-        static std::shared_mutex mutex;
-        return mutex;
+        static auto* mutex = new std::shared_mutex();
+        return *mutex;
     }
 
-    inline std::unordered_set<std::uint64_t>& protected_slots() {
-        static std::unordered_set<std::uint64_t> slots;
-        return slots;
+    inline std::unordered_map<std::uint64_t, std::uint32_t>& protected_counts() {
+        static auto* counts = new std::unordered_map<std::uint64_t, std::uint32_t>();
+        return *counts;
     }
 
     inline std::map<std::uint64_t, std::vector<std::uint64_t>>& frame_hash_slots() {
@@ -107,7 +107,57 @@ namespace detail {
         return slots;
     }
 
+    inline std::atomic<std::uint64_t>& next_pending_id() {
+        static auto* counter = new std::atomic<std::uint64_t>(1);
+        return *counter;
+    }
+
+    inline std::map<std::uint64_t, void*>& pending_slots() {
+        static auto* slots = new std::map<std::uint64_t, void*>();
+        return *slots;
+    }
+
 } // namespace detail
+
+// One pending-result slot per thread. The slot is visible to
+// collect() through pending_slots(), and its destructor removes it so an
+// exited fiber thread does not retain its last payload forever.
+struct PendingSlot {
+    std::uint64_t id = 0;
+    std::vector<std::int64_t> values;
+    std::vector<std::uint64_t> committed_slots;
+
+    PendingSlot() {
+        id = detail::next_pending_id().fetch_add(1, std::memory_order_relaxed);
+        const std::scoped_lock lock(detail::registry_mutex());
+        detail::pending_slots().emplace(id, this);
+    }
+    ~PendingSlot() {
+        {
+            const std::scoped_lock lock(detail::registry_mutex());
+            detail::pending_slots().erase(id);
+        }
+        if (!committed_slots.empty()) {
+            const std::unique_lock<std::shared_mutex> lock(detail::protected_mutex());
+            auto& counts = detail::protected_counts();
+            for (const auto hidx : committed_slots) {
+                if (const auto it = counts.find(hidx); it != counts.end()) {
+                    if (--it->second == 0)
+                        counts.erase(it);
+                }
+            }
+        }
+    }
+    PendingSlot(const PendingSlot&) = delete;
+    PendingSlot& operator=(const PendingSlot&) = delete;
+    PendingSlot(PendingSlot&&) = delete;
+    PendingSlot& operator=(PendingSlot&&) = delete;
+};
+
+inline PendingSlot& pending_slot() {
+    thread_local PendingSlot slot;
+    return slot;
+}
 
 // Issue #5294: held across the mint of one value and the push that
 // publishes it. A concurrent mark's collect() blocks on the same mutex, so
@@ -210,7 +260,7 @@ inline void push_hash_slot(std::uint64_t frame_id, std::uint64_t hidx) {
 
 [[nodiscard]] inline bool is_hash_slot_protected(std::uint64_t hidx) {
     const std::shared_lock<std::shared_mutex> lock(detail::protected_mutex());
-    return detail::protected_slots().contains(hidx);
+    return detail::protected_counts().contains(hidx);
 }
 
 // True while any decode is in flight.
@@ -228,8 +278,9 @@ inline bool collection_blocked() {
 
 inline void publish_result(std::int64_t raw) {
     const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
-    detail::pending_results().clear();
-    detail::pending_results().push_back(raw);
+    auto& pending = pending_slot().values;
+    pending.clear();
+    pending.push_back(raw);
 }
 
 // Issue #5294: keep the WHOLE payload the decode just built rooted until the
@@ -241,22 +292,29 @@ inline void publish_result(std::int64_t raw) {
 inline void publish_frame(std::uint64_t frame_id) {
     const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
     const auto frame_it = detail::frames().find(frame_id);
-    detail::pending_results().clear();
+    auto& slot = pending_slot();
+    slot.values.clear();
     if (frame_it != detail::frames().end())
-        detail::pending_results() = frame_it->second;
-    // Hand the slot protection over to this payload: the previous payload's
-    // tables stop being protected only now, so a value the caller received
-    // one call ago stays alive through this call too. A swap under the
-    // protection mutex replaces the set atomically with respect to a sweep.
-    std::unordered_set<std::uint64_t> next;
+        slot.values = frame_it->second;
+    // Hand this thread's slot protection over to the new payload: only the
+    // calling thread's previous slots are released, so another fiber's
+    // publish cannot drop a payload this fiber just received.
     const auto slot_it = detail::frame_hash_slots().find(frame_id);
-    if (slot_it != detail::frame_hash_slots().end()) {
-        next.reserve(slot_it->second.size());
-        next.insert(slot_it->second.begin(), slot_it->second.end());
+    const std::unique_lock<std::shared_mutex> lock(detail::protected_mutex());
+    auto& counts = detail::protected_counts();
+    for (const auto hidx : slot.committed_slots) {
+        if (const auto it = counts.find(hidx); it != counts.end()) {
+            if (--it->second == 0)
+                counts.erase(it);
+        }
     }
-    {
-        const std::unique_lock<std::shared_mutex> lock(detail::protected_mutex());
-        detail::protected_slots().swap(next);
+    slot.committed_slots.clear();
+    if (slot_it != detail::frame_hash_slots().end()) {
+        slot.committed_slots.reserve(slot_it->second.size());
+        for (const auto hidx : slot_it->second) {
+            ++counts[hidx];
+            slot.committed_slots.push_back(hidx);
+        }
     }
 }
 
@@ -267,9 +325,11 @@ inline void publish_frame(std::uint64_t frame_id) {
 inline std::size_t collect(std::vector<std::int64_t>& out) {
     const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
     std::size_t added = 0;
-    if (!detail::pending_results().empty()) {
-        out.insert(out.end(), detail::pending_results().begin(), detail::pending_results().end());
-        added += detail::pending_results().size();
+    for (const auto& [slot_id, raw_slot] : detail::pending_slots()) {
+        (void)slot_id;
+        const auto* pslot = static_cast<const PendingSlot*>(raw_slot);
+        out.insert(out.end(), pslot->values.begin(), pslot->values.end());
+        added += pslot->values.size();
     }
     for (const auto& [frame_key, values] : detail::frames()) {
         (void)frame_key;

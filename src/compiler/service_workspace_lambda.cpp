@@ -15,7 +15,8 @@ namespace aura::compiler {
 
 [[nodiscard]] bool CompilerService::workspace_lambda_free_name_unresolved(
     const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
-    const std::string& self_name, decltype(ir_value_cell_bindings_)& value_cells) const {
+    const std::string& self_name, decltype(ir_value_cell_bindings_)& value_cells,
+    bool resolve_top_values) const {
     struct Walk {
         const aura::ast::FlatAST& f;
         const aura::ast::StringPool& p;
@@ -23,6 +24,7 @@ namespace aura::compiler {
         const Primitives& prims;
         decltype(ir_value_cell_bindings_)& cells;
         const Env& top;
+        bool resolve_top;
         bool hit = false;
         bool in_try = false;
         std::vector<std::unordered_set<std::string>> scopes;
@@ -48,14 +50,17 @@ namespace aura::compiler {
             // lowering emits TopCellLoad; the tier slot samples top_bind_gen
             // and retires on any rebind. A non-cell top binding cannot be
             // lowered safely, so it stays unresolved.
-            if (auto v = top.lookup(nm)) {
-                if (types::is_cell(*v)) {
-                    cells[std::move(nm)] = types::as_cell_id(*v);
-                    return true;
+            if (resolve_top) {
+                if (auto v = top.lookup(nm)) {
+                    if (types::is_cell(*v)) {
+                        cells[std::move(nm)] = types::as_cell_id(*v);
+                        return true;
+                    }
+                    return false;
                 }
-                return false;
             }
-            // No live top binding: an IR-only value cell (not a file define).
+            // No live top binding (or live resolution disabled): an IR-only
+            // value cell.
             return cells.count(nm) != 0;
         }
         static bool syntax_callee(std::string_view n) {
@@ -203,7 +208,8 @@ namespace aura::compiler {
                 walk(c);
         }
     };
-    Walk w{flat, pool, self_name, evaluator_.primitives(), value_cells, evaluator_.top_env()};
+    Walk w{flat, pool,   self_name, evaluator_.primitives(), value_cells, evaluator_.top_env(),
+           resolve_top_values};
     w.walk(root);
     return w.hit;
 }
