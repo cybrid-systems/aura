@@ -2071,6 +2071,20 @@ export class InferenceEngine {
     };
     std::unordered_map<std::string, AdtCtorDef> ctor_defs_;
     std::unordered_map<std::string, aura::core::TypeId> adt_instances_;
+    // Issue #5939: element types for container instances. The registry has
+    // nominal Vector/Hash tags, so the element (and hash key/value) types
+    // ride this side table keyed by the instance TypeId.
+    std::unordered_map<std::uint32_t, aura::core::TypeId> vector_elems_;
+    struct HashKv {
+        aura::core::TypeId key{};
+        aura::core::TypeId val{};
+    };
+    std::unordered_map<std::uint32_t, HashKv> hash_kv_;
+    std::optional<aura::core::TypeId> synthesize_flat_container_call(aura::ast::FlatAST& flat,
+                                                                     aura::ast::StringPool& pool,
+                                                                     aura::ast::NodeView v);
+    aura::core::TypeId container_instance_type(aura::core::TypeTag tag, std::string_view prefix,
+                                               std::string_view suffix);
     // Issue #5938: subject type of the innermost __match_tmp being
     // synthesized, so pattern bindings can take their field types from the
     // ADT variant instead of the tag-list extraction expression.

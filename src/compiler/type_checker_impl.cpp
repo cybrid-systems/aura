@@ -5237,6 +5237,8 @@ void InferenceEngine::init_primitive_env_part0(TypeId Int, TypeId Bool, TypeId F
     register_primitive("newline", {}, Void);
     // Issue #4398: evaluator error takes zero or more; only a[0] is the cause.
     register_primitive("error", {Dyn}, Void, true);
+    // Issue #5939: raise is a runtime builtin; it returns no value.
+    register_primitive("raise", {Dyn}, Void);
     register_primitive("assert", {Dyn}, Void);
 
     // Introspection
@@ -5335,8 +5337,12 @@ void InferenceEngine::init_primitive_env_part1(TypeId Int, TypeId Bool, TypeId F
                             {_a, _b});
     register_poly_primitive("filter", {reg_.register_func({_a}, Bool), reg_.register_func({}, Dyn)},
                             Dyn, {_a});
-    register_poly_primitive(
-        "foldl", {reg_.register_func({_a, _b}, _b), _b, reg_.register_func({}, Dyn)}, _b, {_a, _b});
+    // Issue #5939: the list argument is a homogeneous pair chain; its
+    // element type ties the callback's input so a String accumulator
+    // cannot fold an Int list silently.
+    register_poly_primitive("foldl",
+                            {reg_.register_func({_a, _b}, _b), _b, reg_.register_func({_a}, Dyn)},
+                            _b, {_a, _b});
     register_poly_primitive("range", {Int, Int}, Dyn, {});
     register_poly_primitive("length", {Dyn}, Int, {});
     register_poly_primitive("reverse", {Dyn}, Dyn, {_a});
@@ -5625,6 +5631,22 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     // Int → Float promotion for two grounds already in hand.
     if ((a == int_ty && b == float_ty) || (a == float_ty && b == int_ty))
         return float_ty;
+    // Issue #5939: a branch that is still a type variable joined with a
+    // concrete ground takes that ground. Without this, `(if test "done"
+    // (rec ...))` joined String with the recursive call's unresolved return
+    // and published Dynamic, so the caller never saw the String.
+    {
+        const auto an = cs_.normalize(a);
+        const auto bn = cs_.normalize(b);
+        if (an != bn && reg_.is_var(an) && !reg_.is_var(bn)) {
+            cs_.consistent_unify(an, bn);
+            return cs_.normalize(an);
+        }
+        if (an != bn && reg_.is_var(bn) && !reg_.is_var(an)) {
+            cs_.consistent_unify(bn, an);
+            return cs_.normalize(bn);
+        }
+    }
     // Issue #4107: under the production face a pair of distinct grounds
     // reaching synthesize_flat_if's join must not publish a solved
     // Dynamic (the authoritative-Dynamic hole behind `(if p 1 "a")`).
@@ -7124,6 +7146,191 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
     return std::nullopt;
 }
 
+// Issue #5939: nominal Vector/Hash instances carry their element (and
+// key/value) types in the engine side table, keyed by TypeId.index.
+TypeId InferenceEngine::container_instance_type(TypeTag tag, std::string_view prefix,
+                                                std::string_view suffix) {
+    std::string name(prefix);
+    name += suffix;
+    return reg_.register_type(tag, std::move(name));
+}
+
+// Issue #5939: re-infer list/vector/hash element types so `car`,
+// `list-ref`, `vector-ref` and `hash-ref` do not degrade to Any, and
+// `hash-set!` / `vector-set!` reject a value that contradicts the
+// container's element type.
+std::optional<TypeId>
+InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool, NodeView v) {
+    if (v.children.empty())
+        return std::nullopt;
+    const auto callee = flat.get(v.child(0));
+    if (callee.tag != NodeTag::Variable || callee.sym_id == INVALID_SYM)
+        return std::nullopt;
+    const auto name = pool.resolve(callee.sym_id);
+    const std::size_t nargs = v.children.size() > 1 ? v.children.size() - 1 : 0;
+    auto synth_arg = [&](std::size_t index) -> TypeId {
+        const auto arg_id = v.child(index + 1);
+        return synthesize_flat(flat, pool, arg_id, flat.get(arg_id));
+    };
+    auto is_ground = [&](TypeId t) {
+        t = cs_.find(t);
+        return t.valid() && !reg_.is_var(t) && t != reg_.dynamic_type() && t != reg_.void_type();
+    };
+    auto report_arg = [&](std::size_t index, TypeId expected, TypeId got) {
+        auto msg = "argument " + std::to_string(index) + ": expected " +
+                   std::string(reg_.format_type(expected)) + ", got " +
+                   std::string(reg_.format_type(got));
+        const auto arg_id = v.child(index + 1);
+        flat.set_node_error(arg_id, static_cast<std::uint8_t>(ErrorKind::TypeError));
+        diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
+                         .with_blame(BlameInfo{BlameParty::Caller, "", "compile"}));
+    };
+
+    if (name == "list") {
+        // Function-encoded pair chain: (elem -> (elem -> ... -> Any)).
+        TypeId chain = reg_.dynamic_type();
+        std::vector<TypeId> elems;
+        elems.reserve(nargs);
+        for (std::size_t i = 0; i < nargs; ++i)
+            elems.push_back(synth_arg(i));
+        for (auto it = elems.rbegin(); it != elems.rend(); ++it)
+            chain = reg_.register_func({*it}, chain);
+        return chain;
+    }
+    if (name == "list-ref") {
+        if (nargs < 2)
+            return std::nullopt;
+        auto list_type = cs_.find(synth_arg(0));
+        auto index_type = cs_.find(synth_arg(1));
+        std::size_t steps = 0;
+        auto index_v = flat.get(v.child(2));
+        if (index_v.tag == NodeTag::LiteralInt && index_v.int_value >= 0)
+            steps = static_cast<std::size_t>(index_v.int_value);
+        else
+            (void)index_type;
+        TypeId cur = list_type;
+        for (std::size_t i = 0; i < steps; ++i) {
+            auto* f = reg_.func_of(cur);
+            if (f == nullptr || f->args.empty())
+                return reg_.dynamic_type();
+            cur = cs_.find(f->ret);
+        }
+        if (auto* f = reg_.func_of(cur))
+            return f->args.empty() ? reg_.dynamic_type() : f->args[0];
+        return cur;
+    }
+    if (name == "vector") {
+        TypeId elem = nargs == 0 ? reg_.dynamic_type() : cs_.find(synth_arg(0));
+        for (std::size_t i = 1; i < nargs; ++i) {
+            auto t = cs_.find(synth_arg(i));
+            if (is_ground(elem) && is_ground(t) && t != elem)
+                elem = reg_.dynamic_type();
+            else if (!is_ground(elem) && is_ground(t))
+                elem = t;
+        }
+        const auto type = container_instance_type(TypeTag::VECTOR, "Vector<",
+                                                  std::string(reg_.format_type(elem)) + ">");
+        vector_elems_[type.index] = elem;
+        return type;
+    }
+    if (name == "vector-ref") {
+        if (nargs < 1)
+            return std::nullopt;
+        auto vec = cs_.find(synth_arg(0));
+        if (nargs >= 2)
+            (void)synth_arg(1);
+        if (vec.valid()) {
+            if (auto it = vector_elems_.find(vec.index); it != vector_elems_.end())
+                return it->second;
+        }
+        return reg_.dynamic_type();
+    }
+    if (name == "vector-set!") {
+        if (nargs < 3)
+            return std::nullopt;
+        auto vec = cs_.find(synth_arg(0));
+        (void)synth_arg(1);
+        auto val = cs_.find(synth_arg(2));
+        if (!vec.valid())
+            return reg_.void_type();
+        auto it = vector_elems_.find(vec.index);
+        if (it == vector_elems_.end()) {
+            vector_elems_[vec.index] = val;
+        } else {
+            auto expected = cs_.find(it->second);
+            if (is_ground(expected) && is_ground(val) && expected != val)
+                report_arg(2, expected, val);
+            else if (!is_ground(expected) && is_ground(val))
+                it->second = val;
+        }
+        return reg_.void_type();
+    }
+    if (name == "hash") {
+        TypeId key = reg_.dynamic_type();
+        TypeId val = reg_.dynamic_type();
+        for (std::size_t i = 0; i + 1 < nargs; i += 2) {
+            auto k = cs_.find(synth_arg(i));
+            auto x = cs_.find(synth_arg(i + 1));
+            if (i == 0) {
+                key = k;
+                val = x;
+            } else {
+                if (is_ground(key) && is_ground(k) && key != k)
+                    key = reg_.dynamic_type();
+                if (is_ground(val) && is_ground(x) && val != x)
+                    val = reg_.dynamic_type();
+            }
+        }
+        if (nargs % 2 != 0)
+            (void)synth_arg(nargs - 1);
+        std::string suffix =
+            std::string(reg_.format_type(key)) + "," + std::string(reg_.format_type(val));
+        const auto type = container_instance_type(TypeTag::HASH, "Hash<", suffix + ">");
+        hash_kv_[type.index] = HashKv{key, val};
+        return type;
+    }
+    if (name == "hash-ref") {
+        if (nargs < 2)
+            return std::nullopt;
+        auto h = cs_.find(synth_arg(0));
+        (void)synth_arg(1);
+        TypeId fallback{};
+        if (nargs >= 3)
+            fallback = synth_arg(2);
+        if (h.valid()) {
+            if (auto it = hash_kv_.find(h.index); it != hash_kv_.end())
+                return it->second.val;
+        }
+        return fallback.valid() ? fallback : reg_.dynamic_type();
+    }
+    if (name == "hash-set!") {
+        if (nargs < 3)
+            return std::nullopt;
+        auto h = cs_.find(synth_arg(0));
+        auto k = cs_.find(synth_arg(1));
+        auto x = cs_.find(synth_arg(2));
+        if (h.valid()) {
+            auto it = hash_kv_.find(h.index);
+            if (it == hash_kv_.end()) {
+                hash_kv_[h.index] = HashKv{k, x};
+            } else {
+                auto expected_key = cs_.find(it->second.key);
+                auto expected_val = cs_.find(it->second.val);
+                if (is_ground(expected_key) && is_ground(k) && expected_key != k)
+                    report_arg(1, expected_key, k);
+                if (is_ground(expected_val) && is_ground(x) && expected_val != x)
+                    report_arg(2, expected_val, x);
+                if (!is_ground(expected_key) && is_ground(k))
+                    it->second.key = k;
+                if (!is_ground(expected_val) && is_ground(x))
+                    it->second.val = x;
+            }
+        }
+        return reg_.void_type();
+    }
+    return std::nullopt;
+}
+
 std::optional<TypeId> InferenceEngine::synthesize_flat_try_cache(FlatAST& flat, NodeId id) {
     // Incremental: if node is clean AND has a resolved cached type, return cached result.
     // Dirty propagation ensures ancestors of mutated nodes are marked dirty,
@@ -7524,6 +7731,10 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
             }
         }
     }
+
+    // Issue #5939: list/vector/hash constructors and their element refs.
+    if (auto container_result = synthesize_flat_container_call(flat, pool, v))
+        return *container_result;
 
     auto func_id = v.child(0);
     // #5362: the call's own position, in case the callee has none either.
@@ -9724,8 +9935,16 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     if (is_rec) {
         env_.push_scope();
         ownership_env_.push_scope();
-        // Bind name to a fresh type variable (forward reference)
-        TypeId fwd_var = cs_.fresh_var();
+        // Issue #5939: a recursive lambda binding is callable while its
+        // value is being synthesized, so a self-call propagates the return
+        // type instead of returning Any.
+        TypeId fwd_var;
+        if (!v.children.empty() && v.child(0) != NULL_NODE &&
+            flat.get(v.child(0)).tag == NodeTag::Lambda) {
+            fwd_var = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)));
+        }
+        if (!fwd_var.valid())
+            fwd_var = cs_.fresh_var();
         env_.bind(var_name, fwd_var);
 
         // Evaluate the value expression with the binding in scope
@@ -10293,7 +10512,13 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
         ownership_env_.push_scope();
         TypeId rec_fwd{};
         if (is_rec) {
-            rec_fwd = cs_.fresh_var();
+            // Issue #5939: same callable forward type as synthesize_flat_let.
+            if (!v.children.empty() && v.child(0) != NULL_NODE &&
+                flat.get(v.child(0)).tag == NodeTag::Lambda) {
+                rec_fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)));
+            }
+            if (!rec_fwd.valid())
+                rec_fwd = cs_.fresh_var();
             env_.bind(var_name, rec_fwd);
         }
         if (!v.children.empty() && v.child(0) != NULL_NODE) {

@@ -1,0 +1,4 @@
+(define h (hash "a" 1))
+(hash-set! h "b" "two")
+(display (+ (hash-ref h "a") (hash-ref h "b")))
+(newline)

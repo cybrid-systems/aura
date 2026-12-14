@@ -1,0 +1,2 @@
+(display (foldl (lambda (x acc) (+ x acc)) "" (list 1 2)))
+(newline)
