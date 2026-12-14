@@ -2873,13 +2873,21 @@ export struct WorkspaceNode {
 
 export struct WorkspaceTree {
     std::vector<WorkspaceNode> nodes_;
-    std::uint32_t active_idx_ = 0;
+    // Issue #4778 / #5980: fiber bodies may switch workspaces while another
+    // thread reads the active layer (require_effect / update_shared_tree_root).
+    // The index is the only tree field read without the workspace mutex.
+    std::atomic<std::uint32_t> active_idx_{0};
     // Issue #263: global COW epoch counter (bumped on each lazy clone).
     std::uint64_t cow_epoch_ = 0;
 
     [[nodiscard]] std::size_t size() const { return nodes_.size(); }
-    [[nodiscard]] std::uint32_t active_idx() const { return active_idx_; }
-    WorkspaceNode* active() { return active_idx_ < nodes_.size() ? &nodes_[active_idx_] : nullptr; }
+    [[nodiscard]] std::uint32_t active_idx() const {
+        return active_idx_.load(std::memory_order_acquire);
+    }
+    WorkspaceNode* active() {
+        const auto idx = active_idx_.load(std::memory_order_acquire);
+        return idx < nodes_.size() ? &nodes_[idx] : nullptr;
+    }
 
     bool ensure_local_flat(std::uint32_t idx);
     std::uint32_t create_child(const std::string& name, std::uint32_t parent_layer_idx,
@@ -23653,8 +23661,8 @@ inline bool WorkspaceTree::delete_child(std::uint32_t idx) {
 inline bool WorkspaceTree::set_active(std::uint32_t idx) {
     if (idx >= nodes_.size())
         return false;
-    const std::uint32_t from = active_idx_;
-    active_idx_ = idx;
+    const std::uint32_t from = active_idx_.load(std::memory_order_acquire);
+    active_idx_.store(idx, std::memory_order_release);
     // Issue #1257 Phase 1: on layer switch, auto-pin any COW-boundary
     // refs that would cross the new active layer (provenance refresh
     // is completed by Evaluator::on_workspace_layer_switch when wired).

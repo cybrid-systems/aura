@@ -835,8 +835,18 @@ void RegSplitParts::register_workspace_lifecycle_primitives(
                 return RegSplitParts::workspace_worldline_driver_error_4778(ev, "workspace :switch",
                                                                             d.fiber);
             prev_claim_4778 = d;
-            d.fiber = (caller_4778 != 0 && idx != 0) ? caller_4778 : 0;
+            // Issue #5980: a fiber keeps the worldline claim through its
+            // whole body, including the switch back to root and the
+            // eval-current that follows it. Releasing on idx==0 let another
+            // body claim and replace the global workspace mid-drive, so the
+            // finishing body's eval-current ran on the wrong worldline.
+            // The join hook (workspace_driver_release_fiber_4778) releases.
+            d.fiber = caller_4778 != 0 ? caller_4778 : 0;
         }
+        // Issue #5980: the switch mutates the shared WorkspaceTree
+        // (active_idx / nodes_[].flat / Evaluator workspace pointers) and
+        // must serialize with workspace:create, which holds this lock.
+        Evaluator::WorkspaceUniqueIfNeeded wlock(ev);
         if (!wt->set_active(idx)) {
             std::scoped_lock lk(worldline_driver_mtx_4778());
             worldline_drivers_4778()[&ev] = prev_claim_4778;
@@ -1766,9 +1776,16 @@ void RegSplitParts::register_workspace_dispatch_primitive(PrimRegistrar add, Eva
             if (!is_keyword(v))
                 return {};
             auto kidx = as_keyword_idx(v);
-            if (kidx >= ev.keyword_table_.size())
-                return {};
-            std::string k = ev.keyword_table_[kidx];
+            // Issue #5980: another fiber may intern a keyword concurrently
+            // (workspace/create's current-source lookup). The table append is
+            // already under keyword_table_mtx_; the read must be too.
+            std::string k;
+            {
+                std::scoped_lock lock(ev.keyword_table_mtx_);
+                if (kidx >= ev.keyword_table_.size())
+                    return {};
+                k = ev.keyword_table_[kidx];
+            }
             if (!k.empty() && k[0] == ':')
                 k = k.substr(1);
             return k;

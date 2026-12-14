@@ -38,4 +38,40 @@
   (check= 39 (pol-0))
   (check= 2 (length (filter number? sums))))
 
+;; Issue #5980: the #4778 worldline claim must span the fiber body's switch
+;; back to root through its final eval-current. Releasing on idx==0 let a
+;; sibling claim and replace the global workspace mid-drive; the finishing
+;; body then evaluated another worldline (the root f corruption that made
+;; workspace_fiber_driver_4778 flaky). A sibling is refused until this body
+;; is joined.
+(test-case "worldline claim survives a fiber's switch back to root" (hash)
+  (set-code "(define claim-f (lambda () 0))")
+  (eval-current)
+  (define claim-ws (workspace :create "claim-root"))
+  (define claim-stage 0)
+  (define claim-holder
+    (fiber:spawn (lambda ()
+      (workspace :switch claim-ws)
+      (set! claim-stage 1)
+      (let wait () (if (>= claim-stage 2) #t (begin (fiber:yield) (wait))))
+      (workspace :switch 0)
+      (set! claim-stage 3)
+      (let wait2 () (if (>= claim-stage 4) #t (begin (fiber:yield) (wait2))))
+      #t)))
+  (let wait3 () (if (>= claim-stage 1) #t (begin (fiber:yield) (wait3))))
+  (set! claim-stage 2)
+  (let wait4 () (if (>= claim-stage 3) #t (begin (fiber:yield) (wait4))))
+  (define claim-refused #f)
+  (fiber:join
+   (fiber:spawn (lambda ()
+     (set! claim-refused
+           (try (begin (workspace :switch claim-ws) #f) (catch (e) #t)))
+     #t)))
+  (check claim-refused)
+  (set! claim-stage 4)
+  (fiber:join claim-holder)
+  (workspace :switch 0)
+  (eval-current)
+  (check= 0 (claim-f)))
+
 (test-finish)
