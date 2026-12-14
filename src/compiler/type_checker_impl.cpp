@@ -315,6 +315,63 @@ static TypeId lambda_forward_type(ConstraintSystem& solver, TypeEnv& env, TypeRe
                                   lambda_node.int_value != 0);
 }
 
+// Issue #5940: user-facing diagnostic type names never leak a solver
+// type-variable name (a parameter hint like `acc`, or `?`). An unresolved
+// variable renders as Any; composite types recurse so a function or Variant
+// spelling cannot hide one.
+static std::string diagnostic_type_name(TypeRegistry& reg, ConstraintSystem& cs, TypeId id,
+                                        int depth = 0) {
+    if (!id.valid() || depth > 16)
+        return "Any";
+    TypeId t = cs.find(id);
+    if (!t.valid())
+        return "Any";
+    switch (reg.tag_of(t)) {
+        case TypeTag::TYPE_VAR:
+            return "Any";
+        case TypeTag::FUNC: {
+            auto* f = reg.func_of(t);
+            if (f == nullptr)
+                return "Any";
+            std::string s = "(";
+            for (std::size_t i = 0; i < f->args.size(); ++i) {
+                if (i > 0)
+                    s += " ";
+                s += diagnostic_type_name(reg, cs, f->args[i], depth + 1);
+            }
+            s += " -> " + diagnostic_type_name(reg, cs, f->ret, depth + 1) + ")";
+            return s;
+        }
+        case TypeTag::FORALL: {
+            auto* f = reg.forall_of(t);
+            return f == nullptr ? "Any" : diagnostic_type_name(reg, cs, f->body, depth + 1);
+        }
+        case TypeTag::LINEAR: {
+            auto* l = reg.linear_of(t);
+            return l == nullptr
+                       ? "Any"
+                       : "(Linear " + diagnostic_type_name(reg, cs, l->inner, depth + 1) + ")";
+        }
+        case TypeTag::VARIANT: {
+            auto* v = reg.variant_of(t);
+            if (v == nullptr)
+                return std::string(reg.format_type(t));
+            std::string s = "Variant{";
+            for (std::size_t i = 0; i < v->variants.size(); ++i) {
+                if (i > 0)
+                    s += ", ";
+                s += "(" + v->variants[i].first;
+                for (auto ft : v->variants[i].second)
+                    s += " " + diagnostic_type_name(reg, cs, ft, depth + 1);
+                s += ")";
+            }
+            return s + "}";
+        }
+        default:
+            return std::string(reg.format_type(t));
+    }
+}
+
 static std::string closest_match(std::string_view name, const std::vector<std::string>& candidates,
                                  std::size_t max_dist = 3) {
     std::string best;
@@ -4932,8 +4989,8 @@ void InferenceEngine::maybe_report_ground_inconsistency(TypeId inferred, TypeId 
         (from_tag == TypeTag::FLOAT && to_tag == TypeTag::INT))
         return;
 
-    auto msg = "incompatible ground types: expected " + std::string(reg_.format_type(expected)) +
-               ", got " + std::string(reg_.format_type(inferred));
+    auto msg = "incompatible ground types: expected " + diagnostic_type_name(reg_, cs_, expected) +
+               ", got " + diagnostic_type_name(reg_, cs_, inferred);
     const bool hard = (mode == GradualPermissiveness::Strict);
     const auto kind = hard ? ErrorKind::TypeError : ErrorKind::Warning;
     diag_.report(Diagnostic(kind, std::move(msg), cur_loc_)
@@ -5760,8 +5817,9 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
         if (join_error_locs_.insert(loc_key).second) {
             diag_.report(
                 Diagnostic(ErrorKind::TypeError,
-                           "incompatible ground types: if branches join " + reg_.format_type(pa) +
-                               " and " + reg_.format_type(pb) + " under production typing",
+                           "incompatible ground types: if branches join " +
+                               diagnostic_type_name(reg_, cs_, pa) + " and " +
+                               diagnostic_type_name(reg_, cs_, pb) + " under production typing",
                            cur_loc_, static_cast<std::uint32_t>(cur_node_))
                     .with_blame(BlameInfo{BlameParty::Implicit, "", "compile"})
                     .with_suggestion("add explicit type annotations so both if branches agree"));
@@ -7178,8 +7236,8 @@ InferenceEngine::synthesize_flat_container_call(FlatAST& flat, StringPool& pool,
     };
     auto report_arg = [&](std::size_t index, TypeId expected, TypeId got) {
         auto msg = "argument " + std::to_string(index) + ": expected " +
-                   std::string(reg_.format_type(expected)) + ", got " +
-                   std::string(reg_.format_type(got));
+                   diagnostic_type_name(reg_, cs_, expected) + ", got " +
+                   diagnostic_type_name(reg_, cs_, got);
         const auto arg_id = v.child(index + 1);
         flat.set_node_error(arg_id, static_cast<std::uint8_t>(ErrorKind::TypeError));
         diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
@@ -7910,15 +7968,15 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                 flat.set_node_error(arg_id, static_cast<std::uint8_t>(ErrorKind::TypeError));
                 if (is_coercible(arg_type, ft.args[i])) {
                     auto msg = std::string("argument ") + std::to_string(i) + ": coercion from " +
-                               std::string(reg_.format_type(arg_type)) + " to " +
-                               std::string(reg_.format_type(ft.args[i]));
+                               diagnostic_type_name(reg_, cs_, arg_type) + " to " +
+                               diagnostic_type_name(reg_, cs_, ft.args[i]);
                     // Issue #79: in non-strict mode this is a Note (gradual);
                     // in strict mode, is_coercible() only allows Float→Int,
                     // which is a real numeric narrowing and gets a CoercionNode.
                     diag_.report(Diagnostic(ErrorKind::Note, std::move(msg), saved_loc)
                                      .with_suggestion("consider adding a type annotation (: arg"
                                                       " " +
-                                                      std::string(reg_.format_type(ft.args[i])) +
+                                                      diagnostic_type_name(reg_, cs_, ft.args[i]) +
                                                       ") to make this static"));
                     // ── Gradual Typing: deferred CoercionNode (Issue #116) ──
                     // Record the intent in the CoercionMap; the actual
@@ -7933,8 +7991,8 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                                           last_if_narrowing_);
                 } else {
                     auto msg = std::string("argument ") + std::to_string(i) + ": expected " +
-                               std::string(reg_.format_type(ft.args[i])) + ", got " +
-                               std::string(reg_.format_type(arg_type));
+                               diagnostic_type_name(reg_, cs_, ft.args[i]) + ", got " +
+                               diagnostic_type_name(reg_, cs_, arg_type);
                     diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), saved_loc)
                                      .with_blame(BlameInfo{BlameParty::Caller, "", "compile"}));
                 }
@@ -8099,7 +8157,8 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
         const bool hard = aura::compiler::typed_audit::production_hard_face_active();
         if (ground && hard) {
             diag_.report(Diagnostic(ErrorKind::TypeError,
-                                    "cannot apply non-function " + reg_.format_type(func_type),
+                                    "cannot apply non-function " +
+                                        diagnostic_type_name(reg_, cs_, func_type),
                                     cur_loc_)
                              .with_blame(BlameInfo{BlameParty::Caller, "", "compile"}));
             flat.set_node_error(v.id, static_cast<std::uint8_t>(ErrorKind::TypeError));
@@ -8380,7 +8439,7 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
                     diag_.report(
                         Diagnostic(ErrorKind::TypeError,
                                    "incompatible ground types: arithmetic operand " +
-                                       reg_.format_type(t0) +
+                                       diagnostic_type_name(reg_, cs_, t0) +
                                        " is not numeric under production typing",
                                    cur_loc_)
                             .with_blame(BlameInfo{BlameParty::Implicit, "", "compile"})
@@ -8434,7 +8493,8 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
             !gradual_pair) {
             diag_.report(Diagnostic(ErrorKind::TypeError,
                                     "incompatible ground types: arithmetic operands " +
-                                        reg_.format_type(t0) + " and " + reg_.format_type(t1) +
+                                        diagnostic_type_name(reg_, cs_, t0) + " and " +
+                                        diagnostic_type_name(reg_, cs_, t1) +
                                         " are not numeric under production typing",
                                     cur_loc_)
                              .with_blame(BlameInfo{BlameParty::Implicit, "", "compile"})
@@ -8465,7 +8525,7 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
             const TypeId got = first ? t0 : t1;
             diag_.report(Diagnostic(ErrorKind::TypeError,
                                     "argument " + std::to_string(which) + ": expected Int, got " +
-                                        reg_.format_type(got),
+                                        diagnostic_type_name(reg_, cs_, got),
                                     cur_loc_)
                              .with_blame(BlameInfo{BlameParty::Implicit, "", "compile"}));
             return reg_.void_type();
@@ -10587,7 +10647,7 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
         TypeId inferred = synthesize_flat(flat, pool, id, v);
         if (aura::compiler::typed_audit::production_defaults_active()) {
             if (!cs_.consistent_unify(reg_.dynamic_type(), expected)) {
-                auto msg = "type mismatch: expected " + std::string(reg_.format_type(expected)) +
+                auto msg = "type mismatch: expected " + diagnostic_type_name(reg_, cs_, expected) +
                            ", got Quote";
                 diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
                                  .with_blame(BlameInfo{BlameParty::Annotation, "", "compile"}));
@@ -10621,9 +10681,9 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
                     check_flat(flat, pool, inner_id, ann_type);
                 } else {
                     // Annotation conflicts with expected context
-                    auto msg = "annotation type " + std::string(reg_.format_type(ann_type)) +
+                    auto msg = "annotation type " + diagnostic_type_name(reg_, cs_, ann_type) +
                                " conflicts with context expecting " +
-                               std::string(reg_.format_type(expected));
+                               diagnostic_type_name(reg_, cs_, expected);
                     diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
                                      .with_blame(BlameInfo{BlameParty::Annotation, "", "compile"}));
                 }
@@ -10725,8 +10785,8 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
         TypeId inferred = synthesize_flat(flat, pool, id, v);
         if (!cs_.consistent_unify(inferred, expected)) {
             if (is_coercible(inferred, expected)) {
-                auto msg = "coercion from " + std::string(reg_.format_type(inferred)) + " to " +
-                           std::string(reg_.format_type(expected));
+                auto msg = "coercion from " + diagnostic_type_name(reg_, cs_, inferred) + " to " +
+                           diagnostic_type_name(reg_, cs_, expected);
                 diag_.report(Diagnostic(ErrorKind::Note, std::move(msg), cur_loc_));
                 // ── Gradual Typing: deferred CoercionNode (Issue #116) ──
                 auto type_tag = type_tag_for_coercion(expected, &reg_);
@@ -10754,8 +10814,8 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
                                           last_if_narrowing_);
                 }
             } else {
-                auto msg = "type mismatch: expected " + std::string(reg_.format_type(expected)) +
-                           ", got " + std::string(reg_.format_type(inferred));
+                auto msg = "type mismatch: expected " + diagnostic_type_name(reg_, cs_, expected) +
+                           ", got " + diagnostic_type_name(reg_, cs_, inferred);
                 diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
                                  .with_blame(BlameInfo{BlameParty::Annotation, "", "compile"}));
             }
@@ -11004,8 +11064,8 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
             body_type = synthesize_flat(flat, pool, v.child(1), flat.get(v.child(1)));
         if (!cs_.consistent_unify(body_type, expected) && !is_coercible(body_type, expected)) {
             auto msg = "match result type mismatch: expected " +
-                       std::string(reg_.format_type(expected)) + ", got " +
-                       std::string(reg_.format_type(body_type));
+                       diagnostic_type_name(reg_, cs_, expected) + ", got " +
+                       diagnostic_type_name(reg_, cs_, body_type);
             diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
                              .with_blame(BlameInfo{BlameParty::Annotation, "", "compile"}));
         }
@@ -11088,7 +11148,7 @@ void InferenceEngine::check_flat_match(FlatAST& flat, StringPool& pool, NodeId i
                     auto cname = std::string(pool.resolve(sid));
                     auto msg = "match pattern constructor '" + cname +
                                "' is not a constructor of " +
-                               std::string(reg_.format_type(subject_norm));
+                               diagnostic_type_name(reg_, cs_, subject_norm);
                     const auto kind = strict_ ? ErrorKind::TypeError : ErrorKind::Warning;
                     diag_.report(Diagnostic(kind, std::move(msg), cur_loc_)
                                      .with_suggestion("use a constructor of " +
@@ -11184,8 +11244,8 @@ void InferenceEngine::check_flat_call(FlatAST& flat, StringPool& pool, NodeView 
                         1, std::memory_order_relaxed);
             }
             auto msg = "call return type: coercion from " +
-                       std::string(reg_.format_type(inferred)) + " to " +
-                       std::string(reg_.format_type(expected));
+                       diagnostic_type_name(reg_, cs_, inferred) + " to " +
+                       diagnostic_type_name(reg_, cs_, expected);
             // ── Gradual Typing: deferred CoercionNode (Issue #116) ──
             auto type_tag = type_tag_for_coercion(expected, &reg_);
             auto parent_id = flat.parent_of(v.id);
@@ -11212,8 +11272,8 @@ void InferenceEngine::check_flat_call(FlatAST& flat, StringPool& pool, NodeView 
                         1, std::memory_order_relaxed);
             }
             auto msg = "call return type mismatch: expected " +
-                       std::string(reg_.format_type(expected)) + ", got " +
-                       std::string(reg_.format_type(inferred));
+                       diagnostic_type_name(reg_, cs_, expected) + ", got " +
+                       diagnostic_type_name(reg_, cs_, inferred);
             diag_.report(Diagnostic(ErrorKind::TypeError, std::move(msg), cur_loc_)
                              .with_blame(BlameInfo{BlameParty::Caller, "", "compile"}));
         }
@@ -11233,7 +11293,7 @@ void InferenceEngine::check_flat_lambda(FlatAST& flat, StringPool& pool, NodeVie
     if (!f_ty) {
         diag_.report(Diagnostic(ErrorKind::TypeError,
                                 "expected a function type but got " +
-                                    std::string(reg_.format_type(expected)),
+                                    diagnostic_type_name(reg_, cs_, expected),
                                 cur_loc_)
                          .with_blame(BlameInfo{BlameParty::Annotation, "", "compile"})
                          .with_suggestion("the context annotation does not match a function; check "

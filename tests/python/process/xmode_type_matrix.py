@@ -356,6 +356,64 @@ class TypeMatrix(unittest.TestCase):
         self.assertEqual(missing, {"check-success", "diagnose"}, done.stdout + done.stderr)
         self.assertNotIn("raise", missing)
 
+    def test_5940_diagnostics_and_exit_code(self) -> None:
+        """Issue #5940: JIT keeps expected/got; no solver names; exit code."""
+        import re
+
+        def run(args: list[str], name: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [str(AURA_BIN), *args, str(CASES / name)],
+                cwd=CASES,
+                env=_env(),
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+
+        for name in ("named_let_bad.aura", "letrec_bad.aura", "cast_define_invalid.aura"):
+            done = run(["--jit"], name)
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 1, f"{name}: {blob}")
+            self.assertIn("expected Int", blob, f"{name}: {blob}")
+            self.assertIn("got String", blob, f"{name}: {blob}")
+            self.assertNotIn("runtime error", blob, f"{name}: {blob}")
+
+        # No user-facing diagnostic leaks a solver variable name or `?`.
+        leak = re.compile(r"\bexpected [a-z_?]|\bgot \?")
+        for path in sorted(CASES.glob("*.aura")):
+            for args in (["--typecheck"], ["--ir"]):
+                done = run(args, path.name)
+                blob = done.stdout + done.stderr
+                self.assertIsNone(leak.search(blob), f"{path.name} {args}: {blob}")
+
+        bad = run(["--typecheck"], "named_let_bad.aura")
+        self.assertEqual(bad.returncode, 1, bad.stdout + bad.stderr)
+        help_done = subprocess.run(
+            [str(AURA_BIN), "--help"],
+            cwd=CASES,
+            env=_env(),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        help_blob = help_done.stdout + help_done.stderr
+        self.assertIn("--typecheck: 0 clean / 1 diagnostics", help_blob)
+        doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
+        self.assertIn("`--typecheck` is a static-analysis tool", doc)
+        self.assertIn("Uncalled function bodies", doc)
+
+        # T-20: an unbound name in a never-called body is static-only.
+        for face, args in EXEC_FACES:
+            done = run(args, "uncalled_unbound.aura")
+            blob = done.stdout + done.stderr
+            self.assertEqual(done.returncode, 0, f"uncalled {face}: {blob}")
+            self.assertEqual(done.stdout, "ok\n", f"uncalled {face}: {blob}")
+        tc = run(["--typecheck"], "uncalled_unbound.aura")
+        self.assertEqual(tc.returncode, 1, tc.stdout + tc.stderr)
+        self.assertIn("unbound variable: undefined-thing", tc.stdout + tc.stderr)
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

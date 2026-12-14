@@ -144,11 +144,23 @@ extern "C" __attribute__((weak)) std::int64_t aura_fixnum_overflow_error(void) {
 
 // Issue #5933: no evaluator wired → generic RefError.
 extern "C" __attribute__((weak)) void
-aura_set_jit_cast_error(std::int64_t (* /*hook*/)(void*, std::int64_t, std::int64_t),
+aura_set_jit_cast_error(std::int64_t (* /*hook*/)(void*, std::int64_t, std::int64_t, std::int64_t),
                         void* /*user*/) {}
 
 extern "C" __attribute__((weak)) std::int64_t aura_cast_boundary_error(std::int64_t /*type_tag*/,
-                                                                       std::int64_t /*blame*/) {
+                                                                       std::int64_t /*blame*/,
+                                                                       std::int64_t /*value*/) {
+    return 33; // RefError 0
+}
+
+extern "C" __attribute__((weak)) void aura_set_jit_arith_error(
+    std::int64_t (* /*hook*/)(void*, std::int64_t, std::int64_t, std::int64_t, std::int64_t),
+    void* /*user*/) {}
+
+extern "C" __attribute__((weak)) std::int64_t aura_jit_arith_type_error(std::int64_t /*op*/,
+                                                                        std::int64_t /*a*/,
+                                                                        std::int64_t /*b*/,
+                                                                        std::int64_t /*blame*/) {
     return 33; // RefError 0
 }
 

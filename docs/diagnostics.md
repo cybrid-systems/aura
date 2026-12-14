@@ -70,6 +70,20 @@ Notes:
   runtime bucket (1): the interpreter cannot tell a static TypeError from
   a runtime one until #5241 types every producer.
 
+### JIT runtime errors
+
+`--jit` keeps the same expected/got text and value kind as plain / `--ir`.
+A failed cast or a non-numeric arithmetic operand names the expected and
+actual types; the cast form also carries its line:column.
+
+### Uncalled function bodies
+
+`--typecheck` walks every body, so an unbound name or type error inside a
+function that is never called is still reported (exit 1). The executing
+faces (plain / `--ir` / `--jit`) only evaluate reached code, so they exit 0
+for that program. This is intentional: the static face is the whole-program
+proof, and the runtime face reports only what ran.
+
 ## Migrating downstream
 
 `aura-harness` and `aura-starter-kits` should:

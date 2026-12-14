@@ -736,9 +736,19 @@ extern "C" std::int64_t aura_fixnum_overflow_error(void);
 // Issue #5933: a failed CastOp (typed boundary / explicit cast) mints the
 // interpreter's TypeError value. `type_tag` is the base tag (0=Int,
 // 1=String, 2=Bool, 4=Float), `blame` is line<<16|col or 0.
-extern "C" void aura_set_jit_cast_error(std::int64_t (*hook)(void*, std::int64_t, std::int64_t),
+extern "C" void aura_set_jit_cast_error(std::int64_t (*hook)(void*, std::int64_t, std::int64_t,
+                                                             std::int64_t),
                                         void* user);
-extern "C" std::int64_t aura_cast_boundary_error(std::int64_t type_tag, std::int64_t blame);
+extern "C" std::int64_t aura_cast_boundary_error(std::int64_t type_tag, std::int64_t blame,
+                                                 std::int64_t value);
+// Issue #5940: a non-numeric JIT arithmetic operand mints the interpreter's
+// TypeError value with the operation, argument index, expected/got types and
+// value. op: 0=+, 1=-, 2=*, 3=/.
+extern "C" void aura_set_jit_arith_error(std::int64_t (*hook)(void*, std::int64_t, std::int64_t,
+                                                              std::int64_t, std::int64_t),
+                                         void* user);
+extern "C" std::int64_t aura_jit_arith_type_error(std::int64_t op_kind, std::int64_t lhs,
+                                                  std::int64_t rhs, std::int64_t blame);
 // Issue #5558: IR catch binds the cause string (Local operands[2]==1).
 // The host JIT calls this so display prints that string. Unwired returns
 // the value unchanged. A cause string is re-interned into the JIT pool.

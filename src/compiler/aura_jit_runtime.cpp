@@ -8009,20 +8009,21 @@ extern "C" int64_t aura_fixnum_overflow_error(void) {
 // the expected/got blame. Unwired (AOT / light link) → generic RefError.
 namespace {
     struct CastErrorHook {
-        int64_t (*hook)(void*, int64_t, int64_t) = nullptr;
+        int64_t (*hook)(void*, int64_t, int64_t, int64_t) = nullptr;
         void* user = nullptr;
     };
     std::mutex g_cast_error_mtx;
     CastErrorHook g_cast_error;
 } // namespace
 
-extern "C" void aura_set_jit_cast_error(int64_t (*hook)(void*, int64_t, int64_t), void* user) {
+extern "C" void aura_set_jit_cast_error(int64_t (*hook)(void*, int64_t, int64_t, int64_t),
+                                        void* user) {
     std::scoped_lock lock(g_cast_error_mtx);
     g_cast_error = {hook, user};
 }
 
-extern "C" int64_t aura_cast_boundary_error(int64_t type_tag, int64_t blame) {
-    int64_t (*hook)(void*, int64_t, int64_t) = nullptr;
+extern "C" int64_t aura_cast_boundary_error(int64_t type_tag, int64_t blame, int64_t value) {
+    int64_t (*hook)(void*, int64_t, int64_t, int64_t) = nullptr;
     void* user = nullptr;
     {
         std::scoped_lock lock(g_cast_error_mtx);
@@ -8031,7 +8032,38 @@ extern "C" int64_t aura_cast_boundary_error(int64_t type_tag, int64_t blame) {
     }
     if (hook == nullptr)
         return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
-    return hook(user, type_tag, blame);
+    return hook(user, type_tag, blame, value);
+}
+
+// Issue #5940: non-numeric arithmetic operand. The hook builds the same
+// TypeError text the interpreter's arithmetic primitives produce.
+namespace {
+    struct ArithErrorHook {
+        int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t) = nullptr;
+        void* user = nullptr;
+    };
+    std::mutex g_arith_error_mtx;
+    ArithErrorHook g_arith_error;
+} // namespace
+
+extern "C" void aura_set_jit_arith_error(int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t),
+                                         void* user) {
+    std::scoped_lock lock(g_arith_error_mtx);
+    g_arith_error = {hook, user};
+}
+
+extern "C" int64_t aura_jit_arith_type_error(int64_t op_kind, int64_t lhs, int64_t rhs,
+                                             int64_t blame) {
+    int64_t (*hook)(void*, int64_t, int64_t, int64_t, int64_t) = nullptr;
+    void* user = nullptr;
+    {
+        std::scoped_lock lock(g_arith_error_mtx);
+        hook = g_arith_error.hook;
+        user = g_arith_error.user;
+    }
+    if (hook == nullptr)
+        return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
+    return hook(user, op_kind, lhs, rhs, blame);
 }
 
 // Issue #5558: IR `Local` with operands[2]==1 unwraps an Error to the cause
@@ -8318,7 +8350,7 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
     const int64_t raw_tag = static_cast<int64_t>(tag_bits & 0xFFu);
     const bool strict = raw_tag >= 8;
     const int64_t base_tag = strict ? raw_tag - 8 : raw_tag;
-    auto fail = [&](int64_t tag) -> int64_t { return aura_cast_boundary_error(tag, blame); };
+    auto fail = [&](int64_t tag) -> int64_t { return aura_cast_boundary_error(tag, blame, val); };
     // Issue #5933: a full numeric string, not a prefix. `atoll` accepted
     // "12abc" and a failed parse became 0; the checked boundary only
     // accepts what `string->number` would.

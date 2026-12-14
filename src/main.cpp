@@ -192,6 +192,10 @@ static bool g_diag_json = false;
 
 // #5240: CLI exit-code table (one-shot runs). 0 ok, 1 runtime,
 // 2 usage, 3 parse, 4 static (type/unbound/effect/module).
+// Issue #5940: --typecheck is a static-analysis tool, not a run: it keeps
+// 0 (clean) / 1 (diagnostics found) and prints the type report.
+// Issue #5940: --typecheck is a static-analysis tool, not a run: it keeps
+// 0 (clean) / 1 (diagnostics found) and prints the type report.
 static int g_run_exit_code = 1;
 
 static int exit_code_for_kind(aura::diag::ErrorKind k) {
@@ -1546,6 +1550,7 @@ static void print_top_help_4935() {
     std::println("  -V, --version      print version");
     std::println("");
     std::println("Exit codes (one-shot runs): 0 ok, 1 runtime, 2 usage, 3 parse, 4 static");
+    std::println("  --typecheck: 0 clean / 1 diagnostics (static-analysis tool, not a run)");
     std::println("");
     std::println("'aura help <command>' for details; 'aura help --all' for every option.");
 }

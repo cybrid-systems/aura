@@ -401,6 +401,11 @@ CASES = (
         "test_5939_builtins_and_containers",
         "xmode_type_matrix.TypeMatrix.test_5939_builtins_and_containers",
     ),
+    (
+        5940,
+        "test_5940_diagnostics_and_exit_code",
+        "xmode_type_matrix.TypeMatrix.test_5940_diagnostics_and_exit_code",
+    ),
 )
 
 

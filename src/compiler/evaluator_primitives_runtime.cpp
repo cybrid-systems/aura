@@ -1499,7 +1499,7 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
     // TypeError value the IR and tree walker produce. The hook receives the
     // base tag (0=Int, 1=String, 2=Bool, 4=Float) and line<<16|col blame.
     aura_set_jit_cast_error(
-        [](void* user, std::int64_t tag, std::int64_t blame) -> std::int64_t {
+        [](void* user, std::int64_t tag, std::int64_t blame, std::int64_t value) -> std::int64_t {
             auto* evp = static_cast<Evaluator*>(user);
             if (!evp)
                 return 33; // RefError 0
@@ -1508,7 +1508,43 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
                                    : tag == 2 ? "Bool"
                                    : tag == 4 ? "Float"
                                               : "Value";
-            std::string msg = std::string("runtime type mismatch: expected ") + expected;
+            // Issue #5940: name the actual type, exactly like the IR face.
+            const char* got = aura::compiler::pure::numeric_operand_type_name(EvalValue{value});
+            std::string msg =
+                std::string("runtime type mismatch: expected ") + expected + ", got " + got;
+            if (blame != 0) {
+                const auto blame_bits = static_cast<std::uint64_t>(blame);
+                msg += std::format(" at {}:{}", (blame_bits >> 16) & 0xFFFFu, blame_bits & 0xFFFFu);
+            }
+            return evp->make_typed_error(msg, aura::diag::ErrorKind::TypeError).val;
+        },
+        static_cast<void*>(&ev));
+
+    // Issue #5940: a non-numeric arithmetic operand in JIT code used to
+    // escape as a bare RefError ("runtime error"). Mint the interpreter's
+    // TypeError text with the operation and failing argument.
+    aura_set_jit_arith_error(
+        [](void* user, std::int64_t op, std::int64_t a, std::int64_t b,
+           std::int64_t blame) -> std::int64_t {
+            auto* evp = static_cast<Evaluator*>(user);
+            if (!evp)
+                return 33; // RefError 0
+            auto is_num = [](EvalValue v) { return types::is_int(v) || types::is_float(v); };
+            const EvalValue av{a};
+            const EvalValue bv{b};
+            const bool a_bad = !is_num(av);
+            const EvalValue bad = a_bad ? av : bv;
+            const std::size_t arg_index = a_bad ? 1 : 2;
+            std::string text;
+            if (types::is_string(bad)) {
+                const auto sidx = types::as_string_idx(bad);
+                if (sidx < evp->string_heap_.size())
+                    text = evp->copy_string_heap_at(sidx);
+            }
+            const std::string_view op_name = op == 1 ? "-" : op == 2 ? "*" : op == 3 ? "/" : "+";
+            std::string msg =
+                aura::compiler::pure::numeric_type_mismatch_detail(bad, text) +
+                aura::compiler::pure::numeric_type_mismatch_op_suffix(op_name, arg_index);
             if (blame != 0) {
                 const auto blame_bits = static_cast<std::uint64_t>(blame);
                 msg += std::format(" at {}:{}", (blame_bits >> 16) & 0xFFFFu, blame_bits & 0xFFFFu);

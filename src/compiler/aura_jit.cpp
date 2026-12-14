@@ -2972,7 +2972,17 @@ public:
                                       b_f ? irb->getTrue() : is_numeric_tag(b));
             irb->CreateCondBr(ok, bb_good, bb_bad);
             irb->SetInsertPoint(bb_bad);
-            store(inst.ops[0], num_err);
+            // Issue #5940: mint the interpreter's TypeError (operation,
+            // failing argument, expected/got value) instead of a bare
+            // RefError that displayed as "runtime error".
+            {
+                auto* i64_ty = llvm::Type::getInt64Ty(ctx);
+                auto arith_fn = mod->getOrInsertFunction(
+                    "aura_jit_arith_type_error",
+                    llvm::FunctionType::get(i64_ty, {i64_ty, i64_ty, i64_ty, i64_ty}, false));
+                store(inst.ops[0], irb->CreateCall(arith_fn, {c64(kind), a_f ? c64(0) : a,
+                                                              b_f ? c64(0) : b, c64(0)}));
+            }
             irb->CreateBr(bb_join);
             irb->SetInsertPoint(bb_good);
             if ((a_f || b_f) && is_flocal(inst.ops[0])) {
@@ -3227,7 +3237,14 @@ public:
                                           b_f ? irb->getTrue() : is_numeric_tag(divisor));
                 irb->CreateCondBr(ok, bb_good, bb_bad);
                 irb->SetInsertPoint(bb_bad);
-                store(inst.ops[0], num_err);
+                {
+                    auto* i64_ty = llvm::Type::getInt64Ty(ctx);
+                    auto arith_fn = mod->getOrInsertFunction(
+                        "aura_jit_arith_type_error",
+                        llvm::FunctionType::get(i64_ty, {i64_ty, i64_ty, i64_ty, i64_ty}, false));
+                    store(inst.ops[0], irb->CreateCall(arith_fn, {c64(3), a_f ? c64(0) : dividend,
+                                                                  b_f ? c64(0) : divisor, c64(0)}));
+                }
                 irb->CreateBr(bb_join);
                 irb->SetInsertPoint(bb_good);
                 // Issue #4461: integer zero is a RefError tag, not fixnum 0.
