@@ -43,6 +43,7 @@ import aura.compiler.value;
 extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noexcept;
 extern "C" void aura_evaluator_on_fiber_join(void* joined_fiber);
 extern "C" void aura_evaluator_on_fiber_join_session_revoke(void* joined_fiber);
+extern "C" void* aura_fiber_tenant_scope_evaluator_for_test() noexcept;
 
 namespace {
 
@@ -255,6 +256,41 @@ static void ac3320_5_source_cite() {
           "AC5: capability_model.hh owns the locked steal/abort revoke (no new registry)");
 }
 
+// Evaluator teardown must drop the host thread's resume TenantScope while
+// the Evaluator is still alive. Otherwise the next install destroys a stale
+// scope through a dangling Evaluator*, writing into whatever stack object
+// reused that address (observed as granted_capabilities_ corruption).
+static void ac_tenant_scope_lifetime() {
+    std::println("\n--- TenantScope lifecycle: evaluator teardown clears host scope ---");
+    reset_all();
+    set_mode(SandboxMode::Off);
+    aura::core::bump_mutation_epoch(1);
+    const auto mid = aura::core::current_mutation_epoch();
+    constexpr std::uint64_t tenant = 46;
+    Fiber f([] {});
+    f.set_assigned_tenant_id(tenant);
+    f.set_session_mid(mid);
+    f.set_resume_safety_ticket(1);
+    {
+        CompilerService cs;
+        cs.evaluator().set_capability_tenant_id(tenant);
+        aura_fiber_install_tenant_scope_for_resume(&f);
+        CHECK(aura_fiber_tenant_scope_evaluator_for_test() == &cs.evaluator(),
+              "scope: resume hook installed TenantScope on host thread");
+        CHECK(cs.evaluator().capability_tenant_id() == tenant,
+              "scope: principal bound to assigned tenant");
+    }
+    CHECK(aura_fiber_tenant_scope_evaluator_for_test() == nullptr,
+          "scope: destroying Evaluator releases thread-local TenantScope");
+    CompilerService cs2;
+    cs2.evaluator().set_capability_tenant_id(tenant);
+    aura_fiber_install_tenant_scope_for_resume(&f);
+    CHECK(cs2.evaluator().granted_capability_count() == 0,
+          "scope: new Evaluator capability state survives replacing a dead scope");
+    CHECK(aura_fiber_tenant_scope_evaluator_for_test() == &cs2.evaluator(),
+          "scope: new TenantScope binds to the new Evaluator");
+}
+
 } // namespace
 
 static void ac3563_1_join_done_revokes() {
@@ -346,6 +382,7 @@ int run_test_resume_session_revoke_3320() {
     ac3320_2_normal_resume_keeps_grants();
     ac3320_3_dual_evaluator_chaos();
     ac3320_4_soft_zero_cost();
+    ac_tenant_scope_lifetime();
     ac3320_5_source_cite();
     ac3563_1_join_done_revokes();
     ac3563_2_reclaimed_revokes_only();

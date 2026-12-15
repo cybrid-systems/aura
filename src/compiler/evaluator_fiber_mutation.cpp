@@ -4208,6 +4208,10 @@ extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noex
                                                  /*allow_cross=*/false);
 }
 
+extern "C" void* aura_fiber_tenant_scope_evaluator_for_test() noexcept {
+    return g_fiber_tenant_scope ? static_cast<void*>(g_fiber_tenant_scope->evaluator()) : nullptr;
+}
+
 void Evaluator::release_thread_tenant_scope_for_this() noexcept {
     if (!g_fiber_tenant_scope || g_fiber_tenant_scope->evaluator() != this)
         return;
