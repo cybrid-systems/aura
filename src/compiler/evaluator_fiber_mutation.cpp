@@ -4996,7 +4996,7 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept {
     // Soft: observe-only (align #2546 Soft leftover). Zero cost when clean.
     if (fiber && !hard_failed) {
         if (auto* ev = evaluator_for_scheduler_hooks()) {
-            const bool residual_zero = (aura::gc_hooks::defer_reasons_snapshot() == 0);
+            const bool residual_zero = !aura::gc_hooks::residual_defer_leftover();
             const auto axis =
                 ev->evaluate_linear_type_provenance_hard_and(residual_zero, type_fence_applied);
             if (axis != Evaluator::LinearTypeProvenanceAxis::Ok) {

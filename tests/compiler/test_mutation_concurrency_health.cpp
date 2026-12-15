@@ -64,6 +64,92 @@ static std::int64_t href_int(CompilerService& cs, std::string_view query, std::s
     return as_int(*r);
 }
 
+// Issue #5992: once a scheduler steal leaves a residual-defer hard-fail
+// counter, ordinary prod hash-set!/vector-set! on the heap must not be
+// refused forever as concurrency-health:residual-defer. The root fix is the
+// steal-complete release path (gc_hooks residual_defer_leftover) plus the
+// health rule that only hard residual failures force; this row keeps the
+// rejection face live for real residual failures (no heap auto-guard exemption).
+static void ac5992_recovery_not_poisoning_and_hard_still_rejects() {
+    std::println("\n--- #5992: cleared-on-steal recovery healthy; hard residual still rejects ---");
+    aura::compiler::reset_mutation_concurrency_health_admit_for_test();
+    namespace dens = aura::core::densify_consistency;
+    dens::note_last_densify_envframe_ok(true);
+    dens::note_last_densify_closure_remount_ok(true);
+
+    // Query surface reads the process-wide recovery counter. A historical
+    // successful clear must not surface as a force reason.
+    const auto clr_saved =
+        aura::gc_hooks::g_residual_defer_cleared_on_steal_total.load(std::memory_order_relaxed);
+    aura::gc_hooks::g_residual_defer_cleared_on_steal_total.store(clr_saved + 1,
+                                                                  std::memory_order_relaxed);
+    {
+        CompilerService qcs;
+        CHECK(qcs.eval("(+ 1 1)").has_value(), "5992: health query warm");
+        CHECK(href_int(qcs, "query:mutation-concurrency-health", "force-reason-code") == 0,
+              "5992: historical cleared_on_steal is not a force reason");
+    }
+    aura::gc_hooks::g_residual_defer_cleared_on_steal_total.store(clr_saved,
+                                                                  std::memory_order_relaxed);
+
+    CompilerService cs;
+    auto defined = cs.eval("(define published5992 (hash))");
+    CHECK(defined.has_value(), "5992: workspace hash defined");
+    auto bound = cs.eval("published5992");
+    CHECK(bound.has_value() && is_hash(*bound), "5992: binding is a hash");
+    const char* prev_sandbox = std::getenv("AURA_SANDBOX");
+    const std::string prev_sandbox_s = prev_sandbox ? prev_sandbox : "";
+    ::aura::config::test_setenv("AURA_SANDBOX", "restricted", 1);
+    cs.evaluator().set_effect_sandbox_mode(1);
+    aura::compiler::typed_audit::apply_production_audit_defaults();
+    const auto soft = cs.evaluator().enter_soft_session(0);
+    CHECK(soft.active && !soft.refused, "5992: preset-dev soft session grants mutate");
+
+    // Recovery counter only: heap hash-set! must be admitted.
+    MutationConcurrencyHealthSnapshot recovered;
+    recovered.residual_defer_cleared_on_steal_total = 1;
+    aura::compiler::set_mutation_concurrency_health_admit_snapshot_for_test(recovered);
+    auto ticks = cs.eval("(try (let loop ((i 1))"
+                         "  (if (> i 6)"
+                         "    (hash-ref published5992 \"k\" 0)"
+                         "    (begin"
+                         "      (hash-set! published5992 \"k\" i)"
+                         "      (loop (+ i 1)))))"
+                         "  (catch (e) (if (string? e) e \"caught-non-string\")))");
+    if (!ticks)
+        std::println(std::cerr, "5992 diag: {}", ticks.error().message);
+    else if (is_string(*ticks))
+        std::println(std::cerr, "5992 caught: {}", cs.evaluator().string_at(as_string_idx(*ticks)));
+    CHECK(ticks.has_value() && is_int(*ticks) && as_int(*ticks) == 6,
+          "5992: heap hash-set! admitted after a recovered cleared-on-steal event");
+
+    // Real residual hard failure must still refuse the same heap write.
+    MutationConcurrencyHealthSnapshot hard;
+    hard.residual_hard_fail_total = 1;
+    aura::compiler::set_mutation_concurrency_health_admit_snapshot_for_test(hard);
+    auto denied = cs.eval("(try (begin (hash-set! published5992 \"k\" 99) \"ADMITTED\")"
+                          "  (catch (e) (if (string? e) e \"caught-non-string\")))");
+    std::string why;
+    if (!denied)
+        why = denied.error().message;
+    else if (is_string(*denied))
+        why = cs.evaluator().string_at(as_string_idx(*denied));
+    else if (is_error(*denied))
+        why = cs.evaluator().soft_error_message(*denied);
+    CHECK(why.find("ADMITTED") == std::string::npos &&
+              why.find("residual-defer") != std::string::npos,
+          "5992: real residual hard-fail still rejects heap hash-set!");
+
+    aura::compiler::clear_mutation_concurrency_health_admit_snapshot_for_test();
+    aura::compiler::typed_audit::apply_dev_audit_defaults();
+    aura::core::capability::reset_capability_effects_for_test();
+    aura::compiler::reset_mutation_concurrency_health_admit_for_test();
+    if (!prev_sandbox_s.empty())
+        ::aura::config::test_setenv("AURA_SANDBOX", prev_sandbox_s.c_str(), 1);
+    else
+        ::aura::config::test_unsetenv("AURA_SANDBOX");
+}
+
 // ── AC1 / pure vacuous ──
 static void ac1_vacuous_healthy() {
     std::println("\n--- AC1: vacuous snapshot → health 10000 / none ---");
@@ -95,6 +181,16 @@ static void ac2_force_reason_and_inject() {
         auto r = compute_mutation_concurrency_health(s);
         CHECK(r.force_reason == "residual-defer", "AC2: residual-defer second");
         CHECK(r.force_reason_code == 2, "AC2: code 2");
+    }
+    {
+        // Issue #5992: a recovered steal-time clear is a success counter,
+        // not a live residual; it must not force a hard penalty forever.
+        MutationConcurrencyHealthSnapshot s;
+        s.residual_defer_cleared_on_steal_total = 1;
+        auto r = compute_mutation_concurrency_health(s);
+        CHECK(r.force_reason == "none", "AC2: cleared_on_steal recovery stays healthy");
+        CHECK(r.force_reason_code == 0, "AC2: cleared_on_steal code 0");
+        CHECK(r.health_bp == 10000, "AC2: cleared_on_steal no hard penalty");
     }
     {
         MutationConcurrencyHealthSnapshot s;
@@ -482,6 +578,7 @@ int run_test_mutation_concurrency_health() {
     // counter. A leftover steal-mismatch outranks densify-fail and would
     // refuse the tick for the wrong reason.
     ac5786_serve_tick_vector_set_under_densify_fail();
+    ac5992_recovery_not_poisoning_and_hard_still_rejects();
     ac1_vacuous_healthy();
     ac2_force_reason_and_inject();
     ac3_pure_identical();

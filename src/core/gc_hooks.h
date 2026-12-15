@@ -1113,6 +1113,26 @@ struct ResidualClearResult {
     return ::aura_process_mutation_boundary_held_count() > 0;
 }
 
+// Issue #2975: shared residual leftover predicate — outermost Guard exit
+// and steal-complete (#2546 / #2890) use this one closed-loop definition.
+// Happy path: single relaxed load (same as defer_reasons_snapshot).
+// Issue #5992: a live outermost Guard's process-wide MutationHold is an
+// active defer owned by that Guard, not residual left by a steal/exit.
+// #3824 deliberately preserves that hold across a foreign force-clear, so
+// re-reading its bit as residual cancelled healthy fibers and latched the
+// residual-defer health axis on every concurrent mutate. Exclude only the
+// MutationHold bit while a live Guard holds (the process held count is the
+// #3824 SSOT); orphan holds (bit armed, no live Guard) and all other
+// reasons still count as residual.
+[[nodiscard]] inline bool residual_defer_leftover() noexcept {
+    std::uint32_t reasons = defer_reasons_snapshot();
+    if (reasons == kGcDeferReasonNone)
+        return false;
+    if (mutation_hold_live_guard_held_for_force_clear())
+        reasons &= ~static_cast<std::uint32_t>(GcDeferReason::MutationHold);
+    return reasons != kGcDeferReasonNone;
+}
+
 inline ResidualClearResult force_clear_residual_defer_for_evaluator(void* evaluator_id) noexcept {
     ResidualClearResult r{};
     const auto fr = force_clear_all_gc_defer_for_evaluator(evaluator_id);
@@ -1157,7 +1177,8 @@ inline ResidualAfterExitResult close_residual_defer_after_exit(void* evaluator_i
                                                                bool production_force) noexcept {
     ResidualAfterExitResult out{};
     // Zero-cost happy path — single relaxed snapshot load.
-    if (defer_reasons_snapshot() == 0)
+    // Issue #5992: live peer MutationHold is active defer, not residual.
+    if (!residual_defer_leftover())
         return out;
     out.residual_seen = true;
     if (production_force) {
@@ -1168,7 +1189,7 @@ inline ResidualAfterExitResult close_residual_defer_after_exit(void* evaluator_i
         if (defer_reasons_snapshot() != 0)
             out.clear.bits_reconciled += reconcile_gc_defer_bits_after_clear();
     }
-    out.residual_after = (defer_reasons_snapshot() != 0);
+    out.residual_after = residual_defer_leftover();
     // Closed-loop detection (#2846, tightened for the #2931 soak gate):
     // count a detection ONLY when the production force-clear path ran, so
     // every residual_defer_after_exit bump is matched by exactly one clear
@@ -1181,13 +1202,6 @@ inline ResidualAfterExitResult close_residual_defer_after_exit(void* evaluator_i
     if (production_force)
         g_residual_defer_after_exit_total.fetch_add(1, std::memory_order_relaxed);
     return out;
-}
-
-// Issue #2975: shared residual leftover predicate — outermost Guard exit
-// and steal-complete (#2546 / #2890) use this one closed-loop definition.
-// Happy path: single relaxed load (same as defer_reasons_snapshot).
-[[nodiscard]] inline bool residual_defer_leftover() noexcept {
-    return defer_reasons_snapshot() != 0;
 }
 
 // Residual leftover after close, or last densify window reported

@@ -15,8 +15,13 @@
 //
 //   Hard penalties (each applied at most once when signal non-zero):
 //     steal-mismatch (force_deopt | hard_fail)     −4000
-//     residual-defer (hard residual | residual-on-steal) −2500
+//     residual-defer (hard residual only)          −2500
 //     densify-fail (consistency_fail | last axis 0) −3000
+//
+//   Issue #5992: residual_defer_cleared_on_steal_total is a recovery counter
+//   (the steal-complete path force-cleared the residual defer). It stays in
+//   the snapshot for observability, but a historical successful clear must
+//   not poison production admit forever; only a hard residual failure forces.
 //
 //   Soft penalties (capped; reduce score without zeroing alone):
 //     hold-slo / over-budget:  min(2000, (slo_fail + over_budget) * 100)
@@ -101,7 +106,10 @@ struct MutationConcurrencyHealthResult {
     return s.steal_force_deopt_total > 0 || s.steal_hard_fail_total > 0;
 }
 [[nodiscard]] inline bool has_residual_defer(const MutationConcurrencyHealthSnapshot& s) noexcept {
-    return s.residual_hard_fail_total > 0 || s.residual_defer_cleared_on_steal_total > 0;
+    // Issue #5992: cleared_on_steal is a successful recovery, not a live
+    // residual. Treating the cumulative counter as a hard failure rejected
+    // every later naked mutate in long-lived scheduler/serve processes.
+    return s.residual_hard_fail_total > 0;
 }
 [[nodiscard]] inline bool has_densify_fail(const MutationConcurrencyHealthSnapshot& s) noexcept {
     return s.densify_consistency_fail_total > 0 || s.last_densify_envframe_ok == 0 ||

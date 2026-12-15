@@ -1061,6 +1061,58 @@ static void ac3824_orphan_residual_still_clears() {
     CHECK(!aura::gc_hooks::mutation_hold_defer_active(), "3824 AC2: orphan hold cleared");
 }
 
+// Issue #5992: a live peer Guard's process-wide MutationHold is active
+// defer, not residual left by the stolen fiber. The steal-complete residual
+// terminal must not hard-fail/cancel a healthy fiber or latch the health
+// counters; once B exits the process defer bits drain to zero.
+static void ac5992_live_peer_hold_is_not_residual() {
+    std::println("\n--- #5992: live peer MutationHold is not steal residual ---");
+    while (aura::gc_hooks::mutation_hold_defer_active())
+        aura::gc_hooks::release_mutation_hold_defer();
+    while (aura_process_mutation_boundary_held_count() > 0)
+        aura_process_mutation_boundary_held_exit();
+    while (aura::gc_hooks::ffi_pin_defer_active())
+        aura::gc_hooks::release_ffi_pin_defer();
+    apply_production_audit_defaults();
+    aura::serve::set_steal_snapshot_soft_for_test(false);
+
+    // B holds a live outermost Guard for the duration of A's steal.
+    aura_process_mutation_boundary_held_enter();
+    aura::gc_hooks::arm_mutation_hold_defer();
+    CHECK(aura::gc_hooks::mutation_hold_live_guard_held_for_force_clear(),
+          "5992: live peer hold visible");
+    CHECK(!aura::gc_hooks::residual_defer_leftover(),
+          "5992: live peer MutationHold is not residual");
+
+    const auto hf0 = aura::gc_hooks::residual_defer_steal_hard_fail_total();
+    const auto clr0 = aura::gc_hooks::residual_defer_cleared_on_steal_total();
+    const auto after0 = aura::gc_hooks::residual_defer_after_exit_total();
+    CompilerService prev_cs;
+    Fiber fiber([]() {}, 64 * 1024);
+    aura_evaluator_test_seed_yield_cp_and_steal_complete(&fiber,
+                                                         static_cast<void*>(&prev_cs.evaluator()));
+
+    CHECK(aura::gc_hooks::residual_defer_steal_hard_fail_total() == hf0,
+          "5992: no false residual steal hard-fail under live peer hold");
+    CHECK(aura::gc_hooks::residual_defer_cleared_on_steal_total() == clr0,
+          "5992: no false cleared-on-steal count under live peer hold");
+    CHECK(aura::gc_hooks::residual_defer_after_exit_total() == after0,
+          "5992: no false residual-after-exit count under live peer hold");
+    CHECK(!fiber.is_cancel_requested() && fiber.state() != aura::serve::FiberState::Done,
+          "5992: stolen fiber stays healthy");
+    CHECK(aura::gc_hooks::mutation_hold_defer_active(),
+          "5992: peer hold survives foreign steal clear");
+
+    // B exits: the process defer bits drain to zero with no orphan.
+    aura::gc_hooks::release_mutation_hold_defer();
+    aura_process_mutation_boundary_held_exit();
+    CHECK(aura::gc_hooks::defer_reasons_snapshot() == 0, "5992: defer bits zero after peer exit");
+    CHECK(!aura::gc_hooks::residual_defer_leftover(), "5992: no residual leftover after peer exit");
+
+    aura::serve::reset_steal_snapshot_soft_for_test();
+    apply_dev_audit_defaults();
+}
+
 static void ac3824_soft_leftover_unchanged() {
     std::println("\n--- #3824 AC4: Soft leftover residual path unchanged ---");
     const auto gh = read_file("src/core/gc_hooks.h");
@@ -1579,6 +1631,7 @@ int run_test_steal_complete_gc_defer() {
     std::println("\n=== Issue #3824: foreign steal preserves live MutationHold ---");
     ac3824_foreign_steal_preserves_b_hold();
     ac3824_orphan_residual_still_clears();
+    ac5992_live_peer_hold_is_not_residual();
     ac3824_soft_leftover_unchanged();
     std::println("\n=== Issue #3850: steal defer×Moving panic CP probe ---");
     ac3850_1_soft_leftover_probe_blocks_moving();
