@@ -1028,6 +1028,7 @@ extern "C" std::int64_t aura_jit_map(std::int64_t fn, std::int64_t lst);
 extern "C" std::int64_t aura_jit_filter(std::int64_t pred, std::int64_t lst);
 extern "C" int aura_jit_pair_car_cdr(std::int64_t v, std::int64_t* car, std::int64_t* cdr);
 extern "C" std::int64_t aura_alloc_pair(std::int64_t car, std::int64_t cdr);
+extern "C" std::uint64_t aura_pair_jit_base();
 
 namespace {
 [[nodiscard]] bool jit_is_hot_prim_5723(std::string_view name) noexcept {
@@ -8596,6 +8597,81 @@ public:
             evaluator_.alloc_scratch_cell(tier_self_sentinel_5909_()));
     }
 
+    // Issue #5749/#5986: native pair allocation uses the JIT pair heap
+    // (g_pair_slots, ids >= aura_pair_jit_base()); the evaluator's list/print/
+    // equal?/hash primitives read pairs_. Convert a returned JIT pair graph back
+    // into evaluator pairs before handing it to the caller TW/IR frame. The
+    // walk is iterative (long list spines) and memoizes shared/cyclic nodes.
+    types::EvalValue tier_convert_jit_pairs_4682_(types::EvalValue root) {
+        const std::uint64_t jit_base = aura_pair_jit_base();
+        const auto is_jit_pair = [&](types::EvalValue v) {
+            return types::is_pair(v) && types::as_pair_idx(v) >= jit_base;
+        };
+        if (!is_jit_pair(root))
+            return root;
+        struct Item {
+            std::uint64_t id;
+            bool exit;
+        };
+        std::unordered_map<std::uint64_t, std::uint8_t> state;
+        std::unordered_map<std::uint64_t, types::EvalValue> memo;
+        std::vector<Item> stack;
+        stack.push_back({types::as_pair_idx(root), false});
+        bool ok = true;
+        while (!stack.empty()) {
+            const auto item = stack.back();
+            stack.pop_back();
+            if (!item.exit) {
+                if (state[item.id] != 0)
+                    continue;
+                state[item.id] = 1;
+                stack.push_back({item.id, true});
+                std::int64_t car_raw = 0, cdr_raw = 0;
+                if (!aura_jit_pair_car_cdr(types::make_pair(item.id).val, &car_raw, &cdr_raw)) {
+                    ok = false;
+                    break;
+                }
+                const types::EvalValue car_v{car_raw};
+                const types::EvalValue cdr_v{cdr_raw};
+                for (const auto child : {car_v, cdr_v}) {
+                    if (!is_jit_pair(child))
+                        continue;
+                    const auto cid = types::as_pair_idx(child);
+                    if (state[cid] == 0)
+                        stack.push_back({cid, false});
+                }
+                continue;
+            }
+            if (state[item.id] == 2)
+                continue;
+            std::int64_t car_raw = 0, cdr_raw = 0;
+            if (!aura_jit_pair_car_cdr(types::make_pair(item.id).val, &car_raw, &cdr_raw)) {
+                ok = false;
+                break;
+            }
+            auto convert_child = [&](types::EvalValue child) -> types::EvalValue {
+                if (!is_jit_pair(child))
+                    return child;
+                auto it = memo.find(types::as_pair_idx(child));
+                if (it != memo.end())
+                    return it->second;
+                ok = false;
+                return child;
+            };
+            const auto car_c = convert_child(types::EvalValue{car_raw});
+            const auto cdr_c = convert_child(types::EvalValue{cdr_raw});
+            if (!ok)
+                break;
+            const auto pid = evaluator_.mint_pair(car_c, cdr_c, /*check_quota=*/false);
+            memo[item.id] = types::make_pair(pid);
+            state[item.id] = 2;
+        }
+        if (!ok)
+            return root;
+        auto it = memo.find(types::as_pair_idx(root));
+        return it != memo.end() ? it->second : root;
+    }
+
     // Issue #4682 (6b): run a published native body. Exact: any guard
     // exit, self-cell change or non-scalar result returns nullopt and the
     // caller re-runs the (pure) body on its own interpreter.
@@ -8705,7 +8781,7 @@ public:
         (void)aura_jit_exchange_native_self_id(prev_self);
         aura_jit_tier_self_cell_swap_4682(&self_idx, &self_w);
         const bool deopted = aura_jit_take_prologue_deopt_sentinel() != 0;
-        const types::EvalValue rv(raw);
+        types::EvalValue rv(raw);
         // Issue #5747: a float result is a boxed immediate word; bool/void
         // keep their special tags (3 = #f, 7 = #t). Issue #5749: a pair
         // result is a rooted ref returned into the caller's slot.
@@ -8726,6 +8802,9 @@ public:
         }
         tier_stats_4682_.native_calls.fetch_add(1, std::memory_order_relaxed);
         metrics_.closure_tier_native_calls.fetch_add(1, std::memory_order_relaxed);
+        // A JIT pair must not escape into the evaluator's pairs_ world.
+        if (types::is_pair(rv) && types::as_pair_idx(rv) >= aura_pair_jit_base())
+            rv = tier_convert_jit_pairs_4682_(rv);
         return rv;
     }
 
