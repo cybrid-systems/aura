@@ -1187,16 +1187,14 @@ struct TwRootSet {
 
 namespace {
 
-    constexpr auto kTwStwWaitBudget = std::chrono::milliseconds(60);
-    // Issue #5761: the safepoint wait of a full collect. The safepoint is
-    // polled at every node, so a thread that is not parked after a few
-    // milliseconds has been descheduled, and every thread that did park stays
-    // stopped for the whole wait: in multi4 such waits ran to the full 60 ms
-    // budget and the collect then stood down anyway. A full collect waits
-    // kTwStwWaitBudgetShort; only after kTwStwShortTimeouts of those ran out
-    // in a row does it wait the full budget, so a loaded machine still
-    // collects. A collect that parks every thread resets the count.
-    constexpr auto kTwStwWaitBudgetShort = std::chrono::milliseconds(8);
+    // Issue #5991: keep a failed STW attempt short. A blocked peer inside a
+    // C++ lock/JIT wait cannot park; holding the sweep gate for 60 ms made
+    // every plain_park_end waiter spin on the gate while every other thread
+    // spun at its safepoint. 1-2 ms is enough for normal safepoint polls;
+    // after a timeout the global cooldown below lets the blocked peer make
+    // progress before the next attempt.
+    constexpr auto kTwStwWaitBudget = std::chrono::milliseconds(2);
+    constexpr auto kTwStwWaitBudgetShort = std::chrono::milliseconds(1);
     constexpr std::uint32_t kTwStwShortTimeouts = 3;
     std::atomic<std::uint32_t> g_tw_stw_timeouts_in_row{0};
 
@@ -1223,6 +1221,14 @@ namespace {
     constexpr std::size_t kIncRootScanChunk = 1024;
     std::atomic<std::uint64_t> g_tw_stw_epoch{0};
     std::atomic<std::uint64_t> g_tw_stw_release{0};
+    // Issue #5991: after a timed-out STW attempt, pause new collectors so
+    // stopped workers can resume and finish the blocking wait that missed
+    // the safepoint.
+    std::atomic<std::uint64_t> g_tw_stw_cooldown_until_us{0};
+    // Issue #5991: tier/JIT hook can spend a long time in C++/native code
+    // without a walker safepoint. Collectors stand down while any hook runs;
+    // hook entry parks on an in-flight epoch through the normal node poll.
+    std::atomic<std::uint32_t> g_tw_tier_hook_blocking_threads{0};
     std::mutex g_tw_collect_mu;
     // Issue #5722 soak probe: true while a collector owns g_tw_collect_mu.
     // A collector that never reaches tw_stw_end leaves this set, which is
@@ -1270,6 +1276,10 @@ namespace {
     thread_local int t_tw_plain_park_depth = 0;
     thread_local bool t_tw_plain_parked = false;
     thread_local bool t_tw_plain_body_parked = false;
+    // Issue #5991: a scheduler fiber blocked in a C++ wait (channel/TwPlainPark)
+    // parks its fiber-owned segment quiescent for the wait.
+    thread_local TwRootSet* t_tw_park_fiber_set = nullptr;
+    thread_local int t_tw_park_outer_code = 0;
     // Issue #5729: poll the process-global pending-reclaim flag once per this
     // many node visits. The allocation trigger still checks every node; this
     // is only the fallback path for a sibling that allocates nothing.
@@ -1944,6 +1954,18 @@ namespace {
         }
     }
 
+    // Issue #5991: tier/JIT hook blocking-region marker.
+    struct TwTierHookBlockingGuard {
+        TwTierHookBlockingGuard() noexcept {
+            g_tw_tier_hook_blocking_threads.fetch_add(1, std::memory_order_acq_rel);
+        }
+        ~TwTierHookBlockingGuard() noexcept {
+            g_tw_tier_hook_blocking_threads.fetch_sub(1, std::memory_order_acq_rel);
+        }
+        TwTierHookBlockingGuard(const TwTierHookBlockingGuard&) = delete;
+        TwTierHookBlockingGuard& operator=(const TwTierHookBlockingGuard&) = delete;
+    };
+
     // Issue #4713: one collector at a time. A concurrent collector would wait
     // on this one for an epoch the first can never release, so the second
     // skips instead (reclaim is opportunistic).
@@ -1964,7 +1986,20 @@ namespace {
     //   0 = active-only (Marking/Sweeping slices: skip cloning quiescent segments)
     //   1 = full snapshot (Idle root snapshot: all markable segments)
     //   2 = dirty-only snapshot (Remark: active + fibers resumed since Idle)
+    [[nodiscard]] std::uint64_t tw_steady_us_5991() noexcept {
+        return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                              std::chrono::steady_clock::now().time_since_epoch())
+                                              .count());
+    }
     bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget, int snap_mode = 1) {
+        if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
+            h.requested = true;
+            return false;
+        }
+        if (tw_steady_us_5991() < g_tw_stw_cooldown_until_us.load(std::memory_order_relaxed)) {
+            h.requested = true;
+            return false;
+        }
         if (!g_tw_collect_mu.try_lock())
             return false;
         g_tw_collect_held.store(true, std::memory_order_release);
@@ -2010,6 +2045,11 @@ namespace {
                 }
             }
         }
+        if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
+            h.requested = true;
+            tw_stw_end(h);
+            return false;
+        }
         const auto t0 = std::chrono::steady_clock::now();
         bool ready = true;
         // A fiber that already passed the parked-parent stand-down can still
@@ -2050,7 +2090,13 @@ namespace {
                         ready = false;
                     break;
                 }
+                if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
+                    ready = false;
+                    break;
+                }
                 if (std::chrono::steady_clock::now() - t0 > budget) {
+                    g_tw_stw_cooldown_until_us.store(tw_steady_us_5991() + 10000,
+                                                     std::memory_order_relaxed);
                     ready = false;
                     h.timed_out = true;
                     break;
@@ -2235,11 +2281,22 @@ extern "C" int aura_tw_plain_park_begin() noexcept {
     if (tw_plain_park_disabled())
         return 0;
     if (t_tw_plain_park_depth++ > 0)
-        return 1; // nested wait: the outermost bracket already parked us
-    // A fiber segment parks through the STW epoch, and a thread with no live
-    // frame has nothing a sweep could free. Both are "nothing to certify".
-    if (t_tw_cur != nullptr || !t_tw_default.walking || t_tw_default.seg == nullptr) {
+        return t_tw_park_outer_code; // nested wait: outermost already parked us
+    if (t_tw_cur != nullptr) {
+        // Issue #5991: certify a fiber-owned segment across a C++ wait that
+        // does not touch the walker frames. Publish it quiescent so a
+        // collector cross-marks it instead of waiting out the STW budget.
+        TwRootSet* set = t_tw_cur;
+        t_tw_park_fiber_set = set;
+        set->parked_epoch.store(kTwQuiescent, std::memory_order_release);
+        t_tw_cur = nullptr;
+        t_tw_park_outer_code = 2;
+        return 2;
+    }
+    // A thread with no live frame has nothing a sweep could free.
+    if (!t_tw_default.walking || t_tw_default.seg == nullptr) {
         t_tw_plain_park_depth = 0;
+        t_tw_park_outer_code = 0;
         return 0;
     }
     TwRootSet* set = t_tw_default.seg;
@@ -2254,13 +2311,44 @@ extern "C" int aura_tw_plain_park_begin() noexcept {
     t_tw_plain_body_parked = aura_fiber_body_park() != 0;
     g_tw_plain_parked_now.fetch_add(1, std::memory_order_relaxed);
     g_tw_plain_parks.fetch_add(1, std::memory_order_relaxed);
+    t_tw_park_outer_code = 1;
     return 1;
 }
 
 extern "C" void aura_tw_plain_park_end(int parked) noexcept {
-    if (parked == 0)
+    if (t_tw_plain_park_depth <= 0)
         return;
     if (--t_tw_plain_park_depth > 0)
+        return;
+    if (parked == 2) {
+        TwRootSet* set = t_tw_park_fiber_set;
+        t_tw_park_fiber_set = nullptr;
+        if (set != nullptr) {
+            t_tw_cur = set;
+            // Issue #4713 handshake: wait out a collector that observed the
+            // quiescent segment before touching the frames again.
+            for (;;) {
+                const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
+                set->parked_epoch.store(e, std::memory_order_release);
+                if (g_tw_stw_epoch.load(std::memory_order_acquire) != e)
+                    continue;
+                bool newer = false;
+                while (g_tw_stw_release.load(std::memory_order_acquire) < e) {
+                    if (g_tw_stw_epoch.load(std::memory_order_acquire) != e) {
+                        newer = true;
+                        break;
+                    }
+                    std::this_thread::yield();
+                }
+                if (!newer)
+                    break;
+            }
+        }
+        t_tw_park_outer_code = 0;
+        return;
+    }
+    t_tw_park_outer_code = 0;
+    if (parked == 0)
         return;
     // Become visible as an uncertified walker again BEFORE the fence: a sweep
     // that starts from here stands down on the counter, and one that had
@@ -14406,6 +14494,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (tier_armed && tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
                 tw_tier_name = p->resolve(callee.sym_id);
             if (tier_armed && !tw_tier_name.empty()) {
+                TwTierHookBlockingGuard tier_hook_guard;
                 if (auto tr = tw_tier_hook_4682_(
                         tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
                         cl.lifetime_version, cl.env_id,

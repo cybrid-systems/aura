@@ -1659,7 +1659,12 @@ extern "C" int aura_vector_mutate_operand_is_unpublished();
 
 Evaluator::HeapMutateGuardHandle Evaluator::maybe_auto_guard_heap_mutate(bool& ok) noexcept {
     ok = true;
-    if (any_active_mutation_boundary())
+    // Issue #5991: exit_mutation_boundary pops its checkpoint before reemit
+    // while the outermost Guard still owns workspace_mtx_. any_active_
+    // mutation_boundary() also reports the held workspace rank; keep this
+    // belt-and-suspenders skip before the non-recursive workspace lock.
+    if (any_active_mutation_boundary() ||
+        aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace))
         return {};
     // Issue #5274: a hash/vector this evaluator has not published into a
     // workspace is a local table (#5190/#5195). It must not take the

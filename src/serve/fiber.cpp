@@ -2288,6 +2288,16 @@ namespace {
     // ignores process-held and returns 0 at this-fiber depth 0).
     [[nodiscard]] bool yield_blocked_by_mutation_boundary(std::uint8_t* why_out,
                                                           bool explicit_reason = false) noexcept {
+        // Issue #5991: never allow a swap/migrate while this fiber still owns
+        // the workspace rank. Guard exit clears its held mirror/pop stack before
+        // the physical unlock, so stack/mirror alone let the lock follow the
+        // wrong OS thread on resume. The lock-order depth is held until unlock.
+        if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
+            if (why_out)
+                *why_out = 3;
+            return true;
+        }
+
         const bool hook_held = aura::messaging::g_mutation_boundary_held &&
                                aura::messaging::g_mutation_boundary_held();
         const bool this_fiber_depth = aura_evaluator_mutation_boundary_depth() > 0;

@@ -10,6 +10,7 @@
 
 #include "test_harness.hpp"
 
+#include "compiler/lock_order_audit.h"
 #include "compiler/mutation_concurrency_health.hh"
 #include "compiler/typed_mutation_audit.h"
 #include "core/capability_model.hh"
@@ -570,6 +571,59 @@ static void ac2985_6_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_2985.cpp").empty(), "2985 AC6: no invent test");
 }
 
+static void ac5991_workspace_lock_publishes_mutation_rank() {
+    std::println("\n--- #5991: WorkspaceSharedLock/UniqueLock publish Workspace rank ---");
+    {
+        CompilerService cs;
+        auto& ev = cs.evaluator();
+        CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: clean thread has no Workspace rank");
+        {
+            aura::compiler::Evaluator::WorkspaceSharedLock ws(ev);
+            CHECK(aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+                  "5991: WorkspaceSharedLock records Workspace rank");
+            CHECK(ev.any_active_mutation_boundary(),
+                  "5991: held workspace rank makes auto-guard see active boundary");
+            {
+                aura::compiler::Evaluator::WorkspaceSharedLock nested(ev);
+                CHECK(aura::compiler::lock_order::is_held(
+                          aura::compiler::lock_order::Level::Workspace),
+                      "5991: nested shared lock adopts without dropping outer rank");
+            }
+            CHECK(aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+                  "5991: outer Workspace rank survives nested scope");
+        }
+        CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: WorkspaceSharedLock dtor releases Workspace rank");
+        CHECK(!ev.any_active_mutation_boundary(),
+              "5991: auto-guard boundary flag clears after WorkspaceSharedLock");
+    }
+    {
+        CompilerService cs;
+        auto& ev = cs.evaluator();
+        {
+            auto pin = ev.pin_workspace_flat();
+            CHECK(aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+                  "5991: WorkspaceFlatPin records Workspace rank");
+            CHECK(ev.any_active_mutation_boundary(),
+                  "5991: WorkspaceFlatPin makes auto-guard see active boundary");
+        }
+        CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: WorkspaceFlatPin dtor releases Workspace rank");
+        {
+            aura::compiler::Evaluator::WorkspaceUniqueLock wu(ev);
+            CHECK(aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+                  "5991: WorkspaceUniqueLock records Workspace rank");
+            CHECK(ev.any_active_mutation_boundary(),
+                  "5991: unique workspace hold makes auto-guard see active boundary");
+        }
+        CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: WorkspaceUniqueLock dtor releases Workspace rank");
+        CHECK(!ev.any_active_mutation_boundary(),
+              "5991: boundary flag clears after WorkspaceUniqueLock");
+    }
+}
+
 } // namespace
 
 int run_test_mutation_concurrency_health() {
@@ -579,6 +633,7 @@ int run_test_mutation_concurrency_health() {
     // refuse the tick for the wrong reason.
     ac5786_serve_tick_vector_set_under_densify_fail();
     ac5992_recovery_not_poisoning_and_hard_still_rejects();
+    ac5991_workspace_lock_publishes_mutation_rank();
     ac1_vacuous_healthy();
     ac2_force_reason_and_inject();
     ac3_pure_identical();

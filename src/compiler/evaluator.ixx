@@ -3729,6 +3729,8 @@ public:
             const bool outer_exclusive =
                 ev.any_active_mutation_boundary() || Evaluator::eval_current_holds_shared_pin();
             if (!outer_exclusive) {
+                aura::compiler::lock_order::on_acquire(
+                    aura::compiler::lock_order::Level::Workspace);
                 lock_ = std::shared_lock<std::shared_mutex>(ev.workspace_mtx_);
                 owns_shared_ = true;
             }
@@ -3737,7 +3739,15 @@ public:
             pool_ = ev.workspace_pool_;
             gen_ = ev.workspace_flat_gen_.load(std::memory_order_acquire);
         }
-        ~WorkspaceFlatPin() = default;
+        ~WorkspaceFlatPin() {
+            // Issue #5991: publish/release Workspace rank with the physical
+            // shared hold so nested auto-guards and yield gates observe it.
+            if (owns_shared_ && lock_.owns_lock()) {
+                lock_.unlock();
+                aura::compiler::lock_order::on_release(
+                    aura::compiler::lock_order::Level::Workspace);
+            }
+        }
         WorkspaceFlatPin(const WorkspaceFlatPin&) = delete;
         WorkspaceFlatPin& operator=(const WorkspaceFlatPin&) = delete;
         WorkspaceFlatPin(WorkspaceFlatPin&&) noexcept = default;
@@ -22769,17 +22779,55 @@ public:
     // Issue #917 Phase 1: RAII workspace locks for C++ call sites.
     class WorkspaceSharedLock {
         std::shared_lock<std::shared_mutex> lock_;
+        bool adopted_ = false;
 
     public:
-        explicit WorkspaceSharedLock(Evaluator& ev)
-            : lock_(ev.workspace_mtx_) {}
+        explicit WorkspaceSharedLock(Evaluator& ev) {
+            if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
+                aura::compiler::lock_order::on_acquire(
+                    aura::compiler::lock_order::Level::Workspace);
+                adopted_ = true;
+                return;
+            }
+            aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
+            lock_ = std::shared_lock<std::shared_mutex>(ev.workspace_mtx_);
+        }
+        ~WorkspaceSharedLock() {
+            if (adopted_ || lock_.owns_lock()) {
+                if (lock_.owns_lock())
+                    lock_.unlock();
+                aura::compiler::lock_order::on_release(
+                    aura::compiler::lock_order::Level::Workspace);
+            }
+        }
+        WorkspaceSharedLock(const WorkspaceSharedLock&) = delete;
+        WorkspaceSharedLock& operator=(const WorkspaceSharedLock&) = delete;
     };
     class WorkspaceUniqueLock {
         std::unique_lock<std::shared_mutex> lock_;
+        bool adopted_ = false;
 
     public:
-        explicit WorkspaceUniqueLock(Evaluator& ev)
-            : lock_(ev.workspace_mtx_) {}
+        explicit WorkspaceUniqueLock(Evaluator& ev) {
+            if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
+                aura::compiler::lock_order::on_acquire(
+                    aura::compiler::lock_order::Level::Workspace);
+                adopted_ = true;
+                return;
+            }
+            aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
+            lock_ = std::unique_lock<std::shared_mutex>(ev.workspace_mtx_);
+        }
+        ~WorkspaceUniqueLock() {
+            if (adopted_ || lock_.owns_lock()) {
+                if (lock_.owns_lock())
+                    lock_.unlock();
+                aura::compiler::lock_order::on_release(
+                    aura::compiler::lock_order::Level::Workspace);
+            }
+        }
+        WorkspaceUniqueLock(const WorkspaceUniqueLock&) = delete;
+        WorkspaceUniqueLock& operator=(const WorkspaceUniqueLock&) = delete;
     };
     // Non-blocking shared lock for read paths that may be
     // called from within the IR interpreter (e.g. snapshot()

@@ -774,7 +774,7 @@ int Scheduler::await_fd_readable(int fd, int timeout_ms) {
     Fiber* self = g_current_fiber;
     const bool can_park = self != nullptr && self->owner_sched() == this && epoll_fd_ >= 0 &&
                           aura_evaluator_mutation_boundary_depth() == 0 &&
-                          aura_evaluator_mutation_boundary_held() == 0;
+                          !self->mutation_safety_snapshot().held;
     if (!can_park) {
         const auto deadline = timeout_ms < 0 ? std::chrono::steady_clock::time_point::max()
                                              : std::chrono::steady_clock::now() +
@@ -2113,8 +2113,9 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
 
     // timeout_ms == 0 or live mutation boundary (where Fiber::yield is
     // refused per #2200 / #5727): fall back to ::poll with the same budget.
-    const bool live_mutation_boundary = aura_evaluator_mutation_boundary_depth() != 0 ||
-                                        aura_evaluator_mutation_boundary_held() != 0;
+    const bool live_mutation_boundary =
+        aura_evaluator_mutation_boundary_depth() != 0 ||
+        (g_current_fiber && g_current_fiber->mutation_safety_snapshot().held);
     if (timeout_ms == 0 || live_mutation_boundary) {
         const auto deadline =
             timeout_ms < 0

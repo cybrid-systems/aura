@@ -9,6 +9,7 @@
 
 module;
 
+#include "compiler/lock_order_audit.h"
 #include "messaging_bridge.h"
 #include <array>
 #include "core/atomic_fence_port.h"
@@ -467,7 +468,15 @@ bool aura::compiler::Evaluator::any_active_mutation_boundary() const noexcept {
     // Issue #3384: route through SSOT (fiber stack on fiber, TLS slot off fiber).
     // After steal, thief TLS slot != victim TLS slot — TLS-only read would disagree
     // with active_mutation_stack().size() and the published MutationSafetySnapshot.depth.
-    return boundary_ssot_detail::boundary_depth_ssot(const_cast<Evaluator*>(this)) > 0;
+    if (boundary_ssot_detail::boundary_depth_ssot(const_cast<Evaluator*>(this)) > 0)
+        return true;
+    // Issue #5991: exit_mutation_boundary pops the mutation checkpoint before
+    // reemit/final exit while the outermost Guard still physically owns
+    // workspace_mtx_. A nested auto heap guard in that window must still see
+    // the active boundary (otherwise it re-locks the non-recursive workspace
+    // mutex and self-deadlocks). The lock-order rank stays set until the
+    // physical unlock, unlike the popped stack.
+    return aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace);
 }
 
 // Issue #417 / #1766: noexcept probe — Guard dtor calls this after

@@ -517,11 +517,11 @@ inline constexpr StringId NULL_STRING_ID = static_cast<StringId>(~0ULL);
 // g_tl_arena SSOT definition: tl_arena_tls.cpp (libaura_tl_arena.so).
 // Do not re-define here — multi-SO issue tests would get split TLS.
 
-static std::atomic<uint64_t> g_tl_arena_oom_total{0};
+static std::atomic<uint64_t> g_tl_arena_oom_total{0}; // NOLINT(misc-use-anonymous-namespace)
 
 // Resolve initial capacity: non-zero capacity wins; else env AURA_TL_ARENA_INITIAL_MB
 // (1..1024) or TLarena::kDefaultCapacity (1MB).
-static size_t tl_arena_resolve_capacity(size_t capacity) {
+static size_t tl_arena_resolve_capacity(size_t capacity) { // NOLINT(misc-use-anonymous-namespace)
     if (capacity != 0)
         return capacity;
     if (const char* env = ::aura::config::raw(::aura::config::Key::AURA_TL_ARENA_INITIAL_MB)) {
@@ -680,7 +680,8 @@ void tl_arena_pop(TLarena* arena) {
 // (locks are taken, not bypassed). Exposed via aura_bypass_count() for
 // future jit:metrics observability (#157 AC: "jit:metrics can report
 // mutation protocol violations avoided").
-static std::atomic<uint64_t> g_workspace_mtx_bypass_count{0};
+static std::atomic<uint64_t> g_workspace_mtx_bypass_count{
+    0}; // NOLINT(misc-use-anonymous-namespace)
 
 extern "C" uint64_t aura_bypass_count() {
     return g_workspace_mtx_bypass_count.load(std::memory_order_relaxed);
@@ -1565,6 +1566,21 @@ static std::atomic<std::uint64_t> g_closure_reuse_total{0};
 // aura_set_lock_hooks installs them (stdin / unit tests). Without
 // this mutex, concurrent free/alloc races (double-free).
 static std::shared_mutex g_closure_table_mtx;
+
+// Issue #5991: callers that already hold the Workspace rank (e.g. a
+// MutationBoundaryGuard exit driving reemit) must never block on the
+// Closures rank: JIT runtime paths acquire g_closure_table_mtx then
+// workspace, so waiting here would invert Workspace -> Closures and
+// ABBA-deadlock. Reemit/remount helpers are opportunistic; under a
+// Workspace hold try_lock and skip this pass on contention.
+static bool lock_closure_table_under_workspace(std::unique_lock<std::shared_mutex>& out) noexcept {
+    out = std::unique_lock<std::shared_mutex>(g_closure_table_mtx, std::defer_lock);
+    if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
+        return out.try_lock();
+    }
+    out.lock();
+    return true;
+}
 
 // Issue #2128: host/test hooks for MustDeoptBeforeNextCall (after mtx).
 extern "C" void aura_closure_set_must_deopt(std::int64_t closure_id, int v) {
@@ -2965,7 +2981,9 @@ extern "C" void aura_sync_remount_named_live_closures(std::uint64_t* ok_count,
     std::uint64_t fail = 0;
 
     {
-        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+        std::unique_lock<std::shared_mutex> tlock;
+        if (!lock_closure_table_under_workspace(tlock))
+            return;
         aura_lock_workspace_write();
 
         const std::size_t nslots = g_closure_func_ids.size();
@@ -3094,7 +3112,9 @@ extern "C" void aura_sync_remount_anon_live_closures(std::uint64_t* ok_count,
     std::uint64_t fail = 0;
 
     {
-        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+        std::unique_lock<std::shared_mutex> tlock;
+        if (!lock_closure_table_under_workspace(tlock))
+            return;
         aura_lock_workspace_write();
 
         const std::size_t nslots = g_closure_func_ids.size();
@@ -3163,7 +3183,9 @@ extern "C" void aura_sync_remount_anon_captured_live_closures(std::uint64_t* ok_
     std::uint64_t fail = 0;
 
     {
-        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+        std::unique_lock<std::shared_mutex> tlock;
+        if (!lock_closure_table_under_workspace(tlock))
+            return;
         aura_lock_workspace_write();
 
         const std::size_t nslots = g_closure_func_ids.size();
@@ -3367,7 +3389,9 @@ extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
     }
 
     {
-        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+        std::unique_lock<std::shared_mutex> tlock;
+        if (!lock_closure_table_under_workspace(tlock))
+            return;
         aura_lock_workspace_write();
 
         const std::size_t nslots = g_closure_func_ids.size();
@@ -3659,7 +3683,9 @@ extern "C" void aura_pure_anon_bg_remount_drain(std::uint64_t max_n) noexcept {
     std::uint64_t ok = 0;
     std::uint64_t fail = 0;
     {
-        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+        std::unique_lock<std::shared_mutex> tlock;
+        if (!lock_closure_table_under_workspace(tlock))
+            return;
         aura_lock_workspace_write();
         const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
         const std::uint64_t table_epoch = aura_aot_func_table_epoch();
@@ -4014,7 +4040,23 @@ extern "C" void aura_residual_live_closure_remount_tick(std::uint64_t budget) {
     std::uint64_t prefer_hit = 0;
     bool prefer_entered = false;
     {
-        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+        // Issue #5991: a MutationBoundaryGuard exit holds workspace_mtx_
+        // (Workspace rank) and drives remount under it. Waiting here for
+        // g_closure_table_mtx (Closures rank) inverts the canonical
+        // Workspace -> Closures order against JIT runtime paths that hold
+        // the closure table and take workspace (ABBA deadlock). Remount is
+        // opportunistic: under an existing Workspace hold, try_lock the
+        // table and skip this tick on contention; later ticks heal.
+        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx, std::defer_lock);
+        if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
+            if (!tlock.try_lock()) {
+                g_residual_remount_budget_skip_total.fetch_add(1, std::memory_order_relaxed);
+                aura_bump_residual_remount_totals(/*ok=*/0, /*budget_skip=*/1);
+                return;
+            }
+        } else {
+            tlock.lock();
+        }
         aura_lock_workspace_write();
 
         const std::size_t nslots = g_closure_func_ids.size();
@@ -4260,7 +4302,13 @@ extern "C" void aura_sync_remount_covered_named_live_closures(std::uint64_t mask
     std::uint64_t fail = 0;
     std::uint64_t leftover = 0;
     {
-        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+        std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx, std::defer_lock);
+        if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
+            if (!tlock.try_lock())
+                return;
+        } else {
+            tlock.lock();
+        }
         aura_lock_workspace_write();
 
         const std::size_t nslots = g_closure_func_ids.size();
@@ -4488,7 +4536,9 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
     const std::uint64_t live_env = aura_get_aot_live_env_frame_version();
     const bool name_fallback = g_remap_name_fallback_enabled.load(std::memory_order_acquire);
 
-    std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
+    std::unique_lock<std::shared_mutex> tlock;
+    if (!lock_closure_table_under_workspace(tlock))
+        return 0;
     aura_lock_workspace_write();
 
     // Ensure parallel vectors are sized (older snapshots / tests).
