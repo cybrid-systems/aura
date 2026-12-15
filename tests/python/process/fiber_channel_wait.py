@@ -94,5 +94,48 @@ class FiberChannelWait5921(unittest.TestCase):
         self.assertIn("msg=go", r.stdout)
 
 
+FLOAT_PAYLOAD_SRC = r"""
+(define ch (channel:create 256))
+(define (worker)
+  (lambda ()
+    (let loop ((i 0))
+      (if (< i 200)
+        (begin
+          (channel:send ch (list i (+ 5000.5 i) (+ 0.25 i) (* -1.0 i)))
+          (loop (+ i 1)))
+        #t))))
+(define f (fiber:spawn (worker)))
+(fiber:join f)
+(let churn ((i 0) (x 0.0))
+  (if (< i 300000)
+    (churn (+ i 1) (+ x 1.25))
+    #f))
+(let loop ((i 0) (bad 0))
+  (if (< i 200)
+    (let ((row (channel:recv ch)))
+      (let ((ok (and (= (car (cdr row)) (+ 5000.5 (car row)))
+                     (= (car (cdr (cdr row))) (+ 0.25 (car row)))
+                     (= (car (cdr (cdr (cdr row)))) (* -1.0 (car row))))))
+        (loop (+ i 1) (+ bad (if ok 0 1)))))
+    (begin (display "bad=") (display bad) (newline))))
+"""
+
+
+class FiberChannelFloat5993(unittest.TestCase):
+    def test_channel_list_boxed_floats_survive_sender_exit_and_gc(self) -> None:
+        """Issue #5993: channel:send deep-copies boxed float values, not their
+        sender-pool slot indexes (a queued list kept 5027.0's old index after
+        the worker exited and GC reused the float slot)."""
+        r = subprocess.run(
+            [str(AURA_BIN), "--quiet", "-e", FLOAT_PAYLOAD_SRC],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=_env(),
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("bad=0", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

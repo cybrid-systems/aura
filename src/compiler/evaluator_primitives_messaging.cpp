@@ -819,8 +819,9 @@ namespace {
     // body's heap, so it cannot be delivered to another body.
     bool channel_message_from_immediate(const EvalValue& v, ChannelMessage& out) {
         // low2 == 01 is a Ref (pool-indexed heap type); every other encoding
-        // is an immediate word (fixnum / float / #f / #t / void / symbol).
-        if ((v.val & 0x3) == 1)
+        // is an immediate word (fixnum / #f / #t / void / symbol). Boxed floats
+        // are pool-indexed too (#5993): they take the value-copy codec path.
+        if ((v.val & 0x3) == 1 || is_float(v))
             return false;
         out.kind = ChannelMessage::Kind::kImmediate;
         out.raw = v.val;
@@ -1356,8 +1357,10 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
     // closure (or any other Ref with body-local state) is still rejected
     // loudly, at any depth. The datum kind rides in ChannelMessage::kind as
     // a value beyond kImmediate, local to this TU.
-    //   'I' u64 raw | 'S' u64 n bytes | 'L' u64 n elems... tail
+    //   'I' u64 raw | 'F' f64 bits | 'S' u64 n bytes | 'L' u64 n elems... tail
     //   'V' u64 n elems... | 'H' u64 n (key value)... | 'B' u64 n bytes (#5711)
+    // A boxed float is a pool index, not an immediate double: copy its value
+    // bits ('F'), never the sender's slot index (#5993).
     constexpr int kChannelDatumMaxDepth4763 = 256;
     constexpr std::size_t kChannelDatumMaxNodes4763 = 4'000'000;
     MessagingChannelCodec codec;
@@ -1389,6 +1392,18 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                 out.push_back('S');
                 put_u64(text.size());
                 out.append(text);
+                return true;
+            }
+            if (is_float(v)) {
+                // Issue #5993: a boxed float is a global-pool slot index. The
+                // sender frame / fiber can die before channel:recv runs, so a
+                // queued raw index is reclaimed and reused (5027.0 -> 15.0).
+                // Copy the double value into the self-contained message.
+                const double d = types::as_float(v);
+                std::uint64_t bits = 0;
+                std::memcpy(&bits, &d, sizeof(bits));
+                out.push_back('F');
+                put_u64(bits);
                 return true;
             }
             if ((v.val & 0x3) != 1) { // immediate word
@@ -1516,6 +1531,15 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
             switch (tag) {
                 case 'I':
                     return EvalValue{static_cast<std::int64_t>(get_u64())};
+                case 'F': {
+                    const std::uint64_t bits = get_u64();
+                    double d = 0.0;
+                    std::memcpy(&d, &bits, sizeof(d));
+                    codec_inflight_roots::CreationGuard guard;
+                    const EvalValue fv = make_float(d);
+                    codec_inflight_roots::push(frame.id(), fv.val);
+                    return fv;
+                }
                 case 'S': {
                     const auto n = static_cast<std::size_t>(get_u64());
                     std::string text = in.substr(std::min(pos, in.size()), n);

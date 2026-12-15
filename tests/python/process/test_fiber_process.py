@@ -186,6 +186,11 @@ CASES = (
         "test_long_recv_leaves_sibling_fibers_running",
         "fiber_channel_wait.FiberChannelWait5921.test_long_recv_leaves_sibling_fibers_running",
     ),
+    (
+        5993,
+        "channel list boxed floats survive sender exit and GC",
+        "fiber_channel_wait.FiberChannelFloat5993.test_channel_list_boxed_floats_survive_sender_exit_and_gc",
+    ),
 )
 
 
