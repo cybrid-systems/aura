@@ -69,6 +69,17 @@ class GcBlockedWait5920(unittest.TestCase):
                 self.assertEqual(full, [], f"{len(full)} full blocked-wait cycles in the trace")
                 totals = sorted(e["dur_us"] for e in stw if e.get("phase") == "total")
                 self.assertGreater(len(totals), 20, "expected incremental slices in the trace")
+                phase_events = [e for e in stw if e.get("phase") != "total"]
+                for total in (e for e in stw if e.get("phase") == "total"):
+                    inside = {
+                        e.get("phase")
+                        for e in phase_events
+                        if e["start_us"] >= total["start_us"] and e["end_us"] <= total["end_us"]
+                    }
+                    self.assertFalse(
+                        "roots" in inside and "sweep" in inside,
+                        "remark budget leaked into a sweep in the same STW slice",
+                    )
                 p99 = totals[min(len(totals) - 1, int(0.99 * (len(totals) - 1)))]
                 sample = (p99, max(totals))
                 if best is None or sample[0] < best[0]:

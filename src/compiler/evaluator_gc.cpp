@@ -5669,6 +5669,10 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.freed_vecs = 0;
             st.freed_cells = 0;
             st.freed_floats = 0;
+            // Issue #5923 grants remark a fresh deadline to finish its
+            // root scan; that extension must not leak into Sweeping in
+            // the same STW slice (bounded blocked-wait slices).
+            deadline_us = std::min(deadline_us, aura::gc_trace::now_steady_us());
         }
 
         st.remark_roots_done = true;
