@@ -385,20 +385,35 @@ int run_subtree_counter_1848() {
         CHECK(!src.empty(), "read compile_06.cpp");
         CHECK(src.find("#1848") != std::string::npos, "cites #1848");
 
+        // #5991: the readers take the rank-publishing WorkspaceSharedLock
+        // RAII guard, which wraps shared_lock on workspace_mtx_.
+        std::string ev_src;
+        for (const char* p : {"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"}) {
+            ev_src = read_file(p);
+            if (!ev_src.empty())
+                break;
+        }
+        CHECK(!ev_src.empty(), "read evaluator.ixx");
+        auto lock_pos = ev_src.find("class WorkspaceSharedLock");
+        CHECK(lock_pos != std::string::npos, "WorkspaceSharedLock present");
+        auto lock_win = ev_src.substr(lock_pos, 900);
+        CHECK(lock_win.find("shared_lock") != std::string::npos,
+              "WorkspaceSharedLock takes shared_lock");
+        CHECK(lock_win.find("workspace_mtx_") != std::string::npos,
+              "WorkspaceSharedLock locks workspace_mtx_");
+
         auto gen_pos = src.find("\"compile:subtree-generation\"");
         CHECK(gen_pos != std::string::npos, "subtree-generation present");
         auto gen_win = src.substr(gen_pos, 900);
-        CHECK(gen_win.find("shared_lock") != std::string::npos, "generation uses shared_lock");
-        CHECK(gen_win.find("workspace_mtx_") != std::string::npos,
-              "generation locks workspace_mtx_");
+        CHECK(gen_win.find("WorkspaceSharedLock") != std::string::npos,
+              "generation uses WorkspaceSharedLock");
         CHECK(gen_win.find("subtree_generation") != std::string::npos, "calls subtree_generation");
 
         auto cnt_pos = src.find("\"compile:subtree-bump-count\"");
         CHECK(cnt_pos != std::string::npos, "subtree-bump-count present");
         auto cnt_win = src.substr(cnt_pos, 700);
-        CHECK(cnt_win.find("shared_lock") != std::string::npos, "bump-count uses shared_lock");
-        CHECK(cnt_win.find("workspace_mtx_") != std::string::npos,
-              "bump-count locks workspace_mtx_");
+        CHECK(cnt_win.find("WorkspaceSharedLock") != std::string::npos,
+              "bump-count uses WorkspaceSharedLock");
         CHECK(cnt_win.find("subtree_bump_count") != std::string::npos, "calls subtree_bump_count");
     }
 

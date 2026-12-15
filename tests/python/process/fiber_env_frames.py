@@ -89,7 +89,11 @@ class EnvFrameFiberChurn(unittest.TestCase):
         self.assertEqual(spawned, 20000)
         # The true live set is the top-level program, not one frame per fiber.
         self.assertLess(live, 500, f"live={live} slots={slots}")
-        self.assertLess(slots, 5000, f"arena grew to {slots}")
+        # slots is the append-only high-water; how many allocations land before
+        # the paced sweep depends on GC timing and runner load. The #5099 path
+        # grew past one slot per captured frame (tens of thousands), so half
+        # the fiber count still catches that without a timing-sensitive cutoff.
+        self.assertLess(slots, spawned // 2, f"arena grew to {slots}")
         per = reclaimed / spawned
         # Old path: ~318 reclamations per fiber. A handful of capture frames
         # per fiber, each counted once, stays under this bound.
