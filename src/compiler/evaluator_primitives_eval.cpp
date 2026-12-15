@@ -264,9 +264,10 @@ RegSplitParts::run_workspace_typecheck(Evaluator& ev) {
     // Re-taking a shared_lock on the same non-recursive mutex is EDEADLK
     // (`Resource deadlock avoided`) — same reason agent.cpp uses
     // run_typecheck_no_lock() mid-boundary.
-    std::shared_lock<std::shared_mutex> rlock;
-    if (ev.mutation_boundary_depth() == 0 && !ev.mutation_boundary_held())
-        rlock = std::shared_lock<std::shared_mutex>(ev.workspace_mtx_);
+    std::optional<Evaluator::WorkspaceSharedLock> rlock;
+    if (ev.mutation_boundary_depth() == 0 && !ev.mutation_boundary_held() &&
+        !ev.any_active_mutation_boundary())
+        rlock.emplace(ev);
     std::atomic_ref<std::uint64_t>(ev.coverage_counters_[1])
         .fetch_add(1, std::memory_order_relaxed);
     if (!ev.workspace_flat_ || !ev.workspace_pool_)
@@ -2658,7 +2659,7 @@ void RegSplitParts::register_mutate_check_primitive(PrimRegistrar add, Evaluator
 
             // (2) Workspace source snapshot (read-only; no mutation).
             {
-                std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+                Evaluator::WorkspaceSharedLock rlock(ev);
                 if (ev.workspace_flat_ && ev.workspace_pool_ &&
                     ev.workspace_flat_->root != aura::ast::NULL_NODE &&
                     ev.workspace_flat_->root < ev.workspace_flat_->size() &&

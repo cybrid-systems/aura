@@ -1272,7 +1272,7 @@ void RegSplitParts::register_ast_introspection_primitives(PrimRegistrar add, Eva
     // dirty-list read would be racy in a non-locked
     // implementation; the shared_lock makes the read atomic.
     ObservabilityPrims::register_stats_impl("ast:version", [&ev](const auto&) -> EvalValue {
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         if (!ev.workspace_flat_ || !ev.workspace_pool_)
             return make_void();
 
@@ -1333,7 +1333,7 @@ void RegSplitParts::register_ast_introspection_primitives(PrimRegistrar add, Eva
     //   EDSL benchmark (edsl-snapshot-multi etc.) hits 'unbound
     //   variable: ast:defs' otherwise.
     ObservabilityPrims::register_stats_impl("ast:defs", [&ev](const auto&) -> EvalValue {
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         if (!ev.workspace_flat_ || !ev.workspace_pool_)
             return make_void();
         auto& flat = *ev.workspace_flat_;
@@ -1367,7 +1367,7 @@ void RegSplitParts::register_ast_introspection_primitives(PrimRegistrar add, Eva
     //   (#108 part 2) Same fix as ast:defs. Documented in
     //   adaptive.aura but never wired up.
     ObservabilityPrims::register_stats_impl("ast:nodes", [&ev](const auto&) -> EvalValue {
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         if (!ev.workspace_flat_)
             return make_void();
         auto& flat = *ev.workspace_flat_;
@@ -1383,7 +1383,7 @@ void RegSplitParts::register_ast_introspection_primitives(PrimRegistrar add, Eva
     //   → integer FlatAST size without allocating an O(N) id list.
     //   Prefer over (length (stats:get "ast:nodes")) at large N.
     ObservabilityPrims::register_stats_impl("ast:node-count", [&ev](const auto&) -> EvalValue {
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         if (!ev.workspace_flat_)
             return make_int(0);
         return make_int(static_cast<std::int64_t>(ev.workspace_flat_->size()));
@@ -1391,7 +1391,7 @@ void RegSplitParts::register_ast_introspection_primitives(PrimRegistrar add, Eva
     // (ast:def-count) — Issue #2737 companion: top-level define count O(N) walk
     // but no pair-list allocation (returns a single int).
     ObservabilityPrims::register_stats_impl("ast:def-count", [&ev](const auto&) -> EvalValue {
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         if (!ev.workspace_flat_ || !ev.workspace_pool_)
             return make_int(0);
         auto& flat = *ev.workspace_flat_;
@@ -2254,7 +2254,7 @@ void RegSplitParts::register_ast_node_maintenance_primitives(PrimRegistrar add, 
     // node_gen_ / parent-child span consistency. Returns a hash with
     // violations, generation, live-nodes, free-slots.
     ev.primitives().add_hidden("qr:validate-post-restore", [&ev](const auto&) -> EvalValue {
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         if (!ev.workspace_flat_)
             return make_void();
         auto report = ev.workspace_flat_->validate_post_restore();
@@ -2284,7 +2284,7 @@ void RegSplitParts::register_ast_node_maintenance_primitives(PrimRegistrar add, 
     // (ast:node-lifecycle-stats) — fragmentation + counter hash.
     ObservabilityPrims::register_stats_impl(
         "ast:node-lifecycle-stats", [&ev](const auto&) -> EvalValue {
-            std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+            Evaluator::WorkspaceSharedLock rlock(ev);
             if (!ev.workspace_flat_)
                 return make_void();
             auto stats = ev.workspace_flat_->node_lifecycle_stats();

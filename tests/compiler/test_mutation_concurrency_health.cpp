@@ -621,6 +621,14 @@ static void ac5991_workspace_lock_publishes_mutation_rank() {
               "5991: WorkspaceUniqueLock dtor releases Workspace rank");
         CHECK(!ev.any_active_mutation_boundary(),
               "5991: boundary flag clears after WorkspaceUniqueLock");
+        ev.lock_workspace_shared();
+        CHECK(aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: C-ABI shared workspace lock records Workspace rank");
+        CHECK(ev.any_active_mutation_boundary(),
+              "5991: C-ABI shared lock makes auto-guard see active boundary");
+        ev.unlock_workspace_shared();
+        CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: C-ABI shared workspace unlock releases rank");
     }
 }
 

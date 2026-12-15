@@ -3556,7 +3556,7 @@ void CompilePrims::register_compile_p36(PrimRegistrar add, Evaluator& ev) {
             return list;
         };
         if (have_report) {
-            std::unique_lock<std::shared_mutex> wlock(ev.workspace_mtx_);
+            Evaluator::WorkspaceUniqueLock wlock(ev);
             auto* ws = ev.workspace_flat();
             if (!ws)
                 return make_void();
@@ -3589,7 +3589,7 @@ void CompilePrims::register_compile_p36(PrimRegistrar add, Evaluator& ev) {
             }
             return collect(*ws);
         }
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         auto* ws = ev.workspace_flat();
         if (!ws)
             return make_void();
@@ -3628,7 +3628,7 @@ void CompilePrims::register_compile_p37(PrimRegistrar add, Evaluator& ev) {
         (void)a;
         // Issue #1816: shared_lock over verification_dirty_ scan
         // (same race class as verify:coverage-holes).
-        std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+        Evaluator::WorkspaceSharedLock rlock(ev);
         auto* ws = ev.workspace_flat();
         if (!ws)
             return make_void();
@@ -5136,7 +5136,7 @@ void CompilePrims::register_compile_p52(PrimRegistrar add, Evaluator& ev) {
                                     "usage: (compile:subtree-generation subtree-root-id)");
             const auto id = static_cast<aura::ast::NodeId>(as_int(a[0]));
             // Issue #1848: shared vs #1847 Guard unique_lock.
-            std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+            Evaluator::WorkspaceSharedLock rlock(ev);
             if (!ev.workspace_flat_)
                 return make_int(0);
             return make_int(static_cast<std::int64_t>(ev.workspace_flat_->subtree_generation(id)));
@@ -5162,7 +5162,7 @@ void CompilePrims::register_compile_p53(PrimRegistrar add, Evaluator& ev) {
     ObservabilityPrims::register_stats_impl(
         "compile:subtree-bump-count", [&ev](const auto&) -> EvalValue {
             // Issue #1848: shared vs #1847 Guard unique_lock.
-            std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
+            Evaluator::WorkspaceSharedLock rlock(ev);
             if (!ev.workspace_flat_)
                 return make_int(0);
             return make_int(static_cast<std::int64_t>(ev.workspace_flat_->subtree_bump_count()));
