@@ -3170,6 +3170,12 @@ public:
     // arena/workspace teardown. Bounded best-effort — same contract as
     // cleanup_orch_agents. Defined in evaluator_primitives_messaging.cpp.
     void drain_thread_fibers() noexcept;
+    // Fiber TenantScope lifecycle: a thread-local resume scope may outlive
+    // the Evaluator it points at when a test/fiber installs the resume scope
+    // directly on the host thread. Release/drop only the current thread's
+    // scope when it belongs to this dying Evaluator, before its members tear
+    // down. Defined in evaluator_fiber_mutation.cpp.
+    void release_thread_tenant_scope_for_this() noexcept;
     // Issue #67: destructor walks modules_ and runs each env's
     // destructor to free their std::vector bindings_ heap allocations.
     // Without this, arena-allocated Envs leak at process exit (the
@@ -11772,6 +11778,12 @@ private:
     // Issue #3010: writing true under production requires TenantAdmin
     // or wildcard (security:set-tenant-principal! + set_tenant_principal).
     bool allow_cross_tenant_ = false;
+    // Fiber TenantScope lifecycle: shared liveness token for scopes
+    // that may outlive their Evaluator (fiber resume scopes are stored in
+    // thread_local state). Clearing it in ~Evaluator makes a stale release
+    // a no-op instead of writing into a reused/freed stack address.
+    std::shared_ptr<std::atomic<bool>> tenant_scope_alive_ =
+        std::make_shared<std::atomic<bool>>(true);
 
 public:
     // Issue #3457: CompilerService arena compact cannot reach the private
@@ -12527,6 +12539,7 @@ public:
         TenantScope& operator=(const TenantScope&) = delete;
         TenantScope(TenantScope&& o) noexcept
             : ev_(o.ev_)
+            , alive_(std::move(o.alive_))
             , prev_tenant_(o.prev_tenant_)
             , prev_allow_cross_(o.prev_allow_cross_)
             , scope_tenant_(o.scope_tenant_)
@@ -12539,11 +12552,13 @@ public:
         }
         TenantScope& operator=(TenantScope&&) = delete;
         void release() noexcept;
+        [[nodiscard]] Evaluator* evaluator() const noexcept { return ev_; }
         [[nodiscard]] std::uint32_t fiber_id() const noexcept { return fiber_id_; }
         [[nodiscard]] std::uint64_t previous_tenant() const noexcept { return prev_tenant_; }
 
     private:
         Evaluator* ev_ = nullptr;
+        std::shared_ptr<std::atomic<bool>> alive_;
         std::uint64_t prev_tenant_ = 0;
         // Issue #2659: snapshot of Evaluator::allow_cross_tenant_ before
         // the TenantScope ctor rewrote it.

@@ -512,6 +512,14 @@ void* Evaluator::ensure_type_registry() {
 extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev);
 
 Evaluator::~Evaluator() {
+    // Fiber TenantScope lifecycle: a resume scope left in thread_local
+    // storage by a direct hook call (or host-thread fiber) must be released
+    // while this Evaluator is still alive; otherwise the next scope install
+    // destroys the stale object and writes its saved tenant through a
+    // dangling Evaluator* into the new stack object (e.g. granted_capabilities_).
+    release_thread_tenant_scope_for_this();
+    if (tenant_scope_alive_)
+        tenant_scope_alive_->store(false, std::memory_order_release);
     // Issue #5924: the inline error push may not see this store once the
     // members start tearing down; drop the registry entry first.
     primitives_detail::unregister_primitive_error_store(&error_values_);

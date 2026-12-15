@@ -2680,6 +2680,7 @@ void Evaluator::set_tenant_principal(std::uint64_t tenant_id, std::string_view /
 Evaluator::TenantScope::TenantScope(Evaluator& ev, std::uint64_t tenant_id, std::string_view name,
                                     bool allow_cross) noexcept
     : ev_(&ev)
+    , alive_(ev.tenant_scope_alive_)
     , prev_tenant_(ev.capability_tenant_id())
     , prev_allow_cross_(ev.allow_cross_tenant_)
     , scope_tenant_(tenant_id)
@@ -2705,6 +2706,10 @@ Evaluator::TenantScope::~TenantScope() noexcept {
 void Evaluator::TenantScope::release() noexcept {
     if (!active_ || !ev_)
         return;
+    if (alive_ && !alive_->load(std::memory_order_acquire)) {
+        active_ = false;
+        return;
+    }
     // Issue #3458: cascade-revoke SessionBound grants bound to the SCOPE
     // principal (scope_tenant_) keyed at the mid captured at enter
     // (scope_mid_) — not (prev_tenant_, live epoch). Issue #3142 froze the

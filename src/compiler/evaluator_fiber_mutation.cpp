@@ -4208,6 +4208,17 @@ extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noex
                                                  /*allow_cross=*/false);
 }
 
+void Evaluator::release_thread_tenant_scope_for_this() noexcept {
+    if (!g_fiber_tenant_scope || g_fiber_tenant_scope->evaluator() != this)
+        return;
+    g_fiber_tenant_scope->release();
+    g_fiber_tenant_scope.reset();
+    if (g_fiber_quota_tenant_bound) {
+        aura::core::resource_quota::set_current_quota_tenant(g_fiber_prev_quota_tenant);
+        g_fiber_quota_tenant_bound = false;
+    }
+}
+
 extern "C" void aura_fiber_release_tenant_scope_after_yield() noexcept {
     // Release the scope first. Issue #4279: TenantScope::release restores
     // the quota TLS it snapshotted at enter (the post-#3668 bind). The
