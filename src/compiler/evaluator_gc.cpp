@@ -5885,13 +5885,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 continue; // already old
                             if (mk == 2) {
                                 st.seen_pair[i] = 1; // promote surviving young -> old
-                                pair_on_freelist_.clear(i);
+                                if (pair_on_freelist_.get(i))
+                                    pair_on_freelist_.clear(i);
                                 ++st.sticky_new_live_pairs;
                                 ++st.sticky_old_pairs;
                                 continue;
                             }
                             if (pair_arena_owner_.get(i) != 0) {
-                                pair_on_freelist_.clear(i);
+                                if (pair_on_freelist_.get(i))
+                                    pair_on_freelist_.clear(i);
                                 continue;
                             }
                             if (pair_on_freelist_.get(i))
@@ -5930,8 +5932,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                     const std::size_t end = std::min(pair_n, st.sweep_cursor + sweep_chunk_cap);
                     for (std::size_t i = st.sweep_cursor; i < end; ++i) {
                         if (st.seen_pair[i]) {
-                            st.seen_pair[i] = 1;
-                            pair_on_freelist_.clear(i);
+                            if (st.seen_pair[i] != 1)
+                                st.seen_pair[i] = 1;
+                            // Live slots are almost never on the freelist; skip the
+                            // locked RMW on the common path (S2 sweep pause).
+                            if (pair_on_freelist_.get(i))
+                                pair_on_freelist_.clear(i);
                             ++st.live_pairs;
                             ++st.sticky_marked_pairs_full;
                             if (sticky_eval_enabled()) {
@@ -5945,7 +5951,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                             continue;
                         }
                         if (pair_arena_owner_.get(i) != 0) {
-                            pair_on_freelist_.clear(i);
+                            if (pair_on_freelist_.get(i))
+                                pair_on_freelist_.clear(i);
                             ++st.live_pairs;
                             continue;
                         }
