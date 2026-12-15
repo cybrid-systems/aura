@@ -22728,6 +22728,30 @@ public:
         thread_local std::uint32_t depth = 0;
         return depth;
     }
+    static bool& workspace_lock_phys_read_tls() noexcept {
+        static thread_local bool v = false;
+        return v;
+    }
+    static bool& workspace_lock_phys_write_tls() noexcept {
+        static thread_local bool v = false;
+        return v;
+    }
+    static std::uint32_t& workspace_lock_adopt_shared_count_tls() noexcept {
+        static thread_local std::uint32_t v = 0;
+        return v;
+    }
+    static std::uint32_t& workspace_lock_adopt_unique_count_tls() noexcept {
+        static thread_local std::uint32_t v = 0;
+        return v;
+    }
+    static void drain_workspace_adopt_layers_tls() noexcept {
+        while (workspace_lock_adopt_depth_tls() > 0) {
+            --workspace_lock_adopt_depth_tls();
+            aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
+        }
+        workspace_lock_adopt_shared_count_tls() = 0;
+        workspace_lock_adopt_unique_count_tls() = 0;
+    }
     // Issue #4407: test observe of the C-ABI adopt nest. Not a query key.
     [[nodiscard]] static std::uint32_t workspace_lock_adopt_depth_for_test() noexcept {
         return workspace_lock_adopt_depth_tls();
@@ -22739,14 +22763,27 @@ public:
         if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
             aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
             ++workspace_lock_adopt_depth_tls();
+            ++workspace_lock_adopt_shared_count_tls();
             return;
         }
         aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
         workspace_mtx_.lock_shared();
+        workspace_lock_phys_read_tls() = true;
     }
     void unlock_workspace_shared() {
-        if (workspace_lock_adopt_depth_tls() > 0) {
+        // Issue #5991: a physical shared ownership must release the physical
+        // mutex even if a stale adopt counter remains on this thread. Prefer
+        // adopt depth only when this call did not acquire the physical lock.
+        if (workspace_lock_adopt_shared_count_tls() > 0) {
+            --workspace_lock_adopt_shared_count_tls();
             --workspace_lock_adopt_depth_tls();
+            aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
+            return;
+        }
+        if (workspace_lock_phys_read_tls()) {
+            workspace_lock_phys_read_tls() = false;
+            workspace_mtx_.unlock_shared();
+            drain_workspace_adopt_layers_tls();
             aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
             return;
         }
@@ -22768,14 +22805,24 @@ public:
         if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
             aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
             ++workspace_lock_adopt_depth_tls();
+            ++workspace_lock_adopt_unique_count_tls();
             return;
         }
         aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
         workspace_mtx_.lock();
+        workspace_lock_phys_write_tls() = true;
     }
     void unlock_workspace_unique() {
-        if (workspace_lock_adopt_depth_tls() > 0) {
+        if (workspace_lock_adopt_unique_count_tls() > 0) {
+            --workspace_lock_adopt_unique_count_tls();
             --workspace_lock_adopt_depth_tls();
+            aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
+            return;
+        }
+        if (workspace_lock_phys_write_tls()) {
+            workspace_lock_phys_write_tls() = false;
+            workspace_mtx_.unlock();
+            drain_workspace_adopt_layers_tls();
             aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
             return;
         }
@@ -22857,6 +22904,7 @@ public:
         if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
             aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
             ++workspace_lock_adopt_depth_tls();
+            ++workspace_lock_adopt_shared_count_tls();
             return true;
         }
         aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
@@ -22872,6 +22920,7 @@ public:
         if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
             aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
             ++workspace_lock_adopt_depth_tls();
+            ++workspace_lock_adopt_unique_count_tls();
             return true;
         }
         aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);

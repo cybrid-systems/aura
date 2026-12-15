@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "compiler/lock_order_audit.h"
 #include <atomic>               // Issue #4717: atomic_ref coverage counters
 #include "rebind_phase_stats.h" // per-phase rebind timing (opt-in)
 
@@ -2786,6 +2787,8 @@ void RegSplitParts::register_typecheck_incremental_primitive(PrimRegistrar add, 
     // mutations because the type checker only walks the dirty
     // subtree. The win scales with workspace size.
     add("typecheck-incremental", [&ev](const auto& a) -> EvalValue {
+        ::aura::compiler::lock_order::AuditScope ws_rank(
+            ::aura::compiler::lock_order::Level::Workspace);
         std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
         std::atomic_ref<std::uint64_t>(ev.coverage_counters_[1])
             .fetch_add(1, std::memory_order_relaxed);

@@ -629,6 +629,27 @@ static void ac5991_workspace_lock_publishes_mutation_rank() {
         ev.unlock_workspace_shared();
         CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
               "5991: C-ABI shared workspace unlock releases rank");
+        ev.lock_workspace_shared();
+        ev.lock_workspace_shared(); // adopt under physical shared hold
+        ev.unlock_workspace_shared();
+        CHECK(aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: nested adopt unlock must not release outer physical shared hold");
+        ev.unlock_workspace_shared();
+        CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: outer physical shared unlock clears rank after nested adopt");
+        {
+            aura::compiler::Evaluator::WorkspaceSharedLock ws(ev);
+            {
+                auto nested_pin = ev.pin_workspace_flat();
+                CHECK(aura::compiler::lock_order::is_held(
+                          aura::compiler::lock_order::Level::Workspace),
+                      "5991: pin under SharedLock adopts without dropping rank");
+            }
+            CHECK(aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+                  "5991: SharedLock rank survives nested pin scope");
+        }
+        CHECK(!aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace),
+              "5991: SharedLock releases rank after nested pin");
     }
 }
 

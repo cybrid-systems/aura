@@ -7969,22 +7969,14 @@ public:
         // the workspace hold is released before value_cells/ir_cache_gate_.
         struct WorkspaceHold {
             Evaluator& ev;
-            bool held = false;
+            std::optional<Evaluator::WorkspaceSharedLock> lock_guard;
             explicit WorkspaceHold(Evaluator& e)
                 : ev(e) {}
             void lock() {
-                if (!held) {
-                    ev.lock_workspace_shared();
-                    held = true;
-                }
+                if (!lock_guard)
+                    lock_guard.emplace(ev);
             }
-            void release() {
-                if (held) {
-                    ev.unlock_workspace_shared();
-                    held = false;
-                }
-            }
-            ~WorkspaceHold() { release(); }
+            void release() { lock_guard.reset(); }
         } workspace_hold(evaluator_);
         workspace_hold.lock();
         std::scoped_lock lower_lock(tw_lower_mu_4682_);
@@ -8153,22 +8145,14 @@ public:
                                TwLoopEntry4682& e) {
         struct WorkspaceHold {
             Evaluator& ev;
-            bool held = false;
+            std::optional<Evaluator::WorkspaceSharedLock> lock_guard;
             explicit WorkspaceHold(Evaluator& e)
                 : ev(e) {}
             void lock() {
-                if (!held) {
-                    ev.lock_workspace_shared();
-                    held = true;
-                }
+                if (!lock_guard)
+                    lock_guard.emplace(ev);
             }
-            void release() {
-                if (held) {
-                    ev.unlock_workspace_shared();
-                    held = false;
-                }
-            }
-            ~WorkspaceHold() { release(); }
+            void release() { lock_guard.reset(); }
         } workspace_hold(evaluator_);
         workspace_hold.lock();
         std::scoped_lock lower_lock(tw_lower_mu_4682_);

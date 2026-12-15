@@ -6,6 +6,7 @@
 // Issue #2627: seva:* demo wrappers removed. query:seva-audit-log stays on.
 
 module;
+#include "compiler/lock_order_audit.h"
 
 #include "runtime_shared.h"
 #include "observability_metrics.h"
@@ -4421,6 +4422,8 @@ void CompilePrims::register_compile_p45(PrimRegistrar add, Evaluator& ev) {
             // find_by_name (read-only) over intern(write) — unbound
             // names stay INVALID_SYM and return zeroed stats (AC5)
             // without mutating the pool hash table.
+            ::aura::compiler::lock_order::AuditScope ws_rank(
+                ::aura::compiler::lock_order::Level::Workspace);
             std::shared_lock<std::shared_mutex> rlock(ev.workspace_mtx_);
             aura::ast::SymId target_sym = aura::ast::INVALID_SYM;
             if (ev.workspace_flat_ && ev.workspace_pool_) {

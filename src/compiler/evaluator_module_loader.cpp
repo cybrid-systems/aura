@@ -337,10 +337,22 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
 // without re-locking; adopt the hold instead (the #4128 adopt shape).
 struct WorkspaceAdoptIfNeeded {
     std::unique_lock<std::shared_mutex> lock_;
+    bool owned_ = false;
     explicit WorkspaceAdoptIfNeeded(std::shared_mutex& mtx) noexcept {
-        if (!lock_order::is_held(lock_order::Level::Workspace))
+        if (!lock_order::is_held(lock_order::Level::Workspace)) {
+            lock_order::on_acquire(lock_order::Level::Workspace);
             lock_ = std::unique_lock<std::shared_mutex>(mtx);
+            owned_ = true;
+        }
     }
+    ~WorkspaceAdoptIfNeeded() {
+        if (owned_) {
+            lock_.unlock();
+            lock_order::on_release(lock_order::Level::Workspace);
+        }
+    }
+    WorkspaceAdoptIfNeeded(const WorkspaceAdoptIfNeeded&) = delete;
+    WorkspaceAdoptIfNeeded& operator=(const WorkspaceAdoptIfNeeded&) = delete;
 };
 
 namespace {
