@@ -2739,6 +2739,11 @@ def test_cfunc_budget_4555():
     env = os.environ.copy()
     env["AURA_SANDBOX"] = "off"
     env["AURA_PIPELINE_STRICT"] = "0"
+    # Keep both sides of the relative c-func budget on the interpreter; with
+    # the default-on TW tier the primitive loop compiles natively while the
+    # ext-call loop stays interpreted, comparing two different execution modes.
+    env["AURA_TIER_JIT"] = "0"
+    env["AURA_JIT"] = "0"
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(code)
         path = f.name

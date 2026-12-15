@@ -179,13 +179,14 @@ class TestFiberShellReclaim(unittest.TestCase):
         )
         self.assertLess(int(shell["rss_kb"]), 400 * 1024, f"shell VmHWM {shell['rss_kb']} KB")
         # Before: wall was the 6 s sleep plus the body. 200000 steps is
-        # multiple seconds here, so the sum exceeds max(6, body) + 1.5.
+        # multiple seconds here, so the buggy sum still exceeds
+        # max(6, body) + 3 even with loaded-runner wall jitter.
         body = float(join1["wall"])
-        limit = max(6.0, body) + 1.5
+        limit = max(6.0, body) + 3.0
         self.assertLess(
             float(shell1["wall"]),
             limit,
-            f"shell1 wall {shell1['wall']:.3f}s vs max(6, body {body:.3f}s) + 1.5",
+            f"shell1 wall {shell1['wall']:.3f}s vs max(6, body {body:.3f}s) + 3.0",
         )
         self.assertGreater(float(shell1["wall"]), 5.5, "shell1 returned before the 6 s sleep")
 

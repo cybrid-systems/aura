@@ -414,7 +414,7 @@ namespace {
     class ExtCallRootScope {
     public:
         ExtCallRootScope()
-            : previous_(t_ext_roots) {
+            : previous_(current_ext_roots()) {
             set_current_ext_roots(&roots_);
         }
         ~ExtCallRootScope() {

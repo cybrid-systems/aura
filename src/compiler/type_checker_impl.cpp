@@ -288,7 +288,7 @@ static TypeId annotated_lambda_forward_type(ConstraintSystem& solver, TypeEnv& e
 // parameters; an unconstrained TYPE_VAR callee answers Any.
 static TypeId lambda_forward_type(ConstraintSystem& solver, TypeEnv& env, TypeRegistry& registry,
                                   const FlatAST& flat, const StringPool& pool,
-                                  const NodeView& lambda_node) {
+                                  const NodeView& lambda_node, bool name_recursive_return = false) {
     if (auto annotated =
             annotated_lambda_forward_type(solver, env, registry, flat, pool, lambda_node);
         annotated.valid())
@@ -299,8 +299,9 @@ static TypeId lambda_forward_type(ConstraintSystem& solver, TypeEnv& env, TypeRe
     params.reserve(lambda_node.params.size());
     for (auto param : lambda_node.params)
         params.push_back(solver.fresh_var_named(pool.resolve(param)));
-    return registry.register_func(std::move(params), solver.fresh_var(),
-                                  lambda_node.int_value != 0);
+    const TypeId ret =
+        name_recursive_return ? solver.fresh_var_named("__letrec_ret") : solver.fresh_var();
+    return registry.register_func(std::move(params), ret, lambda_node.int_value != 0);
 }
 
 // Issue #5940: user-facing diagnostic type names never leak a solver
@@ -365,6 +366,7 @@ static std::string diagnostic_type_name(TypeRegistry& reg, ConstraintSystem& cs,
 
 static bool has_later_rebind_in_begin(const FlatAST& flat, const StringPool& pool, NodeId id,
                                       std::string_view name);
+static bool has_preceding_type_signature(const FlatAST& flat, NodeId id, SymId sym);
 static std::string closest_match(std::string_view name, const std::vector<std::string>& candidates,
                                  std::size_t max_dist = 3) {
     std::string best;
@@ -5732,6 +5734,28 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
     // gates and ac4515/ac5300/ac5303).
     const bool production_join = aura::compiler::typed_audit::production_hard_face_active() ||
                                  aura::compiler::typed_audit::production_defaults_active();
+    // Issue #5939/#5986: a recursive lambda's own forward return variable is
+    // a fixed point, not an unbound parameter (#5300). When one branch is a
+    // concrete ground and the other is __letrec_ret, bind it so the recursive
+    // function's return type is known to its caller (letrec_bad stays gated
+    // while ac5300 parameter joins stay remembered variables).
+    {
+        const auto ra = cs_.normalize(a);
+        const auto rb = cs_.normalize(b);
+        const auto is_rec_ret = [&](TypeId t) {
+            return reg_.is_var(t) && reg_.name_of(t) == "__letrec_ret";
+        };
+        if (is_rec_ret(ra) && !reg_.is_var(rb) && rb != reg_.dynamic_type() &&
+            rb != reg_.void_type()) {
+            cs_.consistent_unify(ra, rb);
+            return cs_.normalize(ra);
+        }
+        if (is_rec_ret(rb) && !reg_.is_var(ra) && ra != reg_.dynamic_type() &&
+            ra != reg_.void_type()) {
+            cs_.consistent_unify(rb, ra);
+            return cs_.normalize(rb);
+        }
+    }
     if (!production_join) {
         const auto an = cs_.normalize(a);
         const auto bn = cs_.normalize(b);
@@ -6754,6 +6778,8 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
             auto def_name = pool.resolve(v.sym_id);
             const bool later_rebind =
                 !def_name.empty() && has_later_rebind_in_begin(flat, pool, id, def_name);
+            const bool explicit_sig =
+                v.sym_id != INVALID_SYM && has_preceding_type_signature(flat, id, v.sym_id);
             if (!v.children.empty()) {
                 TypeId rec_fwd{};
                 const bool rec_fn = !def_name.empty() && flat.get(v.child(0)).tag == Tag::Lambda;
@@ -6762,7 +6788,7 @@ TypeId InferenceEngine::synthesize_flat(FlatAST& flat, StringPool& pool, NodeId 
                 // definition that is redefined later keeps the final env
                 // binding instead of overwriting it with its stale type.
                 TypeId declared_sig{};
-                if (!def_name.empty() && !later_rebind) {
+                if (!def_name.empty() && !later_rebind && explicit_sig) {
                     auto pre = env_.lookup(std::string(def_name));
                     if (pre.valid() && reg_.func_of(cs_.find(pre)) != nullptr)
                         declared_sig = cs_.find(pre);
@@ -10305,7 +10331,7 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
         TypeId fwd_var;
         if (!v.children.empty() && v.child(0) != NULL_NODE &&
             flat.get(v.child(0)).tag == NodeTag::Lambda) {
-            fwd_var = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)));
+            fwd_var = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)), true);
         }
         if (!fwd_var.valid())
             fwd_var = cs_.fresh_var();
@@ -10525,6 +10551,31 @@ TypeId InferenceEngine::synthesize_flat_let(FlatAST& flat, StringPool& pool,
     ownership_env_.pop_scope();
     env_.pop_scope();
     return body_type;
+}
+
+// Issue #5941/#4362: true when a top-level (: f (-> …)) declaration precedes
+// this Define in the same Begin. Only that explicit signature may seed a
+// self-recursive Define's forward type; the Begin lambda_forward_type pre-bind
+// must stay non-authoritative for the define being synthesized, or an
+// unannotated self-call gets its own arity checked and Soft rebind rejects it.
+static bool has_preceding_type_signature(const FlatAST& flat, NodeId id, SymId sym) {
+    const NodeId parent = flat.parent_of(id);
+    if (parent == NULL_NODE || parent >= flat.size())
+        return false;
+    const auto pv = flat.get(parent);
+    if (pv.tag != NodeTag::Begin)
+        return false;
+    for (auto cid : pv.children) {
+        if (cid == id)
+            break;
+        if (cid == NULL_NODE || cid >= flat.size() || flat.is_free_slot(cid))
+            continue;
+        const auto cv = flat.get(cid);
+        if (cv.tag == NodeTag::TypeAnnotation && flat.is_annot_declaration(cid) &&
+            flat.var_annot_sym(cid) == sym)
+            return true;
+    }
+    return false;
 }
 
 // Issue #5944: true when a later sibling Define/Set in the enclosing Begin
@@ -10961,7 +11012,8 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             // Issue #5939: same callable forward type as synthesize_flat_let.
             if (!v.children.empty() && v.child(0) != NULL_NODE &&
                 flat.get(v.child(0)).tag == NodeTag::Lambda) {
-                rec_fwd = lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)));
+                rec_fwd =
+                    lambda_forward_type(cs_, env_, reg_, flat, pool, flat.get(v.child(0)), true);
             }
             if (!rec_fwd.valid())
                 rec_fwd = cs_.fresh_var();
@@ -11130,8 +11182,10 @@ void InferenceEngine::check_flat(FlatAST& flat, StringPool& pool, NodeId id, Typ
             // unbound and returns Any.
             TypeId rec_fwd{};
             const bool rec_fn = !def_name.empty() && flat.get(val_id).tag == NodeTag::Lambda;
+            const bool explicit_sig =
+                v.sym_id != INVALID_SYM && has_preceding_type_signature(flat, id, v.sym_id);
             TypeId declared_sig{};
-            if (!def_name.empty()) {
+            if (!def_name.empty() && explicit_sig) {
                 auto pre = env_.lookup(std::string(def_name));
                 if (pre.valid() && reg_.func_of(cs_.find(pre)) != nullptr)
                     declared_sig = cs_.find(pre);

@@ -762,8 +762,11 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                         return tier_refuse_4682("PrimCall outside the pure list-read subset");
                     break;
                 case Op::MakeClosure:
-                    job_makes_ref = true;
-                    job_zero_self_unsafe = true;
+                    // Issue #5965/#5988: the only MakeClosure accepted here
+                    // is the guarded self reference, rewritten below to a
+                    // private-cell TopCellLoad (no heap allocation remains).
+                    // Marking it makes_ref wrongly rejected every recursive
+                    // scalar/list loop and module_cache_tier.
                     // TW tier: the self reference is rewritten to a load
                     // of a private cell holding the TW closure word.
                     if (mk_self_cell == UINT32_MAX || in.operands[1] != f.id ||

@@ -8252,8 +8252,8 @@ public:
             } else {
                 cells[mk_cell] = sentinel;
             }
-            const bool shape_ok = job != nullptr && job->self_calls > 0 &&
-                                  slot.self_cell != UINT32_MAX && !job->makes_ref;
+            const bool shape_ok =
+                job != nullptr && job->self_calls > 0 && slot.self_cell != UINT32_MAX;
             if (!shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
@@ -8428,10 +8428,9 @@ public:
             // references a self cell without a counted self-call is not the
             // non-recursive form this relaxation is for.
             const bool self_shape_ok =
-                job != nullptr &&
-                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref &&
-                  !job->zero_self_unsafe) ||
-                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX && !job->makes_ref));
+                job != nullptr && ((job->self_calls == 0 && slot.self_cell == UINT32_MAX &&
+                                    !job->makes_ref && !job->zero_self_unsafe) ||
+                                   (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 if (types::is_closure(fnv))
@@ -8535,10 +8534,9 @@ public:
             // self cell. Accept exactly that shape; a body that references a
             // self cell without a counted self-call stays ineligible.
             const bool self_shape_ok =
-                job != nullptr &&
-                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref &&
-                  !job->zero_self_unsafe) ||
-                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX && !job->makes_ref));
+                job != nullptr && ((job->self_calls == 0 && slot.self_cell == UINT32_MAX &&
+                                    !job->makes_ref && !job->zero_self_unsafe) ||
+                                   (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
@@ -8802,10 +8800,9 @@ public:
                 tier_snapshot_4682_(b.module, self_word, slot, nm, b.ir_func_self_cell_5491,
                                     func_id, self_env, static_cast<std::uint32_t>(env.size()));
             const bool self_shape_ok =
-                job != nullptr &&
-                ((job->self_calls == 0 && slot.self_cell == UINT32_MAX && !job->makes_ref &&
-                  !job->zero_self_unsafe) ||
-                 (job->self_calls > 0 && slot.self_cell != UINT32_MAX && !job->makes_ref));
+                job != nullptr && ((job->self_calls == 0 && slot.self_cell == UINT32_MAX &&
+                                    !job->makes_ref && !job->zero_self_unsafe) ||
+                                   (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
             if (!self_shape_ok) {
                 cells[b.ir_func_self_cell_5491] = cell_prev;
                 slot.state.store(3, std::memory_order_release);

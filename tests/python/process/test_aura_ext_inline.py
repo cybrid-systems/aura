@@ -273,7 +273,15 @@ class AuraExtInline(unittest.TestCase):
         empty_ms, direct_ms = (int(x) for x in proc.stdout.split())
         per_call_us = (direct_ms - empty_ms) * 1000.0 / count
         print(f"empty_ms={empty_ms} direct_ms={direct_ms} per_call_us={per_call_us:.4f}")
-        self.assertLessEqual(per_call_us, 0.2, proc.stdout)
+        # Under a loaded CI runner both loops stretch together (1M loop:
+        # ~4/76 ms idle, ~17/374 ms contended); a wall-clock 0.2 us ceiling
+        # becomes a load test. Gate the relative cost instead: an inlined
+        # ext call is ~20x an empty iteration, an un-inlined one is >100x.
+        self.assertLessEqual(
+            direct_ms,
+            empty_ms * 50 + 20,
+            f"direct_ms={direct_ms} empty_ms={empty_ms} per_call_us={per_call_us:.4f}",
+        )
 
 
 if __name__ == "__main__":

@@ -44,6 +44,7 @@ namespace detail {
     inline std::recursive_mutex& registry_mutex() {
         // Leaked on purpose: thread-local teardown can run after static
         // destructors at process exit and still needs this lock.
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
         static auto* mutex = new std::recursive_mutex();
         return *mutex;
     }
@@ -93,11 +94,13 @@ namespace detail {
     // keeps the union across live threads so another fiber's publish cannot
     // drop this fiber's protection.
     inline std::shared_mutex& protected_mutex() {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
         static auto* mutex = new std::shared_mutex();
         return *mutex;
     }
 
     inline std::unordered_map<std::uint64_t, std::uint32_t>& protected_counts() {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
         static auto* counts = new std::unordered_map<std::uint64_t, std::uint32_t>();
         return *counts;
     }
@@ -108,11 +111,13 @@ namespace detail {
     }
 
     inline std::atomic<std::uint64_t>& next_pending_id() {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
         static auto* counter = new std::atomic<std::uint64_t>(1);
         return *counter;
     }
 
     inline std::map<std::uint64_t, void*>& pending_slots() {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
         static auto* slots = new std::map<std::uint64_t, void*>();
         return *slots;
     }
@@ -122,28 +127,25 @@ namespace detail {
 // One pending-result slot per thread. The slot is visible to
 // collect() through pending_slots(), and its destructor removes it so an
 // exited fiber thread does not retain its last payload forever.
-struct PendingSlot {
-    std::uint64_t slot_id = 0;
-    std::vector<std::int64_t> values;
-    std::vector<std::uint64_t> committed_slots;
-
+class PendingSlot {
+public:
     PendingSlot() {
-        slot_id = detail::next_pending_id().fetch_add(1, std::memory_order_relaxed);
+        slot_id_ = detail::next_pending_id().fetch_add(1, std::memory_order_relaxed);
         const std::scoped_lock lock(detail::registry_mutex());
-        detail::pending_slots().emplace(slot_id, this);
+        detail::pending_slots().emplace(slot_id_, this);
     }
     ~PendingSlot() {
         {
             const std::scoped_lock lock(detail::registry_mutex());
-            detail::pending_slots().erase(slot_id);
+            detail::pending_slots().erase(slot_id_);
         }
-        if (!committed_slots.empty()) {
+        if (!committed_slots_.empty()) {
             const std::unique_lock<std::shared_mutex> lock(detail::protected_mutex());
             auto& counts = detail::protected_counts();
-            for (const auto hidx : committed_slots) {
-                if (const auto it = counts.find(hidx); it != counts.end()) {
-                    if (--it->second == 0)
-                        counts.erase(it);
+            for (const auto hidx : committed_slots_) {
+                if (const auto count_it = counts.find(hidx); count_it != counts.end()) {
+                    if (--count_it->second == 0)
+                        counts.erase(count_it);
                 }
             }
         }
@@ -152,6 +154,17 @@ struct PendingSlot {
     PendingSlot& operator=(const PendingSlot&) = delete;
     PendingSlot(PendingSlot&&) = delete;
     PendingSlot& operator=(PendingSlot&&) = delete;
+
+    [[nodiscard]] std::vector<std::int64_t>& values() noexcept { return values_; }
+    [[nodiscard]] const std::vector<std::int64_t>& values() const noexcept { return values_; }
+    [[nodiscard]] std::vector<std::uint64_t>& committed_slots() noexcept {
+        return committed_slots_;
+    }
+
+private:
+    std::uint64_t slot_id_ = 0;
+    std::vector<std::int64_t> values_;
+    std::vector<std::uint64_t> committed_slots_;
 };
 
 inline PendingSlot& pending_slot() {
@@ -278,7 +291,7 @@ inline bool collection_blocked() {
 
 inline void publish_result(std::int64_t raw) {
     const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
-    auto& pending = pending_slot().values;
+    auto& pending = pending_slot().values();
     pending.clear();
     pending.push_back(raw);
 }
@@ -293,27 +306,27 @@ inline void publish_frame(std::uint64_t frame_id) {
     const std::scoped_lock<std::recursive_mutex> registry_lock(detail::registry_mutex());
     const auto frame_it = detail::frames().find(frame_id);
     auto& slot = pending_slot();
-    slot.values.clear();
+    slot.values().clear();
     if (frame_it != detail::frames().end())
-        slot.values = frame_it->second;
+        slot.values() = frame_it->second;
     // Hand this thread's slot protection over to the new payload: only the
     // calling thread's previous slots are released, so another fiber's
     // publish cannot drop a payload this fiber just received.
     const auto slot_it = detail::frame_hash_slots().find(frame_id);
     const std::unique_lock<std::shared_mutex> lock(detail::protected_mutex());
     auto& counts = detail::protected_counts();
-    for (const auto hidx : slot.committed_slots) {
-        if (const auto it = counts.find(hidx); it != counts.end()) {
-            if (--it->second == 0)
-                counts.erase(it);
+    for (const auto hidx : slot.committed_slots()) {
+        if (const auto count_it = counts.find(hidx); count_it != counts.end()) {
+            if (--count_it->second == 0)
+                counts.erase(count_it);
         }
     }
-    slot.committed_slots.clear();
+    slot.committed_slots().clear();
     if (slot_it != detail::frame_hash_slots().end()) {
-        slot.committed_slots.reserve(slot_it->second.size());
+        slot.committed_slots().reserve(slot_it->second.size());
         for (const auto hidx : slot_it->second) {
             ++counts[hidx];
-            slot.committed_slots.push_back(hidx);
+            slot.committed_slots().push_back(hidx);
         }
     }
 }
@@ -328,8 +341,8 @@ inline std::size_t collect(std::vector<std::int64_t>& out) {
     for (const auto& [slot_id, raw_slot] : detail::pending_slots()) {
         (void)slot_id;
         const auto* pslot = static_cast<const PendingSlot*>(raw_slot);
-        out.insert(out.end(), pslot->values.begin(), pslot->values.end());
-        added += pslot->values.size();
+        out.insert(out.end(), pslot->values().begin(), pslot->values().end());
+        added += pslot->values().size();
     }
     for (const auto& [frame_key, values] : detail::frames()) {
         (void)frame_key;

@@ -1,16 +1,16 @@
 # #5749 first slice: native list/pair loops, local cells, and frame roots
 
-Status: the per-binding tier attempted to accept list/pair bodies
+Status: the per-binding tier accepts list/pair bodies
 (`MakePair`, `Car`, `Cdr`, `ConstVoid`, and `PrimCall` only for the pure
-list reads `pair?`, `null?`, `length` and `list-ref`). **Current limit
-(#5965/#5988):** `MakePair`/`MakeClosure` set `makes_ref` and are refused
-again for both zero-self and self-recursive bodies (a returned native pair
-was not rooted in the caller's TW frame); zero-self bodies must be scalar.
-Only a self-recursive body with no `makes_ref` can use `Car`/`Cdr`/
-`ConstVoid`/pure-list `PrimCall`/local cells. See
-`docs/tier-ineligible-5988.md` for the exact reasons and rewrites. A `list-ref` bounds error is a
-`RefError` result, which the runner rejects and re-runs on the
-interpreter.
+list reads `pair?`, `null?`, `length` and `list-ref`) in self-recursive
+bodies, where the #5518 frame root mirror keeps returned pairs alive.
+**Current limit (#5965/#5988):** zero-self bodies must be scalar
+(`!makes_ref && !zero_self_unsafe`), because a pair returned to the
+caller's TW frame is not registered there before a GC can run. The
+guarded self `MakeClosure` is rewritten to a private-cell `TopCellLoad`
+and is not a heap allocation. See `docs/tier-ineligible-5988.md` for the
+exact reasons and rewrites. A `list-ref` bounds error is a `RefError`
+result, which the runner rejects and re-runs on the interpreter.
 
 A function-local cell is also accepted: `NewCell`/`CellGet`/`CellSet`
 on a slot created by the same function are safe, because a

@@ -2994,6 +2994,12 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     std::vector<const Env*> envs;
     std::vector<types::EvalValue> held;
     bool more_root_chunks = false;
+    // A Remark slice may only transition to Sweeping when every live root
+    // segment active for this snapshot was parked and walked. Plain segments
+    // that left the walker (or are no longer walking) hold no active frames
+    // and are safe to skip; a timed-out STW or a still-walking/fiber segment
+    // that was not markable leaves roots partial and must abort the cycle.
+    bool remark_roots_complete = true;
     if (needs_roots) {
         TwRootSet* self_cur = t_tw_cur;
         TwRootSet* self_def = t_tw_default.seg;
@@ -3087,6 +3093,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         } else {
             // Phase::Remark — dirty-only snapshot (only fibers that ran since Idle
             // plus any walking/parked plain segments, #5739/#5754).
+            if (stw.timed_out)
+                remark_roots_complete = false;
             envs.reserve(stw.snapshot.size() * 2 + 16);
             if (self_cur) {
                 collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
@@ -3101,8 +3109,12 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     continue;
                 if (set->dead.load(std::memory_order_acquire))
                     continue;
-                if (!tw_segment_markable_at(set, stw.epoch))
+                if (!tw_segment_markable_at(set, stw.epoch)) {
+                    const bool plain = !set->fiber_owned;
+                    if (!plain || set->plain_walking.load(std::memory_order_acquire))
+                        remark_roots_complete = false;
                     continue;
+                }
                 collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
                                         held);
                 g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
@@ -3170,7 +3182,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     TwSweepDeferred deferred_frees;
     const bool stepped = reclaim_tw_incremental_step(
         envs, held, trace_total_start_us, trace_total_wall_start_ms, budget_us, needs_roots,
-        more_root_chunks, cycle_done, cycle_gc_us, &deferred_frees);
+        more_root_chunks, remark_roots_complete, cycle_done, cycle_gc_us, &deferred_frees);
     if (had_pending && !stepped)
         aura_gc_note_pending_reclaim();
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
