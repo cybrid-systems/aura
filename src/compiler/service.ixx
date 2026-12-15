@@ -7964,7 +7964,29 @@ public:
                                                      const void* closure_pool,
                                                      std::uint32_t closure_body_id) {
         // The lowering arena / type registry are shared across eval threads;
-        // serialize parse+lower. Codegen stays on the tier worker.
+        // serialize parse+lower. Codegen stays on the tier worker. Lock order
+        // is workspace -> tier-lower (writers hold workspace unique first);
+        // the workspace hold is released before value_cells/ir_cache_gate_.
+        struct WorkspaceHold {
+            Evaluator& ev;
+            bool held = false;
+            explicit WorkspaceHold(Evaluator& e)
+                : ev(e) {}
+            void lock() {
+                if (!held) {
+                    ev.lock_workspace_shared();
+                    held = true;
+                }
+            }
+            void release() {
+                if (held) {
+                    ev.unlock_workspace_shared();
+                    held = false;
+                }
+            }
+            ~WorkspaceHold() { release(); }
+        } workspace_hold(evaluator_);
+        workspace_hold.lock();
         std::scoped_lock lower_lock(tw_lower_mu_4682_);
         const auto refuse = [&](const char* why) -> std::unique_ptr<TierJob4682> {
             if (tier_jit_trace_4682_())
@@ -7976,29 +7998,45 @@ public:
         // from another module (std/math's sum, for example). When the hook
         // gives us the defining workspace node, unparse the source from the
         // live AST/pool instead; that is the binding this closure came from.
-        std::string derived_source;
-        const std::string* source_text = function_source_(name);
+        //
+        // The sibling rebind appends/recycles workspace nodes and swaps the
+        // Define child while this running closure is still tiering. Snapshot
+        // the live AST under the workspace shared lock plus the FlatAST SoA /
+        // slot-publish / structural reader guards so unparse cannot observe a
+        // torn topology or recycled column while a rebind is in flight.
+        std::string source_storage;
         const auto* closure_f = static_cast<const aura::ast::FlatAST*>(closure_flat);
         const auto* closure_p = closure_pool != nullptr
                                     ? static_cast<const aura::ast::StringPool*>(closure_pool)
                                     : evaluator_.canonical_pool();
-        if (closure_f != nullptr && closure_p != nullptr && closure_body_id < closure_f->size()) {
-            auto cur = closure_body_id;
-            for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
-                if (closure_f->tag(cur) == aura::ast::NodeTag::Define) {
-                    if (closure_p->resolve(closure_f->sym_id(cur)) == name) {
-                        derived_source = aura::ast::unparse_to_string(*closure_f, *closure_p, cur);
+        {
+            if (closure_f != nullptr && closure_p != nullptr &&
+                closure_body_id < closure_f->size()) {
+                auto soa_guard = closure_f->try_acquire_soa_reader_lock();
+                std::shared_lock<std::shared_mutex> publish_guard(
+                    closure_f->node_slot_publish_mutex());
+                auto structural_guard = closure_f->try_acquire_reader_lock();
+                auto cur = closure_body_id;
+                for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
+                    if (closure_f->tag(cur) == aura::ast::NodeTag::Define) {
+                        if (closure_p->resolve(closure_f->sym_id(cur)) == name) {
+                            source_storage =
+                                aura::ast::unparse_to_string(*closure_f, *closure_p, cur);
+                        }
+                        break;
                     }
-                    break;
+                    cur = closure_f->parent_of(cur);
                 }
-                cur = closure_f->parent_of(cur);
+            }
+            if (source_storage.empty()) {
+                if (const std::string* fs = function_source_(name))
+                    source_storage = *fs;
             }
         }
-        if (!derived_source.empty())
-            source_text = &derived_source;
-        if (source_text == nullptr)
+        workspace_hold.release();
+        if (source_storage.empty())
             return refuse("no function source");
-        const std::string& source = *source_text;
+        const std::string& source = source_storage;
         // fiber:spawn / eval / mutate are not native-tier bodies. Lowering
         // them still walks the service arena and has been observed to leave
         // the caller's flat with a generation mismatch (#4758). Refuse
@@ -8113,12 +8151,39 @@ public:
                                const aura::ast::StringPool& live_pool, aura::ast::NodeId loop_body,
                                aura::ast::NodeId define_id, std::string_view loop_name,
                                TwLoopEntry4682& e) {
+        struct WorkspaceHold {
+            Evaluator& ev;
+            bool held = false;
+            explicit WorkspaceHold(Evaluator& e)
+                : ev(e) {}
+            void lock() {
+                if (!held) {
+                    ev.lock_workspace_shared();
+                    held = true;
+                }
+            }
+            void release() {
+                if (held) {
+                    ev.unlock_workspace_shared();
+                    held = false;
+                }
+            }
+            ~WorkspaceHold() { release(); }
+        } workspace_hold(evaluator_);
+        workspace_hold.lock();
         std::scoped_lock lower_lock(tw_lower_mu_4682_);
-        const auto define_name = std::string(live_pool.resolve(live_flat.sym_id(define_id)));
-        if (define_name.empty())
-            return false;
-        const std::string source = aura::ast::unparse_to_string(live_flat, live_pool, define_id);
-        if (source.empty())
+        std::string define_name;
+        std::string source;
+        {
+            auto soa_guard = live_flat.try_acquire_soa_reader_lock();
+            std::shared_lock<std::shared_mutex> publish_guard(live_flat.node_slot_publish_mutex());
+            auto structural_guard = live_flat.try_acquire_reader_lock();
+            define_name = std::string(live_pool.resolve(live_flat.sym_id(define_id)));
+            if (!define_name.empty())
+                source = aura::ast::unparse_to_string(live_flat, live_pool, define_id);
+        }
+        workspace_hold.release();
+        if (define_name.empty() || source.empty())
             return false;
         std::pmr::monotonic_buffer_resource scratch;
         const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
