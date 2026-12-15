@@ -4297,6 +4297,28 @@ TypeId TypeSink::map(TypeId id) {
     return map_impl(id, 0);
 }
 
+TypeId TypeSink::map_var_identity(TypeId id) {
+    if (!enabled_ || !id.valid() || !overlay_.is_scratch_index(id.index))
+        return id;
+    for (auto it = bound_.rbegin(); it != bound_.rend(); ++it)
+        if (it->scratch == id.index)
+            return it->global;
+    if (auto it = memo_.find(id.index); it != memo_.end())
+        return it->second;
+    if (overlay_.tag_of(id) == TypeTag::TYPE_VAR) {
+        // Issue #5990/#5280: an occurrence goal's `var` is an identity, not
+        // a concrete resolved type. Normalizing it to Dynamic made the replay
+        // consistent_unify(Dynamic, refined) drift and turn the type-proof
+        // gate into CONFLICT. Keep a stable global variable for the scratch
+        // identity; refined still goes through map()/normalization.
+        TypeId out = base_.make_var(std::string(overlay_.name_of(id)));
+        memo_[id.index] = out;
+        ++residual_vars_;
+        return out;
+    }
+    return map(id);
+}
+
 std::uint32_t TypeSink::map_index(std::uint32_t index) {
     if (!enabled_ || !overlay_.is_scratch_index(index))
         return index;
@@ -4474,11 +4496,17 @@ void TypeSink::rewrite_coercions(CoercionMap& map) {
     }
 }
 
-TypeScratchScope::TypeScratchScope(TypeRegistry& base, aura::ast::FlatAST& flat)
+TypeScratchScope::TypeScratchScope(TypeRegistry& base, aura::ast::FlatAST& flat,
+                                   bool enable_partial_scratch)
     : base_(&base)
     , flat_(&flat) {
     const char* env = std::getenv("AURA_TYPE_SCRATCH");
-    const bool want = env != nullptr && std::string_view(env) == "1";
+    const bool env_on = env != nullptr && std::string_view(env) == "1";
+    const bool env_off = env != nullptr && std::string_view(env) == "0";
+    // Issue #5990: partial inference is the TypeRegistry growth source; its
+    // ephemeral vars are safe to keep in the reclaimable overlay. Full
+    // type_check_flat_pure keeps the opt-in env gate (#5280 regression).
+    const bool want = env_on || (enable_partial_scratch && !env_off);
     // The primitive env is built once per global generation and cached on
     // the base. If it is absent this call is the first user and must keep
     // registering into the base, or the cache would own scratch ids.
@@ -4581,7 +4609,7 @@ void ConstraintSystem::import_delta_marks_from(ConstraintSystem& src, TypeSink& 
     import_roots(touched_roots_, src.touched_roots_);
     for (const auto& g : src.occurrence_goals_) {
         OccurrenceGoal mapped = g;
-        mapped.var = sink.map(g.var);
+        mapped.var = sink.map_var_identity(g.var);
         mapped.refined = sink.map(g.refined);
         occurrence_goals_.push_back(mapped);
     }
@@ -14235,7 +14263,7 @@ std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
                                             aura::diag::DiagnosticCollector& diag,
                                             void* per_defuse_index_tracker,
                                             std::span<const aura::ast::MutationRecord> extra_recs) {
-    TypeScratchScope scope(types, flat);
+    TypeScratchScope scope(types, flat, /*enable_partial_scratch=*/true);
     InferFlatPartialState st{*this,
                              scope.types(),
                              scope.sink(),

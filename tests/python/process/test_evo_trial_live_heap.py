@@ -20,6 +20,11 @@ CASES = (
         "steady-state heap growth is noise",
         "evo_trial_live_heap.EvoTrialLiveHeap.test_steady_state_heap_growth_is_noise",
     ),
+    (
+        5990,
+        "S3 evo:trial rebinds keep type registry bounded",
+        "evo_trial_live_heap.S3TypeRegistryGrowth.test_eval_current_rebinds_keep_type_registry_bounded",
+    ),
 )
 
 

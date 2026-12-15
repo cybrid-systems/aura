@@ -68,6 +68,7 @@ public:
     TypeSink(aura::core::TypeRegistry& base, aura::core::TypeRegistry& overlay, bool enabled);
     void set_normalizer(std::function<aura::core::TypeId(aura::core::TypeId)> normalizer);
     aura::core::TypeId map(aura::core::TypeId type_id);
+    aura::core::TypeId map_var_identity(aura::core::TypeId type_id);
     std::uint32_t map_index(std::uint32_t index);
     // For CS roots stored as raw var indices: global ids stay, a
     // mapped residual stays, and a solved/unknown scratch var is dropped.
@@ -102,7 +103,8 @@ private:
 // commits every escaped TypeId through the sink before reclaiming it.
 export class TypeScratchScope {
 public:
-    TypeScratchScope(aura::core::TypeRegistry& base, aura::ast::FlatAST& flat);
+    TypeScratchScope(aura::core::TypeRegistry& base, aura::ast::FlatAST& flat,
+                     bool enable_partial_scratch = false);
     ~TypeScratchScope();
     TypeScratchScope(const TypeScratchScope&) = delete;
     TypeScratchScope& operator=(const TypeScratchScope&) = delete;

@@ -174,5 +174,100 @@ class EvoTrialLiveHeap(unittest.TestCase):
         )
 
 
+def _s3_source() -> str:
+    return r"""
+(require "std/evo-core" all:)
+(set-code "(define (score x) (+ x 1))")
+(eval-current)
+(define (tick i)
+  (mutate :rebind "score"
+          (string-append "(lambda (x) (+ x "
+                         (number->string (+ 1 (modulo i 17)))
+                         "))")
+          "s3-type-reg")
+  (eval-current)
+  (let* ((cand (hash "id" (string-append "s3-type-reg-" (number->string i))
+                     "delta" (+ 2 (modulo i 19))))
+         (trial (evo:trial
+                  cand
+                  (hash "apply" (lambda (ctx c)
+                                  (mutate :rebind "score"
+                                          (string-append "(lambda (x) (+ x "
+                                                         (number->string (hash-ref c "delta" 2))
+                                                         "))")
+                                          "s3-type-reg-trial")
+                                  (eval-current)
+                                  #t)
+                        "evaluate" (lambda (c)
+                                     (hash "objectives" (hash "val" (score 10))
+                                           "constraints" (hash)
+                                           "behavior" (hash)))))))
+    (if (evo:trial-ok? trial) #t #f)))
+(define (force-gc)
+  (let loop ((n 0))
+    (if (or (gc-heap) (>= n 16)) #t (loop (+ n 1)))))
+(define (sample tag)
+  (force-gc)
+  (display tag) (display " ") (display (stats:get "engine:alloc-stats")) (newline))
+(let loop ((i 0))
+  (if (< i 100) (begin (tick i) (loop (+ i 1))) #t))
+(sample "A")
+(let loop ((i 100))
+  (if (< i 400) (begin (tick i) (loop (+ i 1))) #t))
+(sample "B")
+"""
+
+
+def _run_s3() -> dict[str, dict]:
+    env = dict(os.environ)
+    env["AURA_SANDBOX"] = "off"
+    env["AURA_PIPELINE_STRICT"] = "0"
+    env["AURA_PATH"] = str(ROOT / "lib")
+    env.pop("AURA_TYPE_SCRATCH", None)
+    env["AURA_TIER_JIT_SYNC"] = "1"
+    env["AURA_GC_INCREMENTAL"] = "0"
+    env["AURA_EVO_RING"] = "64"
+    with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
+        f.write(_s3_source())
+        path = f.name
+    try:
+        proc = subprocess.run(
+            [str(AURA_BIN), "--preset", "dev", path],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+        )
+    finally:
+        os.unlink(path)
+    if proc.returncode != 0:
+        raise AssertionError(
+            f"aura exited {proc.returncode}\nstdout:\n{proc.stdout[-2000:]}\nstderr:\n{proc.stderr[-2000:]}"
+        )
+    samples: dict[str, dict] = {}
+    for line in proc.stdout.splitlines():
+        match = re.match(r"^(A|B) (\{.*\})$", line.strip())
+        if match:
+            samples[match.group(1)] = json.loads(match.group(2))
+    if "A" not in samples or "B" not in samples:
+        raise AssertionError(f"missing A/B sample in aura output:\n{proc.stdout[-2000:]}")
+    return samples
+
+
+class S3TypeRegistryGrowth(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.samples = _run_s3()
+
+    def test_eval_current_rebinds_keep_type_registry_bounded(self) -> None:
+        a = self.samples["A"]["subsystems"]["type_registry"]["live_objects"]
+        b = self.samples["B"]["subsystems"]["type_registry"]["live_objects"]
+        self.assertLessEqual(
+            b - a,
+            8,
+            f"type registry grew {b - a} objects over 300 S3 evo:trial rebinds ({a} -> {b})",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
