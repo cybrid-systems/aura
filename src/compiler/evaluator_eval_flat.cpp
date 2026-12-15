@@ -18,6 +18,7 @@ module;
 #include "core/atomic_fence_port.h"
 #include "observability_metrics.h"
 #include "core/heap_budget.hh"         // Issue #5742: small-machine heap budget
+#include "core/request_arena.hh"       // Issue #5761: fiber-private frame status
 #include "reflect/hygiene_validate.hh" // Issue #1611: MutationReflectHealth
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "compiler/value_tags.h"       // Issue #2259: pure tag hot path + metrics
@@ -828,7 +829,7 @@ static std::optional<EvalValue> try_aot_host_slot(void* ev, const char* name,
     return EvalValue(result);
 }
 
-// Issue #1511: dual-check gate for every closure_bridge_ dispatch.
+// Issue #1511: dual-check gate for every closure_bridge() dispatch.
 // Covers (1) local-map stale recovery and (2) local-miss IR bridge.
 // When provenance is available (local Closure copy), enforces the same
 // bridge_epoch + EnvFrame version_ contract as the tree-walker path.
@@ -837,9 +838,9 @@ static std::optional<EvalValue> try_aot_host_slot(void* ev, const char* name,
 // recovery path (IR re-dispatch / re-parse) — never eval dangling
 // flat*/pool* via the stale local Closure.
 static std::optional<EvalValue>
-invoke_closure_bridge_checked(Evaluator& ev, Evaluator::ClosureBridgeFn& bridge, ClosureId cid,
-                              std::span<const EvalValue> args, CompilerMetrics* metrics,
-                              const Closure* provenance) {
+invoke_closure_bridge_checked(Evaluator& ev, const Evaluator::ClosureBridgeFn& bridge,
+                              ClosureId cid, std::span<const EvalValue> args,
+                              CompilerMetrics* metrics, const Closure* provenance) {
     if (!bridge)
         return std::nullopt;
     if (metrics)
@@ -2413,7 +2414,7 @@ namespace {
     // starved by a continuously running sibling body. After this many
     // consecutive attempts, or on byte pressure, take a bounded burst.
     constexpr std::uint32_t kPendingEscalateAfter = 4;
-    constexpr int kPendingSliceBurst = 16;
+    constexpr int kPendingSliceBurst = 32;
     constexpr std::uint64_t kPendingEscalateBytes = 8ull << 20U;
     constexpr std::uint64_t kPacerMinStride = 1024;
     constexpr std::uint64_t kPacerMaxStride = 4096;
@@ -2873,8 +2874,23 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     const auto pace = gc_pace_config_5739();
     const auto last_mark_us = tw_last_mark_us_.load(std::memory_order_relaxed);
     const std::uint64_t live_after_mark = tw_last_live_.load(std::memory_order_relaxed);
+    // A fiber-private frame keeps its arena-owned objects as GC roots until
+    // graduation. Letting the CPU-share cooldown snooze past the allocation
+    // window on such a frame retained a 2-3x shared heap and broke the
+    // private-heap pacing contract; keep the allocation window authoritative
+    // while a private frame is live.
+    bool fiber_private_frame_active = false;
+    {
+        auto& arena_stack = aura::req_arena::active_stack();
+        for (std::size_t frame_idx = 0; frame_idx < arena_stack.depth; ++frame_idx) {
+            if (arena_stack.frames[frame_idx].fiber_private) {
+                fiber_private_frame_active = true;
+                break;
+            }
+        }
+    }
     const bool pacer_cooldown_applies =
-        !pending_reclaim && !budget_pressure &&
+        !pending_reclaim && !budget_pressure && !fiber_private_frame_active &&
         (pace.enabled ? (last_mark_us >= kPacerMinCycleUsForCooldown)
                       : (last_mark_us != 0 && live_after_mark >= kTwPauseBudgetMinLive));
     if (pacer_cooldown_applies) {
@@ -3079,6 +3095,12 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     aura::gc_trace::record_stw_phase("safepoint", "tw_inc_gc", trace_total_start_us,
                                      aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
                                      aura::gc_trace::now_wall_ms());
+    // Pacer CPU accounting and the slice work deadline start once the
+    // mutators are parked: time spent waiting for a preempted fiber to reach
+    // its safepoint is scheduler latency, not collector CPU work. Charging it
+    // inflated cycle_gc_us, stretched the pacer cooldown by 19x and starved
+    // collections on loaded runners (fiber-private peak memory).
+    const std::uint64_t gc_slice_start_us = aura::gc_trace::now_steady_us();
     std::vector<const Env*> envs;
     std::vector<types::EvalValue> held;
     bool more_root_chunks = false;
@@ -3269,7 +3291,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // parked threads are released. The freelist was settled inside the slice.
     TwSweepDeferred deferred_frees;
     const bool stepped = reclaim_tw_incremental_step(
-        envs, held, trace_total_start_us, trace_total_wall_start_ms, budget_us, needs_roots,
+        envs, held, gc_slice_start_us, trace_total_wall_start_ms, budget_us, needs_roots,
         more_root_chunks, remark_roots_complete, cycle_done, cycle_gc_us, &deferred_frees);
     if (had_pending && !stepped)
         aura_gc_note_pending_reclaim();
@@ -4284,10 +4306,10 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
     // Try IR bridge (local-map miss). Issue #1511: still go through
     // dual-check helper (provenance=null → no local epoch to check;
     // bridge_calls metric still bumped; IR path has its own checks).
-    if (closure_bridge_) {
+    if (closure_bridge()) {
         CompilerMetrics* metrics =
             compiler_metrics_ ? static_cast<CompilerMetrics*>(compiler_metrics_) : nullptr;
-        return invoke_closure_bridge_checked(*this, closure_bridge_, cid, args, metrics,
+        return invoke_closure_bridge_checked(*this, closure_bridge(), cid, args, metrics,
                                              /*provenance=*/nullptr);
     }
 
@@ -4321,7 +4343,7 @@ std::optional<EvalValue> Evaluator::apply_closure_tw(ClosureId cid, std::span<co
             metrics->linear_violations_caught_total.fetch_add(1, std::memory_order_relaxed);
             metrics->linear_deopt_on_mismatch_total.fetch_add(1, std::memory_order_relaxed);
             metrics->compiler_closure_safe_fallbacks.fetch_add(1, std::memory_order_relaxed);
-            if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge_, cid, args,
+            if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge(), cid, args,
                                                              metrics, &cl_copy))
                 return bridged;
             return std::nullopt;
@@ -4390,7 +4412,7 @@ bool Evaluator::apply_closure_must_deopt(ClosureId cid, std::span<const EvalValu
                     cl_copy.bridge_epoch = 0;
                 }
             }
-            if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge_, cid, args,
+            if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge(), cid, args,
                                                              metrics, &cl_copy)) {
                 out = bridged;
                 return true;
@@ -4462,7 +4484,7 @@ bool Evaluator::apply_closure_must_deopt(ClosureId cid, std::span<const EvalValu
                 metrics->closure_safe_fallback_apply_count_total.fetch_add(
                     1, std::memory_order_relaxed);
             }
-            if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge_, cid, args,
+            if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge(), cid, args,
                                                              metrics, &cl_copy)) {
                 out = bridged;
                 return true;
@@ -4519,8 +4541,8 @@ bool Evaluator::apply_closure_safe_fallback(ClosureId cid, std::span<const EvalV
             metrics->closure_safe_fallback_apply_count_total.fetch_add(1,
                                                                        std::memory_order_relaxed);
         }
-        if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge_, cid, args, metrics,
-                                                         &cl_copy)) {
+        if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge(), cid, args,
+                                                         metrics, &cl_copy)) {
             out = bridged;
             return true;
         }
@@ -4572,8 +4594,8 @@ bool Evaluator::apply_closure_safe_fallback(ClosureId cid, std::span<const EvalV
         // Fall through to materialize + eval_flat with restamped epochs.
     } else {
         // Issue #1511: dual-check + EnvFrame re-stamp at bridge entry.
-        if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge_, cid, args, metrics,
-                                                         &cl_copy)) {
+        if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge(), cid, args,
+                                                         metrics, &cl_copy)) {
             out = bridged;
             return true;
         }
@@ -4977,7 +4999,7 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
                     // Continue to eval_flat below.
                 } else {
                     // Issue #1511: dual-check + EnvFrame re-stamp at bridge entry.
-                    if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge_, cid,
+                    if (auto bridged = invoke_closure_bridge_checked(*this, closure_bridge(), cid,
                                                                      args, metrics, &cl_copy))
                         return bridged;
                     if (metrics)

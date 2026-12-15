@@ -2401,7 +2401,7 @@ namespace primitives_detail {
         if (!ht)
             return false;
         std::uint64_t h = ::aura::core::consts::kFnvOffsetBasis;
-        for (unsigned char c : k)
+        for (const unsigned char c : k)
             h = (h ^ c) * ::aura::core::consts::kFnvPrime;
         const auto fp = ::aura::core::consts::fingerprint(h);
         auto meta = ht->metadata();
@@ -2433,7 +2433,7 @@ namespace primitives_detail {
         if (!ht)
             return false;
         std::uint64_t h = ::aura::core::consts::kFnvOffsetBasis;
-        for (unsigned char c : k)
+        for (const unsigned char c : k)
             h = (h ^ c) * ::aura::core::consts::kFnvPrime;
         const auto fp = ::aura::core::consts::fingerprint(h);
         auto meta = ht->metadata();
@@ -2467,7 +2467,7 @@ namespace primitives_detail {
         auto keys = ht->keys();
         auto vals = ht->values();
         std::uint64_t h = ::aura::core::consts::kFnvOffsetBasis;
-        for (unsigned char c : std::string_view{"overflow"})
+        for (const unsigned char c : std::string_view{"overflow"})
             h = (h ^ c) * ::aura::core::consts::kFnvPrime;
         const auto fp = ::aura::core::consts::fingerprint(h);
         const auto kidx = string_heap.mint("overflow");
@@ -3514,11 +3514,20 @@ public:
         if (exit_quiesce_hook_ && quiesce_ctx != nullptr)
             exit_quiesce_hook_(quiesce_ctx);
     }
-    // Set the IR closure bridge for cross-evaluator closure calls
-    void set_closure_bridge(ClosureBridgeFn bridge) { closure_bridge_ = std::move(bridge); }
+    // Set the IR closure bridge for cross-evaluator closure calls.
+    // Fibers spawned from an eval can invoke the bridge while the eval
+    // returns and restores the previous bridge, so publish/read it under
+    // a mutex (callers hold a value copy for the duration of the call).
+    void set_closure_bridge(ClosureBridgeFn bridge) {
+        std::scoped_lock lock(closure_bridge_mu_);
+        closure_bridge_ = std::move(bridge);
+    }
     // Re-entrant IR execution (eval-current inside a running top-level form)
     // saves the caller's bridge and restores it on exit.
-    [[nodiscard]] ClosureBridgeFn closure_bridge() const { return closure_bridge_; }
+    [[nodiscard]] ClosureBridgeFn closure_bridge() const {
+        std::scoped_lock lock(closure_bridge_mu_);
+        return closure_bridge_;
+    }
 
     // Look up a closure and apply it with given args.
     // Tries closures_ first, then IR bridge.
@@ -9152,6 +9161,7 @@ private:
     // Epoch bump already misses them; clearing the slot means the
     // next apply cannot observe a Closure whose frame was freelisted.
     void drop_apply_closure_tls() noexcept;
+    mutable std::mutex closure_bridge_mu_;
     ClosureBridgeFn closure_bridge_;
     TwTierHookFn tw_tier_hook_4682_ = nullptr;
     void* tw_tier_ctx_4682_ = nullptr;
@@ -12222,7 +12232,7 @@ public:
     [[nodiscard]] static std::uint64_t
     workspace_region_key_from_name(std::string_view name) noexcept {
         std::uint64_t h = ::aura::core::consts::kFnvOffsetBasis;
-        for (unsigned char c : name)
+        for (const unsigned char c : name)
             h = (h ^ c) * ::aura::core::consts::kFnvPrime;
         return h;
     }

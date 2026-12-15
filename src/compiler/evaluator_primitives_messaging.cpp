@@ -59,6 +59,7 @@ extern "C" int aura_fiber_bodies_running_other() noexcept;
 extern "C" void aura_fiber_spawn_starting_begin() noexcept;
 extern "C" void aura_fiber_spawn_starting_end() noexcept;
 extern "C" int aura_fiber_spawn_starting() noexcept;
+extern "C" std::int64_t aura_active_fiber_private_frames_probe() noexcept;
 
 namespace aura::compiler::primitives_detail {
 
@@ -3212,8 +3213,9 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                                                             ev.primitive_error_counter_ptr());
                     if (std::chrono::steady_clock::now() >= join_deadline)
                         break;
+                    const auto join_wait_ms = aura_active_fiber_private_frames_probe() > 0 ? 5 : 20;
                     const auto st =
-                        s_fiber_results_cv.wait_for(lock, std::chrono::milliseconds(20));
+                        s_fiber_results_cv.wait_for(lock, std::chrono::milliseconds(join_wait_ms));
                     // Issue #5761: the bodies defer their sweeps to this parked
                     // parent (#4758); it used to take them only after the join
                     // returned, so a long body (or several) ran with no

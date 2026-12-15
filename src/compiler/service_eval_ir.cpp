@@ -369,7 +369,8 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     }
 
     last_ir_mod_ = ir_mod;
-    const auto& live_ir_mod = *last_ir_mod_; // Issue #4936: engaged just above
+    auto ir_mod_ptr = last_ir_mod_;
+    const auto& live_ir_mod = *ir_mod_ptr; // Issue #4936: engaged just above
     last_ir_stats_ = aura::ir::compute_ir_stats(live_ir_mod);
     last_escape_maps_ = escape_pass.take_maps();
     last_escape_summaries_ = escape_pass.take_summaries();
@@ -380,24 +381,24 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         return EvalResult(types::make_void());
 
     aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
-    aura::compiler::IRInterpreter ir_interp(live_ir_mod, ctx);
-    seed_eval_interp_closure_cursor_4895_(ir_interp);
-    ir_interp.set_strategy(strategy_);
+    auto ir_interp = std::make_shared<aura::compiler::IRInterpreter>(live_ir_mod, ctx);
+    seed_eval_interp_closure_cursor_4895_(*ir_interp);
+    ir_interp->set_strategy(strategy_);
     if (!last_escape_maps_.empty())
-        ir_interp.set_escape_maps(last_escape_maps_);
+        ir_interp->set_escape_maps(last_escape_maps_);
     if (!last_escape_summaries_.empty())
-        ir_interp.set_escape_summaries(last_escape_summaries_);
+        ir_interp->set_escape_summaries(last_escape_summaries_);
     if (strict_mode_)
-        ir_interp.set_strict_mode(true);
+        ir_interp->set_strict_mode(true);
 
     // Set IR closure bridge — enables tree-walker primitives (map/filter/foldl)
     // to call IR-produced closures.
     auto prev_bridge = evaluator_.closure_bridge();
     evaluator_.set_closure_bridge(
-        [this, &ir_interp,
-         &ir_mod](aura::compiler::ClosureId cid,
-                  std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
-            auto snap = ir_interp.inspect_closure(cid);
+        [this, ir_interp,
+         ir_mod_ptr](aura::compiler::ClosureId cid,
+                     std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
+            auto snap = ir_interp->inspect_closure(cid);
             if (!snap) {
                 // Issue #5499: a define's publication (or its retired
                 // generation) is owned by ANOTHER binding / the persistent
@@ -429,7 +430,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             auto bridge_value = [&](types::EvalValue v) {
                 if (!types::is_cell(v))
                     return v;
-                if (auto cell = ir_interp.inspect_cell(types::as_cell_id(v)))
+                if (auto cell = ir_interp->inspect_cell(types::as_cell_id(v)))
                     return *cell;
                 return v;
             };
@@ -455,8 +456,8 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             // shared_ptr is a non-owning view; dereference via .get()
             // and const_cast (eval_flat's signature takes non-const
             // refs but doesn't actually mutate the FlatAST).
-            if (snap->func_id < ir_mod.closure_bridge.size()) {
-                auto& bd = ir_mod.closure_bridge[snap->func_id];
+            if (snap->func_id < ir_mod_ptr->closure_bridge.size()) {
+                auto& bd = ir_mod_ptr->closure_bridge[snap->func_id];
                 if (bd.flat && bd.pool) {
                     arm_bridge_pool(bd.pool.get()); // Issue #5788
                     auto r = evaluator_.eval_flat(*const_cast<ast::FlatAST*>(bd.flat.get()),
@@ -493,13 +494,13 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             // denying the call - a primitive HOF (map / filter / foldl)
             // passing an imported define back out is exactly this shape.
             // Reentrant: call_closure keeps the caller's frames (#272).
-            auto ir_call = ir_interp.call_closure(cid, args);
+            auto ir_call = ir_interp->call_closure(cid, args);
             if (ir_call)
                 return *ir_call;
             return std::nullopt;
         });
 
-    auto result = ir_interp.execute();
+    auto result = ir_interp->execute();
 
     // Restore the caller's bridge when re-entered (eval-current inside a
     // running form: suite/concurrent_dual_rebind_2738's while closures
@@ -510,12 +511,12 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
         install_persistent_define_closure_bridge();
 
     // Capture runtime state for --inspect
-    last_closures_ = ir_interp.list_closures();
-    last_cells_ = ir_interp.list_cells();
+    last_closures_ = ir_interp->list_closures();
+    last_cells_ = ir_interp->list_cells();
 
     // ── Shape profile recording (Phase 1, #53) ─────────────
     if (result) {
-        record_eval_result_shape(session_id_, last_ir_mod_, &ir_interp, *result);
+        record_eval_result_shape(session_id_, last_ir_mod_, ir_interp.get(), *result);
     }
 
     // Issue #411: post-eval auto-incremental typecheck.

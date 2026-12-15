@@ -974,24 +974,25 @@ namespace aura::compiler {
 #endif
 
     aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
-    aura::compiler::IRInterpreter ir_interp(*last_ir_mod_, ctx);
-    seed_eval_interp_closure_cursor_4895_(ir_interp);
-    ir_interp.set_strategy(strategy_);
+    auto ir_interp = std::make_shared<aura::compiler::IRInterpreter>(*last_ir_mod_, ctx);
+    auto ir_mod_ptr = last_ir_mod_;
+    seed_eval_interp_closure_cursor_4895_(*ir_interp);
+    ir_interp->set_strategy(strategy_);
     if (!last_escape_maps_.empty())
-        ir_interp.set_escape_maps(last_escape_maps_);
+        ir_interp->set_escape_maps(last_escape_maps_);
     if (strict_mode_)
-        ir_interp.set_strict_mode(true);
+        ir_interp->set_strict_mode(true);
 
     try {
 
         // Set IR closure bridge: enables tree-walker primitives (map/filter/foldl)
         // to call IR-produced closures.
         auto prev_bridge = evaluator_.closure_bridge();
-        evaluator_.set_closure_bridge([this, &ir_interp,
-                                       &ir_mod](aura::compiler::ClosureId cid,
-                                                std::span<const types::EvalValue> args)
+        evaluator_.set_closure_bridge([this, ir_interp,
+                                       ir_mod_ptr](aura::compiler::ClosureId cid,
+                                                   std::span<const types::EvalValue> args)
                                           -> std::optional<types::EvalValue> {
-            auto snap = ir_interp.inspect_closure(cid);
+            auto snap = ir_interp->inspect_closure(cid);
             if (!snap) {
                 if (auto ir_define = dispatch_ir_define_closure(cid, args))
                     return ir_define;
@@ -1026,8 +1027,8 @@ namespace aura::compiler {
             // non-const refs (the FlatAST itself isn't mutated by
             // eval_flat's implementation, but the signature is
             // non-const for historical reasons).
-            if (snap->func_id < ir_mod.closure_bridge.size()) {
-                auto& bd = ir_mod.closure_bridge[snap->func_id];
+            if (snap->func_id < ir_mod_ptr->closure_bridge.size()) {
+                auto& bd = ir_mod_ptr->closure_bridge[snap->func_id];
                 if (bd.flat && bd.pool) {
                     arm_bridge_pool(bd.pool.get()); // Issue #5788
                     auto r = evaluator_.eval_flat(*const_cast<ast::FlatAST*>(bd.flat.get()),
@@ -1093,13 +1094,13 @@ namespace aura::compiler {
             // module is IR-only. Run it through the owning interpreter
             // instead of denying the primitive's call. Reentrant call_closure
             // keeps the caller's frames (#272).
-            auto ir_call = ir_interp.call_closure(cid, args);
+            auto ir_call = ir_interp->call_closure(cid, args);
             if (ir_call)
                 return *ir_call;
             return std::nullopt;
         });
 
-        auto result = ir_interp.execute();
+        auto result = ir_interp->execute();
 
         // Restore the caller's bridge when re-entered (eval-current inside
         // a running form), else the persistent define bridge.
@@ -1108,8 +1109,8 @@ namespace aura::compiler {
         } else
             install_persistent_define_closure_bridge();
 
-        last_closures_ = ir_interp.list_closures();
-        last_cells_ = ir_interp.list_cells();
+        last_closures_ = ir_interp->list_closures();
+        last_cells_ = ir_interp->list_cells();
         // Issue #4899: a statement-position error value must not be the
         // silent program result.
         return file_mode_statement_error_4899(std::move(result), *flat_ptr, expanded_root);

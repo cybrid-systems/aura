@@ -83,7 +83,12 @@ extern "C" std::uint64_t aura_gc_sweep_published_closure_hi() noexcept {
 namespace {
     std::atomic<std::uint64_t> g_aura_gc_closure_mark_visits{0};
     std::atomic<std::uint64_t> g_aura_gc_channel_backlog_bytes{0};
+    std::atomic<std::int64_t> g_active_fiber_private_frames{0};
 } // namespace
+
+extern "C" std::int64_t aura_active_fiber_private_frames_probe() noexcept {
+    return g_active_fiber_private_frames.load(std::memory_order_relaxed);
+}
 
 extern "C" std::uint64_t aura_gc_closure_mark_visits() noexcept {
     return g_aura_gc_closure_mark_visits.load(std::memory_order_relaxed);
@@ -5670,9 +5675,10 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.freed_cells = 0;
             st.freed_floats = 0;
             // Issue #5923 grants remark a fresh deadline to finish its
-            // root scan; that extension must not leak into Sweeping in
-            // the same STW slice (bounded blocked-wait slices).
-            deadline_us = std::min(deadline_us, aura::gc_trace::now_steady_us());
+            // root scan; that extension must not leak into Sweeping. Reset
+            // the remaining budget to one normal slice so the sweep advances
+            // (the cycle must still make progress) but stays bounded.
+            deadline_us = std::min(deadline_us, aura::gc_trace::now_steady_us() + slice_budget_us);
         }
 
         st.remark_roots_done = true;
@@ -5689,12 +5695,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         bool did_sweep_work = false;
         constexpr std::size_t kSweepChunk = 8192;
         constexpr std::size_t kHashSweepChunk = 4096;
-        // Issue #5739 follow-up: when the mark/root work already used the
-        // slice budget, the first sweep chunk of the slice still ran at full
-        // size and could outrun the pause deadline by a whole chunk on a slow
-        // core. Shrink that first chunk so the overshoot stays bounded; the
-        // next slice starts with a fresh budget.
-        constexpr std::size_t kSmallSweepChunk = 1024;
         std::size_t sweep_chunk_cap = kSweepChunk;
         std::size_t minor_blocks_per_chunk = 2; // 8192 pairs
         const auto voidv = types::make_void();
@@ -5839,7 +5839,11 @@ bool Evaluator::reclaim_tw_incremental_step(
             const bool slice_overdue = aura::gc_trace::now_steady_us() >= deadline_us;
             if (did_sweep_work && slice_overdue)
                 break;
-            sweep_chunk_cap = slice_overdue ? kSmallSweepChunk : kSweepChunk;
+            // Always advance one full chunk: if root shading consumed the
+            // slice budget, shrinking to kSmallSweepChunk caps progress at a
+            // few thousand slots per safepoint and can starve small-budget
+            // pending bursts for hundreds of slices.
+            sweep_chunk_cap = kSweepChunk;
             minor_blocks_per_chunk = slice_overdue ? 1 : 2;
 
             if (st.sweep_stage == SweepStage::Pairs) {
@@ -7626,6 +7630,7 @@ aura::req_arena::RequestArenaFrame* Evaluator::enter_fiber_private_heap() noexce
     if (frame != nullptr) {
         frame->fiber_private = true;
         frame->graduate_window = aura::req_arena::fiber_private_window();
+        g_active_fiber_private_frames.fetch_add(1, std::memory_order_relaxed);
     }
     return frame;
 }
@@ -7686,8 +7691,22 @@ std::uint64_t Evaluator::graduate_fiber_private_heap(aura::req_arena::RequestAre
         }
     }
     // Issue #5761: no charge here: a fiber-private mint already advanced the
-    // shared allocation window when it happened (see mint_pair).
+    // shared allocation window when it happened (see mint_pair). However, a
+    // graduated burst is a large one-time handoff: keep the next shared
+    // reclaim window bounded instead of letting the previous cycle's
+    // dead-slot high-water scale it up and avalanche memory growth.
     frame->finish_graduation(objs + closures);
+    if (objs + closures != 0) {
+        const auto cur = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+        const std::uint64_t window = cur + static_cast<std::uint64_t>(kReclaimTriggerFloor);
+        const auto prev_alloc_trig = file_heap_allocs_trigger_.load(std::memory_order_relaxed);
+        if (prev_alloc_trig > window) {
+            file_heap_allocs_trigger_.store(window, std::memory_order_relaxed);
+            const auto prev_cl_trig = tw_closure_allocs_trigger_.load(std::memory_order_relaxed);
+            if (prev_cl_trig > window)
+                tw_closure_allocs_trigger_.store(window, std::memory_order_relaxed);
+        }
+    }
     return objs + closures;
 }
 
@@ -7935,6 +7954,8 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                                                types::EvalValue result) {
     if (!frame)
         return result;
+    if (frame->fiber_private)
+        g_active_fiber_private_frames.fetch_sub(1, std::memory_order_relaxed);
     const std::uint64_t fid = frame->id;
     const bool do_poison = aura::req_arena::poison_enabled();
 
