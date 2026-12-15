@@ -16,6 +16,8 @@
 //        is replaced wholesale by the next publish.
 //   AC5: the #5294 / #4758 stand-down contract still holds for a Deferred
 //        frame (reclaim returns false and keeps the request pending).
+//   AC6: a content-intern resurrection hit during an open sweep must mark the
+//        reused dead string slot seen before it can be published as a value.
 
 #include "test_harness.hpp"
 
@@ -24,6 +26,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <string>
 #include <print>
 #include <thread>
 #include <vector>
@@ -43,9 +46,12 @@ using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
 using aura::compiler::codec_inflight_roots::FrameRooting;
 using aura::compiler::codec_inflight_roots::ScopedFrame;
+using aura::compiler::types::as_string_idx;
 using aura::compiler::types::EvalValue;
+using aura::compiler::types::is_string;
 using aura::compiler::types::make_int;
 using aura::compiler::types::make_pair;
+using aura::compiler::types::make_string;
 using aura::compiler::types::make_void;
 using aura::test::g_failed;
 using aura::test::g_passed;
@@ -169,6 +175,50 @@ void ac5928_growable_hash_protection() {
           "5928: the previous payload's high slot is released by the swap");
 }
 
+// A dead string slot that is resurrected by content interning (string-append)
+// during an active incremental cycle must get the same new-cycle protection a
+// freshly minted string gets from mint_serial. No root publication exists yet
+// for a transient C++ result; without inc_gc_note_string_mint, the in-flight
+// sweep clears the reused slot to "" and the live result is corrupted.
+void ac_content_intern_resurrects_dead_slot_marks_seen() {
+    std::println("\n--- content-intern resurrection marks the dead slot seen ---");
+    (void)::setenv("AURA_GC_SLICE_US", "200", 1);
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    std::vector<EvalValue> head = make_live_spine(ev, 1'000'000);
+    const Evaluator::TwVecPin pin(head);
+    // Start from a clean phase; the dead string below is allocated AFTER any
+    // prior cycle so the next cycle snapshot observes it unreachable.
+    ev.inc_gc_abort();
+    const std::string want = "gc-intern-resurrect-dead-slot-abcdefghijklmnopqrstuvwxyz";
+    (void)ev.push_string_heap(want); // intentionally not rooted
+
+    for (int i = 0; i < 20000 && ev.inc_gc_phase_probe() != 4; ++i)
+        (void)ev.reclaim_tw_step_incremental();
+    CHECK(ev.inc_gc_phase_probe() == 4, "content intern: cycle reached Sweeping");
+
+    auto pfn = ev.primitives().lookup("string-append");
+    CHECK(pfn.has_value(), "content intern: string-append primitive is registered");
+    if (pfn) {
+        const std::string p1 = want.substr(0, want.size() / 2);
+        const std::string p2 = want.substr(want.size() / 2);
+        std::vector<EvalValue> args{
+            make_string(static_cast<std::uint64_t>(ev.push_string_heap(p1))),
+            make_string(static_cast<std::uint64_t>(ev.push_string_heap(p2)))};
+        const EvalValue out = (*pfn)(args);
+        CHECK(is_string(out), "content intern: string-append returned a string");
+        const auto out_idx = as_string_idx(out);
+        CHECK(ev.string_at(out_idx) == want, "content intern: hit content matches");
+        // Keep `out` as a transient C++ local (not TwVecPin/top_env), models a
+        // value between mint/intern and its caller's publication point.
+        for (int i = 0; i < 20000 && ev.inc_gc_active_probe(); ++i)
+            (void)ev.reclaim_tw_step_incremental();
+        CHECK(!ev.inc_gc_active_probe(), "content intern: cycle completed");
+        CHECK(ev.string_at(out_idx) == want,
+              "content intern: resurrected string must survive the sweep");
+    }
+}
+
 } // namespace
 
 int run_test_gc_codec_inflight() {
@@ -177,6 +227,7 @@ int run_test_gc_codec_inflight() {
     ac5928_deferred_frame_still_blocks();
     ac5928_consumed_pressure_survives_standdown();
     ac5928_growable_hash_protection();
+    ac_content_intern_resurrects_dead_slot_marks_seen();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

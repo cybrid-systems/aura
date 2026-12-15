@@ -1390,8 +1390,13 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
             // The caller already holds alloc_storage_lock_, which is the
             // heap mutex.
             if (const auto hit = string_heap.find_content_locked(result);
-                hit != ::aura::compiler::LockedStringHeap::npos)
+                hit != ::aura::compiler::LockedStringHeap::npos) {
+                // A content-intern hit may name a slot that was unreachable at
+                // the last incremental snapshot and is still awaiting sweep.
+                // Publishing it to a live value must refresh its mark/seen bit.
+                ev.inc_gc_note_string_mint(hit);
                 return make_string(hit);
+            }
             // Issue #2916: soft strings quota only when a new slot is required.
             if (!ev.prim_heap_quota_allow(PrimHeapDim::Strings, string_heap.size() + 1)) {
                 return make_primitive_error(

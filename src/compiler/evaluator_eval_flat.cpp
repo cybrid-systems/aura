@@ -5150,6 +5150,10 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
                     return it->second;
             } else if (const auto hit = string_heap_.find_content_locked(name);
                        hit != ::aura::compiler::LockedStringHeap::npos) {
+                // Same content-intern resurrection as string-append: a hit may
+                // name a slot that was dead at the last snapshot and still
+                // awaits sweep; refresh its mark bit before publishing it.
+                inc_gc_note_string_mint(hit);
                 return make_string(static_cast<std::int64_t>(hit));
             }
             // Cache key must use name before move (empty-key bug #2568).
