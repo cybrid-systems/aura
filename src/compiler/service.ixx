@@ -8857,8 +8857,7 @@ public:
         // result is a rooted ref returned into the caller's slot.
         if (deopted || !self_ok() ||
             !(types::is_int(rv) || types::is_float(rv) || types::is_pair(rv) ||
-              types::is_hash(rv) || types::is_vector(rv) || types::is_void(rv) || raw == 3 ||
-              raw == 7)) {
+              types::is_void(rv) || raw == 3 || raw == 7)) {
             // A prologue deopt (native depth ceiling, stale epoch, forced
             // deopt) is not transient for this published body: interpret it
             // from now on instead of re-entering native at every level.

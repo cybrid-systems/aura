@@ -3394,7 +3394,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // the opposite order of the closure -> env acquisition above.
     // Issue #6018: the backstop scan is O(live closures); throttle it to at
     // most once per second (SweptClosureStamps still drops stamps eagerly).
-    if (should_prune_closure_stamps_6018_eval_flat())
+    if (closure_tenant_stamp_count() <= 2048 || should_prune_closure_stamps_6018_eval_flat())
         (void)prune_closure_tenant_stamps();
     const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
@@ -3470,18 +3470,23 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             aura_gc_set_scheduler_work_pending(true);
             const auto cur_allocs = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
             const auto cur_cl = tw_closure_allocs_.load(std::memory_order_relaxed);
+            const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+            const bool sweep_deferred = inc_sweep_deferred_.load(std::memory_order_acquire);
             const std::uint64_t stride =
-                pace.enabled ? gc_pacer_assist_stride_.load(std::memory_order_relaxed)
-                             : kIncSliceAllocStride;
+                sweep_deferred
+                    ? 0
+                    : (pace.enabled ? gc_pacer_assist_stride_.load(std::memory_order_relaxed)
+                                    : kIncSliceAllocStride);
             inc_next_slice_alloc_.store(cur_allocs + stride, std::memory_order_relaxed);
-            inc_next_slice_closure_.store(cur_cl + kIncSliceClosureStride,
+            inc_next_slice_closure_.store(cur_cl + (sweep_deferred ? 0 : kIncSliceClosureStride),
                                           std::memory_order_relaxed);
             // Issue #5926: the next slice is due on the first of allocs,
             // closures or bytes. Base the byte stride on the reclaim window
             // the pacer installed; a large live set keeps a bounded step.
-            const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
             const auto byte_stride =
-                kIncSliceByteStrideOf(file_heap_bytes_trigger_.load(std::memory_order_relaxed));
+                sweep_deferred ? 0
+                               : kIncSliceByteStrideOf(
+                                     file_heap_bytes_trigger_.load(std::memory_order_relaxed));
             inc_next_slice_bytes_.store(cur_bytes + byte_stride, std::memory_order_relaxed);
         }
     }
@@ -3715,7 +3720,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     tw_cap_snap_sweep_run(deferred_frees);
     // Issue #5819: no env shard is held here; the prune's closure shard
     // locks must not nest under env -> closure.
-    if (should_prune_closure_stamps_6018_eval_flat())
+    if (closure_tenant_stamp_count() <= 2048 || should_prune_closure_stamps_6018_eval_flat())
         (void)prune_closure_tenant_stamps();
     const std::uint64_t ef_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);

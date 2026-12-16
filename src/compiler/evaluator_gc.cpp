@@ -3998,7 +3998,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         }
         // Issue #5662 P1-3: drop owner stamps whose closure left the map
         // through a path that did not carry the SweptClosureStamps batch.
-        if (should_prune_closure_stamps_6018_gc())
+        if (closure_tenant_stamp_count() <= 2048 || should_prune_closure_stamps_6018_gc())
             (void)prune_closure_tenant_stamps();
     }
 
@@ -4819,6 +4819,7 @@ void Evaluator::inc_gc_abort() noexcept {
     inc_gc_marking_.store(false, std::memory_order_release);
     inc_gc_starting_.store(false, std::memory_order_release);
     inc_gc_active_.store(false, std::memory_order_release);
+    inc_sweep_deferred_.store(false, std::memory_order_release);
     inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
     inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
     aura_gc_set_scheduler_work_pending(false);
@@ -5857,6 +5858,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             const std::size_t sweep_backlog =
                 st.n_pairs + st.n_strings + st.n_vecs + st.n_cells + st.n_floats + st.n_hashes;
             const bool large_sweep_backlog = sweep_backlog > kRemarkSweepBacklogSlots;
+            if (large_sweep_backlog)
+                inc_sweep_deferred_.store(true, std::memory_order_release);
             deadline_us =
                 std::min(deadline_us, large_sweep_backlog ? now_us : now_us + slice_budget_us);
         }
@@ -5870,6 +5873,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     // ── Phase 3: Incremental Bounded-Slice Sweep ───────────────────────────
     if (st.phase == IncGcState::Phase::Sweeping &&
         (!have_roots || aura::gc_trace::now_steady_us() < deadline_us)) {
+        inc_sweep_deferred_.store(false, std::memory_order_relaxed);
         const std::uint64_t sweep_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t sweep_w0 = aura::gc_trace::now_wall_ms();
         bool did_sweep_work = false;
@@ -6579,7 +6583,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                             }
                         }
                     }
-                    if (should_prune_closure_stamps_6018_gc())
+                    if (closure_tenant_stamp_count() <= 2048 ||
+                        should_prune_closure_stamps_6018_gc())
                         (void)prune_closure_tenant_stamps();
                 }
 
@@ -8390,6 +8395,7 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
     // Closures (each shard locked independently)
     if (frame->closures_head != nullptr) {
         bool erased_any = false;
+        std::vector<ClosureId> dead_closures;
         for (auto* c = frame->closures_head; c != nullptr; c = c->prev) {
             for (std::uint32_t i = 0; i < c->count; ++i) {
                 const auto cid = static_cast<ClosureId>(c->ids[i]);
@@ -8399,11 +8405,14 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 if (it != shard.map.end() && it->second.arena_frame_id == fid) {
                     invalidate_closure_lifetime(it->second);
                     shard.map.erase(it);
+                    dead_closures.push_back(cid);
                     erased_any = true;
                     ++reclaimed;
                 }
             }
         }
+        if (!dead_closures.empty())
+            forget_tw_closure_owners(dead_closures);
         if (erased_any) {
             bump_closures_apply_epoch();
             drop_apply_closure_tls();

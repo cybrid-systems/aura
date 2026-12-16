@@ -752,30 +752,20 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 case Op::ConstVoid:
                     job_zero_self_unsafe = true;
                     break;
-                case Op::HashRef:
-                case Op::HashSet:
-                case Op::HashRemove: {
-                    // Issue #6021: JIT already lowers hash ref/set/remove.
-                    // Validate the local slots and keep zero-self bodies
-                    // conservative when a heap value can escape.
-                    if (in.operands[0] >= f.local_count || in.operands[1] >= f.local_count ||
-                        in.operands[2] >= f.local_count)
-                        return tier_refuse_4682("Hash op slot out of range");
-                    if (in.opcode != Op::HashRemove)
-                        job_zero_self_unsafe = true;
-                    break;
-                }
                 case Op::PrimCall: {
-                    // Issue #6021: accept the pure/scalar primitives and
-                    // recursive-body heap producers instead of only four
-                    // list reads. String-returning prims stay excluded until
-                    // the JIT/evaluator string spaces are converted.
+                    // Issue #6021: keep the proven pure list-read primitives
+                    // and extend only with scalar-returning primitives on
+                    // pair/hash/vector inputs. Any PrimCall still marks a
+                    // zero-self body unsafe (heap results can escape the
+                    // native frame), matching the pre-existing #5965 rule.
+                    job_zero_self_unsafe = true;
                     using aura::ir::PrimId;
                     const auto prim = static_cast<PrimId>(in.operands[0]);
                     switch (prim) {
                         case PrimId::PairP:
                         case PrimId::NullP:
                         case PrimId::ListLength:
+                        case PrimId::ListRef:
                         case PrimId::HashLength:
                         case PrimId::HashHasKey:
                         case PrimId::VectorLength:
@@ -787,20 +777,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                         case PrimId::CharLt:
                         case PrimId::CharToInteger:
                         case PrimId::IntegerToChar:
-                        case PrimId::Display:
-                        case PrimId::Write:
-                        case PrimId::Newline:
-                            break;
-                        case PrimId::ListRef:
-                        case PrimId::VectorRef:
-                        case PrimId::Hash:
-                        case PrimId::Vector:
-                        case PrimId::MakeVector:
-                            job_makes_ref = true;
-                            job_zero_self_unsafe = true;
                             break;
                         default:
-                            return tier_refuse_4682("PrimCall outside the tier subset");
+                            return tier_refuse_4682("PrimCall outside the pure list-read subset");
                     }
                     break;
                 }

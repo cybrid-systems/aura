@@ -6163,8 +6163,9 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     // fibers do not become one OS thread each. Explicit --fiber-backend or
     // AURA_FIBER_BACKEND (including thread) still wins.
 #if AURA_HAVE_EPOLL
-    if (out.preset_4912 == "prod" && (fiber_backend_auto || fiber_backend_env_auto ||
-                                      (!fiber_backend_seen && !fiber_backend_env_seen)))
+    if (!g_repl_4911 && out.preset_4912 == "prod" &&
+        (fiber_backend_auto || fiber_backend_env_auto ||
+         (!fiber_backend_seen && !fiber_backend_env_seen)))
         out.fiber_backend_scheduler = true;
 #endif
     out.strict_types_5943 = strict_types_5943;
