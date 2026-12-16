@@ -65,6 +65,11 @@ CASES = (
         "ext:func propagates an error argument and does not call C",
         "AuraExt.test_error_argument_propagates",
     ),
+    (
+        5994,
+        "multiple String args keep independent buffers in interp/ir/jit",
+        "AuraExt.test_multiple_string_args",
+    ),
 )
 
 HELLO_ADLER = zlib.adler32(b"hello") & 0xFFFFFFFF
@@ -479,6 +484,71 @@ class AuraExt(unittest.TestCase):
             self.assertNotIn("SECOND", aot.stdout)
             self.assertNotIn("native-", aot.stdout)
             self.assertNotIn("arity mismatch", aot.stdout + aot.stderr)
+
+    def test_multiple_string_args(self) -> None:
+        # Issue #5994: JIT FFI fast-path String arguments must not share one
+        # TLS buffer; 2/3/4-String C calls must read each argument intact in
+        # the interpreter, --ir, and --jit.
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            _write(
+                work / "sargs.c",
+                """
+                #include <stddef.h>
+                #include <string.h>
+
+                static long sgn(int v) { return v < 0 ? -1 : (v > 0 ? 1 : 0); }
+
+                long lens2(const char* a, const char* b) {
+                    return (long)strlen(a) * 100 + (long)strlen(b);
+                }
+                long cmp3(const char* a, const char* b, const char* c) {
+                    return sgn(strcmp(a, b)) * 1000 + sgn(strcmp(b, c));
+                }
+                long mix4(const char* a, const char* b, const char* c, const char* d) {
+                    return (long)strlen(a) * 1000000 + (long)strlen(b) * 10000 +
+                           (long)strlen(c) * 100 + (long)strlen(d) +
+                           (long)(strcmp(a, d) == 0 ? 9 : 0);
+                }
+                """,
+            )
+            so = work / "sargs.so"
+            _cc(work / "sargs.c", so)
+            src = (
+                '(require "std/ffi" all:)\n'
+                '(define libc (c-load "libc.so.6"))\n'
+                '(define c-strcmp (c-func libc "strcmp" "(String String) -> Int"))\n'
+                f'(define lib (c-load "{so}"))\n'
+                '(define lens2 (c-func lib "lens2" "(String String) -> Int"))\n'
+                '(define cmp3 (c-func lib "cmp3" "(String String String) -> Int"))\n'
+                '(define mix4 (c-func lib "mix4" "(String String String String) -> Int"))\n'
+                "(define (wrap2 a b)\n"
+                "  (let ((r (modulo (c-strcmp a b) 4294967296)))\n"
+                "    (if (> r 2147483647) (- r 4294967296) r)))\n"
+                "(define (sgn x) (if (< x 0) -1 (if (> x 0) 1 0)))\n"
+                '(display (list (sgn (wrap2 "a" "b")) (sgn (wrap2 "b" "a"))\n'
+                '               (sgn (wrap2 "a" "aa")) (sgn (wrap2 "aa" "a")))) (newline)\n'
+                '(display (lens2 "a" "bbb")) (newline)\n'
+                '(display (cmp3 "alpha" "alpha" "beta")) (newline)\n'
+                '(display (cmp3 "beta" "alpha" "alpha")) (newline)\n'
+                '(display (mix4 "a" "bb" "ccc" "a")) (newline)\n'
+                '(display (mix4 "x" "yy" "zzz" "wwww")) (newline)\n'
+            )
+            (work / "sargs.aura").write_text(src)
+            expected = "(-1 1 -1 1)\n103\n-1\n1000\n1020310\n1020304\n"
+            base = ["--quiet", "--preset", "dev", "--grant", "ffi"]
+            outputs: dict[str, str] = {}
+            for face, extra in (
+                ("interp", []),
+                ("ir", ["--ir"]),
+                ("jit", ["--jit"]),
+            ):
+                proc = _run([*base, *extra, "sargs.aura"], work)
+                self.assertEqual(proc.returncode, 0, f"{face}\n{proc.stderr[-800:]}")
+                outputs[face] = proc.stdout
+            self.assertEqual(outputs["interp"], expected)
+            self.assertEqual(outputs["ir"], outputs["interp"])
+            self.assertEqual(outputs["jit"], outputs["interp"])
 
     def test_ungranted_refuses(self) -> None:
         with tempfile.TemporaryDirectory() as td:

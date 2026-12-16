@@ -5,6 +5,7 @@
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include <atomic>
 #include <charconv>     // Issue #5933: full numeric string parse
+#include <optional>     // Issue #5994: per-call String argument storage
 #include <system_error> // Issue #5933: std::errc // std::memory_order_relaxed — lifetime_pin.hh uses std::atomic but doesn't include <atomic> itself (relies on transitive include from consumer TUs like render_primitives.cpp; we explicitly include it here since aura_jit_runtime.cpp doesn't pull it transitively).
 #include "core/atomic_fence_port.h"
 
@@ -239,6 +240,12 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
 
     std::array<std::int64_t, kJitFfiMaxInt> ic{};
     std::array<double, kJitFfiMaxSse> dc{};
+    // Issue #5994: every String argument needs its own buffer for the whole C
+    // call. aura_jit_pool_string returns one TLS copy, so a second String
+    // overwrote the first argument (or freed its storage). Allocate this
+    // per-call storage only when a String argument is actually present.
+    std::optional<std::array<std::string, kJitFfiMaxInt>> string_args;
+    int string_index = 0;
     int ni = 0;
     int nd = 0;
     for (int i = 0; i < nargs; ++i) {
@@ -259,11 +266,15 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
         } else if (at == 3) { // String
             if (!aura::compiler::types::is_string_raw_v2(a))
                 return false;
-            const char* s = aura_jit_pool_string(
+            const char* pool_text = aura_jit_pool_string(
                 static_cast<std::size_t>(aura::compiler::types::string_idx_raw_v2(a)));
-            if (s == nullptr)
+            if (pool_text == nullptr)
                 return false;
-            ic[static_cast<std::size_t>(ni++)] = reinterpret_cast<std::int64_t>(s);
+            if (!string_args)
+                string_args.emplace();
+            auto& arg_buf = (*string_args)[static_cast<std::size_t>(string_index++)];
+            arg_buf.assign(pool_text);
+            ic[static_cast<std::size_t>(ni++)] = reinterpret_cast<std::int64_t>(arg_buf.c_str());
         } else {
             return false;
         }
