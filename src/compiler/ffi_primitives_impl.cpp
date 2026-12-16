@@ -391,6 +391,10 @@ namespace {
     extern "C" std::int64_t aura_alloc_float(double number);
     extern "C" void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out);
     extern "C" double aura_float_ref(std::int64_t value);
+    // Perf-gate follow-up: open the deferred codec-inflight root frame when a
+    // host mint actually runs, not for every allocation-free ext call (the
+    // eager ScopedFrame took the registry mutex + hash insert/erase per call).
+    void ext_ensure_roots_frame();
 
     aura_v ext_host_error(const char* message) {
         const char* text = message != nullptr ? message : "extension error";
@@ -460,6 +464,7 @@ namespace {
             }
             if (g_ext_string_mode == 1)
                 return aura_alloc_string(bytes != nullptr ? bytes : "");
+            ext_ensure_roots_frame();
             if (ext_host_strings() == nullptr)
                 return AURA_V_VOID;
             const std::string_view text(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
@@ -587,11 +592,6 @@ namespace {
     public:
         ExtCallRootScope()
             : previous_(current_ext_roots()) {
-            // Issue #6005: open the Deferred frame before any host mint
-            // runs. Previously the frame was created lazily in
-            // ext_keep_eval, after make_string/make_bytes had already
-            // minted, leaving a GC snapshot window with no root.
-            roots_.frame.emplace(::aura::compiler::codec_inflight_roots::FrameRooting::Deferred);
             set_current_ext_roots(&roots_);
         }
         ~ExtCallRootScope() {
@@ -619,6 +619,12 @@ namespace {
                 roots.frame->id(), roots.pending.data(), roots.pending.size());
         }
         roots.pending.clear();
+    }
+
+    void ext_ensure_roots_frame() {
+        auto* roots = current_ext_roots();
+        if (roots != nullptr && !roots->frame)
+            roots->frame.emplace(::aura::compiler::codec_inflight_roots::FrameRooting::Deferred);
     }
 
     void ext_keep_eval(aura_v value) {
@@ -682,6 +688,7 @@ namespace {
         if (ext_host_runtime() == nullptr || !ext_host_runtime()->has_ext_container())
             return ext_host_error(as_list ? "make_list: no evaluator"
                                           : "make_vector: no evaluator");
+        ext_ensure_roots_frame();
         // Small rows (the common case) stay on the stack.
         constexpr std::size_t kInline = 32;
         std::array<types::EvalValue, kInline> inline_values{};
@@ -774,6 +781,7 @@ namespace {
             std::vector<types::EvalValue> values(n);
             for (std::size_t i = 0; i < n; ++i)
                 values[i] = types::EvalValue{static_cast<std::int64_t>(cells[i])};
+            ext_ensure_roots_frame();
             if (auto* roots = current_ext_roots(); roots != nullptr)
                 ext_flush_roots(*roots); // the cells are in the registry before the mint
             const aura_v out = ext_host_runtime()->ext_rows(values, ncols).val;
@@ -836,6 +844,7 @@ namespace {
     }
 
     aura_v ext_make_bytes_now(const std::uint8_t* bytes, std::size_t len) {
+        ext_ensure_roots_frame();
         // Issue #5856: malloc, not calloc — every byte is overwritten below
         // (a zero-length block holds no readable byte).
         auto* block = static_cast<unsigned char*>(std::malloc(len == 0 ? 1 : len));
@@ -902,6 +911,7 @@ namespace {
                     drop();
                 return word;
             }
+            ext_ensure_roots_frame();
             auto record = std::make_unique<ExtExternalBytes>();
             record->release = release;
             record->cookie = cookie;
@@ -1043,6 +1053,7 @@ namespace {
             // Issue #5856 stage 11: one fused pass validates and fills. The
             // old path walked every cell twice (count, then fill); for a
             // 10k x 8 row batch that is 80k extra switch iterations.
+            ext_ensure_roots_frame();
             std::vector<types::EvalValue> values(n);
             std::vector<double> floats;
             std::vector<std::size_t> float_at; // cell index, or n + item index
@@ -1276,6 +1287,7 @@ namespace {
             }
             if (ptr == nullptr || ext_host_runtime() == nullptr || ext_host_opaques() == nullptr)
                 return ext_host_error("make_handle: null");
+            ext_ensure_roots_frame();
             // Same lock as ext_mint_bytes: a scheduler worker resolving a
             // BLOCKING result can run beside GC/opaque sweeps and other
             // workers; heap growth and add_native_handle need exclusion.
