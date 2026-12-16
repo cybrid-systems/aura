@@ -170,6 +170,43 @@ class CodecInflightRss5928(unittest.TestCase):
         self.assertLess(on_peak, 400, on_peak)
 
 
+class ConcurrentVectorHeapReads6001(unittest.TestCase):
+    def test_channel_vector_send_while_fibers_mint_vectors(self) -> None:
+        # Issue #6001 follow-up: channel:send encodes nested vectors through
+        # vector-length / vector-ref while receiver fibers mint vectors via
+        # list->vector. mint_vector reallocates vector_heap_ under
+        # alloc_storage_lock_; unlocked reads dereferenced the freed buffer
+        # (SIGSEGV in vector-length/vector-ref under AURA_GC_RECLAIM_OFF=1).
+        prog = r"""
+(define NF 16)
+(define ITERS 1500)
+(define done (channel:create 64))
+(define (body id)
+  (lambda ()
+    (let ((c (channel:create 8)))
+      (let loop ((i 0) (bad 0))
+        (if (< i ITERS)
+          (let* ((vec (vector id i (+ i 1) (+ i 2)))
+                 (payload (hash "v" vec "i" i "s" (string-append "p-" (number->string id)))))
+            (channel:send c payload)
+            (let ((q (channel:recv c)))
+              (loop (+ i 1)
+                    (+ bad (if (and (hash? q)
+                                    (equal? (hash-ref q "v" #f) vec)
+                                    (equal? (hash-ref q "i" #f) i)
+                                    (= (vector-length (hash-ref q "v" #f)) 4)
+                                    (equal? (vector-ref (hash-ref q "v" #f) 2) (+ i 1)))
+                               0 1)))))
+          (begin (channel:send done (list id bad)) bad))))))
+(define fs (map (lambda (id) (fiber:spawn (body id))) (iota NF)))
+(define rs (map (lambda (k) (channel:recv done)) (iota NF)))
+(map fiber:join fs)
+(display "bad=") (display (apply + (map cadr rs))) (newline)
+"""
+        _peak, out = run_source_peak(prog, {"AURA_GC_RECLAIM_OFF": "1"})
+        self.assertEqual(out, "bad=0", out)
+
+
 class ThreadFiberHashIntegrity5987(unittest.TestCase):
     def test_thread_fiber_hash_and_string_isolated_under_churn(self) -> None:
         # Issue #5987: concurrent thread fibers parse/build hash payloads and

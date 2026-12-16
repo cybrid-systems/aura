@@ -955,6 +955,11 @@ void RegSplitParts::register_vector_core_primitives(
             }
             auto idx = as_vector_idx(a[0]);
             auto pos = static_cast<std::size_t>(as_int(a[1]));
+            // Issue #6001 follow-up: vector-length/ref/equal?/channel codec
+            // read vector_heap_ concurrently with fibers minting vectors.
+            // mint_vector reallocates vector_heap_ under alloc_storage_lock_;
+            // an unlocked read can dereference the freed old buffer.
+            std::scoped_lock lock(ev.alloc_storage_lock_);
             // Issue #4298 / #4505: the owner compare runs BEFORE the #4497
             // out-of-range branch formats vector_heap[idx].size() into the
             // error — a foreign length is payload too. The in-range element
@@ -1063,6 +1068,9 @@ void RegSplitParts::register_vector_core_primitives(
                                             "vector-length: not a vector", primitive_error_counter);
             }
             auto idx = as_vector_idx(a[0]);
+            // Issue #6001 follow-up: snapshot/read under the allocation lock;
+            // see vector-ref above.
+            std::scoped_lock lock(ev.alloc_storage_lock_);
             if (idx >= vector_heap.size()) {
                 return make_primitive_error(string_heap, error_values,
                                             "vector-length: corrupted vector",
@@ -1212,6 +1220,9 @@ void RegSplitParts::register_vector_seq_primitives(
                                             primitive_error_counter);
             }
             auto idx = as_vector_idx(a[0]);
+            // Issue #6001 follow-up: keep the size/tenant check and the copy
+            // under one allocation-lock scope (vector_heap_ can reallocate).
+            Evaluator::ListCtorLockHold hold(ev);
             if (idx >= vector_heap.size()) {
                 return make_primitive_error(string_heap, error_values,
                                             "vector->list: corrupted vector",
@@ -1233,7 +1244,6 @@ void RegSplitParts::register_vector_seq_primitives(
             // The ListCtorLockHold keeps the reclaim out while the list
             // is half-built: the pairs are not reachable from any root
             // until the list is returned.
-            Evaluator::ListCtorLockHold hold(ev);
             std::vector<EvalValue> elems(vector_heap[idx].begin(), vector_heap[idx].end());
             EvalValue result = make_void();
             for (auto it = elems.rbegin(); it != elems.rend(); ++it) {
@@ -1266,6 +1276,10 @@ void RegSplitParts::register_vector_seq_primitives(
                                             primitive_error_counter);
             }
             auto idx = as_vector_idx(a[0]);
+            // Issue #6001 follow-up: vector_heap_ reads must hold the
+            // allocation lock; vector-copy is a pure primitive and runs
+            // concurrently with vector minting on other fibers.
+            std::scoped_lock lock(ev.alloc_storage_lock_);
             if (idx >= vector_heap.size()) {
                 return make_primitive_error(string_heap, error_values,
                                             "vector-copy: corrupted vector",

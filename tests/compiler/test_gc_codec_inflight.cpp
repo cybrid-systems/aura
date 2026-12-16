@@ -47,6 +47,7 @@ using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
 using aura::compiler::codec_inflight_roots::FrameRooting;
 using aura::compiler::codec_inflight_roots::ScopedFrame;
+using aura::compiler::types::as_int;
 using aura::compiler::types::as_string_idx;
 using aura::compiler::types::EvalValue;
 using aura::compiler::types::is_int;
@@ -482,6 +483,54 @@ void ac6022_webhook_route_cache_contract() {
           "6022: wh-dispatch caches literal/no-param route selection");
 }
 
+// ── Issue #6001 follow-up: vector heap reads hold alloc_storage_lock_ ──
+void ac6001_vector_heap_read_under_alloc_lock() {
+    std::println("\n--- #6001 follow-up: vector heap reads hold alloc_storage_lock_ ---");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    auto vlen = ev.top_env().lookup_primitive("vector-length");
+    auto vref = ev.top_env().lookup_primitive("vector-ref");
+    CHECK(vlen.has_value() && vref.has_value(), "6001: vector primitives registered");
+    auto vec_res = cs.eval("(vector 10 20 30)");
+    CHECK(vec_res.has_value(), "6001: vector evaluation succeeds");
+    if (!vlen || !vref || !vec_res)
+        return;
+    const EvalValue vec = *vec_res;
+    auto check_blocks = [&](const auto& prim, std::span<const EvalValue> args,
+                            const std::string& label) -> EvalValue {
+        std::atomic<bool> started{false};
+        std::atomic<bool> done{false};
+        EvalValue out{};
+        {
+            std::unique_lock<std::recursive_mutex> hold(ev.alloc_storage_lock_);
+            std::thread worker([&] {
+                started.store(true, std::memory_order_release);
+                out = prim(args);
+                done.store(true, std::memory_order_release);
+            });
+            while (!started.load(std::memory_order_acquire))
+                std::this_thread::yield();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+            while (!done.load(std::memory_order_acquire) &&
+                   std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            CHECK(!done.load(std::memory_order_acquire),
+                  "6001: " + label + " blocks while alloc_storage_lock_ is held");
+            hold.unlock();
+            worker.join();
+        }
+        CHECK(done.load(std::memory_order_acquire), "6001: " + label + " completes after unlock");
+        return out;
+    };
+    const EvalValue len_args[1] = {vec};
+    const EvalValue len = check_blocks(*vlen, len_args, "vector-length");
+    CHECK(is_int(len) && as_int(len) == 3, "6001: vector-length returns 3 after unlock");
+    const EvalValue idx = make_int(1);
+    const EvalValue ref_args[2] = {vec, idx};
+    const EvalValue elem = check_blocks(*vref, ref_args, "vector-ref");
+    CHECK(is_int(elem) && as_int(elem) == 20, "6001: vector-ref returns element 20");
+}
+
 // ── Issue #6023: O(1) linear guard when no linear state was ever written ──
 void ac6023_linear_guard_fastpath_contract() {
     std::println("\n--- #6023: linear guard fast path ---");
@@ -511,6 +560,7 @@ int run_test_gc_codec_inflight() {
     ac6020_startup_seal_contracts();
     ac6022_webhook_route_cache_contract();
     ac6023_linear_guard_fastpath_contract();
+    ac6001_vector_heap_read_under_alloc_lock();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -1460,15 +1460,28 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                 return self(self, cur, depth + 1);
             }
             if (is_vector(v) && vref && vlen) {
-                const EvalValue n = (*vlen)({v});
-                if (!is_int(n) || as_int(n) < 0) {
-                    why = "vector";
-                    return false;
+                // Issue #6001 follow-up: snapshot the vector under the
+                // allocation lock. A concurrent mint_vector can reallocate
+                // vector_heap_ while this encode runs; unlocking vlen/vref
+                // individually would also allow a torn length/element view.
+                std::vector<EvalValue> elems;
+                std::uint64_t n = 0;
+                {
+                    std::scoped_lock slock(ev.alloc_storage_lock_);
+                    const EvalValue len = (*vlen)({v});
+                    if (!is_int(len) || as_int(len) < 0) {
+                        why = "vector";
+                        return false;
+                    }
+                    n = static_cast<std::uint64_t>(as_int(len));
+                    elems.reserve(n);
+                    for (std::int64_t i = 0; i < as_int(len); ++i)
+                        elems.push_back((*vref)({v, make_int(i)}));
                 }
                 out.push_back('V');
-                put_u64(static_cast<std::uint64_t>(as_int(n)));
-                for (std::int64_t i = 0; i < as_int(n); ++i)
-                    if (!self(self, (*vref)({v, make_int(i)}), depth + 1))
+                put_u64(n);
+                for (const auto& e : elems)
+                    if (!self(self, e, depth + 1))
                         return false;
                 return true;
             }
