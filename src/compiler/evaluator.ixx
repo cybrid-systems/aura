@@ -174,8 +174,246 @@ export struct PrimMeta {
     return meta.category == "rendering" && meta.perf_tier == kPrimPerfHot;
 }
 
+// Issue #6041: stable-address append-only slot array for runtime primitive
+// registration. Mirrors EnvFrameStore (#4717): root[page]->page[block]->slot.
+// Readers publish/load block pointers with acquire/release and never touch
+// container metadata a writer mutates, so a published slot's address never
+// moves when another body appends a primitive.
+template <typename T> class StableSlotVector {
+public:
+    using value_type = T;
+    using size_type = std::size_t;
+    using difference_type = std::ptrdiff_t;
+    using reference = T&;
+    using const_reference = const T&;
+    using pointer = T*;
+    using const_pointer = const T*;
+
+    static constexpr size_type kBlockSlotBits = 6;
+    static constexpr size_type kBlockSlots = size_type{1} << kBlockSlotBits;
+    static constexpr size_type kBlockMask = kBlockSlots - 1;
+    static constexpr size_type kPageBlockBits = 6;
+    static constexpr size_type kPageBlocks = size_type{1} << kPageBlockBits;
+    static constexpr size_type kPageBlockMask = kPageBlocks - 1;
+    static constexpr size_type kRootPages = 64;
+    // 64 pages * 64 blocks * 64 slots = 262,144 published primitives.
+    static constexpr size_type kMaxSlots = kRootPages * kPageBlocks * kBlockSlots;
+
+    using Block = std::array<T, kBlockSlots>;
+    struct Page {
+        std::atomic<Block*>
+            blocks[kPageBlocks]; // NOLINT(misc-non-private-member-variables-in-classes)
+        Page() noexcept {
+            for (auto& block : blocks)
+                block.store(nullptr, std::memory_order_relaxed);
+        }
+    };
+
+    StableSlotVector() noexcept { init_root(); }
+    StableSlotVector(const StableSlotVector&) = delete;
+    StableSlotVector& operator=(const StableSlotVector&) = delete;
+    StableSlotVector(StableSlotVector&&) = delete;
+    StableSlotVector& operator=(StableSlotVector&&) = delete;
+    ~StableSlotVector() { destroy_all(); }
+
+    [[nodiscard]] size_type size() const noexcept { return size_.load(std::memory_order_acquire); }
+    [[nodiscard]] bool empty() const noexcept { return size() == 0; }
+
+    [[nodiscard]] T& operator[](size_type slot) noexcept { return *slot_ptr(slot); }
+    [[nodiscard]] const T& operator[](size_type slot) const noexcept { return *slot_ptr(slot); }
+    [[nodiscard]] T& back() noexcept { return (*this)[size() - 1]; }
+    [[nodiscard]] const T& back() const noexcept { return (*this)[size() - 1]; }
+
+    void push_back(const T& value) {
+        const size_type slot = size_.load(std::memory_order_relaxed);
+        Block* block = ensure_block(slot);
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        (*block)[slot & kBlockMask] = value;
+        size_.store(slot + 1, std::memory_order_release);
+    }
+    void push_back(T&& value) {
+        const size_type slot = size_.load(std::memory_order_relaxed);
+        Block* block = ensure_block(slot);
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        (*block)[slot & kBlockMask] = std::move(value);
+        size_.store(slot + 1, std::memory_order_release);
+    }
+    void resize(size_type count, const T& value = T{}) {
+        const size_type cur = size();
+        if (count > cur) {
+            for (size_type slot = cur; slot < count; ++slot) {
+                Block* block = ensure_block(slot);
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+                (*block)[slot & kBlockMask] = value;
+                size_.store(slot + 1, std::memory_order_release);
+            }
+            return;
+        }
+        if (count < cur) {
+            for (size_type slot = count; slot < cur; ++slot) {
+                Block* block = find_block(slot);
+                if (block != nullptr) {
+                    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+                    (*block)[slot & kBlockMask] = T{};
+                }
+            }
+            size_.store(count, std::memory_order_release);
+        }
+    }
+    void clear() {
+        const size_type count = size();
+        for (size_type slot = 0; slot < count; ++slot) {
+            Block* block = find_block(slot);
+            if (block != nullptr) {
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+                (*block)[slot & kBlockMask] = T{};
+            }
+        }
+        size_.store(0, std::memory_order_release);
+    }
+
+    struct iterator {
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        using pointer = T*;
+        using reference = T&;
+        StableSlotVector* owner = nullptr; // NOLINT(misc-non-private-member-variables-in-classes)
+        size_type index = 0;               // NOLINT(misc-non-private-member-variables-in-classes)
+        reference operator*() const { return (*owner)[index]; }
+        pointer operator->() const { return &(*owner)[index]; }
+        iterator& operator++() {
+            ++index;
+            return *this;
+        }
+        iterator operator++(int) {
+            iterator tmp = *this;
+            ++index;
+            return tmp;
+        }
+        bool operator==(const iterator& other) const {
+            return owner == other.owner && index == other.index;
+        }
+        bool operator!=(const iterator& other) const { return !(*this == other); }
+    };
+    struct const_iterator {
+        using iterator_category = std::forward_iterator_tag;
+        using value_type = T;
+        using difference_type = std::ptrdiff_t;
+        using pointer = const T*;
+        using reference = const T&;
+        const StableSlotVector* owner =
+            nullptr;         // NOLINT(misc-non-private-member-variables-in-classes)
+        size_type index = 0; // NOLINT(misc-non-private-member-variables-in-classes)
+        reference operator*() const { return (*owner)[index]; }
+        pointer operator->() const { return &(*owner)[index]; }
+        const_iterator& operator++() {
+            ++index;
+            return *this;
+        }
+        const_iterator operator++(int) {
+            const_iterator tmp = *this;
+            ++index;
+            return tmp;
+        }
+        bool operator==(const const_iterator& other) const {
+            return owner == other.owner && index == other.index;
+        }
+        bool operator!=(const const_iterator& other) const { return !(*this == other); }
+    };
+    [[nodiscard]] iterator begin() noexcept { return iterator{this, 0}; }
+    [[nodiscard]] iterator end() noexcept { return iterator{this, size()}; }
+    [[nodiscard]] const_iterator begin() const noexcept { return const_iterator{this, 0}; }
+    [[nodiscard]] const_iterator end() const noexcept { return const_iterator{this, size()}; }
+    [[nodiscard]] const_iterator cbegin() const noexcept { return const_iterator{this, 0}; }
+    [[nodiscard]] const_iterator cend() const noexcept { return const_iterator{this, size()}; }
+
+private:
+    void init_root() noexcept {
+        for (auto& page : root_)
+            page.store(nullptr, std::memory_order_relaxed);
+    }
+    [[nodiscard]] Block* find_block(size_type slot) const noexcept {
+        const size_type block_index = slot >> kBlockSlotBits;
+        const size_type page_index = block_index >> kPageBlockBits;
+        if (page_index >= kRootPages) [[unlikely]]
+            return nullptr;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        const Page* const page = root_[page_index].load(std::memory_order_acquire);
+        if (page == nullptr) [[unlikely]]
+            return nullptr;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        return page->blocks[block_index & kPageBlockMask].load(std::memory_order_acquire);
+    }
+    [[nodiscard]] T* slot_ptr(size_type slot) noexcept {
+        Block* block = find_block(slot);
+        if (block == nullptr) [[unlikely]] {
+            static T kEmpty{};
+            return &kEmpty;
+        }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        return &(*block)[slot & kBlockMask];
+    }
+    [[nodiscard]] const T* slot_ptr(size_type slot) const noexcept {
+        Block* block = find_block(slot);
+        if (block == nullptr) [[unlikely]] {
+            static const T kEmpty{};
+            return &kEmpty;
+        }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        return &(*block)[slot & kBlockMask];
+    }
+    // Writer single-writer discipline (Primitives::add_mu_ / constructor).
+    [[nodiscard]] Block* ensure_block(size_type slot) {
+        if (slot >= kMaxSlots) [[unlikely]]
+            throw std::bad_alloc{};
+        const size_type block_index = slot >> kBlockSlotBits;
+        const size_type page_index = block_index >> kPageBlockBits;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        Page* page = root_[page_index].load(std::memory_order_acquire);
+        if (page == nullptr) {
+            std::unique_ptr<Page> fresh{new (std::nothrow) Page()};
+            if (fresh == nullptr) [[unlikely]]
+                throw std::bad_alloc{};
+            page = fresh.get();
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+            root_[page_index].store(fresh.release(), std::memory_order_release);
+        }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+        Block* block = page->blocks[block_index & kPageBlockMask].load(std::memory_order_acquire);
+        if (block == nullptr) {
+            std::unique_ptr<Block> fresh{new (std::nothrow) Block()};
+            if (fresh == nullptr) [[unlikely]]
+                throw std::bad_alloc{};
+            block = fresh.get();
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+            page->blocks[block_index & kPageBlockMask].store(fresh.release(),
+                                                             std::memory_order_release);
+        }
+        return block;
+    }
+    void destroy_all() noexcept {
+        for (size_type page_index = 0; page_index < kRootPages; ++page_index) {
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
+            const std::unique_ptr<Page> page{
+                root_[page_index].exchange(nullptr, std::memory_order_acq_rel)};
+            if (page == nullptr)
+                continue;
+            for (auto& block_ptr : page->blocks) {
+                const std::unique_ptr<Block> block{
+                    block_ptr.exchange(nullptr, std::memory_order_acq_rel)};
+            }
+        }
+        size_.store(0, std::memory_order_release);
+    }
+
+    std::atomic<Page*> root_[kRootPages];
+    std::atomic<size_type> size_{0};
+};
+
 export class Primitives {
 public:
+    using StringHash = aura::core::TransparentStringHash;
     // Issue #1356: compact hot-tier entry.
     struct HotEntry {
         std::string name;
@@ -183,6 +421,34 @@ public:
         std::size_t slot = 0;
     };
 
+private:
+    static constexpr std::size_t kNoSlot = std::numeric_limits<std::size_t>::max();
+    static constexpr std::size_t kRuntimeBucketCount = 4096;
+    struct RuntimeEntry {
+        std::string name;               // NOLINT(misc-non-private-member-variables-in-classes)
+        std::size_t slot = kNoSlot;     // NOLINT(misc-non-private-member-variables-in-classes)
+        std::unique_ptr<PrimFn> hidden; // NOLINT(misc-non-private-member-variables-in-classes)
+        std::atomic<RuntimeEntry*> next{
+            nullptr}; // NOLINT(misc-non-private-member-variables-in-classes)
+        RuntimeEntry(std::string entry_name, std::size_t entry_slot,
+                     std::unique_ptr<PrimFn> entry_hidden)
+            : name(std::move(entry_name))
+            , slot(entry_slot)
+            , hidden(std::move(entry_hidden))
+            , next(nullptr) {}
+    };
+    struct RuntimeBucket {
+        std::atomic<RuntimeEntry*> head; // NOLINT(misc-non-private-member-variables-in-classes)
+        RuntimeBucket() noexcept
+            : head(nullptr) {}
+    };
+    [[nodiscard]] static std::size_t runtime_bucket_for(std::string_view name) noexcept;
+    [[nodiscard]] const RuntimeEntry* find_runtime_entry(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<PrimFn> lookup_runtime(std::string_view name) const;
+    [[nodiscard]] std::size_t runtime_slot_for_name(std::string_view name) const noexcept;
+    void publish_runtime_entry(std::string name, std::size_t slot, std::unique_ptr<PrimFn> hidden);
+
+public:
     Primitives();
     // Issue #914: string_view primary API (string& converts implicitly).
     [[nodiscard]] std::optional<PrimFn> lookup(std::string_view n) const pre(!n.empty());
@@ -197,24 +463,38 @@ public:
             if (inferred != 0)
                 meta.required_effects = inferred;
         }
+        const std::scoped_lock lock(add_mu_);
         const std::size_t slot = ordered_names_.size();
-        // Moved before the map inserts. Those keys copy ordered_names_.back().
-        ordered_names_.push_back(std::move(name));
-        // Issue #4599: after finalize_hot_table the effect-mask vectors are
-        // dense. A later add() appends one unknown slot. The initial
-        // registration leaves them empty so finalize sizes them once.
-        if (!effect_cache_.empty() && slot == effect_cache_.size()) {
-            effect_cache_.push_back(0);
+        if (!sealed_.load(std::memory_order_acquire)) {
+            // Moved before the map inserts. Those keys copy ordered_names_.back().
+            ordered_names_.push_back(std::move(name));
+            // Issue #4599: after finalize_hot_table the effect-mask vectors are
+            // dense. A later add() appends one unknown slot. The initial
+            // registration leaves them empty so finalize sizes them once.
+            if (!effect_cache_.empty() && slot == effect_cache_.size()) {
+                effect_cache_.push_back(0u);
+            }
+            const bool is_hot = (meta.perf_tier == kPrimPerfHot);
+            meta_.push_back(std::move(meta));
+            fn_slots_.push_back(func);
+            table_[ordered_names_.back()] = std::move(func);
+            // Issue #899: O(1) reverse index for slot_for_name.
+            name_to_slot_[ordered_names_.back()] = slot;
+            // Issue #1356: provisional hot-tier entry (finalized after all regs).
+            if (is_hot)
+                hot_map_[ordered_names_.back()] = fn_slots_.back();
+            return;
         }
-        const bool is_hot = (meta.perf_tier == kPrimPerfHot);
+        // Issue #6041: the base maps are frozen after finalize_hot_table.
+        // Publish the stable slot arrays first (ordered_names_ last so
+        // slot_count() never exposes a half-built slot), then append the
+        // lock-free-read runtime overlay entry.
+        if (!effect_cache_.empty() && slot == effect_cache_.size())
+            effect_cache_.push_back(0u);
         meta_.push_back(std::move(meta));
-        fn_slots_.push_back(func);
-        table_[ordered_names_.back()] = std::move(func);
-        // Issue #899: O(1) reverse index for slot_for_name.
-        name_to_slot_[ordered_names_.back()] = slot;
-        // Issue #1356: provisional hot-tier entry (finalized after all regs).
-        if (is_hot)
-            hot_map_[ordered_names_.back()] = fn_slots_.back();
+        fn_slots_.push_back(std::move(func));
+        ordered_names_.push_back(std::move(name));
+        publish_runtime_entry(std::string(ordered_names_[slot]), slot, nullptr);
     }
     // Issue #5141: dispatch-only registration. The body stays reachable through
     // its verb — (query :op) / (mutate :op) / (workspace :op) resolve the name
@@ -222,7 +502,15 @@ public:
     // public surface: it gets no slot, no PrimMeta and no ordered_names_ entry,
     // so (query :api-reference), primitive:describe, the docs generator and the
     // tier gate do not see it, and a direct (mw:op) call stays unbound.
-    void add_hidden(std::string name, PrimFn func) { table_[std::move(name)] = std::move(func); }
+    void add_hidden(std::string name, PrimFn func) {
+        const std::scoped_lock lock(add_mu_);
+        if (!sealed_.load(std::memory_order_acquire)) {
+            table_[std::move(name)] = std::move(func);
+            return;
+        }
+        auto hidden = std::make_unique<PrimFn>(std::move(func));
+        publish_runtime_entry(std::move(name), kNoSlot, std::move(hidden));
+    }
     // Issue #5144: a dispatch-only body keeps its PrimMeta and is enumera-
     // ble for gates/tests, without gaining a slot or a public catalog entry.
     [[nodiscard]] const PrimMeta* hidden_meta_for_name(std::string_view name) const {
@@ -237,7 +525,16 @@ public:
             if (prefix.empty() || entry.first.starts_with(prefix))
                 out.push_back(entry.first);
         }
+        for (const auto& bucket : runtime_buckets_) {
+            const RuntimeEntry* cur = bucket.head.load(std::memory_order_acquire);
+            while (cur != nullptr) {
+                if (cur->hidden && (prefix.empty() || cur->name.starts_with(prefix)))
+                    out.push_back(cur->name);
+                cur = cur->next.load(std::memory_order_acquire);
+            }
+        }
         std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
     }
 
@@ -266,7 +563,9 @@ public:
         if (aura::core::arena_policy::in_render_hotpath())
             cold_dispatch_fallback_.fetch_add(1, std::memory_order_relaxed);
         const auto found = table_.find(name);
-        return found != table_.end() ? std::optional(found->second) : std::nullopt;
+        if (found != table_.end())
+            return found->second;
+        return lookup_runtime(name);
     }
     void set_string_heap(::aura::compiler::LockedStringHeap* heap) { string_heap_ = heap; }
     // Issue #4461: integer `/` by zero becomes an error value, not 0.
@@ -307,8 +606,12 @@ public:
         // Issue #4599: meta backfill changes the mask. Drop the cached bit.
         if (slot < effect_cache_.size())
             std::atomic_ref<std::uint32_t>(effect_cache_[slot]).store(0, std::memory_order_release);
-        // Keep hot map coherent when tier is backfilled later.
-        if (slot < meta_.size() && slot < ordered_names_.size() && slot < fn_slots_.size()) {
+        // Keep hot map coherent when tier is backfilled later. Issue #6041:
+        // the base hot map is immutable after finalize_hot_table (parallel
+        // bodies read it lock-free), so a sealed runtime backfill only
+        // updates the stable slot meta/effect word.
+        if (!sealed_.load(std::memory_order_acquire) && slot < meta_.size() &&
+            slot < ordered_names_.size() && slot < fn_slots_.size()) {
             if (meta_[slot].perf_tier == kPrimPerfHot)
                 hot_map_[ordered_names_[slot]] = fn_slots_[slot];
             else
@@ -374,6 +677,7 @@ public:
         std::sort(hot_entries_.begin(), hot_entries_.end(),
                   [](const HotEntry& lhs, const HotEntry& rhs) { return lhs.name < rhs.name; });
         hot_table_size_.store(hot_map_.size(), std::memory_order_relaxed);
+        sealed_.store(true, std::memory_order_release);
     }
     [[nodiscard]] std::size_t hot_table_size() const noexcept {
         return hot_table_size_.load(std::memory_order_relaxed);
@@ -498,7 +802,7 @@ public:
     // (#891/#914). Moved to aura::core::TransparentStringHash in
     // src/core/transparent_string_hash.hh — all three maps (table_,
     // hot_map_, name_to_slot_) below use the shared type.
-    using StringHash = aura::core::TransparentStringHash;
+    // (using StringHash is declared at the top of the class.)
 
 private:
     std::unordered_map<std::string, PrimFn, StringHash, std::equal_to<>> table_;
@@ -522,13 +826,23 @@ private:
     // Issue #4461: wired by Evaluator before any eval. Null means no sink.
     std::vector<types::EvalValue>* error_values_ = nullptr;
     std::atomic<std::uint64_t>* primitive_error_counter_ = nullptr;
-    std::vector<std::string> ordered_names_;
-    std::vector<PrimMeta> meta_;
-    std::vector<PrimFn> fn_slots_;
+    // Issue #6041: stable-address slot arrays; runtime additions publish new
+    // slots without moving or reallocating any published slot.
+    StableSlotVector<std::string> ordered_names_;
+    StableSlotVector<PrimMeta> meta_;
+    StableSlotVector<PrimFn> fn_slots_;
     // Issue #4599 / #4717: parallel to ordered_names_. One atomic word per
     // slot: kEffectsKnownBit set = cached, low 16 bits = the mask. Written by
     // the first dispatching body, read by all the others.
-    std::vector<std::uint32_t> effect_cache_;
+    StableSlotVector<std::uint32_t> effect_cache_;
+    // Issue #6041: runtime additions after finalize_hot_table live in this
+    // append-only hash overlay. Readers traverse atomic bucket chains without
+    // locking; writers serialize on add_mu_ and never touch the frozen base
+    // maps.
+    std::array<RuntimeBucket, kRuntimeBucketCount> runtime_buckets_;
+    std::vector<std::unique_ptr<RuntimeEntry>> runtime_owned_;
+    std::mutex add_mu_;
+    std::atomic<bool> sealed_{false};
     // Issue #4261: owns original hot PrimFn bodies for SBO timing wraps.
     std::vector<std::unique_ptr<PrimFn>> hot_timing_held_;
 };
@@ -11816,7 +12130,11 @@ private:
     bool sandbox_mode_ = false; // ctor-mirrored from process mode (#3562)
     // Issue #3174: deferred stdlib host prims (git/tcp/http/shell/sys/file-*).
     std::vector<std::pair<std::string, PrimFn>> deferred_std_prims_;
-    std::uint32_t std_host_prims_mask_{0};
+    // Issue #6041: install-once mask is published atomically and the install
+    // path holds std_host_prims_mtx_ so two concurrent requires of the same
+    // std module cannot append the same deferred primitives twice.
+    std::atomic<std::uint32_t> std_host_prims_mask_{0};
+    std::mutex std_host_prims_mtx_;
     // Issue #2859: opt-in flag for outermost MutationBoundaryGuard
     // commit-path schema_validate (auto_validate + schema_cache).
     // Default false = zero-overhead Soft path. Set via

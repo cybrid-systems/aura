@@ -240,7 +240,10 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
                 aura::compiler::security::format_deny_reason(bits, capability_tenant_id(), op));
         }
     }
-    if ((std_host_prims_mask_ & want) != 0)
+    if ((std_host_prims_mask_.load(std::memory_order_acquire) & want) != 0)
+        return types::make_void();
+    const std::scoped_lock host_prims_lock(std_host_prims_mtx_);
+    if ((std_host_prims_mask_.load(std::memory_order_relaxed) & want) != 0)
         return types::make_void();
 
     auto add = prim_registrar();
@@ -272,7 +275,7 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
         if (match)
             add(name, fn);
     }
-    std_host_prims_mask_ |= want;
+    std_host_prims_mask_.fetch_or(want, std::memory_order_release);
     return types::make_void();
 }
 

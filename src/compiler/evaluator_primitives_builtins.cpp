@@ -330,6 +330,53 @@ Primitives::Primitives() {
     set_meta("cdr", {.arity = 1, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Pair cdr."});
     set_meta("cons", {.arity = 2, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Pair cons."});
 }
+std::size_t Primitives::runtime_bucket_for(std::string_view name) noexcept {
+    return static_cast<std::size_t>(StringHash{}(name)) & (kRuntimeBucketCount - 1);
+}
+
+const Primitives::RuntimeEntry*
+Primitives::find_runtime_entry(std::string_view name) const noexcept {
+    const std::size_t bucket = runtime_bucket_for(name);
+    const RuntimeEntry* cur = runtime_buckets_[bucket].head.load(std::memory_order_acquire);
+    while (cur != nullptr) {
+        if (std::string_view(cur->name) == name)
+            return cur;
+        cur = cur->next.load(std::memory_order_acquire);
+    }
+    return nullptr;
+}
+
+std::optional<PrimFn> Primitives::lookup_runtime(std::string_view name) const {
+    const RuntimeEntry* entry = find_runtime_entry(name);
+    if (entry == nullptr)
+        return std::nullopt;
+    if (entry->hidden != nullptr)
+        return *entry->hidden;
+    if (entry->slot >= fn_slots_.size())
+        return std::nullopt;
+    return fn_slots_[entry->slot];
+}
+
+std::size_t Primitives::runtime_slot_for_name(std::string_view name) const noexcept {
+    const RuntimeEntry* entry = find_runtime_entry(name);
+    if (entry == nullptr || entry->slot == kNoSlot)
+        return kNoSlot;
+    return entry->slot;
+}
+
+void Primitives::publish_runtime_entry(std::string name, std::size_t slot,
+                                       std::unique_ptr<PrimFn> hidden) {
+    auto entry = std::make_unique<RuntimeEntry>(std::move(name), slot, std::move(hidden));
+    RuntimeEntry* raw = entry.get();
+    const std::size_t bucket = runtime_bucket_for(raw->name);
+    // Keep ownership before publishing the pointer; readers never touch
+    // runtime_owned_ (writer-only under add_mu_).
+    runtime_owned_.push_back(std::move(entry));
+    RuntimeEntry* prev = runtime_buckets_[bucket].head.load(std::memory_order_relaxed);
+    raw->next.store(prev, std::memory_order_relaxed);
+    runtime_buckets_[bucket].head.store(raw, std::memory_order_release);
+}
+
 std::optional<PrimFn> Primitives::lookup(std::string_view n) const {
     // Issue #914/#1356: HotTierTable first, then main table_ (transparent hash).
     if (auto hit = hot_map_.find(n); hit != hot_map_.end()) {
@@ -341,7 +388,11 @@ std::optional<PrimFn> Primitives::lookup(std::string_view n) const {
     if (aura::core::arena_policy::in_render_hotpath())
         cold_dispatch_fallback_.fetch_add(1, std::memory_order_relaxed);
     auto i = table_.find(n);
-    return i != table_.end() ? std::optional(i->second) : std::nullopt;
+    if (i != table_.end())
+        return i->second;
+    // Issue #6041: primitives registered after finalize_hot_table live in
+    // the lock-free append-only overlay (base maps stay immutable).
+    return lookup_runtime(n);
 }
 // Implemented inline in class for lookup_cstr; slot_for_name O(1) via reverse index.
 std::size_t Primitives::slot_for_name(std::string_view name) const {
@@ -349,7 +400,7 @@ std::size_t Primitives::slot_for_name(std::string_view name) const {
     auto it = name_to_slot_.find(name);
     if (it != name_to_slot_.end())
         return it->second;
-    return std::numeric_limits<std::size_t>::max();
+    return runtime_slot_for_name(name);
 }
 
 } // namespace aura::compiler
