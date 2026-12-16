@@ -534,6 +534,7 @@
                             " is the health port (--health-port / AURA_HTTP_PORT): "
                             "a webhook server never shares the ops listener"))
       (hash "routes" (list)
+            "route-cache" (hash)
             "host" (let ((h (wh-opt o "host" "127.0.0.1"))) (if (string? h) h "127.0.0.1"))
             "port" port
             "auth" (if (procedure? auth) auth #f)
@@ -829,8 +830,23 @@
     ((member (hash-ref req "path") wh-reserved)
      (wh-response 404 "not found\n"))
     (else
-     (let ((found (wh-select s (wh-path-segs (hash-ref req "path"))
-                             (hash-ref req "method"))))
+     (let* ((path (hash-ref req "path"))
+            (method (hash-ref req "method"))
+            (cache (hash-ref s "route-cache" #f))
+            (cache-key (and (hash? cache) (string-append method " " path)))
+            (cached (and cache-key (hash-ref cache cache-key #f)))
+            (found
+              (if cached
+                cached
+                (let ((f (wh-select s (wh-path-segs path) method)))
+                  ; Issue #6022: routes are fixed once the server starts. Cache
+                  ; literal/no-param route selections to avoid re-walking every
+                  ; route and allocating params hashes on each keep-alive hit.
+                  (let ((route (hash-ref f "route" #f)))
+                    (if (and cache-key
+                             (or (not route) (= 0 (hash-ref route "nparams" 0))))
+                      (hash-set! cache cache-key f)))
+                  f))))
        (cond
          ((hash-ref found "route")
           (begin

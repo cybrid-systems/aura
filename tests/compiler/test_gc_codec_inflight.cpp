@@ -471,6 +471,17 @@ void ac6020_startup_seal_contracts() {
           "6020: seal_workspace_values short-circuits already-sealed roots and hashes");
 }
 
+// ── Issue #6022: webhook literal route cache ──
+void ac6022_webhook_route_cache_contract() {
+    std::println("\n--- #6022: webhook route cache ---");
+    const auto webhook = aura::test::aura_read_repo_file("lib/std/webhook.aura");
+    CHECK(!webhook.empty(), "6022: webhook source readable");
+    CHECK(webhook.find("\"route-cache\" (hash)") != std::string::npos &&
+              webhook.find("(if cached") != std::string::npos &&
+              webhook.find("(hash-ref route \"nparams\" 0)") != std::string::npos,
+          "6022: wh-dispatch caches literal/no-param route selection");
+}
+
 } // namespace
 
 int run_test_gc_codec_inflight() {
@@ -488,6 +499,7 @@ int run_test_gc_codec_inflight() {
     ac6009_to_6015_contracts();
     ac6018_scheduler_gc_contracts();
     ac6020_startup_seal_contracts();
+    ac6022_webhook_route_cache_contract();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
