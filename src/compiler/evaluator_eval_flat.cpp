@@ -81,6 +81,19 @@ extern "C" void aura_ext_host_pop() noexcept;
 extern "C" int aura_fiber_cancel_take_current() noexcept;
 
 namespace {
+// Issue #6018: throttle the O(live closures) closure-stamp backstop scan to at
+// most one per second; eager SweptClosureStamps drops cover normal sweeps.
+[[nodiscard]] bool should_prune_closure_stamps_6018_eval_flat() noexcept {
+    static std::atomic<std::int64_t> last_us{0};
+    const auto now = static_cast<std::int64_t>(aura::gc_trace::now_steady_us());
+    auto prev = last_us.load(std::memory_order_relaxed);
+    if (prev != 0 && now - prev < 1'000'000)
+        return false;
+    return last_us.compare_exchange_strong(prev, now, std::memory_order_relaxed);
+}
+} // namespace
+
+namespace {
 class EvaluatorExtHostScope6010 {
 public:
     EvaluatorExtHostScope6010(void* runtime, void* strings, void* opaques) noexcept {
@@ -1228,7 +1241,9 @@ namespace {
     // so scanning 10k+ parked fibers is bounded to O(kRootScanChunk) per slice.
     std::vector<std::shared_ptr<TwRootSet>> g_inc_root_scan_segs;
     std::size_t g_inc_root_scan_cursor = 0;
-    constexpr std::size_t kIncRootScanChunk = 1024;
+    // Issue #6018: bound each root-scan STW slice. 1024 fiber segments per
+    // slice let a busy server scan every parked fiber at once (8-12ms).
+    constexpr std::size_t kIncRootScanChunk = 64;
     std::atomic<std::uint64_t> g_tw_stw_epoch{0};
     std::atomic<std::uint64_t> g_tw_stw_release{0};
     // Issue #5991: after a timed-out STW attempt, pause new collectors so
@@ -3355,7 +3370,10 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // Issue #5819: run the fallback closure-stamp prune only after the env
     // shard locks are gone; while they were held it took closure shards in
     // the opposite order of the closure -> env acquisition above.
-    (void)prune_closure_tenant_stamps();
+    // Issue #6018: the backstop scan is O(live closures); throttle it to at
+    // most once per second (SweptClosureStamps still drops stamps eagerly).
+    if (should_prune_closure_stamps_6018_eval_flat())
+        (void)prune_closure_tenant_stamps();
     const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
     if (closure_sweep_armed) {
@@ -3675,7 +3693,8 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     tw_cap_snap_sweep_run(deferred_frees);
     // Issue #5819: no env shard is held here; the prune's closure shard
     // locks must not nest under env -> closure.
-    (void)prune_closure_tenant_stamps();
+    if (should_prune_closure_stamps_6018_eval_flat())
+        (void)prune_closure_tenant_stamps();
     const std::uint64_t ef_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
     if (cl_sweep) {

@@ -1004,17 +1004,10 @@ void WorkerThread::run() {
             // acquire. Never drops unique_lock from this thread.
             (void)aura_hold_budget_poll_inbody_window();
 
-            // Issue #5739: worker is idle (no runnable fibers); opportunistically
-            // drain pending incremental GC slices before parking so requests pay
-            // less GC latency. Stop immediately if a fiber arrives.
-            for (int gc_idle_it = 0; gc_idle_it < 4; ++gc_idle_it) {
-                if (!local_queue_.empty_approx() ||
-                    inject_pending_.load(std::memory_order_acquire) ||
-                    !running_.load(std::memory_order_acquire))
-                    break;
-                if (!call_scheduler_gc_step(/*mode=*/1, /*budget_us=*/1000))
-                    break;
-            }
+            // Issue #6018: idle workers do not run a fixed 4x1ms GC slice
+            // before parking. With N workers every park multiplied the
+            // cycle into N*4 slices at 10Hz even when no allocation pressure
+            // existed, causing 10-35 roots/s and 8-12ms STW pauses.
 
             // Issue #3071/#3325: when hold-budget cancel is armed, shrink
             // park wait so the watchdog polls well inside 2×SLO (match

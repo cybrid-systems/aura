@@ -40,6 +40,18 @@ import aura.core.lifetime_pin;
 // Issue #5518 phase 2: native-frame slot roots (root mode) and the opt-in
 // reclamation arming flag. Declared at module purview (the global module
 // fragment only takes preprocessor inclusion).
+namespace {
+// Issue #6018: throttle the closure-stamp backstop (O(live closures)) to at
+// most one scan per second; eager stamp drops cover normal closure sweeps.
+[[nodiscard]] bool should_prune_closure_stamps_6018_gc() noexcept {
+    static std::atomic<std::int64_t> last_us{0};
+    const auto now = static_cast<std::int64_t>(aura::gc_trace::now_steady_us());
+    auto prev = last_us.load(std::memory_order_relaxed);
+    if (prev != 0 && now - prev < 1'000'000)
+        return false;
+    return last_us.compare_exchange_strong(prev, now, std::memory_order_relaxed);
+}
+} // namespace
 extern "C" void aura_pair_roots_scan_all(void (*cb)(std::int64_t, void*), void* ud);
 extern "C" std::uint64_t aura_pair_roots_total_depth();
 extern "C" std::uint32_t aura_pair_gc_armed();
@@ -3975,7 +3987,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         }
         // Issue #5662 P1-3: drop owner stamps whose closure left the map
         // through a path that did not carry the SweptClosureStamps batch.
-        (void)prune_closure_tenant_stamps();
+        if (should_prune_closure_stamps_6018_gc())
+            (void)prune_closure_tenant_stamps();
     }
 
     std::vector<EnvId> dead_snaps;
@@ -6555,7 +6568,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                             }
                         }
                     }
-                    (void)prune_closure_tenant_stamps();
+                    if (should_prune_closure_stamps_6018_gc())
+                        (void)prune_closure_tenant_stamps();
                 }
 
                 st.dead_snaps.clear();

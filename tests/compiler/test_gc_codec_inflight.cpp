@@ -439,6 +439,24 @@ void ac6009_to_6015_contracts() {
           "6015: byte-paced test reloads config after setenv and restores on scope exit");
 }
 
+// ── Issue #6018: idle scheduler GC slices, root chunking, prune throttle ──
+void ac6018_scheduler_gc_contracts() {
+    std::println("\n--- #6018: scheduler idle GC/root chunk/prune throttle ---");
+    const auto worker = aura::test::aura_read_repo_file("src/serve/worker.cpp");
+    const auto eval_flat = aura::test::aura_read_repo_file("src/compiler/evaluator_eval_flat.cpp");
+    const auto gc = aura::test::aura_read_repo_file("src/compiler/evaluator_gc.cpp");
+    CHECK(!worker.empty() && !eval_flat.empty() && !gc.empty(), "6018: sources readable");
+    CHECK(worker.find("gc_idle_it") == std::string::npos &&
+              worker.find("call_scheduler_gc_step(/*mode=*/1") == std::string::npos,
+          "6018: idle scheduler workers no longer run fixed 4x1ms GC slices");
+    CHECK(eval_flat.find("kIncRootScanChunk = 64") != std::string::npos,
+          "6018: parked-fiber root scan chunk is bounded to 64 segments");
+    CHECK(eval_flat.find("should_prune_closure_stamps_6018_eval_flat()") != std::string::npos &&
+              gc.find("should_prune_closure_stamps_6018_gc()") != std::string::npos &&
+              gc.find("now - prev < 1'000'000") != std::string::npos,
+          "6018: closure-stamp backstop prune is throttled");
+}
+
 } // namespace
 
 int run_test_gc_codec_inflight() {
@@ -454,6 +472,7 @@ int run_test_gc_codec_inflight() {
     ac6007_csv_pair_reuse_active_sweep();
     ac6008_two_evaluators_concurrent_hash();
     ac6009_to_6015_contracts();
+    ac6018_scheduler_gc_contracts();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
