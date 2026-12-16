@@ -5479,6 +5479,9 @@ struct PendingAskRoute {
     // receipt is written by agent_recv_result on the pop, so a forger that
     // never received the ask still has delivered_to == 0 and stays refused.
     std::uint64_t delivered_to = 0;
+    // Issue #4506/#4722: asker fiber id for directed wake on the per-ask
+    // reply mailbox (anonymous broadcast held_ref must not wake the asker).
+    std::uint64_t asker_fiber = 0;
     PendingAskRoute() = default;
     PendingAskRoute(std::shared_ptr<serve::mf_mailbox::MultiFiberMailbox> mb,
                     std::uint64_t fiber = 0)
@@ -5488,6 +5491,7 @@ struct PendingAskRoute {
         mailbox = std::move(mb);
         target_fiber = 0;
         delivered_to = 0;
+        asker_fiber = 0;
         return *this;
     }
 };
@@ -5628,6 +5632,7 @@ agent_reply(std::uint64_t corr_id, std::string_view body,
     ReplyResult out;
     std::shared_ptr<serve::mf_mailbox::MultiFiberMailbox> held;
     serve::mf_mailbox::MultiFiberMailbox* dest = reply_dest;
+    std::uint64_t reply_wake_fiber = 0;
     if (!dest) {
         std::scoped_lock<std::mutex> lock(g_pending_ask_mu);
         auto it = g_pending_asks.find(corr_id);
@@ -5660,6 +5665,7 @@ agent_reply(std::uint64_t corr_id, std::string_view body,
         }
         held = it->second.mailbox;
         dest = held.get();
+        reply_wake_fiber = it->second.asker_fiber;
     }
     if (!dest) {
         out.status = "no-mailbox";
@@ -5674,7 +5680,8 @@ agent_reply(std::uint64_t corr_id, std::string_view body,
     serve::mf_mailbox::MailMessage msg;
     msg.payload = format_reply_payload(corr_id, body); // dual-write legacy prefix
     msg.priority = serve::mf_mailbox::MailPriority::Normal;
-    msg.to_fiber = 0; // any / broadcast on per-ask temp mailbox
+    msg.to_fiber = 0;                  // any / broadcast on per-ask temp mailbox
+    msg.wake_fiber = reply_wake_fiber; // #4506/#4722: directed asker wake
     // Issue #2538: typed correlation fields (primary match path).
     msg.correlation_id = corr_id;
     msg.kind = serve::mf_mailbox::MailKind::Reply;
@@ -5806,12 +5813,20 @@ agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
         AskReplyAttach(serve::mf_mailbox::MultiFiberMailbox* m, serve::Fiber* f)
             : mb(m)
             , fiber(f) {
-            if (mb != nullptr && fiber != nullptr)
+            if (mb != nullptr && fiber != nullptr) {
                 mb->attach(fiber);
+                // Issue #4506/#4722: directed wake only — agent_reply targets
+                // the asker via wake_fiber; an anonymous broadcast held_ref
+                // push stays queued so the steal walk clears its stamp first.
+                mb->set_directed_wake_only(true);
+            }
         }
         ~AskReplyAttach() {
-            if (mb != nullptr && fiber != nullptr)
-                mb->detach(fiber);
+            if (mb != nullptr) {
+                mb->set_directed_wake_only(false);
+                if (fiber != nullptr)
+                    mb->detach(fiber);
+            }
         }
         AskReplyAttach(const AskReplyAttach&) = delete;
         AskReplyAttach& operator=(const AskReplyAttach&) = delete;
@@ -5826,7 +5841,10 @@ agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
     // Issue #2401: register so agent_reply(corr, body) can find dest.
     {
         std::scoped_lock<std::mutex> lock(g_pending_ask_mu);
-        g_pending_asks[corr_id] = PendingAskRoute{reply_mb, target.id};
+        PendingAskRoute route{reply_mb, target.id};
+        if (asker_fiber != nullptr)
+            route.asker_fiber = asker_fiber->id();
+        g_pending_asks[corr_id] = std::move(route);
     }
     // RAII unregister on every exit path (ok / timeout / malformed / early).
     struct PendingAskGuard : ::aura::core::NoCopy {

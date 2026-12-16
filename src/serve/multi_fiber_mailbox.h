@@ -156,6 +156,12 @@ struct MailMessage {
     // successful handoff_ref call.
     std::optional<std::uint64_t> held_ref_token{};
     bool handoff_completed = false;
+    // Issue #4506/#4722: wake-only target for a directed reply wakeup.
+    // Per-ask reply mailboxes are directed-wake-only (see
+    // set_directed_wake_only): an anonymous broadcast held_ref push stays
+    // queued for the next recv instead of waking the asker ahead of a steal
+    // walk, while agent_reply wakes its asker through this hint.
+    std::uint64_t wake_fiber = 0;
 };
 
 struct MultiFiberMailboxStats {
@@ -1695,6 +1701,18 @@ public:
             f->set_mailbox(nullptr);
     }
 
+    // Issue #4506/#4722: a per-ask reply mailbox has exactly one owner.
+    // Mark it directed-wake-only so an anonymous broadcast held_ref push
+    // does not wake the parked asker ahead of the steal walk; addressed
+    // pushes (wake_fiber / to_fiber) still wake it. Non-held_ref broadcasts
+    // keep the #5538 wake behavior.
+    void set_directed_wake_only(bool on) {
+        ::aura::compiler::lock_order::AuditScope mailbox_rank(
+            ::aura::compiler::lock_order::Level::Mailbox);
+        std::scoped_lock lock(mu_);
+        directed_wake_only_ = on;
+    }
+
     [[nodiscard]] std::size_t attacher_count() const {
         ::aura::compiler::lock_order::AuditScope mailbox_rank(
             ::aura::compiler::lock_order::Level::Mailbox);
@@ -1876,6 +1894,8 @@ public:
             g_mf_mailbox_stats.broadcasts.fetch_add(1, std::memory_order_relaxed);
         // Critical/High go front; others back (stable within band).
         const std::uint64_t dest = msg.to_fiber;
+        const std::uint64_t wake_fiber = msg.wake_fiber;
+        const bool held_ref = msg.held_ref_token.has_value();
         if (msg.priority >= MailPriority::High)
             queue_.push_front(std::move(msg));
         else
@@ -1887,7 +1907,7 @@ public:
         // Issue #5538: one message wakes one attacher. Fan-out and close
         // still wake every attacher (those paths enqueue one message each,
         // or are shutting the mailbox down).
-        notify_one_unlocked(dest);
+        notify_one_unlocked(dest, wake_fiber, held_ref);
         return PushStatus::Ok;
     }
 
@@ -2327,23 +2347,29 @@ private:
         return false;
     }
 
-    // One eventfd write. Prefer the addressed attacher, else the next
-    // Waiting attacher, else the next attacher in rotation so the counter
-    // is pending when that fiber parks.
-    void notify_one_unlocked(std::uint64_t to_fiber) {
+    // One eventfd write. Prefer the addressed attacher (or wake_fiber hint),
+    // else the next Waiting attacher, else the next attacher in rotation so
+    // the counter is pending when that fiber parks. On a directed-wake-only
+    // mailbox an anonymous held_ref broadcast skips the fallback wake so a
+    // steal walk can clear the stamp first (#4506/#4722).
+    void notify_one_unlocked(std::uint64_t to_fiber, std::uint64_t wake_fiber = 0,
+                             bool held_ref = false) {
         if (scheduler_gone_.load(std::memory_order_relaxed))
             return;
         if (attachers_.empty())
             return;
         Fiber* chosen = nullptr;
-        if (to_fiber != 0) {
+        const std::uint64_t direct = to_fiber != 0 ? to_fiber : wake_fiber;
+        if (direct != 0) {
             for (auto* f : attachers_) {
-                if (f && f->id() == to_fiber) {
+                if (f && f->id() == direct) {
                     chosen = f;
                     break;
                 }
             }
         }
+        if (!chosen && directed_wake_only_ && held_ref)
+            return;
         if (!chosen) {
             const std::size_t n = attachers_.size();
             const std::size_t start = wake_cursor_ % n;
@@ -2424,7 +2450,8 @@ private:
     mutable std::mutex mu_;
     std::deque<MailMessage> queue_;
     std::vector<Fiber*> attachers_;
-    std::size_t wake_cursor_ = 0; // #5538: rotate the single push wake
+    std::size_t wake_cursor_ = 0;     // #5538: rotate the single push wake
+    bool directed_wake_only_ = false; // #4506/#4722: per-ask reply wake mode
     std::size_t high_water_ = 1024;
     std::string bp_scope_id_;        // Issue #3566: empty / "-" = process bucket
     std::uint32_t credit_limit_ = 0; // 0 → high_water (#2972)
