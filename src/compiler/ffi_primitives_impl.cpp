@@ -361,6 +361,7 @@ namespace {
     }
 
     extern "C" const char* aura_jit_pool_string(std::size_t index);
+    extern "C" const char* aura_jit_pool_string_len(std::size_t index, std::size_t* out_len);
 } // namespace
 
 // Issue #6010: evaluator-side scope hooks and teardown registration.
@@ -388,6 +389,7 @@ extern "C" void aura_ext_host_update_jit_owner(const void* owner) noexcept {
 extern "C" void aura_bytes_block_free(void* p);
 namespace {
     extern "C" std::int64_t aura_alloc_string(const char* text);
+    extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
     extern "C" std::int64_t aura_alloc_float(double number);
     extern "C" void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out);
     extern "C" double aura_float_ref(std::int64_t value);
@@ -463,7 +465,8 @@ namespace {
                 return ext_defer(std::move(item));
             }
             if (g_ext_string_mode == 1)
-                return aura_alloc_string(bytes != nullptr ? bytes : "");
+                return aura_alloc_string_len(bytes != nullptr ? bytes : "",
+                                             bytes != nullptr ? len : 0);
             ext_ensure_roots_frame();
             if (ext_host_strings() == nullptr)
                 return AURA_V_VOID;
@@ -508,10 +511,11 @@ namespace {
                 return -1;
             const auto index = static_cast<std::size_t>(AURA_STRING_SLOT(value));
             if (g_ext_string_mode == 1) {
-                const char* text = aura_jit_pool_string(index);
+                std::size_t text_len = 0;
+                const char* text = aura_jit_pool_string_len(index, &text_len);
                 if (text == nullptr)
                     return -1;
-                g_ext_text.assign(text);
+                g_ext_text.assign(text, text_len);
             } else {
                 if (ext_host_strings() == nullptr || index >= ext_host_strings()->size())
                     return -1;
@@ -705,10 +709,12 @@ namespace {
             // convert_str_for_eval, does the same for JIT-built vectors).
             if (g_ext_string_mode == 1 && AURA_IS_STRING(word) && AURA_STRING_SPACE(word) == 0 &&
                 ext_host_strings() != nullptr) {
-                const char* text =
-                    aura_jit_pool_string(static_cast<std::size_t>(AURA_STRING_SLOT(word)));
+                std::size_t text_len = 0;
+                const char* text = aura_jit_pool_string_len(
+                    static_cast<std::size_t>(AURA_STRING_SLOT(word)), &text_len);
                 if (text != nullptr) {
-                    word = types::make_string(ext_host_strings()->mint(std::string(text))).val;
+                    word = types::make_string(ext_host_strings()->mint(std::string(text, text_len)))
+                               .val;
                     ext_keep_eval(word);
                 }
             }

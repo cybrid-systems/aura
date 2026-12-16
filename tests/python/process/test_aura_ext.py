@@ -70,6 +70,11 @@ CASES = (
         "multiple String args keep independent buffers in interp/ir/jit",
         "AuraExt.test_multiple_string_args",
     ),
+    (
+        5995,
+        "make_string honors length for embedded NUL / non-NUL-terminated bytes",
+        "AuraExt.test_make_string_honors_len",
+    ),
 )
 
 HELLO_ADLER = zlib.adler32(b"hello") & 0xFFFFFFFF
@@ -549,6 +554,96 @@ class AuraExt(unittest.TestCase):
             self.assertEqual(outputs["interp"], expected)
             self.assertEqual(outputs["ir"], outputs["interp"])
             self.assertEqual(outputs["jit"], outputs["interp"])
+
+    def test_make_string_honors_len(self) -> None:
+        # Issue #5995: host->make_string(buf, len) must copy exactly len bytes
+        # in the JIT string pool too (embedded NUL and non-NUL-terminated
+        # buffers), matching the interpreter and --ir byte views.
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            _write(
+                work / "zerolen.c",
+                """
+                #include "aura_ext.h"
+
+                const uint32_t aura_ext_abi = AURA_EXT_ABI;
+                const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
+
+                static const aura_host_api* g_host;
+
+                static aura_v zlen(const aura_v* args, size_t nargs) {
+                    (void)args;
+                    (void)nargs;
+                    static const char buf[4] = {'a', 0, 'b', 0};
+                    return g_host->make_string(buf, 3);
+                }
+
+                static aura_v raw8(const aura_v* args, size_t nargs) {
+                    (void)args;
+                    (void)nargs;
+                    static const char pad[64] = {
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                        'q', 'w', 'e', 'r', 't', 'y', 'u', 'i',
+                    };
+                    return g_host->make_string(pad, 8);
+                }
+
+                int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*)) {
+                    aura_prim_desc row;
+                    g_host = host;
+                    row.effects = 0;
+                    row.flags = AURA_EXT_PURE;
+                    row.name = "zlen";
+                    row.sig = "() -> String";
+                    row.fn = zlen;
+                    reg(&row);
+                    row.name = "raw8";
+                    row.fn = raw8;
+                    reg(&row);
+                    return 0;
+                }
+                """,
+            )
+            so = work / "zerolen.so"
+            _cc(work / "zerolen.c", so)
+            src = (
+                '(require "std/ffi" all:)\n'
+                '(require "std/bytes" all:)\n'
+                f'(define img (ext:load "{so}" "zerolen"))\n'
+                '(define zlen (ext:func img "zlen"))\n'
+                '(define raw8 (ext:func img "raw8"))\n'
+                "(define (show-bytes s)\n"
+                "  (let* ((b (string->bytes s)) (n (bytes-length b)))\n"
+                '    (display n) (display ":")\n'
+                "    (let loop ((i 0))\n"
+                "      (if (>= i n) #f\n"
+                '          (begin (if (> i 0) (display ","))\n'
+                "                 (display (bytes-ref b i)) (loop (+ i 1)))))\n"
+                "    (newline)))\n"
+                "(define s3 (zlen))\n"
+                "(display (string-length s3)) (newline)\n"
+                "(show-bytes s3)\n"
+                "(define s8 (raw8))\n"
+                "(display (string-length s8)) (newline)\n"
+                "(show-bytes s8)\n"
+            )
+            (work / "zerolen.aura").write_text(src)
+            expected = "3\n3:97,0,98\n8\n8:113,119,101,114,116,121,117,105\n"
+            base = ["--quiet", "--preset", "dev", "--grant", "ffi"]
+            for face, extra in (
+                ("interp", []),
+                ("ir", ["--ir"]),
+                ("jit", ["--jit"]),
+            ):
+                proc = _run([*base, *extra, "zerolen.aura"], work)
+                self.assertEqual(proc.returncode, 0, f"{face}\n{proc.stderr[-800:]}")
+                self.assertEqual(proc.stdout, expected, f"{face}\n{proc.stdout!r}")
 
     def test_ungranted_refuses(self) -> None:
         with tempfile.TemporaryDirectory() as td:

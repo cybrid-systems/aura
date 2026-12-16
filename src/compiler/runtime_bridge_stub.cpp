@@ -224,7 +224,17 @@ aura_multi_eval_macro_marker_preserved_inc(std::uint64_t /*n*/) {}
 extern "C" __attribute__((weak)) std::int64_t aura_alloc_string(const char* /*s*/) {
     return 0;
 }
+extern "C" __attribute__((weak)) std::int64_t aura_alloc_string_len(const char* /*bytes*/,
+                                                                    std::size_t /*len*/) {
+    return 0;
+}
 extern "C" __attribute__((weak)) const char* aura_jit_pool_string(std::size_t /*idx*/) {
+    return nullptr;
+}
+extern "C" __attribute__((weak)) const char* aura_jit_pool_string_len(std::size_t /*idx*/,
+                                                                      std::size_t* out_len) {
+    if (out_len != nullptr)
+        *out_len = 0;
     return nullptr;
 }
 extern "C" __attribute__((weak)) const char* aura_jit_string_content(std::int64_t /*val*/) {

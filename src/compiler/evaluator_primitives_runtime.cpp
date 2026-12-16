@@ -33,6 +33,7 @@ extern "C" void aura_set_jit_vector_walk(int (*fn)(void* user, std::int64_t vec_
 // Issue #2575: vector slots hold evaluator-heap strings. Display reads the
 // JIT pool, so the walk re-interns the bytes before the element is printed.
 extern "C" std::int64_t aura_alloc_string(const char* s);
+extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
 // Issue #5558: JIT catch (Local operands[2]==1) asks the owner for the cause.
 extern "C" void aura_set_jit_error_cause(std::int64_t (*fn)(void*, std::int64_t), void* user);
 
@@ -1583,8 +1584,9 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
             const auto sidx = as_string_idx(cause);
             const auto strings = evp->string_heap();
             if (sidx >= strings.size())
-                return aura_alloc_string("");
-            return aura_alloc_string(strings[sidx].c_str());
+                return aura_alloc_string_len("", 0);
+            const std::string_view content = strings.view(sidx);
+            return aura_alloc_string_len(content.data(), content.size());
         },
         static_cast<void*>(&ev));
 
@@ -1614,7 +1616,8 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
                 if (is_string(elem)) {
                     const auto sidx = as_string_idx(elem);
                     if (sidx < strings.size()) {
-                        words.push_back(aura_alloc_string(strings[sidx].c_str()));
+                        const std::string_view content = strings.view(sidx);
+                        words.push_back(aura_alloc_string_len(content.data(), content.size()));
                         continue;
                     }
                 }

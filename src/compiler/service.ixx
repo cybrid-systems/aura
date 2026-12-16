@@ -689,7 +689,9 @@ inline bool is_str_val(std::int64_t val) {
 // JIT string pool access (defined in aura_jit_runtime.cpp)
 extern "C" std::size_t aura_jit_pool_size();
 extern "C" const char* aura_jit_pool_string(std::size_t idx);
+extern "C" const char* aura_jit_pool_string_len(std::size_t idx, std::size_t* out_len);
 extern "C" std::int64_t aura_alloc_string(const char* s);
+extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
 extern "C" void aura_set_hash_str_eq_callback(std::int64_t (*fn)(std::int64_t, std::int64_t));
 extern "C" std::int64_t aura_hash_string_cmp_fn(std::int64_t, std::int64_t);
 extern "C" void aura_set_hash_str_convert_callback(std::int64_t (*fn)(std::int64_t));
@@ -728,27 +730,29 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
     if (!is_str_val(val) || !prims)
         return val;
     std::uint64_t idx = aura::compiler::types::string_idx_raw_v2(val);
-    const char* content = aura_jit_pool_string(static_cast<std::size_t>(idx));
+    std::size_t content_len = 0;
+    const char* content = aura_jit_pool_string_len(static_cast<std::size_t>(idx), &content_len);
     if (!content)
         return val;
+    const std::string_view content_sv(content, content_len);
     auto& eval_heap = const_cast<aura::compiler::Primitives*>(prims)->string_heap();
     auto& cache = jit_to_eval_cache_6009(prims);
     // Fast path: cached JIT idx still points at same content.
     if (auto cit = cache.find(idx); cit != cache.end()) {
         auto eidx = cit->second;
-        if (eidx < eval_heap.size() && eval_heap[eidx] == content)
+        if (eidx < eval_heap.size() && eval_heap.view_at(eidx) == content_sv)
             return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(eidx));
     }
     // Content intern: reuse an existing eval-heap slot with the same text.
     // Issue #5146: lookup, not a walk of the high-water mark. npos is
     // size_t(-1); this module does not name LockedStringHeap.
-    if (const auto hit = eval_heap.find_content(content); hit != static_cast<std::size_t>(-1)) {
+    if (const auto hit = eval_heap.find_content(content_sv); hit != static_cast<std::size_t>(-1)) {
         if (cache.size() >= 4096)
             cache.clear();
         cache[idx] = hit;
         return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(hit));
     }
-    auto new_idx = eval_heap.mint(content);
+    auto new_idx = eval_heap.mint(content_sv);
     if (cache.size() >= 4096)
         cache.clear();
     cache[idx] = new_idx;
@@ -763,8 +767,9 @@ static std::int64_t convert_str_for_jit(std::int64_t val, const aura::compiler::
     std::uint64_t idx = aura::compiler::types::string_idx_raw_v2(val);
     auto& eval_heap = const_cast<aura::compiler::Primitives*>(prims)->string_heap();
     if (idx >= eval_heap.size())
-        return aura_alloc_string("");
-    return aura_alloc_string(eval_heap[static_cast<std::size_t>(idx)].c_str());
+        return aura_alloc_string_len("", 0);
+    const std::string_view content = eval_heap.view_at(static_cast<std::size_t>(idx));
+    return aura_alloc_string_len(content.data(), content.size());
 }
 
 // Key equality callback for JIT hash scan loop (Phase 4b)
@@ -784,9 +789,13 @@ extern "C" std::int64_t aura_hash_callback_key_eq(std::int64_t stored_key,
             return 0;
         std::uint64_t s_idx = string_idx_raw_v2(search_key);
         if (static_cast<std::size_t>(s_idx) < sh.size()) {
-            const char* jit_s = aura_jit_pool_string(static_cast<std::size_t>(s_idx));
+            std::size_t jit_len = 0;
+            const char* jit_s = aura_jit_pool_string_len(static_cast<std::size_t>(s_idx), &jit_len);
             if (jit_s)
-                return (sh.view_at(static_cast<std::size_t>(eval_idx)) == jit_s) ? 1 : 0;
+                return (sh.view_at(static_cast<std::size_t>(eval_idx)) ==
+                        std::string_view(jit_s, jit_len))
+                           ? 1
+                           : 0;
             return (sh.view_at(static_cast<std::size_t>(eval_idx)) ==
                     sh.view_at(static_cast<std::size_t>(s_idx)))
                        ? 1
@@ -15523,12 +15532,13 @@ extern "C" std::int64_t aura_hash_string_convert_fn(std::int64_t jit_key) {
         return 0;
     auto& sh = const_cast<aura::compiler::Primitives*>(prims)->string_heap();
     auto idx = static_cast<std::size_t>(string_idx_raw_v2(jit_key));
-    // Get JIT string content via aura_jit_pool_string
-    const char* content = aura_jit_pool_string(idx);
+    // Get JIT string content via the length-aware pool read (#5995).
+    std::size_t content_len = 0;
+    const char* content = aura_jit_pool_string_len(idx, &content_len);
     if (!content)
         return 0;
     // Push into evaluator string heap
-    auto new_idx = sh.mint(content ? content : "");
+    auto new_idx = sh.mint(std::string_view(content, content_len));
     return make_string_raw_v2(static_cast<std::uint64_t>(new_idx));
 }
 
