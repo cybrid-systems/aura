@@ -9497,7 +9497,9 @@ public:
     // Issue #2652: FlatHashTable store + key string compare under multi-fiber
     // (aether:stats-bump! / hash-set!). Separate from alloc_storage_lock_
     // so pure pair/string growth is not serialized with hash probes.
-    mutable std::mutex hash_tables_mtx_;
+    // Issue #6008: backs onto the process-wide recursive registry mutex;
+    // every Evaluator shares the same lock.
+    mutable AuraHashRegistryMutex hash_tables_mtx_;
     // Issue #4350: per-capture-frame shared snapshots (see cap_snap_for_frame).
     // Issue #5521: reads dominate (every call materializes); writers are
     // the lazy build / generation clear. shared_mutex lifts the global
@@ -12811,6 +12813,9 @@ public:
     // primitive does); alloc_storage_lock_ is recursive, so the caller
     // may already hold it too.
     [[nodiscard]] std::size_t mint_hash_table(FlatHashTable* ht) {
+        // Issue #6008: lock the process-global registry even when a caller
+        // forgot to take hash_tables_mutex() first (recursive re-entry).
+        std::scoped_lock hlock(aura_hash_registry_mutex());
         std::scoped_lock lock(alloc_storage_lock_);
         note_sticky_young_hash_alloc();
         std::size_t hidx = 0;
@@ -15089,7 +15094,7 @@ public:
     // key compare (hash-set! / hash-ref under multi-fiber stats-bump).
     // Nested with alloc_storage_lock_ when both are needed: take this outer,
     // then alloc_storage_lock_ (recursive).
-    std::mutex& hash_tables_mutex() noexcept { return hash_tables_mtx_; }
+    std::recursive_mutex& hash_tables_mutex() noexcept { return aura_hash_registry_mutex(); }
     // Issue #346: push_pair helper. Returns the new
     // pair's index. Used by the query:mutation-log +
     // query:mutations-since primitives to build the

@@ -572,6 +572,44 @@ void ac9_bulk_views_5856() {
     CHECK(h.view_at(ids2[1]) == "tail", "5856: range tail reads back");
 }
 
+// Issue #6006: mint_views_bulk reuse and append must advance mint_serial so
+// an in-flight incremental sweep with a stale (seen=0/free_at_mark=0)
+// snapshot does not clear a live bulk-minted string.
+void ac10_bulk_mint_serial_6006() {
+    std::println("\n--- AC10: #6006 bulk mint_views_bulk serial ---");
+    LockedStringHeap h;
+    (void)h.mint(std::string_view("seed-keep"));
+    const auto dead = h.mint(std::string_view("dead-before-mark"));
+    std::vector<std::uint8_t> seen(h.size(), 1);
+    std::vector<std::uint8_t> free_at(h.size(), 0);
+    seen[dead] = 0;
+    const auto mark_limit = h.mint_serial_limit();
+    (void)h.release_unmarked(seen, free_at, mark_limit);
+    CHECK(h.slot_is_free(dead), "6006: dead slot released to freelist");
+
+    const std::array<std::string_view, 1> reuse = {std::string_view("reused-bulk")};
+    std::array<std::uint64_t, 1> rid{};
+    CHECK(h.mint_views_bulk(reuse, rid) == 1 && rid[0] == dead,
+          "6006: mint_views_bulk reuses the free slot");
+    // Same stale snapshot an in-flight sweep still holds.
+    (void)h.release_unmarked(seen, free_at, mark_limit);
+    CHECK(!h.slot_is_free(dead) && h.view_at(dead) == "reused-bulk",
+          "6006: reused bulk slot advances mint_serial and survives the stale sweep");
+
+    // Append tail: fresh slots minted after the snapshot must also advance.
+    const auto tail_limit = h.mint_serial_limit();
+    const std::array<std::string_view, 2> tail = {std::string_view("tail-one"),
+                                                  std::string_view("tail-two")};
+    std::array<std::uint64_t, 2> tids{};
+    CHECK(h.mint_views_bulk(tail, tids) == 2, "6006: mint_views_bulk appends tail slots");
+    std::vector<std::uint8_t> zero_seen(h.size(), 0);
+    std::vector<std::uint8_t> zero_free(h.size(), 0);
+    (void)h.release_unmarked(zero_seen, zero_free, tail_limit);
+    CHECK(!h.slot_is_free(tids[0]) && !h.slot_is_free(tids[1]) &&
+              h.view_at(tids[0]) == "tail-one" && h.view_at(tids[1]) == "tail-two",
+          "6006: appended bulk tail advances mint_serial and survives the stale sweep");
+}
+
 } // namespace
 
 int main() {
@@ -584,6 +622,7 @@ int main() {
     ac7_duplicate_content_5335();
     ac8_inline_slots_5856();
     ac9_bulk_views_5856();
+    ac10_bulk_mint_serial_6006();
     std::println("\n=== test_locked_string_heap: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

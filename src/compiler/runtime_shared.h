@@ -8,6 +8,21 @@
 #include <mutex>
 #include <vector>
 
+// Issue #6008: the hash registry (g_hash_tables / g_hash_tenants /
+// g_hash_layout_flags / g_hash_workspace_reachable) is process-global, so
+// every Evaluator must serialize on the SAME mutex. This is a recursive
+// mutex because GC/mint helpers re-enter the registry while holding it.
+std::recursive_mutex& aura_hash_registry_mutex() noexcept;
+
+// Per-Evaluator member wrapper for the process-global mutex. Existing
+// `std::scoped_lock lock(hash_tables_mtx_)` call sites keep their shape but
+// now all instances lock the one process-wide recursive mutex.
+struct AuraHashRegistryMutex {
+    void lock() { aura_hash_registry_mutex().lock(); }
+    void unlock() noexcept { aura_hash_registry_mutex().unlock(); }
+    bool try_lock() { return aura_hash_registry_mutex().try_lock(); }
+};
+
 // ── PairSlot: unified pair storage format ──
 // Replaces separate g_pair_cars/g_pair_cdrs or evaluator's Pair struct.
 // Issue #898: the process table is a segmented, non-moving index of
@@ -215,13 +230,14 @@ inline constexpr std::uint8_t kHashLayoutAllNoPtr = 3u;
 extern std::vector<std::uint8_t> g_hash_layout_flags;
 
 inline void aura_hash_set_layout_flags(std::size_t hidx, std::uint8_t flags) {
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     if (g_hash_layout_flags.size() <= hidx)
         g_hash_layout_flags.resize(hidx + 1, kHashLayoutMixed);
     g_hash_layout_flags[hidx] = flags;
 }
 
-inline void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw,
-                                     std::int64_t val_raw) noexcept {
+inline void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw, std::int64_t val_raw) {
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     if (hidx >= g_hash_layout_flags.size())
         return;
     const std::uint8_t f0 = g_hash_layout_flags[hidx];

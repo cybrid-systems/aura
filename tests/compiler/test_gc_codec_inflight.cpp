@@ -22,6 +22,7 @@
 #include "test_harness.hpp"
 
 #include "compiler/codec_inflight_roots.hh"
+#include "compiler/locked_string_heap.hh"
 
 #include <atomic>
 #include <chrono>
@@ -48,6 +49,8 @@ using aura::compiler::codec_inflight_roots::FrameRooting;
 using aura::compiler::codec_inflight_roots::ScopedFrame;
 using aura::compiler::types::as_string_idx;
 using aura::compiler::types::EvalValue;
+using aura::compiler::types::is_int;
+using aura::compiler::types::is_pair;
 using aura::compiler::types::is_string;
 using aura::compiler::types::make_int;
 using aura::compiler::types::make_pair;
@@ -219,6 +222,138 @@ void ac_content_intern_resurrects_dead_slot_marks_seen() {
     }
 }
 
+// ── Issue #6004: channel pure-string recv mint/publish root window ──
+void ac6004_channel_pure_string_creation_guard() {
+    std::println("\n--- #6004: channel recv pure-string mint is guarded through publish ---");
+    const auto msg =
+        aura::test::aura_read_repo_file("src/compiler/evaluator_primitives_messaging.cpp");
+    CHECK(!msg.empty(), "6004: messaging source readable");
+    const auto at = msg.find("codec.channel_recv_value_4763 = ");
+    CHECK(at != std::string::npos, "6004: channel_recv_value_4763 present");
+    if (at != std::string::npos) {
+        const auto win = msg.substr(at, 1400);
+        const auto guard = win.find("codec_inflight_roots::CreationGuard guard;");
+        const auto mint = win.find("channel_message_to_value");
+        const auto publish = win.find("codec_inflight_roots::publish_result");
+        CHECK(guard != std::string::npos && mint != std::string::npos &&
+                  publish != std::string::npos && guard < mint && mint < publish,
+              "6004: CreationGuard covers mint -> publish_result for pure strings");
+    }
+}
+
+// ── Issue #6005: aura_ext root scope covers the first mint and fiber flush ──
+void ac6005_ext_root_scope_contract() {
+    std::println("\n--- #6005: aura_ext ScopedFrame opened before first mint ---");
+    const auto ffi = aura::test::aura_read_repo_file("src/compiler/ffi_primitives_impl.cpp");
+    CHECK(!ffi.empty(), "6005: ffi source readable");
+    const auto ctor = ffi.find("class ExtCallRootScope");
+    CHECK(ctor != std::string::npos, "6005: ExtCallRootScope present");
+    if (ctor != std::string::npos) {
+        const auto win = aura::test::aura_source_block_after(ffi, ctor);
+        const auto frame = win.find("roots_.frame.emplace");
+        const auto set = win.find("set_current_ext_roots(&roots_)");
+        CHECK(frame != std::string::npos && set != std::string::npos && frame < set,
+              "6005: Deferred ScopedFrame opens before publishing the root slot");
+        CHECK(win.find("ext_flush_roots(roots_)") != std::string::npos,
+              "6005: destructor flushes pending roots before frame close");
+    }
+    CHECK(ffi.find("if (auto* roots = t_ext_roots") == std::string::npos,
+          "6005: fiber-mode flush no longer reads t_ext_roots directly");
+    CHECK(ffi.find("if (auto* roots = current_ext_roots(); roots != nullptr)") != std::string::npos,
+          "6005: container mint flushes via current_ext_roots()");
+}
+
+// ── Issue #6006: bulk string mints register roots regardless of stamps ──
+void ac6006_bulk_string_registration_contract() {
+    std::println("\n--- #6006: bulk string mint registration contract ---");
+    const auto ctor = aura::test::aura_read_repo_file("src/compiler/evaluator_ctor.cpp");
+    const auto heap = aura::test::aura_read_repo_file("src/compiler/locked_string_heap.hh");
+    CHECK(!ctor.empty() && !heap.empty(), "6006: sources readable");
+    CHECK(ctor.find("note_inrange_string_mint(static_cast<std::size_t>(sid));") !=
+              std::string::npos,
+          "6006: ext make_string registers the minted string unconditionally");
+    CHECK(ctor.find("note_inrange_string_mints(sids);") != std::string::npos &&
+              ctor.find("if (stamps)") == std::string::npos,
+          "6006: make_rows_typed registers every bulk id, not only stamped ones");
+    CHECK(heap.find("stamp_mint_serial_locked") != std::string::npos,
+          "6006: mint_views_bulk updates mint_serial for reuse and append");
+}
+
+// ── Issue #6007: CSV pair reuse during an active incremental sweep ──
+void ac6007_csv_pair_reuse_active_sweep() {
+    std::println("\n--- #6007: csv pair reuse marks the slot seen mid-sweep ---");
+    (void)::setenv("AURA_GC_SLICE_US", "200", 1);
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    std::vector<EvalValue> head = make_live_spine(ev, 1'000'000);
+    const Evaluator::TwVecPin pin(head);
+    ev.inc_gc_abort();
+    aura_gc_clear_pending_reclaim();
+
+    // Pair allocated in a request arena: arena-owned at the mark snapshot
+    // (pair_free_at_mark=0, seen_pair=0), then released to the pair reuse
+    // freelist during Sweeping.
+    auto* frame = ev.enter_request_arena();
+    const auto pid = ev.mint_pair(make_int(111), make_int(222), false);
+    CHECK(pid < ev.pairs_size(), "6007: arena pair allocated");
+
+    for (int i = 0; i < 20000 && ev.inc_gc_phase_probe() != 4; ++i)
+        (void)ev.reclaim_tw_step_incremental();
+    CHECK(ev.inc_gc_phase_probe() == 4, "6007: incremental cycle reached Sweeping");
+
+    (void)ev.exit_request_arena(frame, make_void());
+    const EvalValue csv = ev.mint_csv_table("a,b\nc,d");
+    CHECK(is_pair(csv), "6007: csv-parse returned a table");
+
+    for (int i = 0; i < 20000 && ev.inc_gc_active_probe(); ++i)
+        (void)ev.reclaim_tw_step_incremental();
+    CHECK(!ev.inc_gc_active_probe(), "6007: sweep completed");
+
+    const aura::compiler::StringPoolView heap(ev.string_heap());
+    const std::string rendered = aura::compiler::format_value(csv, heap, ev.pairs());
+    CHECK(rendered == R"((("a" "b") ("c" "d")))",
+          "6007: CSV rows survive the sweep without pair reset: " + rendered);
+}
+
+// ── Issue #6008: process-global hash registry locking across Evaluators ──
+void ac6008_two_evaluators_concurrent_hash() {
+    std::println("\n--- #6008: two Evaluators concurrent hash registry access ---");
+    const auto hdr = aura::test::aura_read_repo_file("src/compiler/runtime_shared.h");
+    const auto ssot = aura::test::aura_read_repo_file("src/compiler/runtime_ssot.cpp");
+    const auto ixx = aura::test::aura_read_repo_file("src/compiler/evaluator.ixx");
+    CHECK(hdr.find("AuraHashRegistryMutex") != std::string::npos &&
+              hdr.find("aura_hash_registry_mutex") != std::string::npos,
+          "6008: process-global hash registry mutex declared");
+    CHECK(ssot.find("std::recursive_mutex& aura_hash_registry_mutex() noexcept") !=
+              std::string::npos,
+          "6008: single process-global hash registry mutex defined in SSOT");
+    CHECK(ixx.find("mutable AuraHashRegistryMutex hash_tables_mtx_;") != std::string::npos &&
+              ixx.find("return aura_hash_registry_mutex();") != std::string::npos,
+          "6008: Evaluator hash mutex backs onto the process-global instance");
+
+    CompilerService a;
+    CompilerService b;
+    std::atomic<int> bad{0};
+    auto worker = [&bad](CompilerService& cs, int seed) {
+        for (int i = 0; i < 400; ++i) {
+            const int k = seed + i;
+            const int x = seed + 2 * i;
+            const auto r =
+                cs.eval(std::format("(let ((h (hash \"k\" {}))) (hash-set! h \"x\" {}) "
+                                    "(+ (* 1000 (hash-ref h \"k\" -1)) (hash-ref h \"x\" -1)))",
+                                    k, x));
+            const long long want = 1000LL * k + x;
+            if (!r || !is_int(*r) || aura::compiler::types::as_int(*r) != want)
+                bad.fetch_add(1, std::memory_order_relaxed);
+        }
+    };
+    std::thread ta([&]() { worker(a, 100000); });
+    std::thread tb([&]() { worker(b, 900000); });
+    ta.join();
+    tb.join();
+    CHECK(bad.load() == 0, "6008: concurrent Evaluator hash operations stay isolated");
+}
+
 } // namespace
 
 int run_test_gc_codec_inflight() {
@@ -228,6 +363,11 @@ int run_test_gc_codec_inflight() {
     ac5928_consumed_pressure_survives_standdown();
     ac5928_growable_hash_protection();
     ac_content_intern_resurrects_dead_slot_marks_seen();
+    ac6004_channel_pure_string_creation_guard();
+    ac6005_ext_root_scope_contract();
+    ac6006_bulk_string_registration_contract();
+    ac6007_csv_pair_reuse_active_sweep();
+    ac6008_two_evaluators_concurrent_hash();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

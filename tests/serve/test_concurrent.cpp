@@ -3282,6 +3282,112 @@ bool test_offload_completion() {
     return resumed.load() && result_ok.load();
 }
 
+// ── Issue #6002: joiner target id must be migration-invariant ──
+static bool test_issue_6002_joiner_target_stack_state() {
+    std::println("\n--- #6002: fiber:join joiner target id survives worker migration ---");
+    auto read_file = [](const char* path) {
+        for (const auto& p :
+             {std::string(path), std::string("../") + path, std::string("../../") + path}) {
+            std::ifstream in(p);
+            if (in)
+                return std::string((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+        }
+        return std::string();
+    };
+    const auto messaging = read_file("src/compiler/evaluator_primitives_messaging.cpp");
+    CHECK(!messaging.empty(), "#6002: messaging source readable");
+    CHECK(messaging.find("thread_local std::uint64_t joiner_target_id") == std::string::npos,
+          "#6002: joiner_target_id is no longer thread_local");
+    CHECK(messaging.find("std::uint64_t joiner_target_id = 0;") != std::string::npos,
+          "#6002: joiner_target_id lives on the fiber stack frame");
+    CHECK(messaging.find("JoinerMapCleanup") != std::string::npos,
+          "#6002: RAII cleanup covers every join exit path");
+
+    using aura::serve::Fiber;
+    using aura::serve::JoinStatus;
+    using aura::serve::Scheduler;
+    Scheduler sched(2);
+    std::thread t([&sched]() { sched.run(); });
+    constexpr int N = 80;
+    std::atomic<int> done{0};
+    std::atomic<int> ok{0};
+    sched.spawn([&]() {
+        for (int i = 0; i < N; ++i) {
+            Fiber* child = sched.spawn([]() {
+                for (int k = 0; k < 4; ++k)
+                    Fiber::yield(aura::serve::YieldReason::Explicit);
+            });
+            const auto r = Fiber::join(child, std::uint64_t{10000});
+            if (r.status == JoinStatus::Ok)
+                ok.fetch_add(1, std::memory_order_relaxed);
+        }
+        done.store(1, std::memory_order_release);
+    });
+    CHECK(wait_for_atomic(done, 1), "#6002: multi-worker spawn+join driver finished");
+    CHECK(ok.load() == N, "#6002: every yielded child join returned Ok");
+    CHECK(sched.joiner_map_size_for_test() == 0, "#6002: joiner_map_ is empty after joins");
+    sched.stop();
+    t.join();
+    return true;
+}
+
+// ── Issue #6003: reclaimed target add_joiner refusal + map cleanup ──
+static bool test_issue_6003_reclaimed_joiner_map_contract() {
+    std::println("\n--- #6003: reclaimed target joiner_map_ contract ---");
+    auto read_file = [](const char* path) {
+        for (const auto& p :
+             {std::string(path), std::string("../") + path, std::string("../../") + path}) {
+            std::ifstream in(p);
+            if (in)
+                return std::string((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+        }
+        return std::string();
+    };
+    const auto sched_src = read_file("src/serve/scheduler.cpp");
+    const auto fiber_src = read_file("src/serve/fiber.cpp");
+    CHECK(!sched_src.empty() && !fiber_src.empty(), "#6003: scheduler/fiber sources readable");
+    CHECK(sched_src.find("if (target->is_reclaimed())") != std::string::npos,
+          "#6003: add_joiner rejects reclaimed targets under joiner_map_mutex_");
+    CHECK(sched_src.find("Scheduler::detach_reclaimed_joiners") != std::string::npos,
+          "#6003: shared reclaimed joiner cleanup exists");
+    const auto bail = fiber_src.find("Issue #6003: we registered on joiner_map_");
+    CHECK(bail != std::string::npos &&
+              fiber_src.find("g_scheduler->remove_joiner(target->id(), self);", bail) !=
+                  std::string::npos,
+          "#6003: Fiber::join reclaimed bailout removes its joiner_map_ entry");
+
+    using aura::serve::Fiber;
+    using aura::serve::Scheduler;
+    Scheduler sched(2);
+    std::thread t([&sched]() { sched.run(); });
+    std::atomic<bool> release{false};
+    std::atomic<int> ready{0};
+    Fiber* target = sched.spawn([&]() {
+        ready.fetch_add(1, std::memory_order_release);
+        while (!release.load(std::memory_order_acquire))
+            Fiber::yield(aura::serve::YieldReason::Explicit);
+    });
+    Fiber* joiner = sched.spawn([&]() {
+        ready.fetch_add(1, std::memory_order_release);
+        while (!release.load(std::memory_order_acquire))
+            Fiber::yield(aura::serve::YieldReason::Explicit);
+    });
+    CHECK(wait_for_atomic(ready, 2), "#6003: target and joiner fibers started");
+    CHECK(sched.add_joiner(target->id(), joiner), "#6003: initial joiner registration succeeds");
+    CHECK(sched.joiner_map_size_for_test() == 1, "#6003: joiner_map_ holds the registration");
+    sched.detach_reclaimed_joiners(target);
+    CHECK(sched.joiner_map_size_for_test() == 0, "#6003: reclaim cleanup drops joiner_map_ entry");
+    target->mark_reclaimed();
+    CHECK(!sched.add_joiner(target->id(), joiner), "#6003: add_joiner refuses a reclaimed target");
+    CHECK(sched.joiner_map_size_for_test() == 0, "#6003: refused registration leaves map empty");
+    release.store(true, std::memory_order_release);
+    sched.stop();
+    t.join();
+    return true;
+}
+
 int main() {
     ew_install_fatal_handlers();
     // Issue #3567: CI redirects stdout; default fully-buffered FILE*
@@ -3466,6 +3572,10 @@ int main() {
     run_test("test_issue_4230_add_joiner_done_face", test_issue_4230_add_joiner_done_face);
     run_test("test_issue_4230_sequential_join_oneshots", test_issue_4230_sequential_join_oneshots);
     run_test("test_issue_4230_source_cite", test_issue_4230_source_cite);
+    run_test("test_issue_6002_joiner_target_stack_state",
+             test_issue_6002_joiner_target_stack_state);
+    run_test("test_issue_6003_reclaimed_joiner_map_contract",
+             test_issue_6003_reclaimed_joiner_map_contract);
     run_test("test_issue_4231_body_exception_contained", test_issue_4231_body_exception_contained);
     run_test("test_issue_4231_holder_survives_thrown_body",
              test_issue_4231_holder_survives_thrown_body);

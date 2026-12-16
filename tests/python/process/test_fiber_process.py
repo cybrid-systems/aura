@@ -191,6 +191,11 @@ CASES = (
         "channel list boxed floats survive sender exit and GC",
         "fiber_channel_wait.FiberChannelFloat5993.test_channel_list_boxed_floats_survive_sender_exit_and_gc",
     ),
+    (
+        6004,
+        "pure string channel recv survives concurrent incremental GC",
+        "fiber_channel_wait.FiberChannelString6004.test_pure_string_recv_survives_concurrent_incremental_gc",
+    ),
 )
 
 

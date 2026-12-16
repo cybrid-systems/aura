@@ -1701,8 +1701,6 @@ struct FileModeMarkContext {
     std::size_t seen_vec_n = 0;
     const std::uint8_t* vector_layout_ptr = nullptr;
     std::size_t vector_layout_n = 0;
-    const std::uint8_t* hash_layout_ptr = nullptr;
-    std::size_t hash_layout_n = 0;
     std::uint64_t jit_base = 0;
     std::uint64_t nopointers_vecs_skipped = 0;
     std::uint64_t nopointers_hashes_skipped = 0;
@@ -1720,8 +1718,7 @@ struct FileModeMarkContext {
     const std::vector<std::uint64_t>* cell_owner = nullptr;
     const std::vector<std::uint64_t>* string_owner = nullptr;
 
-    void init_fast_ptrs(const std::vector<std::uint8_t>& vec_layout,
-                        const std::vector<std::uint8_t>& hash_layout) noexcept {
+    void init_fast_ptrs(const std::vector<std::uint8_t>& vec_layout) noexcept {
         seen_pair_ptr = seen_pair.data();
         seen_pair_n = std::min(seen_pair.size(), pairs.size());
         seen_string_ptr = seen_string.data();
@@ -1732,8 +1729,6 @@ struct FileModeMarkContext {
         seen_vec_n = std::min(seen_vec.size(), vector_heap.size());
         vector_layout_ptr = vec_layout.data();
         vector_layout_n = vec_layout.size();
-        hash_layout_ptr = hash_layout.data();
-        hash_layout_n = hash_layout.size();
         jit_base = aura_pair_jit_base();
     }
 };
@@ -1944,16 +1939,21 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
 
     if (rtype == aura::compiler::types::RefHash) {
         const auto id = static_cast<std::size_t>(u >> 6);
+        // Issue #6008: read the registry and its layout flags under the
+        // process-global mutex; never cache g_hash_layout_flags.data()
+        // across a resize (recursive lock if the caller's batch already
+        // holds it).
+        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
         if (id >= ctx.seen_hash.size() || ctx.seen_hash[id])
             return;
         ctx.seen_hash[id] = ctx.mark_val;
         const std::uint8_t hflags =
-            (id < ctx.hash_layout_n) ? ctx.hash_layout_ptr[id] : kHashLayoutMixed;
+            (id < g_hash_layout_flags.size()) ? g_hash_layout_flags[id] : kHashLayoutMixed;
         if (hflags == kHashLayoutAllNoPtr) {
             ++ctx.nopointers_hashes_skipped;
             return;
         }
-        auto* ht = g_hash_tables[id];
+        auto* ht = id < g_hash_tables.size() ? g_hash_tables[id] : nullptr;
         if (!ht)
             return;
         const auto* meta = ht->metadata();
@@ -2514,7 +2514,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
-    mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+    mark_ctx.init_fast_ptrs(vector_layout_);
     if (gc_verify_enabled()) {
         mark_ctx.verify_counter = &gc_verify_shared_to_private_;
         mark_ctx.pair_owner = &pair_arena_owner_;
@@ -3719,7 +3719,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
-    mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+    mark_ctx.init_fast_ptrs(vector_layout_);
     if (gc_verify_enabled()) {
         mark_ctx.verify_counter = &gc_verify_shared_to_private_;
         mark_ctx.pair_owner = &pair_arena_owner_;
@@ -3771,8 +3771,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
                 hash_snapshot_taken = true;
             }
-            mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
-            mark_ctx.hash_layout_n = g_hash_layout_flags.size();
             while (!work.empty()) {
                 const EvalValue cur_v = work.back();
                 work.pop_back();
@@ -5304,7 +5302,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
-        init_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+        init_ctx.init_fast_ptrs(vector_layout_);
         init_ctx.mark_val = st.minor_cycle ? 2 : 1;
         init_ctx.pending_closures = &st.pending_closures;
         aura_pair_roots_scan_all(
@@ -5420,7 +5418,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
-        mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+        mark_ctx.init_fast_ptrs(vector_layout_);
         mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
         if (gc_verify_enabled()) {
             mark_ctx.verify_counter = &gc_verify_shared_to_private_;
@@ -5466,8 +5464,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 if (st.seen_hash.size() < g_hash_tables.size())
                     st.seen_hash.resize(g_hash_tables.size(), 0);
-                mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
-                mark_ctx.hash_layout_n = g_hash_layout_flags.size();
                 std::size_t batch = 0;
                 while (!st.work.empty()) {
                     const EvalValue cur_v = st.work.back();
@@ -5563,7 +5559,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
-        mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+        mark_ctx.init_fast_ptrs(vector_layout_);
         mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
         if (gc_verify_enabled()) {
             mark_ctx.verify_counter = &gc_verify_shared_to_private_;
@@ -5601,8 +5597,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 if (st.seen_hash.size() < g_hash_tables.size())
                     st.seen_hash.resize(g_hash_tables.size(), 0);
-                mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
-                mark_ctx.hash_layout_n = g_hash_layout_flags.size();
                 std::size_t batch = 0;
                 while (!st.work.empty()) {
                     const EvalValue cur_v = st.work.back();
@@ -5770,7 +5764,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                          st.seen_string,
                                          st.seen_float,
                                          st.live_channel_ids};
-            mark_ctx.init_fast_ptrs(vector_layout_, g_hash_layout_flags);
+            mark_ctx.init_fast_ptrs(vector_layout_);
             mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
             if (gc_verify_enabled()) {
                 mark_ctx.verify_counter = &gc_verify_shared_to_private_;
@@ -5796,8 +5790,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                     std::scoped_lock hash_lock(hash_tables_mtx_);
                     if (st.seen_hash.size() < g_hash_tables.size())
                         st.seen_hash.resize(g_hash_tables.size(), 0);
-                    mark_ctx.hash_layout_ptr = g_hash_layout_flags.data();
-                    mark_ctx.hash_layout_n = g_hash_layout_flags.size();
                     while (!st.work.empty()) {
                         const EvalValue cur_v = st.work.back();
                         st.work.pop_back();
@@ -7486,7 +7478,7 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
     if (text.empty())
         return make_void();
 
-    std::vector<std::uint64_t> sids;
+    std::vector<std::size_t> sids;
     std::vector<std::uint32_t> row_ends;
     sids.reserve(text.size() / 2 + 1);
     row_ends.reserve(text.size() / 8 + 1);
@@ -7498,7 +7490,7 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
     const auto push_field = [&]() {
         // Unique slot, not indexed: string-fill! mutates a slot in place,
         // so sharing one "a" across the column would alias (#5543).
-        sids.push_back(string_heap_.mint_locked_bulk(std::move(cur)));
+        sids.push_back(static_cast<std::size_t>(string_heap_.mint_locked_bulk(std::move(cur))));
         cur.clear();
     };
     const auto end_record = [&]() {
@@ -7552,16 +7544,12 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
         prev_end = end;
     }
 
-    // The mint hook's per-slot atomic is the reclaim counter. One add for
-    // the batch matches the total. When stamps are observable the hook's
-    // other job (the tenant byte) still has to land on every slot.
-    if (!tenant_stamps_observable()) {
-        file_heap_allocs_since_reclaim_.fetch_add(static_cast<std::uint32_t>(sids.size()),
-                                                  std::memory_order_relaxed);
-    } else {
-        for (const auto sid : sids)
-            note_inrange_string_mint(static_cast<std::size_t>(sid));
-    }
+    // Issue #6006: register every bulk-minted string with the incremental
+    // GC / request-arena owners unconditionally; tenant stamps are gated
+    // inside note_inrange_string_mints.
+    if (!sids.empty())
+        note_sticky_young_string_alloc();
+    note_inrange_string_mints(sids);
 
     const auto npairs = sids.size() + row_ends.size();
     if (pairs_.size() > std::numeric_limits<std::size_t>::max() - npairs)
@@ -7587,6 +7575,10 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
             }
             clear_pair_workspace_bit(id);
             note_inrange_pair_mint(id);
+            // Issue #6007: a reused arena-freed pair is live again mid-cycle;
+            // mark it seen and shade its new car/cdr (SATB) like mint_pair.
+            if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                inc_gc_note_pair_reuse(id);
             if (sticky_eval_enabled()) [[unlikely]]
                 sticky_pair_young_blocks_.mark_dirty(id);
             return make_pair(static_cast<std::uint64_t>(id));
@@ -7607,7 +7599,7 @@ types::EvalValue Evaluator::mint_csv_table(std::string_view text) {
         const auto end = row_ends[r];
         types::EvalValue rowv = make_void();
         for (std::uint32_t i = end; i-- > begin;)
-            rowv = cons(make_string(sids[i]), rowv);
+            rowv = cons(make_string(static_cast<std::uint64_t>(sids[i])), rowv);
         result = cons(rowv, result);
     }
     return result;

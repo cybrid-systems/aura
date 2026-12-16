@@ -1632,6 +1632,10 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
             // (hash-ref of "tag" missed while hash-length stayed 1).
             return channel_decode_4763(msg.text);
         }
+        // Issue #6004: hold the codec registry lock across the mint and
+        // publish_result so a concurrent sweep cannot sample the string
+        // heap between them and reclaim the newly minted string.
+        codec_inflight_roots::CreationGuard guard;
         const EvalValue recv_value = channel_message_to_value(ev.string_heap_, std::move(msg));
         codec_inflight_roots::publish_result(recv_value.val);
         return recv_value;
@@ -2183,6 +2187,7 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2268,6 +2273,7 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -3028,15 +3034,25 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
             } else if (!target->is_done()) {
                 // Target is alive. Register the joiner and
                 // yield. We need to schedule the unregister for
-                // after the wakeup — store the target pointer
-                // in a thread_local so the post-yield cleanup
-                // can find it.
-                thread_local std::uint64_t joiner_target_id = 0;
-                // (Note: thread_local is a per-fiber/thread trick;
-                // a cleaner approach is to pass the target_id as
-                // a stack value via the yield + resume protocol,
-                // but that's invasive. The thread_local works
-                // because the joiner fiber is single-threaded.)
+                // after the wakeup — keep the target id on this
+                // fiber's stack frame, not in thread_local state.
+                // Issue #6002: a BlockingIO park can be woken on a
+                // different worker after work-stealing migration;
+                // thread_local state belongs to the worker, so the
+                // post-yield remove_joiner used a wrong/zero id and
+                // left a stale raw Fiber* in joiner_map_. The stack
+                // frame moves with the fiber, so a plain local is
+                // migration-invariant.
+                std::uint64_t joiner_target_id = 0;
+                struct JoinerMapCleanup {
+                    std::uint64_t target_id = 0;
+                    aura::serve::Fiber* joiner = nullptr;
+                    ~JoinerMapCleanup() {
+                        if (target_id != 0 && joiner != nullptr &&
+                            aura::serve::g_scheduler != nullptr)
+                            aura::serve::g_scheduler->remove_joiner(target_id, joiner);
+                    }
+                } joiner_cleanup;
                 // Issue #4176: the BlockingIO park is a *wait
                 // protocol*, not a one-shot wake. Spurious eventfd
                 // wakes are legal (stdin-event broadcast across
@@ -3073,8 +3089,6 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                     // parking until the target finishes.
                     if (joiner_fiber &&
                         fiber_cancel_take(static_cast<int64_t>(joiner_fiber->id()))) {
-                        if (joiner_target_id && aura::serve::g_scheduler)
-                            aura::serve::g_scheduler->remove_joiner(joiner_target_id, joiner_fiber);
                         return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
                                                             ev.primitive_error_counter_ptr());
                     }
@@ -3085,6 +3099,8 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                                                                joiner_fiber)))
                         break;
                     joiner_target_id = static_cast<std::uint64_t>(fid);
+                    joiner_cleanup.target_id = joiner_target_id;
+                    joiner_cleanup.joiner = joiner_fiber;
                     // Issue #2869 / #4053: unlock denseness body mutex across
                     // the join wait so a nested denseness child can run.
                     CliBodyLockJoinGuard body_join_guard;
@@ -3094,7 +3110,11 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                     // After wakeup: either the target's on_fiber_done
                     // wrote our eventfd (target done — fetch below),
                     // or a spurious/early wake fired (loop re-parks).
+                    // remove_joiner uses the stable local id; the RAII
+                    // cleanup covers every return/exception path too.
                     aura::serve::g_scheduler->remove_joiner(joiner_target_id, joiner_fiber);
+                    joiner_target_id = 0;
+                    joiner_cleanup.target_id = 0;
                 }
                 // (If add_joiner failed — e.g. target was
                 // destroyed between the lookup and the add —

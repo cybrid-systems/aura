@@ -36,6 +36,7 @@ CASES = (
     (5856, "10000 make_rows_typed rows survive collections", "ExtContainers.test_typed_rows_survive_gc"),
     (5856, "BLOCKING make_rows_typed materialize on the caller", "ExtContainers.test_typed_rows_blocking"),
     (5856, "typed bytes minted during an incremental mark survive", "ExtContainers.test_typed_rows_incremental_gc"),
+    (6005, "fiber ext rows root and flush under incremental GC", "ExtContainers.test_fiber_ext_roots_incremental_gc"),
 )
 
 _PRELUDE = """(require "std/ffi" all:)
@@ -391,6 +392,43 @@ class ExtContainers(unittest.TestCase):
                 proc = _run([*BASE, *mode, "case.aura"], work)
                 self.assertEqual(proc.returncode, 0, f"{mode}: {proc.stderr[-800:]}")
                 self.assertEqual(proc.stdout.splitlines()[:3], ["10000", "0", "0"], f"{mode}: {proc.stdout[-400:]}")
+
+    def test_fiber_ext_roots_incremental_gc(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            body = """
+(define (churn n acc)
+  (if (= n 0) acc (churn (- n 1) (cons (string-append "c" (number->string (modulo n 97))) acc))))
+(define ballast (churn 100000 (list)))
+(define f
+  (fiber:spawn (lambda ()
+    (let loop ((i 0) (bad 0))
+      (if (< i 40)
+          (let ((r (list-rows 40)) (t (typed-rows 40)))
+            (churn 1500 (list))
+            (let ((ok (and (= (length r) 40)
+                           (= (length t) 40)
+                           (string=? (cadr (car r)) "r0")
+                           (string=? (cadr (car t)) "r0"))))
+              (loop (+ i 1) (+ bad (if ok 0 1)))))
+          (begin (display "BAD=") (display bad)
+                 (display " LIVE=") (display (if (pair? ballast) 1 0))
+                 (newline)))))))
+(fiber:join f)
+"""
+            self._script(work, body)
+            proc = _run(
+                [*BASE, "--fiber-backend=scheduler", "--worker-threads=2", "case.aura"],
+                work,
+                {
+                    "AURA_GC_INCREMENTAL": "1",
+                    "AURA_GC_SLICE_US": "250",
+                    "AURA_SANDBOX": "off",
+                },
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout[-400:] + proc.stderr[-1200:])
+            self.assertIn("BAD=0", proc.stdout)
+            self.assertIn("LIVE=1", proc.stdout)
 
     def test_typed_rows_incremental_gc(self) -> None:
         with tempfile.TemporaryDirectory() as td:

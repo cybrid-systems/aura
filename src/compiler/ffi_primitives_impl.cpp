@@ -403,6 +403,7 @@ namespace {
         }
         t_ext_roots = roots;
     }
+    void ext_flush_roots(ExtCallRoots& roots);
 } // namespace
 extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count)
     __attribute__((weak));
@@ -415,9 +416,18 @@ namespace {
     public:
         ExtCallRootScope()
             : previous_(current_ext_roots()) {
+            // Issue #6005: open the Deferred frame before any host mint
+            // runs. Previously the frame was created lazily in
+            // ext_keep_eval, after make_string/make_bytes had already
+            // minted, leaving a GC snapshot window with no root.
+            roots_.frame.emplace(::aura::compiler::codec_inflight_roots::FrameRooting::Deferred);
             set_current_ext_roots(&roots_);
         }
         ~ExtCallRootScope() {
+            // Flush pending roots into the frame before it closes so an
+            // exception/nested return never drops them in a half-open
+            // registry state, then restore the enclosing call's roots.
+            ext_flush_roots(roots_);
             if (roots_.jit_pushed && aura_pair_roots_pop != nullptr)
                 aura_pair_roots_pop();
             set_current_ext_roots(previous_);
@@ -526,7 +536,7 @@ namespace {
             }
             values[i] = types::EvalValue{static_cast<std::int64_t>(word)};
         }
-        if (auto* roots = t_ext_roots; roots != nullptr)
+        if (auto* roots = current_ext_roots(); roots != nullptr)
             ext_flush_roots(*roots); // the items are in the registry before the mint
         const aura_v out = g_ext_runtime->ext_container(values, as_list).val;
         ext_keep_eval(out);
@@ -593,7 +603,7 @@ namespace {
             std::vector<types::EvalValue> values(n);
             for (std::size_t i = 0; i < n; ++i)
                 values[i] = types::EvalValue{static_cast<std::int64_t>(cells[i])};
-            if (auto* roots = t_ext_roots; roots != nullptr)
+            if (auto* roots = current_ext_roots(); roots != nullptr)
                 ext_flush_roots(*roots); // the cells are in the registry before the mint
             const aura_v out = g_ext_runtime->ext_rows(values, ncols).val;
             ext_keep_eval(out);
@@ -944,7 +954,7 @@ namespace {
                     ext_keep_eval(minted[k].val); // Issue #5841: rooted like make_bytes
                 }
             }
-            if (auto* roots = t_ext_roots; roots != nullptr)
+            if (auto* roots = current_ext_roots(); roots != nullptr)
                 ext_flush_roots(*roots);
             const aura_v out =
                 g_ext_runtime->ext_rows_typed(values, strs, vecs, ncols, floats.size()).val;

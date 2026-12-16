@@ -1007,6 +1007,7 @@ void RegSplitParts::register_strategy_evolution_stats_primitives(Evaluator& ev, 
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -3207,6 +3208,7 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
                 // Issue #2843: apply orch:compose-workflow hash projection
                 // onto ParallelPolicy (no switch-table reimplementation).
                 auto hidx = types::as_hash_idx(val);
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
                     auto* ht = g_hash_tables[hidx];
                     auto meta = ht->metadata();
@@ -5730,6 +5732,7 @@ void RegSplitParts::register_scope_watch_primitive(Evaluator& ev, AddFn& add) {
                     // Issue #2843: apply orch:compose-workflow hash onto
                     // AgentFailurePolicy (scope-watch projection).
                     auto hidx = types::as_hash_idx(val);
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
                         auto* ht = g_hash_tables[hidx];
                         auto meta = ht->metadata();
@@ -7662,6 +7665,7 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
             auto hash_lookup = [&ev](const EvalValue& h, std::string_view key) -> EvalValue {
                 if (!types::is_hash(h))
                     return {};
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 auto hidx = types::as_hash_idx(h);
                 if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                     return {};
@@ -8280,6 +8284,7 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
     auto hash_lookup = [&ev](const EvalValue& h, std::string_view key) -> EvalValue {
         if (!types::is_hash(h))
             return {};
+        std::scoped_lock hlock(ev.hash_tables_mutex());
         auto hidx = types::as_hash_idx(h);
         if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
             return {};
@@ -9794,6 +9799,7 @@ RegSplitParts::parallel_intend_build_hash(Evaluator& ev,
     {
         // Issue #4860: unlocked size()+push_back raced a concurrent publish
         // (double free). Index read, push and stamp are one critical section.
+        std::scoped_lock hlock(ev.hash_tables_mutex());
         std::scoped_lock slock(ev.alloc_storage_lock_);
         hidx = g_hash_tables.size();
         g_hash_tables.push_back(ht);

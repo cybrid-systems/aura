@@ -1950,6 +1950,7 @@ template <class Range> static EvalValue build_engine_metrics_hash(Evaluator& ev,
     {
         // Issue #4860: unlocked size()+push_back raced a concurrent publish
         // (double free). Index read, push and stamp are one critical section.
+        std::scoped_lock hlock(ev.hash_tables_mutex());
         std::scoped_lock slock(ev.alloc_storage_lock_);
         hidx = g_hash_tables.size();
         g_hash_tables.push_back(ht);
@@ -2375,6 +2376,7 @@ struct MetricsWarmResult {
         metrics_warm_patch(ht, layout->groups[gi].slots, values.data(), values.size());
         std::size_t hidx = 0;
         {
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);
@@ -2431,6 +2433,7 @@ struct MetricsWarmResult {
     owned.push_back(top);
     std::size_t top_index = 0;
     {
+        std::scoped_lock hlock(ev.hash_tables_mutex());
         std::scoped_lock slock(ev.alloc_storage_lock_);
         std::array<std::size_t, 8> group_index{};
         for (int gi = 0; gi < kMetricsGroupCount; ++gi) {
@@ -9535,6 +9538,7 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);

@@ -681,6 +681,7 @@ void RegSplitParts::register_persist_info(PrimRegistrar add, Evaluator& ev) {
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);

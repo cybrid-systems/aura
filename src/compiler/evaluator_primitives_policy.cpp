@@ -75,6 +75,7 @@ void register_policy_primitives(PrimRegistrar add, Evaluator& ev) {
         ev.memory_policy_ = Evaluator::MemoryPolicy{};
 
         if (a.size() >= 1 && is_hash(a[0])) {
+            const std::scoped_lock registry_lock(aura_hash_registry_mutex());
             auto hidx = as_hash_idx(a[0]);
             if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
                 auto* ht = g_hash_tables[hidx];

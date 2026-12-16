@@ -317,10 +317,10 @@ Evaluator::Evaluator() {
         ffi_runtime_.set_ext_string([this](std::string_view text) -> EvalValue {
             std::scoped_lock lock(alloc_storage_lock_);
             const auto sid = string_heap_.mint_locked_bulk(text);
-            if (!tenant_stamps_observable())
-                file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
-            else
-                note_inrange_string_mint(static_cast<std::size_t>(sid));
+            // Issue #6006: root registration is unconditional; tenant stamping
+            // is the only part gated by tenant_stamps_observable().
+            note_sticky_young_string_alloc();
+            note_inrange_string_mint(static_cast<std::size_t>(sid));
             return types::make_string(sid);
         });
         // Issue #5856: aura_ext make_rows — nrows lists of ncols values each,
@@ -355,10 +355,8 @@ Evaluator::Evaluator() {
             // between minting a cell and linking it into its row
             ListCtorLockHold hold(*this);
             {
-                const bool stamps = tenant_stamps_observable();
                 std::vector<std::size_t> sids;
-                if (stamps)
-                    sids.reserve(strs.size());
+                sids.reserve(strs.size());
                 std::vector<std::string_view> views;
                 views.reserve(strs.size());
                 std::size_t sbytes = 0;
@@ -371,8 +369,7 @@ Evaluator::Evaluator() {
                 for (std::size_t k = minted; k < strs.size(); ++k)
                     ids[k] = string_heap_.mint_locked_bulk_silent(views[k]);
                 for (std::size_t k = 0; k < strs.size(); ++k) {
-                    if (stamps)
-                        sids.push_back(static_cast<std::size_t>(ids[k]));
+                    sids.push_back(static_cast<std::size_t>(ids[k]));
                     cells[strs[k].index] = types::make_string(ids[k]);
                 }
                 if (!strs.empty()) {
@@ -381,10 +378,12 @@ Evaluator::Evaluator() {
                                                    sbytes / static_cast<std::uint64_t>(strs.size()),
                                                    static_cast<std::uint64_t>(strs.size()));
                 }
+                // Issue #6006: every minted id gets its GC root/arena record;
+                // tenant stamps are gated inside note_inrange_string_mints.
                 note_inrange_string_mints(sids);
-                const std::size_t charged = float_mints + (stamps ? 0 : strs.size());
-                if (charged != 0)
-                    file_heap_allocs_since_reclaim_.fetch_add(charged, std::memory_order_relaxed);
+                if (float_mints != 0)
+                    file_heap_allocs_since_reclaim_.fetch_add(float_mints,
+                                                              std::memory_order_relaxed);
             }
             if (!vecs.empty()) {
                 std::vector<std::span<const EvalValue>> items(vecs.size());

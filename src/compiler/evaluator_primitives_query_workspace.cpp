@@ -501,6 +501,7 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);
@@ -888,6 +889,7 @@ static EvalValue build_define_records(WorkspaceQueryState& ws, Evaluator& ev,
         std::size_t hidx = 0;
         {
             // Issue #4860: index read, push and owner stamp are one section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);
@@ -1795,6 +1797,7 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -1949,6 +1952,7 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -1974,6 +1978,7 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -3846,6 +3851,7 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -3922,6 +3928,7 @@ void register_workspace_query_provenance_parts(WorkspaceQueryPrims& P, PrimRegis
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -5050,6 +5057,7 @@ void register_workspace_query_provenance_of_parts(WorkspaceQueryPrims& P, PrimRe
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -5200,6 +5208,7 @@ void register_workspace_query_narrowing_parts(WorkspaceQueryPrims& P, PrimRegist
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -5519,6 +5528,7 @@ void register_workspace_query_dispatch_parts(WorkspaceQueryPrims& P, PrimRegistr
             return mev("bad-arg", "usage: (query :result-matches query-result-hash)");
         if (!ws.workspace_flat)
             return mev("no-workspace", "no workspace AST loaded");
+        const std::scoped_lock registry_lock(ev.hash_tables_mutex());
         auto hidx = as_hash_idx(a[0]);
         if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
             return mev("bad-arg", "query:result-matches: invalid hash");
@@ -5710,6 +5720,7 @@ void register_workspace_query_epoch_stats_parts(WorkspaceQueryPrims& P, PrimRegi
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);

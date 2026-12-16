@@ -121,6 +121,68 @@ FLOAT_PAYLOAD_SRC = r"""
 """
 
 
+CHANNEL_STRING_GC_SRC = r"""
+(define ch (channel:create 256))
+(define n 120)
+(define (payload i)
+  (string-append "payload-" (number->string i) "-suffix-abcdef"))
+(define sender
+  (fiber:spawn (lambda ()
+    (let loop ((i 0))
+      (if (< i n)
+          (begin (channel:send ch (payload i))
+                 (loop (+ i 1)))
+          #t)))))
+(define churn
+  (fiber:spawn (lambda ()
+    (let loop ((i 0) (acc (list)))
+      (if (< i 60000)
+          (loop (+ i 1) (cons (string-append "g" (number->string (modulo i 251))) acc))
+          #t)))))
+(define (recv-loop i bad)
+  (if (< i n)
+      (let ((s (channel:recv ch 5000)))
+        (if (string=? s (payload i))
+            (recv-loop (+ i 1) bad)
+            (recv-loop (+ i 1) (+ bad 1))))
+      bad))
+(define bad (recv-loop 0 0))
+(fiber:join sender)
+(fiber:join churn)
+(display "BAD=") (display bad) (newline)
+"""
+
+
+class FiberChannelString6004(unittest.TestCase):
+    def test_pure_string_recv_survives_concurrent_incremental_gc(self) -> None:
+        """Issue #6004: pure-string channel recv mint is guarded through
+        publish_result so a concurrent sweep cannot reclaim the new string."""
+        env = _env()
+        env.update(
+            {
+                "AURA_GC_INCREMENTAL": "1",
+                "AURA_GC_SLICE_US": "250",
+                "AURA_SANDBOX": "off",
+            }
+        )
+        r = subprocess.run(
+            [
+                str(AURA_BIN),
+                "--quiet",
+                "--fiber-backend=scheduler",
+                "--worker-threads=2",
+                "-e",
+                CHANNEL_STRING_GC_SRC,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr[-1200:])
+        self.assertIn("BAD=0", r.stdout)
+
+
 class FiberChannelFloat5993(unittest.TestCase):
     def test_channel_list_boxed_floats_survive_sender_exit_and_gc(self) -> None:
         """Issue #5993: channel:send deep-copies boxed float values, not their

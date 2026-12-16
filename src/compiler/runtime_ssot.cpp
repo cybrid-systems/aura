@@ -24,6 +24,17 @@
 
 import std;
 
+// Issue #6008: single process-wide recursive mutex for the g_hash_tables
+// registry family (implemented in this shared SSOT object so evaluator,
+// GC and JIT runtime all lock the identical instance).
+std::recursive_mutex& aura_hash_registry_mutex() noexcept {
+    // Intentionally leaked: runtime teardown can still reach the registry
+    // after static destructor order.
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+    static auto* mutex = new std::recursive_mutex();
+    return *mutex;
+}
+
 // JIT runtime registers the real lock/top-cell clearer. Null when JIT
 // SOs are not loaded — ~CompilerService still resolves this symbol from
 // libaura_tl_arena.so (never a weak stub in test_objects).
@@ -1344,6 +1355,7 @@ std::vector<std::uint8_t> g_hash_layout_flags;
 // Callers invoke this immediately after their push_back; the back slot IS
 // the pushed table (no intervening push).
 void aura_hash_stamp_new_table_owner() {
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     if (g_hash_tenants.size() < g_hash_tables.size())
         g_hash_tenants.resize(g_hash_tables.size(), 0);
     g_hash_tenants[g_hash_tables.size() - 1] = aura_jit_owner_capability_tenant();
@@ -1362,16 +1374,19 @@ void ensure_hash_reachable_size(std::uint64_t hidx) {
 } // namespace
 
 extern "C" void aura_hash_mark_local(std::uint64_t hidx) {
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     ensure_hash_reachable_size(hidx);
     g_hash_workspace_reachable[static_cast<std::size_t>(hidx)] = 0;
 }
 
 extern "C" void aura_hash_mark_workspace_reachable(std::uint64_t hidx) {
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     ensure_hash_reachable_size(hidx);
     g_hash_workspace_reachable[static_cast<std::size_t>(hidx)] = 1;
 }
 
 extern "C" int aura_hash_is_workspace_reachable(std::uint64_t hidx) {
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     if (hidx >= g_hash_workspace_reachable.size())
         return 1;
     return g_hash_workspace_reachable[static_cast<std::size_t>(hidx)] != 0 ? 1 : 0;
@@ -1488,7 +1503,10 @@ void FlatHashTable::destroy(FlatHashTable* ht) {
 }
 
 extern "C" std::size_t aura_gc_evacuate_sparse_hash_tables(std::size_t max_objs) noexcept {
-    // Caller holds hash_tables_mtx_ and STW safepoint (#5738).
+    // Issue #6008: registry mutations are serialized process-wide (recursive
+    // so the GC caller already holding the same mutex re-enters safely).
+    // Caller holds the STW safepoint (#5738).
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     // Drain one sparsest L2 region at a time into fuller partial regions so
     // evacuated objects never ping-pong and the source region empties cleanly.
     auto& rheap = aura::region_heap::global_heap();

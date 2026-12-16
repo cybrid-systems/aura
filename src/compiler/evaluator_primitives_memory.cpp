@@ -432,6 +432,7 @@ void RegSplitParts::register_memory_heap_reset_primitives(
                 // that push (double free / UAF). One critical section under
                 // the same lock, and the #4093 tenant stamps die with the
                 // tables they describe.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock<std::recursive_mutex> hash_registry(ev.alloc_storage_lock_);
                 for (auto* fht : g_hash_tables)
                     FlatHashTable::destroy(fht);
@@ -654,6 +655,7 @@ void RegSplitParts::register_memory_gc_lifecycle_primitives(
         {
             // Issue #4831: same publish-path peer as (gc-heap) — a live
             // agent body may mint into the registry while this cleanup runs.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock<std::recursive_mutex> hash_registry(ev.alloc_storage_lock_);
             for (auto* fht : g_hash_tables)
                 FlatHashTable::destroy(fht);
@@ -711,10 +713,15 @@ void RegSplitParts::register_memory_gc_lifecycle_primitives(
             // Issue #5476: the heap sizes come from one lock-held
             // snapshot, not five racing size() reads.
             const auto sizes = ev.heap_sizes_snapshot();
+            std::size_t hash_slots = 0;
+            {
+                std::scoped_lock hlock(ev.hash_tables_mutex());
+                hash_slots = g_hash_tables.size();
+            }
             auto result = std::format(
                 "string:{}/pairs:{}/cells:{}/err:{}/hash:{}/vec:{}/opq:{}/cls:{}/root:{}",
-                sizes.strings, sizes.pairs, sizes.cells, sizes.errors, g_hash_tables.size(),
-                sizes.vectors, sizes.opaque, closure_count, root_count);
+                sizes.strings, sizes.pairs, sizes.cells, sizes.errors, hash_slots, sizes.vectors,
+                sizes.opaque, closure_count, root_count);
             auto sidx = ev.string_heap_.mint(result);
             return types::make_string(sidx);
         });
@@ -806,6 +813,7 @@ void RegSplitParts::register_memory_type_registry_primitives(
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -1045,6 +1053,7 @@ void RegSplitParts::register_memory_densify_mutation_primitives(PrimRegistrar ad
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);
@@ -1608,6 +1617,11 @@ namespace {
         std::string out;
         out.reserve(1400);
         const auto mi = mallinfo2();
+        std::size_t hash_slots = 0;
+        {
+            std::scoped_lock hlock(ev.hash_tables_mutex());
+            hash_slots = g_hash_tables.size();
+        }
         out += std::format(
             "{{\"switch_snaps\":{},\"env_frames\":{},\"closures\":{},\"pair_arena_owned\":{},"
             "\"pairs_free\":{},\"req_arena_depth\":{},\"hash_tables\":{},\"hash_"
@@ -1622,7 +1636,7 @@ namespace {
             static_cast<unsigned long long>(ev.pair_arena_owner_count()),
             static_cast<unsigned long long>(ev.pair_heap_free_slots()),
             static_cast<unsigned long long>(aura::req_arena::active_stack().depth),
-            static_cast<unsigned long long>(g_hash_tables.size()),
+            static_cast<unsigned long long>(hash_slots),
             static_cast<unsigned long long>(ev.hash_table_free_slots()),
             static_cast<unsigned long long>(aura_escape_move_gate_entry_count()), mi.uordblks,
             mi.hblkhd, mi.uordblks + mi.hblkhd, mi.fordblks, flat_total_nodes, flat_live_nodes,
@@ -1732,6 +1746,7 @@ void RegSplitParts::register_memory_string_pool_primitives(
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -1876,6 +1891,7 @@ void RegSplitParts::register_memory_dirty_primitives(PrimRegistrar add, Evaluato
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -2034,6 +2050,7 @@ void RegSplitParts::register_memory_dirty_summary_primitives(
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2202,6 +2219,7 @@ void RegSplitParts::register_memory_pressure_primitives(
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);
@@ -2344,6 +2362,7 @@ void RegSplitParts::register_memory_closure_free_primitives(PrimRegistrar add, E
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);

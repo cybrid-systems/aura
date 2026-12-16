@@ -1346,6 +1346,7 @@ aura_hash_get_flat_table_checked(int64_t hash_val, std::uint64_t caller_tenant, 
     // held. OpHashRef (#4319) drops that lock around aura_hash_key_eq
     // after copying the key and value.
     aura_lock_workspace_read();
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     const FlatHashTable* ht = nullptr;
     const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
@@ -7332,6 +7333,7 @@ extern "C" bool aura_hash_gate_checked(std::uint64_t hidx, std::uint64_t caller_
                                        int sandbox_mode, const char* op) {
     if (!jit_tenant_gate_armed(sandbox_mode))
         return false; // unarmed: today's probe, no tenant load
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     const std::uint64_t slot_tenant = (hidx < g_hash_tenants.size()) ? g_hash_tenants[hidx] : 0;
     return jit_tenant_gate(slot_tenant, caller_tenant, op);
 }
@@ -7954,6 +7956,7 @@ extern "C" int64_t aura_hash_ref_checked(int64_t hash_val, int64_t key_val,
     // arrays). A concurrent aura_hash_set / aura_hash_remove /
     // FlatHashTable::rebuild would race without the lock.
     aura_lock_workspace_read();
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     int64_t result = 11; // void sentinel (not found)
     auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
@@ -8176,6 +8179,7 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
     // metadata, keys, values mutations). Must be exclusive vs
     // concurrent aura_hash_ref / aura_hash_remove.
     aura_lock_workspace_write();
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     // Issue #4093: Mutate stays the write choke (#3720) in the production
     // wrapper; it does not replace the owner compare — the production-face
     // tenant gate on the hash id runs after the grant passes and skips the
@@ -8300,6 +8304,7 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
     // Issue #157 Phase 2: write lock — writes the FlatHashTable
     // metadata (slot -> HASH_TOMBSTONE) and decrements size.
     aura_lock_workspace_write();
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     int64_t result = 0; // not found
     auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
     if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
@@ -8358,6 +8363,7 @@ extern "C" int64_t aura_hash_alloc_tenant(int64_t owner_tenant) {
     if (!ht)
         return -1;
     aura_lock_workspace_write();
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     const auto hidx = g_hash_tables.size();
     g_hash_tables.push_back(ht);
     if (g_hash_tenants.size() < g_hash_tables.size())
@@ -8863,6 +8869,7 @@ void aura_display_value(int64_t val, int64_t write_mode) {
     // Issue #5176: occupancy, the same text as io_print_val (<hash[1]> for
     // one entry). The slot index is a different printer.
     if (is_ref(val) && ref_type(val) == static_cast<std::uint64_t>(RefHash)) {
+        const std::scoped_lock registry_lock(aura_hash_registry_mutex());
         const auto id = ref_index(val);
         std::size_t n = 0;
         if (id < g_hash_tables.size() && g_hash_tables[id])
@@ -9473,12 +9480,14 @@ void aura_reset_runtime() {
     // which LeakSanitizer flags as false-positive failures.
     // Freeing here makes the function safe to call at process
     // exit (or between serve-async sessions).
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     for (auto* fht : g_hash_tables)
         FlatHashTable::destroy(fht);
     g_hash_tables.clear();
     // Issue #4093: tenant stamps die with the tables (same no-stale-stamp
     // rule as the cell reset above).
     g_hash_tenants.clear();
+    g_hash_layout_flags.clear();
     // Clear closure inline cache (again after hash free — keep even gens)
     for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i)
         clear_closure_cache_entry(g_closure_cache[i]);

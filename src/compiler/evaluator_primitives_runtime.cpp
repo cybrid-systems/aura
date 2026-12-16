@@ -344,6 +344,7 @@ namespace {
         if (is_hash(v)) {
             // Issue #3916: print occupancy, not the table index (Strand
             // saw <hash[2]> for an 8-key agent:loop-stats).
+            const std::scoped_lock registry_lock(aura_hash_registry_mutex());
             const auto idx = as_hash_idx(v);
             std::size_t n = 0;
             if (idx < g_hash_tables.size() && g_hash_tables[idx])
@@ -529,6 +530,7 @@ namespace {
             return;
         }
         if (is_hash(v)) {
+            const std::scoped_lock registry_lock(aura_hash_registry_mutex());
             const auto idx = as_hash_idx(v);
             std::size_t n = 0;
             if (idx < g_hash_tables.size() && g_hash_tables[idx])

@@ -244,6 +244,21 @@ public:
     // registered is a no-op.
     void remove_joiner(std::uint64_t target_fiber_id, Fiber* joiner);
 
+    // Issue #6003: every mark_reclaimed path drops the fiber's joiner_map_
+    // entry and wakes its registered joiners once. A reclaimed fiber never
+    // reaches on_fiber_done, so leaving raw Fiber* entries there leaks the
+    // map and can later write a retired joiner's eventfd. Idempotent.
+    void detach_reclaimed_joiners(Fiber* fiber);
+    // Issue #6002/#6003 test door: count of live joiner_map_ entries.
+    [[nodiscard]] std::size_t joiner_map_size_for_test() const {
+        ::aura::compiler::lock_order::AuditedMutexLock lock(
+            joiner_map_mutex_, ::aura::compiler::lock_order::Level::Joiner);
+        std::size_t n = 0;
+        for (const auto& kv : joiner_map_)
+            n += kv.second.size();
+        return n;
+    }
+
     // Issue #119: lookup a Fiber* by its ID. Returns nullptr
     // if no such fiber exists (either the fiber has been
     // destroyed, or the id was never valid). Used by the

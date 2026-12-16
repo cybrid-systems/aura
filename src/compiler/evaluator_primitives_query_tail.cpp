@@ -540,6 +540,7 @@ void register_query_tail_typed_budget_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev->hash_tables_mutex());
                 std::scoped_lock slock(ev->alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -693,6 +694,7 @@ void register_query_tail_propagation_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev->hash_tables_mutex());
                 std::scoped_lock slock(ev->alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -1015,6 +1017,7 @@ void register_query_tail_hot_update_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev->hash_tables_mutex());
                 std::scoped_lock slock(ev->alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -1566,6 +1569,7 @@ void register_query_tail_pass_pipeline_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);

@@ -838,6 +838,12 @@ public:
     std::size_t mint_views_bulk(std::span<const std::string_view> views,
                                 std::span<std::uint64_t> ids) {
         const std::size_t n = std::min(views.size(), ids.size());
+        auto stamp_mint_serial_locked = [this](std::size_t idx) {
+            const auto serial = ++mint_serial_next_;
+            if (mint_serial_.size() <= idx)
+                mint_serial_.resize(idx + 1, 0);
+            mint_serial_[idx] = serial;
+        };
         std::size_t done = 0;
         while (done < n && !free_slots_.empty()) {
             const auto idx = free_slots_.back();
@@ -849,10 +855,17 @@ public:
             unindex_slot_locked(idx);
             invalidate_cp_index_locked(idx);
             v_[idx].assign(views[done]);
+            // Issue #6006: a reused free slot is a fresh mint; without its
+            // serial a concurrent incremental sweep can clear it.
+            stamp_mint_serial_locked(idx);
             ids[done++] = static_cast<std::uint64_t>(idx);
         }
-        if (done < n)
-            done += v_.append_views_bulk(views.subspan(done), ids.subspan(done));
+        if (done < n) {
+            const auto appended = v_.append_views_bulk(views.subspan(done), ids.subspan(done));
+            for (std::size_t k = done; k < done + appended; ++k)
+                stamp_mint_serial_locked(static_cast<std::size_t>(ids[k]));
+            done += appended;
+        }
         if (slot_free_.size() < v_.size())
             slot_free_.resize(v_.size(), 0);
         return done;

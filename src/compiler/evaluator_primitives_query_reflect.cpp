@@ -369,6 +369,7 @@ void register_query_castop_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -991,6 +992,7 @@ void register_query_type_health_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -1196,6 +1198,7 @@ void register_query_concurrency_health_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -1409,6 +1412,7 @@ void register_query_hot_update_health_parts(PrimRegistrar add, PairHeap& pairs,
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -1618,6 +1622,7 @@ void register_query_compact_policy_parts(PrimRegistrar add, PairHeap& pairs,
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -1793,6 +1798,7 @@ void register_query_linear_ownership_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2012,6 +2018,7 @@ void register_query_gc_root_audit_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2174,6 +2181,7 @@ void register_query_boundary_consistency_parts(PrimRegistrar add, PairHeap& pair
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2324,6 +2332,7 @@ void register_query_postmutate_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev->hash_tables_mutex());
                 std::scoped_lock slock(ev->alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2465,6 +2474,7 @@ void register_query_selfmod_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev->hash_tables_mutex());
                 std::scoped_lock slock(ev->alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2783,6 +2793,7 @@ void register_query_hygiene_stats_parts(PrimRegistrar add, PairHeap& pairs,
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
                 // (double free). Index read, push and stamp are one critical section.
+                std::scoped_lock hlock(ev.hash_tables_mutex());
                 std::scoped_lock slock(ev.alloc_storage_lock_);
                 hidx = g_hash_tables.size();
                 g_hash_tables.push_back(ht);
@@ -2865,6 +2876,7 @@ void register_query_provenance_blame_parts(PrimRegistrar add, PairHeap& pairs,
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);
@@ -3105,6 +3117,7 @@ void register_query_hygiene_diagnostic_parts(PrimRegistrar add, PairHeap& pairs,
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish
             // (double free). Index read, push and stamp are one critical section.
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);

@@ -338,8 +338,13 @@ namespace {
         if (!f || f->is_done())
             return NoEdgeHolderDispose::None;
         if (f->state() == FiberState::Running) {
-            if (!f->is_reclaimed())
+            if (!f->is_reclaimed()) {
                 f->mark_reclaimed();
+                // Issue #6003: same joiner_map_ cleanup/wake as the reaper;
+                // this path can mark a target reclaimed outside reap_orphans.
+                if (g_scheduler != nullptr)
+                    g_scheduler->detach_reclaimed_joiners(f);
+            }
             return NoEdgeHolderDispose::Reclaimed;
         }
         f->request_cancel();
@@ -3097,6 +3102,10 @@ JoinResult Fiber::join(Fiber* target, std::optional<std::uint64_t> timeout_ms) {
             // body will keep running until it eventually yields/returns,
             // but our join is done — caller handles Reclaimed status.
             if (target->is_reclaimed()) {
+                // Issue #6003: we registered on joiner_map_ above and a
+                // reclaimed target may never run on_fiber_done; remove
+                // ourselves before returning so no stale raw Fiber* remains.
+                g_scheduler->remove_joiner(target->id(), self);
                 // Issue #2498: drop off-stack orphan roots (see top-level
                 // Reclaimed path above for rationale). Idempotent.
                 target->release_orphan_roots();

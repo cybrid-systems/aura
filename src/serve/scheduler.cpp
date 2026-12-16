@@ -1047,6 +1047,12 @@ bool Scheduler::add_joiner(std::uint64_t target_fiber_id, Fiber* joiner) {
     // interleaving can leave a registered joiner unwoken.
     if (target->is_done())
         return false;
+    // Issue #6003: a reclaimed target never reaches on_fiber_done, so a
+    // joiner registered after the reclaim transition would park forever.
+    // Re-check the reclaimed face inside the same mutex the reaper's join
+    // cleanup holds.
+    if (target->is_reclaimed())
+        return false;
     auto& list = joiner_map_[target_fiber_id];
     // Idempotent: if the joiner is already in the list, skip.
     for (auto* f : list) {
@@ -1070,6 +1076,29 @@ void Scheduler::remove_joiner(std::uint64_t target_fiber_id, Fiber* joiner) {
     list.erase(std::remove(list.begin(), list.end(), joiner), list.end());
     if (list.empty())
         joiner_map_.erase(it);
+}
+
+// Issue #6003: drop a reclaimed fiber's joiner_map_ entry and wake every
+// registered joiner. Shared by the orphan reaper and dispose_no_edge_holder
+// so every mark_reclaimed path has the same cleanup semantics.
+void Scheduler::detach_reclaimed_joiners(Fiber* fiber) {
+    if (!fiber)
+        return;
+    ::aura::compiler::lock_order::AuditedMutexLock jl(joiner_map_mutex_,
+                                                      ::aura::compiler::lock_order::Level::Joiner);
+    auto jit = joiner_map_.find(fiber->id());
+    if (jit == joiner_map_.end())
+        return;
+    for (Fiber* joiner : jit->second) {
+        if (!joiner)
+            continue;
+        const auto joiner_evfd = joiner->eventfd();
+        if (joiner_evfd >= 0) {
+            std::uint64_t one = 1;
+            (void)::write(joiner_evfd, &one, sizeof(one));
+        }
+    }
+    joiner_map_.erase(jit);
 }
 
 // Issue #2227: hard-reclaim orphan tracking. The orch join path
@@ -1211,28 +1240,8 @@ std::size_t Scheduler::reap_orphans_now() noexcept {
         for (auto& w : workers_) {
             w->unregister_fiber(f);
         }
-        // Drop from joiner_map_ and wake any registered joiners.
-        // Best-effort: writing 1 to the joiner's eventfd wakes
-        // them; they'll observe is_reclaimed() and return
-        // JoinStatus::Ok (the joiner path treats reclaimed
-        // fibers as done — see Fiber::join for the bit).
-        {
-            ::aura::compiler::lock_order::AuditedMutexLock jl(
-                joiner_map_mutex_, ::aura::compiler::lock_order::Level::Joiner);
-            auto jit = joiner_map_.find(f->id());
-            if (jit != joiner_map_.end()) {
-                for (Fiber* joiner : jit->second) {
-                    if (!joiner)
-                        continue;
-                    const auto joiner_evfd = joiner->eventfd();
-                    if (joiner_evfd >= 0) {
-                        std::uint64_t one = 1;
-                        (void)::write(joiner_evfd, &one, sizeof(one));
-                    }
-                }
-                joiner_map_.erase(jit);
-            }
-        }
+        // Drop from joiner_map_ and wake any registered joiners (#6003).
+        detach_reclaimed_joiners(f);
         // Issue #3905: never drop a live (!is_done) body from
         // owned_fibers_. Production Reclaimed-pending AgentHandle /
         // name-table / mailbox attachers keep Fiber* across hard-reap.

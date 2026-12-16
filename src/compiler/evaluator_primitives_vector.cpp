@@ -2111,6 +2111,7 @@ void RegSplitParts::register_hash_mutate_primitives(
         [&ev, &pairs](std::span<const EvalValue> a) -> EvalValue {
             if (a.empty() || !is_hash(a[0]))
                 return make_void();
+            const std::scoped_lock hlock(ev.hash_tables_mutex());
             auto hidx = as_hash_idx(a[0]);
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return make_void();
@@ -2152,6 +2153,7 @@ void RegSplitParts::register_hash_mutate_primitives(
         [&ev, &string_heap, &pairs, &vector_heap](std::span<const EvalValue> a) {
             if (a.size() < 2 || !is_hash(a[0]))
                 return make_void();
+            const std::scoped_lock hlock(ev.hash_tables_mutex());
             auto hidx = as_hash_idx(a[0]);
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return make_void();
@@ -2252,6 +2254,7 @@ namespace {
             return flags;
         }
         if (is_hash(v)) {
+            const std::scoped_lock registry_lock(ev.hash_tables_mutex());
             const auto hidx = as_hash_idx(v);
             if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
                 auto* ht = g_hash_tables[hidx];

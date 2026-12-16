@@ -467,6 +467,7 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(ev.alloc_storage_lock_);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);
@@ -14003,6 +14004,7 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
                     // (double free). Index read, push and stamp are one critical section.
+                    std::scoped_lock hlock(ev.hash_tables_mutex());
                     std::scoped_lock slock(alloc_lock);
                     hidx = g_hash_tables.size();
                     g_hash_tables.push_back(ht);

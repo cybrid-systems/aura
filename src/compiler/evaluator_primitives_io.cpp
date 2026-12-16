@@ -640,6 +640,7 @@ namespace {
         }
         std::size_t hidx = 0;
         {
+            std::scoped_lock hlock(ev.hash_tables_mutex());
             std::scoped_lock slock(ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);

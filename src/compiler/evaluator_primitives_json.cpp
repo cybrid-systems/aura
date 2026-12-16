@@ -925,6 +925,7 @@ void RegSplitParts::register_json_codec_primitives(
                 }
 
                 if (types::is_hash(v)) {
+                    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
                     auto hidx = types::as_hash_idx(v);
                     if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                         return "null";

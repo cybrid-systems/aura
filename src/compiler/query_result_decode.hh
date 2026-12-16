@@ -192,7 +192,7 @@ struct HashNodeResolve {
 template <typename StringHeap, typename PairVec>
 [[nodiscard]] inline bool decode_query_result_hash(types::EvalValue arg, const StringHeap& heap,
                                                    const PairVec& pairs,
-                                                   aura::core::QueryResult& out) noexcept {
+                                                   aura::core::QueryResult& out) {
     using types::as_hash_idx;
     using types::as_int;
     using types::as_pair_idx;
@@ -204,6 +204,8 @@ template <typename StringHeap, typename PairVec>
     using types::make_void;
     if (!is_hash(arg))
         return false;
+    // Issue #6008: registry reads are serialized process-wide.
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
     const auto hidx = as_hash_idx(arg);
     if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
         return false;
