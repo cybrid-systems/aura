@@ -5859,11 +5859,17 @@ public:
     // public adaptive_compact_all) — we already hold
     // arenas_mtx_ here.
     [[nodiscard]] std::size_t auto_compact_with_safety() {
-        std::unique_lock<std::shared_mutex> lock(arenas_mtx_);
+        // Issue #6040: this is called from Fiber::resume / boundary exits.
+        // A blocking exclusive lock + safepoint_check here piled workers up
+        // behind a parked reader; opportunistic compaction may skip when
+        // another transition is already compacting.
+        const bool fiber_active = aura::gc_hooks::fiber_active();
+        std::unique_lock<std::shared_mutex> lock(arenas_mtx_, std::try_to_lock);
+        if (!lock.owns_lock())
+            return 0;
         auto_compact_guard_call_count_.fetch_add(1, std::memory_order_relaxed);
-        if (aura::gc_hooks::fiber_active()) {
+        if (fiber_active) {
             compaction_yield_checks_.fetch_add(1, std::memory_order_relaxed);
-            aura::gc_hooks::safepoint_check();
             aura::core::arena_policy::record_defrag_fiber_safe_hit();
             aura::gc_hooks::notify_fiber_safe_compact();
         } else {

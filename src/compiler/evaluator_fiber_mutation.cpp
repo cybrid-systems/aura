@@ -2626,7 +2626,11 @@ extern "C" void aura_evaluator_resume_fiber_migration() {
     if (!ev)
         return;
     ev->transfer_mutation_stack_to_current_fiber();
-    ev->probe_arena_auto_policy_on_fiber_transition();
+    // Issue #6040: do not run opportunistic arena auto-compaction from the
+    // Fiber::resume transition. Every worker enters this path under load and
+    // piled onto ArenaGroup::auto_compact_with_safety()'s arenas lock while
+    // other fibers held pins/safepoints, deadlocking the worker pool.
+    // Compaction remains available at explicit boundary/GC points.
     ev->bump_concurrent_safety_gc_safepoint_during_steal();
     ev->bump_linear_postmutate_post_rollback_revalidate();
     // Issue #818: steal/resume auto-refresh of Workspace-active StableRefs.
@@ -4491,7 +4495,8 @@ extern "C" void aura_evaluator_probe_linear_on_steal() {
     auto* ev = Evaluator::yield_hook_evaluator();
     if (!ev)
         return;
-    ev->probe_arena_auto_policy_on_fiber_transition();
+    // Issue #6040: same fiber-transition compaction hazard as
+    // aura_evaluator_resume_fiber_migration; keep the steal probe linear-only.
     // Issue #1490: full linear + re-pin path (includes probe_linear).
     ev->probe_and_repin_linear_on_steal();
     ev->bump_steal_linear_probe_on_success();

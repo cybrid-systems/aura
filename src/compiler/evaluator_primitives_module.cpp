@@ -315,18 +315,31 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
         // every injected export again only repeated the full closure/frame/
         // hash walk on each (cached) require.
         auto inject_one = [&](const std::string& name, const EvalValue& val) {
-            // Issue #5198: warn when this require overwrites a name a
-            // different module already installed here. The bind still
-            // happens. The top_ mirror of a nested require is not a second
-            // warning (the caller's require is the direct inject below).
-            ev.warn_import_overwrite(inject, name, val, provider_for(name, val));
-            inject->bind(name, val, /*seal=*/false);
+            // Issue #6020/#6022: a module's env contains every transitive
+            // import it inherited, and every (require) re-injected that whole
+            // set into its caller and top_. Appending identical bindings made
+            // top_env grow to >1M duplicate entries (and closure captures
+            // copied all of them), so every GC root scan walked millions of
+            // duplicate roots. Skip an injection into an env that already
+            // holds the exact same binding value; real overwrites still warn
+            // and bind as before.
+            if (auto old = inject->lookup_local_binding(name); !(old && *old == val)) {
+                // Issue #5198: warn when this require overwrites a name a
+                // different module already installed here. The bind still
+                // happens. The top_ mirror of a nested require is not a second
+                // warning (the caller's require is the direct inject below).
+                ev.warn_import_overwrite(inject, name, val, provider_for(name, val));
+                inject->bind(name, val, /*seal=*/false);
+            }
             // Nested module load: also publish on top_ so top-level after
             // (require "m" all:) can still resolve shared std names if the
             // nested require was the first introduction (e.g. only m required
             // std/mutate). Skip double-bind when inject is already top_.
-            if (inject != &ev.top_)
-                ev.top_.bind(name, val, /*seal=*/false);
+            if (inject != &ev.top_) {
+                if (auto old_top = ev.top_.lookup_local_binding(name);
+                    !(old_top && *old_top == val))
+                    ev.top_.bind(name, val, /*seal=*/false);
+            }
         };
         const bool inj_timing = ::aura::config::flag(::aura::config::Key::AURA_MOD_TIMING);
         const auto inj_t0 = std::chrono::steady_clock::now();

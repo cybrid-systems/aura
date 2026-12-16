@@ -44,6 +44,9 @@
 #include <dlfcn.h>
 #include <fcntl.h> // Issue #4931: open(2) for /proc/self/maps in the crash handler
 #endif
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include "serve/serve_async.h"
 #include "serve/scheduler.h"
 #include "serve/http_health.h"
@@ -9380,6 +9383,21 @@ static int aura_main(int argc, char* argv[]) {
 // that escapes main calls std::terminate with no message. Report it and exit
 // with EX_SOFTWARE (70) instead.
 int main(int argc, char* argv[]) {
+#if defined(__GLIBC__) && defined(M_ARENA_MAX)
+    // Issue #6016: the thread fiber backend can create one OS thread per
+    // fiber (50 WS -> ~100 threads). glibc's default arena cap (8*nproc)
+    // gives those short-lived threads one 64 MiB malloc arena each, which
+    // retained multi-GB RSS / exhausted AURA_HEAP_MAX in the server soak.
+    // Keep a small bounded arena pool; an explicit override remains
+    // available for operators.
+    int arena_max = 2;
+    if (const char* env_arena = std::getenv("AURA_MALLOC_ARENA_MAX")) {
+        const long parsed = std::strtol(env_arena, nullptr, 10);
+        if (parsed >= 1 && parsed <= 128)
+            arena_max = static_cast<int>(parsed);
+    }
+    (void)::mallopt(M_ARENA_MAX, arena_max);
+#endif
     try {
         return aura_main(argc, argv);
     } catch (const std::exception& e) {

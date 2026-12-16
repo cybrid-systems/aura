@@ -2667,10 +2667,14 @@ void Fiber::trampoline(uint32_t /*high*/, uint32_t /*low*/) {
         // Issue #4854: release body-scoped state (per-fiber string slabs)
         // while still on this fiber, before it is observable as Done.
         self->run_body_exit_hooks();
-        g_current_fiber->set_state(FiberState::Done);
+        // Issue #6040: the completing body is `self`. Marking
+        // g_current_fiber here can mark a peer (e.g. the ws/webhook
+        // accept-loop fiber) Done when TLS is stale after nested context
+        // handling, silently killing long-lived service fibers.
+        self->set_state(FiberState::Done);
         // Issue #2397: if hard-reclaimed while body was still
         // executing, pair still-running gauge + bump retired.
-        g_current_fiber->note_body_exit_if_reclaimed();
+        self->note_body_exit_if_reclaimed();
     }
     // Yield back to worker's loop context. Issue #4853: completion is
     // unconditional — a rejected yield here fell off the ucontext entry

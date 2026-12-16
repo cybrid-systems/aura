@@ -461,6 +461,16 @@ bool WorkerThread::try_steal_from(WorkerThread* victim) {
         // hand-off.
         victim->pending_.fetch_sub(1, std::memory_order_acq_rel);
 
+        // Issue #6040: timer/event-woken fibers sit in the deque as Waiting.
+        // Stealing them runs the steal safety transaction against a
+        // half-resumed fiber and can close long-lived accept loops Done.
+        // Keep them on the worker they were enqueued to.
+        const auto stolen_state = stolen->state();
+        if (stolen_state != FiberState::Ready && stolen_state != FiberState::Running) {
+            victim->enqueue(stolen);
+            continue;
+        }
+
         // Skip fibers pinned to another worker (affinity)
         if (stolen->affinity() >= 0 && stolen->affinity() != id()) {
             // Pinned to a different worker — put it back
