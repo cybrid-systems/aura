@@ -752,15 +752,58 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 case Op::ConstVoid:
                     job_zero_self_unsafe = true;
                     break;
-                case Op::PrimCall:
-                    job_zero_self_unsafe = true;
-                    if (in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::PairP) &&
-                        in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::NullP) &&
-                        in.operands[0] !=
-                            static_cast<std::uint32_t>(aura::ir::PrimId::ListLength) &&
-                        in.operands[0] != static_cast<std::uint32_t>(aura::ir::PrimId::ListRef))
-                        return tier_refuse_4682("PrimCall outside the pure list-read subset");
+                case Op::HashRef:
+                case Op::HashSet:
+                case Op::HashRemove: {
+                    // Issue #6021: JIT already lowers hash ref/set/remove.
+                    // Validate the local slots and keep zero-self bodies
+                    // conservative when a heap value can escape.
+                    if (in.operands[0] >= f.local_count || in.operands[1] >= f.local_count ||
+                        in.operands[2] >= f.local_count)
+                        return tier_refuse_4682("Hash op slot out of range");
+                    if (in.opcode != Op::HashRemove)
+                        job_zero_self_unsafe = true;
                     break;
+                }
+                case Op::PrimCall: {
+                    // Issue #6021: accept the pure/scalar primitives and
+                    // recursive-body heap producers instead of only four
+                    // list reads. String-returning prims stay excluded until
+                    // the JIT/evaluator string spaces are converted.
+                    using aura::ir::PrimId;
+                    const auto prim = static_cast<PrimId>(in.operands[0]);
+                    switch (prim) {
+                        case PrimId::PairP:
+                        case PrimId::NullP:
+                        case PrimId::ListLength:
+                        case PrimId::HashLength:
+                        case PrimId::HashHasKey:
+                        case PrimId::VectorLength:
+                        case PrimId::VectorP:
+                        case PrimId::ErrorP:
+                        case PrimId::Quotient:
+                        case PrimId::Remainder:
+                        case PrimId::CharEq:
+                        case PrimId::CharLt:
+                        case PrimId::CharToInteger:
+                        case PrimId::IntegerToChar:
+                        case PrimId::Display:
+                        case PrimId::Write:
+                        case PrimId::Newline:
+                            break;
+                        case PrimId::ListRef:
+                        case PrimId::VectorRef:
+                        case PrimId::Hash:
+                        case PrimId::Vector:
+                        case PrimId::MakeVector:
+                            job_makes_ref = true;
+                            job_zero_self_unsafe = true;
+                            break;
+                        default:
+                            return tier_refuse_4682("PrimCall outside the tier subset");
+                    }
+                    break;
+                }
                 case Op::MakeClosure:
                     // Issue #5965/#5988: the only MakeClosure accepted here
                     // is the guarded self reference, rewritten below to a

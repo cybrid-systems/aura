@@ -22,7 +22,21 @@ AURA_BIN = ROOT / "build" / "aura"
 PROCESS_THEME = "jit"
 PROCESS_TIMEOUT = 60
 PROCESS_TIER = "fast"
-CASES = ((5951, "non-recursive hot define compiles", "TierJitNonRecursive.test_nonrecursive_define_compiles"),)
+CASES = (
+    (5951, "non-recursive hot define compiles", "TierJitNonRecursive.test_nonrecursive_define_compiles"),
+    (6021, "hash tier body compiles", "TierJitNonRecursive.test_hash_body_compiles"),
+)
+
+PROBE_6021 = """\
+(define h (hash))
+(hash-set! h 1 1)
+(define (probe h n)
+  (let loop ((i 0) (acc 0))
+    (if (< i n)
+      (loop (+ i 1) (+ acc (hash-length h) (if (hash-has-key? h 1) 1 0)))
+      acc)))
+(display (probe h 50)) (newline)
+"""
 
 PROBE = """\
 (define (f x) (+ x 1))
@@ -69,6 +83,44 @@ class TierJitNonRecursive(unittest.TestCase):
             perf_text = perf.read_text() if perf.exists() else ""
             perf.unlink(missing_ok=True)
             self.assertIn("Lisp:__tier4682__f#", perf_text)
+
+    def test_hash_body_compiles(self) -> None:
+        # Issue #6021: hash arguments and hash-length/hash-has-key? primitives
+        # must reach the native tier instead of falling back for the whole body.
+        with tempfile.TemporaryDirectory() as workdir:
+            probe = Path(workdir) / "probe_hash.aura"
+            probe.write_text(PROBE_6021, encoding="utf-8")
+            env = dict(os.environ)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_TIER_JIT"] = "1"
+            env["AURA_TIER_JIT_HOT"] = "1"
+            env["AURA_TIER_JIT_SYNC"] = "1"
+            env["AURA_TIER_JIT_TRACE"] = "1"
+            env.pop("AURA_PIPELINE_STRICT", None)
+            proc = subprocess.run(
+                [str(AURA_BIN), str(probe), "--preset", "prod"],
+                cwd=workdir,
+                capture_output=True,
+                text=True,
+                timeout=PROCESS_TIMEOUT,
+                env=env,
+            )
+            text = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, text[-1200:])
+            self.assertIn("100", proc.stdout or "", text[-1200:])
+            self.assertIn("compiled", text, text[-1600:])
+            env["AURA_TIER_JIT"] = "0"
+            off = subprocess.run(
+                [str(AURA_BIN), str(probe), "--preset", "prod"],
+                cwd=workdir,
+                capture_output=True,
+                text=True,
+                timeout=PROCESS_TIMEOUT,
+                env=env,
+            )
+            self.assertEqual(off.returncode, 0, (off.stdout or "") + (off.stderr or ""))
+            self.assertEqual(off.stdout, proc.stdout)
+            self.assertNotIn("[tier4682]", off.stderr or "")
 
 
 if __name__ == "__main__":

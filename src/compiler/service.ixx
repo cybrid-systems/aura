@@ -8770,9 +8770,11 @@ public:
             return std::nullopt;
         // Issue #5749 (list/pair slice): a pair or the empty list is a
         // tagged ref; root mode publishes it for the whole native call.
+        // Issue #6021: hash/vector refs share the evaluator encoding and are
+        // rooted by the same native-frame root array.
         for (const auto& a : args)
             if (!types::is_int(a) && !types::is_float(a) && !types::is_pair(a) &&
-                !types::is_void(a))
+                !types::is_void(a) && !types::is_hash(a) && !types::is_vector(a))
                 return std::nullopt;
         // Issue #5909 residual: the self cell holds void between native
         // calls (the slot is pinned, so it cannot be reused, and holding the
@@ -8855,7 +8857,8 @@ public:
         // result is a rooted ref returned into the caller's slot.
         if (deopted || !self_ok() ||
             !(types::is_int(rv) || types::is_float(rv) || types::is_pair(rv) ||
-              types::is_void(rv) || raw == 3 || raw == 7)) {
+              types::is_hash(rv) || types::is_vector(rv) || types::is_void(rv) || raw == 3 ||
+              raw == 7)) {
             // A prologue deopt (native depth ceiling, stale epoch, forced
             // deopt) is not transient for this published body: interpret it
             // from now on instead of re-entering native at every level.
