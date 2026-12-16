@@ -627,9 +627,13 @@ bool Evaluator::run_linear_gc_root_audit(std::uint8_t path) noexcept {
         m ? m->linear_ownership_gc_env_version_resync_total.load(std::memory_order_relaxed) : 0;
 
     // Live root set under current bridge epoch (read-only collect).
+    // Issue #6023: when no linear ownership state was ever written, the
+    // root-set walk and dual-path checks cannot observe a linear capture;
+    // keep the audit ring/counters without scanning closures/env frames.
     std::vector<std::int64_t> cl_roots;
     std::vector<std::int64_t> env_roots;
-    collect_compiler_managed_gc_roots(cl_roots, env_roots, current_bridge_epoch());
+    if (linear_rt::state_ever_written())
+        collect_compiler_managed_gc_roots(cl_roots, env_roots, current_bridge_epoch());
     // Issue #1638: dual-path consistency gate at the second GC root
     // collection site (paired with the first above). See the long-form
     // comment there for the rationale.
@@ -739,6 +743,13 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
     // dominated the outermost mutate hold (the 240s game repro). Bulk
     // callers (mark_all_linear: invalidate / compact / steal) keep the
     // exact path unchanged.
+    if (!mark_all_linear && !linear_rt::state_ever_written()) {
+        // Issue #6023: no linear capture state exists anywhere; skip the
+        // all-shard EnvFrame probe and closure scan entirely (audit ring
+        // still advances through the lightweight path above).
+        (void)run_linear_gc_root_audit(path);
+        return out;
+    }
     if (!mark_all_linear) {
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> probe_lock;
         for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)

@@ -482,6 +482,16 @@ void ac6022_webhook_route_cache_contract() {
           "6022: wh-dispatch caches literal/no-param route selection");
 }
 
+// ── Issue #6023: O(1) linear guard when no linear state was ever written ──
+void ac6023_linear_guard_fastpath_contract() {
+    std::println("\n--- #6023: linear guard fast path ---");
+    const auto gc = aura::test::aura_read_repo_file("src/compiler/evaluator_gc.cpp");
+    CHECK(!gc.empty(), "6023: evaluator_gc source readable");
+    CHECK(gc.find("!mark_all_linear && !linear_rt::state_ever_written()") != std::string::npos &&
+              gc.find("if (linear_rt::state_ever_written())") != std::string::npos,
+          "6023: linear boundary/audit skip scans when no linear state ever existed");
+}
+
 } // namespace
 
 int run_test_gc_codec_inflight() {
@@ -500,6 +510,7 @@ int run_test_gc_codec_inflight() {
     ac6018_scheduler_gc_contracts();
     ac6020_startup_seal_contracts();
     ac6022_webhook_route_cache_contract();
+    ac6023_linear_guard_fastpath_contract();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
