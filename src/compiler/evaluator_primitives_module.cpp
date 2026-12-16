@@ -309,14 +309,11 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
                 return path;
             return name_it->second.module;
         };
-        // Issue #5374: the injection binds a whole export set at once.
-        // Sealing each name separately (Env::bind → note_workspace_binding)
-        // walked the same captured env frame once per name — O(n²) for a
-        // module export set (a 4 000-name set cost ~1.5 s). The set is
-        // bound with the per-bind seal off and the published values are
-        // sealed in ONE walk afterwards, which marks the same values.
-        std::vector<EvalValue> published;
-        published.reserve(loaded_env->bindings().size() * (prefix.empty() ? 1u : 2u));
+        // Issue #5374: the injection binds a whole export set at once with
+        // per-bind seals off. Issue #6020: loaded_env was already sealed by
+        // the module loader before it entered the module cache, so sealing
+        // every injected export again only repeated the full closure/frame/
+        // hash walk on each (cached) require.
         auto inject_one = [&](const std::string& name, const EvalValue& val) {
             // Issue #5198: warn when this require overwrites a name a
             // different module already installed here. The bind still
@@ -330,7 +327,6 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
             // std/mutate). Skip double-bind when inject is already top_.
             if (inject != &ev.top_)
                 ev.top_.bind(name, val, /*seal=*/false);
-            published.push_back(val);
         };
         const bool inj_timing = ::aura::config::flag(::aura::config::Key::AURA_MOD_TIMING);
         const auto inj_t0 = std::chrono::steady_clock::now();
@@ -376,8 +372,6 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
                 ++inj_n;
             }
         }
-        // One seal for the whole injected set (Issue #5374).
-        ev.seal_workspace_values(published);
         if (inj_timing) {
             // Issue #5374: the injection cost is the second half of a
             // require's cost (the module load itself is the first half).

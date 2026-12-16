@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-14 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-16 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -1268,7 +1268,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_gc_card_table_sticky.cpp` (—) [domain_suite, theme_compiler] — AC1: mark -> drain round-trip returns the dirty cards, clears the set
 - `tests/compiler/test_gc_cleanup_boundaries.cpp` (—) [domain_suite, theme_compiler] — AC1: parse_bytes rejects overflow (digits and shifts) instead of wrapping.
 - `tests/compiler/test_gc_closures_mtx_flush_sweep.cpp` (—) [domain_suite, theme_compiler] — AC1: concurrent gc_root_count + register_active_closure + compact_sweep
-- `tests/compiler/test_gc_codec_inflight.cpp` (—) [domain_suite, theme_compiler] — AC1: a Registered codec frame (every mint pushed under CreationGuard)
+- `tests/compiler/test_gc_codec_inflight.cpp` (—) [large, domain_suite, theme_compiler] — AC1: a Registered codec frame (every mint pushed under CreationGuard)
 - `tests/serve/test_gc_compact_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — tests/serve/test_gc_compact_batch.cpp — GC compact family batch driver.
 - `tests/serve/test_gc_compact_sweep_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — tests/serve/test_gc_compact_sweep_batch.cpp — GC compact sweep batch driver.
 - `tests/compiler/test_gc_compact_sweep_partial_marks.cpp` (—) [small, domain_suite, theme_compiler] — Issue #5915: compact_sweep() must fail closed on a partial pair/string mark

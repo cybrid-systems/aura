@@ -3982,10 +3982,32 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
                 arena_promote_value(r, "mutate");
         }
     }
+    // Issue #6020: skip values already sealed into the workspace. The
+    // workspace bits are cleared by mint/mutation, so a set root is already
+    // deeply sealed; hashes/pairs/vectors/cells can short-circuit without
+    // allocating the worker/seen containers below.
     std::vector<types::EvalValue> work;
     work.reserve(roots.size());
-    for (const auto& r : roots)
+    for (const auto& r : roots) {
+        if (types::is_hash(r)) {
+            if (aura_hash_is_workspace_reachable(types::as_hash_idx(r)) != 0)
+                continue;
+        } else if (types::is_pair(r)) {
+            if (pair_workspace_reachable_.get(types::as_pair_idx(r)))
+                continue;
+        } else if (types::is_vector(r)) {
+            if (vector_is_workspace_reachable(types::as_vector_idx(r)))
+                continue;
+        } else if (types::is_cell(r)) {
+            if (cell_workspace_root_.get(types::as_cell_id(r)))
+                continue;
+        } else if (!types::is_closure(r)) {
+            continue;
+        }
         work.push_back(r);
+    }
+    if (work.empty())
+        return;
     std::vector<std::uint8_t> seen_pair;
     std::vector<std::uint8_t> seen_vec;
     std::vector<std::uint8_t> seen_cell;
@@ -4021,6 +4043,8 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
         const auto v = work[i];
         if (types::is_hash(v)) {
             const auto hidx = types::as_hash_idx(v);
+            if (aura_hash_is_workspace_reachable(hidx) != 0)
+                continue;
             if (!seen_hash.insert(hidx).second)
                 continue;
             aura_hash_mark_workspace_reachable(hidx);
@@ -4107,6 +4131,8 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
         }
         if (types::is_cell(v)) {
             const auto ci = static_cast<std::size_t>(types::as_cell_id(v));
+            if (cell_workspace_root_.get(ci))
+                continue;
             types::EvalValue inner = types::make_void();
             bool have = false;
             {

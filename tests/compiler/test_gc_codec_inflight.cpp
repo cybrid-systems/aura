@@ -457,6 +457,20 @@ void ac6018_scheduler_gc_contracts() {
           "6018: closure-stamp backstop prune is throttled");
 }
 
+// ── Issue #6020: repeated require/export seal short-circuit ──
+void ac6020_startup_seal_contracts() {
+    std::println("\n--- #6020: module seal skip on already-sealed values ---");
+    const auto security = aura::test::aura_read_repo_file("src/compiler/evaluator_security.cpp");
+    const auto module =
+        aura::test::aura_read_repo_file("src/compiler/evaluator_primitives_module.cpp");
+    CHECK(!security.empty() && !module.empty(), "6020: sources readable");
+    CHECK(module.find("seal_workspace_values(published)") == std::string::npos,
+          "6020: export injection does not re-walk already-sealed module env");
+    CHECK(security.find("if (work.empty())") != std::string::npos &&
+              security.find("aura_hash_is_workspace_reachable(hidx) != 0") != std::string::npos,
+          "6020: seal_workspace_values short-circuits already-sealed roots and hashes");
+}
+
 } // namespace
 
 int run_test_gc_codec_inflight() {
@@ -473,6 +487,7 @@ int run_test_gc_codec_inflight() {
     ac6008_two_evaluators_concurrent_hash();
     ac6009_to_6015_contracts();
     ac6018_scheduler_gc_contracts();
+    ac6020_startup_seal_contracts();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
