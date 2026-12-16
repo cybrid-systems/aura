@@ -4383,6 +4383,14 @@ std::size_t Evaluator::compact_env_frames() {
         }
         env_frame_reuse_.clear();
         env_frame_on_freelist_.clear();
+        // Issue #6001: run_linear_gc_root_audit collects compiler-managed
+        // roots and takes every closures shard; the canonical order is
+        // closures_shards_ -> env_frame_shards_ -> env_frames_mtx_. Drop the
+        // empty-path env barrier + structure lock before the audit instead of
+        // holding env locks while acquiring closures.
+        for (auto& ef_b : ef_barrier)
+            ef_b.unlock();
+        env_lock.unlock();
         // Issue #2131: empty compact still closes PostAudit (no roots).
         (void)run_linear_gc_root_audit(kLinearGcRootAuditCompact);
         compact_gc_coord.after_cascade();

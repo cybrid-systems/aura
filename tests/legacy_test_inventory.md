@@ -1299,7 +1299,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_issue_1991.cpp` (#1991) [small, domain_suite, theme_serve] — test_issue_1991.cpp — Issue #1991 / B-010: (gc) primitive clears
 - `tests/serve/test_issue_1993.cpp` (#1993) [domain_suite, theme_serve] — test_issue_1993.cpp — Issue #1993 (D-001): (gc-heap) direct-clear
 - `tests/compiler/test_layout_stamp.cpp` (—) [domain_suite, theme_compiler] — API for cross-subsystem epoch coherence (P1, MemorySafety-Review,
-- `tests/compiler/test_lock_order_closures_env.cpp` (—) [domain_suite, theme_compiler] — Issue #1664 (#1978 renamed): issue# moved from filename to header.
+- `tests/compiler/test_lock_order_closures_env.cpp` (—) [large, domain_suite, theme_compiler] — Issue #1664 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_memo_goal_epoch_health.cpp` (—) [domain_suite, theme_compiler] — AC1: Two successive queries without mutate return identical epoch
 - `tests/compiler/test_module_path_refuse.cpp` (—) [domain_suite, theme_compiler] — AC1: empty path refused (no crash; not "cannot resolve ''")
 - `tests/compiler/test_move_node_partial_failure_no_dangling.cpp` (—) [domain_suite, theme_compiler] — AC1: public + lockless cite #2803; try_move_child; metric on FlatAST

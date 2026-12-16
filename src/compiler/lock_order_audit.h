@@ -70,6 +70,11 @@
 // nests Level::Closures with Level::EnvFrames, so the rank table is not
 // consulted for this pair; do not add such a nesting under AuditScope
 // without first giving Closures a rank below EnvFrames.
+// Issue #6001: a path that already owns an env shard (or env_frames_mtx_)
+// must release it before calling collect_compiler_managed_gc_roots /
+// run_linear_gc_root_audit (both acquire the closures shards): probe-scope
+// locks in enforce_linear_boundary_consistency and the compact empty tail
+// are leaf-only and drop env locks first.
 //
 // Forbidden inversions (rank check fail → record metric or abort under
 // canary / audit hard mode):

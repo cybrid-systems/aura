@@ -751,22 +751,32 @@ Evaluator::enforce_linear_boundary_consistency(std::uint8_t path, bool mark_all_
         return out;
     }
     if (!mark_all_linear) {
-        std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> probe_lock;
-        for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-            probe_lock[ef_i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
         bool any_linear = false;
-        for (std::size_t i = 0; i < env_frames_.size(); ++i) {
-            const EnvFrame& fr = env_frames_[i];
-            if (fr.version_ == INVALID_VERSION)
-                continue;
-            if (!fr.bindings_linear_ownership_state_.empty()) {
-                any_linear = true;
-                break;
+        {
+            // Issue #6001: the env-frame probe is leaf-only. The canonical
+            // order is closures_shards_ -> env_frame_shards_ (see
+            // scan_live_closures_for_linear_captures); run_linear_gc_root_audit
+            // below takes the closures shards in
+            // collect_compiler_managed_gc_roots, so every env shard probe lock
+            // must be released before that call.
+            std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> probe_lock;
+            for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
+                probe_lock[ef_i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
+            for (std::size_t i = 0; i < env_frames_.size(); ++i) {
+                const EnvFrame& fr = env_frames_[i];
+                if (fr.version_ == INVALID_VERSION)
+                    continue;
+                if (!fr.bindings_linear_ownership_state_.empty()) {
+                    any_linear = true;
+                    break;
+                }
             }
         }
         if (!any_linear) {
             // Still run the monotonicity/balance audit so its ring and the
             // #1543 counters keep advancing; nothing to mark or enforce.
+            // Issue #6001: probe_lock is out of scope here (closures -> env
+            // canonical order).
             (void)run_linear_gc_root_audit(path);
             return out;
         }

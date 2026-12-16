@@ -29,6 +29,7 @@
 //        truncate + compact; no closures acquisition under env locks
 
 #include "test_harness.hpp"
+#include "compiler/observability_metrics.h"
 
 #include <algorithm>
 #include <atomic>
@@ -456,6 +457,120 @@ static void ac11_next_id_unique_concurrent() {
     CHECK(dup == ids.end(), "4580 AC11: all ClosureIds unique under concurrent registration");
 }
 
+// Issue #6001: probe_lock in enforce_linear_boundary_consistency held all
+// env_frame_shards_ shared_locks across run_linear_gc_root_audit, which
+// collects compiler-managed roots under the closures shards. That is the
+// reverse of the canonical closures_shards_ -> env_frame_shards_ order and
+// TSan reported a lock-order-inversion cycle against
+// stamp_closure_bridge_epoch / scan_live_closures_for_linear_captures.
+static void ac6001_probe_scope_releases_env_before_audit() {
+    std::println("\n--- #6001 AC1: probe env locks released before root audit ---");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    // #6023 skips the probe when no linear state was ever written; force the
+    // slow probe path while leaving the frame SoA columns empty so any_linear
+    // is false and run_linear_gc_root_audit collects closures.
+    aura::compiler::linear_rt::note_state_written();
+    // Path A: closures unique -> env shared (canonical edge).
+    (void)ev.scan_live_closures_for_linear_captures(true, false);
+    auto* m = static_cast<aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
+    const auto audits_before =
+        m ? m->linear_gc_root_audit_checks_total.load(std::memory_order_relaxed) : 0;
+    const auto bound_before =
+        m ? m->linear_boundary_consistency_total.load(std::memory_order_relaxed) : 0;
+    // Path B: probe env shared -> audit takes closures shared. With the
+    // #6001 fix the env probe locks are out of scope before the audit.
+    auto r = ev.enforce_linear_boundary_consistency(0, /*mark_all_linear=*/false);
+    (void)r;
+    if (m) {
+        CHECK(m->linear_gc_root_audit_checks_total.load(std::memory_order_relaxed) > audits_before,
+              "#6001 AC1: root audit ran on the probe path");
+        CHECK(m->linear_boundary_consistency_total.load(std::memory_order_relaxed) > bound_before,
+              "#6001 AC1: enforce boundary ran");
+    }
+    CHECK(true, "#6001 AC1: enforce(false) completed");
+}
+
+static void ac6001_compact_empty_tail_releases_env_before_audit() {
+    std::println("\n--- #6001 AC2: compact empty tail unlocks env before audit ---");
+    // Source face: the empty compact branch must unlock ef_barrier and
+    // env_lock before run_linear_gc_root_audit collects closures.
+    const auto src = read_src_4542("src/compiler/evaluator_env.cpp");
+    CHECK(!src.empty(), "#6001 AC2: read evaluator_env.cpp");
+    const auto compact_pos = src.find("std::size_t Evaluator::compact_env_frames() {");
+    CHECK(compact_pos != std::string::npos, "#6001 AC2: compact located");
+    const auto empty_pos = compact_pos == std::string::npos
+                               ? std::string::npos
+                               : src.find("if (orig_size == 0)", compact_pos);
+    CHECK(empty_pos != std::string::npos, "#6001 AC2: empty branch located");
+    const auto empty_end =
+        empty_pos == std::string::npos ? std::string::npos : src.find("return 0;", empty_pos);
+    const auto audit_pos =
+        empty_end == std::string::npos
+            ? std::string::npos
+            : src.rfind("run_linear_gc_root_audit(kLinearGcRootAuditCompact);", empty_end);
+    CHECK(audit_pos != std::string::npos && audit_pos > empty_pos,
+          "#6001 AC2: empty-branch audit located");
+    if (audit_pos != std::string::npos && audit_pos > empty_pos) {
+        const auto unlock_pos = src.rfind("env_lock.unlock();", audit_pos);
+        CHECK(unlock_pos != std::string::npos && unlock_pos > empty_pos && unlock_pos < audit_pos,
+              "#6001 AC2: env_lock.unlock precedes empty-tail audit");
+        const auto ef_unlock_pos = src.rfind("for (auto& ef_b : ef_barrier)", audit_pos);
+        CHECK(ef_unlock_pos != std::string::npos && ef_unlock_pos > empty_pos &&
+                  ef_unlock_pos < audit_pos,
+              "#6001 AC2: env shard barrier unlocked before empty-tail audit");
+    }
+    // Runtime smoke: compact on an empty evaluator returns without hanging.
+    CompilerService cs;
+    aura::compiler::linear_rt::note_state_written();
+    (void)cs.evaluator().compact_env_frames();
+    CHECK(true, "#6001 AC2: empty compact completed");
+}
+
+static void ac6001_concurrent_lambda_boundary_gc() {
+    std::println("\n--- #6001 AC3: concurrent lambda/define + boundary + GC stress ---");
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    aura::compiler::linear_rt::note_state_written();
+    const char* src = R"AURA(
+(define (work6001 i)
+  (let loop ((n 0) (acc 0))
+    (if (>= n 80) acc
+        (let ((f (lambda (x) (+ x i))))
+          (loop (+ n 1) (+ acc (f 1)))))))
+(define workers6001 (map (lambda (i) (fiber:spawn (lambda () (work6001 i))))
+                          (list 0 1 2 3)))
+(map fiber:join workers6001)
+)AURA";
+    std::atomic<bool> eval_done{false};
+    std::thread eval_thread([&]() {
+        (void)cs.eval(src);
+        eval_done.store(true, std::memory_order_release);
+    });
+    std::atomic<std::uint64_t> rounds{0};
+    auto* m = static_cast<aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
+    while (!eval_done.load(std::memory_order_acquire)) {
+        // Mutation-boundary consistency + GC safepoint probe (which collects
+        // closures under env shards): both must use closures -> env order
+        // while the fibers create lambdas/captures in parallel. compact
+        // itself is documented as caller-serialized against apply_closure,
+        // so it stays out of this concurrent loop.
+        (void)ev.enforce_linear_boundary_consistency(0, /*mark_all_linear=*/false);
+        (void)ev.test_probe_linear_at_gc_safepoint();
+        rounds.fetch_add(1, std::memory_order_relaxed);
+        std::this_thread::yield();
+    }
+    eval_thread.join();
+    (void)ev.compact_env_frames();
+    CHECK(rounds.load(std::memory_order_relaxed) > 0,
+          "#6001 AC3: boundary/GC loops ran concurrently with fiber eval");
+    if (m) {
+        CHECK(m->linear_gc_root_audit_checks_total.load(std::memory_order_relaxed) > 0,
+              "#6001 AC3: root audits ran");
+    }
+    CHECK(true, "#6001 AC3: fiber lambda/define + boundary + GC drained without deadlock");
+}
+
 } // namespace
 
 int main() {
@@ -471,6 +586,9 @@ int main() {
     ac10_compact_after_truncate_no_recursion();
     ac9_source_cite();
     ac11_next_id_unique_concurrent();
+    ac6001_probe_scope_releases_env_before_audit();
+    ac6001_compact_empty_tail_releases_env_before_audit();
+    ac6001_concurrent_lambda_boundary_gc();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
