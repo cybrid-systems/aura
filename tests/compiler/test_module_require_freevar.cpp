@@ -668,6 +668,30 @@ static void ac3919_4_source_cite() {
           "AC4: aura-llm-call catches http-post errors");
 }
 
+static void ac6020_repeated_require_bindings_stable() {
+    std::println("\n--- #6020/#6022: repeated require does not duplicate top_env bindings ---");
+    const auto lib = find_lib_std();
+    CHECK(!lib.empty(), "6020: lib found");
+    if (lib.empty())
+        return;
+    ::aura::config::test_setenv("AURA_PATH", lib.string().c_str(), 1);
+    ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
+    CompilerService cs;
+    auto r1 = cs.eval("(require \"std/mutate\" all:)");
+    CHECK(r1.has_value() && !(r1 && is_error(*r1)), "6020: first require succeeds");
+    const auto n1 = cs.evaluator().top_env().bindings().size();
+    auto r2 = cs.eval("(require \"std/mutate\" all:)");
+    CHECK(r2.has_value() && !(r2 && is_error(*r2)), "6020: second require succeeds");
+    const auto n2 = cs.evaluator().top_env().bindings().size();
+    auto r3 = cs.eval("(require \"std/mutate\" all:)");
+    CHECK(r3.has_value() && !(r3 && is_error(*r3)), "6020: third require succeeds");
+    const auto n3 = cs.evaluator().top_env().bindings().size();
+    CHECK(n2 == n1 && n3 == n1,
+          std::format("6020: top_env bindings stable across identical require "
+                      "({} -> {} -> {})",
+                      n1, n2, n3));
+}
+
 static void ac3919_5_gate() {
     std::println("\n--- #3919 AC5: no invent test_issue / docs/design ---");
     CHECK(read_file("docs/design/3919-llm-http-post.md").empty(), "AC5: no docs/design/3919-*");
@@ -710,7 +734,8 @@ int run_test_module_require_freevar() {
     ac3919_3_sandbox_no_unbound();
     ac3919_4_source_cite();
     ac3919_5_gate();
-    std::println("\n=== #2566+#2766+#2768+#2769+#3919: {} passed, {} failed ===", g_passed,
+    ac6020_repeated_require_bindings_stable();
+    std::println("\n=== #2566+#2766+#2768+#2769+#3919+#6020: {} passed, {} failed ===", g_passed,
                  g_failed);
     return g_failed ? 1 : 0;
 }
