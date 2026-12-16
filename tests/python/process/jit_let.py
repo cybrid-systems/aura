@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -86,6 +87,50 @@ def run_aura(args: list[str], timeout: float = 45) -> subprocess.CompletedProces
 
 
 class TestIssue5175JitLetBinding(unittest.TestCase):
+    def test_jit_string_pool_memory_is_bounded(self) -> None:
+        # Issue #6013: 300k unique temporary strings must be reclaimed by the
+        # JIT pool sweep at jump safepoints instead of growing VmHWM linearly
+        # (~320 MiB before the fix; interpreter ~40 MiB).
+        src = """(define (gen n)
+  (let loop ((i 0) (x "seed"))
+    (if (< i n)
+      (loop (+ i 1) (string-append "s" (number->string i) "-" (number->string (* i i))))
+      x)))
+(define r (gen 300000))
+(display (string-length r))
+(newline)
+"""
+        env = os.environ.copy()
+        for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT"):
+            env.pop(key, None)
+        env["AURA_RUNTIME_DIR"] = str(ROOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gen.aura"
+            path.write_text(src, encoding="utf-8")
+            proc = subprocess.Popen(
+                [str(AURA_BIN), "--jit", str(path)],
+                cwd=tmp,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            peak_kb = 0
+            while proc.poll() is None:
+                try:
+                    with open(f"/proc/{proc.pid}/status", encoding="utf-8") as status:
+                        for line in status:
+                            if line.startswith("VmHWM:"):
+                                peak_kb = max(peak_kb, int(line.split()[1]))
+                                break
+                except OSError:
+                    pass
+                time.sleep(0.01)
+            out, err = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, err[-800:])
+        self.assertEqual(out.strip(), "19", err[-800:])
+        self.assertLess(peak_kb, 160 * 1024, f"JIT string pool VmHWM={peak_kb} KiB")
+
     def test_jit_values_match_interpreter(self) -> None:
         for src in CASES:
             with self.subTest(src=src):

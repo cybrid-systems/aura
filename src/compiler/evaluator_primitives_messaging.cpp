@@ -2550,6 +2550,8 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                 // every closure allocated before the spawn.
                 aura_fiber_note_spawn_body(static_cast<std::uint64_t>(cid));
                 fid = aura::messaging::g_fiber_spawn(run_body);
+                if (fid <= 0)
+                    spawn_failed = true;
             } catch (const std::exception&) {
                 fid = 0;
                 spawn_failed = true;

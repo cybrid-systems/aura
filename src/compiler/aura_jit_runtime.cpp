@@ -299,8 +299,23 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
 }
 } // namespace
 
+namespace {
+// Issue #6013: JIT string-pool reclaim state (anonymous namespace per
+// misc-use-anonymous-namespace).
+std::vector<std::uint8_t> g_string_on_freelist;
+std::vector<std::size_t> g_string_free_list;
+std::vector<std::uint64_t> g_string_mint_serial;
+std::uint64_t g_string_mint_serial_next = 0;
+std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
+std::atomic<std::uint64_t> g_string_gc_next{4096};
+} // namespace
+
 extern "C" void aura_jit_set_ffi_fast_owner(const void* owner_sh) {
     g_jit_ffi_fast_owner.store(owner_sh, std::memory_order_release);
+}
+
+extern "C" const void* aura_jit_get_ffi_fast_owner() noexcept {
+    return g_jit_ffi_fast_owner.load(std::memory_order_acquire);
 }
 
 extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint64_t fidx,
@@ -9189,6 +9204,21 @@ static std::unordered_map<std::string, std::size_t, aura::core::TransparentStrin
     g_string_intern;
 static std::mutex g_string_pool_mtx;
 
+// Issue #6013: called at the JIT Jump back-edge safepoint (all tagged JIT
+// slots are mirrored in the frame roots there). Trigger the evaluator's
+// full collection every 4096 string allocations; never from inside
+// aura_alloc_string, where a live JIT temporary may not yet be in a slot.
+extern "C" void aura_jit_string_gc_poll() noexcept {
+    const std::uint64_t cur = g_string_alloc_since_gc.load(std::memory_order_relaxed);
+    std::uint64_t next = g_string_gc_next.load(std::memory_order_relaxed);
+    while (cur >= next) {
+        if (g_string_gc_next.compare_exchange_weak(next, cur + 4096, std::memory_order_relaxed)) {
+            aura_maybe_collect_pairs();
+            break;
+        }
+    }
+}
+
 // Expose the JIT string pool for use by the evaluator's hash wrappers
 // (defined in service.ixx). Returns pointer to the pool vector.
 // Callers must treat content as snapshot-unstable across allocs;
@@ -9217,17 +9247,48 @@ std::size_t aura_jit_pool_size() {
 
 std::int64_t aura_alloc_string(const char* text) {
     using aura::compiler::types::make_string_raw_v2;
-    std::scoped_lock lock(g_string_pool_mtx); // Issue #1306
-    // Issue #2577: intern by content — PrimCall re-intern of the same
-    // result (e.g. repeated string-append of fixed args) reuses one slot.
-    std::string_view sv(text ? text : "");
-    if (auto it = g_string_intern.find(sv); it != g_string_intern.end())
-        return make_string_raw_v2(static_cast<std::uint64_t>(it->second));
-    auto idx = g_string_pool.size();
-    g_string_pool.emplace_back(sv);
-    g_string_intern.emplace(g_string_pool.back(), idx);
+    // Issue #6013: the GC poll runs at the JIT Jump safepoint, not here.
+    g_string_alloc_since_gc.fetch_add(1, std::memory_order_relaxed);
+    std::uint64_t result_idx = 0;
+    {
+        std::scoped_lock lock(g_string_pool_mtx); // Issue #1306
+        // Issue #2577: intern by content — PrimCall re-intern of the same
+        // result (e.g. repeated string-append of fixed args) reuses one slot.
+        std::string_view sv(text ? text : "");
+        if (auto it = g_string_intern.find(sv); it != g_string_intern.end()) {
+            const std::size_t hit = it->second;
+            if (hit < g_string_pool.size() &&
+                (hit >= g_string_on_freelist.size() || g_string_on_freelist[hit] == 0)) {
+                return make_string_raw_v2(static_cast<std::uint64_t>(hit));
+            }
+            g_string_intern.erase(it);
+        }
+        std::size_t idx = 0;
+        if (!g_string_free_list.empty()) {
+            idx = g_string_free_list.back();
+            g_string_free_list.pop_back();
+            if (idx < g_string_pool.size()) {
+                g_string_pool[idx] = std::string(sv);
+                if (idx < g_string_on_freelist.size())
+                    g_string_on_freelist[idx] = 0;
+            } else {
+                idx = g_string_pool.size();
+                g_string_pool.emplace_back(sv);
+                g_string_on_freelist.push_back(0);
+            }
+        } else {
+            idx = g_string_pool.size();
+            g_string_pool.emplace_back(sv);
+            g_string_on_freelist.push_back(0);
+        }
+        if (g_string_mint_serial.size() <= idx)
+            g_string_mint_serial.resize(idx + 1, 0);
+        g_string_mint_serial[idx] = ++g_string_mint_serial_next;
+        g_string_intern.emplace(g_string_pool[idx], idx);
+        result_idx = idx;
+    }
     // Issue #181 Cycle 2: v2 string encoding.
-    return make_string_raw_v2(static_cast<std::uint64_t>(idx));
+    return make_string_raw_v2(static_cast<std::uint64_t>(result_idx));
 }
 
 const char* aura_string_ref(std::int64_t val) {
@@ -9340,7 +9401,56 @@ extern "C" void aura_test_set_string_pool_slot(std::size_t idx, const char* s) {
     std::scoped_lock lock(g_string_pool_mtx);
     if (g_string_pool.size() <= idx)
         g_string_pool.resize(idx + 1);
+    if (g_string_on_freelist.size() < g_string_pool.size())
+        g_string_on_freelist.resize(g_string_pool.size(), 0);
+    if (g_string_mint_serial.size() < g_string_pool.size())
+        g_string_mint_serial.resize(g_string_pool.size(), 0);
     g_string_pool[idx] = s ? s : "";
+    g_string_on_freelist[idx] = 0;
+    g_string_mint_serial[idx] = ++g_string_mint_serial_next;
+}
+
+// Issue #6013: JIT string pool mark snapshot + bounded sweep.
+extern "C" void aura_jit_string_pool_free_snapshot(std::vector<std::uint8_t>& out) {
+    std::scoped_lock lock(g_string_pool_mtx);
+    out = g_string_on_freelist;
+}
+
+extern "C" std::uint64_t aura_jit_string_pool_mint_limit() {
+    std::scoped_lock lock(g_string_pool_mtx);
+    return g_string_mint_serial_next;
+}
+
+extern "C" std::uint64_t
+aura_jit_string_pool_release_unmarked_range(const std::vector<std::uint8_t>& seen,
+                                            const std::vector<std::uint8_t>& free_at_mark,
+                                            std::uint64_t mint_limit, std::size_t begin_idx,
+                                            std::size_t end_idx, std::uint64_t* out_freed) {
+    std::scoped_lock lock(g_string_pool_mtx);
+    const std::size_t n = std::min({end_idx, seen.size(), g_string_pool.size()});
+    std::uint64_t freed = 0;
+    for (std::size_t i = begin_idx; i < n; ++i) {
+        if (seen[i])
+            continue;
+        if (i < free_at_mark.size() && free_at_mark[i])
+            continue;
+        if (i < g_string_on_freelist.size() && g_string_on_freelist[i])
+            continue;
+        if (i < g_string_mint_serial.size() && g_string_mint_serial[i] > mint_limit)
+            continue;
+        auto intern_it = g_string_intern.find(g_string_pool[i]);
+        if (intern_it != g_string_intern.end() && intern_it->second == i)
+            g_string_intern.erase(intern_it);
+        std::string().swap(g_string_pool[i]);
+        if (i >= g_string_on_freelist.size())
+            g_string_on_freelist.resize(i + 1, 0);
+        g_string_on_freelist[i] = 1;
+        g_string_free_list.push_back(i);
+        ++freed;
+    }
+    if (out_freed != nullptr)
+        *out_freed = freed;
+    return freed;
 }
 
 // Issue #4319: test-only tally beside aura_hash_key_eq. Not a metrics
@@ -9461,6 +9571,10 @@ void aura_reset_runtime() {
         std::scoped_lock lock(g_string_pool_mtx);
         g_string_pool.clear();
         g_string_intern.clear(); // Issue #2577
+        g_string_on_freelist.clear();
+        g_string_free_list.clear();
+        g_string_mint_serial.clear();
+        g_string_mint_serial_next = 0;
     }
     {
         std::scoped_lock lock(g_float_pool_mtx);

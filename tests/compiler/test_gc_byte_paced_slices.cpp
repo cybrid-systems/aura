@@ -39,6 +39,32 @@ using aura::compiler::types::make_void;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
+// Issue #6015: ::setenv alone does not refresh the config cache
+// (aura::config::raw reads a build-time slot). Set the env var, reload the
+// cache, and restore the previous setting on scope exit.
+struct ScopedGcSliceBudget {
+    bool had_previous = false;
+    std::string previous;
+
+    explicit ScopedGcSliceBudget(const char* microseconds) {
+        const char* current = std::getenv("AURA_GC_SLICE_US");
+        had_previous = current != nullptr;
+        if (had_previous)
+            previous = current;
+        (void)::setenv("AURA_GC_SLICE_US", microseconds, 1);
+        aura::config::reload();
+    }
+    ~ScopedGcSliceBudget() {
+        if (had_previous)
+            (void)::setenv("AURA_GC_SLICE_US", previous.c_str(), 1);
+        else
+            (void)::unsetenv("AURA_GC_SLICE_US");
+        aura::config::reload();
+    }
+    ScopedGcSliceBudget(const ScopedGcSliceBudget&) = delete;
+    ScopedGcSliceBudget& operator=(const ScopedGcSliceBudget&) = delete;
+};
+
 std::string read_source(const char* rel) {
     const std::string rels(rel);
 #ifdef AURA_SOURCE_DIR
@@ -70,7 +96,7 @@ void ac5926_bytes_pace_an_open_cycle() {
     std::println("\n--- #5926 AC1: bytes advance an open incremental cycle ---");
     // 200 us is the floor the config accepts: too short to finish marking the
     // live spine, so the cycle stays open exactly as it does on a load.
-    (void)::setenv("AURA_GC_SLICE_US", "200", 1);
+    ScopedGcSliceBudget slice_budget("200");
     CompilerService cs;
     auto& ev = cs.evaluator();
     std::vector<EvalValue> head = make_live_spine(ev, 1'000'000);
@@ -102,7 +128,7 @@ void ac5926_bytes_pace_an_open_cycle() {
 
 void ac5926_small_objects_keep_the_stride() {
     std::println("\n--- #5926 AC2: small-object churn keeps the object stride ---");
-    (void)::setenv("AURA_GC_SLICE_US", "200", 1);
+    ScopedGcSliceBudget slice_budget("200");
     CompilerService cs;
     auto& ev = cs.evaluator();
     std::vector<EvalValue> head = make_live_spine(ev, 1'000'000);

@@ -314,6 +314,16 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
     std::uint64_t mint_limit, std::uint64_t owner_tenant, std::size_t begin_idx,
     std::size_t end_idx, std::uint64_t* out_freed);
 
+// Issue #6013: JIT string pool bounded reclaim. Slot 0+ indexes are encoded
+// in v2 string values; the evaluator GC marks JIT roots/JIT pair slots into
+// seen_jit_string and releases the dead slots below the snapshot high-water.
+extern "C" std::uint64_t aura_jit_pool_size();
+extern "C" void aura_jit_string_pool_free_snapshot(std::vector<std::uint8_t>& out);
+extern "C" std::uint64_t aura_jit_string_pool_mint_limit();
+extern "C" std::uint64_t aura_jit_string_pool_release_unmarked_range(
+    const std::vector<std::uint8_t>& seen, const std::vector<std::uint8_t>& free_at_mark,
+    std::uint64_t mint_limit, std::size_t begin_idx, std::size_t end_idx, std::uint64_t* out_freed);
+
 // Issue #5715: process-wide SATB write-barrier hook for incremental tri-color GC.
 // SSOT definitions live in runtime_ssot.cpp (libaura_tl_arena.so).
 extern std::atomic<std::uint32_t> g_aura_gc_satb_active;

@@ -701,10 +701,24 @@ extern "C" void aura_jit_macro_introduced_preserved_inc(std::uint64_t n);
 extern "C" void aura_jit_macro_introduced_lost_inc(std::uint64_t n);
 extern "C" void aura_multi_eval_macro_marker_preserved_inc(std::uint64_t n); // #2764
 
-// Issue #2577: JIT-idx → last eval-heap index (validated by content).
-// Avoids O(iterations) push_back when the same ConstString is re-converted
-// on every PrimCall. Invalid entries are refreshed on content mismatch.
-inline std::unordered_map<std::uint64_t, std::size_t> g_jit_idx_to_eval_idx;
+// Issue #6009: JIT-idx → last eval-heap index cache is per-thread and keyed
+// by the current Primitives/Evaluator. It used to be an inline global map
+// read/written by concurrent JIT workers (unordered_map race/rehash UB) and
+// shared across Evaluator lifetimes. Entries are content-validated below and
+// the per-thread map is bounded.
+struct JitToEvalCache6009 {
+    const aura::compiler::Primitives* prims = nullptr;
+    std::unordered_map<std::uint64_t, std::size_t> g_jit_idx_to_eval_idx;
+};
+inline std::unordered_map<std::uint64_t, std::size_t>&
+jit_to_eval_cache_6009(const aura::compiler::Primitives* prims) {
+    static thread_local JitToEvalCache6009 state;
+    if (state.prims != prims) {
+        state.prims = prims;
+        state.g_jit_idx_to_eval_idx.clear();
+    }
+    return state.g_jit_idx_to_eval_idx;
+}
 
 // JIT-pool string → evaluator heap (PrimCall args).
 // OOB of JIT pool → pass through (already evaluator-indexed).
@@ -718,8 +732,9 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
     if (!content)
         return val;
     auto& eval_heap = const_cast<aura::compiler::Primitives*>(prims)->string_heap();
+    auto& cache = jit_to_eval_cache_6009(prims);
     // Fast path: cached JIT idx still points at same content.
-    if (auto cit = g_jit_idx_to_eval_idx.find(idx); cit != g_jit_idx_to_eval_idx.end()) {
+    if (auto cit = cache.find(idx); cit != cache.end()) {
         auto eidx = cit->second;
         if (eidx < eval_heap.size() && eval_heap[eidx] == content)
             return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(eidx));
@@ -728,11 +743,15 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
     // Issue #5146: lookup, not a walk of the high-water mark. npos is
     // size_t(-1); this module does not name LockedStringHeap.
     if (const auto hit = eval_heap.find_content(content); hit != static_cast<std::size_t>(-1)) {
-        g_jit_idx_to_eval_idx[idx] = hit;
+        if (cache.size() >= 4096)
+            cache.clear();
+        cache[idx] = hit;
         return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(hit));
     }
     auto new_idx = eval_heap.mint(content);
-    g_jit_idx_to_eval_idx[idx] = new_idx;
+    if (cache.size() >= 4096)
+        cache.clear();
+    cache[idx] = new_idx;
     return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(new_idx));
 }
 

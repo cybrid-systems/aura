@@ -9,6 +9,7 @@ module;
 #include <cstring>            // Issue #4854: queue datum id scan
 #include "prim_heap_quota.hh" // Issue #4459: mint_pair / mint_vector grow-path quota
 #include <array>
+#include <ctime> // Issue #5732/#5754: CPU time for the GC pacer
 #include <limits>
 #include "observability_metrics.h"
 #include "messaging_bridge.h"
@@ -54,6 +55,19 @@ extern "C" void aura_host_gc_for_each_snapshot(void (*cb)(std::int64_t, void*), 
 extern "C" void aura_host_gc_visit_slots(void (*cb)(std::int64_t*, void*), void* ud);
 
 namespace aura::compiler {
+
+namespace {
+    // Issue #5754: pacer work budget must charge collector CPU, not wall
+    // time: under runner contention a 40us slice can wait milliseconds for a
+    // time quantum, and wall-time accounting stretched the 5% GC duty
+    // cooldown (x19) enough to leave fiber garbage unreclaimed.
+    [[nodiscard]] std::uint64_t gc_thread_cpu_us() noexcept {
+        timespec ts{};
+        (void)::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+        return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ull +
+               static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
+    }
+} // namespace
 
 // Issue #4768: the closure-id cursor as it stood at the SWEEP'S STAND-DOWN
 // CHECK, published by each sweep's caller on the sweeping thread. The
@@ -1656,7 +1670,8 @@ namespace {
         const std::vector<EvalVector>& vecs, std::vector<std::uint8_t>& seen_pair,
         std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
         std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
-        std::uint64_t jit_base, std::size_t& out_marked_count, std::uint64_t deadline_us = 0,
+        std::vector<std::uint8_t>* seen_jit_string, std::uint64_t jit_base,
+        std::size_t& out_marked_count, std::uint64_t deadline_us = 0,
         std::atomic<bool>* out_budget_hit = nullptr);
 } // namespace
 
@@ -1697,6 +1712,11 @@ struct FileModeMarkContext {
     std::size_t seen_string_n = 0;
     std::uint8_t* seen_float_ptr = nullptr;
     std::size_t seen_float_n = 0;
+    // Issue #6013: JIT string pool mark bitmap (JIT roots and JIT pair slots
+    // use the separate g_string_pool index space).
+    std::vector<std::uint8_t>* seen_jit_string = nullptr;
+    std::uint8_t* seen_jit_string_ptr = nullptr;
+    std::size_t seen_jit_string_n = 0;
     std::uint8_t* seen_vec_ptr = nullptr;
     std::size_t seen_vec_n = 0;
     const std::uint8_t* vector_layout_ptr = nullptr;
@@ -1725,6 +1745,10 @@ struct FileModeMarkContext {
         seen_string_n = seen_string.size();
         seen_float_ptr = seen_float.data();
         seen_float_n = seen_float.size();
+        if (seen_jit_string != nullptr) {
+            seen_jit_string_ptr = seen_jit_string->data();
+            seen_jit_string_n = seen_jit_string->size();
+        }
         seen_vec_ptr = seen_vec.data();
         seen_vec_n = std::min(seen_vec.size(), vector_heap.size());
         vector_layout_ptr = vec_layout.data();
@@ -1797,6 +1821,11 @@ static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContex
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
             if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
                 ctx.seen_string_ptr[idx] = ctx.mark_val;
+            // Issue #6013: JIT-mode evaluator containers can hold JIT-pool
+            // string indexes; conservatively retain the same index in both pools.
+            if (ctx.seen_jit_string_ptr != nullptr && idx < ctx.seen_jit_string_n &&
+                !ctx.seen_jit_string_ptr[idx])
+                ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
             return;
         }
         if (low8 == aura::compiler::types::kFloatLow8) {
@@ -1829,6 +1858,76 @@ static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContex
     ctx.work.push_back(v);
 }
 
+// Issue #6013: mark a value in the JIT value space. JIT frame root slots and
+// JIT pair slots hold g_string_pool string indices; evaluator heaps hold the
+// evaluator string_heap index space. JIT pair ids recurse in JIT space while
+// any other heap object switches back to the normal evaluator-space mark.
+static void file_reclaim_mark_jit_child(const EvalValue v, FileModeMarkContext& ctx) {
+    const std::int64_t raw = v.val;
+    if ((raw & 3) == 3) {
+        if ((raw & 0xFF) == aura::compiler::types::kStringLow8) {
+            if (ctx.seen_jit_string_ptr != nullptr) {
+                const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
+                if (idx < ctx.seen_jit_string_n && !ctx.seen_jit_string_ptr[idx])
+                    ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
+                if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
+                    ctx.seen_string_ptr[idx] = ctx.mark_val;
+            }
+            return;
+        }
+        file_reclaim_mark_child(v, ctx);
+        return;
+    }
+    if ((raw & 1) == 1) {
+        const auto u = static_cast<std::uint64_t>(raw);
+        if (((u >> 2) & 0xFULL) == aura::compiler::types::RefPair &&
+            static_cast<std::size_t>(u >> 6) >= ctx.jit_base) {
+            std::vector<EvalValue> jit_work;
+            jit_work.push_back(v);
+            while (!jit_work.empty()) {
+                const EvalValue cur = jit_work.back();
+                jit_work.pop_back();
+                const auto cur_raw = cur.val;
+                if ((cur_raw & 3) == 3) {
+                    if ((cur_raw & 0xFF) == aura::compiler::types::kStringLow8) {
+                        if (ctx.seen_jit_string_ptr != nullptr) {
+                            const auto idx =
+                                static_cast<std::size_t>(static_cast<std::uint64_t>(cur_raw) >> 8);
+                            if (idx < ctx.seen_jit_string_n && !ctx.seen_jit_string_ptr[idx])
+                                ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
+                            if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
+                                ctx.seen_string_ptr[idx] = ctx.mark_val;
+                        }
+                    } else {
+                        file_reclaim_mark_child(cur, ctx);
+                    }
+                    continue;
+                }
+                if ((cur_raw & 1) == 1) {
+                    const auto cur_u = static_cast<std::uint64_t>(cur_raw);
+                    if (((cur_u >> 2) & 0xFULL) == aura::compiler::types::RefPair &&
+                        static_cast<std::size_t>(cur_u >> 6) >= ctx.jit_base) {
+                        const std::size_t jid = static_cast<std::size_t>(cur_u >> 6);
+                        const std::size_t jx = jid - static_cast<std::size_t>(ctx.jit_base);
+                        if (jx < ctx.seen_jit_pair.size() && !ctx.seen_jit_pair[jx]) {
+                            ctx.seen_jit_pair[jx] = 1;
+                            PairSlot* slot = g_pair_slots[jid];
+                            if (slot != nullptr) {
+                                jit_work.push_back(EvalValue{slot->cdr});
+                                jit_work.push_back(EvalValue{slot->car});
+                            }
+                        }
+                        continue;
+                    }
+                }
+                file_reclaim_mark_child(cur, ctx);
+            }
+            return;
+        }
+    }
+    file_reclaim_mark_child(v, ctx);
+}
+
 // Issue #4459 / #5737: precise type-guided mark of one EvalValue.
 // Uses direct ABI-3 bit dispatch, inline cdr tail-chasing for Pairs (256-cell
 // register loop with zero worklist pushes), O(1) NoPointers skip for numeric
@@ -1846,6 +1945,11 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
             if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
                 ctx.seen_string_ptr[idx] = ctx.mark_val;
+            // Issue #6013: JIT-mode evaluator containers can hold JIT-pool
+            // string indexes; conservatively retain the same index in both pools.
+            if (ctx.seen_jit_string_ptr != nullptr && idx < ctx.seen_jit_string_n &&
+                !ctx.seen_jit_string_ptr[idx])
+                ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
             return;
         }
         if (low8 == aura::compiler::types::kFloatLow8) {
@@ -1908,8 +2012,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
             PairSlot* slot = g_pair_slots[id];
             if (slot) {
                 ctx.seen_jit_pair[jx] = 1;
-                file_reclaim_mark_child(types::EvalValue{slot->car}, ctx);
-                file_reclaim_mark_child(types::EvalValue{slot->cdr}, ctx);
+                file_reclaim_mark_jit_child(types::EvalValue{slot->car}, ctx);
+                file_reclaim_mark_jit_child(types::EvalValue{slot->cdr}, ctx);
             }
         }
         return;
@@ -2389,6 +2493,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     std::size_t n_floats = 0;
     std::vector<std::uint8_t> float_free_at_mark;
     std::uint64_t float_mint_limit = 0;
+    std::size_t n_jit_strings = 0;
+    std::vector<std::uint8_t> jit_string_free_at_mark;
+    std::uint64_t jit_string_mint_limit = 0;
     {
         codec_inflight_roots::RegistryLock codec_registry;
         hash_mint_limit = hash_mint_serial_next_.load(std::memory_order_acquire);
@@ -2408,6 +2515,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
         aura_float_pool_free_snapshot(float_free_at_mark);
         float_mint_limit = aura_float_pool_mint_limit();
+        n_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
+        aura_jit_string_pool_free_snapshot(jit_string_free_at_mark);
+        jit_string_mint_limit = aura_jit_string_pool_mint_limit();
         {
             std::scoped_lock lock(alloc_storage_lock_);
             drain_all_pair_tlabs_locked();
@@ -2430,6 +2540,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     std::vector<std::uint8_t> seen_err(n_errs_file_mode, 0);
     std::vector<std::uint8_t> seen_string(n_strings, 0);
     std::vector<std::uint8_t> seen_float(n_floats, 0);
+    std::vector<std::uint8_t> seen_jit_string(n_jit_strings, 0);
     std::unordered_set<std::uint64_t> seen_ir;
     std::unordered_set<std::uint64_t> live_tw;
 
@@ -2514,6 +2625,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
+    mark_ctx.seen_jit_string = &seen_jit_string;
     mark_ctx.init_fast_ptrs(vector_layout_);
     if (gc_verify_enabled()) {
         mark_ctx.verify_counter = &gc_verify_shared_to_private_;
@@ -2531,7 +2643,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // C callback the runtime expects.
     aura_pair_roots_scan_all(
         [](std::int64_t raw, void* ud) {
-            file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
+            file_reclaim_mark_jit_child(types::EvalValue{raw},
+                                        *static_cast<FileModeMarkContext*>(ud));
         },
         &mark_ctx);
     aura_host_gc_for_each_snapshot(
@@ -2725,6 +2838,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                     aura_pair_id_recycle(id);
                 }
             }
+            (void)aura_jit_string_pool_release_unmarked_range(
+                seen_jit_string, jit_string_free_at_mark, jit_string_mint_limit, 0, n_jit_strings,
+                nullptr);
         }
         if (vector_on_freelist_.size() < n_vecs)
             vector_on_freelist_.resize(n_vecs, 0);
@@ -3236,6 +3352,11 @@ struct Evaluator::IncGcState {
     std::vector<std::uint8_t> free_at_mark;
     std::vector<std::uint8_t> seen_float;
     std::vector<std::uint8_t> float_free_at_mark;
+    // Issue #6013: JIT string pool snapshot/mark bitmap for the full cycle.
+    std::size_t n_jit_strings = 0;
+    std::uint64_t jit_string_mint_limit = 0;
+    std::vector<std::uint8_t> seen_jit_string;
+    std::vector<std::uint8_t> jit_string_free_at_mark;
     std::vector<std::uint8_t> seen_hash;
     std::vector<FlatHashTable*> hash_at_mark;
     std::vector<std::uint8_t> seen_opaque;
@@ -3283,6 +3404,7 @@ struct Evaluator::IncGcState {
     bool minor_sweep_floats = false;
     std::vector<std::size_t> minor_pair_blocks;
     std::size_t minor_pair_block_idx = 0;
+    std::size_t minor_pair_slot_cursor = 0;
     std::size_t sticky_marked_pairs_full = 0;
     std::size_t sticky_old_pairs = 0;
     std::size_t sticky_old_strings = 0;
@@ -3439,6 +3561,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     std::size_t n_floats = 0;
     std::vector<std::uint8_t> float_free_at_mark;
     std::uint64_t float_mint_limit = 0;
+    std::size_t n_jit_strings = 0;
+    std::vector<std::uint8_t> jit_string_free_at_mark;
+    std::uint64_t jit_string_mint_limit = 0;
     {
         std::scoped_lock lock(alloc_storage_lock_);
         n_cells = cells_.size();
@@ -3464,6 +3589,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     std::vector<std::uint8_t> seen_err(n_errs, 0);
     std::vector<std::uint8_t> seen_string;
     std::vector<std::uint8_t> seen_float;
+    std::vector<std::uint8_t> seen_jit_string;
     std::vector<std::uint8_t> live_frame(n_frames, 0);
     std::vector<std::uint8_t> frame_scanned(n_frames, 0);
     std::unordered_set<std::uint64_t> seen_ir;
@@ -3590,6 +3716,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
         aura_float_pool_free_snapshot(float_free_at_mark);
         float_mint_limit = aura_float_pool_mint_limit();
+        n_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
+        aura_jit_string_pool_free_snapshot(jit_string_free_at_mark);
+        jit_string_mint_limit = aura_jit_string_pool_mint_limit();
         {
             std::scoped_lock lock(alloc_storage_lock_);
             drain_all_pair_tlabs_locked();
@@ -3603,6 +3732,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     seen_vec.assign(n_vecs, 0);
     seen_string.assign(n_strings, 0);
     seen_float.assign(n_floats, 0);
+    seen_jit_string.assign(n_jit_strings, 0);
     // Issue #4608: the intern caches hold string indices (symbol
     // names, quote literals, keywords). They are roots: a cached
     // index must never be released under the cache.
@@ -3719,6 +3849,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                  live_tw,     view,          pairs_,          vector_heap_,
                                  cells_,      error_values_, seen_opaque,     opaque_gen,
                                  seen_string, seen_float,    live_channel_ids};
+    mark_ctx.seen_jit_string = &seen_jit_string;
     mark_ctx.init_fast_ptrs(vector_layout_);
     if (gc_verify_enabled()) {
         mark_ctx.verify_counter = &gc_verify_shared_to_private_;
@@ -3736,7 +3867,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // C callback the runtime expects.
     aura_pair_roots_scan_all(
         [](std::int64_t raw, void* ud) {
-            file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
+            file_reclaim_mark_jit_child(types::EvalValue{raw},
+                                        *static_cast<FileModeMarkContext*>(ud));
         },
         &mark_ctx);
     aura_host_gc_for_each_snapshot(
@@ -3756,7 +3888,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         std::size_t parallel_marked = 0;
         const auto pkts = parallel_mark_pair_packets_5740(
             work, pairs_, cells_, vector_heap_, seen_pair, seen_ev_cell, seen_vec, seen_string,
-            seen_float, mark_ctx.jit_base, parallel_marked);
+            seen_float, &seen_jit_string, mark_ctx.jit_base, parallel_marked);
         if (pkts > 0) {
             gc_parallel_mark_packets_total_.fetch_add(pkts, std::memory_order_relaxed);
             marked_count += parallel_marked;
@@ -4017,6 +4149,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     aura_pair_id_recycle(id);
                 }
             }
+            (void)aura_jit_string_pool_release_unmarked_range(
+                seen_jit_string, jit_string_free_at_mark, jit_string_mint_limit, 0, n_jit_strings,
+                nullptr);
         }
         if (vector_on_freelist_.size() < n_vecs)
             vector_on_freelist_.resize(n_vecs, 0);
@@ -4226,13 +4361,20 @@ namespace {
         const std::vector<EvalVector>& vecs, std::vector<std::uint8_t>& seen_pair,
         std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
         std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
-        std::uint64_t jit_base, std::size_t& out_marked_count, std::uint64_t deadline_us,
+        std::vector<std::uint8_t>* seen_jit_string, std::uint64_t jit_base,
+        std::size_t& out_marked_count, std::uint64_t deadline_us,
         std::atomic<bool>* out_budget_hit) {
         const std::size_t pair_n = std::min(seen_pair.size(), pairs.size());
         const std::size_t cell_n = std::min(seen_ev_cell.size(), cells.size());
         const std::size_t vec_n = std::min(seen_vec.size(), vecs.size());
         const std::size_t str_n = seen_string.size();
         const std::size_t flt_n = seen_float.size();
+        auto mark_jit_str_6013 = [&](std::size_t idx) {
+            if (seen_jit_string != nullptr && idx < seen_jit_string->size()) {
+                std::atomic_ref<std::uint8_t> bit((*seen_jit_string)[idx]);
+                bit.store(1, std::memory_order_relaxed);
+            }
+        };
         const unsigned int hw = std::thread::hardware_concurrency();
         const std::size_t num_workers = hw >= 4 ? std::min<std::size_t>(hw / 2, 4) : 1;
         if (num_workers <= 1 || work.size() < 4 || pair_n < 65536)
@@ -4360,6 +4502,7 @@ namespace {
                                 static_cast<std::uint64_t>(child_raw) >> 8);
                             if (idx < str_n)
                                 seen_str_t.mark(idx);
+                            mark_jit_str_6013(idx);
                             return;
                         }
                         if (low8 == aura::compiler::types::kFloatLow8) {
@@ -4728,6 +4871,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     if (!inc_gc_)
         inc_gc_.reset(new IncGcState());
     IncGcState& st = *inc_gc_;
+    const std::uint64_t slice_cpu_start_us = gc_thread_cpu_us();
     std::uint64_t deadline_us = slice_start_us + slice_budget_us;
 
     auto push_env_to = [&](const Env& e, std::vector<EvalValue>& dst) {
@@ -4890,6 +5034,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                 if (!st.minor_cycle || st.minor_sweep_floats)
                     aura_float_pool_free_snapshot(st.float_free_at_mark);
                 st.float_mint_limit = aura_float_pool_mint_limit();
+                st.n_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
+                if (!st.minor_cycle) {
+                    aura_jit_string_pool_free_snapshot(st.jit_string_free_at_mark);
+                    st.jit_string_mint_limit = aura_jit_string_pool_mint_limit();
+                }
                 {
                     // Issue #5929: the drain runs inside the cycle-start
                     // window (asserted below at the guard), so no TLAB fast
@@ -5242,6 +5391,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_err.assign(st.n_errs, 0);
             st.seen_string.assign(st.n_strings, 0);
             st.seen_float.assign(st.n_floats, 0);
+            st.seen_jit_string.assign(st.n_jit_strings, 0);
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 st.hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
@@ -5302,13 +5452,14 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
+        init_ctx.seen_jit_string = &st.seen_jit_string;
         init_ctx.init_fast_ptrs(vector_layout_);
         init_ctx.mark_val = st.minor_cycle ? 2 : 1;
         init_ctx.pending_closures = &st.pending_closures;
         aura_pair_roots_scan_all(
             [](std::int64_t raw, void* ud) {
-                file_reclaim_mark_child(types::EvalValue{raw},
-                                        *static_cast<FileModeMarkContext*>(ud));
+                file_reclaim_mark_jit_child(types::EvalValue{raw},
+                                            *static_cast<FileModeMarkContext*>(ud));
             },
             &init_ctx);
         aura_host_gc_for_each_snapshot(
@@ -5418,6 +5569,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
+        mark_ctx.seen_jit_string = &st.seen_jit_string;
         mark_ctx.init_fast_ptrs(vector_layout_);
         mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
         if (gc_verify_enabled()) {
@@ -5448,8 +5600,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             std::size_t parallel_marked = 0;
             const auto pkts = parallel_mark_pair_packets_5740(
                 st.work, pairs_, cells_, vector_heap_, st.seen_pair, st.seen_ev_cell, st.seen_vec,
-                st.seen_string, st.seen_float, mark_ctx.jit_base, parallel_marked, deadline_us,
-                &pre_mark_budget_hit);
+                st.seen_string, st.seen_float, &st.seen_jit_string, mark_ctx.jit_base,
+                parallel_marked, deadline_us, &pre_mark_budget_hit);
             if (pkts > 0) {
                 gc_parallel_mark_packets_total_.fetch_add(pkts, std::memory_order_relaxed);
                 slice_marked += parallel_marked;
@@ -5559,6 +5711,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
             pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
             st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
+        mark_ctx.seen_jit_string = &st.seen_jit_string;
         mark_ctx.init_fast_ptrs(vector_layout_);
         mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
         if (gc_verify_enabled()) {
@@ -5579,8 +5732,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             scan_sticky_cards_into();
         aura_pair_roots_scan_all(
             [](std::int64_t raw, void* ud) {
-                file_reclaim_mark_child(types::EvalValue{raw},
-                                        *static_cast<FileModeMarkContext*>(ud));
+                file_reclaim_mark_jit_child(types::EvalValue{raw},
+                                            *static_cast<FileModeMarkContext*>(ud));
             },
             &mark_ctx);
         aura_host_gc_for_each_snapshot(
@@ -5689,7 +5842,14 @@ bool Evaluator::reclaim_tw_incremental_step(
         bool did_sweep_work = false;
         constexpr std::size_t kSweepChunk = 8192;
         constexpr std::size_t kHashSweepChunk = 4096;
-        std::size_t sweep_chunk_cap = kSweepChunk;
+        // Issue #5920: check the slice deadline inside a stage chunk so one
+        // slow 8192-slot chunk cannot exceed the STW budget on a loaded or
+        // slower core. One sub-chunk still guarantees forward progress when
+        // a remark/root slice already consumed the budget.
+        constexpr std::size_t kSweepSubChunk = 512;
+        auto sweep_deadline_passed = [&]() noexcept {
+            return aura::gc_trace::now_steady_us() >= deadline_us;
+        };
         std::size_t minor_blocks_per_chunk = 2; // 8192 pairs
         const auto voidv = types::make_void();
 
@@ -5764,6 +5924,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                          st.seen_string,
                                          st.seen_float,
                                          st.live_channel_ids};
+            mark_ctx.seen_jit_string = &st.seen_jit_string;
             mark_ctx.init_fast_ptrs(vector_layout_);
             mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
             if (gc_verify_enabled()) {
@@ -5777,8 +5938,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             const PendingClosurePins sweep_pins(*this);
             aura_pair_roots_scan_all(
                 [](std::int64_t raw, void* ud) {
-                    file_reclaim_mark_child(types::EvalValue{raw},
-                                            *static_cast<FileModeMarkContext*>(ud));
+                    file_reclaim_mark_jit_child(types::EvalValue{raw},
+                                                *static_cast<FileModeMarkContext*>(ud));
                 },
                 &mark_ctx);
             // Shade stays in this STW. SATB is already off, so yielding to the
@@ -5827,15 +5988,18 @@ bool Evaluator::reclaim_tw_incremental_step(
             shade_arena_pair_strings(st.seen_string);
         }
 
+        // Escalation bursts (#5930) run several slices from one safepoint
+        // with a shared slice start; those slices start past the nominal
+        // deadline but must still advance one full chunk per slice. Only
+        // enforce the mid-chunk deadline when this slice began with budget.
+        const bool sweep_started_overdue = aura::gc_trace::now_steady_us() >= deadline_us;
         while (shade_done && st.phase == IncGcState::Phase::Sweeping) {
             const bool slice_overdue = aura::gc_trace::now_steady_us() >= deadline_us;
             if (did_sweep_work && slice_overdue)
                 break;
-            // Always advance one full chunk: if root shading consumed the
-            // slice budget, shrinking to kSmallSweepChunk caps progress at a
-            // few thousand slots per safepoint and can starve small-budget
-            // pending bursts for hundreds of slices.
-            sweep_chunk_cap = kSweepChunk;
+            // Always advance at least one full chunk (progress); the
+            // sub-chunk checks below stop when a fresh slice deadline expires
+            // so a full 8192-slot chunk cannot leak past the budget.
             minor_blocks_per_chunk = slice_overdue ? 1 : 2;
 
             if (st.sweep_stage == SweepStage::Pairs) {
@@ -5867,48 +6031,68 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                        st.minor_pair_blocks.end());
                         }
                         st.minor_pair_block_idx = 0;
+                        st.minor_pair_slot_cursor = 0;
                         st.sweep_cursor = 1;
                     }
                     const std::size_t blk_end_idx =
                         std::min(st.minor_pair_blocks.size(),
                                  st.minor_pair_block_idx + minor_blocks_per_chunk);
-                    for (std::size_t bi = st.minor_pair_block_idx; bi < blk_end_idx; ++bi) {
+                    std::size_t bi = st.minor_pair_block_idx;
+                    while (bi < blk_end_idx) {
                         const std::size_t blk_idx = st.minor_pair_blocks[bi];
                         const std::size_t slot_beg = blk_idx * PairHeap::kBlockSize;
-                        if (slot_beg >= pair_n)
+                        if (slot_beg >= pair_n) {
+                            st.minor_pair_slot_cursor = 0;
+                            ++bi;
                             continue;
+                        }
                         const std::size_t slot_end =
                             std::min(slot_beg + PairHeap::kBlockSize, pair_n);
-                        for (std::size_t i = slot_beg; i < slot_end; ++i) {
-                            const std::uint8_t mk = st.seen_pair[i];
-                            if (mk == 1)
-                                continue; // already old
-                            if (mk == 2) {
-                                st.seen_pair[i] = 1; // promote surviving young -> old
+                        std::size_t i = slot_beg + st.minor_pair_slot_cursor;
+                        while (i < slot_end) {
+                            const std::size_t sub_end = std::min(slot_end, i + kSweepSubChunk);
+                            for (; i < sub_end; ++i) {
+                                const std::uint8_t mk = st.seen_pair[i];
+                                if (mk == 1)
+                                    continue; // already old
+                                if (mk == 2) {
+                                    st.seen_pair[i] = 1; // promote surviving young -> old
+                                    if (pair_on_freelist_.get(i))
+                                        pair_on_freelist_.clear(i);
+                                    ++st.sticky_new_live_pairs;
+                                    ++st.sticky_old_pairs;
+                                    continue;
+                                }
+                                if (pair_arena_owner_.get(i) != 0) {
+                                    if (pair_on_freelist_.get(i))
+                                        pair_on_freelist_.clear(i);
+                                    continue;
+                                }
                                 if (pair_on_freelist_.get(i))
-                                    pair_on_freelist_.clear(i);
-                                ++st.sticky_new_live_pairs;
-                                ++st.sticky_old_pairs;
-                                continue;
+                                    continue;
+                                (void)pairs_.store_slot(PairSlotId::from_size(i),
+                                                        Pair{voidv, voidv});
+                                if (i < g_pair_slots.size() && g_pair_slots[i]) {
+                                    g_pair_slots[i]->car = voidv.val;
+                                    g_pair_slots[i]->cdr = voidv.val;
+                                }
+                                pair_on_freelist_.set(i);
+                                pair_reuse_freelist_.push_back(i);
+                                ++st.freed_pairs;
                             }
-                            if (pair_arena_owner_.get(i) != 0) {
-                                if (pair_on_freelist_.get(i))
-                                    pair_on_freelist_.clear(i);
-                                continue;
-                            }
-                            if (pair_on_freelist_.get(i))
-                                continue;
-                            (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
-                            if (i < g_pair_slots.size() && g_pair_slots[i]) {
-                                g_pair_slots[i]->car = voidv.val;
-                                g_pair_slots[i]->cdr = voidv.val;
-                            }
-                            pair_on_freelist_.set(i);
-                            pair_reuse_freelist_.push_back(i);
-                            ++st.freed_pairs;
+                            if (i < slot_end && !sweep_started_overdue && sweep_deadline_passed())
+                                break;
                         }
+                        if (i < slot_end) {
+                            st.minor_pair_slot_cursor = i - slot_beg;
+                            break;
+                        }
+                        st.minor_pair_slot_cursor = 0;
+                        ++bi;
+                        if (bi < blk_end_idx && !sweep_started_overdue && sweep_deadline_passed())
+                            break;
                     }
-                    st.minor_pair_block_idx = blk_end_idx;
+                    st.minor_pair_block_idx = bi;
                     did_sweep_work = true;
                     if (st.minor_pair_block_idx >= st.minor_pair_blocks.size()) {
                         st.live_pairs =
@@ -5924,13 +6108,18 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 st.seen_pair.resize(pairs_.size());
                         }
                         inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
+                        st.minor_pair_slot_cursor = 0;
                         st.sweep_cursor = 1;
                     }
                 } else {
                     if (st.sweep_cursor == 0)
                         drain_all_pair_tlabs_locked();
-                    const std::size_t end = std::min(pair_n, st.sweep_cursor + sweep_chunk_cap);
-                    for (std::size_t i = st.sweep_cursor; i < end; ++i) {
+                    const std::size_t start = st.sweep_cursor;
+                    const std::size_t end = std::min(pair_n, start + kSweepChunk);
+                    // Keep the full pair chunk as the unit of progress for
+                    // small-budget escalation (#5930); the expensive string /
+                    // finalize stages below still stop at the slice deadline.
+                    for (std::size_t i = start; i < end; ++i) {
                         if (st.seen_pair[i]) {
                             if (st.seen_pair[i] != 1)
                                 st.seen_pair[i] = 1;
@@ -5996,20 +6185,32 @@ bool Evaluator::reclaim_tw_incremental_step(
                 // its first free; the lock here keeps a new pair from
                 // appearing mid-release.
                 const std::size_t str_n = std::min(st.n_strings, string_heap_.size());
-                const std::size_t end = std::min(str_n, st.sweep_cursor + sweep_chunk_cap);
-                const auto [chunk_live, chunk_freed] = string_heap_.release_unmarked_range(
-                    st.seen_string, st.free_at_mark, st.sweep_cursor, end, &string_slot_tenants_,
-                    &string_arena_owner_, st.string_mint_limit);
-                if (st.minor_cycle) {
-                    const std::size_t norm_end = std::min(end, st.seen_string.size());
-                    for (std::size_t i = st.sweep_cursor; i < norm_end; ++i) {
-                        if (st.seen_string[i] == 2)
-                            st.seen_string[i] = 1;
+                const std::size_t start = st.sweep_cursor;
+                const std::size_t end = std::min(str_n, start + kSweepChunk);
+                std::size_t chunk_live = 0;
+                std::size_t chunk_freed = 0;
+                std::size_t i = start;
+                while (i < end) {
+                    const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    const auto [sub_live, sub_freed] = string_heap_.release_unmarked_range(
+                        st.seen_string, st.free_at_mark, i, sub_end, &string_slot_tenants_,
+                        &string_arena_owner_, st.string_mint_limit);
+                    if (st.minor_cycle) {
+                        const std::size_t norm_end = std::min(sub_end, st.seen_string.size());
+                        for (std::size_t j = i; j < norm_end; ++j) {
+                            if (st.seen_string[j] == 2)
+                                st.seen_string[j] = 1;
+                        }
                     }
+                    chunk_live += sub_live;
+                    chunk_freed += sub_freed;
+                    i = sub_end;
+                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                        break;
                 }
                 st.live_strings += chunk_live;
                 st.freed_strings += chunk_freed;
-                st.sweep_cursor = end;
+                st.sweep_cursor = i;
                 did_sweep_work = true;
                 if (st.sweep_cursor >= str_n) {
                     if (string_heap_.size() > st.n_strings)
@@ -6031,31 +6232,38 @@ bool Evaluator::reclaim_tw_incremental_step(
                 const std::size_t vec_n = std::min(st.n_vecs, vector_heap_.size());
                 if (vector_on_freelist_.size() < vec_n)
                     vector_on_freelist_.resize(vec_n, 0);
-                const std::size_t end = std::min(vec_n, st.sweep_cursor + sweep_chunk_cap);
-                for (std::size_t i = st.sweep_cursor; i < end; ++i) {
-                    if (st.seen_vec[i] ||
-                        (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
-                        if (st.seen_vec[i] == 2)
-                            st.seen_vec[i] = 1;
-                        vector_on_freelist_[i] = 0;
-                        ++st.live_vecs;
-                        st.live_vec_bytes +=
-                            sizeof(std::vector<EvalValue>) +
-                            vector_slot(VectorSlotId::from_size(i)).size() * sizeof(EvalValue);
-                        continue;
+                const std::size_t start = st.sweep_cursor;
+                const std::size_t end = std::min(vec_n, start + kSweepChunk);
+                std::size_t i = start;
+                while (i < end) {
+                    const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    for (; i < sub_end; ++i) {
+                        if (st.seen_vec[i] ||
+                            (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
+                            if (st.seen_vec[i] == 2)
+                                st.seen_vec[i] = 1;
+                            vector_on_freelist_[i] = 0;
+                            ++st.live_vecs;
+                            st.live_vec_bytes +=
+                                sizeof(std::vector<EvalValue>) +
+                                vector_slot(VectorSlotId::from_size(i)).size() * sizeof(EvalValue);
+                            continue;
+                        }
+                        if ((i < st.vec_free_at_mark.size() && st.vec_free_at_mark[i]) ||
+                            vector_on_freelist_[i])
+                            continue;
+                        if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
+                            vector_slot(VectorSlotId::from_size(i)).clear_and_release();
+                        else
+                            vector_slot(VectorSlotId::from_size(i)).clear();
+                        vector_on_freelist_[i] = 1;
+                        vector_reuse_freelist_.push_back(i);
+                        ++st.freed_vecs;
                     }
-                    if ((i < st.vec_free_at_mark.size() && st.vec_free_at_mark[i]) ||
-                        vector_on_freelist_[i])
-                        continue;
-                    if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
-                        vector_slot(VectorSlotId::from_size(i)).clear_and_release();
-                    else
-                        vector_slot(VectorSlotId::from_size(i)).clear();
-                    vector_on_freelist_[i] = 1;
-                    vector_reuse_freelist_.push_back(i);
-                    ++st.freed_vecs;
+                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                        break;
                 }
-                st.sweep_cursor = end;
+                st.sweep_cursor = i;
                 did_sweep_work = true;
                 if (st.sweep_cursor >= vec_n) {
                     if (vector_heap_.size() > st.n_vecs)
@@ -6080,31 +6288,38 @@ bool Evaluator::reclaim_tw_incremental_step(
                 const std::size_t cell_n = std::min(st.n_cells, cells_.size());
                 if (cell_on_freelist_eval_.size() < cell_n)
                     cell_on_freelist_eval_.resize(cell_n, 0);
-                const std::size_t end = std::min(cell_n, st.sweep_cursor + sweep_chunk_cap);
-                for (std::size_t i = st.sweep_cursor; i < end; ++i) {
-                    if ((i < st.seen_ev_cell.size() && st.seen_ev_cell[i]) ||
-                        (i < cell_arena_owner_.size() && cell_arena_owner_[i] != 0)) {
-                        if (i < st.seen_ev_cell.size() && st.seen_ev_cell[i] == 2)
-                            st.seen_ev_cell[i] = 1;
-                        cell_on_freelist_eval_[i] = 0;
-                        ++st.live_cells;
-                        continue;
+                const std::size_t start = st.sweep_cursor;
+                const std::size_t end = std::min(cell_n, start + kSweepChunk);
+                std::size_t i = start;
+                while (i < end) {
+                    const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    for (; i < sub_end; ++i) {
+                        if ((i < st.seen_ev_cell.size() && st.seen_ev_cell[i]) ||
+                            (i < cell_arena_owner_.size() && cell_arena_owner_[i] != 0)) {
+                            if (i < st.seen_ev_cell.size() && st.seen_ev_cell[i] == 2)
+                                st.seen_ev_cell[i] = 1;
+                            cell_on_freelist_eval_[i] = 0;
+                            ++st.live_cells;
+                            continue;
+                        }
+                        if ((i < st.cell_free_at_mark.size() && st.cell_free_at_mark[i]) ||
+                            cell_on_freelist_eval_[i])
+                            continue;
+                        // Issue #5909: a pinned slot is never put on the freelist.
+                        if (gc_pin_registry_->pinned.get(i)) {
+                            cell_on_freelist_eval_[i] = 0;
+                            ++st.live_cells;
+                            continue;
+                        }
+                        (void)cells_.store_slot(CellSlotId::from_size(i), voidv);
+                        cell_on_freelist_eval_[i] = 1;
+                        cell_reuse_eval_.push_back(i);
+                        ++st.freed_cells;
                     }
-                    if ((i < st.cell_free_at_mark.size() && st.cell_free_at_mark[i]) ||
-                        cell_on_freelist_eval_[i])
-                        continue;
-                    // Issue #5909: a pinned slot is never put on the freelist.
-                    if (gc_pin_registry_->pinned.get(i)) {
-                        cell_on_freelist_eval_[i] = 0;
-                        ++st.live_cells;
-                        continue;
-                    }
-                    (void)cells_.store_slot(CellSlotId::from_size(i), voidv);
-                    cell_on_freelist_eval_[i] = 1;
-                    cell_reuse_eval_.push_back(i);
-                    ++st.freed_cells;
+                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                        break;
                 }
-                st.sweep_cursor = end;
+                st.sweep_cursor = i;
                 did_sweep_work = true;
                 if (st.sweep_cursor >= cell_n) {
                     if (cells_.size() > st.n_cells)
@@ -6126,47 +6341,54 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::scoped_lock lock(alloc_storage_lock_);
                 const std::size_t hash_n =
                     std::min({st.seen_hash.size(), st.hash_at_mark.size(), g_hash_tables.size()});
-                const std::size_t end =
-                    std::min(hash_n, st.sweep_cursor + std::min(kHashSweepChunk, sweep_chunk_cap));
-                for (std::size_t i = st.sweep_cursor; i < end; ++i) {
-                    if (st.seen_hash[i]) {
-                        if (st.seen_hash[i] == 2)
-                            st.seen_hash[i] = 1;
-                        if (g_hash_tables[i] != nullptr) {
-                            ++st.live_hash_units;
-                            st.live_hash_bytes +=
-                                FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
+                const std::size_t start = st.sweep_cursor;
+                const std::size_t end = std::min(hash_n, start + kHashSweepChunk);
+                std::size_t i = start;
+                while (i < end) {
+                    const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    for (; i < sub_end; ++i) {
+                        if (st.seen_hash[i]) {
+                            if (st.seen_hash[i] == 2)
+                                st.seen_hash[i] = 1;
+                            if (g_hash_tables[i] != nullptr) {
+                                ++st.live_hash_units;
+                                st.live_hash_bytes +=
+                                    FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
+                            }
+                            continue;
                         }
-                        continue;
+                        if (i >= hash_owned_.size() || !hash_owned_[i])
+                            continue;
+                        if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
+                            continue;
+                        if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
+                            continue;
+                        if (g_hash_tables[i] != st.hash_at_mark[i])
+                            continue;
+                        if (i < hash_mint_serial_.size() &&
+                            hash_mint_serial_[i] > st.hash_mint_limit)
+                            continue;
+                        if (codec_inflight_roots::is_hash_slot_protected(i))
+                            continue;
+                        if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
+                            continue;
+                        auto* ht = g_hash_tables[i];
+                        g_hash_tables[i] = nullptr;
+                        if (ht)
+                            FlatHashTable::destroy(ht);
+                        if (i < g_hash_tenants.size())
+                            g_hash_tenants[i] = 0;
+                        hash_owned_[i] = 0;
+                        if (hash_on_freelist_.size() <= i)
+                            hash_on_freelist_.resize(i + 1, 0);
+                        hash_on_freelist_[i] = 1;
+                        hash_reuse_freelist_.push_back(i);
+                        ++hash_tables_released_;
                     }
-                    if (i >= hash_owned_.size() || !hash_owned_[i])
-                        continue;
-                    if (i < hash_on_freelist_.size() && hash_on_freelist_[i])
-                        continue;
-                    if (i < hash_arena_owner_.size() && hash_arena_owner_[i] != 0)
-                        continue;
-                    if (g_hash_tables[i] != st.hash_at_mark[i])
-                        continue;
-                    if (i < hash_mint_serial_.size() && hash_mint_serial_[i] > st.hash_mint_limit)
-                        continue;
-                    if (codec_inflight_roots::is_hash_slot_protected(i))
-                        continue;
-                    if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
-                        continue;
-                    auto* ht = g_hash_tables[i];
-                    g_hash_tables[i] = nullptr;
-                    if (ht)
-                        FlatHashTable::destroy(ht);
-                    if (i < g_hash_tenants.size())
-                        g_hash_tenants[i] = 0;
-                    hash_owned_[i] = 0;
-                    if (hash_on_freelist_.size() <= i)
-                        hash_on_freelist_.resize(i + 1, 0);
-                    hash_on_freelist_[i] = 1;
-                    hash_reuse_freelist_.push_back(i);
-                    ++hash_tables_released_;
+                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                        break;
                 }
-                st.sweep_cursor = end;
+                st.sweep_cursor = i;
                 did_sweep_work = true;
                 if (st.sweep_cursor >= hash_n) {
                     st.sticky_old_hash_units = st.live_hash_units;
@@ -6182,26 +6404,46 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.sweep_cursor = 0;
                     continue;
                 }
-                const std::size_t end = std::min(st.n_floats, st.sweep_cursor + sweep_chunk_cap);
-                std::uint64_t chunk_freed = 0;
-                st.live_floats = static_cast<std::size_t>(aura_float_pool_release_unmarked_range(
-                    st.seen_float, st.float_free_at_mark, st.float_mint_limit,
-                    capability_tenant_id_, st.sweep_cursor, end, &chunk_freed));
-                if (st.minor_cycle) {
-                    const std::size_t norm_end = std::min(end, st.seen_float.size());
-                    for (std::size_t i = st.sweep_cursor; i < norm_end; ++i) {
-                        if (st.seen_float[i] == 2)
-                            st.seen_float[i] = 1;
+                const std::size_t start = st.sweep_cursor;
+                const std::size_t end = std::min(st.n_floats, start + kSweepChunk);
+                std::size_t i = start;
+                while (i < end) {
+                    const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    std::uint64_t chunk_freed = 0;
+                    st.live_floats =
+                        static_cast<std::size_t>(aura_float_pool_release_unmarked_range(
+                            st.seen_float, st.float_free_at_mark, st.float_mint_limit,
+                            capability_tenant_id_, i, sub_end, &chunk_freed));
+                    if (st.minor_cycle) {
+                        const std::size_t norm_end = std::min(sub_end, st.seen_float.size());
+                        for (std::size_t j = i; j < norm_end; ++j) {
+                            if (st.seen_float[j] == 2)
+                                st.seen_float[j] = 1;
+                        }
                     }
+                    st.freed_floats += static_cast<std::size_t>(chunk_freed);
+                    i = sub_end;
+                    if (i < end && !sweep_started_overdue && sweep_deadline_passed())
+                        break;
                 }
-                st.freed_floats += static_cast<std::size_t>(chunk_freed);
-                st.sweep_cursor = end;
+                st.sweep_cursor = i;
                 did_sweep_work = true;
                 if (st.sweep_cursor >= st.n_floats) {
                     st.sticky_old_floats = st.live_floats;
                     inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Finalize);
                     st.sweep_cursor = 0;
                 }
+            } else if (did_sweep_work && !sweep_started_overdue &&
+                       (sweep_deadline_passed() ||
+                        deadline_us - aura::gc_trace::now_steady_us() <
+                            std::min<std::uint64_t>(2000, slice_budget_us / 2))) {
+                // Issue #5920: both finalize branches do unbounded closure /
+                // env-frame / trim work. Defer them to a fresh slice only
+                // when the current budget is nearly spent; tiny-heap cycles
+                // keep completing in one slice (otherwise the inter-slice
+                // 4096-alloc assist stride inflates the reclaim window and
+                // fiber RSS peaks).
+                break;
             } else if (st.minor_cycle) {
                 // Stage 6 (Sticky Minor finalize): skip global closure / env_frame
                 // / JIT-pair / opaque / channel sweeps (handled on periodic Full cycles)
@@ -6379,6 +6621,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 aura_pair_id_recycle(id);
                             }
                         }
+                        if (!st.minor_cycle) {
+                            (void)aura_jit_string_pool_release_unmarked_range(
+                                st.seen_jit_string, st.jit_string_free_at_mark,
+                                st.jit_string_mint_limit, 0, st.n_jit_strings, nullptr);
+                        }
                     }
 
                     file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
@@ -6529,7 +6776,9 @@ bool Evaluator::reclaim_tw_incremental_step(
     }
 
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
-    st.cycle_gc_us += (slice_end_us >= slice_start_us ? (slice_end_us - slice_start_us) : 0);
+    const std::uint64_t slice_cpu_us = gc_thread_cpu_us();
+    st.cycle_gc_us +=
+        (slice_cpu_us >= slice_cpu_start_us ? (slice_cpu_us - slice_cpu_start_us) : 0);
     inc_gc_slices_total_.fetch_add(1, std::memory_order_relaxed);
     if (out_cycle_done)
         out_cycle_gc_us = st.cycle_gc_us;

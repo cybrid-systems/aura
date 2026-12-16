@@ -61,6 +61,11 @@ CASES = (
         "jit_let.TestIssue5175JitLetBinding.test_jit_values_match_interpreter",
     ),
     (
+        6013,
+        "test_jit_string_pool_memory_is_bounded",
+        "jit_let.TestIssue5175JitLetBinding.test_jit_string_pool_memory_is_bounded",
+    ),
+    (
         5176,
         "test_jit_display_matches_interpreter",
         "jit_compound.TestIssue5176JitCompoundDisplay.test_jit_display_matches_interpreter",

@@ -45,6 +45,10 @@ using namespace aura::compiler::types;
 extern "C" void aura_jit_register_ffi_fast_desc(const void* owner_sh, std::uint64_t fidx,
                                                 void* fn_ptr, int ret_type, const int* arg_types,
                                                 std::size_t nargs) __attribute__((weak));
+// Issue #6010: current JIT fast-path owner key (string_heap pointer), used to
+// resolve the owning Evaluator's ext host binding when a JIT frame calls an
+// extension outside the evaluator eval_flat scope.
+extern "C" const void* aura_jit_get_ffi_fast_owner() noexcept __attribute__((weak));
 
 // Issue #3175: pin-count stays as a C++ body; SlimSurface scans add() only.
 template <typename... Ts> void sink_query_prim(std::string_view name, Ts&&...) {
@@ -136,12 +140,110 @@ void FFIRuntime::register_primitives(RegisterFn add,
     register_pin_primitives(add);
 }
 
-// Issue #5699: process-wide host bridge. One evaluator owns the FFI tables
-// the extension calls back into. enter/leave selects the string pool.
+// Issue #6010: per-Evaluator host bindings. Extensions run on the calling
+// thread (or a captured blocking-worker binding), so the active host is a
+// TLS stack instead of three process-global last-writer-wins pointers. The
+// registry lets JIT-fast extension calls find the owning Evaluator from
+// aura_jit_get_ffi_fast_owner()'s string_heap key; unregister runs in
+// ~Evaluator so destruction cannot leave dangling host pointers.
 namespace {
-    FFIRuntime* g_ext_runtime = nullptr;
-    ::aura::compiler::LockedStringHeap* g_ext_strings = nullptr;
-    std::vector<void*>* g_ext_opaques = nullptr;
+    struct ExtHostBinding {
+        FFIRuntime* runtime = nullptr;
+        ::aura::compiler::LockedStringHeap* strings = nullptr;
+        std::vector<void*>* opaques = nullptr;
+    };
+    constexpr std::size_t kExtHostBindingStackMax = 64;
+    thread_local std::array<ExtHostBinding, kExtHostBindingStackMax> t_ext_host_stack{};
+    thread_local std::size_t t_ext_host_depth = 0;
+    std::mutex g_ext_host_registry_mu;
+    std::unordered_map<const void*, ExtHostBinding> g_ext_host_registry;
+    std::atomic<std::uint64_t> g_ext_host_registry_gen{0};
+    thread_local const void* t_ext_lookup_owner = nullptr;
+    thread_local std::uint64_t t_ext_lookup_gen = 0;
+    thread_local ExtHostBinding t_ext_lookup_binding{};
+
+    [[nodiscard]] const ExtHostBinding* ext_host_current_binding() noexcept {
+        return t_ext_host_depth != 0 ? &t_ext_host_stack[t_ext_host_depth - 1] : nullptr;
+    }
+    [[nodiscard]] FFIRuntime* ext_host_runtime() noexcept {
+        const auto* b = ext_host_current_binding();
+        return b != nullptr ? b->runtime : nullptr;
+    }
+    [[nodiscard]] ::aura::compiler::LockedStringHeap* ext_host_strings() noexcept {
+        const auto* b = ext_host_current_binding();
+        return b != nullptr ? b->strings : nullptr;
+    }
+    [[nodiscard]] std::vector<void*>* ext_host_opaques() noexcept {
+        const auto* b = ext_host_current_binding();
+        return b != nullptr ? b->opaques : nullptr;
+    }
+    [[nodiscard]] bool ext_host_push_if_needed_impl(FFIRuntime* runtime,
+                                                    ::aura::compiler::LockedStringHeap* strings,
+                                                    std::vector<void*>* opaques) noexcept {
+        if (t_ext_host_depth != 0) {
+            const auto& cur = t_ext_host_stack[t_ext_host_depth - 1];
+            if (cur.runtime == runtime && cur.strings == strings && cur.opaques == opaques)
+                return false;
+        }
+        if (t_ext_host_depth >= kExtHostBindingStackMax)
+            return false;
+        t_ext_host_stack[t_ext_host_depth++] = ExtHostBinding{runtime, strings, opaques};
+        return true;
+    }
+    void ext_host_pop_impl() noexcept {
+        if (t_ext_host_depth != 0)
+            --t_ext_host_depth;
+    }
+    [[nodiscard]] ExtHostBinding ext_host_lookup_by_owner(const void* owner) noexcept {
+        const auto gen = g_ext_host_registry_gen.load(std::memory_order_acquire);
+        if (owner == t_ext_lookup_owner && gen == t_ext_lookup_gen)
+            return t_ext_lookup_binding;
+        ExtHostBinding found{};
+        std::uint64_t found_gen = gen;
+        {
+            std::scoped_lock lock(g_ext_host_registry_mu);
+            auto it = g_ext_host_registry.end();
+            if (owner != nullptr)
+                it = g_ext_host_registry.find(owner);
+            if (it != g_ext_host_registry.end()) {
+                found = it->second;
+            } else if (owner == nullptr && g_ext_host_registry.size() == 1) {
+                found = g_ext_host_registry.begin()->second;
+            }
+            found_gen = g_ext_host_registry_gen.load(std::memory_order_acquire);
+        }
+        t_ext_lookup_owner = owner;
+        t_ext_lookup_gen = found_gen;
+        t_ext_lookup_binding = found;
+        return found;
+    }
+    [[nodiscard]] ExtHostBinding ext_host_resolve_binding() noexcept {
+        if (const auto* cur = ext_host_current_binding(); cur != nullptr && cur->runtime != nullptr)
+            return *cur;
+        const void* owner = nullptr;
+        if (aura_jit_get_ffi_fast_owner != nullptr)
+            owner = aura_jit_get_ffi_fast_owner();
+        if (owner != nullptr)
+            return ext_host_lookup_by_owner(owner);
+        return ext_host_lookup_by_owner(nullptr);
+    }
+    class ExtHostBindingScope {
+    public:
+        explicit ExtHostBindingScope(const ExtHostBinding& binding) noexcept {
+            if (binding.runtime != nullptr)
+                pushed_ =
+                    ext_host_push_if_needed_impl(binding.runtime, binding.strings, binding.opaques);
+        }
+        ~ExtHostBindingScope() {
+            if (pushed_)
+                ext_host_pop_impl();
+        }
+        ExtHostBindingScope(const ExtHostBindingScope&) = delete;
+        ExtHostBindingScope& operator=(const ExtHostBindingScope&) = delete;
+
+    private:
+        bool pushed_ = false;
+    };
     thread_local int g_ext_string_mode = 0;
     thread_local std::string g_ext_text;
 
@@ -214,6 +316,24 @@ namespace {
 
     extern "C" const char* aura_jit_pool_string(std::size_t index);
 } // namespace
+
+// Issue #6010: evaluator-side scope hooks and teardown registration.
+extern "C" bool aura_ext_host_push_if_needed(void* runtime, void* strings, void* opaques) noexcept {
+    return ext_host_push_if_needed_impl(static_cast<FFIRuntime*>(runtime),
+                                        static_cast<::aura::compiler::LockedStringHeap*>(strings),
+                                        static_cast<std::vector<void*>*>(opaques));
+}
+
+extern "C" void aura_ext_host_pop() noexcept {
+    ext_host_pop_impl();
+}
+
+extern "C" void aura_ext_unregister_host(void* strings) noexcept {
+    std::scoped_lock lock(g_ext_host_registry_mu);
+    g_ext_host_registry.erase(strings);
+    g_ext_host_registry_gen.fetch_add(1, std::memory_order_release);
+}
+
 // evaluator_primitives_bytes.cpp: the std/bytes owner block's finalizer.
 extern "C" void aura_bytes_block_free(void* p);
 namespace {
@@ -224,8 +344,8 @@ namespace {
 
     aura_v ext_host_error(const char* message) {
         const char* text = message != nullptr ? message : "extension error";
-        if (g_ext_runtime != nullptr)
-            return g_ext_runtime->raise_stale_opaque(text).val;
+        if (ext_host_runtime() != nullptr)
+            return ext_host_runtime()->raise_stale_opaque(text).val;
         return AURA_V_VOID;
     }
 
@@ -290,15 +410,16 @@ namespace {
             }
             if (g_ext_string_mode == 1)
                 return aura_alloc_string(bytes != nullptr ? bytes : "");
-            if (g_ext_strings == nullptr)
+            if (ext_host_strings() == nullptr)
                 return AURA_V_VOID;
             const std::string_view text(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
             // Issue #5856: the evaluator's one-lock unindexed mint when the
             // runtime installed it (the content-index probe was ~1/3 of a
             // make_string).
-            const aura_v out = g_ext_runtime != nullptr && g_ext_runtime->has_ext_string()
-                                   ? g_ext_runtime->ext_string(text).val
-                                   : types::make_string(g_ext_strings->mint(std::string(text))).val;
+            const aura_v out =
+                ext_host_runtime() != nullptr && ext_host_runtime()->has_ext_string()
+                    ? ext_host_runtime()->ext_string(text).val
+                    : types::make_string(ext_host_strings()->mint(std::string(text))).val;
             ext_keep_eval(out); // Issue #5841
             return out;
         } catch (const std::bad_alloc&) {
@@ -337,9 +458,9 @@ namespace {
                     return -1;
                 g_ext_text.assign(text);
             } else {
-                if (g_ext_strings == nullptr || index >= g_ext_strings->size())
+                if (ext_host_strings() == nullptr || index >= ext_host_strings()->size())
                     return -1;
-                g_ext_text = (*g_ext_strings)[index];
+                g_ext_text = (*ext_host_strings())[index];
             }
             *data = g_ext_text.c_str();
             if (len != nullptr)
@@ -508,7 +629,7 @@ namespace {
                 ext_keep_jit_pair(tail);
             return static_cast<aura_v>(tail);
         }
-        if (g_ext_runtime == nullptr || !g_ext_runtime->has_ext_container())
+        if (ext_host_runtime() == nullptr || !ext_host_runtime()->has_ext_container())
             return ext_host_error(as_list ? "make_list: no evaluator"
                                           : "make_vector: no evaluator");
         // Small rows (the common case) stay on the stack.
@@ -526,11 +647,11 @@ namespace {
             // containers hold evaluator-heap strings (the PrimCall bridge,
             // convert_str_for_eval, does the same for JIT-built vectors).
             if (g_ext_string_mode == 1 && AURA_IS_STRING(word) && AURA_STRING_SPACE(word) == 0 &&
-                g_ext_strings != nullptr) {
+                ext_host_strings() != nullptr) {
                 const char* text =
                     aura_jit_pool_string(static_cast<std::size_t>(AURA_STRING_SLOT(word)));
                 if (text != nullptr) {
-                    word = types::make_string(g_ext_strings->mint(std::string(text))).val;
+                    word = types::make_string(ext_host_strings()->mint(std::string(text))).val;
                     ext_keep_eval(word);
                 }
             }
@@ -538,7 +659,7 @@ namespace {
         }
         if (auto* roots = current_ext_roots(); roots != nullptr)
             ext_flush_roots(*roots); // the items are in the registry before the mint
-        const aura_v out = g_ext_runtime->ext_container(values, as_list).val;
+        const aura_v out = ext_host_runtime()->ext_container(values, as_list).val;
         ext_keep_eval(out);
         return out;
     }
@@ -588,7 +709,7 @@ namespace {
             if (nrows == 0)
                 return AURA_V_VOID;
             const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
-                              g_ext_runtime != nullptr && g_ext_runtime->has_ext_rows();
+                              ext_host_runtime() != nullptr && ext_host_runtime()->has_ext_rows();
             if (!fast) {
                 std::vector<aura_v> heads(nrows);
                 for (std::size_t r = 0; r < nrows; ++r) {
@@ -605,7 +726,7 @@ namespace {
                 values[i] = types::EvalValue{static_cast<std::int64_t>(cells[i])};
             if (auto* roots = current_ext_roots(); roots != nullptr)
                 ext_flush_roots(*roots); // the cells are in the registry before the mint
-            const aura_v out = g_ext_runtime->ext_rows(values, ncols).val;
+            const aura_v out = ext_host_runtime()->ext_rows(values, ncols).val;
             ext_keep_eval(out);
             return out;
         } catch (const std::bad_alloc&) {
@@ -636,14 +757,14 @@ namespace {
     // Owner slot for data (finalized as fin(fin_arg or data)) plus its
     // full view. Returns AURA_V_VOID when no evaluator heap is installed.
     aura_v ext_mint_bytes(void* data, std::size_t len, void* fin, void* fin_arg) {
-        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr || data == nullptr)
+        if (ext_host_runtime() == nullptr || ext_host_opaques() == nullptr || data == nullptr)
             return AURA_V_VOID;
         std::unique_lock<std::recursive_mutex> lk;
-        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+        if (auto* mu = ext_host_runtime()->opaque_alloc_mutex(); mu != nullptr)
             lk = std::unique_lock<std::recursive_mutex>(*mu);
-        auto& heap = *g_ext_opaques;
+        auto& heap = *ext_host_opaques();
         auto mint = [&heap](void* p) {
-            auto packed = g_ext_runtime->mint_opaque_slot(heap, p);
+            auto packed = ext_host_runtime()->mint_opaque_slot(heap, p);
             if (packed == ~std::uint64_t{0}) {
                 const auto slot = static_cast<std::uint32_t>(heap.size());
                 heap.push_back(p);
@@ -655,12 +776,12 @@ namespace {
         };
         const auto owner = mint(data);
         const auto owner_slot = types::opaque_slot_index(owner);
-        g_ext_runtime->add_native_handle(owner_slot, fin, std::string(kExtBytesTag), fin_arg);
+        ext_host_runtime()->add_native_handle(owner_slot, fin, std::string(kExtBytesTag), fin_arg);
         const auto view = mint(data);
-        g_ext_runtime->add_native_view(types::opaque_slot_index(view),
-                                       FFIRuntime::NativeView{owner_slot, 0, len,
-                                                              FFIRuntime::ViewKind::U8,
-                                                              types::opaque_generation_of(owner)});
+        ext_host_runtime()->add_native_view(
+            types::opaque_slot_index(view),
+            FFIRuntime::NativeView{owner_slot, 0, len, FFIRuntime::ViewKind::U8,
+                                   types::opaque_generation_of(owner)});
         return types::make_opaque(view).val;
     }
 
@@ -756,7 +877,7 @@ namespace {
     // owner). Returns false when no evaluator heap is installed.
     bool ext_mint_bytes_batch(const aura_cell* cells, std::span<const std::size_t> at,
                               std::span<types::EvalValue> out) {
-        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+        if (ext_host_runtime() == nullptr || ext_host_opaques() == nullptr)
             return false;
         std::size_t total = 0;
         for (const auto i : at)
@@ -765,13 +886,13 @@ namespace {
         if (block == nullptr)
             return false;
         std::unique_lock<std::recursive_mutex> lk;
-        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+        if (auto* mu = ext_host_runtime()->opaque_alloc_mutex(); mu != nullptr)
             lk = std::unique_lock<std::recursive_mutex>(*mu);
-        auto& heap = *g_ext_opaques;
+        auto& heap = *ext_host_opaques();
         // Issue #5856: one generation-vector sync for owner + every view slot.
-        g_ext_runtime->prepare_opaque_slots(heap.size() + at.size() + 1);
+        ext_host_runtime()->prepare_opaque_slots(heap.size() + at.size() + 1);
         auto mint = [&heap](void* p) {
-            auto packed = g_ext_runtime->mint_opaque_slot_presized(heap, p);
+            auto packed = ext_host_runtime()->mint_opaque_slot_presized(heap, p);
             if (packed == ~std::uint64_t{0}) {
                 const auto slot = static_cast<std::uint32_t>(heap.size());
                 heap.push_back(p);
@@ -783,15 +904,15 @@ namespace {
         const auto owner = mint(block);
         const auto owner_slot = types::opaque_slot_index(owner);
         const auto gen = types::opaque_generation_of(owner);
-        g_ext_runtime->add_native_handle(owner_slot, void_from_fn(&aura_bytes_block_free),
-                                         std::string(kExtBytesTag), nullptr);
+        ext_host_runtime()->add_native_handle(owner_slot, void_from_fn(&aura_bytes_block_free),
+                                              std::string(kExtBytesTag), nullptr);
         std::size_t off = 0;
         for (std::size_t k = 0; k < at.size(); ++k) {
             const aura_cell& c = cells[at[k]];
             if (c.len != 0)
                 std::memcpy(block + off, c.u.p, c.len);
             const auto view = mint(block + off);
-            g_ext_runtime->add_native_view(
+            ext_host_runtime()->add_native_view(
                 types::opaque_slot_index(view),
                 FFIRuntime::NativeView{owner_slot, off, c.len, FFIRuntime::ViewKind::U8, gen});
             out[k] = types::make_opaque(view);
@@ -839,7 +960,8 @@ namespace {
                 return AURA_V_VOID;
             const std::size_t n = nrows * ncols;
             const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
-                              g_ext_runtime != nullptr && g_ext_runtime->has_ext_rows_typed();
+                              ext_host_runtime() != nullptr &&
+                              ext_host_runtime()->has_ext_rows_typed();
             if (!fast) {
                 // BLOCKING / --jit / bare-runtime path: one validation pass,
                 // then the per-cell conversion used by make_rows.
@@ -957,7 +1079,7 @@ namespace {
             if (auto* roots = current_ext_roots(); roots != nullptr)
                 ext_flush_roots(*roots);
             const aura_v out =
-                g_ext_runtime->ext_rows_typed(values, strs, vecs, ncols, floats.size()).val;
+                ext_host_runtime()->ext_rows_typed(values, strs, vecs, ncols, floats.size()).val;
             ext_keep_eval(out);
             return out;
         } catch (const std::bad_alloc&) {
@@ -969,25 +1091,25 @@ namespace {
 
     // Live first-class bytes -> (data, len). Caller does not hold the lock.
     bool ext_resolve_bytes(aura_v value, const std::uint8_t*& data, std::size_t& len) {
-        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+        if (ext_host_runtime() == nullptr || ext_host_opaques() == nullptr)
             return false;
         const types::EvalValue boxed{value};
         if (!types::is_opaque(boxed))
             return false;
         std::unique_lock<std::recursive_mutex> lk;
-        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+        if (auto* mu = ext_host_runtime()->opaque_alloc_mutex(); mu != nullptr)
             lk = std::unique_lock<std::recursive_mutex>(*mu);
         char* base = nullptr;
         FFIRuntime::NativeView view;
-        if (!g_ext_runtime->resolve_native_view(*g_ext_opaques, types::as_opaque_idx(boxed), base,
-                                                view) ||
+        if (!ext_host_runtime()->resolve_native_view(*ext_host_opaques(),
+                                                     types::as_opaque_idx(boxed), base, view) ||
             view.kind != FFIRuntime::ViewKind::U8)
             return false;
         void* owner_ptr = nullptr;
         const auto owner_packed =
             types::pack_opaque_index(static_cast<std::uint32_t>(view.owner), view.owner_gen);
-        if (!g_ext_runtime->live_tagged_handle(*g_ext_opaques, owner_packed, kExtBytesTag,
-                                               owner_ptr))
+        if (!ext_host_runtime()->live_tagged_handle(*ext_host_opaques(), owner_packed, kExtBytesTag,
+                                                    owner_ptr))
             return false;
         data = reinterpret_cast<const std::uint8_t*>(base);
         len = view.count;
@@ -1102,25 +1224,25 @@ namespace {
                 item.finalizer = finalizer;
                 return ext_defer(std::move(item));
             }
-            if (ptr == nullptr || g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+            if (ptr == nullptr || ext_host_runtime() == nullptr || ext_host_opaques() == nullptr)
                 return ext_host_error("make_handle: null");
             // Same lock as ext_mint_bytes: a scheduler worker resolving a
             // BLOCKING result can run beside GC/opaque sweeps and other
             // workers; heap growth and add_native_handle need exclusion.
             std::unique_lock<std::recursive_mutex> lock;
-            if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+            if (auto* mu = ext_host_runtime()->opaque_alloc_mutex(); mu != nullptr)
                 lock = std::unique_lock<std::recursive_mutex>(*mu);
-            auto& heap = *g_ext_opaques;
-            auto packed = g_ext_runtime->mint_opaque_slot(heap, ptr);
+            auto& heap = *ext_host_opaques();
+            auto packed = ext_host_runtime()->mint_opaque_slot(heap, ptr);
             if (packed == ~std::uint64_t{0}) {
                 const auto slot = static_cast<std::uint32_t>(heap.size());
                 heap.push_back(ptr);
-                g_ext_runtime->note_appended_opaque(heap);
+                ext_host_runtime()->note_appended_opaque(heap);
                 packed = types::pack_opaque_index(slot, 0);
             }
             aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
-            g_ext_runtime->add_native_handle(types::opaque_slot_index(packed),
-                                             void_from_fn(finalizer), "ext");
+            ext_host_runtime()->add_native_handle(types::opaque_slot_index(packed),
+                                                  void_from_fn(finalizer), "ext");
             const aura_v out = types::make_opaque(packed).val;
             // Issue #5950: a handle resolved from a BLOCKING pending result
             // must stay rooted until the caller stores it; otherwise a GC
@@ -1148,18 +1270,19 @@ namespace {
             *out = found->second;
             return 0;
         }
-        if (g_ext_runtime == nullptr || g_ext_opaques == nullptr)
+        if (ext_host_runtime() == nullptr || ext_host_opaques() == nullptr)
             return -1;
         const types::EvalValue boxed{value};
         if (!types::is_opaque(boxed))
             return -1;
         std::unique_lock<std::recursive_mutex> lock;
-        if (auto* mu = g_ext_runtime->opaque_alloc_mutex(); mu != nullptr)
+        if (auto* mu = ext_host_runtime()->opaque_alloc_mutex(); mu != nullptr)
             lock = std::unique_lock<std::recursive_mutex>(*mu);
         std::uint32_t slot = 0;
-        if (!g_ext_runtime->locate_opaque(*g_ext_opaques, types::as_opaque_idx(boxed), slot))
+        if (!ext_host_runtime()->locate_opaque(*ext_host_opaques(), types::as_opaque_idx(boxed),
+                                               slot))
             return -1;
-        *out = (*g_ext_opaques)[slot];
+        *out = (*ext_host_opaques())[slot];
         return 0;
     }
 
@@ -1241,9 +1364,12 @@ namespace {
 
     void install_ext_host(FFIRuntime* runtime, ::aura::compiler::LockedStringHeap* strings,
                           std::vector<void*>* opaques) {
-        g_ext_runtime = runtime;
-        g_ext_strings = strings;
-        g_ext_opaques = opaques;
+        {
+            std::scoped_lock lock(g_ext_host_registry_mu);
+            g_ext_host_registry[static_cast<const void*>(strings)] =
+                ExtHostBinding{runtime, strings, opaques};
+            g_ext_host_registry_gen.fetch_add(1, std::memory_order_release);
+        }
         aura_host_api api{};
         api.size = static_cast<std::uint32_t>(sizeof api);
         api.abi = AURA_EXT_ABI;
@@ -1286,6 +1412,8 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
             std::snprintf(err, err_cap, "error: extension call is missing");
         return -1;
     }
+    const ExtHostBinding host_binding = ext_host_resolve_binding();
+    const ExtHostBindingScope host_scope(host_binding);
     g_ext_string_mode = mode;
     // Issue #5841: values the extension makes stay rooted until it returns.
     const ExtCallRootScope roots;
@@ -1313,6 +1441,7 @@ namespace {
     // 2 abandoned by a cancelled waiter (the pool thread then drops it).
     struct ExtBlockingCall {
         void* fn = nullptr;
+        ExtHostBinding host_binding;
         std::vector<std::int64_t> args;
         ExtOffloadCall call;
         std::int64_t raw = 0;
@@ -1413,8 +1542,11 @@ namespace {
         }
         ExtOffloadCall* const previous = g_ext_call;
         g_ext_call = &state->call;
-        state->rc = aura_ext_invoke(state->fn, state->args.data(), state->args.size(), 0,
-                                    &state->raw, state->err.data(), state->err.size());
+        {
+            const ExtHostBindingScope worker_host_scope(state->host_binding);
+            state->rc = aura_ext_invoke(state->fn, state->args.data(), state->args.size(), 0,
+                                        &state->raw, state->err.data(), state->err.size());
+        }
         g_ext_call = previous;
         int expected = 0;
         if (!state->phase.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
@@ -1434,6 +1566,8 @@ extern "C" void aura_ext_set_offload_park(int (*park)(void (*run)(void*), void* 
 
 extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std::size_t nargs,
                                         std::int64_t* out, char* err, std::size_t err_cap) {
+    const ExtHostBinding host_binding = ext_host_resolve_binding();
+    const ExtHostBindingScope host_scope(host_binding);
     const ExtOffloadPark park = g_ext_offload_park.load(std::memory_order_acquire);
     if (park == nullptr || g_ext_call != nullptr || g_ext_no_host || out == nullptr)
         return ext_invoke_inline(fn, args, nargs, out, err, err_cap);
@@ -1442,6 +1576,7 @@ extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std:
     try {
         state = std::make_shared<ExtBlockingCall>();
         state->fn = fn;
+        state->host_binding = host_binding;
         if (args != nullptr)
             state->args.assign(args, args + nargs);
         ext_snapshot_args(state->call, state->args.data(), state->args.size());

@@ -4357,14 +4357,19 @@ int run_test_dispatch_required_effects() {
     // ── AC4: bare prefix name without coverage fails gate ──
     {
         std::println("\n--- AC4: bare prefix without coverage fails gate ---");
-        // Create a synthetic TU-shaped snippet and run the scanner logic via
-        // a temp file under src/compiler (cleaned up). Use a unique name that
-        // is not on the allowlist.
-        // Anchor to the source tree (AURA_SOURCE_DIR): the probe must land
-        // inside the scanned tree and the gate must run from the repo root,
-        // not build/ (CWD trap; same fix family as 3308 AC6).
-        const auto tmp = std::filesystem::path(AURA_SOURCE_DIR) /
-                         "src/compiler/evaluator_primitives_fake_2152_probe.cpp";
+        // Issue-farm 1/4 follow-up: never write a fake
+        // evaluator_primitives*.cpp into the shared src/compiler tree here.
+        // Other issue binaries in the same shard run the full-tree side-effect
+        // gate concurrently; a transient probe file there made
+        // test_side_effect_inherit's live gate fail non-deterministically.
+        // Keep the fixture under build/ and point the gate at it with the
+        // supported --path fixture override (#2494), then verify the real
+        // tree is clean after removal.
+        const auto tmp =
+            std::filesystem::path(AURA_SOURCE_DIR) / "build" /
+            ("evaluator_primitives_fake_2152_probe_" + std::to_string(::getpid()) + ".cpp");
+        CHECK(tmp.string().find("src/compiler") == std::string::npos,
+              "AC4: probe fixture never lands in the shared src/compiler tree");
         {
             std::ofstream out(tmp);
             // No coverage markers at all — bare mutate: add.
@@ -4373,12 +4378,16 @@ int run_test_dispatch_required_effects() {
             out << "  add(\"mutate:evil-bypass-2152\", [](auto) { return 0; });\n";
             out << "}\n";
         }
+        const std::string script =
+            std::string(AURA_SOURCE_DIR) + "/scripts/coverage/checks/check_side_effect_security.py";
+        const std::string gate_fixture =
+            "python3 \"" + script + "\" --strict --path \"" + tmp.string() + "\" >/dev/null 2>&1";
+        const int rc = std::system(gate_fixture.c_str());
+        std::error_code rm_ec;
+        std::filesystem::remove(tmp, rm_ec);
         const std::string gate_cmd2 = std::string("cd \"") + AURA_SOURCE_DIR +
                                       "\" && python3 scripts/coverage/checks/"
                                       "check_side_effect_security.py --strict >/dev/null 2>&1";
-        const int rc = std::system(gate_cmd2.c_str());
-        std::error_code rm_ec;
-        std::filesystem::remove(tmp, rm_ec);
         const int rc_clean = std::system(gate_cmd2.c_str());
         CHECK(rc != 0, "AC4: bare mutate: without coverage fails --strict");
         CHECK(rc_clean == 0, "AC4: tree clean after probe removed");

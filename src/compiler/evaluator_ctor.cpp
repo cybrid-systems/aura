@@ -91,6 +91,7 @@ void Evaluator::build_primitive_slots() {
 // evaluator's sweep (opt-in root mode). The pointer is cleared in the
 // destructor below, so a dangling hook can never run a collection.
 extern "C" void aura_set_pair_gc_hook(void (*fn)());
+extern "C" void aura_ext_unregister_host(void* strings) noexcept;
 
 namespace {
     Evaluator* g_pair_gc_evaluator_5518 = nullptr;
@@ -517,6 +518,7 @@ Evaluator::~Evaluator() {
     // destroys the stale object and writes its saved tenant through a
     // dangling Evaluator* into the new stack object (e.g. granted_capabilities_).
     release_thread_tenant_scope_for_this();
+    aura_ext_unregister_host(&string_heap_);
     if (tenant_scope_alive_)
         tenant_scope_alive_->store(false, std::memory_order_release);
     // Issue #5924: the inline error push may not see this store once the

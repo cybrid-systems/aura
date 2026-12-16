@@ -1694,8 +1694,14 @@ extern "C" int aura_evaluator_try_hold_budget_fail_closed_at_safepoint() noexcep
 // Reclaimed; no second unlock / no foreign unlock.
 extern "C" int aura_mutation_hold_poll_host_thread() noexcept;
 
+extern "C" void aura_jit_string_gc_poll() noexcept __attribute__((weak));
+
 extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept {
     using namespace aura::compiler;
+    // Issue #6013: JIT string pool GC runs at this loop-back-edge safepoint
+    // where every tagged slot is mirrored in the frame roots.
+    if (aura_jit_string_gc_poll != nullptr)
+        aura_jit_string_gc_poll();
     if (!mutation_hold_budget_reject_enabled())
         return 0;
     auto* cur = aura::serve::g_current_fiber;

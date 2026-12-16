@@ -75,7 +75,28 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
 // Issue #5702: BLOCKING aura_ext call on the offload pool (ffi_primitives_impl.cpp).
 extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std::size_t nargs,
                                         std::int64_t* out, char* err, std::size_t err_cap);
+// Issue #6010: per-evaluator ext host binding scope (ffi_primitives_impl.cpp).
+extern "C" bool aura_ext_host_push_if_needed(void* runtime, void* strings, void* opaques) noexcept;
+extern "C" void aura_ext_host_pop() noexcept;
 extern "C" int aura_fiber_cancel_take_current() noexcept;
+
+namespace {
+class EvaluatorExtHostScope6010 {
+public:
+    EvaluatorExtHostScope6010(void* runtime, void* strings, void* opaques) noexcept {
+        pushed_ = aura_ext_host_push_if_needed(runtime, strings, opaques);
+    }
+    ~EvaluatorExtHostScope6010() {
+        if (pushed_)
+            aura_ext_host_pop();
+    }
+    EvaluatorExtHostScope6010(const EvaluatorExtHostScope6010&) = delete;
+    EvaluatorExtHostScope6010& operator=(const EvaluatorExtHostScope6010&) = delete;
+
+private:
+    bool pushed_ = false;
+};
+} // namespace
 
 // Issue #4747: bodies inside an IR drain on other threads (see the definition
 // in runtime_ssot.cpp). Their IR frame set is published only through the
@@ -1188,28 +1209,16 @@ struct TwRootSet {
 
 namespace {
 
-    // Issue #5991: keep a failed STW attempt short. A blocked peer inside a
-    // C++ lock/JIT wait cannot park; holding the sweep gate for 60 ms made
-    // every plain_park_end waiter spin on the gate while every other thread
-    // spun at its safepoint. 1-2 ms is enough for normal safepoint polls;
-    // after a timeout the global cooldown below lets the blocked peer make
-    // progress before the next attempt.
-    constexpr auto kTwStwWaitBudget = std::chrono::milliseconds(2);
-    constexpr auto kTwStwWaitBudgetShort = std::chrono::milliseconds(1);
-    constexpr std::uint32_t kTwStwShortTimeouts = 3;
-    std::atomic<std::uint32_t> g_tw_stw_timeouts_in_row{0};
+    // Issue #5991: keep a failed STW attempt bounded. A blocked peer inside
+    // a C++ lock/JIT wait cannot park; holding the sweep gate for 60 ms made
+    // every plain_park_end waiter spin on the gate. Issue #5754/#5920: a
+    // 1-2 ms wait was shorter than a preempted walking peer's scheduling gap
+    // on a loaded runner and starved incremental GC; 8 ms stays far below
+    // the old 60 ms budget while letting a normal safepoint park in time.
+    constexpr auto kTwStwWaitBudget = std::chrono::milliseconds(8);
 
-    [[nodiscard]] std::chrono::milliseconds tw_stw_wait_budget() noexcept {
-        return g_tw_stw_timeouts_in_row.load(std::memory_order_relaxed) >= kTwStwShortTimeouts
-                   ? kTwStwWaitBudget
-                   : kTwStwWaitBudgetShort;
-    }
-
-    void tw_stw_wait_budget_note(bool timed_out) noexcept {
-        if (timed_out)
-            g_tw_stw_timeouts_in_row.fetch_add(1, std::memory_order_relaxed);
-        else
-            g_tw_stw_timeouts_in_row.store(0, std::memory_order_relaxed);
+    [[nodiscard]] constexpr std::chrono::milliseconds tw_stw_wait_budget() noexcept {
+        return kTwStwWaitBudget;
     }
     constexpr auto kTwStwInflightBudget = std::chrono::milliseconds(250);
 
@@ -2096,7 +2105,12 @@ namespace {
                     break;
                 }
                 if (std::chrono::steady_clock::now() - t0 > budget) {
-                    g_tw_stw_cooldown_until_us.store(tw_steady_us_5991() + 10000,
+                    // Issue #5920/#5754: a loaded runner can deschedule a
+                    // walking plain segment past the STW wait. Keep the failed
+                    // attempt bounded, but cool down only 1 ms so the next
+                    // slice can retry instead of starving incremental GC for
+                    // 10 ms and spiking fiber RSS.
+                    g_tw_stw_cooldown_until_us.store(tw_steady_us_5991() + 1000,
                                                      std::memory_order_relaxed);
                     ready = false;
                     h.timed_out = true;
@@ -3070,8 +3084,6 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     TwStwHandle stw;
     const auto stw_wait = (sched_mode >= 0) ? std::chrono::milliseconds(1) : tw_stw_wait_budget();
     const bool stw_ok = tw_stw_begin(stw, stw_wait, snap_mode);
-    if (sched_mode < 0 && stw.requested)
-        tw_stw_wait_budget_note(stw.timed_out);
     if (stw.timed_out) {
         // Issue #5761: every parked thread was stopped for this wait too.
         aura::gc_trace::record_stw_phase("safepoint_timeout", "tw_inc_gc", trace_total_start_us,
@@ -3538,8 +3550,6 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const std::int64_t trace_total_wall_start_ms = aura::gc_trace::now_wall_ms();
     TwStwHandle stw;
     const bool stw_ok = tw_stw_begin(stw, tw_stw_wait_budget());
-    if (stw.requested)
-        tw_stw_wait_budget_note(stw.timed_out);
     if (stw.timed_out) {
         // Issue #5761: every parked thread was stopped for this wait too.
         aura::gc_trace::record_stw_phase("safepoint_timeout", "tw_reclaim", trace_total_start_us,
@@ -3973,6 +3983,8 @@ Evaluator::ext_inline_callee(ClosureId cid) const noexcept {
 
 // apply_closure — looks up closures_, foreign functions, or IR bridge
 std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const EvalValue> args) {
+    const EvaluatorExtHostScope6010 ext_host_scope_6010(&ffi_runtime_, &string_heap_,
+                                                        &opaque_heap_);
     // Issue #4467: drop a message left by a caller that did not take it.
     // Issue #4690: same for a diagnostic the previous apply parked.
     clear_pending_user_arity();
@@ -11502,6 +11514,8 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
 
 EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                 aura::ast::NodeId id, const Env& env, bool allow_file_diag_arm) {
+    const EvaluatorExtHostScope6010 ext_host_scope_6010(&ffi_runtime_, &string_heap_,
+                                                        &opaque_heap_);
     static constexpr std::size_t MAX_C_STACK_DEPTH = 512;
     std::size_t& c_stack_depth = aura::serve::aura_eval_c_stack_depth_slot();
     // Issue #5838 phase 4: nested sub-expressions on the active flat & pool
@@ -12096,17 +12110,24 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     // leaves the fast path reading the pre-set! value (a parameter set!
     // then spun its own while loop forever). Keep both mirrors in step.
     const auto barrier = aura_gc_barrier_load();
-    auto store_name_value = [&](types::EvalValue& slot) {
+    // Issue #6014: every non-cell env/frame/top-env write uses the same
+    // barrier as #5987 container writes: SATB-record the overwritten value
+    // AND shade the new value so an already-scanned frame cannot lose a
+    // freshly stored root during an incremental cycle.
+    auto write_binding_slot = [&](types::EvalValue& slot) {
         if (is_cell(slot)) {
             const auto ci = as_cell_id(slot);
             if (ci < cells_.size())
                 store_cell_value(ci, *val);
         } else {
-            if ((barrier & kAuraGcBarrierSatb) != 0)
+            if ((barrier & kAuraGcBarrierSatb) != 0) {
                 gc_satb_write_slow(slot);
+                inc_gc_satb_push(*val);
+            }
             slot = *val;
         }
     };
+    auto store_name_value = [&](types::EvalValue& slot) { write_binding_slot(slot); };
     auto sync_symid_mirror = [&](Env& target) {
         if (target.bindings_symid().empty())
             return;
@@ -12130,7 +12151,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         if (b.first == name) {
             if (active_arena_id != 0 && eval_env.arena_frame_id() != active_arena_id)
                 arena_promote_value(*val, "env-set");
-            b.second = *val;
+            store_name_value(b.second);
             sync_symid_mirror(const_cast<Env&>(eval_env));
             return FlatStep::ret(*val);
         }
@@ -12143,7 +12164,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                 if (b.first == name) {
                     if (active_arena_id != 0 && e->arena_frame_id() != active_arena_id)
                         arena_promote_value(*val, "env-set");
-                    b.second = *val;
+                    store_name_value(b.second);
                     sync_symid_mirror(const_cast<Env&>(*e));
                     return FlatStep::ret(*val);
                 }
@@ -12169,9 +12190,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                 } else {
                     if (active_arena_id != 0 && e.arena_frame_id() != active_arena_id)
                         arena_promote_value(*val, "env-set");
-                    if ((barrier & kAuraGcBarrierSatb) != 0)
-                        gc_satb_write_slow(it->second);
-                    it->second = *val;
+                    write_binding_slot(it->second);
                 }
                 return true;
             }
@@ -12200,7 +12219,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                     if (ci < cells_.size())
                         store_cell_value(ci, *val);
                 } else {
-                    b.second = *val;
+                    write_binding_slot(b.second);
                 }
                 return true;
             }
@@ -12213,7 +12232,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                         if (ci < cells_.size())
                             store_cell_value(ci, *val);
                     } else {
-                        it->second = *val;
+                        write_binding_slot(it->second);
                     }
                     return true;
                 }
@@ -12250,7 +12269,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
                         if (ci < cells_.size())
                             store_cell_value(ci, *val);
                     } else {
-                        b.second = *val;
+                        write_binding_slot(b.second);
                     }
                     return FlatStep::ret(*val);
                 }

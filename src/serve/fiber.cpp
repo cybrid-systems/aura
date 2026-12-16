@@ -2143,6 +2143,9 @@ void Fiber::resume() {
     // consolidated check_and_enforce_resume_invariants.
     if (!check_and_enforce_resume_invariants()) {
         // Hard-fail: restore TLS and return without parking the body.
+        // Issue #6011: release the TenantScope/quota installed above on
+        // this early return too, matching the normal yield cleanup.
+        aura_fiber_release_tenant_scope_after_yield();
         if (g_fiber_setter_)
             g_fiber_setter_(prev_fiber_void);
         g_current_fiber = prev;

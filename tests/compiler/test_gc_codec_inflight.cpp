@@ -354,6 +354,78 @@ void ac6008_two_evaluators_concurrent_hash() {
     CHECK(bad.load() == 0, "6008: concurrent Evaluator hash operations stay isolated");
 }
 
+// ── Issues #6009-#6015 regression contracts ──
+void ac6009_to_6015_contracts() {
+    std::println("\n--- #6009-#6015: concurrency, reclaim, barrier and test contracts ---");
+    const auto service = aura::test::aura_read_repo_file("src/compiler/service.ixx");
+    CHECK(service.find("static thread_local JitToEvalCache6009 state;") != std::string::npos &&
+              service.find("state.g_jit_idx_to_eval_idx.clear();") != std::string::npos &&
+              service.find("inline std::unordered_map<std::uint64_t, std::size_t> "
+                           "g_jit_idx_to_eval_idx;") == std::string::npos,
+          "6009: JIT-to-eval string cache is per-thread, bounded and keyed by Evaluator");
+
+    const auto ffi = aura::test::aura_read_repo_file("src/compiler/ffi_primitives_impl.cpp");
+    const auto eval_flat = aura::test::aura_read_repo_file("src/compiler/evaluator_eval_flat.cpp");
+    const auto ctor = aura::test::aura_read_repo_file("src/compiler/evaluator_ctor.cpp");
+    const auto jit_rt = aura::test::aura_read_repo_file("src/compiler/aura_jit_runtime.cpp");
+    CHECK(ffi.find("thread_local std::array<ExtHostBinding, kExtHostBindingStackMax> "
+                   "t_ext_host_stack{}") != std::string::npos &&
+              ffi.find("ext_host_resolve_binding()") != std::string::npos &&
+              eval_flat.find("EvaluatorExtHostScope6010") != std::string::npos &&
+              ctor.find("aura_ext_unregister_host(&string_heap_)") != std::string::npos &&
+              jit_rt.find("aura_jit_get_ffi_fast_owner") != std::string::npos,
+          "6010: ext host binding is per-thread/per-Evaluator and unregistered on teardown");
+
+    const auto fiber = aura::test::aura_read_repo_file("src/serve/fiber.cpp");
+    const auto hard_fail = fiber.find("if (!check_and_enforce_resume_invariants()) {");
+    CHECK(hard_fail != std::string::npos, "6011: Fiber::resume hard-fail branch is present");
+    if (hard_fail != std::string::npos) {
+        const auto window = fiber.substr(hard_fail, 600);
+        const auto release_pos = window.find("aura_fiber_release_tenant_scope_after_yield();");
+        const auto restore_pos = window.find("g_fiber_setter_(prev_fiber_void);");
+        CHECK(release_pos != std::string::npos && restore_pos != std::string::npos &&
+                  release_pos < restore_pos,
+              "6011: resume hard-fail releases tenant/quota before restoring TLS");
+    }
+
+    const auto messaging =
+        aura::test::aura_read_repo_file("src/compiler/evaluator_primitives_messaging.cpp");
+    const auto spawn_pos = messaging.find("fid = aura::messaging::g_fiber_spawn(run_body);");
+    const auto fail_check = spawn_pos == std::string::npos
+                                ? std::string::npos
+                                : messaging.find("if (fid <= 0)", spawn_pos);
+    CHECK(spawn_pos != std::string::npos && fail_check != std::string::npos &&
+              fail_check - spawn_pos < 200,
+          "6012: scheduler g_fiber_spawn <= 0 enters spawn_failed without thread fallback");
+
+    const auto gc = aura::test::aura_read_repo_file("src/compiler/evaluator_gc.cpp");
+    const auto fiber_mut =
+        aura::test::aura_read_repo_file("src/compiler/evaluator_fiber_mutation.cpp");
+    CHECK(jit_rt.find("aura_jit_string_pool_release_unmarked_range") != std::string::npos &&
+              jit_rt.find("aura_jit_string_gc_poll") != std::string::npos &&
+              gc.find("file_reclaim_mark_jit_child") != std::string::npos &&
+              gc.find("seen_jit_string") != std::string::npos &&
+              fiber_mut.find("aura_jit_string_gc_poll()") != std::string::npos,
+          "6013: JIT string pool is marked/swept and polled at JIT jump safepoints");
+
+    const auto barrier_pos =
+        eval_flat.find("auto write_binding_slot = [&](types::EvalValue& slot)");
+    CHECK(barrier_pos != std::string::npos, "6014: env set! write_binding_slot helper present");
+    if (barrier_pos != std::string::npos) {
+        const auto window = eval_flat.substr(barrier_pos, 700);
+        CHECK(window.find("gc_satb_write_slow(slot)") != std::string::npos &&
+                  window.find("inc_gc_satb_push(*val)") != std::string::npos &&
+                  window.find("slot = *val;") != std::string::npos,
+              "6014: non-cell env writes SATB-shade old and shade new");
+    }
+
+    const auto byte_test =
+        aura::test::aura_read_repo_file("tests/compiler/test_gc_byte_paced_slices.cpp");
+    CHECK(byte_test.find("ScopedGcSliceBudget slice_budget(\"200\")") != std::string::npos &&
+              byte_test.find("aura::config::reload();") != std::string::npos,
+          "6015: byte-paced test reloads config after setenv and restores on scope exit");
+}
+
 } // namespace
 
 int run_test_gc_codec_inflight() {
@@ -368,6 +440,7 @@ int run_test_gc_codec_inflight() {
     ac6006_bulk_string_registration_contract();
     ac6007_csv_pair_reuse_active_sweep();
     ac6008_two_evaluators_concurrent_hash();
+    ac6009_to_6015_contracts();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
