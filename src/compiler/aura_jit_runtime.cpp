@@ -310,8 +310,14 @@ std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
 std::atomic<std::uint64_t> g_string_gc_next{4096};
 } // namespace
 
+extern "C" void aura_ext_host_update_jit_owner(const void* owner) noexcept __attribute__((weak));
+
 extern "C" void aura_jit_set_ffi_fast_owner(const void* owner_sh) {
     g_jit_ffi_fast_owner.store(owner_sh, std::memory_order_release);
+    // Perf-gate follow-up: prime this thread's implicit ext host binding once per
+    // Evaluator owner change instead of resolving/pushing on every ext call.
+    if (aura_ext_host_update_jit_owner != nullptr)
+        aura_ext_host_update_jit_owner(owner_sh);
 }
 
 extern "C" const void* aura_jit_get_ffi_fast_owner() noexcept {

@@ -5822,10 +5822,19 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.freed_cells = 0;
             st.freed_floats = 0;
             // Issue #5923 grants remark a fresh deadline to finish its
-            // root scan; that extension must not leak into Sweeping. Reset
-            // the remaining budget to one normal slice so the sweep advances
-            // (the cycle must still make progress) but stays bounded.
-            deadline_us = std::min(deadline_us, aura::gc_trace::now_steady_us() + slice_budget_us);
+            // root scan; that extension must not leak into Sweeping. For a
+            // large heap, don't stack a sweep slice onto the remark STW slice:
+            // under runner contention a preempted combined slice blows the
+            // bounded-sweep guard. The next slice starts Sweeping with a
+            // fresh budget (same-slice sweep is kept for tiny heaps so
+            // one-slice cycles do not double their reclaim window).
+            const std::uint64_t now_us = aura::gc_trace::now_steady_us();
+            constexpr std::size_t kRemarkSweepBacklogSlots = 4 * 8192;
+            const std::size_t sweep_backlog =
+                st.n_pairs + st.n_strings + st.n_vecs + st.n_cells + st.n_floats + st.n_hashes;
+            const bool large_sweep_backlog = sweep_backlog > kRemarkSweepBacklogSlots;
+            deadline_us =
+                std::min(deadline_us, large_sweep_backlog ? now_us : now_us + slice_budget_us);
         }
 
         st.remark_roots_done = true;

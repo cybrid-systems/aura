@@ -242,7 +242,7 @@ inline std::optional<std::string> resolve(const std::string& from, const std::st
 
 struct Document {
     std::string text;
-    std::string uri; // the client's spelling, echoed back on publish/definition
+    std::string uri;              // the client's spelling, echoed back on publish/definition
     std::uint64_t generation = 0; // #5545: bumped on every open so caches notice didChange
 };
 
@@ -384,6 +384,17 @@ struct DocumentStore {
         // rehash would dangle the DocIndex& callers keep across the next call.
         if (index_cache_.empty())
             index_cache_.reserve(kIndexCacheCap * 2);
+        if (const Document* open = find(key)) {
+            const auto found = index_cache_.find(key);
+            if (found != index_cache_.end() && found->second.text == open->text) {
+                index_lru_.touch(key);
+                return found->second;
+            }
+            const auto placed = index_cache_.insert_or_assign(key, DocIndex::build(open->text));
+            index_lru_.touch(key);
+            evict_cached_indexes(key);
+            return placed.first->second;
+        }
         const std::string text = text_of(key);
         const auto found = index_cache_.find(key);
         if (found != index_cache_.end() && found->second.text == text) {

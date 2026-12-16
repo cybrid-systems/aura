@@ -492,23 +492,29 @@ struct Server {
     std::string folding_ranges(const Json& params) {
         const std::string uri = params.at("textDocument").at("uri").s;
         const std::string key = DocumentStore::key_of(uri);
-        const std::string text = store.text_of(key);
-        const LineIndex li(text);
         const DocIndex& ix = store.index_of(key);
         std::string arr;
-        for (const auto& [span, is_comment] : ix.folds()) {
-            if (span.end <= span.begin)
-                continue;
-            const int l1 = li.line_of(span.begin);
-            const int l2 = li.line_of(span.end - 1);
-            if (l2 <= l1)
-                continue;
-            if (!arr.empty())
+        arr.reserve(ix.fold_lines.size() * 54 + 2);
+        arr += '[';
+        const auto append_int = [&](int value) {
+            char buf[16];
+            const auto [end, ec] = std::to_chars(buf, buf + sizeof buf, value);
+            (void)ec;
+            arr.append(buf, end);
+        };
+        for (const auto& fold : ix.fold_lines) {
+            if (arr.size() > 1)
                 arr += ',';
-            arr += std::format(R"({{"startLine":{},"endLine":{},"kind":"{}"}})", l1, l2,
-                               is_comment ? "comment" : "region");
+            arr += R"({"startLine":)";
+            append_int(fold.start_line);
+            arr += R"(,"endLine":)";
+            append_int(fold.end_line);
+            arr += R"(,"kind":")";
+            arr += fold.comment ? "comment" : "region";
+            arr += R"("})";
         }
-        return "[" + arr + "]";
+        arr += ']';
+        return arr;
     }
 
     std::string selection_range(const Json& params) {

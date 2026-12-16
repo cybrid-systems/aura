@@ -17,6 +17,8 @@
 #ifndef AURA_LSP_SYMBOLS_INC
 #define AURA_LSP_SYMBOLS_INC
 
+#include <charconv>
+
 namespace lsp_4911 {
 
 // ── spans and the read tree ─────────────────────────────────
@@ -119,6 +121,15 @@ struct DocIndex {
     // O(bindings x nodes) on a large file. Both answers are fixed at build.
     std::unordered_map<std::size_t, int> atom_at_begin; // atom span begin -> node
     std::unordered_set<std::size_t> top_name_begin;     // top-level define name spans
+    // Perf-gate follow-up: foldingRange used to rebuild folds() and rescan
+    // LineIndex on every query. Cache the line ranges once with the index;
+    // didOpen diagnostics already builds this index before publish.
+    struct FoldLine {
+        int start_line = 0;
+        int end_line = 0;
+        bool comment = false;
+    };
+    std::vector<FoldLine> fold_lines;
 
     static DocIndex build(std::string_view text);
 
@@ -255,6 +266,22 @@ struct DocIndex {
             if (c.end > c.begin + 1 && text.compare(c.begin, 2, "#|") == 0)
                 out.push_back({c, true});
         return out;
+    }
+
+    void rebuild_fold_lines() {
+        fold_lines.clear();
+        const LineIndex li(text);
+        const auto spans = folds();
+        fold_lines.reserve(spans.size());
+        for (const auto& [span, is_comment] : spans) {
+            if (span.end <= span.begin)
+                continue;
+            const int l1 = li.line_of(span.begin);
+            const int l2 = li.line_of(span.end - 1);
+            if (l2 <= l1)
+                continue;
+            fold_lines.push_back(FoldLine{l1, l2, is_comment});
+        }
     }
 };
 
@@ -581,8 +608,7 @@ private:
         if (t.kind == SymKind::Atom)
             return is_ident_text(t.text) ? target : -1;
         if (t.kind == SymKind::List && !t.kids.empty() &&
-            ix_.nodes[t.kids[0]].kind == SymKind::Atom &&
-            is_ident_text(ix_.nodes[t.kids[0]].text))
+            ix_.nodes[t.kids[0]].kind == SymKind::Atom && is_ident_text(ix_.nodes[t.kids[0]].text))
             return t.kids[0];
         return -1;
     }
@@ -883,6 +909,7 @@ inline DocIndex DocIndex::build(std::string_view text) {
         }
     }
     SymIndexer(ix).run();
+    ix.rebuild_fold_lines();
     return ix;
 }
 

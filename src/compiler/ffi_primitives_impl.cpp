@@ -161,9 +161,23 @@ namespace {
     thread_local const void* t_ext_lookup_owner = nullptr;
     thread_local std::uint64_t t_ext_lookup_gen = 0;
     thread_local ExtHostBinding t_ext_lookup_binding{};
+    // Perf-gate follow-up: JIT-fast ext calls run outside an Evaluator eval_flat
+    // scope. Resolving/pushing a binding per call added ~10 ns to every
+    // ext call; the JIT owner setter primes this thread-local binding once
+    // and hot calls only validate its registry generation.
+    thread_local ExtHostBinding t_ext_implicit_binding{};
+    thread_local std::uint64_t t_ext_implicit_gen = 0;
+    thread_local bool t_ext_implicit_valid = false;
 
     [[nodiscard]] const ExtHostBinding* ext_host_current_binding() noexcept {
-        return t_ext_host_depth != 0 ? &t_ext_host_stack[t_ext_host_depth - 1] : nullptr;
+        if (t_ext_host_depth != 0)
+            return &t_ext_host_stack[t_ext_host_depth - 1];
+        if (t_ext_implicit_valid) {
+            if (g_ext_host_registry_gen.load(std::memory_order_acquire) == t_ext_implicit_gen)
+                return &t_ext_implicit_binding;
+            t_ext_implicit_valid = false;
+        }
+        return nullptr;
     }
     [[nodiscard]] FFIRuntime* ext_host_runtime() noexcept {
         const auto* b = ext_host_current_binding();
@@ -217,6 +231,16 @@ namespace {
         t_ext_lookup_binding = found;
         return found;
     }
+    void ext_host_set_implicit_binding(const void* owner) noexcept {
+        if (owner == nullptr) {
+            t_ext_implicit_valid = false;
+            return;
+        }
+        const ExtHostBinding found = ext_host_lookup_by_owner(owner);
+        t_ext_implicit_binding = found;
+        t_ext_implicit_gen = g_ext_host_registry_gen.load(std::memory_order_acquire);
+        t_ext_implicit_valid = found.runtime != nullptr;
+    }
     [[nodiscard]] ExtHostBinding ext_host_resolve_binding() noexcept {
         if (const auto* cur = ext_host_current_binding(); cur != nullptr && cur->runtime != nullptr)
             return *cur;
@@ -240,6 +264,28 @@ namespace {
         }
         ExtHostBindingScope(const ExtHostBindingScope&) = delete;
         ExtHostBindingScope& operator=(const ExtHostBindingScope&) = delete;
+
+    private:
+        bool pushed_ = false;
+    };
+    // Hot-path scope for aura_ext_invoke: if a thread-local or stack binding
+    // is already active, both constructor and destructor are no-ops.
+    class ExtHostCallScope {
+    public:
+        ExtHostCallScope() noexcept {
+            if (ext_host_current_binding() != nullptr)
+                return;
+            const ExtHostBinding binding = ext_host_resolve_binding();
+            if (binding.runtime != nullptr)
+                pushed_ =
+                    ext_host_push_if_needed_impl(binding.runtime, binding.strings, binding.opaques);
+        }
+        ~ExtHostCallScope() {
+            if (pushed_)
+                ext_host_pop_impl();
+        }
+        ExtHostCallScope(const ExtHostCallScope&) = delete;
+        ExtHostCallScope& operator=(const ExtHostCallScope&) = delete;
 
     private:
         bool pushed_ = false;
@@ -332,6 +378,10 @@ extern "C" void aura_ext_unregister_host(void* strings) noexcept {
     std::scoped_lock lock(g_ext_host_registry_mu);
     g_ext_host_registry.erase(strings);
     g_ext_host_registry_gen.fetch_add(1, std::memory_order_release);
+}
+
+extern "C" void aura_ext_host_update_jit_owner(const void* owner) noexcept {
+    ext_host_set_implicit_binding(owner);
 }
 
 // evaluator_primitives_bytes.cpp: the std/bytes owner block's finalizer.
@@ -1412,8 +1462,7 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
             std::snprintf(err, err_cap, "error: extension call is missing");
         return -1;
     }
-    const ExtHostBinding host_binding = ext_host_resolve_binding();
-    const ExtHostBindingScope host_scope(host_binding);
+    const ExtHostCallScope host_scope;
     g_ext_string_mode = mode;
     // Issue #5841: values the extension makes stay rooted until it returns.
     const ExtCallRootScope roots;
