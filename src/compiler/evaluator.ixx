@@ -8478,7 +8478,7 @@ public:
     // cell `ci` outlives it. Split from commit_cell_store_barriers() so RMW
     // callers (atomic:update!) can run arena promotion before taking an outer
     // mutex (preserving lock order with hash_tables_mtx_ / alloc_storage_lock_).
-    void prepare_cell_store_arena(std::size_t ci, const types::EvalValue& v,
+    void prepare_cell_store_arena(std::size_t cell_index, const types::EvalValue& value,
                                   const char* reason = "global-set") {
         if ((aura_gc_barrier_load() & kAuraGcBarrierArena) == 0) [[likely]]
             return;
@@ -8488,17 +8488,19 @@ public:
         bool escapes_arena = false;
         {
             std::scoped_lock lock(alloc_storage_lock_);
-            const std::uint64_t owner = ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
+            const std::uint64_t owner =
+                cell_index < cell_arena_owner_.size() ? cell_arena_owner_[cell_index] : 0;
             if (owner != req_frame->id)
                 escapes_arena = true;
         }
         if (escapes_arena)
-            arena_promote_value(v, reason);
+            arena_promote_value(value, reason);
     }
     // Issue #5997 / #5998: commit a cell store with SATB (old edge + incoming
     // shade), explicit '() tracking (#4789), and card mark (#5744). Returns
     // true if the caller must invoke seal_workspace_value(v) outside any lock.
-    [[nodiscard]] bool commit_cell_store_barriers(std::size_t ci, const types::EvalValue& v) {
+    [[nodiscard]] bool commit_cell_store_barriers(std::size_t cell_index,
+                                                  const types::EvalValue& value) {
         bool root = false;
         const auto barrier = aura_gc_barrier_load();
         if ((barrier & kAuraGcBarrierSatb) != 0) [[unlikely]] {
@@ -8507,22 +8509,22 @@ public:
             // payload changes. Serializing that with the collector's cell walk
             // is the conservative path; the barrier is off for a pure loop.
             std::scoped_lock lock(alloc_storage_lock_);
-            gc_satb_write_slow(cells_.load_slot(CellSlotId::from_size(ci)));
-            inc_gc_satb_push(v);
-            (void)cells_.store_slot(CellSlotId::from_size(ci), v);
-            if (types::is_void(v))
-                note_cell_nil_assigned(ci);
-            root = cell_workspace_root_.get(ci);
+            gc_satb_write_slow(cells_.load_slot(CellSlotId::from_size(cell_index)));
+            inc_gc_satb_push(value);
+            (void)cells_.store_slot(CellSlotId::from_size(cell_index), value);
+            if (types::is_void(value))
+                note_cell_nil_assigned(cell_index);
+            root = cell_workspace_root_.get(cell_index);
         } else {
-            (void)cells_.store_slot(CellSlotId::from_size(ci), v);
-            if (types::is_void(v))
-                note_cell_nil_assigned(ci);
-            root = cell_workspace_root_.get(ci);
+            (void)cells_.store_slot(CellSlotId::from_size(cell_index), value);
+            if (types::is_void(value))
+                note_cell_nil_assigned(cell_index);
+            root = cell_workspace_root_.get(cell_index);
         }
         // Issue #5744: lock-free card mark for old->new cell writes (shares
         // the single #5736 barrier load above; immediate stores skip in 1 check).
         if ((barrier & kAuraGcBarrierCard) != 0) [[unlikely]]
-            gc_card_mark_cell(ci, v);
+            gc_card_mark_cell(cell_index, value);
         return root;
     }
     // Store v into cell ci (bounds-checked by the caller) and record a '()

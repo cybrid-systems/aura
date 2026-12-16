@@ -26,7 +26,8 @@ SITES: list[tuple[str, str, str, int]] = [
     ("src/compiler/evaluator_primitives_vector.cpp", '"vector-fill!"', "gc_satb_write_slow", 300),
     ("src/compiler/evaluator_primitives_vector.cpp", '"hash-set!"', "gc_satb_write_slow", 300),
     ("src/compiler/evaluator_primitives_vector.cpp", '"hash-remove!"', "gc_satb_write_slow", 300),
-    ("src/compiler/evaluator.ixx", "store_cell_value", "gc_satb_write_slow", 120),
+    ("src/compiler/evaluator.ixx", "commit_cell_store_barriers", "gc_satb_write_slow", 120),
+    ("src/compiler/evaluator.ixx", "store_cell_value", "commit_cell_store_barriers", 120),
     ("src/compiler/evaluator_eval_flat.cpp", '"env-set"', "arena_promote_value", 200),
     (
         "src/compiler/evaluator_security.cpp",
@@ -190,6 +191,7 @@ def run(root: Path) -> list[str]:
 def self_test() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         clone = Path(tmp) / "repo"
+        originals: dict[str, str] = {}
         for rel in {s[0] for s in SITES} | {
             "src/compiler/runtime_shared.h",
             "src/compiler/runtime_ssot.cpp",
@@ -197,14 +199,43 @@ def self_test() -> int:
             src = ROOT / rel
             dst = clone / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-        # Break one registered write path by removing its barrier call.
-        target = clone / "src/compiler/evaluator_primitives_pair.cpp"
-        text = target.read_text(encoding="utf-8").replace("gc_satb_write_slow", "/* removed */")
-        target.write_text(text, encoding="utf-8")
-        if not run(clone):
-            print("self-test FAILED: a removed barrier was not detected", file=sys.stderr)
-            return 1
+            text = src.read_text(encoding="utf-8")
+            originals[rel] = text
+            dst.write_text(text, encoding="utf-8")
+        # Every registered barrier and delegation must be load-bearing: removing
+        # any one of them must fail the check, not just the pair write path.
+        mutations = (
+            (
+                "src/compiler/evaluator_primitives_pair.cpp",
+                "gc_satb_write_slow",
+                "/* removed */",
+                "a removed pair barrier",
+            ),
+            (
+                "src/compiler/evaluator.ixx",
+                "gc_satb_write_slow",
+                "/* removed */",
+                "a removed cell SATB barrier",
+            ),
+            (
+                "src/compiler/evaluator.ixx",
+                "commit_cell_store_barriers(ci, v)",
+                "false /* removed delegation */",
+                "store_cell_value no longer calling commit_cell_store_barriers",
+            ),
+        )
+        for rel, old, new, label in mutations:
+            for orig_rel, text in originals.items():
+                (clone / orig_rel).write_text(text, encoding="utf-8")
+            target = clone / rel
+            text = originals[rel]
+            if old not in text:
+                print(f"self-test setup FAILED: {rel} lacks {old!r}", file=sys.stderr)
+                return 1
+            target.write_text(text.replace(old, new), encoding="utf-8")
+            if not run(clone):
+                print(f"self-test FAILED: {label} was not detected", file=sys.stderr)
+                return 1
     print("self-test OK")
     return 0
 
