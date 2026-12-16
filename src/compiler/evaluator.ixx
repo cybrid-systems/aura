@@ -3361,6 +3361,16 @@ public:
     // without exposing a reallocating contiguous buffer.
     const CellHeap& cells() const { return cells_; }
     CellHeap& cells() { return cells_; }
+    // Issue #6039: cells_.size() is the append-only slot high-water; reclaimed
+    // slots sit on cell_reuse_eval_ until alloc_cell pops one. Report the live
+    // slot count alongside the high-water so soak gates do not treat GC-window
+    // freelist misses as a leak. Snapshot both under the storage lock.
+    [[nodiscard]] std::pair<std::size_t, std::size_t> cell_counts() const {
+        std::scoped_lock lock(alloc_storage_lock_);
+        const std::size_t slots = cells_.size();
+        const std::size_t free_n = cell_reuse_eval_.size();
+        return {slots, slots > free_n ? slots - free_n : 0};
+    }
     const PairHeap& pairs() const { return pairs_; }
     PairHeap& pairs() { return pairs_; }
     // Issue #5476: the formatting helpers read these from the main thread
@@ -3690,6 +3700,13 @@ public:
         return switch_define_snaps_.size();
     }
     [[nodiscard]] std::size_t env_frame_count() const noexcept { return env_frames_.size(); }
+    // Issue #6039: live frames = published slots - reusable freelist entries.
+    // The slot count is the append-only high-water; expose both for alloc-stats.
+    [[nodiscard]] std::pair<std::size_t, std::size_t> env_frame_counts() const noexcept {
+        const std::size_t slots = env_frames_.size();
+        const std::size_t free_n = env_frame_reuse_.size();
+        return {slots, slots > free_n ? slots - free_n : 0};
+    }
     [[nodiscard]] std::uint64_t workspace_flat_generation() const noexcept {
         return workspace_flat_gen_.load(std::memory_order_acquire);
     }
@@ -7979,15 +7996,12 @@ public:
     // thread. Does NOT touch arena metrics — that's the caller's
     // job (CompilerService owns the arena + its counting MR).
     void refresh_env_arena_metrics(CompilerMetrics& m) const {
-        m.env_frames_size_total.store(env_frames_.size(), std::memory_order_relaxed);
-        // Issue #5057 AC4: live frames / high water / freelist hit-miss /
+        // Issue #5057 AC4 / #6039: live frames / high water / freelist hit-miss /
         // reclaimed, so a host can see the arena filling before it hits the
         // cap instead of only reading one count in the fatal message.
-        const std::size_t slots = env_frames_.size();
-        const std::size_t free_n = env_frame_reuse_.size();
-        m.env_frames_live_total.store(
-            static_cast<std::uint64_t>(slots > free_n ? slots - free_n : 0),
-            std::memory_order_relaxed);
+        const auto [slots, live] = env_frame_counts();
+        m.env_frames_size_total.store(slots, std::memory_order_relaxed);
+        m.env_frames_live_total.store(static_cast<std::uint64_t>(live), std::memory_order_relaxed);
         m.env_frames_high_water.store(env_frame_high_water_.load(std::memory_order_relaxed),
                                       std::memory_order_relaxed);
         m.env_frame_reuse_hits_total.store(env_frame_reuse_hits_.load(std::memory_order_relaxed),

@@ -1548,6 +1548,22 @@ namespace {
                            waste_ratio(capacity, used));
     }
 
+    // Issue #6039: the cell heap is an append-only slot pool. Keep used bytes
+    // as the allocated-slot high-water, report live_objects as reusable-pool
+    // live slots, and expose the high-water slot count separately.
+    void append_cells_sub(std::string& out, const char* name, std::uint64_t capacity,
+                          std::uint64_t used, std::uint64_t live, std::uint64_t high_water,
+                          bool first) {
+        if (!first)
+            out.push_back(',');
+        const std::uint64_t free_slots = high_water > live ? high_water - live : 0;
+        out += std::format("\"{}\":{{\"capacity\":{},\"used\":{},\"upstream_bytes\":0,"
+                           "\"alloc_calls\":0,\"live_objects\":{},\"high_water_objects\":{},"
+                           "\"free_slots\":{},\"waste_ratio\":{:.6f}}}",
+                           name, capacity, used, live, high_water, free_slots,
+                           waste_ratio(capacity, used));
+    }
+
     // Issue #5636: one JSON object. capacity_bytes is the sum of the three
     // rollup buckets (process_image, ast_arena, runtime_heap), which partition
     // RSS. The other subsystems are the breakdown inside runtime_heap.
@@ -1571,7 +1587,9 @@ namespace {
             static_cast<std::uint64_t>(ev.pairs().size()) * sizeof(Pair);
 
         const std::uint64_t cell_cap = ev.cells().account_bytes();
-        const std::uint64_t cell_used = static_cast<std::uint64_t>(ev.cells().size()) * 8;
+        const auto [cell_slots, cell_live] = ev.cell_counts();
+        const std::uint64_t cell_used = static_cast<std::uint64_t>(cell_slots) * 8;
+        const auto [env_slots, env_live] = ev.env_frame_counts();
 
         const std::uint64_t string_bytes = ev.string_heap_mut().account_bytes();
         const std::uint64_t string_live = static_cast<std::uint64_t>(ev.string_heap_size());
@@ -1623,7 +1641,8 @@ namespace {
             hash_slots = g_hash_tables.size();
         }
         out += std::format(
-            "{{\"switch_snaps\":{},\"env_frames\":{},\"closures\":{},\"pair_arena_owned\":{},"
+            "{{\"switch_snaps\":{},\"env_frames\":{},\"env_frames_live\":{},"
+            "\"env_frames_high_water\":{},\"closures\":{},\"pair_arena_owned\":{},"
             "\"pairs_free\":{},\"req_arena_depth\":{},\"hash_tables\":{},\"hash_"
             "free\":{},"
             "\"escape_gate_entries\":{},\"malloc_live_bytes\":{},\"malloc_mmap_bytes\":{},"
@@ -1632,7 +1651,7 @@ namespace {
             "\"tag_arity_buckets\":{},\"tag_arity_keys\":{},"
             "\"rss_bytes\":{},\"minor_faults\":{},\"capacity_bytes\":{},"
             "\"used_bytes\":{},\"waste_ratio\":{:.6f},\"subsystems\":{{",
-            ev.switch_define_snap_count(), ev.env_frame_count(), ev.closures_size(),
+            ev.switch_define_snap_count(), env_slots, env_live, env_slots, ev.closures_size(),
             static_cast<unsigned long long>(ev.pair_arena_owner_count()),
             static_cast<unsigned long long>(ev.pair_heap_free_slots()),
             static_cast<unsigned long long>(aura::req_arena::active_stack().depth),
@@ -1650,7 +1669,7 @@ namespace {
         append_sub(out, "pcv_heap", pcv, pcv, 0, 0, 0, false);
         append_sub(out, "ir_soa_slab", ir_bytes, ir_bytes, 0, ir_n, ir_n, false);
         append_sub(out, "runtime_pairs", pair_bytes, pair_used, 0, 0, ev.pairs().size(), false);
-        append_sub(out, "runtime_cells", cell_cap, cell_used, 0, 0, ev.cells().size(), false);
+        append_cells_sub(out, "runtime_cells", cell_cap, cell_used, cell_live, cell_slots, false);
         append_sub(out, "string_heap", string_bytes, string_bytes, 0, 0, string_live, false);
         append_sub(out, "fiber_nursery", fiber_b, fiber_b, 0, 0, fiber_live, false);
         append_sub(out, "name_res_by_node", name_bytes, name_bytes, 0, 0,

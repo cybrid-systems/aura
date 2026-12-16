@@ -201,6 +201,37 @@ class AllocStats(unittest.TestCase):
             _sub(self.before, "runtime_cells", "used"),
         )
 
+    def test_cells_and_env_frames_expose_live_and_high_water(self) -> None:
+        """Issue #6039: alloc-stats separates live slots from append-only high-water."""
+        proc = _run(
+            "(begin"
+            " (define (churn n)"
+            "   (let loop ((i 0))"
+            "     (if (< i n)"
+            "         (let ((a 0) (b 0))"
+            "           (set! a i)"
+            "           (set! b (+ a 1))"
+            "           (loop (+ i 1)))"
+            "         #f)))"
+            " (churn 20000)"
+            ' (display (stats:get "engine:alloc-stats")) (newline))'
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-1500:])
+        doc = _json_lines(proc.stdout)[-1]
+        cells = doc["subsystems"]["runtime_cells"]
+        self.assertIn("high_water_objects", cells)
+        self.assertIn("free_slots", cells)
+        self.assertEqual(int(cells["used"]), int(cells["high_water_objects"]) * 8)
+        self.assertGreaterEqual(int(cells["high_water_objects"]), int(cells["live_objects"]))
+        self.assertEqual(
+            int(cells["free_slots"]),
+            int(cells["high_water_objects"]) - int(cells["live_objects"]),
+        )
+        self.assertIn("env_frames_live", doc)
+        self.assertIn("env_frames_high_water", doc)
+        self.assertEqual(int(doc["env_frames"]), int(doc["env_frames_high_water"]))
+        self.assertGreaterEqual(int(doc["env_frames_high_water"]), int(doc["env_frames_live"]))
+
     def test_strings_grow(self) -> None:
         self.assertGreater(
             _sub(self.after, "string_heap", "used"),

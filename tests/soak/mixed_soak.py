@@ -7,7 +7,9 @@ workload writes. The verdict follows the issue's acceptance rule:
 
 * discard the first 30 minutes (or the first 25% of a shorter run),
 * least-squares RSS slope < 1 MiB/hour,
-* no heap field that only grows over the post-warmup window.
+* no live heap field that only grows over the post-warmup window,
+* no slot-pool high-water field that keeps growing through the final tail
+  (a bounded GC-window step stays flat and is reported as context only).
 
 The 72-hour form is the weekly acceptance run; the 2-hour form is the
 nightly one. Both use the same script:
@@ -75,9 +77,10 @@ def flatten(value: Any, prefix: str = "") -> dict[str, float]:
 
 # Live heap fields from engine:alloc-stats that may only grow if something
 # is retained. Counters (requests, reclaims, pauses) are intentionally
-# absent: they grow by design.
+# absent: they grow by design. Issue #6039: cells and env frames use their
+# live counts, not the append-only slot high-water.
 HEAP_KEYS = (
-    "env_frames",
+    "env_frames_live",
     "switch_snaps",
     "closures",
     "pair_arena_owned",
@@ -86,10 +89,22 @@ HEAP_KEYS = (
     "flat_live_nodes",
     "subsystems.ast_arena.used",
     "subsystems.runtime_pairs.used",
-    "subsystems.runtime_cells.used",
+    "subsystems.runtime_cells.live_objects",
     "subsystems.string_heap.used",
     "subsystems.name_res_by_node.used",
     "subsystems.type_registry.used",
+)
+
+# Issue #6039: append-only slot-pool high-water fields. A GC-window freelist
+# miss can ratchet these once and leave them flat for the rest of a 24h soak,
+# so they are reported and only gated when they keep climbing through the
+# final tail of the post-warmup window.
+HIGH_WATER_KEYS = (
+    "env_frames",
+    "env_frames_high_water",
+    "subsystems.runtime_cells.used",
+    "subsystems.runtime_cells.high_water_objects",
+    "subsystems.runtime_cells.capacity",
 )
 
 # alloc_account.hh documents these bytes as monotonic on purpose ("a free on
@@ -133,6 +148,38 @@ def growth_fields(rows: list[dict[str, float]], keys: tuple[str, ...]) -> dict[s
         non_decreasing = all(b >= a for a, b in zip(series[:-1], series[1:], strict=True))
         if non_decreasing and series[-1] > series[0]:
             found[key] = {"first": series[0], "last": series[-1], "growth": series[-1] - series[0]}
+    return found
+
+
+def sustained_growth_fields(
+    rows: list[dict[str, float]],
+    keys: tuple[str, ...],
+    tail_fraction: float = 0.25,
+) -> dict[str, dict[str, float]]:
+    """Issue #6039: growth still ratcheting through the final tail.
+
+    High-water slot pools only grow when a GC-window freelist miss appends a
+    slot; a bounded step ratchets once and stays flat. Fail only when the last
+    ``tail_fraction`` of post-warmup samples still shows at least two strict
+    increases, so a historic step is context while sustained growth fails.
+    """
+    if len(rows) < 3:
+        return {}
+    tail_count = max(3, int(len(rows) * tail_fraction))
+    tail = rows[-tail_count:]
+    found: dict[str, dict[str, float]] = {}
+    for key in keys:
+        series = [row[key] for row in tail if key in row]
+        if len(series) < 3:
+            continue
+        increases = sum(1 for a, b in zip(series[:-1], series[1:], strict=True) if b > a)
+        if increases >= 2 and series[-1] > series[0]:
+            found[key] = {
+                "first": series[0],
+                "last": series[-1],
+                "growth": series[-1] - series[0],
+                "tail_increases": float(increases),
+            }
     return found
 
 
@@ -233,6 +280,8 @@ def main() -> int:
     rss_slope = slope_per_hour(rss_points, warmup) / (1024 * 1024)
     heap_rows = [row for row in rows if row["t"] >= warmup]
     growing = growth_fields(heap_rows, HEAP_KEYS)
+    high_water_observed = growth_fields(heap_rows, HIGH_WATER_KEYS)
+    high_water_sustained = sustained_growth_fields(heap_rows, HIGH_WATER_KEYS)
     cumulative = growth_fields(heap_rows, CUMULATIVE_KEYS)
     try:
         workload = json.loads(latest.read_text())
@@ -254,7 +303,8 @@ def main() -> int:
     if not record_only:
         if not all(workload.get(k, 0) > 0 for k in ("rebinds", "trials", "heals")):
             failures.append("missing scheduled workload operation")
-        sampled = [r for r in heap_rows if r.get("rss", 0) > 0 and all(k in r for k in HEAP_KEYS)]
+        required = HEAP_KEYS + HIGH_WATER_KEYS
+        sampled = [r for r in heap_rows if r.get("rss", 0) > 0 and all(k in r for k in required)]
         expected = (args.hours * 3600 - warmup) / args.sample_seconds
         if len(sampled) < max(3, 0.9 * expected):
             failures.append("insufficient complete post-warmup RSS and live-heap samples")
@@ -265,6 +315,8 @@ def main() -> int:
         failures.append(f"RSS slope {rss_slope:.3f} MiB/h exceeds {args.rss_limit_mib_per_hour:.3f}")
     if growing:
         failures.append("monotonically growing heap fields: " + ", ".join(sorted(growing)))
+    if high_water_sustained:
+        failures.append("sustained high-water slot growth: " + ", ".join(sorted(high_water_sustained)))
 
     report = {
         "issue": 5722,
@@ -277,6 +329,8 @@ def main() -> int:
         "rss_slope_mib_per_hour": rss_slope,
         "rss_limit_mib_per_hour": args.rss_limit_mib_per_hour,
         "growing_heaps": growing,
+        "high_water_growth": high_water_observed,
+        "high_water_sustained_growth": high_water_sustained,
         "cumulative_growth": cumulative,
         "final": {
             "rebinds": workload.get("rebinds"),
@@ -303,11 +357,27 @@ def main() -> int:
         "",
     ]
     if growing:
-        lines += ["## Monotonic heap growth", ""]
+        lines += ["## Monotonic live-heap growth", ""]
         for key, info in sorted(growing.items()):
             lines.append(f"- `{key}`: {info['first']:.0f} -> {info['last']:.0f}")
+        lines.append("")
     else:
         lines += ["No monotonic live-heap growth after warmup.", ""]
+    if high_water_sustained:
+        lines += ["## Sustained high-water slot growth", ""]
+        for key, info in sorted(high_water_sustained.items()):
+            lines.append(
+                f"- `{key}`: {info['first']:.0f} -> {info['last']:.0f} ({info['tail_increases']:.0f} tail increases)"
+            )
+        lines.append("")
+    if high_water_observed:
+        lines += [
+            "## Slot-pool high-water (append-only; bounded steps are context, not gated)",
+            "",
+        ]
+        for key, info in sorted(high_water_observed.items()):
+            lines.append(f"- `{key}`: {info['first']:.0f} -> {info['last']:.0f}")
+        lines.append("")
     if cumulative:
         lines += [
             "## Cumulative accounting (monotonic by design, not gated)",

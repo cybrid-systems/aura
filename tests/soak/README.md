@@ -6,6 +6,12 @@ checks the issue's acceptance rule:
 - RSS slope after warmup < **1 MiB/hour** (OLS over `/proc/<pid>/status`
   `VmRSS`, first 30 minutes or 25% of a shorter run discarded);
 - no live heap field from `engine:alloc-stats` only grows after warmup.
+  Cells and env frames gate on their live counts (`runtime_cells.live_objects`,
+  `env_frames_live`), not their append-only slot high-water.
+- slot-pool high-water fields (`env_frames_high_water`,
+  `runtime_cells.high_water_objects`, `runtime_cells.used`) are reported as
+  context; a bounded GC-window step is not a leak, and they only gate when
+  growth keeps ratcheting through the final tail of the post-warmup window.
   The `alloc_account.hh` byte counters (`fiber_nursery`, `ir_soa_slab`,
   `pcv_heap`, `flat_ast_columns`, `runtime_heap`, tag/arity capacity) are
   monotonic by design and are reported separately, never gated.

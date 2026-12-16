@@ -13,7 +13,7 @@ PROCESS_TIER = "fast"
 # times, so a slow runner multiplies rather than adds: keep 2x headroom
 # over the worst observed run. Job budget is 50 min; the job runs ~20 min.
 PROCESS_TIMEOUT = 600
-PARTS = ("alloc_stats", "gc_blocked_wait", "error_store_reclaim", "fiber_reclaim_rss")
+PARTS = ("alloc_stats", "gc_blocked_wait", "error_store_reclaim", "fiber_reclaim_rss", "soak_gate")
 CASES = (
     (5636, "default cli reads arena and alloc stats", "alloc_stats.AllocStats.test_default_cli_reads_stats"),
     (
@@ -27,6 +27,26 @@ CASES = (
     (5636, "ir slab grows", "alloc_stats.AllocStats.test_ir_grows"),
     (5636, "pairs grow", "alloc_stats.AllocStats.test_pairs_grow"),
     (5636, "cells grow", "alloc_stats.AllocStats.test_cells_grow"),
+    (
+        6039,
+        "cells and env frames expose live and high water",
+        "alloc_stats.AllocStats.test_cells_and_env_frames_expose_live_and_high_water",
+    ),
+    (
+        6039,
+        "soak gate distinguishes bounded high water from live leak",
+        "soak_gate.MixedSoakGate.test_bounded_high_water_step_is_context",
+    ),
+    (
+        6039,
+        "soak gate flags sustained high water growth",
+        "soak_gate.MixedSoakGate.test_sustained_high_water_growth_fails",
+    ),
+    (
+        6039,
+        "soak gate flags retained live cells and env frames",
+        "soak_gate.MixedSoakGate.test_retained_cells_and_env_frames_fail_gate",
+    ),
     (5636, "strings grow", "alloc_stats.AllocStats.test_strings_grow"),
     (5636, "fiber nursery grows", "alloc_stats.AllocStats.test_fiber_grows"),
     (5636, "name res grows", "alloc_stats.AllocStats.test_name_res_grows"),
