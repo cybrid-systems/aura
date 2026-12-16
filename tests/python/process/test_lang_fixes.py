@@ -54,6 +54,11 @@ CASES = (
         "test_hot_native_prims_perf_and_fiber_sharing",
         "TestLangFixes.test_hot_native_prims_perf_and_fiber_sharing",
     ),
+    (
+        5996,
+        "test_remainder_guards_face_parity",
+        "TestLangFixes.test_remainder_guards_face_parity",
+    ),
 )
 
 CATCH_PROGRAM = """(display (try (raise "boom")
@@ -450,6 +455,49 @@ class TestLangFixes(unittest.TestCase):
             self.assertIn("shared_ok= #t", p.stdout)
             self.assertIn("top_len= 10", p.stdout)
             self.assertIn("((14 . 4242) (22 . 7777) (38 . 9999))", p.stdout)
+
+    def test_remainder_guards_face_parity(self) -> None:
+        # Issue #5996: PrimRemainder JIT inline must guard fixnum/zero/type
+        # like the interpreter/IR (no SIGFPE, no float-as-tagged-word math).
+        probe = (
+            "(define (show v) (display v) (newline))\n"
+            "(show (remainder 10 3))\n"
+            "(show (remainder -7 3))\n"
+            "(show (remainder 7 -3))\n"
+            "(show (remainder 5.5 2.0))\n"
+            "(show (remainder -4611686018427387904 3))\n"
+            "(show (remainder 4611686018427387903 2))\n"
+            "(show (try (remainder 5 0) (catch e e)))\n"
+            '(show (try (remainder "x" 2) (catch e e)))\n'
+            '(show (try (remainder 5 "x") (catch e e)))\n'
+            "(show (remainder 5 2))\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            (work / "rem.aura").write_text(probe)
+            faces = {}
+            for face, extra in (("direct", []), ("ir", ["--ir"]), ("jit", ["--jit"])):
+                proc = run_aura(["--quiet", "--preset", "dev", *extra, "rem.aura"], cwd=work)
+                self.assertEqual(proc.returncode, 0, f"{face}\n{proc.stderr[-800:]}")
+                faces[face] = proc
+            expected = faces["direct"].stdout
+            self.assertIn("remainder: division by zero", expected)
+            self.assertIn("remainder: expected number", expected)
+            for face in ("ir", "jit"):
+                self.assertEqual(faces[face].stdout, expected, face)
+                self.assertEqual(faces[face].returncode, faces["direct"].returncode, face)
+
+            # Uncaught divide-by-zero must be the canonical error, not SIGFPE
+            # and not a silent 0.
+            (work / "zero.aura").write_text("(display (remainder 5 0))\n(newline)\n")
+            zero = {}
+            for face, extra in (("direct", []), ("ir", ["--ir"]), ("jit", ["--jit"])):
+                proc = run_aura(["--quiet", "--preset", "dev", *extra, "zero.aura"], cwd=work)
+                zero[face] = proc
+                self.assertGreater(proc.returncode, 0, f"{face} crashed rc={proc.returncode}")
+                self.assertIn("division by zero", proc.stderr, face)
+            self.assertEqual(zero["jit"].returncode, zero["direct"].returncode)
+            self.assertEqual(zero["jit"].stdout, zero["direct"].stdout)
 
 
 def load_tests(loader, tests, pattern):

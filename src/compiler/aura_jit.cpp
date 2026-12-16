@@ -4945,6 +4945,15 @@ public:
                         return true;
                     }
                     case PrimRemainder: {
+                        // Issue #5996: the inline SRem assumes both operands
+                        // are fixnum-encoded and the divisor is non-zero;
+                        // tagged floats/strings or zero divisors produced
+                        // wrong values (or UB/SIGFPE) under --jit. Like
+                        // PrimQuotient, leave the JIT inline path to the
+                        // evaluator's canonical remainder primitive (type
+                        // coercion, division-by-zero error, overflow check).
+                        if (!aot_mode)
+                            break;
                         auto zero = irb->CreateICmpEQ(a2, c64(0));
                         auto rem = irb->CreateSRem(a1, a2);
                         auto safe = irb->CreateSelect(zero, c64(0), rem);
