@@ -34,7 +34,15 @@ def _env() -> dict[str, str]:
     return env
 
 
-def _run(source: str, *args: str, timeout: float = 30.0) -> subprocess.CompletedProcess[str]:
+def _run(
+    source: str,
+    *args: str,
+    timeout: float = 30.0,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    env = _env()
+    if extra_env:
+        env.update(extra_env)
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(source)
         path = f.name
@@ -43,7 +51,7 @@ def _run(source: str, *args: str, timeout: float = 30.0) -> subprocess.Completed
             [str(AURA_BIN), *args, path],
             capture_output=True,
             text=True,
-            env=_env(),
+            env=env,
             timeout=timeout,
         )
     finally:
@@ -212,6 +220,59 @@ class TestIssue4855TypeErrorNamesOperation(unittest.TestCase):
         self.assertIn("type mismatch", proc.stderr)
         self.assertIn("in +, argument 2", proc.stderr)
         self.assertIn("got String 'two'", proc.stderr)
+
+
+class TestIssue5997And5998RequestArenaCellPublish(unittest.TestCase):
+    """#5997 / #5998: overlay commit and atomic:update! publish through store_cell_value."""
+
+    def test_5997_overlay_commit_promotes_request_arena_and_tracks_nil(self) -> None:
+        source = r"""
+(set-code "(define x 0)\n(define s \"\")\n(define v (vector))\n(define items (list 1 2))\n#t")
+(eval-current)
+(display (with-request-arena (lambda ()
+  (mutate :overlay-begin)
+  (mutate :overlay-set! "x" (list 11 22 33))
+  (mutate :overlay-set! "s" (string-append "hello-" "5997"))
+  (mutate :overlay-set! "v" (vector 7 8 9))
+  (mutate :overlay-set! "items" '())
+  (mutate :overlay-define "fresh_5997" (list 1 2 3))
+  (mutate :overlay-commit))))
+(newline)
+(display (list 'pre x s (vector->list v) (null? items) items fresh_5997)) (newline)
+(gc-heap)
+(display (list 'post x s (vector->list v) (null? items) items fresh_5997)) (newline)
+"""
+        for poison in ("0", "1"):
+            with self.subTest(poison=poison):
+                proc = _run(source, "--preset", "dev", extra_env={"AURA_ARENA_POISON": poison})
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                expected = "(pre (11 22 33) hello-5997 (7 8 9) #t () (1 2 3))"
+                expected_post = "(post (11 22 33) hello-5997 (7 8 9) #t () (1 2 3))"
+                self.assertIn(expected, proc.stdout, proc.stdout)
+                self.assertIn(expected_post, proc.stdout, proc.stdout)
+
+    def test_5998_atomic_update_promotes_request_arena_and_tracks_nil(self) -> None:
+        source = r"""
+(set-code "(define x 0)\n(define s \"\")\n(define v (vector))\n(define items (list 1 2))\n#t")
+(eval-current)
+(with-request-arena (lambda ()
+  (atomic:update! "x" (lambda (old) (list 44 55)))
+  (atomic:update! "s" (lambda (old) (string-append "atom-" "5998")))
+  (atomic:update! "v" (lambda (old) (vector 9 10)))
+  (atomic:update! "items" (lambda (old) '()))
+  #t))
+(display (list 'pre x s (vector->list v) (null? items) items)) (newline)
+(gc-heap)
+(display (list 'post x s (vector->list v) (null? items) items)) (newline)
+"""
+        for poison in ("0", "1"):
+            with self.subTest(poison=poison):
+                proc = _run(source, "--preset", "dev", extra_env={"AURA_ARENA_POISON": poison})
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                expected = "(pre (44 55) atom-5998 (9 10) #t ())"
+                expected_post = "(post (44 55) atom-5998 (9 10) #t ())"
+                self.assertIn(expected, proc.stdout, proc.stdout)
+                self.assertIn(expected_post, proc.stdout, proc.stdout)
 
 
 if __name__ == "__main__":

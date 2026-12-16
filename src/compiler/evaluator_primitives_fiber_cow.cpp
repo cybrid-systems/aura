@@ -286,14 +286,18 @@ std::optional<std::size_t> fiber_cow_overlay_capture_define(Evaluator& ev, std::
     if (cell != 0) {
         // A second rebind of the same name inside one body keeps the fiber's
         // cell identity: still private, still one pointer swap at commit.
-        std::scoped_lock<std::recursive_mutex> lk(ev.cells_storage_mutex());
-        if (cell < ev.cells().size())
-            ev.cells()[static_cast<std::size_t>(cell)] = value;
+        // Issue #5997: route through store_cell_value so arena promotion,
+        // SATB, card marks, and explicit '() tracking are never bypassed.
+        if (cell < ev.cells_.size())
+            ev.store_cell_value(static_cast<std::size_t>(cell), value);
         else
             cell = 0;
     }
-    if (cell == 0)
+    if (cell == 0) {
         cell = static_cast<std::uint64_t>(ev.alloc_cell(value));
+        if (is_void(value))
+            ev.note_cell_nil_assigned(static_cast<std::size_t>(cell));
+    }
     reg.write_cell(owner, key, name, value, cell, aura::core::current_mutation_epoch());
     overlay_sync_tls(owner);
     return static_cast<std::size_t>(cell);
@@ -571,16 +575,35 @@ void RegSplitParts::register_fiber_overlay_primitives(
                     if (auto existing = ev.top_env().lookup_binding(name);
                         existing && is_cell(*existing)) {
                         const auto old_ci = as_cell_id(*existing);
-                        std::scoped_lock<std::recursive_mutex> lk(ev.cells_storage_mutex());
-                        if (old_ci < ev.cells().size()) {
-                            ev.cells()[static_cast<std::size_t>(old_ci)] = value;
+                        if (old_ci < ev.cells_.size()) {
+                            // Issue #5997: publish through store_cell_value (without
+                            // holding cells_storage_mutex across arena_promote_value)
+                            // so request-arena values are promoted out before exit,
+                            // SATB/card barriers fire, and '() is recorded.
+                            ev.store_cell_value(static_cast<std::size_t>(old_ci), value);
+                            ev.bump_cell_store_gen_5066();
                             return;
                         }
                     }
-                    const auto ci = private_cell != 0 && private_cell < ev.cells().size()
-                                        ? private_cell
-                                        : static_cast<std::uint64_t>(ev.alloc_cell(value));
+                    // Issue #5997: publishing a new top-level cell escapes any
+                    // active request arena. Detach/promote the cell itself and
+                    // store through store_cell_value so its payload and '()
+                    // tracking follow the same publish contract.
+                    std::uint64_t ci = 0;
+                    if (private_cell != 0 && private_cell < ev.cells_.size()) {
+                        ci = private_cell;
+                        if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+                            aura::req_arena::current_frame() != nullptr) {
+                            ev.arena_promote_value(make_cell(ci), "overlay-commit");
+                        }
+                        ev.store_cell_value(static_cast<std::size_t>(ci), value);
+                    } else {
+                        ci = static_cast<std::uint64_t>(
+                            ev.alloc_cell(value, /*attach_request_arena=*/false));
+                        ev.store_cell_value(static_cast<std::size_t>(ci), value);
+                    }
                     ev.top_env().bind(name, make_cell(ci));
+                    ev.bump_cell_store_gen_5066();
                 },
                 // #4715 follow-up: provenance record, appended under the registry
                 // lock so the audit trail lands in commit order.
@@ -724,14 +747,24 @@ void RegSplitParts::register_fiber_atomic_primitives(
                                            "atomic:update!: f is not a procedure of one argument");
                 if (is_error(*nv))
                     return *nv;
+                // Issue #5998: promote escaping request-arena values before
+                // taking atomic_rmw_mutex_4761() so the RMW lock never nests
+                // over arena_promote_value (hash_tables_mtx_ / alloc_storage_lock_).
+                ev.prepare_cell_store_arena(ci, *nv, "atomic-update");
+                bool committed = false;
+                bool workspace_root = false;
                 {
                     std::scoped_lock lk(atomic_rmw_mutex_4761());
                     if (ev.cells_.load_slot(CellSlotId::from_size(ci)) == old) {
-                        (void)ev.cells_.store_slot(CellSlotId::from_size(ci), *nv);
-                        if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
-                            ev.gc_card_mark_cell(ci, *nv);
-                        return *nv;
+                        workspace_root = ev.commit_cell_store_barriers(ci, *nv);
+                        committed = true;
                     }
+                }
+                if (committed) {
+                    if (workspace_root)
+                        ev.seal_workspace_value(*nv);
+                    ev.bump_cell_store_gen_5066();
+                    return *nv;
                 }
                 std::this_thread::yield();
             }

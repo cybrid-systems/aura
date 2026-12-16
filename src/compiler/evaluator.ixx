@@ -8474,35 +8474,41 @@ public:
         // so a concurrent grow of cells_ cannot move the mark.
         cell_nil_assigned_.set(ci);
     }
-    // Store v into cell ci (bounds-checked by the caller) and record a '()
-    // store (Issue #4789).
-    void store_cell_value(std::size_t ci, const types::EvalValue& v) {
-        // Issue #5740: cells_ is a stable-block CellHeap (#5476), so the
-        // payload write no longer needs alloc_storage_lock_ against
-        // alloc_cell's grow. The workspace-root and explicit-'() marks are
-        // stable-block bitmaps for the same reason. The lock remains only
-        // for the two GC barriers that synchronize with the collector:
-        // arena owner promotion and SATB. A plain local set! is lock-free.
-        bool root = false;
+    // Issue #5997 / #5998: promote `v` out of the active request arena when
+    // cell `ci` outlives it. Split from commit_cell_store_barriers() so RMW
+    // callers (atomic:update!) can run arena promotion before taking an outer
+    // mutex (preserving lock order with hash_tables_mtx_ / alloc_storage_lock_).
+    void prepare_cell_store_arena(std::size_t ci, const types::EvalValue& v,
+                                  const char* reason = "global-set") {
+        if ((aura_gc_barrier_load() & kAuraGcBarrierArena) == 0) [[likely]]
+            return;
+        auto* req_frame = aura::req_arena::current_frame();
+        if (req_frame == nullptr)
+            return;
         bool escapes_arena = false;
-        const auto barrier = aura_gc_barrier_load();
-        if ((barrier & kAuraGcBarrierArena) != 0) {
-            if (auto* req_frame = aura::req_arena::current_frame()) {
-                std::scoped_lock lock(alloc_storage_lock_);
-                const std::uint64_t owner =
-                    ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
-                if (owner != req_frame->id)
-                    escapes_arena = true;
-            }
+        {
+            std::scoped_lock lock(alloc_storage_lock_);
+            const std::uint64_t owner = ci < cell_arena_owner_.size() ? cell_arena_owner_[ci] : 0;
+            if (owner != req_frame->id)
+                escapes_arena = true;
         }
         if (escapes_arena)
-            arena_promote_value(v, "global-set");
-        if ((barrier & kAuraGcBarrierSatb) != 0) {
-            // SATB must enqueue the pre-store value before the payload
-            // changes. Serializing that with the collector's cell walk is
-            // the conservative path; the barrier is off for a pure loop.
+            arena_promote_value(v, reason);
+    }
+    // Issue #5997 / #5998: commit a cell store with SATB (old edge + incoming
+    // shade), explicit '() tracking (#4789), and card mark (#5744). Returns
+    // true if the caller must invoke seal_workspace_value(v) outside any lock.
+    [[nodiscard]] bool commit_cell_store_barriers(std::size_t ci, const types::EvalValue& v) {
+        bool root = false;
+        const auto barrier = aura_gc_barrier_load();
+        if ((barrier & kAuraGcBarrierSatb) != 0) [[unlikely]] {
+            // SATB must enqueue the pre-store value (and shade the incoming
+            // value for already-scanned cells, #5987/#5997/#5998) before the
+            // payload changes. Serializing that with the collector's cell walk
+            // is the conservative path; the barrier is off for a pure loop.
             std::scoped_lock lock(alloc_storage_lock_);
             gc_satb_write_slow(cells_.load_slot(CellSlotId::from_size(ci)));
+            inc_gc_satb_push(v);
             (void)cells_.store_slot(CellSlotId::from_size(ci), v);
             if (types::is_void(v))
                 note_cell_nil_assigned(ci);
@@ -8515,11 +8521,23 @@ public:
         }
         // Issue #5744: lock-free card mark for old->new cell writes (shares
         // the single #5736 barrier load above; immediate stores skip in 1 check).
-        if ((barrier & kAuraGcBarrierCard) != 0)
+        if ((barrier & kAuraGcBarrierCard) != 0) [[unlikely]]
             gc_card_mark_cell(ci, v);
+        return root;
+    }
+    // Store v into cell ci (bounds-checked by the caller) and record a '()
+    // store (Issue #4789).
+    void store_cell_value(std::size_t ci, const types::EvalValue& v) {
+        // Issue #5740: cells_ is a stable-block CellHeap (#5476), so the
+        // payload write no longer needs alloc_storage_lock_ against
+        // alloc_cell's grow. The workspace-root and explicit-'() marks are
+        // stable-block bitmaps for the same reason. The lock remains only
+        // for the two GC barriers that synchronize with the collector:
+        // arena owner promotion and SATB. A plain local set! is lock-free.
+        prepare_cell_store_arena(ci, v, "global-set");
         // Issue #5190: the walk happens outside the lock. A workspace cell
         // makes every hash reachable from v require Mutate.
-        if (root)
+        if (commit_cell_store_barriers(ci, v))
             seal_workspace_value(v);
     }
     // Issue #5909: pin a cell SLOT that no Env names for as long as the

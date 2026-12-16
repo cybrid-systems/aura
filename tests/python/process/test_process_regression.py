@@ -97,6 +97,16 @@ CASES = (
         "reg_fiber_cow.TestIssue4855TypeErrorNamesOperation.test_4855_arith_error_names_op_and_argument",
     ),
     (
+        5997,
+        "test_5997_overlay_commit_promotes_request_arena_and_tracks_nil",
+        "reg_fiber_cow.TestIssue5997And5998RequestArenaCellPublish.test_5997_overlay_commit_promotes_request_arena_and_tracks_nil",
+    ),
+    (
+        5998,
+        "test_5998_atomic_update_promotes_request_arena_and_tracks_nil",
+        "reg_fiber_cow.TestIssue5997And5998RequestArenaCellPublish.test_5998_atomic_update_promotes_request_arena_and_tracks_nil",
+    ),
+    (
         4847,
         "test_4847_agent_join_exits_clean",
         "reg_orch_pipeline.TestIssueBatch4847To4858.test_4847_agent_join_exits_clean",
