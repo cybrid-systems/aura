@@ -59,6 +59,8 @@ extern "C" std::int64_t aura_alloc_pair(std::int64_t car, std::int64_t cdr);
 // Issue #3988: production opcode-stride hold-budget poll (strong in
 // evaluator_fiber_mutation.cpp; weak 0 in fiber_bridge / stubs).
 extern "C" int aura_jit_poll_hold_budget_safepoint() noexcept;
+// Issue #6019: scheduler cooperative timeslice poll (weak: light-link IR tests).
+extern "C" void aura_scheduler_fiber_preempt_poll() noexcept __attribute__((weak));
 // Issue #4747: plain (non-fiber-segment) tree-walker threads on OTHER threads
 // — see the definition in evaluator_eval_flat.cpp. Weak no-op (0) in
 // light-link units that do not link the evaluator.
@@ -3699,6 +3701,9 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 return std::unexpected(Diagnostic{ErrorKind::InternalError,
                                                   "hold-budget-cancel: outermost force-released"});
             }
+            if ((opcode_poll_n % kHoldBudgetOpcodePollStride) == 0 &&
+                aura_scheduler_fiber_preempt_poll != nullptr)
+                aura_scheduler_fiber_preempt_poll();
             // Issue #4459: sweep only between instructions. The local counter
             // is a compare; the evaluator pair/vector counter is polled on
             // the same stride as the hold-budget check.

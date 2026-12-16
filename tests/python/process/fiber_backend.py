@@ -43,6 +43,16 @@ SLEEP_POLL_SRC = """
 (display "DONE") (newline)
 """
 
+PREEMPT_SRC = """
+(define stop #f)
+(define spin (fiber:spawn (lambda () (let loop () (if stop 0 (loop))))))
+(fiber:sleep 10)
+(define t0 (monotonic-ms))
+(define v (fiber:join (fiber:spawn (lambda () 42))))
+(set! stop #t)
+(display v) (display " ") (display (- (monotonic-ms) t0)) (newline)
+"""
+
 PRESET_PROD_QUERY_SRC = """
 (display (query :fiber-backend))
 (newline)
@@ -138,6 +148,28 @@ class FiberBackend5919(unittest.TestCase):
         r = self._run_file(CAP_SRC, ["--fiber-backend=thread", "--fiber-threads=6"])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.splitlines()[0], "6")
+
+    def test_cpu_bound_fiber_preempted_for_short_fiber(self) -> None:
+        # Issue #6019: a CPU-bound scheduler fiber must yield so an offload/
+        # short completion fiber on the same worker is not starved.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "preempt.aura"
+            path.write_text(PREEMPT_SRC)
+            try:
+                r = subprocess.run(
+                    [str(AURA_BIN), "--fiber-backend=scheduler", "--worker-threads=1", str(path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    env=_env(),
+                )
+            except subprocess.TimeoutExpired as exc:
+                self.fail(f"CPU-bound fiber starved short fiber: {exc}")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = [ln for ln in r.stdout.splitlines() if ln.strip()]
+        self.assertTrue(lines and lines[-1].startswith("42 "), r.stdout[-400:])
+        waited_ms = int(lines[-1].split()[1])
+        self.assertLess(waited_ms, 2000, f"short fiber waited {waited_ms}ms behind spin")
 
     def test_preset_prod_auto_selects_scheduler_backend(self) -> None:
         # Issue #6017: service preset uses the bounded M:N scheduler by

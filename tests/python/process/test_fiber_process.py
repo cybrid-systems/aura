@@ -206,6 +206,11 @@ CASES = (
         "prod preset auto-selects scheduler fiber backend",
         "fiber_backend.FiberBackend5919.test_preset_prod_auto_selects_scheduler_backend",
     ),
+    (
+        6019,
+        "CPU-bound scheduler fiber preempts for short completion fiber",
+        "fiber_backend.FiberBackend5919.test_cpu_bound_fiber_preempted_for_short_fiber",
+    ),
 )
 
 

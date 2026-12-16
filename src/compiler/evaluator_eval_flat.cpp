@@ -80,6 +80,28 @@ extern "C" bool aura_ext_host_push_if_needed(void* runtime, void* strings, void*
 extern "C" void aura_ext_host_pop() noexcept;
 extern "C" int aura_fiber_cancel_take_current() noexcept;
 
+// Issue #6019: cooperative scheduler-fiber time slice. Called from hot
+// interpreter loops; yields at most once per ~1 ms when the current fiber is
+// owned by an M:N scheduler so IO/health/offload completions are not starved.
+extern "C" void aura_scheduler_fiber_preempt_poll() noexcept {
+    auto* fiber = aura::serve::g_current_fiber;
+    if (fiber == nullptr || fiber->owner_sched() == nullptr)
+        return;
+    static thread_local std::uint64_t last_us = 0;
+    const std::uint64_t now_us = aura::gc_trace::now_steady_us();
+    if (last_us == 0) {
+        last_us = now_us;
+        return;
+    }
+    if (now_us - last_us < 1'000)
+        return;
+    last_us = now_us;
+    const bool prev_soft = fiber->soft_window_yield_allowed();
+    fiber->set_soft_window_yield_allowed(true);
+    aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
+    fiber->set_soft_window_yield_allowed(prev_soft);
+}
+
 namespace {
 // Issue #6018: throttle the O(live closures) closure-stamp backstop scan to at
 // most one per second; eager SweptClosureStamps drops cover normal sweeps.
@@ -17523,6 +17545,11 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // safepoint per node is the park; the second pair used to repeat the
     // same two loads on the miss path (Issue #5532).
     tw_stw_safepoint();
+    // Issue #6019: sample the cooperative scheduler timeslice once per
+    // 256 node visits; the hook yields at most once per ~1ms.
+    static thread_local std::uint32_t sched_preempt_poll = 0;
+    if ((++sched_preempt_poll & 0xFFu) == 0)
+        aura_scheduler_fiber_preempt_poll();
     // Issue #5742 / #5927: one budget sample every 1024 visits (plus the
     // IR / scheduler / JIT call sites that never reach this back-edge).
     sample_heap_budget();
