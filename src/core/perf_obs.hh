@@ -674,42 +674,74 @@ inline std::uint64_t now_steady_us() noexcept {
 
 inline void record_fiber_block(std::uint64_t fiber_id, BlockCategory cat, std::string_view prim,
                                std::uint64_t dur_us) {
-    auto& s = state();
-    s.block_hists[static_cast<std::size_t>(cat)].record(dur_us);
+    auto& obs_state = state();
+    obs_state.block_hists[static_cast<std::size_t>(cat)].record(dur_us);
 
-    std::string key;
-    key.reserve(prim.size() + 28);
-    key += std::to_string(fiber_id);
-    key.push_back('|');
-    key += block_category_name(cat);
-    key.push_back('|');
-    key.append(prim.data(), prim.size());
+    // Perf-gate follow-up (#6016): the previous path built a heap-allocated
+    // std::string key on every call (1ms fiber:sleep poll loops burned ~1%
+    // CPU in to_string + map lookup). Cache the entry pointer per thread;
+    // unordered_map node addresses stay stable (no erase path) and entries
+    // are still mutated under block_mu.
+    struct FiberBlockCache {
+        const State* state = nullptr;
+        std::uint64_t fiber_id = 0;
+        BlockCategory cat = BlockCategory::Blocking;
+        std::string prim;
+        FiberBlockEntry* entry = nullptr;
+    };
+    static thread_local FiberBlockCache cache;
+    if (cache.state != &obs_state || cache.fiber_id != fiber_id || cache.cat != cat ||
+        std::string_view(cache.prim) != prim) {
+        std::string key;
+        key.reserve(prim.size() + 28);
+        key += std::to_string(fiber_id);
+        key.push_back('|');
+        key += block_category_name(cat);
+        key.push_back('|');
+        key.append(prim.data(), prim.size());
 
-    std::scoped_lock lock(s.block_mu);
-    auto it = s.block_entries.find(key);
-    if (it != s.block_entries.end()) {
-        auto& e = it->second;
-        e.count += 1;
-        e.total_us += dur_us;
-        if (dur_us > e.max_us)
-            e.max_us = dur_us;
-    } else if (s.block_entries.size() < State::kMaxBlockEntries) {
-        s.block_entries.emplace(
-            std::move(key), FiberBlockEntry{fiber_id, cat, std::string(prim), 1, dur_us, dur_us});
-    } else {
-        std::string other_key = "0|";
-        other_key += block_category_name(cat);
-        other_key += "|<other>";
-        auto& e = s.block_entries[other_key];
-        e.fiber_id = 0;
-        e.category = cat;
-        if (e.prim.empty())
-            e.prim = "<other>";
-        e.count += 1;
-        e.total_us += dur_us;
-        if (dur_us > e.max_us)
-            e.max_us = dur_us;
+        std::scoped_lock lock(obs_state.block_mu);
+        auto found = obs_state.block_entries.find(key);
+        if (found != obs_state.block_entries.end()) {
+            auto& entry = found->second;
+            entry.count += 1;
+            entry.total_us += dur_us;
+            if (dur_us > entry.max_us)
+                entry.max_us = dur_us;
+            cache.entry = &entry;
+        } else if (obs_state.block_entries.size() < State::kMaxBlockEntries) {
+            auto inserted = obs_state.block_entries.emplace(
+                std::move(key),
+                FiberBlockEntry{fiber_id, cat, std::string(prim), 1, dur_us, dur_us});
+            cache.entry = &inserted.first->second;
+        } else {
+            std::string other_key = "0|";
+            other_key += block_category_name(cat);
+            other_key += "|<other>";
+            auto& entry = obs_state.block_entries[other_key];
+            entry.fiber_id = 0;
+            entry.category = cat;
+            if (entry.prim.empty())
+                entry.prim = "<other>";
+            entry.count += 1;
+            entry.total_us += dur_us;
+            if (dur_us > entry.max_us)
+                entry.max_us = dur_us;
+            cache.entry = &entry;
+        }
+        cache.state = &obs_state;
+        cache.fiber_id = fiber_id;
+        cache.cat = cat;
+        cache.prim.assign(prim.data(), prim.size());
+        return;
     }
+
+    std::scoped_lock lock(obs_state.block_mu);
+    auto& entry = *cache.entry;
+    entry.count += 1;
+    entry.total_us += dur_us;
+    if (dur_us > entry.max_us)
+        entry.max_us = dur_us;
 }
 
 struct FiberBlockScope {

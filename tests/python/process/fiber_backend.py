@@ -37,6 +37,12 @@ SERVICE_SRC = """
 (display sum) (newline)
 """
 
+SLEEP_POLL_SRC = """
+(fiber:spawn (lambda () (let loop () (fiber:sleep 1) (loop))))
+(fiber:sleep 3800)
+(display "DONE") (newline)
+"""
+
 CAP_SRC = """
 (define ok 0)
 (let loop ((i 0))
@@ -127,6 +133,48 @@ class FiberBackend5919(unittest.TestCase):
         r = self._run_file(CAP_SRC, ["--fiber-backend=thread", "--fiber-threads=6"])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.splitlines()[0], "6")
+
+    def test_thread_backend_sleep_poll_idle_cpu_bounded(self) -> None:
+        # Issue #6016: a thread-backend fiber polling (fiber:sleep 1) must
+        # sleep on the OS thread instead of spinning in Fiber::yield or
+        # sleep_for(0). Old busy-spin burned ~44-100% of a core here.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "poll.aura"
+            path.write_text(SLEEP_POLL_SRC)
+            proc = subprocess.Popen(
+                [str(AURA_BIN), "--fiber-backend=thread", str(path)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=_env(),
+            )
+            try:
+                time.sleep(0.4)
+
+                def _cpu_ticks() -> int:
+                    fields = Path(f"/proc/{proc.pid}/stat").read_text().split()
+                    return int(fields[13]) + int(fields[14])
+
+                c1 = _cpu_ticks()
+                t1 = time.monotonic()
+                time.sleep(3.0)
+                c2 = _cpu_ticks()
+                t2 = time.monotonic()
+            finally:
+                try:
+                    out, err = proc.communicate(timeout=30)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    out, err = proc.communicate()
+            self.assertEqual(proc.returncode, 0, out + err)
+            self.assertIn("DONE", out)
+            hz = os.sysconf("SC_CLK_TCK")
+            cpu_pct = ((c2 - c1) / hz) / max(t2 - t1, 1e-9) * 100.0
+            self.assertLess(
+                cpu_pct,
+                2.5,
+                f"idle sleep-1 poll used {cpu_pct:.2f}% of a core (busy-spin regression is ~100%)",
+            )
 
 
 if __name__ == "__main__":

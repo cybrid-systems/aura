@@ -250,12 +250,25 @@ void ac6005_ext_root_scope_contract() {
     CHECK(ctor != std::string::npos, "6005: ExtCallRootScope present");
     if (ctor != std::string::npos) {
         const auto win = aura::test::aura_source_block_after(ffi, ctor);
-        const auto frame = win.find("roots_.frame.emplace");
         const auto set = win.find("set_current_ext_roots(&roots_)");
-        CHECK(frame != std::string::npos && set != std::string::npos && frame < set,
-              "6005: Deferred ScopedFrame opens before publishing the root slot");
+        CHECK(set != std::string::npos, "6005: ExtCallRootScope publishes its roots slot");
         CHECK(win.find("ext_flush_roots(roots_)") != std::string::npos,
               "6005: destructor flushes pending roots before frame close");
+    }
+    // Perf-gate follow-up: the deferred ScopedFrame is opened lazily on
+    // the first host mint (allocation-free ext calls skip the registry
+    // lock), but must still open before make_string publishes the value.
+    const auto ensure = ffi.find("void ext_ensure_roots_frame()");
+    CHECK(ensure != std::string::npos && ffi.find("roots->frame.emplace(") != std::string::npos,
+          "6005: deferred ScopedFrame helper opens on first host mint");
+    const auto make_str = ffi.find("aura_ext_host_make_string(");
+    if (make_str != std::string::npos) {
+        const auto win = aura::test::aura_source_block_after(ffi, make_str);
+        const auto ensure_pos = win.find("ext_ensure_roots_frame()");
+        const auto mint_pos = win.find("ext_host_strings()->mint");
+        CHECK(ensure_pos != std::string::npos && mint_pos != std::string::npos &&
+                  ensure_pos < mint_pos,
+              "6005: make_string opens the Deferred frame before minting");
     }
     CHECK(ffi.find("if (auto* roots = t_ext_roots") == std::string::npos,
           "6005: fiber-mode flush no longer reads t_ext_roots directly");

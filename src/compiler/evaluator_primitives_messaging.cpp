@@ -147,6 +147,10 @@ namespace {
     enum class FiberCancelState : std::uint8_t { kNone = 0, kPending = 1, kDelivered = 2 };
     std::mutex s_fiber_cancel_mtx;
     std::unordered_map<int64_t, FiberCancelState> s_fiber_cancel;
+    // Fast-path guard for the common no-cancel case: safepoints poll every
+    // 1 ms in idle polling fibers, and a mutex+hash lookup there dominated
+    // the idle CPU. Counts entries in kPending state.
+    std::atomic<std::uint64_t> g_fiber_cancel_pending{0};
 
     // Thread-backend current body id. Scheduler fibers answer through
     // aura::serve::g_current_fiber instead (current_fiber_body_id).
@@ -178,7 +182,7 @@ extern "C" int aura_fiber_body_active() noexcept {
 // cancellation for non-blocking socket IO / wait-fd safepoints.
 extern "C" int aura_fiber_cancel_peek_current() noexcept {
     const auto fid = current_fiber_body_id();
-    if (fid != 0) {
+    if (fid != 0 && g_fiber_cancel_pending.load(std::memory_order_acquire) != 0) {
         std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
         auto it = s_fiber_cancel.find(fid);
         if (it != s_fiber_cancel.end() && it->second == FiberCancelState::kPending)
@@ -193,11 +197,12 @@ extern "C" int aura_fiber_cancel_peek_current() noexcept {
 extern "C" int aura_fiber_cancel_take_current() noexcept {
     bool cancelled = false;
     const auto fid = current_fiber_body_id();
-    if (fid != 0) {
+    if (fid != 0 && g_fiber_cancel_pending.load(std::memory_order_acquire) != 0) {
         std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
         auto it = s_fiber_cancel.find(fid);
         if (it != s_fiber_cancel.end() && it->second == FiberCancelState::kPending) {
             it->second = FiberCancelState::kDelivered;
+            g_fiber_cancel_pending.fetch_sub(1, std::memory_order_release);
             cancelled = true;
         }
     }
@@ -237,26 +242,36 @@ namespace {
         if (fid == 0)
             return;
         std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
-        s_fiber_cancel[fid] = FiberCancelState::kPending;
+        auto& state = s_fiber_cancel[fid];
+        if (state != FiberCancelState::kPending) {
+            state = FiberCancelState::kPending;
+            g_fiber_cancel_pending.fetch_add(1, std::memory_order_release);
+        }
     }
 
     // One-shot: consume a pending request. True iff this call is the
     // first safepoint to observe the request.
     bool fiber_cancel_take(int64_t fid) {
-        if (fid == 0)
+        if (fid == 0 || g_fiber_cancel_pending.load(std::memory_order_acquire) == 0)
             return false;
         std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
         auto it = s_fiber_cancel.find(fid);
         if (it == s_fiber_cancel.end() || it->second != FiberCancelState::kPending)
             return false;
         it->second = FiberCancelState::kDelivered;
+        g_fiber_cancel_pending.fetch_sub(1, std::memory_order_release);
         return true;
     }
 
     // Drop all bookkeeping for a finished/joined fiber.
     void fiber_cancel_forget(int64_t fid) {
         std::scoped_lock<std::mutex> lock(s_fiber_cancel_mtx);
-        s_fiber_cancel.erase(fid);
+        auto it = s_fiber_cancel.find(fid);
+        if (it != s_fiber_cancel.end()) {
+            if (it->second == FiberCancelState::kPending)
+                g_fiber_cancel_pending.fetch_sub(1, std::memory_order_release);
+            s_fiber_cancel.erase(it);
+        }
     }
 
     // The catchable condition a cancelled fiber observes. Single source
@@ -362,6 +377,9 @@ namespace {
     inline constexpr std::size_t kFiberUnjoinedReadyCap = 1024;
     // guarded by s_thread_fiber_threads_mtx
     std::unordered_map<const void*, std::deque<std::int64_t>> s_thread_fiber_exited;
+    // Fast empty check for the 1 ms idle sleep poll: no exited note means
+    // reap_exited_thread_fibers needs no mutex/map lookup.
+    std::atomic<std::uint64_t> g_thread_fiber_exited_pending{0};
     // guarded by s_fiber_results_mtx
     std::unordered_map<const void*, std::deque<std::int64_t>> s_fiber_unjoined_order;
 
@@ -369,6 +387,7 @@ namespace {
         try {
             std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
             s_thread_fiber_exited[owner].push_back(fid);
+            g_thread_fiber_exited_pending.fetch_add(1, std::memory_order_release);
         } catch (...) {
             // [SILENCE-PRIM-#5446] best-effort at thread exit: without the
             // note the fiber is reclaimed by its join or by the drain.
@@ -376,6 +395,8 @@ namespace {
     }
 
     void reap_exited_thread_fibers(Evaluator& ev) noexcept {
+        if (g_thread_fiber_exited_pending.load(std::memory_order_acquire) == 0)
+            return;
         void* owner = static_cast<void*>(&ev);
         try {
             for (;;) {
@@ -390,6 +411,7 @@ namespace {
                     while (!exited.empty() && fid == 0) {
                         const std::int64_t candidate = exited.front();
                         exited.pop_front();
+                        g_thread_fiber_exited_pending.fetch_sub(1, std::memory_order_release);
                         auto it = s_thread_fiber_threads.find(candidate);
                         if (it == s_thread_fiber_threads.end())
                             continue; // joined or drained already
@@ -429,7 +451,13 @@ namespace {
         try {
             {
                 std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
-                s_thread_fiber_exited.erase(owner);
+                auto exited_it = s_thread_fiber_exited.find(owner);
+                if (exited_it != s_thread_fiber_exited.end()) {
+                    const auto n = static_cast<std::uint64_t>(exited_it->second.size());
+                    if (n != 0)
+                        g_thread_fiber_exited_pending.fetch_sub(n, std::memory_order_release);
+                    s_thread_fiber_exited.erase(exited_it);
+                }
             }
             std::scoped_lock<std::mutex> lock(s_fiber_results_mtx);
             auto oit = s_fiber_unjoined_order.find(owner);
@@ -2858,19 +2886,36 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                 const auto now = std::chrono::steady_clock::now();
                 if (now >= wake)
                     return make_bool(true);
-                const auto left =
-                    std::chrono::duration_cast<std::chrono::milliseconds>(wake - now).count();
-                if (self && channel_can_park_fiber()) {
+                // Ceil to ms: truncation turned a 1 ms sleep into sleep_for(0)
+                // and burned the whole millisecond spinning in this loop.
+                const auto left_ns =
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(wake - now).count();
+                const auto left_ms = (left_ns + 999'999) / 1'000'000;
+                // Issue #6016: only a real scheduler-owned fiber can park on
+                // a deadline; a thread-backend fiber has no owner scheduler
+                // and Fiber::yield is a no-op there, which turned every
+                // (fiber:sleep 1) poll into a busy spin. Fall through to the
+                // OS sleep path for thread backend bodies.
+                const bool scheduler_park = self != nullptr && self->deadline_park_supported() &&
+                                            aura::messaging::g_fiber_yield != nullptr &&
+                                            channel_can_park_fiber();
+                if (scheduler_park) {
                     self->set_state(aura::serve::FiberState::Waiting);
-                    self->set_park_deadline_ms(static_cast<int>(std::max<std::int64_t>(1, left)));
+                    self->set_park_deadline_ms(
+                        static_cast<int>(std::max<std::int64_t>(1, left_ms)));
                     aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
                     self->clear_park_deadline();
                     self->set_state(aura::serve::FiberState::Running);
                 } else {
                     {
                         TwPlainPark park_5274; // #5274: certified park across the blocking wait
-                        std::this_thread::sleep_for(
-                            std::chrono::milliseconds(std::min(left, kSliceMs)));
+                        // For 1 ms polls sleep_until the exact deadline: a
+                        // sleep_for(ceil) iteration that wakes a few us early
+                        // ran a second 1 ms sleep (~2.9 ms wall per call).
+                        if (left_ms > kSliceMs)
+                            std::this_thread::sleep_for(std::chrono::milliseconds(kSliceMs));
+                        else
+                            std::this_thread::sleep_until(wake);
                     }
                     // Issue #5915: this plain thread is the idle parent a
                     // long-lived server's fiber bodies defer collection to

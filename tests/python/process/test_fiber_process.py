@@ -196,6 +196,11 @@ CASES = (
         "pure string channel recv survives concurrent incremental GC",
         "fiber_channel_wait.FiberChannelString6004.test_pure_string_recv_survives_concurrent_incremental_gc",
     ),
+    (
+        6016,
+        "thread backend fiber:sleep 1 polling idle CPU bounded",
+        "fiber_backend.FiberBackend5919.test_thread_backend_sleep_poll_idle_cpu_bounded",
+    ),
 )
 
 
