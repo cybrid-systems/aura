@@ -126,6 +126,20 @@
         (reverse acc)
         (loop (cdr xs) (- n 1) (cons (car xs) acc))))))
 
+(define wh-audit-cap 256)
+
+; Newest-first view of the server fiber's fixed audit ring.
+(define (wh-audit-list st n)
+  (let* ((count (hash-ref st "audit-count" 0))
+         (limit (if (or (not (number? n)) (< n 0)) 0 (if (> n count) count n)))
+         (ring (hash-ref st "audit-ring"))
+         (pos (hash-ref st "audit-pos" 0)))
+    (let loop ((j (- limit 1)) (acc (list)))
+      (if (< j 0)
+        acc
+        (let ((idx (modulo (+ (- pos 1) (- j) wh-audit-cap) wh-audit-cap)))
+          (loop (- j 1) (cons (vector-ref ring idx) acc)))))))
+
 ; Wait up to ms for a message on a channel the caller owns.
 (define (wh-await ch ms)
   (let ((deadline (+ (monotonic-ms) ms)))
@@ -1033,7 +1047,13 @@
     (let ((rec (channel:try-recv (hash-ref s "audit-ch"))))
       (if (hash? rec)
         (begin
-          (hash-set! st "audit" (wh-first (cons rec (hash-ref st "audit")) 256))
+          (let ((pos (hash-ref st "audit-pos" 0))
+                (count (hash-ref st "audit-count" 0)))
+            (vector-set! (hash-ref st "audit-ring") pos rec)
+            (hash-set! st "audit-pos" (modulo (+ pos 1) wh-audit-cap))
+            (if (< count wh-audit-cap)
+              (hash-set! st "audit-count" (+ count 1))
+              #f))
           (pull-audit))
         #f)))
   ; Issue #5436: one exit retires one in-flight handler; which one does not
@@ -1056,7 +1076,7 @@
              (channel:send (car (cdr msg)) (list 'closed)))
             ((eq? (car msg) 'audit)
              (channel:send (car (cdr msg))
-                           (wh-first (hash-ref st "audit") (wh-int (car (cdr (cdr msg))) 256))))
+                           (wh-audit-list st (wh-int (car (cdr (cdr msg))) 256))))
             ((eq? (car msg) 'stop)
              (hash-set! st "stop" (car (cdr msg))))
             (else #f))
@@ -1093,7 +1113,7 @@
     (if (hash-ref st "stop")
       (begin
         (channel:send (hash-ref st "stop")
-                      (hash "audit" (hash-ref st "audit")
+                      (hash "audit" (wh-audit-list st wh-audit-cap)
                             "live" (hash-ref st "live")))
         #t)
       (begin
@@ -1116,7 +1136,9 @@
 
 (define (wh-serve s)
   (lambda ()
-    (let ((st (hash "audit" (list) "live" (list) "stop" #f)))
+    (let ((st (hash "audit-ring" (make-vector wh-audit-cap (hash))
+                    "audit-pos" 0 "audit-count" 0
+                    "live" (list) "stop" #f)))
       (let restart ()
         (try
           (wh-accept-run s st)
