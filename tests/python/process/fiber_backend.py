@@ -43,6 +43,11 @@ SLEEP_POLL_SRC = """
 (display "DONE") (newline)
 """
 
+PRESET_PROD_QUERY_SRC = """
+(display (query :fiber-backend))
+(newline)
+"""
+
 CAP_SRC = """
 (define ok 0)
 (let loop ((i 0))
@@ -133,6 +138,16 @@ class FiberBackend5919(unittest.TestCase):
         r = self._run_file(CAP_SRC, ["--fiber-backend=thread", "--fiber-threads=6"])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.splitlines()[0], "6")
+
+    def test_preset_prod_auto_selects_scheduler_backend(self) -> None:
+        # Issue #6017: service preset uses the bounded M:N scheduler by
+        # default; an explicit thread flag still wins.
+        r = self._run_file(PRESET_PROD_QUERY_SRC, ["--preset", "prod"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines()[-1], "1")
+        rt = self._run_file(PRESET_PROD_QUERY_SRC, ["--preset", "prod", "--fiber-backend=thread"])
+        self.assertEqual(rt.returncode, 0, rt.stdout + rt.stderr)
+        self.assertEqual(rt.stdout.splitlines()[-1], "2")
 
     def test_thread_backend_sleep_poll_idle_cpu_bounded(self) -> None:
         # Issue #6016: a thread-backend fiber polling (fiber:sleep 1) must

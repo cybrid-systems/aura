@@ -5326,7 +5326,9 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
     std::println(out, "  --keep-going (or AURA_KEEP_GOING=1) runs the remaining forms too.");
     std::println(out, "Fiber backend (file / 'aura run'):");
     std::println(out, "  --fiber-backend scheduler   M:N fibers on a worker pool (Linux epoll)");
-    std::println(out, "  --fiber-backend thread      one OS thread per fiber (default)");
+    std::println(
+        out,
+        "  --fiber-backend thread      one OS thread per fiber (default; prod uses scheduler)");
     std::println(out, "  --fiber-threads N           cap live thread-backend fiber threads (0 = "
                       "unlimited)");
     std::println(out, "  Also AURA_FIBER_BACKEND / AURA_FIBER_THREADS.");
@@ -5835,6 +5837,9 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     // file/`aura run` fiber backend; `--fiber-threads=N` caps the thread
     // fallback (AURA_FIBER_THREADS is the env form).
     bool fiber_backend_seen = false;
+    bool fiber_backend_auto = false;
+    bool fiber_backend_env_seen = false;
+    bool fiber_backend_env_auto = false;
     bool fiber_threads_seen = false;
     auto take_deny_4912 = [&](std::string_view list) {
         using aura::core::capability::Effect;
@@ -5989,8 +5994,13 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 }
                 if (v == "scheduler") {
                     out.fiber_backend_scheduler = true;
-                } else if (v == "thread" || v == "auto") {
+                    fiber_backend_auto = false;
+                } else if (v == "thread") {
                     out.fiber_backend_scheduler = false;
+                    fiber_backend_auto = false;
+                } else if (v == "auto") {
+                    out.fiber_backend_scheduler = false;
+                    fiber_backend_auto = true;
                 } else {
                     std::println(std::cerr, "error: unknown --fiber-backend '{}'", v);
                     std::println(std::cerr, "hint: --fiber-backend scheduler | thread | auto");
@@ -6130,10 +6140,15 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     if (!fiber_backend_seen) {
         if (const char* ev = std::getenv("AURA_FIBER_BACKEND"); ev && *ev) {
             const std::string_view sv(ev);
-            if (sv == "scheduler")
+            fiber_backend_env_seen = true;
+            if (sv == "scheduler") {
                 out.fiber_backend_scheduler = true;
-            else if (sv == "thread" || sv == "auto")
+            } else if (sv == "thread") {
                 out.fiber_backend_scheduler = false;
+            } else if (sv == "auto") {
+                out.fiber_backend_scheduler = false;
+                fiber_backend_env_auto = true;
+            }
         }
     }
     if (fold_oneshot_capabilities(out, all_input, source_from_argv, from_file_4909, keep_going_4909,
@@ -6143,6 +6158,15 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                                   entry_path_4912, soft_allow_list, rebind_grant_5885,
                                   broad_grant_5885) != 0)
         return out;
+    // Issue #6017: service preset (`--preset prod`) defaults to the bounded
+    // scheduler M:N backend so `std/webhook` / `std/websocket` connection
+    // fibers do not become one OS thread each. Explicit --fiber-backend or
+    // AURA_FIBER_BACKEND (including thread) still wins.
+#if AURA_HAVE_EPOLL
+    if (out.preset_4912 == "prod" && (fiber_backend_auto || fiber_backend_env_auto ||
+                                      (!fiber_backend_seen && !fiber_backend_env_seen)))
+        out.fiber_backend_scheduler = true;
+#endif
     out.strict_types_5943 = strict_types_5943;
     return out;
 }

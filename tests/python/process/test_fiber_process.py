@@ -201,6 +201,11 @@ CASES = (
         "thread backend fiber:sleep 1 polling idle CPU bounded",
         "fiber_backend.FiberBackend5919.test_thread_backend_sleep_poll_idle_cpu_bounded",
     ),
+    (
+        6017,
+        "prod preset auto-selects scheduler fiber backend",
+        "fiber_backend.FiberBackend5919.test_preset_prod_auto_selects_scheduler_backend",
+    ),
 )
 
 
