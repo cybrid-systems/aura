@@ -3916,8 +3916,12 @@ static void ac4519_checkpoint_heap_lock() {
     // supported face; AC2b/AC3 cover the restore critical sections.
     std::atomic<bool> stop{false};
     std::atomic<int> push_ok{0};
+    std::atomic<int> push_attempts{0};
+    std::atomic<int> pushers_started{0};
     auto pusher = [&] {
+        pushers_started.fetch_add(1, std::memory_order_release);
         while (!stop.load(std::memory_order_relaxed)) {
+            push_attempts.fetch_add(1, std::memory_order_relaxed);
             if (ev.push_string_heap(std::string(8, '\0')) >= 0)
                 push_ok.fetch_add(1, std::memory_order_relaxed);
         }
@@ -3927,11 +3931,23 @@ static void ac4519_checkpoint_heap_lock() {
         std::vector<std::thread> threads;
         for (int t = 0; t < 3; ++t)
             threads.emplace_back(pusher);
+        // pthread_create returns before the child runs: on a single-core
+        // schedule the 256-iteration save/commit loop could otherwise finish
+        // and set stop=true before any pusher enters its loop, leaving
+        // push_ok == 0. Wait until every pusher is scheduled, then require a
+        // pusher attempt to land while the save loop is live.
+        while (pushers_started.load(std::memory_order_acquire) < 3)
+            std::this_thread::yield();
         for (int i = 0; i < 256; ++i) {
             if (ev.save_panic_checkpoint())
                 ++saves;
             if (ev.has_panic_checkpoint())
                 ev.commit_panic_checkpoint(); // release the GC defer arm
+            if (i == 127) {
+                const auto attempts_at = push_attempts.load(std::memory_order_relaxed);
+                while (push_attempts.load(std::memory_order_acquire) == attempts_at)
+                    std::this_thread::yield();
+            }
         }
         stop.store(true, std::memory_order_relaxed);
         for (auto& th : threads)
