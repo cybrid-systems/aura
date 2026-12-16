@@ -22734,20 +22734,20 @@ public:
         return depth;
     }
     static bool& workspace_lock_phys_read_tls() noexcept {
-        static thread_local bool v = false;
-        return v;
+        static thread_local bool read_held = false;
+        return read_held;
     }
     static bool& workspace_lock_phys_write_tls() noexcept {
-        static thread_local bool v = false;
-        return v;
+        static thread_local bool write_held = false;
+        return write_held;
     }
     static std::uint32_t& workspace_lock_adopt_shared_count_tls() noexcept {
-        static thread_local std::uint32_t v = 0;
-        return v;
+        static thread_local std::uint32_t shared_adopt_count = 0;
+        return shared_adopt_count;
     }
     static std::uint32_t& workspace_lock_adopt_unique_count_tls() noexcept {
-        static thread_local std::uint32_t v = 0;
-        return v;
+        static thread_local std::uint32_t unique_adopt_count = 0;
+        return unique_adopt_count;
     }
     static void drain_workspace_adopt_layers_tls() noexcept {
         while (workspace_lock_adopt_depth_tls() > 0) {
@@ -22844,7 +22844,7 @@ public:
         bool adopted_ = false;
 
     public:
-        explicit WorkspaceSharedLock(Evaluator& ev) {
+        explicit WorkspaceSharedLock(Evaluator& evaluator) {
             if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
                 aura::compiler::lock_order::on_acquire(
                     aura::compiler::lock_order::Level::Workspace);
@@ -22852,7 +22852,7 @@ public:
                 return;
             }
             aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
-            lock_ = std::shared_lock<std::shared_mutex>(ev.workspace_mtx_);
+            lock_ = std::shared_lock<std::shared_mutex>(evaluator.workspace_mtx_);
         }
         ~WorkspaceSharedLock() {
             if (adopted_ || lock_.owns_lock()) {
@@ -22870,7 +22870,7 @@ public:
         bool adopted_ = false;
 
     public:
-        explicit WorkspaceUniqueLock(Evaluator& ev) {
+        explicit WorkspaceUniqueLock(Evaluator& evaluator) {
             if (aura::compiler::lock_order::is_held(aura::compiler::lock_order::Level::Workspace)) {
                 aura::compiler::lock_order::on_acquire(
                     aura::compiler::lock_order::Level::Workspace);
@@ -22878,7 +22878,7 @@ public:
                 return;
             }
             aura::compiler::lock_order::on_acquire(aura::compiler::lock_order::Level::Workspace);
-            lock_ = std::unique_lock<std::shared_mutex>(ev.workspace_mtx_);
+            lock_ = std::unique_lock<std::shared_mutex>(evaluator.workspace_mtx_);
         }
         ~WorkspaceUniqueLock() {
             if (adopted_ || lock_.owns_lock()) {
