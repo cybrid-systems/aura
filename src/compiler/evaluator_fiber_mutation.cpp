@@ -4202,6 +4202,40 @@ extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noex
     // only on first bind so release restores the true pre-resume tenant.
     // Off already returned above (mode==0) — zero extra under Soft.
     const auto qtid = f->quota_tenant_id() != 0 ? f->quota_tenant_id() : assigned;
+    // Issue #5999: if a prior resume TenantScope is already active on this
+    // thread, assigning `std::make_unique<TenantScope>(...)` directly
+    // constructed the replacement before destroying the old scope, so the old
+    // scope's release() overwrote the newly installed principal and quota TLS
+    // with the stale ambient snapshot (usually 0).
+    //
+    // Same Evaluator + same assigned tenant (e.g. mailbox try_pop/recv
+    // re-entry): keep the existing TenantScope intact (preserving its
+    // pre-resume ambient snapshot and any live in-guard session grants) and
+    // re-bind the Evaluator principal and quota TLS in place.
+    if (g_fiber_tenant_scope && g_fiber_tenant_scope->evaluator() == ev &&
+        g_fiber_tenant_scope->scope_tenant() == assigned) {
+        ev->set_tenant_principal(assigned, /*name=*/std::string_view{},
+                                 /*allow_cross=*/false);
+        if (qtid != 0 && qtid != aura::serve::kUnsetTenant) {
+            if (!g_fiber_quota_tenant_bound) {
+                g_fiber_prev_quota_tenant = aura::core::resource_quota::current_quota_tenant();
+                g_fiber_quota_tenant_bound = true;
+            }
+            aura::core::resource_quota::set_current_quota_tenant(qtid);
+        }
+        return;
+    }
+    // Different Evaluator or different tenant: release and destroy the prior
+    // scope BEFORE snapshotting/binding quota TLS and installing the new
+    // scope so the old scope's release() cannot clobber the replacement.
+    if (g_fiber_tenant_scope) {
+        g_fiber_tenant_scope->release();
+        g_fiber_tenant_scope.reset();
+        if (g_fiber_quota_tenant_bound) {
+            aura::core::resource_quota::set_current_quota_tenant(g_fiber_prev_quota_tenant);
+            g_fiber_quota_tenant_bound = false;
+        }
+    }
     if (qtid != 0 && qtid != aura::serve::kUnsetTenant) {
         if (!g_fiber_quota_tenant_bound) {
             g_fiber_prev_quota_tenant = aura::core::resource_quota::current_quota_tenant();
@@ -4209,12 +4243,18 @@ extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noex
         }
         aura::core::resource_quota::set_current_quota_tenant(qtid);
     }
-    // Install scope (release any prior scope first — defensive).
+    // Install scope (any prior scope was already released above — #5999).
     // Issue #2839: re-bind principal to assigned even after mismatch
     // (steal / keepalive / mailbox deliver re-entry).
     g_fiber_tenant_scope =
         std::make_unique<Evaluator::TenantScope>(*ev, assigned, /*name=*/std::string_view{},
                                                  /*allow_cross=*/false);
+    // Issue #3668 / #4279: TenantScope ctor calls set_tenant_principal(assigned),
+    // which may bind quota TLS to `assigned`; re-apply explicit `qtid` if the
+    // fiber's spawn-reserve quota tenant differs from `assigned`.
+    if (qtid != 0 && qtid != aura::serve::kUnsetTenant && qtid != assigned) {
+        aura::core::resource_quota::set_current_quota_tenant(qtid);
+    }
 }
 
 extern "C" void* aura_fiber_tenant_scope_evaluator_for_test() noexcept {

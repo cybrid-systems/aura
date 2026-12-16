@@ -8399,7 +8399,8 @@ private:
         EvalFlatCursor& cur, const aura::ast::NodeView& v, const Env& eval_env);
 
     ClosureId next_id() { return next_id_.fetch_add(1, std::memory_order_relaxed); }
-    [[nodiscard]] std::size_t alloc_cell(const types::EvalValue& v) {
+    [[nodiscard]] std::size_t alloc_cell(const types::EvalValue& v,
+                                         bool attach_request_arena = true) {
         // Issue #1397: push_back + size read MUST be atomic so the
         // returned index is stable across concurrent `fiber:spawn`
         // workers (which share the Evaluator). std::scoped_lock RAII
@@ -8410,7 +8411,7 @@ private:
         // the vector (and its buffer) from tracking a file-mode loop.
         std::scoped_lock lock(alloc_storage_lock_);
         note_sticky_young_cell_alloc();
-        auto* req_frame = aura::req_arena::current_frame();
+        auto* req_frame = attach_request_arena ? aura::req_arena::current_frame() : nullptr;
         if (req_frame == nullptr || req_frame->fiber_private) // #5761
             file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
         while (!cell_reuse_eval_.empty()) {
@@ -8442,6 +8443,7 @@ private:
         cells_.push_back(v);
         if (cell_on_freelist_eval_.size() < cells_.size())
             cell_on_freelist_eval_.resize(cells_.size(), 0);
+        cell_on_freelist_eval_[id] = 0;
         cell_nil_assigned_.clear(id);
         clear_workspace_cell_bit(id);
         if (cell_arena_owner_.size() < cells_.size())
@@ -8547,14 +8549,11 @@ public:
     [[nodiscard]] std::size_t alloc_scratch_cell(const types::EvalValue& value) {
         // Reusable scratch slot (the #5909 define-tier self cell between
         // calls). alloc_cell recycles freed ids so the heap does not grow one
-        // cell per native call; the caller detaches it from the request
-        // arena so only a sweep can reclaim it.
-        const auto cell_id = alloc_cell(value);
-        if (cell_id < cell_arena_owner_.size())
-            cell_arena_owner_[cell_id] = 0;
-        if (cell_id < cell_on_freelist_eval_.size())
-            cell_on_freelist_eval_[cell_id] = 0;
-        return cell_id;
+        // cell per native call; Issue #6000 detaches it from the request arena
+        // inside alloc_cell's alloc_storage_lock_ so cell_arena_owner_ /
+        // cell_on_freelist_eval_ are never accessed locklessly while another
+        // fiber resizes them.
+        return alloc_cell(value, /*attach_request_arena=*/false);
     }
     [[nodiscard]] std::shared_ptr<GcPinRegistry> gc_pin_registry() const noexcept {
         return gc_pin_registry_;
@@ -12577,6 +12576,7 @@ public:
         [[nodiscard]] Evaluator* evaluator() const noexcept { return ev_; }
         [[nodiscard]] std::uint32_t fiber_id() const noexcept { return fiber_id_; }
         [[nodiscard]] std::uint64_t previous_tenant() const noexcept { return prev_tenant_; }
+        [[nodiscard]] std::uint64_t scope_tenant() const noexcept { return scope_tenant_; }
 
     private:
         Evaluator* ev_ = nullptr;

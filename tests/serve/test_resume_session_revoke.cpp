@@ -22,8 +22,10 @@
 
 #include "compiler/observability_metrics.h"
 #include "core/capability_model.hh"
+#include "core/resource_quota.hh"
 #include "core/sandbox.hh"
 #include "serve/fiber.h"
+#include "serve/multi_fiber_mailbox.h"
 #include "serve/steal_safety.h"
 
 #include <atomic>
@@ -41,6 +43,7 @@ import aura.compiler.service;
 import aura.compiler.value;
 
 extern "C" void aura_fiber_install_tenant_scope_for_resume(void* fiber_ptr) noexcept;
+extern "C" void aura_fiber_release_tenant_scope_after_yield() noexcept;
 extern "C" void aura_evaluator_on_fiber_join(void* joined_fiber);
 extern "C" void aura_evaluator_on_fiber_join_session_revoke(void* joined_fiber);
 extern "C" void* aura_fiber_tenant_scope_evaluator_for_test() noexcept;
@@ -289,6 +292,95 @@ static void ac_tenant_scope_lifetime() {
           "scope: new Evaluator capability state survives replacing a dead scope");
     CHECK(aura_fiber_tenant_scope_evaluator_for_test() == &cs2.evaluator(),
           "scope: new TenantScope binds to the new Evaluator");
+    aura_fiber_release_tenant_scope_after_yield();
+}
+
+// Issue #5999: re-entrant aura_fiber_install_tenant_scope_for_resume (direct
+// double-install, mailbox try_pop/recv re-entry, and tenant replacement) must
+// never let the prior TenantScope's release() clobber the newly installed
+// principal or quota TLS back to ambient 0.
+static void ac5999_reentrant_tenant_scope_install() {
+    std::println("\n--- #5999: re-entrant TenantScope install preserves principal & quota ---");
+    reset_all();
+    set_mode(SandboxMode::Restricted);
+    aura::core::resource_quota::set_current_quota_tenant(0);
+    aura::core::bump_mutation_epoch(1);
+    const auto mid = aura::core::current_mutation_epoch();
+
+    using aura::core::resource_quota::current_quota_tenant;
+    using aura::core::resource_quota::set_current_quota_tenant;
+    using aura::serve::mf_mailbox::MailMessage;
+    using aura::serve::mf_mailbox::MultiFiberMailbox;
+    using aura::serve::mf_mailbox::PushStatus;
+
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    ev.set_effect_sandbox_mode(1); // Restricted
+    ev.set_capability_tenant_id(0);
+    set_current_quota_tenant(0);
+
+    // 1. Direct double install on the same fiber (exact #5999 repro).
+    constexpr std::uint64_t tenant = 44;
+    Fiber f([] {});
+    f.set_assigned_tenant_id(tenant);
+    aura_fiber_install_tenant_scope_for_resume(&f);
+    CHECK(ev.capability_tenant_id() == tenant, "#5999: first install binds principal 44");
+    CHECK(current_quota_tenant() == tenant, "#5999: first install binds quota tenant 44");
+
+    aura_fiber_install_tenant_scope_for_resume(&f);
+    CHECK(ev.capability_tenant_id() == tenant,
+          "#5999: re-entrant install keeps principal 44 (not clobbered to 0)");
+    CHECK(current_quota_tenant() == tenant,
+          "#5999: re-entrant install keeps quota tenant 44 (not clobbered to 0)");
+
+    // 2. Mailbox try_pop re-entry preserves principal, quota, and live in-guard grants.
+    grant_session(tenant, mid, "mut-5999-mailbox");
+    f.set_session_mid(mid);
+    MultiFiberMailbox mbx(/*high_water=*/16);
+    MailMessage msg;
+    msg.to_fiber = 0;
+    msg.payload = "ping-5999";
+    CHECK(mbx.push(std::move(msg)) == PushStatus::Ok, "#5999: mailbox push ok");
+    {
+        struct CurrentFiberGuard {
+            Fiber* prev;
+            explicit CurrentFiberGuard(Fiber* cur)
+                : prev(aura::serve::g_current_fiber) {
+                aura::serve::g_current_fiber = cur;
+            }
+            ~CurrentFiberGuard() { aura::serve::g_current_fiber = prev; }
+        } guard(&f);
+
+        MailMessage out;
+        CHECK(mbx.try_pop(out), "#5999: mailbox try_pop delivers message");
+        CHECK(out.payload == "ping-5999", "#5999: delivered payload matches");
+        CHECK(ev.capability_tenant_id() == tenant,
+              "#5999: mailbox try_pop re-entry keeps principal 44");
+        CHECK(current_quota_tenant() == tenant,
+              "#5999: mailbox try_pop re-entry keeps quota tenant 44");
+        CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 1,
+              "#5999: mailbox try_pop re-entry does not spuriously revoke in-guard grants");
+    }
+
+    // Releasing after yield restores true ambient 0 and cascades session grants.
+    aura_fiber_release_tenant_scope_after_yield();
+    CHECK(ev.capability_tenant_id() == 0, "#5999: release restores ambient principal 0");
+    CHECK(current_quota_tenant() == 0, "#5999: release restores ambient quota tenant 0");
+    CHECK(g_capability_registry().session_bound_entries_alive(tenant) == 0,
+          "#5999: final release revokes session grants");
+
+    // 3. Replacing an active scope with a DIFFERENT tenant releases old first
+    //    so new principal/quota survive and final release restores ambient 0.
+    Fiber f_other([] {});
+    f_other.set_assigned_tenant_id(55);
+    aura_fiber_install_tenant_scope_for_resume(&f);
+    CHECK(ev.capability_tenant_id() == tenant, "#5999 swap: tenant 44 installed");
+    aura_fiber_install_tenant_scope_for_resume(&f_other);
+    CHECK(ev.capability_tenant_id() == 55, "#5999 swap: tenant 55 survives replacing 44");
+    CHECK(current_quota_tenant() == 55, "#5999 swap: quota tenant 55 survives replacing 44");
+    aura_fiber_release_tenant_scope_after_yield();
+    CHECK(ev.capability_tenant_id() == 0, "#5999 swap: release restores true ambient 0");
+    CHECK(current_quota_tenant() == 0, "#5999 swap: release restores true ambient quota 0");
 }
 
 } // namespace
@@ -383,6 +475,7 @@ int run_test_resume_session_revoke_3320() {
     ac3320_3_dual_evaluator_chaos();
     ac3320_4_soft_zero_cost();
     ac_tenant_scope_lifetime();
+    ac5999_reentrant_tenant_scope_install();
     ac3320_5_source_cite();
     ac3563_1_join_done_revokes();
     ac3563_2_reclaimed_revokes_only();
