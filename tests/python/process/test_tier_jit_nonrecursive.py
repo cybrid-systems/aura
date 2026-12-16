@@ -25,6 +25,11 @@ PROCESS_TIER = "fast"
 CASES = (
     (5951, "non-recursive hot define compiles", "TierJitNonRecursive.test_nonrecursive_define_compiles"),
     (6021, "hash tier body compiles", "TierJitNonRecursive.test_hash_body_compiles"),
+    (
+        6021,
+        "non-recursive scalar prim tier body compiles",
+        "TierJitNonRecursive.test_nonrecursive_scalar_prim_compiles",
+    ),
 )
 
 PROBE_6021 = """\
@@ -36,6 +41,17 @@ PROBE_6021 = """\
       (loop (+ i 1) (+ acc (hash-length h) (if (hash-has-key? h 1) 1 0)))
       acc)))
 (display (probe h 50)) (newline)
+"""
+
+PROBE_6021_NONREC = """\
+(define h (hash 1 1))
+(define (probe-nr h) (+ (hash-length h) (if (hash-has-key? h 1) 1 0)))
+(define acc 0)
+(let loop ((i 0))
+  (if (< i 20000)
+      (begin (set! acc (+ acc (probe-nr h))) (loop (+ i 1)))
+      #f))
+(display acc) (newline)
 """
 
 PROBE = """\
@@ -109,6 +125,44 @@ class TierJitNonRecursive(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, text[-1200:])
             self.assertIn("100", proc.stdout or "", text[-1200:])
             self.assertIn("compiled", text, text[-1600:])
+            env["AURA_TIER_JIT"] = "0"
+            off = subprocess.run(
+                [str(AURA_BIN), str(probe), "--preset", "prod"],
+                cwd=workdir,
+                capture_output=True,
+                text=True,
+                timeout=PROCESS_TIMEOUT,
+                env=env,
+            )
+            self.assertEqual(off.returncode, 0, (off.stdout or "") + (off.stderr or ""))
+            self.assertEqual(off.stdout, proc.stdout)
+            self.assertNotIn("[tier4682]", off.stderr or "")
+
+    def test_nonrecursive_scalar_prim_compiles(self) -> None:
+        # Issue #6021: non-recursive hot defines using scalar-returning
+        # PrimCalls must reach the native tier.
+        with tempfile.TemporaryDirectory() as workdir:
+            probe = Path(workdir) / "probe_nonrec.aura"
+            probe.write_text(PROBE_6021_NONREC, encoding="utf-8")
+            env = dict(os.environ)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_TIER_JIT"] = "1"
+            env["AURA_TIER_JIT_HOT"] = "1"
+            env["AURA_TIER_JIT_SYNC"] = "1"
+            env["AURA_TIER_JIT_TRACE"] = "1"
+            env.pop("AURA_PIPELINE_STRICT", None)
+            proc = subprocess.run(
+                [str(AURA_BIN), str(probe), "--preset", "prod"],
+                cwd=workdir,
+                capture_output=True,
+                text=True,
+                timeout=PROCESS_TIMEOUT,
+                env=env,
+            )
+            text = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 0, text[-1200:])
+            self.assertIn("40000", proc.stdout or "", text[-1200:])
+            self.assertRegex(text, r"\[tier4682\].*probe-nr.*compiled", text[-2000:])
             env["AURA_TIER_JIT"] = "0"
             off = subprocess.run(
                 [str(AURA_BIN), str(probe), "--preset", "prod"],

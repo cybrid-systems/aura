@@ -752,20 +752,31 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                 case Op::ConstVoid:
                     job_zero_self_unsafe = true;
                     break;
+                case Op::HashRef:
+                    // Issue #6021: read-only hash lookup is lowered natively
+                    // by the JIT. Keep the zero-self guard: a returned heap
+                    // value can escape the native frame without a self cell.
+                    if (in.operands[0] >= f.local_count || in.operands[1] >= f.local_count ||
+                        in.operands[2] >= f.local_count)
+                        return tier_refuse_4682("HashRef slot out of range");
+                    job_zero_self_unsafe = true;
+                    break;
                 case Op::PrimCall: {
                     // Issue #6021: keep the proven pure list-read primitives
                     // and extend only with scalar-returning primitives on
-                    // pair/hash/vector inputs. Any PrimCall still marks a
-                    // zero-self body unsafe (heap results can escape the
-                    // native frame), matching the pre-existing #5965 rule.
-                    job_zero_self_unsafe = true;
+                    // pair/hash/vector inputs. Scalar-only PrimCalls are
+                    // safe for zero-self (non-recursive) bodies; ListRef can
+                    // return an escaping heap ref, so it keeps the #5965
+                    // zero-self-unsafe mark.
                     using aura::ir::PrimId;
                     const auto prim = static_cast<PrimId>(in.operands[0]);
                     switch (prim) {
+                        case PrimId::ListRef:
+                            job_zero_self_unsafe = true;
+                            break;
                         case PrimId::PairP:
                         case PrimId::NullP:
                         case PrimId::ListLength:
-                        case PrimId::ListRef:
                         case PrimId::HashLength:
                         case PrimId::HashHasKey:
                         case PrimId::VectorLength:

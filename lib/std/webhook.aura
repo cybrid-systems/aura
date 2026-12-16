@@ -145,6 +145,7 @@
 ; Methods that pass an authenticating server with no credentials. A write
 ; needs the hook's verdict, or a route that said "public" #t.
 (define wh-reads (list "GET" "HEAD" "OPTIONS"))
+(define wh-token-punct (list 33 35 36 37 38 39 42 43 45 46 94 95 96 124 126))
 
 (define (wh-reason status)
   (cond ((= status 100) "Continue")
@@ -189,7 +190,7 @@
   (or (and (>= c 48) (<= c 57))
       (and (>= c 65) (<= c 90))
       (and (>= c 97) (<= c 122))
-      (if (member c (list 33 35 36 37 38 39 42 43 45 46 94 95 96 124 126)) #t #f)))
+      (member c wh-token-punct)))
 
 (define (wh-header-name-ok? name)
   (and (string? name) (> (string-length name) 0)
@@ -210,13 +211,15 @@
 (define (wh-headers-ok? headers)
   (if (not (hash? headers))
     #f
-    (let loop ((ks (hash-keys headers)))
-      (if (null? ks)
-        #t
-        (let ((k (car ks)))
-          (if (and (wh-header-name-ok? k) (wh-header-value-ok? (hash-ref headers k)))
-            (loop (cdr ks))
-            #f))))))
+    (if (= (hash-length headers) 0)
+      #t
+      (let loop ((ks (hash-keys headers)))
+        (if (null? ks)
+          #t
+          (let ((k (car ks)))
+            (if (and (wh-header-name-ok? k) (wh-header-value-ok? (hash-ref headers k)))
+              (loop (cdr ks))
+              #f)))))))
 
 ; "Bearer <token>" against the expected token. Every code point is compared
 ; before the verdict, so the answer time does not reveal where two tokens
@@ -241,38 +244,62 @@
 
 ; The request head: request line + headers. → the request hash, or #f.
 (define (wh-parse-head head)
-  (let* ((lines (string-split head "\r\n"))
-         (first (if (pair? lines) (string-split (car lines) " ") (list))))
-    (if (or (not (= 3 (length first))) (not (string-prefix? (car (cdr (cdr first))) "HTTP/")))
+  ; Keep the header walk index-based: the old string-split path minted a
+  ; list of every header line and a second list for the request line on
+  ; every keep-alive request.
+  (let* ((n (string-length head))
+         (line-end0 (string-index head "\r\n" 0))
+         (line-end (if (< line-end0 0) n line-end0))
+         (body-start (if (< line-end0 0) n (+ line-end0 2)))
+         (line (substring head 0 line-end))
+         (sp1 (string-index line " " 0)))
+    (if (or (<= sp1 0) (>= sp1 (- line-end 1)))
       #f
-      (let* ((target (car (cdr first)))
-             (q (string-index target "?" 0))
-             (headers (let loop ((ls (cdr lines)) (h (hash)))
-                        (if (null? ls)
-                          h
-                          (let ((colon (string-index (car ls) ":" 0)))
-                            (loop (cdr ls)
-                                  (if (> colon 0)
-                                    (let ((name (string-downcase
-                                                  (string-trim (substring (car ls) 0 colon)))))
-                                      (hash-set h name
-                                                (let ((prior (hash-ref h name #f)))
-                                                  (if (string? prior)
-                                                    (string-append prior ", "
-                                                                   (string-trim (substring (car ls) (+ colon 1)
-                                                                                           (string-length (car ls)))))
-                                                    (string-trim (substring (car ls) (+ colon 1)
-                                                                            (string-length (car ls))))))))
-                                    h)))))))
-        (hash "method" (car first)
-              "path" (if (>= q 0) (substring target 0 q) target)
-              "query" (if (>= q 0) (string-drop target (+ q 1)) "")
-              "headers" headers
-              "body" ""
-              "content-length" 0
-              "version" (car (cdr (cdr first)))
-              "params" (hash)
-              "rest" "")))))
+      (let* ((sp2 (string-index line " " (+ sp1 1))))
+        (if (or (< sp2 0) (<= sp2 (+ sp1 1)) (>= sp2 (- line-end 1)))
+          #f
+          (let* ((method (substring line 0 sp1))
+                 (target (substring line (+ sp1 1) sp2))
+                 (version (substring line (+ sp2 1) (string-length line))))
+            (if (or (not (string-prefix? version "HTTP/"))
+                    (>= (string-index version " " 0) 0))
+              #f
+              (let* ((q (string-index target "?" 0))
+                     (headers
+                       (let loop ((pos body-start) (h (hash)))
+                         (if (>= pos n)
+                           h
+                           (let* ((next (string-index head "\r\n" pos))
+                                  (end (if (< next 0) n next))
+                                  (hdr (substring head pos end))
+                                  (colon (string-index hdr ":" 0)))
+                             (if (> colon 0)
+                               (let* ((raw-name (substring hdr 0 colon))
+                                      (rlen (string-length raw-name))
+                                      (name (string-downcase
+                                             (if (or (<= (string-ref raw-name 0) 32)
+                                                     (<= (string-ref raw-name (- rlen 1)) 32))
+                                               (string-trim raw-name)
+                                               raw-name)))
+                                      (value (string-trim
+                                              (substring hdr (+ colon 1) (string-length hdr))))
+                                      (prior (hash-ref h name #f)))
+                                 (hash-set! h name
+                                            (if (string? prior)
+                                              (string-append prior ", " value)
+                                              value))))
+                             (if (< next 0)
+                               h
+                               (loop (+ next 2) h)))))))
+                (hash "method" method
+                      "path" (if (>= q 0) (substring target 0 q) target)
+                      "query" (if (>= q 0) (string-drop target (+ q 1)) "")
+                      "headers" headers
+                      "body" ""
+                      "content-length" 0
+                      "version" version
+                      "params" (hash)
+                      "rest" "")))))))))
 
 ; Read one request. pending is bytes already pulled (a pipelined next
 ; message, or ""). idle? is the gap after a keep-alive response: a timeout
@@ -356,10 +383,15 @@
 
 ; "Connection: keep-alive, close" → token membership, case-insensitive.
 (define (wh-header-has-token? value token)
-  (let loop ((parts (string-split (string-downcase value) ",")))
-    (cond ((null? parts) #f)
-          ((string=? (string-trim (car parts)) token) #t)
-          (else (loop (cdr parts))))))
+  (if (or (not (string? value)) (= (string-length value) 0))
+    #f
+    (let ((v (string-trim (string-downcase value))))
+      (if (string=? v token)
+        #t
+        (let loop ((parts (string-split v ",")))
+          (cond ((null? parts) #f)
+                ((string=? (string-trim (car parts)) token) #t)
+                (else (loop (cdr parts)))))))))
 
 (define (wh-persist? s req)
   (let ((conn (wh-header req "connection"))
@@ -377,10 +409,12 @@
         (string=? n "connection"))))
 
 (define (wh-has-header? headers lower)
-  (let loop ((ks (hash-keys headers)))
-    (cond ((null? ks) #f)
-          ((string=? (string-downcase (car ks)) lower) #t)
-          (else (loop (cdr ks))))))
+  (if (or (not (hash? headers)) (= (hash-length headers) 0))
+    #f
+    (let loop ((ks (hash-keys headers)))
+      (cond ((null? ks) #f)
+            ((string=? (string-downcase (car ks)) lower) #t)
+            (else (loop (cdr ks)))))))
 
 ; Read the body the head announced. → the request, or a refusal response.
 ; Issue #5450: the body gets its own total read budget after the head.
@@ -434,15 +468,17 @@
 ; called with (lambda (text) ...) and each text is one chunk. HEAD sends the
 ; headers and does not run the stream. → bytes-accepted, or -1.
 (define (wh-extra-headers headers)
-  (let loop ((ks (hash-keys headers)) (acc ""))
-    (if (null? ks)
-      acc
-      (let ((k (car ks)))
-        (if (wh-hop-header? k)
-          (loop (cdr ks) acc)
-          (let ((v (wh-opt headers k "")))
-            (loop (cdr ks)
-                  (string-append acc k ": " (if (string? v) v (format "~a" v)) "\r\n"))))))))
+  (if (or (not (hash? headers)) (= (hash-length headers) 0))
+    ""
+    (let loop ((ks (hash-keys headers)) (acc ""))
+      (if (null? ks)
+        acc
+        (let ((k (car ks)))
+          (if (wh-hop-header? k)
+            (loop (cdr ks) acc)
+            (let ((v (wh-opt headers k "")))
+              (loop (cdr ks)
+                    (string-append acc k ": " (if (string? v) v (format "~a" v)) "\r\n")))))))))
 
 (define (wh-response-head status headers persist chunked body-bytes)
   (let ((type (if (wh-has-header? headers "content-type")

@@ -117,14 +117,14 @@
 ; tab, CR, LF, and the other C0 controls). Index-based O(1) stack.
 ; #5089: a code-32-only trim left the newline from read-file in the string.
 (define (string-trim s)
-  (define n (string-length s))
-  (let ((lo 0)
-        (hi n))
-    (while (lambda () (and (< lo hi) (<= (string-ref s lo) 32)))
-      (lambda () (set! lo (+ lo 1))))
-    (while (lambda () (and (> hi lo) (<= (string-ref s (- hi 1)) 32)))
-      (lambda () (set! hi (- hi 1))))
-    (substring s lo hi)))
+  ; One named-let state machine: the old two while thunks minted two
+  ; closure objects per call on every header/JSON trim path.
+  (let ((n (string-length s)))
+    (let loop ((lo 0) (hi n))
+      (cond
+        ((and (< lo hi) (<= (string-ref s lo) 32)) (loop (+ lo 1) hi))
+        ((and (> hi lo) (<= (string-ref s (- hi 1)) 32)) (loop lo (- hi 1)))
+        (else (substring s lo hi))))))
 
 ; ASCII-only case conversion (#5369): string-upcase and string-downcase
 ; are native primitives — one pass over the UTF-8 bytes, and the exports
