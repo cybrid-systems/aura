@@ -6,6 +6,7 @@ module;
 #include <cstring> // Issue #2166: memcpy for Moving densify
 #include <expected>
 #include <format>
+#include <map>
 #include <memory>
 #include <memory_resource>
 #include <mutex>
@@ -386,6 +387,181 @@ struct UninitByteBuf {
         size_ = bytes;
         cap_ = bytes;
     }
+};
+
+// Issue #6047: reclaimable slab resource for ASTArena. A monotonic
+// resource never reuses do_deallocate() blocks, so FlatAST/pmr vector
+// reallocations and temporary AST objects keep bumping into new pages of the
+// 8 MiB slab. This resource keeps freed ranges on a coalescing free list,
+// reuses them, and madvises fully-free pages back to the OS.
+class ArenaSlabResource final : public std::pmr::memory_resource {
+public:
+    ArenaSlabResource(std::byte* base, std::size_t cap, std::pmr::memory_resource* upstream)
+        : base_(base)
+        , cap_(cap)
+        , upstream_(upstream != nullptr ? upstream : std::pmr::new_delete_resource()) {
+        if (cap_ > 0)
+            free_.emplace(0, cap_);
+    }
+    ~ArenaSlabResource() override { release_upstream_(); }
+
+    void release() noexcept {
+        const std::scoped_lock lock(mtx_);
+        release_upstream_();
+        live_.clear();
+        free_.clear();
+        if (cap_ > 0)
+            free_.emplace(0, cap_);
+        (void)release_free_pages_locked_();
+    }
+
+    // Return fully-free pages in the slab to the OS. Partial pages stay
+    // resident; a page containing any live allocation is never advised.
+    std::size_t release_free_pages() noexcept {
+        const std::scoped_lock lock(mtx_);
+        return release_free_pages_locked_();
+    }
+
+private:
+    std::size_t release_free_pages_locked_() noexcept {
+#if defined(__linux__)
+        if (base_ == nullptr || free_.empty())
+            return 0;
+        long psz = ::sysconf(_SC_PAGESIZE);
+        if (psz <= 0)
+            psz = 4096;
+        const auto page = static_cast<std::uintptr_t>(psz);
+        const auto base_addr = reinterpret_cast<std::uintptr_t>(base_);
+        std::size_t released = 0;
+        for (const auto& [off, len] : free_) {
+            if (len < page)
+                continue;
+            const auto begin =
+                (base_addr + static_cast<std::uintptr_t>(off) + page - 1) & ~(page - 1);
+            const auto end =
+                (base_addr + static_cast<std::uintptr_t>(off) + static_cast<std::uintptr_t>(len)) &
+                ~(page - 1);
+            if (end <= begin)
+                continue;
+            if (::madvise(reinterpret_cast<void*>(begin), end - begin, MADV_DONTNEED) == 0)
+                released += end - begin;
+        }
+        return released;
+#else
+        return 0;
+#endif
+    }
+
+    struct FallbackBlock {
+        std::size_t bytes = 0;
+        std::size_t align = 0;
+    };
+
+    void* do_allocate(std::size_t bytes, std::size_t alignment) override {
+        const std::scoped_lock lock(mtx_);
+        if (bytes == 0)
+            bytes = 1;
+        if (alignment == 0 || (alignment & (alignment - 1)) != 0)
+            throw std::bad_alloc();
+        if (base_ != nullptr && !free_.empty()) {
+            const auto base_addr = reinterpret_cast<std::uintptr_t>(base_);
+            for (auto free_it = free_.begin(); free_it != free_.end(); ++free_it) {
+                const std::size_t off = free_it->first;
+                const std::size_t len = free_it->second;
+                const std::uintptr_t raw_addr = base_addr + static_cast<std::uintptr_t>(off);
+                const std::uintptr_t aligned_addr =
+                    (raw_addr + static_cast<std::uintptr_t>(alignment) - 1) &
+                    ~(static_cast<std::uintptr_t>(alignment) - 1);
+                const auto aligned_off = static_cast<std::size_t>(aligned_addr - base_addr);
+                const std::size_t prefix = aligned_off - off;
+                if (prefix > len || len - prefix < bytes)
+                    continue;
+                const std::size_t end_off = off + len;
+                const std::size_t alloc_end = aligned_off + bytes;
+                free_.erase(free_it);
+                if (prefix > 0)
+                    free_.emplace(off, prefix);
+                if (alloc_end < end_off)
+                    free_.emplace(alloc_end, end_off - alloc_end);
+                live_.emplace(aligned_off, bytes);
+                return base_ + aligned_off;
+            }
+        }
+        // Slab exhausted: fall back to the configured upstream. Freed
+        // fallback blocks return to upstream immediately.
+        void* ptr = upstream_->allocate(bytes, alignment);
+        fallback_.emplace(ptr, FallbackBlock{bytes, alignment});
+        return ptr;
+    }
+
+    void do_deallocate(void* ptr, std::size_t bytes, std::size_t /*alignment*/) override {
+        const std::scoped_lock lock(mtx_);
+        if (ptr == nullptr)
+            return;
+        if (bytes == 0)
+            bytes = 1;
+        const auto fallback_it = fallback_.find(ptr);
+        if (fallback_it != fallback_.end()) {
+            const FallbackBlock block = fallback_it->second;
+            upstream_->deallocate(ptr, block.bytes, block.align);
+            fallback_.erase(fallback_it);
+            return;
+        }
+        if (base_ == nullptr)
+            return;
+        const auto base_addr = reinterpret_cast<std::uintptr_t>(base_);
+        const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
+        if (addr < base_addr || addr + bytes > base_addr + cap_)
+            return;
+        const auto off = static_cast<std::size_t>(addr - base_addr);
+        const auto live = live_.find(off);
+        if (live == live_.end() || live->second != bytes)
+            return;
+        live_.erase(live);
+        const std::size_t end = off + bytes;
+        const auto next = free_.lower_bound(off);
+        if (next != free_.end() && next->first < end) {
+            // Keep the range without corrupting live allocations on an
+            // unexpected overlapping release.
+            return;
+        }
+        std::size_t merged_off = off;
+        std::size_t merged_end = end;
+        if (next != free_.begin()) {
+            const auto prev = std::prev(next);
+            if (prev->first + prev->second == off) {
+                merged_off = prev->first;
+                free_.erase(prev);
+            }
+        }
+        if (next != free_.end() && next->first == end) {
+            merged_end = next->first + next->second;
+            free_.erase(next);
+        }
+        free_.emplace(merged_off, merged_end - merged_off);
+        // Large transient AST buffers release pages promptly so a long soak
+        // does not keep the slab RSS high until the next compaction pass.
+        if (bytes >= 64uz * 1024)
+            (void)release_free_pages_locked_();
+    }
+
+    void release_upstream_() noexcept {
+        for (const auto& [block_ptr, block] : fallback_)
+            upstream_->deallocate(block_ptr, block.bytes, block.align);
+        fallback_.clear();
+    }
+
+    [[nodiscard]] bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
+        return this == &other;
+    }
+
+    std::byte* base_ = nullptr;
+    std::size_t cap_ = 0;
+    std::pmr::memory_resource* upstream_ = nullptr;
+    mutable std::mutex mtx_;
+    std::map<std::size_t, std::size_t> free_; // offset -> length, coalesced
+    std::map<std::size_t, std::size_t> live_; // offset -> byte length
+    std::unordered_map<void*, FallbackBlock> fallback_;
 };
 
 // ── SmallObjectPool — fixed-size class allocator ─────────────────
@@ -1861,7 +2037,7 @@ public:
                       std::pmr::memory_resource* upstream = std::pmr::new_delete_resource())
         : initial_size_(initial_size)
         , buffer_(initial_size)
-        , resource_(buffer_.data(), buffer_.size(), upstream)
+        , resource_(buffer_.data(), buffer_.cap_, upstream)
         // Issue #2004: mint a stable per-arena id at construction so
         // LifetimePin::invalidate_all_pins_for_arena(arena_id_) keys pin
         // invalidation to THIS arena (not all arenas).
@@ -2793,6 +2969,7 @@ public:
                 rebuild_resource_();
             }
         }
+        resource_.release_free_pages();
         std::size_t after = buffer_.size();
         std::size_t saved = (before > after) ? (before - after) : 0;
         // Issue #1519: compact never grows the buffer.
@@ -2885,6 +3062,7 @@ public:
                 rebuild_resource_();
             }
         }
+        resource_.release_free_pages();
         std::size_t after = buffer_.size();
         std::size_t saved = (before > after) ? (before - after) : 0;
         // Issue #300: always increment the defrag attempt
@@ -3969,6 +4147,7 @@ public:
                 stats_.total_compaction_saved += saved;
             }
         }
+        resource_.release_free_pages();
     }
 
     // Number of live tracked objects (for tests / diagnostics)
@@ -5188,7 +5367,7 @@ public:
 
     std::size_t initial_size_ = 0; // Issue #187: for shrink_to_fit()
     UninitByteBuf buffer_;         // Issue #5536: not value-initialized
-    std::pmr::monotonic_buffer_resource resource_;
+    ArenaSlabResource resource_;
     SmallObjectPool small_pool_;
     // GUARDED_BY(per-arena compact serial) — see ArenaStats #2381 contract.
     ArenaStats stats_;

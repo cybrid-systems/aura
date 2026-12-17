@@ -39,6 +39,7 @@
 
 #include "test_harness.hpp"
 
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -306,6 +307,31 @@ static void ac3269_5_source_and_linter() {
     CHECK(read_file("tests/compiler/test_issue_3269.cpp").empty(), "3269 AC5: no invent");
 }
 
+static void ac6047_slab_pages_returned() {
+    std::println("\n--- Issue #6047: ASTArena slab releases freed PMR pages ---");
+    aura::ast::ASTArena arena(8uz * 1024 * 1024);
+    auto alloc = arena.allocator();
+    constexpr std::size_t kBytes = 1024uz * 1024;
+    const std::size_t baseline = arena.resident_bytes();
+    auto* first = static_cast<std::byte*>(alloc.allocate(kBytes));
+    auto* second = static_cast<std::byte*>(alloc.allocate(kBytes));
+    std::memset(first, 0x5a, kBytes);
+    std::memset(second, 0xa5, kBytes);
+    const std::size_t before = arena.resident_bytes();
+    CHECK(before >= baseline + kBytes, "6047: touched PMR slab pages are resident");
+    alloc.deallocate(first, kBytes);
+    (void)arena.compact();
+    const std::size_t after = arena.resident_bytes();
+    std::println("  6047: baseline={} before={} after_first_free={}", baseline, before, after);
+    CHECK(after + 512uz * 1024 <= before, "6047: freed slab pages are returned to OS");
+    CHECK(second[kBytes - 1] == std::byte{0xa5}, "6047: live PMR allocation intact after reclaim");
+    alloc.deallocate(second, kBytes);
+    arena.reset();
+    const std::size_t after_reset = arena.resident_bytes();
+    std::println("  6047: resident after_reset={}", after_reset);
+    CHECK(after_reset <= baseline + 64uz * 1024, "6047: reset returns slab pages");
+}
+
 } // namespace aura_arena_defrag_concurrent_detail
 
 int main() {
@@ -343,6 +369,9 @@ int main() {
     f = stage_failures("3269-AC4", f);
     ac3269_5_source_and_linter();
     f = stage_failures("3269-AC5", f);
+    std::println("\n=== Issue #6047: ASTArena slab reclaim ===");
+    ac6047_slab_pages_returned();
+    f = stage_failures("6047-AC1", f);
 
     int failed = aura::test::g_failed;
     std::println("\n=== Issue #1390/#3269 arena defrag: {} ({} failures) ===",
