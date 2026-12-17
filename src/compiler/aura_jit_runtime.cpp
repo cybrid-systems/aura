@@ -8974,7 +8974,17 @@ void aura_newline() {
 // the v2 range check `v <= FLOAT_BIAS_VAL_2 && v > STRING_BIAS_VAL_2`
 // disambiguates).
 // Issue #1307 (P0): mutex — concurrent push_back + read was UB.
-static std::vector<double> g_float_pool;
+// Issue #6048: chunked atomically-published slots let readers load a boxed
+// float without the pool mutex; per-owner free stacks make reuse O(1).
+inline constexpr std::size_t kFloatChunkBits = 12;
+inline constexpr std::size_t kFloatChunkSize = std::size_t{1} << kFloatChunkBits;
+inline constexpr std::size_t kFloatChunkMask = kFloatChunkSize - 1;
+inline constexpr std::size_t kFloatMaxChunks = 1u << 16;
+struct FloatPoolChunk {
+    std::array<std::atomic<double>, kFloatChunkSize> vals;
+};
+inline std::atomic<FloatPoolChunk*> g_float_chunks[kFloatMaxChunks]{};
+inline std::atomic<std::size_t> g_float_pool_size{0};
 static std::mutex g_float_pool_mtx;
 // The float-pool face of the string/hash slot reclaim. A boxed float is an
 // index into this process-global pool; before this, every general-path float
@@ -9001,9 +9011,49 @@ static std::mutex g_float_pool_mtx;
 // definition across the whole process, matching g_float_pool's SSOT intent.
 inline std::vector<std::uint64_t> g_float_tenants;
 inline std::vector<std::uint8_t> g_float_on_freelist;
-inline std::vector<std::size_t> g_float_free_list;
+inline std::unordered_map<std::uint64_t, std::vector<std::size_t>> g_float_free_by_owner;
+inline std::size_t g_float_free_count = 0;
 inline std::vector<std::uint64_t> g_float_mint_serial;
 inline std::uint64_t g_float_mint_serial_next = 0;
+
+inline void float_resize_side_tables(std::size_t needed) {
+    if (g_float_tenants.size() < needed)
+        g_float_tenants.resize(needed, 0);
+    if (g_float_on_freelist.size() < needed)
+        g_float_on_freelist.resize(needed, 0);
+    if (g_float_mint_serial.size() < needed)
+        g_float_mint_serial.resize(needed, 0);
+}
+
+inline FloatPoolChunk* float_chunk_for_write(std::size_t idx) {
+    const std::size_t chunk_index = idx >> kFloatChunkBits;
+    if (chunk_index >= kFloatMaxChunks)
+        return nullptr;
+    auto* chunk = g_float_chunks[chunk_index].load(std::memory_order_relaxed);
+    if (chunk == nullptr) {
+        chunk = new FloatPoolChunk();
+        g_float_chunks[chunk_index].store(chunk, std::memory_order_release);
+    }
+    return chunk;
+}
+
+inline bool float_store(std::size_t idx, double value) {
+    auto* chunk = float_chunk_for_write(idx);
+    if (chunk == nullptr)
+        return false;
+    chunk->vals[idx & kFloatChunkMask].store(value, std::memory_order_relaxed);
+    return true;
+}
+
+inline double float_load(std::size_t idx) noexcept {
+    const std::size_t chunk_index = idx >> kFloatChunkBits;
+    if (chunk_index >= kFloatMaxChunks)
+        return 0.0;
+    auto* chunk = g_float_chunks[chunk_index].load(std::memory_order_acquire);
+    if (chunk == nullptr)
+        return 0.0;
+    return chunk->vals[idx & kFloatChunkMask].load(std::memory_order_relaxed);
+}
 
 // Owner / mint hooks declared in runtime_shared.h (strong defs in service.ixx,
 // weak stubs in aura_jit_prim_dispatch_stub.cpp / test_concurrent_stubs.cpp).
@@ -9013,41 +9063,26 @@ std::int64_t aura_alloc_float(double value) {
     {
         std::scoped_lock lock(g_float_pool_mtx);
         const std::uint64_t owner = aura_jit_float_owner_tenant();
-        bool reused = false;
-        // Reuse the most recently freed slot THIS owner minted. Scan from the
-        // back (LIFO keeps the working set hot) and skip foreign slots in
-        // place: a slot freed by session A must not be handed to session B
-        // (cross-tenant reuse would let B read A's box), but a foreign slot at
-        // the back must not starve A of its own deeper free slots either.
-        for (auto it = g_float_free_list.rbegin(); it != g_float_free_list.rend(); ++it) {
-            const std::size_t cand = *it;
-            if (cand >= g_float_pool.size())
-                continue;
-            if (cand < g_float_tenants.size() && g_float_tenants[cand] != owner)
-                continue; // foreign slot: leave it for its owner
-            if (cand < g_float_on_freelist.size())
-                g_float_on_freelist[cand] = 0;
-            g_float_pool[cand] = value;
-            idx = cand;
-            reused = true;
-            // erase the reverse-iterator's element (base() - 1).
-            g_float_free_list.erase(std::next(it).base());
-            break;
+        auto& bucket = g_float_free_by_owner[owner];
+        if (!bucket.empty()) {
+            idx = bucket.back();
+            bucket.pop_back();
+            if (g_float_free_count > 0)
+                --g_float_free_count;
+        } else {
+            idx = g_float_pool_size.load(std::memory_order_relaxed);
         }
-        if (!reused) {
-            idx = g_float_pool.size();
-            g_float_pool.push_back(value);
+        float_resize_side_tables(idx + 1);
+        if (!float_store(idx, value)) {
+            // Out of slot address space (2^28 slots); fall back to slot 0 as
+            // the old out-of-range read did.
+            idx = 0;
         }
-        if (g_float_tenants.size() <= idx)
-            g_float_tenants.resize(idx + 1, 0);
+        if (idx >= g_float_pool_size.load(std::memory_order_relaxed))
+            g_float_pool_size.store(idx + 1, std::memory_order_release);
         g_float_tenants[idx] = owner;
-        if (g_float_on_freelist.size() <= idx)
-            g_float_on_freelist.resize(idx + 1, 0);
         g_float_on_freelist[idx] = 0;
-        const std::uint64_t serial = ++g_float_mint_serial_next;
-        if (g_float_mint_serial.size() <= idx)
-            g_float_mint_serial.resize(idx + 1, 0);
-        g_float_mint_serial[idx] = serial;
+        g_float_mint_serial[idx] = ++g_float_mint_serial_next;
     }
     // Charge the reclaim window outside the pool lock: the hook takes the
     // owner Evaluator's own locks, and the pool lock is leaf-level.
@@ -9065,53 +9100,40 @@ void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out) {
     std::scoped_lock lock(g_float_pool_mtx);
     const std::uint64_t owner = aura_jit_float_owner_tenant();
     std::size_t k = 0;
+    const std::size_t pool = g_float_pool_size.load(std::memory_order_relaxed);
+    float_resize_side_tables(pool + n);
     auto stamp = [&](std::size_t idx) {
-        g_float_pool[idx] = values[k];
+        if (!float_store(idx, values[k]))
+            return;
         g_float_tenants[idx] = owner;
         g_float_on_freelist[idx] = 0;
         g_float_mint_serial[idx] = ++g_float_mint_serial_next;
         out[k] = aura::compiler::types::make_float_raw_v2(static_cast<std::uint64_t>(idx));
         ++k;
     };
-    const std::size_t pool = g_float_pool.size();
-    if (g_float_tenants.size() < pool)
-        g_float_tenants.resize(pool, 0);
-    if (g_float_on_freelist.size() < pool)
-        g_float_on_freelist.resize(pool, 0);
-    if (g_float_mint_serial.size() < pool)
-        g_float_mint_serial.resize(pool, 0);
-    if (!g_float_free_list.empty()) {
-        // keep the entries not taken, in order
-        std::size_t keep = g_float_free_list.size();
-        for (std::size_t i = g_float_free_list.size(); i-- > 0 && k < n;) {
-            const std::size_t cand = g_float_free_list[i];
-            if (cand >= pool || g_float_tenants[cand] != owner)
-                continue;
-            stamp(cand);
-            g_float_free_list[i] = pool; // taken (no slot has this index yet)
-            keep = i;
-        }
-        if (keep != g_float_free_list.size())
-            std::erase(g_float_free_list, pool);
+    auto& bucket = g_float_free_by_owner[owner];
+    while (k < n && !bucket.empty()) {
+        const std::size_t idx = bucket.back();
+        bucket.pop_back();
+        if (g_float_free_count > 0)
+            --g_float_free_count;
+        stamp(idx);
     }
     if (k == n)
         return;
     const std::size_t end = pool + (n - k);
-    g_float_pool.resize(end, 0.0);
-    g_float_tenants.resize(end, 0);
-    g_float_on_freelist.resize(end, 0);
-    g_float_mint_serial.resize(end, 0);
     for (std::size_t idx = pool; idx < end; ++idx)
         stamp(idx);
+    g_float_pool_size.store(end, std::memory_order_release);
 }
 
 double aura_float_ref(std::int64_t val) {
     if (!aura::compiler::types::is_float_raw_v2(val))
         return 0.0;
-    std::uint64_t idx = aura::compiler::types::float_idx_raw_v2(val);
-    std::scoped_lock lock(g_float_pool_mtx);
-    if (idx < g_float_pool.size())
-        return g_float_pool[static_cast<std::size_t>(idx)];
+    const std::uint64_t idx = aura::compiler::types::float_idx_raw_v2(val);
+    const auto pool_count = g_float_pool_size.load(std::memory_order_acquire);
+    if (idx < pool_count)
+        return float_load(static_cast<std::size_t>(idx));
     return 0.0;
 }
 
@@ -9119,8 +9141,7 @@ double aura_float_ref(std::int64_t val) {
 // `aura --jit-session` ";;floatpool" and the L1 test can assert that a
 // float accumulator loop does not box per iteration.
 extern "C" std::uint64_t aura_jit_float_pool_size() {
-    std::scoped_lock lock(g_float_pool_mtx);
-    return static_cast<std::uint64_t>(g_float_pool.size());
+    return static_cast<std::uint64_t>(g_float_pool_size.load(std::memory_order_acquire));
 }
 
 // Mark-time snapshot of the free slots (1 = on the free list at the mark).
@@ -9133,8 +9154,7 @@ extern "C" void aura_float_pool_free_snapshot(std::vector<std::uint8_t>& out) {
 
 // The pool high-water at the mark; slots at or past it are newborn.
 extern "C" std::uint64_t aura_float_pool_high_water() {
-    std::scoped_lock lock(g_float_pool_mtx);
-    return static_cast<std::uint64_t>(g_float_pool.size());
+    return static_cast<std::uint64_t>(g_float_pool_size.load(std::memory_order_acquire));
 }
 
 // The mint serial limit: slots minted after this are newborn (the mark could
@@ -9155,8 +9175,9 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked(
     const std::vector<std::uint8_t>& free_at_mark, std::uint64_t mint_limit,
     std::uint64_t owner_tenant) {
     std::scoped_lock lock(g_float_pool_mtx);
-    const std::size_t n = std::min(seen.size(), g_float_pool.size());
-    for (std::size_t i = 0; i < n; ++i) {
+    const std::size_t limit =
+        std::min(seen.size(), g_float_pool_size.load(std::memory_order_relaxed));
+    for (std::size_t i = 0; i < limit; ++i) {
         if (seen[i])
             continue; // still referenced
         if (i < g_float_tenants.size() && g_float_tenants[i] != owner_tenant)
@@ -9169,11 +9190,11 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked(
             continue; // newborn: minted after the mark collected its roots
         if (i < g_float_on_freelist.size())
             g_float_on_freelist[i] = 1;
-        g_float_free_list.push_back(i);
+        g_float_free_by_owner[owner_tenant].push_back(i);
+        ++g_float_free_count;
     }
-    const std::size_t live = g_float_pool.size() > g_float_free_list.size()
-                                 ? g_float_pool.size() - g_float_free_list.size()
-                                 : 0;
+    const std::size_t total = g_float_pool_size.load(std::memory_order_relaxed);
+    const std::size_t live = total > g_float_free_count ? total - g_float_free_count : 0;
     return static_cast<std::uint64_t>(live);
 }
 
@@ -9184,7 +9205,8 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
     std::uint64_t owner_tenant, std::size_t begin_idx, std::size_t end_idx,
     std::uint64_t* out_freed) {
     std::scoped_lock lock(g_float_pool_mtx);
-    const std::size_t n = std::min({end_idx, seen.size(), g_float_pool.size()});
+    const std::size_t n =
+        std::min({end_idx, seen.size(), g_float_pool_size.load(std::memory_order_relaxed)});
     std::uint64_t freed = 0;
     for (std::size_t i = begin_idx; i < n; ++i) {
         if (seen[i])
@@ -9199,14 +9221,14 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
             continue;
         if (i < g_float_on_freelist.size())
             g_float_on_freelist[i] = 1;
-        g_float_free_list.push_back(i);
+        g_float_free_by_owner[owner_tenant].push_back(i);
+        ++g_float_free_count;
         ++freed;
     }
     if (out_freed != nullptr)
         *out_freed = freed;
-    const std::size_t live = g_float_pool.size() > g_float_free_list.size()
-                                 ? g_float_pool.size() - g_float_free_list.size()
-                                 : 0;
+    const std::size_t total = g_float_pool_size.load(std::memory_order_relaxed);
+    const std::size_t live = total > g_float_free_count ? total - g_float_free_count : 0;
     return static_cast<std::uint64_t>(live);
 }
 
@@ -9219,7 +9241,16 @@ static std::vector<std::string> g_string_pool;
 static std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
                           std::equal_to<>>
     g_string_intern;
-static std::mutex g_string_pool_mtx;
+// Issue #6056: readers take a shared lock (content is immutable while a slot
+// is live); writers remain unique. Repeated intern hits also check a
+// thread-local last-string cache first, avoiding the global intern hash/lock.
+static std::shared_mutex g_string_pool_mtx;
+struct TlsStringInternCache {
+    std::string text;
+    std::uint64_t idx = 0;
+    bool valid = false;
+};
+inline thread_local TlsStringInternCache g_tls_string_intern;
 
 // Issue #6013: called at the JIT Jump back-edge safepoint (all tagged JIT
 // slots are mirrored in the frame roots there). Trigger the evaluator's
@@ -9248,7 +9279,7 @@ const std::vector<std::string>* aura_jit_pool_ptr() {
 // until the next call on this thread; *out_len carries embedded NULs.
 extern "C" const char* aura_jit_pool_string_len(std::size_t idx, std::size_t* out_len) {
     static thread_local std::string tls;
-    std::scoped_lock lock(g_string_pool_mtx);
+    std::shared_lock lock(g_string_pool_mtx);
     if (idx < g_string_pool.size()) {
         tls = g_string_pool[idx];
         if (out_len != nullptr)
@@ -9268,7 +9299,7 @@ const char* aura_jit_pool_string(std::size_t idx) {
 
 // Get JIT pool size
 std::size_t aura_jit_pool_size() {
-    std::scoped_lock lock(g_string_pool_mtx);
+    std::shared_lock lock(g_string_pool_mtx);
     return g_string_pool.size();
 }
 
@@ -9278,14 +9309,26 @@ namespace {
         // Issue #6013: the GC poll runs at the JIT Jump safepoint, not here.
         g_string_alloc_since_gc.fetch_add(1, std::memory_order_relaxed);
         std::uint64_t result_idx = 0;
+        if (g_tls_string_intern.valid && g_tls_string_intern.text.size() == sv.size() &&
+            std::string_view(g_tls_string_intern.text) == sv) {
+            const auto hit = g_tls_string_intern.idx;
+            std::shared_lock rlock(g_string_pool_mtx);
+            if (hit < g_string_pool.size() &&
+                (hit >= g_string_on_freelist.size() || g_string_on_freelist[hit] == 0) &&
+                g_string_pool[hit] == sv)
+                return make_string_raw_v2(hit);
+        }
         {
-            std::scoped_lock lock(g_string_pool_mtx); // Issue #1306
+            std::unique_lock lock(g_string_pool_mtx); // Issue #1306
             // Issue #2577: intern by content — PrimCall re-intern of the same
             // result (e.g. repeated string-append of fixed args) reuses one slot.
             if (auto it = g_string_intern.find(sv); it != g_string_intern.end()) {
                 const std::size_t hit = it->second;
                 if (hit < g_string_pool.size() &&
                     (hit >= g_string_on_freelist.size() || g_string_on_freelist[hit] == 0)) {
+                    g_tls_string_intern.text = std::string(sv);
+                    g_tls_string_intern.idx = hit;
+                    g_tls_string_intern.valid = true;
                     return make_string_raw_v2(static_cast<std::uint64_t>(hit));
                 }
                 g_string_intern.erase(it);
@@ -9312,6 +9355,9 @@ namespace {
                 g_string_mint_serial.resize(idx + 1, 0);
             g_string_mint_serial[idx] = ++g_string_mint_serial_next;
             g_string_intern.emplace(g_string_pool[idx], idx);
+            g_tls_string_intern.text = std::string(sv);
+            g_tls_string_intern.idx = idx;
+            g_tls_string_intern.valid = true;
             result_idx = idx;
         }
         // Issue #181 Cycle 2: v2 string encoding.
@@ -9338,7 +9384,7 @@ const char* aura_string_ref(std::int64_t val) {
     std::uint64_t idx = string_idx_raw_v2(val);
     // Issue #1306: TLS copy so returned pointer is stable vs concurrent alloc.
     static thread_local std::string tls_ref;
-    std::scoped_lock lock(g_string_pool_mtx);
+    std::shared_lock lock(g_string_pool_mtx);
     if (idx < g_string_pool.size()) {
         tls_ref = g_string_pool[static_cast<std::size_t>(idx)];
         return tls_ref.c_str();
@@ -9356,7 +9402,7 @@ const char* aura_jit_string_content(std::int64_t val) {
         return nullptr;
     std::uint64_t idx = string_idx_raw_v2(val);
     static thread_local std::string tls_content;
-    std::scoped_lock lock(g_string_pool_mtx);
+    std::shared_lock lock(g_string_pool_mtx);
     if (idx < g_string_pool.size()) {
         tls_content = g_string_pool[static_cast<std::size_t>(idx)];
         return tls_content.c_str();
@@ -9452,12 +9498,12 @@ extern "C" void aura_test_set_string_pool_slot(std::size_t idx, const char* s) {
 
 // Issue #6013: JIT string pool mark snapshot + bounded sweep.
 extern "C" void aura_jit_string_pool_free_snapshot(std::vector<std::uint8_t>& out) {
-    std::scoped_lock lock(g_string_pool_mtx);
+    std::shared_lock lock(g_string_pool_mtx);
     out = g_string_on_freelist;
 }
 
 extern "C" std::uint64_t aura_jit_string_pool_mint_limit() {
-    std::scoped_lock lock(g_string_pool_mtx);
+    std::shared_lock lock(g_string_pool_mtx);
     return g_string_mint_serial_next;
 }
 
@@ -9522,8 +9568,8 @@ extern "C" int64_t aura_hash_key_eq(int64_t stored_key, int64_t search_key) {
         const auto si = static_cast<std::size_t>(string_idx_raw_v2(stored_key));
         const auto qi = static_cast<std::size_t>(string_idx_raw_v2(search_key));
         {
-            // Issue #1306: lock pool for concurrent safety.
-            std::scoped_lock lock(g_string_pool_mtx);
+            // Issue #1306/#6056: concurrent readers share the pool.
+            std::shared_lock lock(g_string_pool_mtx);
             if (si < g_string_pool.size() && qi < g_string_pool.size())
                 return (g_string_pool[si] == g_string_pool[qi]) ? 1 : 0;
         }
@@ -9618,10 +9664,15 @@ void aura_reset_runtime() {
     }
     {
         std::scoped_lock lock(g_float_pool_mtx);
-        g_float_pool.clear();
+        for (auto& slot : g_float_chunks) {
+            if (auto* chunk = slot.exchange(nullptr, std::memory_order_acq_rel))
+                delete chunk;
+        }
+        g_float_pool_size.store(0, std::memory_order_release);
         g_float_tenants.clear();
         g_float_on_freelist.clear();
-        g_float_free_list.clear();
+        g_float_free_by_owner.clear();
+        g_float_free_count = 0;
         g_float_mint_serial.clear();
         g_float_mint_serial_next = 0;
     }

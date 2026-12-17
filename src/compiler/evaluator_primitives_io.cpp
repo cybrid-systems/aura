@@ -2399,6 +2399,291 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         return full;
     });
 
+    // Issue #6052: std/webhook HTTP head parsing, response header validation
+    // and response-head serialization. The Aura implementations remain as a
+    // fallback; these run the same rules over bytes without per-char calls.
+    auto wh_ascii_lower = [](char c) {
+        return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    };
+    auto wh_trim = [](std::string_view s) {
+        std::size_t lo = 0;
+        std::size_t hi = s.size();
+        while (lo < hi && static_cast<unsigned char>(s[lo]) <= 32)
+            ++lo;
+        while (hi > lo && static_cast<unsigned char>(s[hi - 1]) <= 32)
+            --hi;
+        return std::string(s.substr(lo, hi - lo));
+    };
+    auto wh_token_char = [](unsigned char c) {
+        return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+               (c == 33 || c == 35 || c == 36 || c == 37 || c == 38 || c == 39 || c == 42 ||
+                c == 43 || c == 45 || c == 46 || c == 94 || c == 95 || c == 96 || c == 124 ||
+                c == 126);
+    };
+    auto wh_header_name_ok = [wh_token_char](std::string_view name) {
+        if (name.empty())
+            return false;
+        for (const unsigned char c : name)
+            if (!wh_token_char(c))
+                return false;
+        return true;
+    };
+    auto wh_header_value_ok = [](std::string_view value) {
+        for (const unsigned char c : value) {
+            if (c == 9)
+                continue;
+            if (c < 32 || c == 127)
+                return false;
+        }
+        return true;
+    };
+    auto wh_value_text = [&ev](const EvalValue& v, std::string& out) -> bool {
+        if (types::is_string(v)) {
+            const auto idx = types::as_string_idx(v);
+            if (idx >= ev.string_heap_.size())
+                return false;
+            out.assign(ev.string_at(static_cast<std::size_t>(idx)));
+            return true;
+        }
+        if (types::is_int(v)) {
+            out = std::to_string(types::as_int(v));
+            return true;
+        }
+        if (types::is_float(v)) {
+            out = std::format("{}", types::as_float(v));
+            return true;
+        }
+        if (types::is_bool(v)) {
+            out = types::as_bool(v) ? "#t" : "#f";
+            return true;
+        }
+        out = "()";
+        return true;
+    };
+    ev.defer_std_host_prim(
+        "webhook:parse-head",
+        [&ev, wh_trim, wh_ascii_lower](std::span<const EvalValue> a) -> EvalValue {
+            if (a.empty() || !types::is_string(a[0]))
+                return make_bool(false);
+            const auto sidx = types::as_string_idx(a[0]);
+            if (sidx >= ev.string_heap_.size())
+                return make_bool(false);
+            const std::string head(ev.string_at(static_cast<std::size_t>(sidx)));
+            const std::size_t n = head.size();
+            const auto line_end0 = head.find("\r\n");
+            const std::size_t line_end = line_end0 == std::string::npos ? n : line_end0;
+            const std::size_t body_start = line_end0 == std::string::npos ? n : line_end0 + 2;
+            const std::string_view line(head.data(), line_end);
+            const auto sp1 = line.find(' ');
+            if (sp1 == std::string_view::npos || sp1 == 0 || sp1 + 1 >= line_end)
+                return make_bool(false);
+            const auto sp2_rel = line.find(' ', sp1 + 1);
+            if (sp2_rel == std::string_view::npos || sp2_rel <= sp1 + 1 || sp2_rel + 1 >= line_end)
+                return make_bool(false);
+            const std::string method(line.substr(0, sp1));
+            const std::string target(line.substr(sp1 + 1, sp2_rel - sp1 - 1));
+            const std::string version(line.substr(sp2_rel + 1));
+            if (!version.starts_with("HTTP/") || version.find(' ') != std::string::npos)
+                return make_bool(false);
+            const auto qpos = target.find('?');
+            const std::string path = qpos == std::string::npos ? target : target.substr(0, qpos);
+            const std::string query =
+                qpos == std::string::npos ? std::string() : target.substr(qpos + 1);
+
+            std::vector<std::pair<std::string, std::string>> headers;
+            std::size_t pos = body_start;
+            while (pos < n) {
+                const auto next = head.find("\r\n", pos);
+                const std::size_t end = next == std::string::npos ? n : next;
+                const std::string_view hdr(head.data() + pos, end - pos);
+                const auto colon = hdr.find(':');
+                if (colon != std::string_view::npos && colon > 0) {
+                    std::string raw_name(hdr.substr(0, colon));
+                    if ((static_cast<unsigned char>(raw_name.front()) <= 32) ||
+                        (static_cast<unsigned char>(raw_name.back()) <= 32))
+                        raw_name = wh_trim(raw_name);
+                    for (char& c : raw_name)
+                        c = wh_ascii_lower(c);
+                    const std::string value = wh_trim(hdr.substr(colon + 1));
+                    bool appended = false;
+                    for (auto& kv : headers) {
+                        if (kv.first == raw_name) {
+                            kv.second.append(", ").append(value);
+                            appended = true;
+                            break;
+                        }
+                    }
+                    if (!appended)
+                        headers.emplace_back(std::move(raw_name), value);
+                }
+                if (next == std::string::npos)
+                    break;
+                pos = next + 2;
+            }
+            auto intern = [&ev](std::string s) {
+                return make_string(static_cast<std::uint64_t>(ev.push_string_heap(std::move(s))));
+            };
+            std::vector<std::pair<std::string, EvalValue>> hfields;
+            hfields.reserve(headers.size());
+            for (auto& [k, v] : headers)
+                hfields.emplace_back(k, intern(v));
+            const EvalValue hheaders = http_kv_hash(ev, hfields);
+            if (is_void(hheaders))
+                return make_bool(false);
+            const std::vector<std::pair<std::string, EvalValue>> no_fields;
+            const EvalValue hparams = http_kv_hash(ev, no_fields);
+            if (is_void(hparams))
+                return make_bool(false);
+            const std::pair<std::string, EvalValue> top[] = {
+                {"method", intern(method)},   {"path", intern(path)},
+                {"query", intern(query)},     {"headers", hheaders},
+                {"body", intern("")},         {"content-length", make_int(0)},
+                {"version", intern(version)}, {"params", hparams},
+                {"rest", intern("")},
+            };
+            return http_kv_hash(ev, top);
+        });
+
+    ev.defer_std_host_prim(
+        "webhook:headers-ok?",
+        [&ev, wh_header_name_ok, wh_header_value_ok,
+         wh_value_text](std::span<const EvalValue> a) -> EvalValue {
+            if (a.empty() || !types::is_hash(a[0]))
+                return make_bool(false);
+            std::vector<std::pair<std::uint64_t, EvalValue>> raw;
+            {
+                std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
+                const auto hidx = types::as_hash_idx(a[0]);
+                if (hidx >= g_hash_tables.size() || g_hash_tables[hidx] == nullptr)
+                    return make_bool(false);
+                const auto* ht = g_hash_tables[hidx];
+                const auto* meta = ht->metadata();
+                const auto* keys = ht->keys();
+                const auto* vals = ht->values();
+                for (std::uint64_t i = 0; i < ht->capacity; ++i) {
+                    if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                        continue;
+                    const EvalValue key{keys[i]};
+                    if (!types::is_string(key))
+                        return make_bool(false);
+                    raw.emplace_back(types::as_string_idx(key), EvalValue{vals[i]});
+                }
+            }
+            for (const auto& [kidx, val] : raw) {
+                if (kidx >= ev.string_heap_.size())
+                    return make_bool(false);
+                const std::string name(ev.string_at(static_cast<std::size_t>(kidx)));
+                std::string value;
+                if (!wh_value_text(val, value))
+                    return make_bool(false);
+                if (!wh_header_name_ok(name) || !wh_header_value_ok(value))
+                    return make_bool(false);
+            }
+            return make_bool(true);
+        });
+
+    ev.defer_std_host_prim(
+        "webhook:bearer-matches?", [&ev](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !types::is_string(a[0]) || !types::is_string(a[1]))
+                return make_bool(false);
+            const auto hidx = types::as_string_idx(a[0]);
+            const auto eidx = types::as_string_idx(a[1]);
+            if (hidx >= ev.string_heap_.size() || eidx >= ev.string_heap_.size())
+                return make_bool(false);
+            const std::string_view header = ev.string_at(static_cast<std::size_t>(hidx));
+            const std::string_view expected = ev.string_at(static_cast<std::size_t>(eidx));
+            if (!header.starts_with("Bearer "))
+                return make_bool(false);
+            const auto token = header.substr(7);
+            const bool same_len = token.size() == expected.size();
+            const auto n = same_len ? token.size() : std::size_t{0};
+            unsigned char diff = same_len ? 0 : 1;
+            for (std::size_t i = 0; i < n; ++i)
+                diff |= static_cast<unsigned char>(token[i] ^ expected[i]);
+            return make_bool(diff == 0 && same_len);
+        });
+
+    ev.defer_std_host_prim(
+        "webhook:response-head",
+        [&ev, wh_value_text, wh_header_name_ok,
+         wh_header_value_ok](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 6 || !types::is_int(a[0]) || !types::is_int(a[4]) ||
+                !types::is_string(a[5]))
+                return make_bool(false);
+            const auto status = types::as_int(a[0]);
+            const auto body_bytes = types::as_int(a[4]);
+            const bool persist = types::is_bool(a[2]) && types::as_bool(a[2]);
+            const bool chunked = types::is_bool(a[3]) && types::as_bool(a[3]);
+            const auto reason_idx = types::as_string_idx(a[5]);
+            if (reason_idx >= ev.string_heap_.size())
+                return make_bool(false);
+            std::vector<std::pair<std::string, EvalValue>> fields;
+            if (types::is_hash(a[1])) {
+                std::vector<std::pair<std::uint64_t, EvalValue>> raw;
+                {
+                    std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
+                    const auto hidx = types::as_hash_idx(a[1]);
+                    if (hidx >= g_hash_tables.size() || g_hash_tables[hidx] == nullptr)
+                        return make_bool(false);
+                    const auto* ht = g_hash_tables[hidx];
+                    const auto* meta = ht->metadata();
+                    const auto* keys = ht->keys();
+                    const auto* vals = ht->values();
+                    for (std::uint64_t i = 0; i < ht->capacity; ++i) {
+                        if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                            continue;
+                        const EvalValue key{keys[i]};
+                        if (!types::is_string(key))
+                            return make_bool(false);
+                        raw.emplace_back(types::as_string_idx(key), EvalValue{vals[i]});
+                    }
+                }
+                for (const auto& [kidx, val] : raw) {
+                    if (kidx >= ev.string_heap_.size())
+                        return make_bool(false);
+                    fields.emplace_back(std::string(ev.string_at(static_cast<std::size_t>(kidx))),
+                                        val);
+                }
+            } else if (!types::is_void(a[1]) && !(types::is_bool(a[1]) && !types::as_bool(a[1]))) {
+                return make_bool(false);
+            }
+            bool has_type = false;
+            std::string extra;
+            for (const auto& [name, value] : fields) {
+                std::string text;
+                if (!wh_value_text(value, text))
+                    return make_bool(false);
+                if (!wh_header_name_ok(name) || !wh_header_value_ok(text))
+                    return make_bool(false);
+                std::string lower;
+                lower.reserve(name.size());
+                for (char c : name) {
+                    if (c >= 'A' && c <= 'Z')
+                        c = static_cast<char>(c - 'A' + 'a');
+                    lower.push_back(c);
+                }
+                if (lower == "content-type")
+                    has_type = true;
+                if (lower == "content-length" || lower == "transfer-encoding" ||
+                    lower == "connection")
+                    continue;
+                extra.append(name).append(": ").append(text).append("\r\n");
+            }
+            std::string out = "HTTP/1.1 " + std::to_string(status) + " " +
+                              std::string(ev.string_at(static_cast<std::size_t>(reason_idx))) +
+                              "\r\n";
+            if (!has_type)
+                out.append("Content-Type: text/plain; charset=utf-8\r\n");
+            if (chunked)
+                out.append("Transfer-Encoding: chunked\r\n");
+            else
+                out.append("Content-Length: ").append(std::to_string(body_bytes)).append("\r\n");
+            out.append(persist ? "Connection: keep-alive\r\n" : "Connection: close\r\n");
+            out.append(extra).append("\r\n");
+            auto sidx = ev.string_heap_.mint(std::move(out));
+            return make_string(sidx);
+        });
+
     // Issue #2626: terminal/TUI buffer + render present surface removed.
 
     // ── Issues #1329 Phase 1: minimal sys-* C++ bindings for stdlib migration ──

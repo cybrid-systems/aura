@@ -3511,6 +3511,148 @@ void RegSplitParts::register_messaging_scheduler_primitives(PrimRegistrar add, E
     // (stats:get "orch:metrics"), which this registration block still wires.
 }
 
+namespace {
+    // Issue #6053: fiber-aware mutex/condition primitives. They sit beside the
+    // channel park/wake machinery and park the calling FIBER (never a worker).
+    struct FiberMutexState {
+        std::mutex m;
+        std::condition_variable cv;
+        bool locked = false;
+        std::uint64_t owner = 0;
+        std::deque<std::pair<std::uint64_t, aura::serve::Fiber*>> waiters;
+    };
+    struct FiberCondWaiter {
+        aura::serve::Fiber* fiber = nullptr;
+        bool notified = false;
+    };
+    struct FiberCondState {
+        std::mutex m;
+        std::condition_variable cv;
+        std::deque<std::shared_ptr<FiberCondWaiter>> waiters;
+    };
+    constexpr std::int64_t kSyncIdBase = std::int64_t{1} << 41;
+    std::mutex g_sync_registry_mtx;
+    std::unordered_map<std::int64_t, std::shared_ptr<FiberMutexState>> g_sync_mutexes;
+    std::unordered_map<std::int64_t, std::shared_ptr<FiberCondState>> g_sync_conds;
+    std::atomic<std::int64_t> g_sync_seq{1};
+
+    [[nodiscard]] std::uint64_t sync_owner_token() {
+        if (auto* f = aura::serve::g_current_fiber)
+            return (static_cast<std::uint64_t>(f->id()) << 1) | 1u;
+        const auto h =
+            static_cast<std::uint64_t>(std::hash<std::thread::id>{}(std::this_thread::get_id()));
+        return (h << 1) == 0 ? 2u : (h << 1);
+    }
+
+    void fiber_sync_wake(aura::serve::Fiber* f) {
+        if (!f || f->is_done())
+            return;
+        const int evfd = f->eventfd();
+        if (evfd >= 0) {
+            const std::uint64_t one = 1;
+            (void)::write(evfd, &one, sizeof(one));
+        }
+        if (f->state() == aura::serve::FiberState::Waiting)
+            f->set_state(aura::serve::FiberState::Ready);
+    }
+
+    void remove_mutex_waiter(FiberMutexState& m, std::uint64_t token, aura::serve::Fiber* fiber) {
+        for (auto it = m.waiters.begin(); it != m.waiters.end();) {
+            if (it->first == token && it->second == fiber)
+                it = m.waiters.erase(it);
+            else
+                ++it;
+        }
+    }
+
+    [[nodiscard]] std::shared_ptr<FiberMutexState> lookup_mutex(std::int64_t id) {
+        std::scoped_lock lock(g_sync_registry_mtx);
+        if (auto it = g_sync_mutexes.find(id); it != g_sync_mutexes.end())
+            return it->second;
+        return nullptr;
+    }
+
+    [[nodiscard]] std::shared_ptr<FiberCondState> lookup_cond(std::int64_t id) {
+        std::scoped_lock lock(g_sync_registry_mtx);
+        if (auto it = g_sync_conds.find(id); it != g_sync_conds.end())
+            return it->second;
+        return nullptr;
+    }
+
+    // Acquire m for token. Returns 0 acquired, 1 timeout, 2 cancelled.
+    int acquire_fiber_mutex(Evaluator& ev, FiberMutexState& m, std::uint64_t token,
+                            aura::serve::Fiber* fiber,
+                            std::optional<std::chrono::steady_clock::time_point> deadline,
+                            bool check_cancel) {
+        for (;;) {
+            if (check_cancel && fiber && fiber_cancel_take(static_cast<std::int64_t>(fiber->id())))
+                return 2;
+            std::unique_lock lock(m.m);
+            if (!m.locked) {
+                m.locked = true;
+                m.owner = token;
+                return 0;
+            }
+            if (deadline && std::chrono::steady_clock::now() >= *deadline)
+                return 1;
+            if (!fiber || !channel_can_park_fiber()) {
+                if (check_cancel && !channel_can_park_fiber())
+                    (void)aura_mutation_hold_release_before_block();
+                TwPlainPark park_5274;
+                while (m.locked) {
+                    if (check_cancel && fiber &&
+                        fiber_cancel_take(static_cast<std::int64_t>(fiber->id())))
+                        return 2;
+                    if (deadline) {
+                        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            *deadline - std::chrono::steady_clock::now());
+                        if (left <= std::chrono::milliseconds::zero())
+                            return 1;
+                        m.cv.wait_for(lock, std::min(left, std::chrono::milliseconds(50)));
+                    } else {
+                        m.cv.wait_for(lock, std::chrono::milliseconds(50));
+                    }
+                }
+                continue;
+            }
+            m.waiters.emplace_back(token, fiber);
+            lock.unlock();
+            int park_ms = 0;
+            if (deadline) {
+                const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    *deadline - std::chrono::steady_clock::now());
+                if (left <= std::chrono::milliseconds::zero()) {
+                    lock.lock();
+                    remove_mutex_waiter(m, token, fiber);
+                    return 1;
+                }
+                park_ms = static_cast<int>(std::max<std::int64_t>(1, left.count()));
+            }
+            channel_park_fiber(fiber, park_ms);
+            lock.lock();
+            remove_mutex_waiter(m, token, fiber);
+        }
+    }
+
+    void release_fiber_mutex(FiberMutexState& m, std::uint64_t token, bool wake_waiter) {
+        aura::serve::Fiber* wake = nullptr;
+        {
+            std::scoped_lock lock(m.m);
+            if (!m.locked || m.owner != token)
+                return;
+            m.locked = false;
+            m.owner = 0;
+            if (wake_waiter && !m.waiters.empty()) {
+                wake = m.waiters.front().second;
+                m.waiters.pop_front();
+            }
+            m.cv.notify_one();
+        }
+        if (wake)
+            fiber_sync_wake(wake);
+    }
+} // namespace
+
 void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Evaluator& ev,
                                                           const MessagingChannelCodec& codec) {
     const auto& channel_encode_4763 = codec.channel_encode_4763;
@@ -3866,6 +4008,236 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         }
         return make_bool(true);
     });
+
+    auto sync_err = [&ev](std::string msg) -> EvalValue {
+        return make_primitive_error(ev.string_heap_, ev.error_values_, std::move(msg),
+                                    ev.primitive_error_counter_ptr());
+    };
+    auto mutex_arg = [](std::span<const EvalValue> a, const char* prim) -> std::int64_t {
+        if (a.empty() || !is_int(a[0])) {
+            (void)prim;
+            return -1;
+        }
+        const auto id = as_int(a[0]);
+        return id >= kSyncIdBase ? id : -1;
+    };
+    auto parse_timeout = [](std::span<const EvalValue> a, std::size_t idx, const char* prim)
+        -> std::optional<std::optional<std::chrono::steady_clock::time_point>> {
+        if (a.size() <= idx)
+            return std::make_optional(std::optional<std::chrono::steady_clock::time_point>{});
+        if (!is_int(a[idx]) || as_int(a[idx]) < 0 || as_int(a[idx]) > 86'400'000) {
+            (void)prim;
+            return std::nullopt;
+        }
+        return std::make_optional(std::chrono::steady_clock::now() +
+                                  std::chrono::milliseconds(as_int(a[idx])));
+    };
+
+    add("mutex:make", [](std::span<const EvalValue>) -> EvalValue {
+        auto state = std::make_shared<FiberMutexState>();
+        const auto id = kSyncIdBase + g_sync_seq.fetch_add(1, std::memory_order_relaxed);
+        {
+            std::scoped_lock lock(g_sync_registry_mtx);
+            g_sync_mutexes.emplace(id, std::move(state));
+        }
+        return make_int(id);
+    });
+
+    add("mutex:try-lock!", [&ev, sync_err, mutex_arg](std::span<const EvalValue> a) -> EvalValue {
+        const auto id = mutex_arg(a, "mutex:try-lock!");
+        if (id < 0)
+            return sync_err("mutex:try-lock!: expected a mutex");
+        auto m = lookup_mutex(id);
+        if (!m)
+            return sync_err("mutex:try-lock!: invalid mutex");
+        const auto token = sync_owner_token();
+        std::scoped_lock lock(m->m);
+        if (m->locked)
+            return make_bool(false);
+        m->locked = true;
+        m->owner = token;
+        return make_bool(true);
+    });
+
+    add("mutex:lock!",
+        [&ev, sync_err, mutex_arg, parse_timeout](std::span<const EvalValue> a) -> EvalValue {
+            const auto id = mutex_arg(a, "mutex:lock!");
+            if (id < 0)
+                return sync_err("mutex:lock!: expected a mutex");
+            auto m = lookup_mutex(id);
+            if (!m)
+                return sync_err("mutex:lock!: invalid mutex");
+            const auto timeout = parse_timeout(a, 1, "mutex:lock!");
+            if (!timeout)
+                return sync_err("mutex:lock!: timeout must be an integer in 0..86400000 ms");
+            auto* fiber = aura::serve::g_current_fiber;
+            if (!channel_can_park_fiber())
+                (void)aura_mutation_hold_release_before_block();
+            const auto token = sync_owner_token();
+            const int r = acquire_fiber_mutex(ev, *m, token, fiber, *timeout, true);
+            if (r == 0)
+                return make_bool(true);
+            if (r == 2)
+                return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
+                                                    ev.primitive_error_counter_ptr());
+            return make_bool(false);
+        });
+
+    add("mutex:unlock!", [sync_err, mutex_arg](std::span<const EvalValue> a) -> EvalValue {
+        const auto id = mutex_arg(a, "mutex:unlock!");
+        if (id < 0)
+            return sync_err("mutex:unlock!: expected a mutex");
+        auto m = lookup_mutex(id);
+        if (!m)
+            return sync_err("mutex:unlock!: invalid mutex");
+        const auto token = sync_owner_token();
+        {
+            std::scoped_lock lock(m->m);
+            if (!m->locked || m->owner != token)
+                return sync_err("mutex:unlock!: mutex is not owned by the calling fiber");
+        }
+        release_fiber_mutex(*m, token, true);
+        return make_bool(true);
+    });
+
+    add("cond:make", [](std::span<const EvalValue>) -> EvalValue {
+        auto state = std::make_shared<FiberCondState>();
+        const auto id = kSyncIdBase + g_sync_seq.fetch_add(1, std::memory_order_relaxed);
+        {
+            std::scoped_lock lock(g_sync_registry_mtx);
+            g_sync_conds.emplace(id, std::move(state));
+        }
+        return make_int(id);
+    });
+
+    add("cond:notify!", [](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !is_int(a[0]))
+            return make_bool(false);
+        const auto id = as_int(a[0]);
+        auto c = lookup_cond(id);
+        if (!c)
+            return make_bool(false);
+        std::int64_t count = 1;
+        if (a.size() >= 2 && is_int(a[1]))
+            count = as_int(a[1]);
+        std::vector<aura::serve::Fiber*> wake;
+        {
+            std::scoped_lock lock(c->m);
+            if (count < 0)
+                count = static_cast<std::int64_t>(c->waiters.size());
+            while (count-- > 0 && !c->waiters.empty()) {
+                auto w = c->waiters.front();
+                c->waiters.pop_front();
+                if (!w->notified) {
+                    w->notified = true;
+                    if (w->fiber)
+                        wake.push_back(w->fiber);
+                }
+            }
+            c->cv.notify_all();
+        }
+        for (auto* f : wake)
+            fiber_sync_wake(f);
+        return make_bool(true);
+    });
+
+    add("cond:wait!",
+        [&ev, sync_err, mutex_arg, parse_timeout](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 2 || !is_int(a[0]) || !is_int(a[1]))
+                return sync_err("cond:wait!: expected (cond:wait! cond mutex [timeout-ms])");
+            auto c = lookup_cond(as_int(a[0]));
+            const auto mid = mutex_arg(std::span<const EvalValue>{a.data() + 1, 1}, "cond:wait!");
+            auto m = mid >= 0 ? lookup_mutex(mid) : nullptr;
+            if (!c || !m)
+                return sync_err("cond:wait!: invalid cond or mutex");
+            const auto timeout = parse_timeout(a, 2, "cond:wait!");
+            if (!timeout)
+                return sync_err("cond:wait!: timeout must be an integer in 0..86400000 ms");
+            auto* fiber = aura::serve::g_current_fiber;
+            const auto token = sync_owner_token();
+            {
+                std::scoped_lock lock(m->m);
+                if (!m->locked || m->owner != token)
+                    return sync_err("cond:wait!: mutex is not owned by the calling fiber");
+            }
+            auto waiter = std::make_shared<FiberCondWaiter>();
+            waiter->fiber = fiber;
+            {
+                std::scoped_lock lock(c->m);
+                c->waiters.push_back(waiter);
+            }
+            release_fiber_mutex(*m, token, true);
+            int reason = 0; // 0 notified, 1 timeout, 2 cancelled
+            for (;;) {
+                {
+                    std::scoped_lock lock(c->m);
+                    if (waiter->notified) {
+                        reason = 0;
+                        break;
+                    }
+                }
+                if (fiber && fiber_cancel_take(static_cast<std::int64_t>(fiber->id()))) {
+                    reason = 2;
+                    break;
+                }
+                if (timeout && *timeout && std::chrono::steady_clock::now() >= **timeout) {
+                    reason = 1;
+                    break;
+                }
+                if (fiber && channel_can_park_fiber()) {
+                    int park_ms = 0;
+                    if (timeout && *timeout) {
+                        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            **timeout - std::chrono::steady_clock::now());
+                        if (left <= std::chrono::milliseconds::zero()) {
+                            reason = 1;
+                            break;
+                        }
+                        park_ms = static_cast<int>(std::max<std::int64_t>(1, left.count()));
+                    }
+                    channel_park_fiber(fiber, park_ms);
+                } else {
+                    std::unique_lock lock(c->m);
+                    TwPlainPark park_5274;
+                    while (!waiter->notified) {
+                        if (fiber && fiber_cancel_take(static_cast<std::int64_t>(fiber->id()))) {
+                            reason = 2;
+                            break;
+                        }
+                        if (timeout && *timeout) {
+                            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                **timeout - std::chrono::steady_clock::now());
+                            if (left <= std::chrono::milliseconds::zero()) {
+                                reason = 1;
+                                break;
+                            }
+                            c->cv.wait_for(lock, std::min(left, std::chrono::milliseconds(50)));
+                        } else {
+                            c->cv.wait_for(lock, std::chrono::milliseconds(50));
+                        }
+                    }
+                    if (waiter->notified)
+                        reason = 0;
+                }
+            }
+            {
+                std::scoped_lock lock(c->m);
+                for (auto it = c->waiters.begin(); it != c->waiters.end();) {
+                    if (it->get() == waiter.get())
+                        it = c->waiters.erase(it);
+                    else
+                        ++it;
+                }
+            }
+            // Reacquire the mutex before returning, as condvar wait requires.
+            const int reacquired = acquire_fiber_mutex(ev, *m, token, fiber, std::nullopt, false);
+            if (reacquired != 0)
+                return sync_err("cond:wait!: failed to reacquire mutex");
+            if (reason == 2)
+                return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
+                                                    ev.primitive_error_counter_ptr());
+            return make_bool(reason == 0);
+        });
 }
 
 void RegSplitParts::register_messaging_agent_list_primitive(PrimRegistrar add, Evaluator& ev) {

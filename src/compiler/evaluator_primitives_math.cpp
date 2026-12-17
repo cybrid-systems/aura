@@ -449,8 +449,9 @@ void RegSplitParts::register_math_regex_primitives(
             auto [st, matched] = run_regex_timed<bool>(
                 [pat, sub]() {
                     if (regex_text_is_ascii(pat) && regex_text_is_ascii(sub)) {
-                        std::regex re(pat);
-                        return std::regex_search(sub, re);
+                        const auto re =
+                            regex_ascii_cache().get(pat, [&pat]() { return std::regex(pat); });
+                        return std::regex_search(sub, *re);
                     }
                     return regex_search_codepoints(pat, sub);
                 },
@@ -487,9 +488,10 @@ void RegSplitParts::register_math_regex_primitives(
                         return FindOut{found.found, found.match};
                     }
                     FindOut o;
-                    std::regex re(pat);
+                    const auto re =
+                        regex_ascii_cache().get(pat, [&pat]() { return std::regex(pat); });
                     std::smatch m;
-                    if (std::regex_search(sub, m, re)) {
+                    if (std::regex_search(sub, m, *re)) {
                         o.found = true;
                         o.match = m.str();
                     }
@@ -525,8 +527,9 @@ void RegSplitParts::register_math_regex_primitives(
                     // point. The replacement text may itself be non-ASCII;
                     // only the pattern and the subject choose the engine.
                     if (regex_text_is_ascii(pat) && regex_text_is_ascii(sub)) {
-                        std::regex re(pat);
-                        return std::regex_replace(sub, re, rep);
+                        const auto re =
+                            regex_ascii_cache().get(pat, [&pat]() { return std::regex(pat); });
+                        return std::regex_replace(sub, *re, rep);
                     }
                     return regex_replace_codepoints(pat, sub, rep);
                 },
@@ -558,8 +561,9 @@ void RegSplitParts::register_math_regex_primitives(
                     // token iterator drops it.
                     if (!regex_text_is_ascii(pat) || !regex_text_is_ascii(sub))
                         return regex_split_codepoints(pat, sub);
-                    std::regex re(pat);
-                    std::sregex_token_iterator it(sub.begin(), sub.end(), re, -1);
+                    const auto re =
+                        regex_ascii_cache().get(pat, [&pat]() { return std::regex(pat); });
+                    std::sregex_token_iterator it(sub.begin(), sub.end(), *re, -1);
                     std::sregex_token_iterator end;
                     std::vector<std::string> out;
                     for (; it != end; ++it)

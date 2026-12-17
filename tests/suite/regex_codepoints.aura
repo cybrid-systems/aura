@@ -82,4 +82,17 @@
   (check= "a\\.b" (re-quote "a.b"))
   (check= "陈\\.王" (re-quote "陈.王")))
 
+(test-case "compiled regex cache survives eviction" (hash "issue" 6058 "tags" (list "regex"))
+  (define (sweep i ok)
+    (if (>= i 160)
+        ok
+        (let* ((p (string-append "^a" (number->string i) "b$"))
+               (s (string-append "a" (number->string i) "b")))
+          (sweep (+ i 1) (and ok (= 1 (regex-match? p s)))))))
+  (check (sweep 0 #t))
+  (check= 1 (regex-match? "^cached$" "cached"))
+  (check= 0 (regex-match? "^cached$" "other"))
+  (check= 1 (regex-match? "^陈[0-9]+$" "陈123"))
+  (check= 0 (regex-match? "^陈[0-9]+$" "王123")))
+
 (test-finish)

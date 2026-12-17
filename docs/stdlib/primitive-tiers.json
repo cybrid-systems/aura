@@ -163,10 +163,17 @@
     "vec:l2",
     "vec:norm",
     "vec:release!",
-    "vec:top-k"
+    "vec:top-k",
+    "cond:make",
+    "cond:notify!",
+    "cond:wait!",
+    "mutex:lock!",
+    "mutex:make",
+    "mutex:try-lock!",
+    "mutex:unlock!"
   ],
   "counts": {
-    "kernel": 455,
+    "kernel": 462,
     "stdlib-candidate": 0,
     "delete": 1
   },
@@ -592,6 +599,34 @@
       "rule": "K-FIBER"
     },
     "channel:try-recv": {
+      "tier": "kernel",
+      "rule": "K-FIBER"
+    },
+    "cond:make": {
+      "tier": "kernel",
+      "rule": "K-FIBER"
+    },
+    "cond:notify!": {
+      "tier": "kernel",
+      "rule": "K-FIBER"
+    },
+    "cond:wait!": {
+      "tier": "kernel",
+      "rule": "K-FIBER"
+    },
+    "mutex:lock!": {
+      "tier": "kernel",
+      "rule": "K-FIBER"
+    },
+    "mutex:make": {
+      "tier": "kernel",
+      "rule": "K-FIBER"
+    },
+    "mutex:try-lock!": {
+      "tier": "kernel",
+      "rule": "K-FIBER"
+    },
+    "mutex:unlock!": {
       "tier": "kernel",
       "rule": "K-FIBER"
     },

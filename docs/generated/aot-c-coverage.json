@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "source": "docs/generated/primitive-inventory.json",
-  "count": 438,
+  "count": 445,
   "inventory_categories": {
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 424,
+    "other": 431,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -15,7 +15,7 @@
     "compile": 2,
     "engine": 8,
     "mutate": 0,
-    "other": 424,
+    "other": 431,
     "query": 3,
     "stats-like": 0,
     "workspace": 1
@@ -23,7 +23,7 @@
   "progress": {
     "by_class": {
       "native": 186,
-      "reject-nontarget": 94,
+      "reject-nontarget": 101,
       "todo": 158
     },
     "by_batch": {
@@ -43,7 +43,7 @@
       "channel": 5,
       "eval": 3,
       "evo": 4,
-      "fiber": 5,
+      "fiber": 12,
       "internal": 15,
       "llm": 0,
       "mutate": 5,
@@ -71,7 +71,7 @@
       },
       "other": {
         "native": 186,
-        "reject-nontarget": 90,
+        "reject-nontarget": 97,
         "todo": 148
       },
       "query": {
@@ -126,6 +126,16 @@
       "class": "reject-nontarget",
       "category": "fiber",
       "prefix": "fiber:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "fiber",
+      "prefix": "mutex:"
+    },
+    {
+      "class": "reject-nontarget",
+      "category": "fiber",
+      "prefix": "cond:"
     },
     {
       "class": "reject-nontarget",
@@ -945,6 +955,21 @@
       "batch": "host"
     },
     {
+      "name": "cond:make",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "cond:notify!",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "cond:wait!",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
       "name": "cons",
       "class": "native",
       "diff": "tests/cross_mode/three_way/native_core.aura"
@@ -1618,6 +1643,26 @@
       "name": "mutation-log-compact",
       "class": "reject-nontarget",
       "category": "mutate"
+    },
+    {
+      "name": "mutex:lock!",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "mutex:make",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "mutex:try-lock!",
+      "class": "reject-nontarget",
+      "category": "fiber"
+    },
+    {
+      "name": "mutex:unlock!",
+      "class": "reject-nontarget",
+      "category": "fiber"
     },
     {
       "name": "my-id",

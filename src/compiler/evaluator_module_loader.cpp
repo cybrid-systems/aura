@@ -152,10 +152,15 @@ void Evaluator::defer_std_host_prim(std::string name, PrimFn fn) {
 namespace {
     // Issue #5711: the std/bytes surface (evaluator_primitives_bytes.cpp).
     [[nodiscard]] bool is_bytes_prim_name(std::string_view name) noexcept {
-        static constexpr std::array<std::string_view, 13> kNames{
-            "make-bytes",    "bytes?",        "bytes-length", "bytes-ref",     "bytes-set!",
-            "bytes-slice",   "bytes-append",  "bytes-copy!",  "bytes-compare", "bytes->list",
-            "string->bytes", "bytes->string", "bytes=?"};
+        static constexpr std::array<std::string_view, 16> kNames{
+            "make-bytes",        "bytes?",
+            "bytes-length",      "bytes-ref",
+            "bytes-set!",        "bytes-write-vector!",
+            "bytes-read-vector", "bytes->f64vector",
+            "bytes-slice",       "bytes-append",
+            "bytes-copy!",       "bytes-compare",
+            "bytes->list",       "string->bytes",
+            "bytes->string",     "bytes=?"};
         return std::ranges::find(kNames, name) != kNames.end();
     }
 } // namespace
@@ -250,14 +255,16 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
     for (auto& [name, fn] : deferred_std_prims_) {
         bool match = false;
         if (want == (1u << 1))
-            match = name.starts_with("tcp-") || name.starts_with("http-") || name == "wait-fd";
+            match = name.starts_with("tcp-") || name.starts_with("http-") || name == "wait-fd" ||
+                    name.starts_with("webhook:");
         else if (want == (1u << 2))
             match = name.starts_with("git-");
         else if (want == (1u << 3))
             match = name == "shell" || name.starts_with("command-") || name.starts_with("sys-") ||
                     name.starts_with("get-environment-");
         else if (want == (1u << 0))
-            match = name.starts_with("file-") || name == "directory-list";
+            match = name.starts_with("file-") || name == "directory-list" ||
+                    name.starts_with("string-builder:");
         else if (want == (1u << 5))
             match = is_bytes_prim_name(name);
         else if (want == (1u << 6))

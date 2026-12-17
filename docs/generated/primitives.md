@@ -2,11 +2,11 @@
 
 # Primitives (generated)
 
-**456** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
+**463** registrations scanned from `src/**/*.cpp` (0 marked **deprecated** — Issue #1438).
 Both registration channels are covered (Issue #5008): `register_prim` / `add(...)` in `src/**/*.cpp` **and** the evaluator ctor hot table in `src/compiler/evaluator_primitives_builtins.cpp` (`+ - * / = < > <= >= not and or eq?` live only there).
 Runtime canonical list: `(query :api-reference)` (includes `*deprecated*` section).
 Tiers (Issue #5008): one list, `docs/stdlib/primitive-tiers.json`; criterion + gate in [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
-**kernel** 455 · **stdlib-candidate** 0 · **delete** 1
+**kernel** 462 · **stdlib-candidate** 0 · **delete** 1
 Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:metrics)`.
 
 **Authoring (Issue #2915)**: prefer `register_prim` in `src/compiler/prim_registrar_scaffold.hh`; full contract [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md) + [contributing.md](../contributing.md).
@@ -14,7 +14,7 @@ Prefer op-dispatch: `(query :op)` `(mutate :op)` `(workspace :op)` + `(engine:me
 **Classification (Issue #559)**:
 
 - **mutation-safety**: 17 primitives (4%)
-- **core**: 438 primitives (96%)
+- **core**: 445 primitives (96%)
 - **internal-observable**: 0 primitives (0%)
 - **convenience**: 1 primitives (0%)
 
@@ -423,6 +423,12 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `channel:send` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `channel:try-recv` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 
+## Cond: (3)
+
+- `cond:make` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `cond:notify!` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `cond:wait!` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+
 ## Engine: (2)
 
 - `engine:metrics` *[core]* `kernel` — `src/compiler/evaluator_primitives_obs_jit.cpp`
@@ -447,6 +453,13 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 
 - `ffi:pin-buffer` *[core]* `kernel` — `src/compiler/ffi_primitives_impl.cpp`
 - `ffi:unpin-buffer` *[core]* `kernel` — `src/compiler/ffi_primitives_impl.cpp`
+
+## Mutex: (4)
+
+- `mutex:lock!` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:make` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:try-lock!` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:unlock!` *[core]* `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 
 ## Offload: (5)
 
@@ -579,7 +592,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `panic-safe-source` `kernel` — `src/compiler/evaluator_primitives_obs_eval.cpp`
 - `workspace-persist-info` `kernel` — `src/compiler/evaluator_primitives_persist.cpp`
 
-### Core builtins (must remain primitive) (438)
+### Core builtins (must remain primitive) (445)
 
 - `%base64-decode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` `kernel` — `src/compiler/evaluator_primitives_char.cpp`
@@ -688,6 +701,9 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `check-module-signature` `kernel` — `src/compiler/evaluator_primitives_types.cpp`
 - `check-preconditions` `kernel` — `src/compiler/evaluator_primitives_diagnostic.cpp`
 - `check=` `kernel` — `src/compiler/evaluator_primitives_runtime.cpp`
+- `cond:make` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `cond:notify!` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `cond:wait!` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `cons` `kernel` — `src/compiler/evaluator_primitives_builtins.cpp`
 - `cos` `kernel` — `src/compiler/evaluator_primitives_math.cpp`
 - `current-time` `kernel` — `src/compiler/evaluator_primitives_builtins.cpp`
@@ -827,6 +843,10 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 - `monotonic-ms` `kernel` — `src/compiler/evaluator_primitives_builtins.cpp`
 - `mutate` `kernel` — `src/compiler/evaluator_primitives_mutate.cpp`
 - `mutation-log-compact` `kernel` — `src/compiler/evaluator_primitives_mutation.cpp`
+- `mutex:lock!` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:make` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:try-lock!` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:unlock!` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `my-id` `kernel` — `src/compiler/evaluator_primitives_messaging.cpp`
 - `newline` `kernel` — `src/compiler/evaluator_primitives_runtime.cpp`
 - `not` `kernel` — `src/compiler/evaluator_primitives_builtins.cpp`
@@ -1028,7 +1048,7 @@ Categories follow the CATEGORY_PREFIX_MAP heuristic in `scripts/tools/gen_docs.p
 
 Criterion: a name stays **kernel** only when Aura code cannot implement it without losing atomicity or a host effect. **stdlib-candidate** names are pure value->value functions Aura can host; **delete** names duplicate another registered name. See [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md).
 
-### kernel (455)
+### kernel (462)
 
 - `%base64-decode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
 - `%base64-encode` *[K-HOSTLIB]* — `src/compiler/evaluator_primitives_char.cpp`
@@ -1149,6 +1169,9 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `check=` *[K-ERR]* — `src/compiler/evaluator_primitives_runtime.cpp`
 - `compile:relower-strategy` *[K-ENGINE]* — `src/compiler/evaluator_primitives_compile.cpp`
 - `compile:snapshot` *[K-ENGINE]* — `src/compiler/evaluator_primitives_compile.cpp`
+- `cond:make` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
+- `cond:notify!` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
+- `cond:wait!` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
 - `cons` *[K-VAL]* — `src/compiler/evaluator_primitives_builtins.cpp`
 - `cos` *[K-NUM]* — `src/compiler/evaluator_primitives_math.cpp`
 - `current-time` *[K-CLOCK]* — `src/compiler/evaluator_primitives_builtins.cpp`
@@ -1289,6 +1312,10 @@ Criterion: a name stays **kernel** only when Aura code cannot implement it witho
 - `monotonic-ms` *[K-CLOCK]* — `src/compiler/evaluator_primitives_builtins.cpp`
 - `mutate` *[K-WS]* — `src/compiler/evaluator_primitives_mutate.cpp`
 - `mutation-log-compact` *[K-WS]* — `src/compiler/evaluator_primitives_mutation.cpp`
+- `mutex:lock!` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:make` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:try-lock!` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
+- `mutex:unlock!` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
 - `my-id` *[K-FIBER]* — `src/compiler/evaluator_primitives_messaging.cpp`
 - `newline` *[K-CTRL]* — `src/compiler/evaluator_primitives_runtime.cpp`
 - `not` *[K-HOT]* — `src/compiler/evaluator_primitives_builtins.cpp`

@@ -315,7 +315,10 @@ private:
     // and the next Phase-4 predicate re-check observes it. This coalesces
     // the wake storm when a batch of fibers is enqueued while the worker is
     // already awake.
-    bool parked_ = false;
+    // Issue #6057: atomic fast check lets remote enqueues skip wake_mutex_
+    // entirely while the worker is running; only a parked worker takes the
+    // lock and claims the single notify_one wakeup.
+    std::atomic<bool> parked_{false};
 
     // Remote-enqueue staging. local_queue_ (Chase-Lev) is owner-push-only;
     // foreign threads stage here under inject_mutex_ and the owner thread

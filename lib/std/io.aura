@@ -17,9 +17,8 @@
 ; Ports (#5005).  A port is #(port kind buffer pos path):
 ;   string input   kind 'input       buffer = string, pos = next index
 ;   stdin          kind 'stdin       buffer = #f until first read
-;   string output  kind 'output      buffer = reversed list of segments
-;                                   (strings from write-string, character
-;                                   integers from write-char)
+;   string output  kind 'output      buffer = native string builder
+;                                   (appended by write-string / write-char)
 ;   file output    kind 'file-output buffer = reversed list, path = file
 ;   stdout/stderr  kind 'stdout / 'stderr
 ; port? checks the tag.  There is no separate port heap object — this is
@@ -45,6 +44,8 @@
         open-input-file open-output-file
         close-input-port close-output-port close-port
         read-char peek-char write-char write-string
+        string-builder:make string-builder:append! string-builder:append-char!
+        string-builder:to-string
         eof-object eof-object?)
 
 (require "std/string" all:)
@@ -88,41 +89,25 @@
 (define (open-input-string s)
   (vector 'port 'input s 0 #f))
 
-(define (open-output-string)
-  (vector 'port 'output (list) 0 #f))
+(define string-builder:make string-builder:make)
+(define string-builder:append! string-builder:append!)
+(define string-builder:append-char! string-builder:append-char!)
+(define string-builder:to-string string-builder:to-string)
 
-; Issue #5340: write-char buffers the character itself, so the reversed
-; segment list mixes strings and character integers. Walk it in source
-; order and convert each run of adjacent characters with one list->string
-; (a 1-character string per write-char was the quadratic cost).
-; Issue #5340: slot 3 marks "a string segment was written". When the
-; buffer is characters only (the 40k write-char case) one reverse +
-; list->string replaces the run-coalescing walk.
+(define (open-output-string)
+  (vector 'port 'output (string-builder:make) 0 #f))
+
+; Issue #6054: output ports keep a native contiguous string builder; one
+; append per call and one copy at get-output-string (linear, no pair per
+; segment/character).
 (define (get-output-string p)
-  (if (= 0 (vector-ref p 3))
-      (list->string (reverse (vector-ref p 2)))
-      (let loop ((xs (reverse (vector-ref p 2)))
-                 (acc (list))
-                 (run (list)))
-        (cond
-          ((null? xs)
-           (apply string-append
-                  (reverse (if (null? run)
-                               acc
-                               (cons (list->string (reverse run)) acc)))))
-          ((char? (car xs))
-           (loop (cdr xs) acc (cons (car xs) run)))
-          (else
-           (loop (cdr xs)
-                 (cons (car xs)
-                       (if (null? run) acc (cons (list->string (reverse run)) acc)))
-                 (list)))))))
+  (string-builder:to-string (vector-ref p 2)))
 
 (define (open-input-file path)
   (vector 'port 'input (file-read path) 0 path))
 
 (define (open-output-file path)
-  (vector 'port 'file-output (list) 0 path))
+  (vector 'port 'file-output (string-builder:make) 0 path))
 
 (define (close-port p)
   (let ((kind (vector-ref p 1)))
@@ -199,9 +184,11 @@
          (kind (vector-ref p 1)))
     (cond
       ((eq? kind 'output)
-       (vector-set! p 2 (cons c (vector-ref p 2))))
+       (string-builder:append-char! (vector-ref p 2) c)
+       (void))
       ((eq? kind 'file-output)
-       (vector-set! p 2 (cons c (vector-ref p 2))))
+       (string-builder:append-char! (vector-ref p 2) c)
+       (void))
       ((eq? kind 'stdout)
        (display (list->string (list c)))
        (void))
@@ -215,12 +202,10 @@
          (kind (vector-ref p 1)))
     (cond
       ((eq? kind 'output)
-       (vector-set! p 3 1)
-       (vector-set! p 2 (cons s (vector-ref p 2)))
+       (string-builder:append! (vector-ref p 2) s)
        (void))
       ((eq? kind 'file-output)
-       (vector-set! p 3 1)
-       (vector-set! p 2 (cons s (vector-ref p 2)))
+       (string-builder:append! (vector-ref p 2) s)
        (void))
       ((eq? kind 'stdout)
        (display s)

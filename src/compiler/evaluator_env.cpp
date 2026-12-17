@@ -384,6 +384,37 @@ namespace {
 
 
 namespace {
+    // Issue #6050: per-thread direct-mapped cache for shared top-env lookup.
+    // Entries are copied EvalValues (and a negative marker for names that
+    // resolved to primitives), validated by the top-env binding generation.
+    // The hot path therefore avoids the shared_mutex and the name index.
+    struct TopEnvLookupCacheEntry {
+        const void* owner = nullptr;
+        const Env* env = nullptr;
+        std::uint64_t gen = 0;
+        std::string name;
+        types::EvalValue value{};
+        bool has_value = false;
+        bool valid = false;
+    };
+    constexpr std::size_t kTopEnvLookupCacheSize = 64;
+
+    [[nodiscard]] constexpr std::uint64_t top_env_name_hash(std::string_view s) noexcept {
+        std::uint64_t h = 1469598103934665603ULL;
+        for (const unsigned char c : s) {
+            h ^= c;
+            h *= 1099511628211ULL;
+        }
+        return h;
+    }
+
+    [[nodiscard]] TopEnvLookupCacheEntry& top_env_cache_slot(std::string_view name) noexcept {
+        static thread_local std::array<TopEnvLookupCacheEntry, kTopEnvLookupCacheSize> cache{};
+        return cache[top_env_name_hash(name) & (kTopEnvLookupCacheSize - 1)];
+    }
+} // namespace
+
+namespace {
     // Issue #4717: how deep THIS thread holds the shared top-env binding lock.
     // Re-entrancy comes from Env methods that call each other (set_linear_
     // ownership_state_by_name -> set_linear_ownership_state) and from mutation
@@ -467,8 +498,20 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
         if (primitives_detail::fiber_cow_overlay_env_read(*owner_, n, shadowed))
             return shadowed;
     }
-    auto bind_guard = lock_bindings_shared(); // #4717 shared top env
-    ensure_name_mirror();
+    bool skip_local = false;
+    std::uint64_t top_gen = 0;
+    if (is_shared_top_env()) {
+        top_gen = owner_->top_bind_generation();
+        auto& ce = top_env_cache_slot(n);
+        if (ce.valid && ce.owner == owner_ && ce.env == this && ce.gen == top_gen && ce.name == n) {
+            if (ce.has_value)
+                return ce.value;
+            skip_local = true;
+        }
+    }
+    auto bind_guard = skip_local ? BindingsGuard{} : lock_bindings_shared(); // #4717 shared top env
+    if (!skip_local)
+        ensure_name_mirror();
     // Issue #4350: authoritative O(1) local probes (newest binding wins —
     // the same answer as a reverse scan, since every append re-points the
     // index at the new slot and erasures rebuild it).
@@ -494,8 +537,21 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     // filter) keeps it in sync, so a miss means "not bound here". The old
     // per-miss reverse scan made every primitive reference (never bound in
     // top_) string-compare against all K top-level defines.
-    if (const auto* hit = local_binding(*this))
-        return *hit;
+    if (!skip_local) {
+        if (const auto* hit = local_binding(*this)) {
+            if (is_shared_top_env() && is_cell(*hit)) {
+                auto& ce = top_env_cache_slot(n);
+                ce.owner = owner_;
+                ce.env = this;
+                ce.gen = top_gen;
+                ce.name.assign(n);
+                ce.value = *hit;
+                ce.has_value = true;
+                ce.valid = true;
+            }
+            return *hit;
+        }
+    }
     // 1b. Issue #1482 restore: bindings_symid_ is PRIMARY. materialize_call_env
     // copies only the SymId array (string bindings_ stay empty). Free vars /
     // letrec recursive names captured via bind_symid therefore live only here.
@@ -509,11 +565,31 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                                ->intern(n);
         return interned_sym.value_or(aura::ast::INVALID_SYM);
     };
-    if (pool_ && !bindings_symid_.empty()) {
+    if (!skip_local && pool_ && !bindings_symid_.empty()) {
         const auto s = ensure_interned();
         // Issue #4343 / #4350: authoritative O(1) index (see local_symid_binding).
-        if (const auto* hit = local_symid_binding(*this, s))
+        if (const auto* hit = local_symid_binding(*this, s)) {
+            if (is_shared_top_env() && is_cell(*hit)) {
+                auto& ce = top_env_cache_slot(n);
+                ce.owner = owner_;
+                ce.env = this;
+                ce.gen = top_gen;
+                ce.name.assign(n);
+                ce.value = *hit;
+                ce.has_value = true;
+                ce.valid = true;
+            }
             return *hit;
+        }
+    }
+    if (is_shared_top_env() && !skip_local && parent_ == nullptr && !cap_snap_) {
+        auto& ce = top_env_cache_slot(n);
+        ce.owner = owner_;
+        ce.env = this;
+        ce.gen = top_gen;
+        ce.name.assign(n);
+        ce.has_value = false;
+        ce.valid = true;
     }
     // Issue #4715 AC2 (second half): this env's own bindings missed, so a name
     // the overlay holds is answered from the overlay BEFORE the capture /

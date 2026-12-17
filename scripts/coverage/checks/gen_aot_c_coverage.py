@@ -101,7 +101,7 @@ NON_TARGET: tuple[tuple[str, frozenset[str], tuple[str, ...]], ...] = (
         frozenset({"mutate", "typed-mutate-atomic", "rollback", "rollback-since"}),
         ("mutate:", "mutate-", "mutation-", "mutation-log:"),
     ),
-    ("fiber", frozenset(), ("fiber:",)),
+    ("fiber", frozenset(), ("fiber:", "mutex:", "cond:")),
     ("channel", frozenset(), ("channel:",)),
     ("offload", frozenset(), ("offload:",)),
     (

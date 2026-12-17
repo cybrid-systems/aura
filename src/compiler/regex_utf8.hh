@@ -13,6 +13,7 @@
 // up with string-index.
 #pragma once
 
+#include "regex_cache.hh"
 #include "utf8_scalar.hh"
 
 #include <iterator>
@@ -71,6 +72,17 @@ inline void regex_append_cp_slice(std::string& out, std::string_view utf8, std::
     compiled.imbue(std::locale::classic());
     compiled.assign(pattern, std::regex_constants::ECMAScript);
     return compiled;
+}
+
+[[nodiscard]] inline std::shared_ptr<const std::wregex>
+regex_compile_codepoints_cached(std::string_view pattern) {
+    return regex_wide_cache().get(std::string(pattern), [pattern]() {
+        const auto wide = regex_utf8_codepoints(pattern);
+        std::wregex compiled;
+        compiled.imbue(std::locale::classic());
+        compiled.assign(wide, std::regex_constants::ECMAScript);
+        return compiled;
+    });
 }
 
 inline void regex_append_group(std::string& out, std::string_view utf8, const std::wsmatch& match,
@@ -139,8 +151,8 @@ inline void regex_append_expansion(std::string& out, std::string_view utf8, cons
 
 [[nodiscard]] inline bool regex_search_codepoints(std::string_view pattern,
                                                   std::string_view subject) {
-    const auto compiled = regex_compile_codepoints(regex_utf8_codepoints(pattern));
-    return std::regex_search(regex_utf8_codepoints(subject), compiled);
+    const auto compiled = regex_compile_codepoints_cached(pattern);
+    return std::regex_search(regex_utf8_codepoints(subject), *compiled);
 }
 
 struct RegexFindOut {
@@ -151,10 +163,10 @@ struct RegexFindOut {
 [[nodiscard]] inline RegexFindOut regex_find_codepoints(std::string_view pattern,
                                                         std::string_view subject) {
     const auto cps = regex_utf8_codepoints(subject);
-    const auto compiled = regex_compile_codepoints(regex_utf8_codepoints(pattern));
+    const auto compiled = regex_compile_codepoints_cached(pattern);
     std::wsmatch match;
     RegexFindOut out;
-    if (!std::regex_search(cps, match, compiled))
+    if (!std::regex_search(cps, match, *compiled))
         return out;
     out.found = true;
     const auto begin = static_cast<std::size_t>(match.position());
@@ -167,9 +179,9 @@ struct RegexFindOut {
                                                           std::string_view subject,
                                                           std::string_view replacement) {
     const auto cps = regex_utf8_codepoints(subject);
-    const auto compiled = regex_compile_codepoints(regex_utf8_codepoints(pattern));
+    const auto compiled = regex_compile_codepoints_cached(pattern);
     using Iter = std::wstring::const_iterator;
-    std::regex_iterator<Iter> cursor(cps.cbegin(), cps.cend(), compiled);
+    std::regex_iterator<Iter> cursor(cps.cbegin(), cps.cend(), *compiled);
     const auto end = std::regex_iterator<Iter>{};
     if (cursor == end)
         return std::string(subject);
@@ -189,9 +201,9 @@ struct RegexFindOut {
 [[nodiscard]] inline std::vector<std::string> regex_split_codepoints(std::string_view pattern,
                                                                      std::string_view subject) {
     const auto cps = regex_utf8_codepoints(subject);
-    const auto compiled = regex_compile_codepoints(regex_utf8_codepoints(pattern));
+    const auto compiled = regex_compile_codepoints_cached(pattern);
     using Iter = std::wstring::const_iterator;
-    std::regex_token_iterator<Iter> cursor(cps.cbegin(), cps.cend(), compiled, -1);
+    std::regex_token_iterator<Iter> cursor(cps.cbegin(), cps.cend(), *compiled, -1);
     const auto end = std::regex_token_iterator<Iter>{};
     std::vector<std::string> parts;
     for (; cursor != end; ++cursor) {

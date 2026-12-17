@@ -3664,8 +3664,8 @@ public:
     // every body's remember_prim_call cache probe, so the generation is a
     // relaxed atomic and never wraps to 0.
     void note_top_binding_changed() noexcept {
-        if (top_bind_gen_.fetch_add(1, std::memory_order_relaxed) + 1 == 0)
-            top_bind_gen_.store(1, std::memory_order_relaxed);
+        if (top_bind_gen_.fetch_add(1, std::memory_order_release) + 1 == 0)
+            top_bind_gen_.store(1, std::memory_order_release);
     }
     // Issue #4717 step 2: reader/writer lock for the shared top env's
     // binding set (see Env::lock_bindings_shared). Lives on the Evaluator
@@ -7466,7 +7466,7 @@ public:
     // this every 1024 visits; the IR stride, scheduler slices and JIT float
     // mints call it too (force = at most one per 5 ms), so a native/IR loop
     // that never returns to the walker still feeds budget pressure.
-    void sample_heap_budget(bool force = false);
+    void sample_heap_budget(bool force = false, bool stride_checked = false);
     void force_reclaim_on_budget_exceeded(std::uint64_t budget_bytes, std::uint64_t aura_rss);
     // Issue #5927 AC: expose the #5922 force path to a unit test that injects
     // a bad_alloc from the reclaim (the RAII guard must still reset).

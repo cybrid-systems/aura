@@ -15,7 +15,7 @@
 | `std/bitwise` | `bitwise-not` `bitwise-and` `bitwise-ior` `bitwise-xor` `arithmetic-shift` `bit-count` `integer-length` `bitwise-if` … (+7) | lib/std/bitwise.aura — SRFI-151 bitwise operations (Issue #5003) |
 | `std/bus` | `bus:attach` `bus:detach` `bus:subscribe` `bus:publish` `bus:query` `bus:host` `bus:unhost` `bus:host?` … (+63) | std/bus — local tool bus surface (v0.3.0, Issue #5127) |
 | `std/bus_agent_cli` | — | lib/std/bus_agent_cli.aura — the `aura agent` runner (#5400) |
-| `std/bytes` | `make-bytes` `bytes?` `bytes-length` `bytes-ref` `bytes-set!` `bytes-slice` `bytes-append` `bytes-copy!` … (+5) | bytes.aura — the bytes type (Issue #5711) |
+| `std/bytes` | `make-bytes` `bytes?` `bytes-length` `bytes-ref` `bytes-set!` `bytes-write-vector!` `bytes-read-vector` `bytes->f64vector` … (+8) | bytes.aura — the bytes type (Issue #5711) |
 | `std/bytevector` | `bytevector?` `bytevector` `make-bytevector` `bytevector-length` `bytevector-u8-ref` `bytevector-u8-set!` `bytevector-copy` `bytevector-copy!` … (+5) | lib/std/bytevector.aura — R7RS bytevectors + UTF-8 (Issue #5005) |
 | `std/capability` | — | std/capability.aura — Capability discovery surface (Issue #4276) |
 | `std/case-lambda` | `case-lambda` | lib/std/case-lambda.aura — R7RS (scheme case-lambda) (Issue #5005) |
@@ -49,7 +49,7 @@
 | `std/hot-update-region` | `region:own-mask` `region:isolate!` `region:get` `region:compatible?` `region:clear!` | lib/std/hot-update-region.aura — Issue #1370 |
 | `std/hot-update-reload` | `make-manual-reload` `make-threshold-reload` `make-composite-reload` `make-once-reload` | lib/std/hot-update-reload.aura — Issue #1370 |
 | `std/hot-update` | `hot-update:make-config` `hot-update:default-config` `hot-update:config-version` `hot-update:config-retries` `hot-update:config-telemetry?` `hot-update:reload` `hot-update:reload-with` `hot-update:reload-version` … (+8) | lib/std/hot-update.aura — Issue #1370 |
-| `std/io` | `file-exists?` `file-size` `file-copy` `file-rename` `file-delete` `file-read` `file-write` `file->string` … (+21) | lib/std/io.aura — file verbs + R7RS ports (Issues #5003, #5005) |
+| `std/io` | `file-exists?` `file-size` `file-copy` `file-rename` `file-delete` `file-read` `file-write` `file->string` … (+25) | lib/std/io.aura — file verbs + R7RS ports (Issues #5003, #5005) |
 | `std/iter` | `;;` `List` `operations` `any?` `every?` `find` `find-index` `count` … (+25) | iter.aura — Iterator and collection utilities |
 | `std/json` | `json-stringify` `json-escape` `json-value` `c2s` `json-arr-items` `json-obj-items` | Aura JSON library -- product names over C++ hot-path prims (#1440). |
 | `std/lazy` | `delay` `force` `promise?` `make-promise` | lib/std/lazy.aura — R7RS (scheme lazy) (Issue #5005) |
@@ -110,7 +110,7 @@ Low-level capabilities are **not** stdlib modules; they are C++ `PrimRegistrar` 
 
 - `(require "std/primitives" all:)` → `primitives:help` / `primitives:list` / `primitives:discover`
 - `(require "std/INDEX" all:)` → `(stdlib:help "primitives")`
-- Full name catalog: [primitives.md](primitives.md) (456 scanned registrations)
+- Full name catalog: [primitives.md](primitives.md) (463 scanned registrations)
 - Registry map: [primitives-registry.md](primitives-registry.md)
 - Authoring scaffold (#2915): [primitive-authoring-contract.md](../stdlib/primitive-authoring-contract.md)
 

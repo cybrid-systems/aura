@@ -3,6 +3,9 @@ bytes?: Any -> Bool
 bytes-length: Any -> Int
 bytes-ref: Any Any -> Any
 bytes-set!: Any Any Any -> Void
+bytes-write-vector!: Any Any Any -> Int
+bytes-read-vector: Any Any Any -> Any
+bytes->f64vector: Any Any Any -> Any
 bytes-slice: Any Any -> Any
 bytes-append: Any -> Any
 bytes-copy!: Any Any Any -> Void

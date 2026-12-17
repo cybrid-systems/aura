@@ -314,13 +314,12 @@ void WorkerThread::enqueue(Fiber* fiber) {
     // running, inject_pending_ is the hand-off and its next Phase-4
     // predicate re-check sees the staged fiber. This coalesces a batch of
     // remote enqueues into one wake.
-    if (g_worker_ctx != &ctx_) {
+    if (g_worker_ctx != &ctx_ && parked_.load(std::memory_order_acquire)) {
         std::scoped_lock<std::mutex> lock(wake_mutex_);
-        if (parked_) {
+        if (parked_.exchange(false, std::memory_order_acq_rel)) {
             // Claim the wake before notifying: the rest of this batch sees
             // parked_ false and stages without another futex wake. The
             // woken worker drains every staged fiber before it next parks.
-            parked_ = false;
             wake_cv_.notify_one();
         }
     }
@@ -347,12 +346,10 @@ void WorkerThread::enqueue_fifo(Fiber* fiber) {
         m->local_pushes.fetch_add(1, std::memory_order_relaxed);
     }
     // Issue #5728: coalesce, as in enqueue().
-    if (g_worker_ctx != &ctx_) {
+    if (g_worker_ctx != &ctx_ && parked_.load(std::memory_order_acquire)) {
         std::scoped_lock<std::mutex> lock(wake_mutex_);
-        if (parked_) {
-            parked_ = false;
+        if (parked_.exchange(false, std::memory_order_acq_rel))
             wake_cv_.notify_one();
-        }
     }
 }
 
@@ -1048,13 +1045,13 @@ void WorkerThread::run() {
             // (inject_pending_ / pending owner push), so a remote enqueue
             // that skipped notify_one cannot be lost.
             std::unique_lock<std::mutex> lock(wake_mutex_);
-            parked_ = true;
+            parked_.store(true, std::memory_order_release);
             wake_cv_.wait_for(lock, park_ms, [this]() {
                 return !local_queue_.empty_approx() ||
                        inject_pending_.load(std::memory_order_acquire) ||
                        !running_.load(std::memory_order_acquire);
             });
-            parked_ = false;
+            parked_.store(false, std::memory_order_release);
         } else {
             // Record busy time
             if (my_metrics && was_busy) {

@@ -12,6 +12,9 @@
 ;   (bytes? x)  (bytes-length b)
 ;   (bytes-ref b off [kind])       → int | float
 ;   (bytes-set! b off x [kind])    → void
+;   (bytes-write-vector! b off vec [kind]) → bytes written (bulk typed)
+;   (bytes-read-vector b off count [kind]) → vector of numbers
+;   (bytes->f64vector b off count [kind])  → vector (default f64le)
 ;       kind: u8 (default) i8 u16le u16be i16le i16be u32le u32be i32le
 ;       i32be u64le u64be i64le i64be f32le f32be f64le f64be. Integer
 ;       stores check the range of kind; u64/i64 loads must fit a fixnum.
@@ -27,6 +30,7 @@
 ; Value aliases, same pattern as std/ffi (#3176).
 
 (export make-bytes bytes? bytes-length bytes-ref bytes-set!
+        bytes-write-vector! bytes-read-vector bytes->f64vector
         bytes-slice bytes-append bytes-copy! bytes-compare bytes=?
         bytes->list string->bytes bytes->string)
 
@@ -35,6 +39,9 @@
 (define bytes-length bytes-length)
 (define bytes-ref bytes-ref)
 (define bytes-set! bytes-set!)
+(define bytes-write-vector! bytes-write-vector!)
+(define bytes-read-vector bytes-read-vector)
+(define bytes->f64vector bytes->f64vector)
 (define bytes-slice bytes-slice)
 (define bytes-append bytes-append)
 (define bytes-copy! bytes-copy!)

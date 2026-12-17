@@ -85,6 +85,12 @@
 (require "std/string" all:)
 (require "std/list" all:)
 
+; Issue #6052: native fast paths with pure-Aura fallbacks below.
+(define webhook:parse-head webhook:parse-head)
+(define webhook:headers-ok? webhook:headers-ok?)
+(define webhook:bearer-matches? webhook:bearer-matches?)
+(define webhook:response-head webhook:response-head)
+
 ;; ── small helpers ─────────────────────────────────────────────
 
 ; A missing key and an explicit () read the same.
@@ -222,7 +228,7 @@
           (and (or (= c 9) (and (>= c 32) (not (= c 127))))
                (loop (+ i 1))))))))
 
-(define (wh-headers-ok? headers)
+(define (wh-headers-ok-aura? headers)
   (if (not (hash? headers))
     #f
     (if (= (hash-length headers) 0)
@@ -238,7 +244,7 @@
 ; "Bearer <token>" against the expected token. Every code point is compared
 ; before the verdict, so the answer time does not reveal where two tokens
 ; first differ.
-(define (wh-bearer-matches? header expected)
+(define (wh-bearer-matches-aura? header expected)
   (and (string? header)
        (string-prefix? header "Bearer ")
        (let ((token (string-drop header 7)))
@@ -249,6 +255,16 @@
                   (loop (+ i 1) n (or differs (not (= (string-ref token i)
                                                        (string-ref expected i)))))))))))
 
+; Issue #6052: native fast paths (#6052) with the pure-Aura implementations
+; retained as fallback for runtimes without the optional primitives.
+(define (wh-bearer-matches? header expected)
+  (try (webhook:bearer-matches? header expected)
+       (catch (e) (wh-bearer-matches-aura? header expected))))
+
+(define (wh-headers-ok? headers)
+  (try (webhook:headers-ok? headers)
+       (catch (e) (wh-headers-ok-aura? headers))))
+
 (define (webhook:token-auth expected)
   ; → the hook: (lambda (req)) → #t | #f
   (if (not (string? expected))
@@ -257,7 +273,7 @@
       (wh-bearer-matches? (wh-header req "authorization") expected))))
 
 ; The request head: request line + headers. → the request hash, or #f.
-(define (wh-parse-head head)
+(define (wh-parse-head-aura head)
   ; Keep the header walk index-based: the old string-split path minted a
   ; list of every header line and a second list for the request line on
   ; every keep-alive request.
@@ -314,6 +330,10 @@
                       "version" version
                       "params" (hash)
                       "rest" "")))))))))
+
+(define (wh-parse-head head)
+  (try (webhook:parse-head head)
+       (catch (e) (wh-parse-head-aura head))))
 
 ; Read one request. pending is bytes already pulled (a pipelined next
 ; message, or ""). idle? is the gap after a keep-alive response: a timeout
@@ -494,7 +514,7 @@
               (loop (cdr ks)
                     (string-append acc k ": " (if (string? v) v (format "~a" v)) "\r\n")))))))))
 
-(define (wh-response-head status headers persist chunked body-bytes)
+(define (wh-response-head-aura status headers persist chunked body-bytes)
   (let ((type (if (wh-has-header? headers "content-type")
                 ""
                 "Content-Type: text/plain; charset=utf-8\r\n"))
@@ -504,6 +524,14 @@
         (conn (if persist "Connection: keep-alive\r\n" "Connection: close\r\n")))
     (string-append "HTTP/1.1 " (number->string status) " " (wh-reason status) "\r\n"
                    type len conn (wh-extra-headers headers) "\r\n")))
+
+(define (wh-response-head status headers persist chunked body-bytes)
+  (let ((r (try (webhook:response-head status headers persist chunked body-bytes
+                                       (wh-reason status))
+                (catch (e) #f))))
+    (if (string? r)
+      r
+      (wh-response-head-aura status headers persist chunked body-bytes))))
 
 (define (wh-write-chunk! sock text)
   (if (or (not (string? text)) (= (string-byte-length text) 0))

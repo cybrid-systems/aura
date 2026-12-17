@@ -15,6 +15,7 @@ module;
 #include "primitives_detail.h"
 #include "compiler/value_tags.h"
 #include "ffi_addr.hh" // void_from_fn
+#include "utf8_scalar.hh"
 
 #include <cstdlib>
 #include <cstring>
@@ -51,12 +52,20 @@ using types::make_float;
 using types::make_int;
 using types::make_pair;
 using types::make_string;
+using types::make_vector;
 using types::make_void;
 
 namespace {
     using ViewKind = FFIRuntime::ViewKind;
     using NativeView = FFIRuntime::NativeView;
     constexpr std::string_view kBytesTag = "aura:bytes";
+    constexpr std::string_view kBuilderTag = "aura:string-builder";
+    struct StringBuilderState {
+        std::string data;
+    };
+    void aura_string_builder_free(void* p) {
+        delete static_cast<StringBuilderState*>(p);
+    }
     // A bytes value never exceeds this; it keeps size arithmetic in range.
     constexpr std::int64_t kBytesMax = std::int64_t{1} << 40;
 
@@ -525,6 +534,316 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                     "bytes-set!: {} bytes at offset {} out of range for length {}", w, off, n));
             std::memcpy(b + off, buf.data(), w);
             return make_void();
+        });
+
+    auto numeric_elements = [&ev, err](const EvalValue& v, const char* prim,
+                                       std::vector<EvalValue>& out) -> bool {
+        if (is_vector(v)) {
+            const auto vid = as_vector_idx(v);
+            const auto vh = ev.vector_heap();
+            if (vid >= vh.size()) {
+                err(std::format("{}: invalid vector", prim));
+                return false;
+            }
+            out.reserve(vh[vid].size());
+            for (const auto& e : vh[vid])
+                out.push_back(e);
+            return true;
+        }
+        if (is_pair(v) || types::is_void(v)) {
+            EvalValue cur = v;
+            while (is_pair(cur)) {
+                const auto pid = static_cast<std::size_t>(as_pair_idx(cur));
+                if (pid >= ev.pairs_.size()) {
+                    err(std::format("{}: invalid list", prim));
+                    return false;
+                }
+                out.push_back(ev.pairs_.load_car(PairSlotId::from_size(pid)));
+                cur = ev.pairs_.load_cdr(PairSlotId::from_size(pid));
+            }
+            if (!types::is_void(cur)) {
+                err(std::format("{}: expected a proper list or vector", prim));
+                return false;
+            }
+            return true;
+        }
+        err(std::format("{}: expected a numeric vector or list", prim));
+        return false;
+    };
+
+    // Issue #6055: bulk vector/list → typed bytes write. This is the native
+    // equivalent of the per-element bytes-set! loop used by wire encoders
+    // (512-d pgvector f32be). Returns the number of bytes written.
+    ev.defer_std_host_prim(
+        "bytes-write-vector!",
+        [&ev, err, resolve_fast, symbol_name, numeric_elements](const auto& a) -> EvalValue {
+            Kind k;
+            std::string kname = "u8";
+            if (a.size() >= 4 && (!symbol_name(a[3], kname) || !parse_kind(kname, k)))
+                return err("bytes-write-vector!: kind must be u8 i8 u16le u16be i16le i16be "
+                           "u32le u32be i32le i32be u64le u64be i64le i64be f32le f32be "
+                           "f64le f64be");
+            if (a.size() < 3 || !is_int(a[1]))
+                return err("bytes-write-vector!: expected (bytes-write-vector! bytes offset "
+                           "vector [kind])");
+            std::vector<EvalValue> elems;
+            if (!numeric_elements(a[2], "bytes-write-vector!", elems))
+                return err("bytes-write-vector!: every element must be numeric");
+            const auto w = scalar_width(k.s);
+            const auto count = elems.size();
+            if (count > static_cast<std::size_t>(kBytesMax) / w)
+                return err("bytes-write-vector!: result longer than 2^40 bytes");
+            const auto total = count * w;
+            const auto off = as_int(a[1]);
+            if (off < 0 ||
+                static_cast<std::uint64_t>(off) + total > static_cast<std::uint64_t>(kBytesMax))
+                return err("bytes-write-vector!: offset out of range");
+            unsigned char* b = nullptr;
+            std::size_t n = 0;
+            if (!resolve_fast(a[0], b, n))
+                return err("bytes-write-vector!: expected bytes");
+            if (static_cast<std::uint64_t>(off) + total > n)
+                return err(std::format(
+                    "bytes-write-vector!: {} bytes at offset {} out of range for length {}", total,
+                    off, n));
+            const bool fl = k.s == Scalar::F32 || k.s == Scalar::F64;
+            unsigned char* dst = b + off;
+            for (const auto& e : elems) {
+                std::array<unsigned char, 8> buf{};
+                if (fl) {
+                    if (!is_int(e) && !is_float(e))
+                        return err(std::format("bytes-write-vector!: {} needs a number", kname));
+                    const double d = is_float(e) ? as_float(e) : static_cast<double>(as_int(e));
+                    if (k.s == Scalar::F32) {
+                        const auto f = static_cast<float>(d);
+                        std::memcpy(buf.data(), &f, 4);
+                    } else {
+                        std::memcpy(buf.data(), &d, 8);
+                    }
+                } else {
+                    if (!is_int(e))
+                        return err(std::format("bytes-write-vector!: {} needs an integer", kname));
+                    const auto x = as_int(e);
+                    const bool sgn = k.s == Scalar::I8 || k.s == Scalar::I16 ||
+                                     k.s == Scalar::I32 || k.s == Scalar::I64;
+                    const auto bits = static_cast<int>(w * 8);
+                    bool ok = true;
+                    if (bits < 64) {
+                        const std::int64_t lo = sgn ? -(std::int64_t{1} << (bits - 1)) : 0;
+                        const std::int64_t hi = sgn ? (std::int64_t{1} << (bits - 1)) - 1
+                                                    : (std::int64_t{1} << bits) - 1;
+                        ok = x >= lo && x <= hi;
+                    } else if (!sgn) {
+                        ok = x >= 0;
+                    }
+                    if (!ok)
+                        return err(
+                            std::format("bytes-write-vector!: {} out of range for {}", x, kname));
+                    const auto u = static_cast<std::uint64_t>(x);
+                    std::memcpy(buf.data(), &u, 8);
+                    if constexpr (std::endian::native == std::endian::big)
+                        std::memmove(buf.data(), buf.data() + (8 - w), w);
+                }
+                order(buf.data(), w, k.big);
+                std::memcpy(dst, buf.data(), w);
+                dst += w;
+            }
+            return make_int(static_cast<std::int64_t>(total));
+        });
+
+    auto read_vector_impl = [&ev, err, resolve_fast, symbol_name](const auto& a,
+                                                                  const char* prim) -> EvalValue {
+        Kind k;
+        std::string kname = std::string(prim) == "bytes->f64vector" ? "f64le" : "u8";
+        if (a.size() >= 4) {
+            if (!symbol_name(a[3], kname) || !parse_kind(kname, k))
+                return err(std::format(
+                    "{}: kind must be u8 i8 u16le u16be i16le i16be u32le u32be i32le i32be "
+                    "u64le u64be i64le i64be f32le f32be f64le f64be",
+                    prim));
+        } else if (!parse_kind(kname, k)) {
+            return err(std::format("{}: invalid kind", prim));
+        }
+        if (a.size() < 3 || !is_int(a[1]) || !is_int(a[2]))
+            return err(std::format("{}: expected ({} bytes offset count [kind])", prim, prim));
+        const auto off = as_int(a[1]);
+        const auto count = as_int(a[2]);
+        const auto w = scalar_width(k.s);
+        if (off < 0 || count < 0)
+            return err(std::format("{}: offset and count must be non-negative", prim));
+        if (static_cast<std::uint64_t>(count) > static_cast<std::uint64_t>(kBytesMax) / w)
+            return err(std::format("{}: count too large", prim));
+        const auto total = static_cast<std::size_t>(count) * w;
+        if (static_cast<std::uint64_t>(off) + total > static_cast<std::uint64_t>(kBytesMax))
+            return err(std::format("{}: range out of bounds", prim));
+        unsigned char* b = nullptr;
+        std::size_t n = 0;
+        if (!resolve_fast(a[0], b, n))
+            return err(std::format("{}: expected bytes", prim));
+        if (static_cast<std::uint64_t>(off) + total > n)
+            return err(std::format("{}: {} bytes at offset {} out of range for length {}", prim,
+                                   total, off, n));
+        std::vector<EvalValue> items;
+        items.reserve(static_cast<std::size_t>(count));
+        const unsigned char* src = b + off;
+        for (std::int64_t i = 0; i < count; ++i) {
+            std::array<unsigned char, 8> buf{};
+            std::memcpy(buf.data(), src, w);
+            src += w;
+            order(buf.data(), w, k.big);
+            switch (k.s) {
+                case Scalar::U8:
+                    items.push_back(make_int(buf[0]));
+                    break;
+                case Scalar::I8:
+                    items.push_back(make_int(static_cast<std::int8_t>(buf[0])));
+                    break;
+                case Scalar::U16: {
+                    std::uint16_t x = 0;
+                    std::memcpy(&x, buf.data(), 2);
+                    items.push_back(make_int(x));
+                    break;
+                }
+                case Scalar::I16: {
+                    std::int16_t x = 0;
+                    std::memcpy(&x, buf.data(), 2);
+                    items.push_back(make_int(x));
+                    break;
+                }
+                case Scalar::U32: {
+                    std::uint32_t x = 0;
+                    std::memcpy(&x, buf.data(), 4);
+                    items.push_back(make_int(x));
+                    break;
+                }
+                case Scalar::I32: {
+                    std::int32_t x = 0;
+                    std::memcpy(&x, buf.data(), 4);
+                    items.push_back(make_int(x));
+                    break;
+                }
+                case Scalar::U64: {
+                    std::uint64_t x = 0;
+                    std::memcpy(&x, buf.data(), 8);
+                    if (x > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) ||
+                        !types::fits_fixnum(static_cast<std::int64_t>(x)))
+                        return err(std::format("{}: u64 value does not fit a fixnum", prim));
+                    items.push_back(make_int(static_cast<std::int64_t>(x)));
+                    break;
+                }
+                case Scalar::I64: {
+                    std::int64_t x = 0;
+                    std::memcpy(&x, buf.data(), 8);
+                    if (!types::fits_fixnum(x))
+                        return err(std::format("{}: i64 value does not fit a fixnum", prim));
+                    items.push_back(make_int(x));
+                    break;
+                }
+                case Scalar::F32: {
+                    float x = 0;
+                    std::memcpy(&x, buf.data(), 4);
+                    items.push_back(make_float(static_cast<double>(x)));
+                    break;
+                }
+                case Scalar::F64: {
+                    double x = 0;
+                    std::memcpy(&x, buf.data(), 8);
+                    items.push_back(make_float(x));
+                    break;
+                }
+            }
+        }
+        const auto vid = ev.mint_vector(std::move(items), /*check_quota=*/true);
+        return make_vector(vid);
+    };
+    ev.defer_std_host_prim("bytes-read-vector", [read_vector_impl](const auto& a) -> EvalValue {
+        return read_vector_impl(a, "bytes-read-vector");
+    });
+    ev.defer_std_host_prim("bytes->f64vector", [read_vector_impl](const auto& a) -> EvalValue {
+        return read_vector_impl(a, "bytes->f64vector");
+    });
+
+    // Issue #6054: native mutable string builder. The builder is an opaque
+    // native handle (owner block + finalizer), so writes append to one
+    // contiguous std::string instead of consing a pair per segment.
+    auto mint_builder = [&ev, err]() -> EvalValue {
+        auto* builder = new StringBuilderState();
+        std::scoped_lock lock(ev.alloc_storage_lock_);
+        auto& oh = ev.opaque_heap_;
+        auto hpacked = ev.ffi_runtime_.mint_opaque_slot(oh, builder);
+        if (hpacked == ~std::uint64_t{0}) {
+            const auto slot = static_cast<std::uint32_t>(oh.size());
+            oh.push_back(builder);
+            ev.ffi_runtime_.note_appended_opaque(oh);
+            hpacked = types::pack_opaque_index(slot, 0);
+        }
+        aura::core::lifetime::note_ffi_opaque_create_exempt("external-native-addr");
+        ev.ffi_runtime_.add_native_handle(types::opaque_slot_index(hpacked),
+                                          aura::compiler::void_from_fn(&aura_string_builder_free),
+                                          std::string(kBuilderTag));
+        return types::make_opaque(hpacked);
+    };
+    auto builder_of = [&ev](const EvalValue& v) -> StringBuilderState* {
+        if (!is_opaque(v))
+            return nullptr;
+        void* ptr = nullptr;
+        if (!ev.ffi_runtime_.live_tagged_handle(ev.opaque_heap_, types::as_opaque_idx(v),
+                                                kBuilderTag, ptr))
+            return nullptr;
+        return static_cast<StringBuilderState*>(ptr);
+    };
+    ev.defer_std_host_prim("string-builder:make",
+                           [mint_builder](const auto&) -> EvalValue { return mint_builder(); });
+    ev.defer_std_host_prim(
+        "string-builder:append!", [&ev, err, builder_of](const auto& a) -> EvalValue {
+            if (a.size() < 2)
+                return err(
+                    "string-builder:append!: expected (string-builder:append! builder text ...)");
+            std::vector<std::string> parts;
+            parts.reserve(a.size() - 1);
+            for (std::size_t i = 1; i < a.size(); ++i) {
+                if (!is_string(a[i]))
+                    return err("string-builder:append!: expected string arguments");
+                parts.push_back(
+                    ev.copy_string_heap_at(static_cast<std::size_t>(as_string_idx(a[i]))));
+            }
+            std::scoped_lock lock(ev.alloc_storage_lock_);
+            auto* builder = builder_of(a[0]);
+            if (builder == nullptr)
+                return err("string-builder:append!: expected a string builder");
+            std::size_t extra = 0;
+            for (const auto& part : parts)
+                extra += part.size();
+            builder->data.reserve(builder->data.size() + extra);
+            for (const auto& part : parts)
+                builder->data.append(part);
+            return make_void();
+        });
+    ev.defer_std_host_prim(
+        "string-builder:append-char!", [&ev, err, builder_of](const auto& a) -> EvalValue {
+            if (a.size() < 2 || !is_int(a[1]) || !aura::compiler::unicode_scalar(as_int(a[1])))
+                return err("string-builder:append-char!: expected a character");
+            const auto cp = as_int(a[1]);
+            std::scoped_lock lock(ev.alloc_storage_lock_);
+            auto* builder = builder_of(a[0]);
+            if (builder == nullptr)
+                return err("string-builder:append-char!: expected a string builder");
+            aura::compiler::utf8_append(builder->data, cp);
+            return make_void();
+        });
+    ev.defer_std_host_prim(
+        "string-builder:to-string", [&ev, err, builder_of](const auto& a) -> EvalValue {
+            if (a.empty())
+                return err("string-builder:to-string: expected a string builder");
+            std::string text;
+            {
+                std::scoped_lock lock(ev.alloc_storage_lock_);
+                auto* builder = builder_of(a[0]);
+                if (builder == nullptr)
+                    return err("string-builder:to-string: expected a string builder");
+                text = builder->data;
+            }
+            return make_string(ev.string_heap_mut().mint(std::move(text)));
         });
 
     // (bytes-slice b start [end]) → bytes sharing b's memory (no copy).
