@@ -1872,6 +1872,16 @@ Evaluator* Evaluator::yield_hook_evaluator() noexcept {
 }
 
 void Evaluator::yield_mutation_boundary() {
+    // Issue #6046: the mutate primitives call this hook while their
+    // MutationBoundaryGuard already holds the non-recursive Mutate/Workspace
+    // locks. Yielding to another fiber on the same scheduler thread lets that
+    // fiber re-enter invalidate_function() and hit EDEADLK. Skip the yield
+    // while a boundary is held, matching try_safe_yield_at_boundary().
+    if (mutation_boundary_held() || mutation_boundary_depth() > 0 ||
+        any_active_mutation_boundary()) {
+        safe_yield_skipped_held_total_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     // Issue #1146: per-fiber exception-state telemetry on yield/mutation boundary.
     bump_per_fiber_ex_state();
     if (aura::messaging::g_fiber_yield_mutation_boundary) {

@@ -8314,12 +8314,17 @@ public:
         if (!slot.fn.load(std::memory_order_acquire)) {
             if (slot.state.load(std::memory_order_acquire) != 0)
                 return std::nullopt;
-            // Issue #5969: a named-let loop's call site only sees the entry
-            // call; later iterations are TCO back-edges, which never reach
-            // the hook. Waiting for tier_jit_hot_ *calls* would mean the
-            // loop never tiers in a single-shot file. The body is
-            // intrinsically hot, so compile on first entry (one per body).
-            (void)slot.calls.fetch_add(1, std::memory_order_relaxed);
+            // Issue #6045: a named-let loop's call site only sees the entry
+            // call; later iterations are TCO back-edges. Compiling every
+            // first-seen loop made the first request burst pay LLVM
+            // InstCombine CPU. Count entries and use a capped hot threshold
+            // for the intrinsic loop shape (explicit small thresholds stay
+            // exact); sync tests remain immediate for deterministic traces.
+            const auto call_no = slot.calls.fetch_add(1, std::memory_order_relaxed) + 1;
+            const auto hot = tier_jit_hot_4682_();
+            const auto loop_hot = hot < 4 ? hot : std::uint64_t{4};
+            if (!tier_jit_sync_4682_() && call_no < loop_hot)
+                return std::nullopt;
             const auto sentinel = tier_self_sentinel_5909_();
             const auto mk_cell = alloc_tier_self_cell_5909_();
             cells[mk_cell] = fnv;

@@ -3,6 +3,7 @@
 
 module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
+#include "compiler/lock_order_audit.h"    // Issue #6046: no preempt under mutation locks
 #include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
 #include <ctime>                          // Issue #5732: CPU time for the pause budget
 #include <cerrno>
@@ -86,6 +87,16 @@ extern "C" int aura_fiber_cancel_take_current() noexcept;
 extern "C" void aura_scheduler_fiber_preempt_poll() noexcept {
     auto* fiber = aura::serve::g_current_fiber;
     if (fiber == nullptr || fiber->owner_sched() == nullptr)
+        return;
+    // Issue #6046: a fiber may hold the non-recursive mutation/workspace
+    // locks while evaluating rebind/reload code. Yielding to another fiber
+    // on the same worker makes its invalidate_function() lock the same
+    // mutex and fail with EDEADLK. Keep the time slice until those short
+    // critical sections release.
+    using aura::compiler::lock_order::is_held;
+    using aura::compiler::lock_order::Level;
+    if (is_held(Level::Mutate) || is_held(Level::HotUpdate) || is_held(Level::Workspace) ||
+        is_held(Level::EnvFrames) || is_held(Level::CompactEnv) || is_held(Level::DepGraph))
         return;
     static thread_local std::uint64_t last_us = 0;
     const std::uint64_t now_us = aura::gc_trace::now_steady_us();
