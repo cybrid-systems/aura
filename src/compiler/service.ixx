@@ -8175,7 +8175,7 @@ public:
     bool tw_loop_prepare_4682_(const aura::ast::FlatAST& live_flat,
                                const aura::ast::StringPool& live_pool, aura::ast::NodeId loop_body,
                                aura::ast::NodeId define_id, std::string_view loop_name,
-                               TwLoopEntry4682& e) {
+                               TwLoopEntry4682& e, std::uint64_t expected_generation_6044) {
         struct WorkspaceHold {
             Evaluator& ev;
             std::optional<Evaluator::WorkspaceSharedLock> lock_guard;
@@ -8191,10 +8191,17 @@ public:
         std::scoped_lock lower_lock(tw_lower_mu_4682_);
         std::string define_name;
         std::string source;
+        std::uint32_t loop_body_nparams = 0;
         {
             auto soa_guard = live_flat.try_acquire_soa_reader_lock();
             std::shared_lock<std::shared_mutex> publish_guard(live_flat.node_slot_publish_mutex());
             auto structural_guard = live_flat.try_acquire_reader_lock();
+            if (live_flat.generation() != expected_generation_6044 ||
+                loop_body >= live_flat.size() || define_id >= live_flat.size() ||
+                live_flat.tag(loop_body) != aura::ast::NodeTag::Lambda ||
+                live_flat.tag(define_id) != aura::ast::NodeTag::Define)
+                return false;
+            loop_body_nparams = live_flat.get(loop_body).params.size();
             define_name = std::string(live_pool.resolve(live_flat.sym_id(define_id)));
             if (!define_name.empty())
                 source = aura::ast::unparse_to_string(live_flat, live_pool, define_id);
@@ -8219,7 +8226,7 @@ public:
         auto mod = lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
                                                   &evaluator_.primitives(), nullptr, nullptr,
                                                   &define_name, &type_registry_, &value_cells);
-        const auto nparams = live_flat.get(loop_body).params.size();
+        const auto nparams = loop_body_nparams;
         const aura::ir::IRFunction* cand = nullptr;
         for (const auto& f : mod.functions) {
             if (f.id == mod.entry_function_id || f.arg_count != nparams)
@@ -8262,18 +8269,48 @@ public:
             return std::nullopt;
         const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
         const auto* cp = static_cast<const aura::ast::StringPool*>(pool);
-        if (body_id >= cf->size())
-            return std::nullopt;
-        // TwCallMeta carries the Lambda's body expression, not the Lambda.
-        auto loop_lambda = body_id;
-        for (int hop = 0; hop < 8 && loop_lambda != aura::ast::NULL_NODE; ++hop) {
-            if (cf->tag(loop_lambda) == aura::ast::NodeTag::Lambda)
-                break;
-            loop_lambda = cf->parent_of(loop_lambda);
+        // Issue #6044: this walk can run on a stale workspace closure whose
+        // FlatAST is concurrently mutated by mutate:rebind / eval-current.
+        // Snapshot the parent/tag walk under the same workspace + FlatAST
+        // reader locks tw_tier_lower_4682_ uses before touching SoA columns;
+        // the previous lock-free walk could read a torn vector and pass an
+        // arbitrary NodeId into unparse/lowering.
+        aura::ast::NodeId loop_lambda = aura::ast::NULL_NODE;
+        aura::ast::NodeId def = aura::ast::NULL_NODE;
+        std::uint64_t flat_generation = 0;
+        {
+            Evaluator::WorkspaceSharedLock workspace_hold(evaluator_);
+            auto soa_guard = cf->try_acquire_soa_reader_lock();
+            std::shared_lock<std::shared_mutex> publish_guard(cf->node_slot_publish_mutex());
+            auto structural_guard = cf->try_acquire_reader_lock();
+            if (body_id >= cf->size())
+                return std::nullopt;
+            flat_generation = cf->generation();
+            // TwCallMeta carries the Lambda's body expression, not the Lambda.
+            loop_lambda = body_id;
+            for (int hop = 0; hop < 8 && loop_lambda != aura::ast::NULL_NODE; ++hop) {
+                if (loop_lambda >= cf->size())
+                    return std::nullopt;
+                if (cf->tag(loop_lambda) == aura::ast::NodeTag::Lambda)
+                    break;
+                loop_lambda = cf->parent_of(loop_lambda);
+            }
+            if (loop_lambda == aura::ast::NULL_NODE || loop_lambda >= cf->size() ||
+                cf->tag(loop_lambda) != aura::ast::NodeTag::Lambda)
+                return std::nullopt;
+            auto cur = loop_lambda;
+            for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
+                if (cur >= cf->size())
+                    return std::nullopt;
+                if (cf->tag(cur) == aura::ast::NodeTag::Define) {
+                    def = cur;
+                    break;
+                }
+                cur = cf->parent_of(cur);
+            }
+            if (def == aura::ast::NULL_NODE)
+                return std::nullopt;
         }
-        if (loop_lambda == aura::ast::NULL_NODE ||
-            cf->tag(loop_lambda) != aura::ast::NodeTag::Lambda)
-            return std::nullopt;
         // A letrec loop has its own cell in the captured env and that cell
         // currently holds this closure; anything else is not this shape.
         const auto raw_self = evaluator_.lookup_raw_by_name_chain(env_id, name);
@@ -8283,24 +8320,13 @@ public:
         const auto self_cell = types::as_cell_id(*raw_self);
         if (self_cell >= cells.size() || cells[self_cell] != fnv)
             return std::nullopt;
-        auto cur = loop_lambda;
-        aura::ast::NodeId def = aura::ast::NULL_NODE;
-        for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
-            if (cf->tag(cur) == aura::ast::NodeTag::Define) {
-                def = cur;
-                break;
-            }
-            cur = cf->parent_of(cur);
-        }
-        if (def == aura::ast::NULL_NODE)
-            return std::nullopt;
         TwLoopKey4682 key{flat, def, lv, std::string(name)};
         if (tw_state_4682_().loops.size() >= 256)
             tw_state_4682_().loops.clear(); // bounded: one entry per hot loop body
         auto [it, inserted] = tw_state_4682_().loops.try_emplace(key);
         auto& e = it->second;
         if (inserted) {
-            if (!tw_loop_prepare_4682_(*cf, *cp, loop_lambda, def, name, e)) {
+            if (!tw_loop_prepare_4682_(*cf, *cp, loop_lambda, def, name, e, flat_generation)) {
                 e.func_id = UINT32_MAX;
                 e.module.reset();
             }
