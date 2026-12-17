@@ -20,6 +20,7 @@
 #include <string_view>
 
 #if defined(__unix__) || defined(__APPLE__)
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -183,6 +184,13 @@ inline std::uint64_t cgroup_v2_limit(std::string_view base, std::string_view cgr
 // cgroup v2 (current path, then root) then v1; a sentinel "unlimited" value
 // is treated as unset.
 inline std::uint64_t cgroup_limit_bytes() noexcept {
+    // The container limit is fixed for the life of the process. Sampling the
+    // budget runs from every walker/IR/scheduler tick; re-reading
+    // /proc/self/cgroup and memory.max there opened several files per sample.
+    static std::atomic<std::uint64_t> cached{UINT64_MAX};
+    const std::uint64_t seen = cached.load(std::memory_order_acquire);
+    if (seen != UINT64_MAX)
+        return seen;
     std::uint64_t limit = 0;
     const auto path = parse_cgroup_v2_path(read_text_file("/proc/self/cgroup"));
     if (!path.empty())
@@ -193,6 +201,7 @@ inline std::uint64_t cgroup_limit_bytes() noexcept {
         limit = read_limit_file("/sys/fs/cgroup/memory/memory.limit_in_bytes");
     if (limit >= (std::uint64_t{1} << 60))
         limit = 0;
+    cached.store(limit, std::memory_order_release);
     return limit;
 }
 
@@ -228,12 +237,18 @@ inline std::uint64_t budget_bytes() noexcept {
 // pages we have not returned, which is exactly the budget's unit.
 inline std::uint64_t rss_bytes() noexcept {
 #if defined(__unix__) || defined(__APPLE__)
-    const aura::core::unique_file file = aura::core::open_file("/proc/self/statm", "re");
-    if (file == nullptr)
+    // Keep the proc file open and pread from offset 0; sampling opens this
+    // from every evaluator tick, and open/fopen was visible in profiles.
+    static const int statm_fd = ::open("/proc/self/statm", O_RDONLY | O_CLOEXEC);
+    if (statm_fd < 0)
+        return 0;
+    char buf[128] = {};
+    const ssize_t n = ::pread(statm_fd, buf, sizeof(buf) - 1, 0);
+    if (n <= 0)
         return 0;
     unsigned long long total_pages = 0;
     unsigned long long resident_pages = 0;
-    const int got = std::fscanf(file.get(), "%llu %llu", &total_pages, &resident_pages);
+    const int got = std::sscanf(buf, "%llu %llu", &total_pages, &resident_pages);
     if (got != 2)
         return 0;
     const long page = ::sysconf(_SC_PAGESIZE);

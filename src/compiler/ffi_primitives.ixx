@@ -566,6 +566,21 @@ public:
         return it == opaque_sizes_.end() ? 0 : it->second;
     }
     void add_native_view(std::size_t slot, NativeView v) { native_views_.set(slot, v); }
+    // Issue #6021: bytes primitives may reuse a resolved (base, len) without
+    // taking alloc_storage_lock_ on every element access. Any operation
+    // that recycles, frees, clears, or rewrites an existing opaque slot
+    // bumps this epoch so stale cached pointers are never reused.
+    [[nodiscard]] static std::uint64_t opaque_next_instance_id() noexcept {
+        static std::atomic<std::uint64_t> next{1};
+        return next.fetch_add(1, std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t opaque_instance_id() const noexcept { return opaque_instance_id_; }
+    [[nodiscard]] std::uint64_t opaque_meta_epoch() const noexcept {
+        return opaque_meta_epoch_.load(std::memory_order_acquire);
+    }
+    void bump_opaque_meta_epoch() noexcept {
+        opaque_meta_epoch_.fetch_add(1, std::memory_order_release);
+    }
     void retire_native_view(std::vector<void*>& oh, std::uint64_t packed) {
         std::uint32_t slot = 0;
         if (!locate_opaque(oh, packed, slot))
@@ -631,6 +646,7 @@ public:
         opaque_generation_.clear();
         opaque_freelist_.clear();
         opaque_on_freelist_.clear();
+        bump_opaque_meta_epoch();
     }
     static void run_native_finalizer(void* fin, void* ptr) {
         if (fin != nullptr && ptr != nullptr)
@@ -656,6 +672,8 @@ private:
     // c-opaque / c-struct-ref (pointer field) mints, so polling the same
     // address reuses its slot instead of growing opaque_heap_.
     NativeViewTable native_views_;
+    std::uint64_t opaque_instance_id_ = opaque_next_instance_id();
+    std::atomic<std::uint64_t> opaque_meta_epoch_{1};
     std::unordered_map<std::size_t, NativeHandle> native_handles_;
     std::unordered_map<void*, std::uint64_t> opaque_alias_slot_;
     std::uint64_t native_finalizers_run_ = 0;

@@ -162,6 +162,23 @@ extern "C" bool aura_gc_scheduler_step(int mode, std::uint64_t budget_us) noexce
 static inline bool call_scheduler_gc_step(int mode, std::uint64_t budget_us) noexcept {
     return aura_gc_scheduler_step ? aura_gc_scheduler_step(mode, budget_us) : false;
 }
+// Issue #6019/#6021: each fiber park/completion asked for a 250us
+// incremental slice. Under HTTP load every keep-alive request parks, so the
+// process entered a stop-the-world epoch many times per millisecond; the
+// other workers then burned CPU at tw_stw_safepoint. Keep the cooperative
+// slices but space them at most one per 2 ms process-wide.
+static inline void maybe_scheduler_gc_step() noexcept {
+    static std::atomic<std::int64_t> last_us{0};
+    const auto now = std::chrono::duration_cast<std::chrono::microseconds>(
+                         std::chrono::steady_clock::now().time_since_epoch())
+                         .count();
+    auto prev = last_us.load(std::memory_order_relaxed);
+    if (prev != 0 && now - prev < 2000)
+        return;
+    if (!last_us.compare_exchange_strong(prev, now, std::memory_order_relaxed))
+        return;
+    (void)call_scheduler_gc_step(/*mode=*/0, /*budget_us=*/250);
+}
 static inline void call_steal_deferred_violation() noexcept {
     if (aura_evaluator_bump_steal_deferred_violation)
         aura_evaluator_bump_steal_deferred_violation();
@@ -844,7 +861,7 @@ void WorkerThread::run() {
                 pending_.fetch_sub(1, std::memory_order_release);
                 notify_fiber_done(fiber);
                 // Issue #5739: cooperative micro-slice at fiber completion boundary.
-                (void)call_scheduler_gc_step(/*mode=*/0, /*budget_us=*/250);
+                maybe_scheduler_gc_step();
                 continue;
             }
 
@@ -880,7 +897,7 @@ void WorkerThread::run() {
                         my_metrics->fibers_waiting.fetch_add(1, std::memory_order_relaxed);
                     }
                     // Issue #5739: cooperative micro-slice at IO/channel/sleep park boundary.
-                    (void)call_scheduler_gc_step(/*mode=*/0, /*budget_us=*/250);
+                    maybe_scheduler_gc_step();
                 }
             } else {
                 // Non-Waiting yield: keep scheduling.

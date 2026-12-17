@@ -413,10 +413,14 @@ EvalValue RegSplitParts::walk_lists(Evaluator& ev, PairHeap& pairs,
     }
     if (!collect || n == 0)
         return make_void();
-    Evaluator::ListCtorLockHold hold(ev);
+    // Issue #6021: mint_pair already uses the per-thread TLAB/locks its own
+    // slow path; holding alloc_storage_lock_ across a 2K-element map blocked
+    // every other worker's string/hash/list allocation.
     // Issue #4473: per-mint quota inside mint_pair (freelist hits do
     // not count) replaces the pairs.size()+n pre-check.
     pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+    std::vector<EvalValue> built{make_void()};
+    const Evaluator::TwVecPin pin_built(built);
     EvalValue result = make_void();
     for (auto it = mapped.rbegin(); it != mapped.rend(); ++it) {
         const auto id = ev.mint_pair(*it, result, /*check_quota=*/true);
@@ -427,6 +431,7 @@ EvalValue RegSplitParts::walk_lists(Evaluator& ev, PairHeap& pairs,
                 ev.primitive_error_counter_ptr());
         }
         result = make_pair(id);
+        built[0] = result;
     }
     ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
     return result;
@@ -450,7 +455,7 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
             if (a.empty())
                 return make_void();
             const auto n = a.size();
-            Evaluator::ListCtorLockHold hold(ev);
+            // Issue #6021: per-mint TLAB fast path; no global lock across the build.
             // Issue #2997: unlimited + n <= kPrimHeapUnlimitedSmall skips allow().
             // Issue #4473: a limited or larger list still denies inside mint_pair,
             // which calls prim_heap_quota_allow only after a freelist miss.
@@ -460,6 +465,8 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
             if (!small_unlimited && !ev.prim_heap_quota_limited(PrimHeapDim::Pairs))
                 (void)ev.prim_heap_quota_allow(PrimHeapDim::Pairs, pairs.size());
             pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            std::vector<EvalValue> built{make_void()};
+            const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();
             for (auto it = a.rbegin(); it != a.rend(); ++it) {
                 const auto id = ev.mint_pair(*it, result, /*check_quota=*/!small_unlimited);
@@ -470,6 +477,7 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
                         ev.primitive_error_counter_ptr());
                 }
                 result = make_pair(id);
+                built[0] = result;
             }
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;
@@ -814,26 +822,28 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
             if (a.size() < 2)
                 return a[0];
             // Issue #2997: snapshot prefix cars, one allow + reserve, cons onto last.
-            Evaluator::ListCtorLockHold hold(ev);
             std::vector<EvalValue> cars;
             cars.reserve(16);
-            for (std::size_t i = 0; i + 1 < a.size(); ++i) {
-                auto v = a[i];
-                while (!is_end_of_list(v)) {
-                    if (!is_pair(v))
-                        break;
-                    // Issue #5916: a tier-native list follows the JIT cdr
-                    // here too; the shared read carries the #4505 gate.
-                    const auto f = pair_fields(ev, pairs, as_pair_idx(v), "append");
-                    if (f.kind == PairFields::Kind::Denied) {
-                        return ev.make_typed_error(
-                            "append: cross-tenant pair slot read denied (#4505)",
-                            aura::diag::ErrorKind::EffectDenied);
+            {
+                Evaluator::ListCtorLockHold hold(ev);
+                for (std::size_t i = 0; i + 1 < a.size(); ++i) {
+                    auto v = a[i];
+                    while (!is_end_of_list(v)) {
+                        if (!is_pair(v))
+                            break;
+                        // Issue #5916: a tier-native list follows the JIT cdr
+                        // here too; the shared read carries the #4505 gate.
+                        const auto f = pair_fields(ev, pairs, as_pair_idx(v), "append");
+                        if (f.kind == PairFields::Kind::Denied) {
+                            return ev.make_typed_error(
+                                "append: cross-tenant pair slot read denied (#4505)",
+                                aura::diag::ErrorKind::EffectDenied);
+                        }
+                        if (f.kind != PairFields::Kind::Ok)
+                            break;
+                        cars.push_back(f.car);
+                        v = f.cdr;
                     }
-                    if (f.kind != PairFields::Kind::Ok)
-                        break;
-                    cars.push_back(f.car);
-                    v = f.cdr;
                 }
             }
             const auto n = cars.size();
@@ -842,7 +852,10 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
             pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            std::vector<EvalValue> built{make_void()};
+            const Evaluator::TwVecPin pin_built(built);
             EvalValue result = a.back();
+            built[0] = result;
             for (auto it = cars.rbegin(); it != cars.rend(); ++it) {
                 const auto id = ev.mint_pair(*it, result, /*check_quota=*/true);
                 if (id == Evaluator::kFileHeapMintDenied) {
@@ -852,6 +865,7 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                         ev.primitive_error_counter_ptr());
                 }
                 result = make_pair(id);
+                built[0] = result;
             }
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;
@@ -882,30 +896,32 @@ void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHe
             }
             // Issue #2651: pairs_ push under alloc_storage_lock_.
             // Issue #2997: snapshot cars, one allow + reserve, timed lock.
-            Evaluator::ListCtorLockHold hold(ev);
             std::vector<EvalValue> cars;
-            auto v = a[0];
-            while (!is_end_of_list(v)) {
-                if (!is_pair(v)) {
-                    return make_primitive_error(string_heap, error_values, "reverse: improper list",
-                                                counter);
+            {
+                Evaluator::ListCtorLockHold hold(ev);
+                auto v = a[0];
+                while (!is_end_of_list(v)) {
+                    if (!is_pair(v)) {
+                        return make_primitive_error(string_heap, error_values,
+                                                    "reverse: improper list", counter);
+                    }
+                    // Issue #5916: the reported face -- a batched take-batch
+                    // read conses natively once the tick loop is hot, and
+                    // reverse rejected that list as "corrupted pair". Follow
+                    // the JIT cdr through the shared read (#4505 gate inside).
+                    const auto f = pair_fields(ev, pairs, as_pair_idx(v), "reverse");
+                    if (f.kind == PairFields::Kind::Denied) {
+                        return make_primitive_error(
+                            string_heap, error_values,
+                            "reverse: cross-tenant pair slot read denied (#4505)", counter);
+                    }
+                    if (f.kind != PairFields::Kind::Ok) {
+                        return make_primitive_error(string_heap, error_values,
+                                                    "reverse: corrupted pair", counter);
+                    }
+                    cars.push_back(f.car);
+                    v = f.cdr;
                 }
-                // Issue #5916: the reported face -- a batched take-batch
-                // read conses natively once the tick loop is hot, and
-                // reverse rejected that list as "corrupted pair". Follow
-                // the JIT cdr through the shared read (#4505 gate inside).
-                const auto f = pair_fields(ev, pairs, as_pair_idx(v), "reverse");
-                if (f.kind == PairFields::Kind::Denied) {
-                    return make_primitive_error(
-                        string_heap, error_values,
-                        "reverse: cross-tenant pair slot read denied (#4505)", counter);
-                }
-                if (f.kind != PairFields::Kind::Ok) {
-                    return make_primitive_error(string_heap, error_values,
-                                                "reverse: corrupted pair", counter);
-                }
-                cars.push_back(f.car);
-                v = f.cdr;
             }
             const auto n = cars.size();
             if (n == 0)
@@ -913,6 +929,8 @@ void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHe
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
             pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            std::vector<EvalValue> built{make_void()};
+            const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();
             for (const auto& car : cars) {
                 const auto new_id = ev.mint_pair(car, result, /*check_quota=*/true);
@@ -923,6 +941,7 @@ void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHe
                         ev.primitive_error_counter_ptr());
                 }
                 result = make_pair(new_id);
+                built[0] = result;
             }
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;
@@ -1022,13 +1041,14 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                     kept.push_back(car);
             }
 
-            Evaluator::ListCtorLockHold hold(ev);
             const auto n = kept.size();
             if (n == 0)
                 return make_void();
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
             pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            std::vector<EvalValue> built{make_void()};
+            const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();
             for (auto it = kept.rbegin(); it != kept.rend(); ++it) {
                 const auto id = ev.mint_pair(*it, result, /*check_quota=*/true);
@@ -1039,6 +1059,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                         ev.primitive_error_counter_ptr());
                 }
                 result = make_pair(id);
+                built[0] = result;
             }
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;
@@ -1410,11 +1431,12 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
                 m->stdlib_list_iterative_sorts_total.fetch_add(1, std::memory_order_relaxed);
             }
             // Issue #2651 / #2997: timed lock + reserve + one allow.
-            Evaluator::ListCtorLockHold hold(ev);
             const auto n = buf.size();
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
             pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            std::vector<EvalValue> built{make_void()};
+            const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();
             for (auto it = buf.rbegin(); it != buf.rend(); ++it) {
                 const auto new_id = ev.mint_pair(*it, result, /*check_quota=*/true);
@@ -1425,6 +1447,7 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
                         ev.primitive_error_counter_ptr());
                 }
                 result = make_pair(new_id);
+                built[0] = result;
             }
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;

@@ -2396,6 +2396,7 @@ void FFIRuntime::abandon_opaque_slot(std::vector<void*>& oh, std::uint64_t packe
         if (oh[slot] != nullptr)
             drop_alias_for_slot(oh[slot], slot);
         oh.pop_back();
+        bump_opaque_meta_epoch();
         if (opaque_generation_.size() > oh.size())
             opaque_generation_.resize(oh.size());
         if (opaque_on_freelist_.size() > oh.size())
@@ -2416,6 +2417,7 @@ void FFIRuntime::recycle_opaque_slot(std::vector<void*>& oh, std::uint64_t packe
         return;
     drop_alias_for_slot(oh[slot], slot);
     oh[slot] = nullptr;
+    bump_opaque_meta_epoch();
     auto& g = opaque_generation_[slot];
     if (g >= kOpaqueGenMax)
         return;
@@ -2439,6 +2441,7 @@ FFIRuntime::drain_native_finalizers(const std::vector<void*>& oh) {
     opaque_generation_.clear();
     opaque_freelist_.clear();
     opaque_on_freelist_.clear();
+    bump_opaque_meta_epoch();
     return out;
 }
 
@@ -2470,6 +2473,7 @@ FFIRuntime::take_unreachable_handles(std::vector<void*>& oh,
             continue;
         doomed.push_back(slot);
     }
+    bump_opaque_meta_epoch();
     std::vector<std::pair<void*, void*>> out;
     for (const auto slot : doomed) {
         if (slot >= oh.size()) {
@@ -2499,6 +2503,8 @@ std::size_t FFIRuntime::recycle_unreachable_views(std::vector<void*>& handles,
             doomed.push_back(slot);
     }
     std::size_t n = 0;
+    if (!doomed.empty())
+        bump_opaque_meta_epoch();
     for (const auto slot : doomed) {
         if (slot >= handles.size()) {
             native_views_.erase(slot);

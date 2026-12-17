@@ -2456,11 +2456,11 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         std::scoped_lock lock(alloc_storage_lock_);
         for (const auto& entry : short_str_cache_)
             roots.push_back(entry.second);
-        string_intern_by_sym_.for_each_live([&roots](const EvalValue& v) { roots.push_back(v); });
-        keyword_intern_by_sym_.for_each_live([&roots](const EvalValue& v) { roots.push_back(v); });
+        for_each_string_intern_live([&roots](const EvalValue& v) { roots.push_back(v); });
+        for_each_keyword_intern_live([&roots](const EvalValue& v) { roots.push_back(v); });
         // The float-literal intern holds boxed float-pool indices; root them
         // here too (the file-mode mark releases float slots the same way).
-        float_intern_by_node_.for_each_live([&roots](const EvalValue& v) { roots.push_back(v); });
+        for_each_float_intern_live([&roots](const EvalValue& v) { roots.push_back(v); });
         if (last_eval_current_result_)
             roots.push_back(*last_eval_current_result_);
     }
@@ -3773,13 +3773,13 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         std::scoped_lock lock(alloc_storage_lock_);
         for (const auto& entry : short_str_cache_)
             work.push_back(entry.second);
-        string_intern_by_sym_.for_each_live([&work](const EvalValue& v) { work.push_back(v); });
-        keyword_intern_by_sym_.for_each_live([&work](const EvalValue& v) { work.push_back(v); });
+        for_each_string_intern_live([&work](const EvalValue& v) { work.push_back(v); });
+        for_each_keyword_intern_live([&work](const EvalValue& v) { work.push_back(v); });
         // The float-literal intern holds boxed float-pool indices (per node,
         // bit-exact). Like the string intern, a cached box is a root: it must
         // never be released under the cache, or the next literal eval serves
         // a reused slot holding another value.
-        float_intern_by_node_.for_each_live([&work](const EvalValue& v) { work.push_back(v); });
+        for_each_float_intern_live([&work](const EvalValue& v) { work.push_back(v); });
         if (last_eval_current_result_)
             work.push_back(*last_eval_current_result_);
     }
@@ -4008,7 +4008,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         }
         // Issue #5662 P1-3: drop owner stamps whose closure left the map
         // through a path that did not carry the SweptClosureStamps batch.
-        if (closure_tenant_stamp_count() <= 2048 || should_prune_closure_stamps_6018_gc())
+        if (should_prune_closure_stamps_6018_gc())
             (void)prune_closure_tenant_stamps();
     }
 
@@ -4409,6 +4409,13 @@ namespace {
                 bit.store(1, std::memory_order_relaxed);
             }
         };
+        // Issue #6019/#6021: an incremental slice (deadline_us != 0) must
+        // stay inside its micro-budget. Spawning helper threads and joining
+        // them costs more than the serial mark for a 250us slice, and under
+        // HTTP load these per-park slices serialized every request on thread
+        // creation. Full collections keep the parallel pre-mark.
+        if (deadline_us != 0)
+            return 0;
         const unsigned int hw = std::thread::hardware_concurrency();
         const std::size_t num_workers = hw >= 4 ? std::min<std::size_t>(hw / 2, 4) : 1;
         if (num_workers <= 1 || work.size() < 4 || pair_n < 65536)
@@ -5119,9 +5126,9 @@ bool Evaluator::reclaim_tw_incremental_step(
             std::scoped_lock lock(alloc_storage_lock_);
             for (const auto& entry : short_str_cache_)
                 st.work.push_back(entry.second);
-            string_intern_by_sym_.for_each_live([&](const EvalValue& v) { st.work.push_back(v); });
-            keyword_intern_by_sym_.for_each_live([&](const EvalValue& v) { st.work.push_back(v); });
-            float_intern_by_node_.for_each_live([&](const EvalValue& v) { st.work.push_back(v); });
+            for_each_string_intern_live([&](const EvalValue& v) { st.work.push_back(v); });
+            for_each_keyword_intern_live([&](const EvalValue& v) { st.work.push_back(v); });
+            for_each_float_intern_live([&](const EvalValue& v) { st.work.push_back(v); });
             if (last_eval_current_result_)
                 st.work.push_back(*last_eval_current_result_);
         }
@@ -6593,8 +6600,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                             }
                         }
                     }
-                    if (closure_tenant_stamp_count() <= 2048 ||
-                        should_prune_closure_stamps_6018_gc())
+                    if (should_prune_closure_stamps_6018_gc())
                         (void)prune_closure_tenant_stamps();
                 }
 
@@ -6993,18 +6999,22 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     // Issue #5740: per-thread 256-slot PairTlab lock-free bump / freelist-batch
     // fast path over stable-block PairHeap + PairOwnerHeap. Takes
     // alloc_storage_lock_ only once every 256 pairs on refill.
-    if (gc_tlab_enabled_5740() && !inc_gc_active_.load(std::memory_order_relaxed) &&
-        !inc_gc_starting_.load(std::memory_order_relaxed) && !tenant_stamps_observable() &&
+    if (gc_tlab_enabled_5740() && !inc_gc_starting_.load(std::memory_order_relaxed) &&
         (!check_quota || !prim_heap_quota_pairs_active())) {
         PairTlabNode* tlab = tls_pair_tlab_5740.get_or_create(this, pair_tlab_registry_);
+        const bool tlab_stamps = tenant_stamps_observable();
+        const auto tlab_want_stamp = tlab_stamps ? capability_tenant_id_ + 1 : 0;
         tlab->lock();
         if (!tlab->detached.load(std::memory_order_relaxed)) {
             const auto cur_epoch = pair_tlab_epoch_.load(std::memory_order_acquire);
-            if (tlab->epoch == cur_epoch) {
+            if (tlab->epoch == cur_epoch &&
+                (!tlab_stamps || tlab->tenant_stamp == tlab_want_stamp)) {
                 if (tlab->free_n > 0) {
                     const std::size_t id = tlab->free_buf[--tlab->free_n];
                     (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
                     pair_arena_owner_.set(id, owner_id);
+                    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                        inc_gc_note_pair_reuse(id);
                     if (pace_shared)
                         ++tlab->pending_shared_allocs;
                     ++tlab->pending_tlab_hits;
@@ -7041,12 +7051,24 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
             tlab->unlock();
             {
                 std::scoped_lock lock(alloc_storage_lock_);
-                if (!inc_gc_active_.load(std::memory_order_relaxed) &&
-                    !inc_gc_starting_.load(std::memory_order_relaxed) &&
-                    !tenant_stamps_observable() &&
+                if (!inc_gc_starting_.load(std::memory_order_relaxed) &&
                     (!check_quota || !prim_heap_quota_pairs_active())) {
                     tlab->lock();
                     if (!tlab->detached.load(std::memory_order_relaxed)) {
+                        const bool refill_stamps = tenant_stamps_observable();
+                        const auto refill_stamp = refill_stamps ? capability_tenant_id_ + 1 : 0;
+                        if (refill_stamps && tlab->tenant_stamp != refill_stamp) {
+                            if (pair_slot_tenants_.size() < pairs_.size())
+                                pair_slot_tenants_.resize(pairs_.size(), 0);
+                            for (std::size_t i = tlab->cur_id; i < tlab->end_id; ++i)
+                                pair_slot_tenants_[i] = refill_stamp;
+                            for (std::size_t i = 0; i < tlab->free_n; ++i) {
+                                const auto fid = tlab->free_buf[i];
+                                if (fid < pair_slot_tenants_.size())
+                                    pair_slot_tenants_[fid] = refill_stamp;
+                            }
+                        }
+                        tlab->tenant_stamp = refill_stamp;
                         if (tlab->pending_shared_allocs > 0) {
                             file_heap_allocs_since_reclaim_.fetch_add(
                                 static_cast<std::uint32_t>(tlab->pending_shared_allocs),
@@ -7089,6 +7111,11 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                             pair_workspace_reachable_.clear(fid);
                             if (sticky_eval_enabled()) [[unlikely]]
                                 sticky_pair_young_blocks_.mark_dirty(fid);
+                            if (refill_stamps) {
+                                if (pair_slot_tenants_.size() <= fid)
+                                    pair_slot_tenants_.resize(fid + 1, 0);
+                                pair_slot_tenants_[fid] = refill_stamp;
+                            }
                             tlab->free_buf[popped++] = fid;
                         }
                         tlab->free_n = popped;
@@ -7097,6 +7124,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                             const std::size_t id = tlab->free_buf[--tlab->free_n];
                             (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
                             pair_arena_owner_.set(id, owner_id);
+                            if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                                inc_gc_note_pair_reuse(id);
                             if (pace_shared)
                                 ++tlab->pending_shared_allocs;
                             ++tlab->pending_tlab_hits;
@@ -7124,6 +7153,12 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                                 std::atomic<std::uint64_t>* owner_blk =
                                     pair_arena_owner_.ensure_block_for(slice_begin);
                                 pair_arena_owner_.note_range_bound(slice_end);
+                                if (refill_stamps) {
+                                    if (pair_slot_tenants_.size() < slice_end)
+                                        pair_slot_tenants_.resize(slice_end, 0);
+                                    for (std::size_t i = slice_begin; i < slice_end; ++i)
+                                        pair_slot_tenants_[i] = refill_stamp;
+                                }
                                 tlab->block_base = slice_blk;
                                 tlab->owner_block = owner_blk;
                                 tlab->cur_id = slice_begin + 1;
@@ -7966,6 +8001,8 @@ std::uint64_t Evaluator::graduate_fiber_private_heap(aura::req_arena::RequestAre
         clear_tags(frame->cells_head, cell_arena_owner_);
         clear_tags(frame->strings_head, string_arena_owner_);
         clear_tags(frame->hashes_head, hash_arena_owner_);
+        frame->cell_tlab_pos = 0;
+        frame->cell_tlab_n = 0;
     }
     std::uint64_t closures = 0;
     for (const auto* c = frame->closures_head; c != nullptr; c = c->prev) {
@@ -8429,6 +8466,10 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
         }
     }
 
+    // Issue #6021: frame objects can be reused; drop any unused cell-batch
+    // coordinates after the cells cleanup above returned their ids.
+    frame->cell_tlab_pos = 0;
+    frame->cell_tlab_n = 0;
     // 3. Record stats, high-promotion diagnostics, poison bump chunks, pop frame.
     aura::req_arena::finish_and_pop_frame(frame, reclaimed, promote_dur_us);
     return result;

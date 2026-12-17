@@ -7069,7 +7069,12 @@ public:
         static const std::uint64_t n = [] {
             const char* e = ::aura::config::raw(::aura::config::Key::AURA_TIER_JIT_HOT);
             if (!e || !e[0])
-                return std::uint64_t{2};
+                // Issue #6021: a service has many init/cold helpers called a
+                // handful of times; threshold 2 compiled them all during the
+                // first load burst and cost ~8-10% CPU in LLVM InstCombine.
+                // 16 still promotes every hot request path while skipping
+                // one-shot setup bodies.
+                return std::uint64_t{16};
             const long long v = std::atoll(e);
             return v < 1 ? std::uint64_t{1} : static_cast<std::uint64_t>(v);
         }();

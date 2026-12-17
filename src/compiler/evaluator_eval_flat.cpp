@@ -1268,6 +1268,19 @@ namespace {
     constexpr std::size_t kIncRootScanChunk = 64;
     std::atomic<std::uint64_t> g_tw_stw_epoch{0};
     std::atomic<std::uint64_t> g_tw_stw_release{0};
+    // Issue #6019: a stopped walker must not burn a worker in sched_yield
+    // while an incremental slice holds the STW epoch. The fast path stays two
+    // atomic loads; only an actually stopped thread blocks on the condition
+    // variable until tw_stw_release publishes the release epoch.
+    std::mutex g_tw_stw_wait_mu;
+    std::condition_variable g_tw_stw_wait_cv;
+    inline void tw_stw_wait_release(std::uint64_t e) noexcept {
+        std::unique_lock<std::mutex> lk(g_tw_stw_wait_mu);
+        g_tw_stw_wait_cv.wait(lk, [e] {
+            return g_tw_stw_release.load(std::memory_order_acquire) >= e ||
+                   g_tw_stw_epoch.load(std::memory_order_acquire) != e;
+        });
+    }
     // Issue #5991: after a timed-out STW attempt, pause new collectors so
     // stopped workers can resume and finish the blocking wait that missed
     // the safepoint.
@@ -1403,7 +1416,7 @@ namespace {
                     newer = true;
                     break;
                 }
-                std::this_thread::yield();
+                tw_stw_wait_release(e);
             }
             if (!newer)
                 return;
@@ -1994,7 +2007,7 @@ namespace {
                     newer = true;
                     break;
                 }
-                std::this_thread::yield();
+                tw_stw_wait_release(e);
             }
             if (!newer)
                 return;
@@ -2172,8 +2185,12 @@ namespace {
         if (h.epoch == 0 || h.released)
             return;
         t_tw_stw_owner = false;
-        g_tw_stw_release.store(h.epoch, std::memory_order_release);
+        {
+            std::scoped_lock<std::mutex> lk(g_tw_stw_wait_mu);
+            g_tw_stw_release.store(h.epoch, std::memory_order_release);
+        }
         h.released = true;
+        g_tw_stw_wait_cv.notify_all();
     }
 
     void tw_stw_end(TwStwHandle& h) {
@@ -2232,7 +2249,7 @@ extern "C" void aura_tw_roots_attach(void* state) noexcept {
                 newer = true;
                 break;
             }
-            std::this_thread::yield();
+            tw_stw_wait_release(e);
         }
         if (!newer)
             break;
@@ -3394,7 +3411,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // the opposite order of the closure -> env acquisition above.
     // Issue #6018: the backstop scan is O(live closures); throttle it to at
     // most once per second (SweptClosureStamps still drops stamps eagerly).
-    if (closure_tenant_stamp_count() <= 2048 || should_prune_closure_stamps_6018_eval_flat())
+    if (should_prune_closure_stamps_6018_eval_flat())
         (void)prune_closure_tenant_stamps();
     const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
@@ -3720,7 +3737,7 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     tw_cap_snap_sweep_run(deferred_frees);
     // Issue #5819: no env shard is held here; the prune's closure shard
     // locks must not nest under env -> closure.
-    if (closure_tenant_stamp_count() <= 2048 || should_prune_closure_stamps_6018_eval_flat())
+    if (should_prune_closure_stamps_6018_eval_flat())
         (void)prune_closure_tenant_stamps();
     const std::uint64_t ef_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
@@ -5271,6 +5288,7 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
             // LiteralString (#3401/#3457). Quote literals of the same sym_id
             // share one string_heap_ index (eq? true) without per-quote heap
             // growth or the Variable path's linear scan.
+            auto& string_intern_by_sym_ = string_intern_cache_ctx();
             {
                 types::EvalValue cached{};
                 if (string_intern_by_sym_.lookup(v.sym_id, cached))
@@ -13436,6 +13454,27 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         if (try_fast_variable_read(f, p, v, eval_env, fast_value))
             return FlatStep::ret(fast_value);
     }
+    // Issue #6021: fiber-safe variable resolution cache. A fiber body skips
+    // the host-only NameResEntry memo and used to resolve every free
+    // variable through Env::lookup (string hash + intern) even when the
+    // answer is a top-level closure or primitive. Guarded by top binding /
+    // cell generations and the flat generation; lexical shadows are checked
+    // first by chain_read_var.
+    struct VarResSite5066 {
+        const aura::ast::FlatAST* flat = nullptr;
+        std::uint64_t flat_uid = 0;
+        std::uint64_t flat_gen = 0;
+        aura::ast::SymId sym = aura::ast::INVALID_SYM;
+        std::uint64_t top_gen = 0;
+        std::uint64_t bind_n = 0;
+        std::uint64_t cells_n = 0;
+        std::uint8_t kind = 0; // 1 primitive slot, 2 top cell, 3 direct value
+        std::uint32_t aux = 0;
+        types::EvalValue direct{};
+    };
+    static thread_local VarResSite5066 tls_var_res_5066[16];
+    static thread_local std::uint32_t tls_var_res_next_5066 = 0;
+    const bool host_thread = aura::serve::g_current_fiber == nullptr;
     // Issue #4599 phase 3: same-pool SymId chain read for a Variable
     // visit — integer compares instead of the pool resolve, per-frame
     // interns, and string-keyed index probes of Env::lookup. Raw
@@ -13447,8 +13486,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     // A decline is "not answered", never "unbound" — the caller falls
     // back to the exact resolve + Env::lookup path. set!s and new
     // shadowing binds are honored live (per-visit walk).
-    auto chain_read_var = [&](const Env& start,
-                              aura::ast::SymId sym) -> std::optional<types::EvalValue> {
+    auto chain_read_var = [&](const Env& start, aura::ast::SymId sym,
+                              bool& complete) -> std::optional<types::EvalValue> {
+        complete = false;
         constexpr std::size_t kMaxChainHops = 1024; // Env::lookup MAX_ENV_DEPTH parity
         // Issue #4595: a live-safe EMPTY capture (a lambda created
         // directly in top_ — #4350/#4474) has no local bindings of its
@@ -13517,8 +13557,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         // is declined (the string side could hold shadowing names this
         // walk cannot see). Root frame 0 consults live top_ by NAME —
         // decline there (cross-pool SymIds).
-        if (start.parent_id() == NULL_ENV_ID)
+        if (start.parent_id() == NULL_ENV_ID) {
+            complete = true;
             return std::nullopt;
+        }
         EnvId cur = start.parent_id();
         for (std::size_t hops = 0; cur != NULL_ENV_ID && hops < kMaxChainHops; ++hops) {
             std::shared_lock<std::shared_mutex> hop_rlock(
@@ -13527,6 +13569,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 return std::nullopt;
             const EnvFrame& pfr = env_frame(cur);
             if (!pfr.bindings_.empty() && pfr.bindings_.size() != pfr.bindings_symid_.size())
+                return std::nullopt;
+            // Issue #6021: a frame from another string pool can still shadow
+            // this name by string; we cannot compare SymIds across pools.
+            // Decline so the name-based Env::lookup path answers, and do not
+            // let the fiber variable cache treat the walk as exhaustive.
+            if (pfr.pool_ != p && (!pfr.bindings_.empty() || !pfr.bindings_symid_.empty()))
                 return std::nullopt;
             if (pfr.pool_ == p && !pfr.bindings_symid_.empty()) {
                 for (auto it = pfr.bindings_symid_.rbegin(); it != pfr.bindings_symid_.rend();
@@ -13541,10 +13589,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     }
                 }
             }
-            if (cur == static_cast<EnvId>(0))
+            if (cur == static_cast<EnvId>(0)) {
+                complete = (pfr.pool_ == p);
                 return std::nullopt;
+            }
             cur = pfr.parent_id;
         }
+        complete = (cur == NULL_ENV_ID);
         return std::nullopt;
     };
     // Issue #4599 phase 3: host-thread same-pool fast read.
@@ -13560,12 +13611,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     // Issue #4715 AC2: skip the same-pool chain read while an
     // overlay is open on this thread, so the overlay (and not
     // the pre-overlay cell) answers the read.
-    if (aura::serve::g_current_fiber == nullptr &&
-        primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM &&
+    bool chain_complete = false;
+    if (primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM &&
         eval_env.pool() == p && eval_env.binding_mirrors_aligned()) {
-        auto cval = chain_read_var(eval_env, v.sym_id);
+        auto cval = chain_read_var(eval_env, v.sym_id, chain_complete);
         if (cval) {
             if (!is_cell(*cval)) {
+                // The name-resolution memo is host-only and unsynchronized;
+                // a fiber only reads the chain and skips the shared write.
+                if (!host_thread)
+                    return FlatStep::ret(EvalResult(*cval));
                 remember_resolved_var(current_id, v.sym_id, eval_env, *cval);
                 if (eval_env.parent() == nullptr && !is_void(*cval)) {
                     const auto cname_sv = p->resolve(v.sym_id);
@@ -13608,6 +13663,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             // is a value, not an uninitialized placeholder.
             if (ci < cells_.size() &&
                 (!is_void(cells_.load_slot(CellSlotId::from_size(ci))) || cell_nil_assigned(ci))) {
+                if (!host_thread)
+                    return FlatStep::ret(EvalResult(cells_.load_slot(CellSlotId::from_size(ci))));
                 remember_resolved_var(current_id, v.sym_id, eval_env, *cval);
                 if (eval_env.parent() == nullptr) {
                     const auto cname_sv = p->resolve(v.sym_id);
@@ -13635,6 +13692,36 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             // needs the name — take the full slow path.
         }
     }
+    // Issue #6021: after an exhaustive same-pool lexical walk, the answer is
+    // a top-level binding or a primitive. Hit the thread-local cache so a
+    // hot fiber body avoids Env::lookup / StringPool::intern per variable.
+    if (!host_thread && chain_complete && primitives_detail::t_fiber_cow_overlay_depth == 0 &&
+        eval_env.pool() == p) {
+        const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
+        const auto fg = static_cast<std::uint64_t>(f->generation());
+        const auto fuid = f->name_res_uid();
+        const auto bn = top_env().bindings_symid().size();
+        const auto cn = cells_.size();
+        for (std::size_t i = 0; i < 16; ++i) {
+            const auto& s = tls_var_res_5066[i];
+            if (s.flat != f || s.flat_uid != fuid || s.flat_gen != fg || s.sym != v.sym_id ||
+                s.top_gen != tg || s.bind_n != bn || s.cells_n != cn)
+                continue;
+            if (s.kind == 1 && s.aux < primitives_.slot_count())
+                return FlatStep::ret(EvalResult(make_primitive(s.aux)));
+            if (s.kind == 2) {
+                if (s.aux < cells_.size()) {
+                    const auto cv = cells_.load_slot(CellSlotId::from_size(s.aux));
+                    if (!is_void(cv) || cell_nil_assigned(s.aux))
+                        return FlatStep::ret(EvalResult(cv));
+                }
+                break;
+            }
+            if (s.kind == 3)
+                return FlatStep::ret(EvalResult(s.direct));
+            break;
+        }
+    }
     // Issue #4731: the scan + append below are serialized on
     // keyword_table_mtx_ (concurrent fiber bodies intern into
     // this Evaluator-global table; unsynchronized push_back
@@ -13647,6 +13734,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     // for backward compatibility with existing readers.
     std::string_view name = p->resolve(v.sym_id);
     if (!name.empty() && name[0] == ':') {
+        auto& keyword_intern_by_sym_ = keyword_intern_cache_ctx();
         {
             types::EvalValue cached{};
             if (keyword_intern_by_sym_.lookup(v.sym_id, cached))
@@ -13674,6 +13762,37 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     // construction); Env::lookup already takes string_view.
     auto val = eval_env.lookup(name);
     if (val) {
+        if (!host_thread && chain_complete && primitives_detail::t_fiber_cow_overlay_depth == 0 &&
+            eval_env.pool() == p) {
+            VarResSite5066 entry;
+            entry.flat = f;
+            entry.flat_uid = f->name_res_uid();
+            entry.flat_gen = static_cast<std::uint64_t>(f->generation());
+            entry.sym = v.sym_id;
+            entry.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+            entry.bind_n = top_env().bindings_symid().size();
+            entry.cells_n = cells_.size();
+            bool cacheable = false;
+            if (is_primitive(*val) && as_primitive_slot(*val) < primitives_.slot_count()) {
+                entry.kind = 1;
+                entry.aux = static_cast<std::uint32_t>(as_primitive_slot(*val));
+                cacheable = true;
+            } else if (is_cell(*val)) {
+                const auto ci = static_cast<std::uint64_t>(as_cell_id(*val));
+                if (auto top_ci = top_env().lookup_cell_index(name); top_ci && *top_ci == ci) {
+                    entry.kind = 2;
+                    entry.aux = static_cast<std::uint32_t>(ci);
+                    cacheable = true;
+                }
+            } else if (auto top_b = top_env().lookup_local_binding(name);
+                       top_b && !is_cell(*top_b) && *top_b == *val) {
+                entry.kind = 3;
+                entry.direct = *val;
+                cacheable = true;
+            }
+            if (cacheable)
+                tls_var_res_5066[tls_var_res_next_5066++ & 15u] = entry;
+        }
         // Pre-deref binding: a cell id, not the cell's value.
         remember_resolved_var(current_id, v.sym_id, eval_env, *val);
         // Issue #229 Cycle 1 fix: dereference cell
@@ -13832,6 +13951,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_literalint_literalfloat_literalstrin
             // edits on the re-make path instead of serving a
             // stale box.
             types::EvalValue interned{};
+            auto& float_intern_by_node_ = float_intern_cache_ctx();
             if (float_intern_by_node_.lookup(static_cast<std::uint32_t>(current_id), v.float_value,
                                              interned))
                 return FlatStep::ret(interned);
@@ -13853,6 +13973,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_literalint_literalfloat_literalstrin
     // construction + push_string_heap (#4543) on first use only.
     // Issue #3457: lookup by v.sym_id (dense), not hashed
     // string_view into the pool.
+    auto& string_intern_by_sym_ = string_intern_cache_ctx();
     {
         types::EvalValue cached{};
         if (string_intern_by_sym_.lookup(v.sym_id, cached))
@@ -14765,6 +14886,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // already released). The frame holds the program until the
             // inlined body returns; an arena closure stores a null pin.
             cur.inline_eval_program = cl.program;
+            // Issue #6021: compare BEFORE replacing f/p; comparing after
+            // made the flag always true and skipped the first callee
+            // node's pool/flat rebind on every cross-pool TCO call.
+            const bool same_flat_pool = (f == cl.flat && p == cl.pool);
             f = cl.flat;
             if (cl.pool)
                 p = cl.pool;
@@ -14778,7 +14903,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             // (native profile: assemble_nodeview 10.4% self, ~9.4% of the
             // process under let_bind_kind_cached via FlatAST::get).
             name_res_enter(f, p);
-            cur.direct_body_same_flat_pool = (f == cl.flat && p == cl.pool);
+            cur.direct_body_same_flat_pool = same_flat_pool;
             current_env = &*tail_env;
             current_id = cl.body_id;
             // Issue #5700: the body runs after this returns. The owning

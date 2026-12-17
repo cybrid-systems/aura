@@ -92,6 +92,12 @@ struct Context {
     const void* sym_intern_pool = nullptr;
     std::uint64_t intern_pool_gen = 0;
     const void* float_intern_flat = nullptr;
+    // Issue #6021: per-pool SymId intern caches, owned by the Evaluator's
+    // pool-keyed map and kept alive by these shared pointers while a body
+    // runs (a pool switch no longer clears one global table under a mutex).
+    std::shared_ptr<void> string_intern_cache;
+    std::shared_ptr<void> keyword_intern_cache;
+    std::shared_ptr<void> float_intern_cache;
     // Observability: owning fiber id (0 = plain thread fallback).
     std::uint64_t owner_fiber = 0;
     // Issue #4717: the #4599 name-resolution memo (#NameResEntry, keyed by

@@ -593,6 +593,10 @@ export struct alignas(64) PairTlabNode {
     std::atomic<bool> detached{false};
     std::atomic<bool> thread_exited{false};
     std::uint64_t epoch = 0;
+    // Issue #6021: tenant+1 stamped into the whole reserved slice/free batch
+    // under alloc_storage_lock_; the fast path only uses the slice while the
+    // current tenant stamp matches.
+    std::uint64_t tenant_stamp = 0;
 
     // Bump slice within a single PairHeap block.
     Pair* block_base = nullptr;

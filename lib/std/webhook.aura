@@ -584,6 +584,8 @@
                             " is the health port (--health-port / AURA_HTTP_PORT): "
                             "a webhook server never shares the ops listener"))
       (hash "routes" (list)
+            "route-count" 0
+            "route-trie" (hash "lit" (hash) "params" (list) "routes" (list))
             "route-cache" (hash)
             "host" (let ((h (wh-opt o "host" "127.0.0.1"))) (if (string? h) h "127.0.0.1"))
             "port" port
@@ -703,7 +705,10 @@
                                             methods)
                              "handler" handler
                              "public" (if (wh-opt o "public" #f) #t #f)
-                             "auth" (if (procedure? auth) auth #f))))
+                             "auth" (if (procedure? auth) auth #f)
+                             "index" (hash-ref s "route-count" 0))))
+           (hash-set! s "route-count" (+ (hash-ref s "route-count" 0) 1))
+           (wh-trie-add! (hash-ref s "route-trie") (hash-ref route "segs") route)
            (hash-set! s "routes" (append (hash-ref s "routes") (list route)))
            route))))))
 
@@ -848,26 +853,88 @@
 
 ; Path match, then method. A literal segment outranks a parameter. Equal
 ; patterns keep the earlier route. matched is every path hit, for Allow.
+; Issue #6022: parameter routes are matched through a trie built once at
+; route! time, one branch per path segment. Literal branches beat parameter
+; branches by the same score the linear scan used. Only the winning route's
+; params are materialized into a hash.
+(define (wh-trie-add! node segs route)
+  (if (null? segs)
+    (hash-set! node "routes" (append (hash-ref node "routes") (list route)))
+    (let ((pat (car segs)))
+      (if (string=? (hash-ref pat "kind") "lit")
+        (let* ((lit (hash-ref node "lit"))
+               (text (hash-ref pat "text"))
+               (child (hash-ref lit text #f)))
+          (if (not child)
+            (begin
+              (set! child (hash "lit" (hash) "params" (list) "routes" (list)))
+              (hash-set! lit text child)))
+          (wh-trie-add! child (cdr segs) route))
+        (let* ((name (hash-ref pat "name"))
+               (ps (hash-ref node "params"))
+               (hit (assoc name ps)))
+          (if hit
+            (wh-trie-add! (cdr hit) (cdr segs) route)
+            (let ((child (hash "lit" (hash) "params" (list) "routes" (list))))
+              (hash-set! node "params" (append ps (list (cons name child))))
+              (wh-trie-add! child (cdr segs) route))))))))
+
+(define (wh-trie-walk node segs params method best best-params best-score matched)
+  (if (null? segs)
+    (let loop ((rs (hash-ref node "routes"))
+               (b best) (bp best-params) (bs best-score) (m matched))
+      (if (null? rs)
+        (list b bp bs m)
+        (let* ((route (car rs))
+               (score (- (* (hash-ref route "literals") 1000000)
+                         (* (hash-ref route "nparams") 1000)
+                         (hash-ref route "index" 0))))
+          (if (and (wh-method-ok? route method) (> score bs))
+            (loop (cdr rs) route params score (cons route m))
+            (loop (cdr rs) b bp bs (cons route m))))))
+    (let* ((seg (car segs))
+           (rest (cdr segs))
+           (litnode (hash-ref (hash-ref node "lit") seg #f))
+           (r1 (if litnode
+                 (wh-trie-walk litnode rest params method best best-params best-score matched)
+                 (list best best-params best-score matched))))
+      (let loop ((ps (hash-ref node "params"))
+                 (b (car r1)) (bp (cadr r1)) (bs (caddr r1)) (m (cadddr r1)))
+        (if (or (null? ps) (= (string-length seg) 0))
+          (list b bp bs m)
+          (let* ((name (car (car ps)))
+                 (child (cdr (car ps)))
+                 (r2 (wh-trie-walk child rest (cons (cons name seg) params)
+                                   method b bp bs m)))
+            (loop (cdr ps) (car r2) (cadr r2) (caddr r2) (cadddr r2))))))))
+
+(define (wh-sort-routes-6022 ms)
+  (if (or (null? ms) (null? (cdr ms)))
+    ms
+    (let ((pivot (car ms)))
+      (let part ((xs (cdr ms)) (lo (list)) (hi (list)))
+        (if (null? xs)
+          (append (wh-sort-routes-6022 lo)
+                  (list pivot)
+                  (wh-sort-routes-6022 hi))
+          (if (< (hash-ref (car xs) "index" 0) (hash-ref pivot "index" 0))
+            (part (cdr xs) (cons (car xs) lo) hi)
+            (part (cdr xs) lo (cons (car xs) hi))))))))
+
+(define (wh-params->hash al)
+  (let loop ((xs al) (h (hash)))
+    (if (null? xs)
+      h
+      (begin
+        (hash-set! h (car (car xs)) (wh-pct-decode (cdr (car xs))))
+        (loop (cdr xs) h)))))
+
 (define (wh-select s segs method)
-  (let loop ((routes (hash-ref s "routes"))
-             (i 0)
-             (best #f)
-             (best-params (hash))
-             (best-score -1)
-             (matched (list)))
-    (if (null? routes)
-      (hash "route" best "params" best-params "matched" (reverse matched))
-      (let* ((route (car routes))
-             (params (wh-match-route route segs)))
-        (if (not params)
-          (loop (cdr routes) (+ i 1) best best-params best-score matched)
-          (let ((score (- (* (hash-ref route "literals") 1000000)
-                          (* (hash-ref route "nparams") 1000)
-                          i))
-                (next (cons route matched)))
-            (if (and (wh-method-ok? route method) (> score best-score))
-              (loop (cdr routes) (+ i 1) route params score next)
-              (loop (cdr routes) (+ i 1) best best-params best-score next))))))))
+  (let ((r (wh-trie-walk (hash-ref s "route-trie") segs (list) method
+                         #f (list) -1 (list))))
+    (hash "route" (car r)
+          "params" (wh-params->hash (cadr r))
+          "matched" (wh-sort-routes-6022 (cadddr r)))))
 
 (define (wh-allow matched)
   (let loop ((ms matched) (acc (list)))
@@ -1103,6 +1170,19 @@
 ; The cap keeps a continuous flood from starving wh-drain! (audit / stop).
 (define wh-accept-batch-max 256)
 
+; Wait up to ms for one accepted socket. A cancelled server fiber returns
+; the 'cancelled symbol from the socket primitive or a fiber-cancelled
+; error from the catch; both must unwind the loop so webhook:stop!/join
+; observes the exit (the old 1 ms sleep raised cancellation naturally).
+(define (wh-accept-wait s ms)
+  (let ((r (try (tcp-accept-timeout-ms (hash-ref s "listener") ms)
+                (catch (e)
+                  (if (wh-cancelled? e) (error (format "~a" e)) #f)))))
+    (cond
+      ((number? r) r)
+      ((eq? r 'cancelled) (error "fiber-cancelled"))
+      (else #f))))
+
 (define (wh-accept-run s st)
   ; The loop must stay in tail position: the CLI evaluator charges named-let
   ; recursion against its frame budget. A try/catch inside the loop would
@@ -1125,13 +1205,18 @@
         ; nothing.
         (let accept ((n 0))
           (if (< n wh-accept-batch-max)
-            (let ((c (try (tcp-accept-timeout (hash-ref s "listener") 0)
-                          (catch (e) #f))))
+            (let ((c (wh-accept-wait s 0)))
               (if (number? c)
                 (begin (wh-admit! s st c) (accept (+ n 1)))
-                #f))
-            #f))
-        (fiber:sleep 1)
+                n))
+            n))
+        ; Block in the listener epoll wait between bursts instead of
+        ; polling every 1 ms: a new connection wakes the fiber immediately,
+        ; and the control channel is still drained at least every 10 ms.
+        (if (hash-ref st "stop")
+          #f
+          (let ((c (wh-accept-wait s 10)))
+            (if (number? c) (wh-admit! s st c) #f)))
         (loop)))))
 
 (define (wh-serve s)

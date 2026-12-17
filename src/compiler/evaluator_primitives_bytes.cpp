@@ -263,6 +263,42 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                          NativeView* meta = nullptr) -> bool {
         return resolve_bytes(ev.ffi_runtime_, ev.opaque_heap_, v, base, len, meta);
     };
+    // Issue #6021: a vector/DB encode loop calls bytes-set! hundreds of
+    // times on the same bytes value; taking the global alloc_storage_lock_
+    // for every element serialized all workers (profile: futex_wake ~20% CPU).
+    // Cache the resolved (base, len) per thread keyed by the opaque word and
+    // invalidate on any opaque-slot recycle/free/rewrite epoch bump.
+    struct BytesFastResolveEntry {
+        std::uint64_t instance = 0;
+        std::uint64_t raw = 0;
+        std::uint64_t epoch = 0;
+        unsigned char* base = nullptr;
+        std::size_t len = 0;
+    };
+    auto resolve_fast = [&ev, resolve](const EvalValue& v, unsigned char*& base,
+                                       std::size_t& len) -> bool {
+        if (!is_opaque(v))
+            return false;
+        static thread_local std::array<BytesFastResolveEntry, 32> fast_cache{};
+        const std::uint64_t instance = ev.ffi_runtime_.opaque_instance_id();
+        const std::uint64_t raw = static_cast<std::uint64_t>(v.val);
+        const std::size_t slot = static_cast<std::size_t>((raw ^ (raw >> 17)) & 31u);
+        {
+            const auto& e = fast_cache[slot];
+            const auto epoch = ev.ffi_runtime_.opaque_meta_epoch();
+            if (e.instance == instance && e.raw == raw && e.epoch == epoch) {
+                base = e.base;
+                len = e.len;
+                return true;
+            }
+        }
+        std::scoped_lock lock(ev.alloc_storage_lock_);
+        if (!resolve(v, base, len))
+            return false;
+        fast_cache[slot] =
+            BytesFastResolveEntry{instance, raw, ev.ffi_runtime_.opaque_meta_epoch(), base, len};
+        return true;
+    };
     auto mint_view = [&ev](std::size_t owner, std::uint32_t owner_gen, std::size_t off,
                            std::size_t count) -> EvalValue {
         return mint_bytes_view(ev.ffi_runtime_, ev.opaque_heap_, owner, owner_gen, off, count);
@@ -341,27 +377,25 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
             return out;
         });
 
-    ev.defer_std_host_prim("bytes?", [&ev, resolve](const auto& a) -> EvalValue {
+    ev.defer_std_host_prim("bytes?", [resolve_fast](const auto& a) -> EvalValue {
         if (a.empty())
             return make_bool(false);
-        std::scoped_lock lock(ev.alloc_storage_lock_);
         unsigned char* b = nullptr;
         std::size_t n = 0;
-        return make_bool(resolve(a[0], b, n));
+        return make_bool(resolve_fast(a[0], b, n));
     });
 
-    ev.defer_std_host_prim("bytes-length", [&ev, err, resolve](const auto& a) -> EvalValue {
-        std::scoped_lock lock(ev.alloc_storage_lock_);
+    ev.defer_std_host_prim("bytes-length", [err, resolve_fast](const auto& a) -> EvalValue {
         unsigned char* b = nullptr;
         std::size_t n = 0;
-        if (a.empty() || !resolve(a[0], b, n))
+        if (a.empty() || !resolve_fast(a[0], b, n))
             return err("bytes-length: expected bytes");
         return make_int(static_cast<std::int64_t>(n));
     });
 
     // (bytes-ref b offset [kind]) → int | float. kind defaults to u8.
     ev.defer_std_host_prim(
-        "bytes-ref", [&ev, err, resolve, symbol_name](const auto& a) -> EvalValue {
+        "bytes-ref", [err, resolve_fast, symbol_name](const auto& a) -> EvalValue {
             Kind k;
             std::string kname = "u8";
             if (a.size() >= 3 && (!symbol_name(a[2], kname) || !parse_kind(kname, k)))
@@ -369,10 +403,9 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                            "i32le i32be u64le u64be i64le i64be f32le f32be f64le f64be");
             if (a.size() < 2 || !is_int(a[1]))
                 return err("bytes-ref: expected (bytes-ref bytes offset [kind])");
-            std::scoped_lock lock(ev.alloc_storage_lock_);
             unsigned char* b = nullptr;
             std::size_t n = 0;
-            if (!resolve(a[0], b, n))
+            if (!resolve_fast(a[0], b, n))
                 return err("bytes-ref: expected bytes");
             const auto off = as_int(a[1]);
             const auto w = scalar_width(k.s);
@@ -438,7 +471,7 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
 
     // (bytes-set! b offset value [kind]) → void.
     ev.defer_std_host_prim(
-        "bytes-set!", [&ev, err, resolve, symbol_name](const auto& a) -> EvalValue {
+        "bytes-set!", [err, resolve_fast, symbol_name](const auto& a) -> EvalValue {
             Kind k;
             std::string kname = "u8";
             if (a.size() >= 4 && (!symbol_name(a[3], kname) || !parse_kind(kname, k)))
@@ -482,10 +515,9 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                     std::memmove(buf.data(), buf.data() + (8 - w), w);
             }
             order(buf.data(), w, k.big);
-            std::scoped_lock lock(ev.alloc_storage_lock_);
             unsigned char* b = nullptr;
             std::size_t n = 0;
-            if (!resolve(a[0], b, n))
+            if (!resolve_fast(a[0], b, n))
                 return err("bytes-set!: expected bytes");
             const auto off = as_int(a[1]);
             if (off < 0 || static_cast<std::uint64_t>(off) + w > n)
@@ -547,13 +579,12 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                            });
 
     // (bytes-copy! dst at src) → void; overlapping ranges are fine.
-    ev.defer_std_host_prim("bytes-copy!", [&ev, err, resolve](const auto& a) -> EvalValue {
+    ev.defer_std_host_prim("bytes-copy!", [err, resolve_fast](const auto& a) -> EvalValue {
         if (a.size() < 3 || !is_int(a[1]))
             return err("bytes-copy!: expected (bytes-copy! dst at src)");
-        std::scoped_lock lock(ev.alloc_storage_lock_);
         unsigned char *d = nullptr, *s = nullptr;
         std::size_t dn = 0, sn = 0;
-        if (!resolve(a[0], d, dn) || !resolve(a[2], s, sn))
+        if (!resolve_fast(a[0], d, dn) || !resolve_fast(a[2], s, sn))
             return err("bytes-copy!: dst and src must be bytes");
         const auto at = as_int(a[1]);
         if (at < 0 || static_cast<std::uint64_t>(at) + sn > dn)
@@ -564,11 +595,10 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
     });
 
     // (bytes-compare a b) → -1 | 0 | 1, unsigned lexicographic.
-    ev.defer_std_host_prim("bytes-compare", [&ev, err, resolve](const auto& a) -> EvalValue {
-        std::scoped_lock lock(ev.alloc_storage_lock_);
+    ev.defer_std_host_prim("bytes-compare", [err, resolve_fast](const auto& a) -> EvalValue {
         unsigned char *x = nullptr, *y = nullptr;
         std::size_t xn = 0, yn = 0;
-        if (a.size() < 2 || !resolve(a[0], x, xn) || !resolve(a[1], y, yn))
+        if (a.size() < 2 || !resolve_fast(a[0], x, xn) || !resolve_fast(a[1], y, yn))
             return err("bytes-compare: expected two bytes");
         const auto m = std::min(xn, yn);
         const int c = m == 0 ? 0 : std::memcmp(x, y, m);
@@ -577,11 +607,10 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         return make_int(xn == yn ? 0 : (xn < yn ? -1 : 1));
     });
 
-    ev.defer_std_host_prim("bytes=?", [&ev, err, resolve](const auto& a) -> EvalValue {
-        std::scoped_lock lock(ev.alloc_storage_lock_);
+    ev.defer_std_host_prim("bytes=?", [err, resolve_fast](const auto& a) -> EvalValue {
         unsigned char *x = nullptr, *y = nullptr;
         std::size_t xn = 0, yn = 0;
-        if (a.size() < 2 || !resolve(a[0], x, xn) || !resolve(a[1], y, yn))
+        if (a.size() < 2 || !resolve_fast(a[0], x, xn) || !resolve_fast(a[1], y, yn))
             return err("bytes=?: expected two bytes");
         return make_bool(xn == yn && (xn == 0 || std::memcmp(x, y, xn) == 0));
     });

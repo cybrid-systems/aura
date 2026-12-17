@@ -274,10 +274,10 @@ def main() -> int:
     varfast = _between(efl, "host-thread same-pool fast read", "std::string_view name = p->resolve(v.sym_id);")
     must(
         bool(varfast)
-        and "g_current_fiber == nullptr" in varfast
+        and "t_fiber_cow_overlay_depth == 0" in varfast
         and "eval_env.pool() == p" in varfast
         and "binding_mirrors_aligned()" in varfast,
-        "AC9: fast read is host-only, same-pool, mirror-aligned",
+        "AC9: fast read is fiber-safe, overlay-clear, same-pool, mirror-aligned",
     )
     must(
         "is_void(cells_.load_slot(CellSlotId::from_size(" in varfast,

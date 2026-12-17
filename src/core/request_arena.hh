@@ -219,6 +219,14 @@ struct RequestArenaFrame {
     SlotChunk* hashes_head = nullptr;
     SlotChunk* closures_head = nullptr;
     SlotChunk* cells_head = nullptr;
+    // Issue #6021: per-fiber batch of cell ids reserved under
+    // alloc_storage_lock_ while the frame is active. Fast allocation pops
+    // one id and stores the value through the lock-free CellHeap slot;
+    // unused ids stay arena-owned until frame exit/graduation cleans them.
+    static constexpr std::uint32_t kCellTlabCap = 64;
+    std::array<std::uint32_t, kCellTlabCap> cell_tlab{};
+    std::uint32_t cell_tlab_pos = 0;
+    std::uint32_t cell_tlab_n = 0;
 
     std::uint64_t alloc_objs = 0;
     std::uint64_t alloc_bytes = 0;
@@ -345,6 +353,8 @@ struct RequestArenaFrame {
         hashes_head = nullptr;
         closures_head = nullptr;
         cells_head = nullptr;
+        cell_tlab_pos = 0;
+        cell_tlab_n = 0;
         since_graduation = 0;
         ++graduations;
         graduated_objs += objs;
@@ -367,6 +377,8 @@ struct RequestArenaFrame {
         hashes_head = nullptr;
         closures_head = nullptr;
         cells_head = nullptr;
+        cell_tlab_pos = 0;
+        cell_tlab_n = 0;
         alloc_objs = 0;
         alloc_bytes = 0;
         promoted_objs = 0;
@@ -404,6 +416,8 @@ struct RequestArenaFrame {
         hashes_head = nullptr;
         closures_head = nullptr;
         cells_head = nullptr;
+        cell_tlab_pos = 0;
+        cell_tlab_n = 0;
     }
 };
 

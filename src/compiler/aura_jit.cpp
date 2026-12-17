@@ -6598,8 +6598,14 @@ struct AuraJIT::Impl {
             pb.registerLoopAnalyses(lam);
             pb.crossRegisterProxies(lam, fam, cgam, mam);
 
-            auto jit_opt =
-                fn.region == 1 ? llvm::OptimizationLevel::O3 : llvm::OptimizationLevel::O2;
+            // Issue #6021: the background tier worker compiles many small
+            // leaf/named-let bodies while a service is under load. The full
+            // O2/O3 pipeline showed up as InstCombine CPU under HTTP load;
+            // O1 keeps the scalar fast paths while cutting compile cost.
+            const bool tier_worker = aura_jit_runtime_reset_suppressed_this_thread() != 0;
+            const auto jit_opt = tier_worker ? llvm::OptimizationLevel::O1
+                                             : (fn.region == 1 ? llvm::OptimizationLevel::O3
+                                                               : llvm::OptimizationLevel::O2);
             auto mpm = pb.buildPerModuleDefaultPipeline(jit_opt);
             mpm.run(*mod, mam);
         }

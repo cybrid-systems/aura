@@ -9607,6 +9607,7 @@ bool Evaluator::densify_apply_container_remap_(const std::unordered_set<void*>& 
         std::scoped_lock<std::mutex> rewrite_lock(densify_rewrite_mu_);
         for (void*& op : opaque_heap_)
             rewrite_one(op);
+        ffi_runtime_.bump_opaque_meta_epoch();
         if (!check_value_slots && densify_live_containers_prerewritten_) {
             // #4936: map fill. Pointer-key order does not change the entries.
             for (const auto& [k, v] : remap | std::views::all) {
