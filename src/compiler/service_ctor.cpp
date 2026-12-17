@@ -131,16 +131,6 @@ CompilerService::CompilerService()
     // Issue #1540 / #1545: linear hooks. Push so ~inner restores outer.
     g_linear_hook_eval_stack.push_back(&evaluator_);
     install_linear_hooks_for_eval(&evaluator_);
-    // Issue #6043 follow-up: wire the JIT primitive/lock/top-cell hooks at
-    // construction instead of lazily from the first tier trigger. The lazy
-    // register_jit_primitives() path can run while an IR define holds its
-    // exec_mtx inside ExecRunLock4765; its aura_set_* helpers then take the
-    // workspace write lock. A sibling mutate/rebind holds the workspace lock
-    // and waits the same exec_mtx under ExecUnderGate4765, which only spins
-    // until the owner parks (it does not) => deadlock. Constructors run with
-    // no workspace/exec lock held and before any fiber starts.
-    register_jit_primitives();
-    jit_initialized_ = true;
     evaluator_.set_compiler_service(this);
     // Issue #681: wire mutation_epoch / bridge_epoch for
     // apply_closure + IRClosure lifetime checks.
