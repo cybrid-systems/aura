@@ -118,7 +118,7 @@ def main() -> int:
         efl, "void Evaluator::remember_short_circuit", "std::optional<EvalResult> Evaluator::try_eval_flat_hot"
     )
     must(
-        "e.top_gen = 0;" in sc_store and "e.cap = nullptr;" in sc_store,
+        "e.top_gen = 0;" in sc_store and "e.cap = 0;" in sc_store,
         "AC1: ShortCircuit store carries no generation / snapshot guards",
     )
     must("e.aux = is_and ? 1u : 0u;" in sc_store, "AC1: aux is the and/or marker")
@@ -172,7 +172,7 @@ def main() -> int:
     must(
         "cc.sym == callee.sym_id" in consult
         and "cc.top_gen == top_bind_gen_" in consult
-        and "cc.cap == eval_env.cap_snapshot().get()" in consult,
+        and "cc.cap == cap_token(eval_env)" in consult,
         "AC4: consult matches sym + generation + capture snapshot",
     )
     must(

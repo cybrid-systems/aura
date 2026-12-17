@@ -1684,6 +1684,10 @@ export struct CapSnapshot {
     // Copied from EnvFrame::live_safe_top_ so fast paths that do not take
     // the frame lock can apply the same guard (#4599 chain_read_var).
     bool live_safe_top = false;
+    // Unique lifetime token for fast-cache guards. Snapshot addresses are
+    // recycled after GC drops a capture frame, so a raw pointer can match a
+    // different live capture (stale local bindings read as top-level values).
+    std::uint64_t token = 0;
     // Issue #5654: any binding was not Untracked when the snapshot was
     // built. Indexes stay valid either way (they are a pure function of
     // the binding vectors). The call-env fast path stays linear-clean:
@@ -11535,6 +11539,10 @@ private:
     // per body pair). A genuine pool change still clears under the mutex;
     // concurrent lookups during such a change remain #4719's scope.
     mutable std::mutex intern_cache_mtx_;
+    [[nodiscard]] static std::uint64_t cap_token(const Env& env) noexcept {
+        const auto& snap = env.cap_snapshot();
+        return snap ? snap->token : 0;
+    }
     void bind_float_intern_flat(const aura::ast::FlatAST* f) noexcept {
         // Issue #4745: the #4599 per-node memo is PER BODY but flat-scoped;
         // each flat's float literal cache is independent now (#6021).
@@ -11718,7 +11726,7 @@ private:
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
         std::uint32_t aux = 0;
         std::uint64_t top_gen = 0;
-        const CapSnapshot* cap = nullptr;
+        std::uint64_t cap = 0;
         std::uint8_t nchild = 0;
         std::array<aura::ast::NodeId, 8> child{};
     };

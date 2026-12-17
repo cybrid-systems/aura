@@ -2063,14 +2063,13 @@ namespace {
                                               .count());
     }
     bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget, int snap_mode = 1) {
-        if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
-            h.requested = true;
+        // Cooldown/tier-hook skips are not failed STW attempts: leave the
+        // allocation window due so the next safepoint after the skip retries
+        // instead of forgetting the whole debt.
+        if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0)
             return false;
-        }
-        if (tw_steady_us_5991() < g_tw_stw_cooldown_until_us.load(std::memory_order_relaxed)) {
-            h.requested = true;
+        if (tw_steady_us_5991() < g_tw_stw_cooldown_until_us.load(std::memory_order_relaxed))
             return false;
-        }
         if (!g_tw_collect_mu.try_lock())
             return false;
         g_tw_collect_held.store(true, std::memory_order_release);
@@ -2117,7 +2116,6 @@ namespace {
             }
         }
         if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
-            h.requested = true;
             tw_stw_end(h);
             return false;
         }
@@ -2182,6 +2180,8 @@ namespace {
             if (!ready)
                 break;
         }
+        if (!ready && !h.timed_out)
+            h.requested = false; // deferred (plain parent parked / tier hook), not a timeout
         h.ok = ready;
         if (!ready)
             tw_stw_end(h);
@@ -2758,6 +2758,14 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #5761: a full fiber-private window graduates first, so the
     // collection below sees its objects as ordinary shared-heap objects.
     maybe_graduate_fiber_private_heap();
+    // Issue #4758: a fiber body cannot take STW while its plain parent is
+    // parked in fiber:join. Leave the allocation debt intact; the parent
+    // collects at its first safepoint after waking instead of the child
+    // resetting the window on every parked-join attempt. A running plain
+    // parent is still collected through the #5754 safepoint handshake.
+    if (!t_tw_blocked_wait_collect && aura_fiber_body_active() != 0 &&
+        aura_tw_plain_parked_now() > 0)
+        return;
     // #4474 / #5917: the empty-freelist case must not snooze. A pacer
     // cooldown used to skip the due mark, so a 5000-cons loop grew pairs_ by
     // 5000. The old answer finished the whole cycle in this one safepoint
@@ -8263,7 +8271,7 @@ void Evaluator::remember_resolved_var(aura::ast::NodeId id, aura::ast::SymId sym
         e.sym = sym;
         e.aux = aux;
         e.top_gen = top_bind_gen_;
-        e.cap = cap;
+        e.cap = cap_token(env);
         e.nchild = 0;
     };
     // true = the name lives here (cached or deliberately not).
@@ -8433,7 +8441,7 @@ namespace {
     struct TopCellSite5066 {
         const aura::ast::FlatAST* flat = nullptr;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
-        const void* cap = nullptr;
+        std::uint64_t cap = 0;
         std::uint64_t top_gen = 0;
         std::uint64_t bind_n = 0;
         std::uint64_t cells_n = 0;
@@ -8458,7 +8466,7 @@ namespace {
         std::uint64_t flat_uid = 0;
         aura::ast::NodeId call_id = aura::ast::NULL_NODE;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
-        const void* cap = nullptr;
+        std::uint64_t cap = 0;
         std::uint64_t top_gen = 0;
         std::uint64_t cells_n = 0;
         std::uint64_t flat_gen = 0;
@@ -8551,7 +8559,7 @@ namespace {
         const aura::ast::FlatAST* flat = nullptr;
         aura::ast::NodeId node = 0;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
-        const void* cap = nullptr;
+        std::uint64_t cap = 0;
         std::uint64_t top_gen = 0;
         std::uint64_t flat_gen = 0;
         // Same address-reuse guard as SetCellSite5066. A fiber worker keeps
@@ -10705,7 +10713,7 @@ void Evaluator::remember_prim_call(aura::ast::NodeId call_id, aura::ast::NodeId 
         return;
     if (children.empty() || children.size() > 8)
         return;
-    const auto* cap = env.cap_snapshot().get();
+    const auto cap = cap_token(env);
     const auto uid = static_cast<std::uint32_t>(call_id);
     if (name_res_by_node().size() <= uid)
         name_res_by_node().resize(static_cast<std::size_t>(uid) + 1);
@@ -10792,7 +10800,7 @@ void Evaluator::remember_call_no_prim(aura::ast::NodeId id, aura::ast::SymId sym
     // and eval_flat_on_call can bypass special-form/macro/prim probes safely.
     e.aux = macro_gen_tag();
     e.top_gen = top_bind_gen_;
-    e.cap = env.cap_snapshot().get();
+    e.cap = cap_token(env);
     if (!children.empty() && children.size() <= 8) {
         e.nchild = static_cast<std::uint8_t>(children.size());
         for (std::uint8_t i = 0; i < e.nchild; ++i)
@@ -10823,7 +10831,7 @@ void Evaluator::remember_short_circuit(aura::ast::NodeId id, aura::ast::SymId sy
     e.sym = sym;
     e.aux = is_and ? 1u : 0u;
     e.top_gen = 0;
-    e.cap = nullptr;
+    e.cap = 0;
     e.nchild = static_cast<std::uint8_t>(clauses.size());
     for (std::size_t i = 0; i < clauses.size(); ++i)
         e.child[i] = clauses[i];
@@ -10885,7 +10893,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         if (uid >= name_res_by_node().size())
             return std::nullopt;
         const auto e = name_res_by_node()[uid];
-        if (e.sym != sym || e.top_gen != top_bind_gen_ || e.cap != env.cap_snapshot().get())
+        if (e.sym != sym || e.top_gen != top_bind_gen_ || e.cap != cap_token(env))
             return std::nullopt;
         if (e.kind == NameResEntry::Kind::Prim)
             return EvalResult(make_primitive(e.aux));
@@ -10921,7 +10929,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         if (cs.flat == &flat && cs.call_id == id && cs.flat_uid == flat.name_res_uid() &&
             cs.flat_gen == flat.generation() &&
             cs.top_gen == top_bind_gen_.load(std::memory_order_relaxed) &&
-            cs.cap == env.cap_snapshot().get() && cs.macro_gen == macro_gen_tag() &&
+            cs.cap == cap_token(env) && cs.macro_gen == macro_gen_tag() &&
             cs.cells_n == cells_.size() && env.binding_mirrors_aligned() &&
             !local_symid_fast_5838(env, cs.sym)) {
             types::EvalValue fn_val{};
@@ -11161,7 +11169,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
         const auto fg = flat.generation();
         const auto fuid = flat.name_res_uid();
-        const void* cap = env.cap_snapshot().get();
+        const auto cap = cap_token(env);
         bool found_fiber_prim = false;
         for (std::size_t idx = 0; idx < 16; ++idx) {
             const auto& s = tls_prim_call_5066[idx];
@@ -11187,7 +11195,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         e = nrb[uid];
         if (e.nchild == 0 || e.nchild > 8)
             return std::nullopt;
-        if (e.top_gen != top_bind_gen_ || e.cap != env.cap_snapshot().get())
+        if (e.top_gen != top_bind_gen_ || e.cap != cap_token(env))
             return std::nullopt;
     }
     if (e.kind == NameResEntry::Kind::CallNoPrim) {
@@ -11215,7 +11223,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         bool fn_is_direct = false;
         std::uint32_t fn_top_cell = 0;
         if (primitives_detail::t_fiber_cow_overlay_depth == 0) {
-            const void* cap = env.cap_snapshot().get();
+            const auto cap = cap_token(env);
             const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
             const auto bn = top_env().bindings_symid().size();
             const auto cn = cells_.size();
@@ -11332,7 +11340,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                 dslot.flat_uid = flat.name_res_uid();
                 dslot.call_id = id;
                 dslot.sym = sym;
-                dslot.cap = env.cap_snapshot().get();
+                dslot.cap = cap_token(env);
                 dslot.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                 dslot.cells_n = cells_.size();
                 dslot.flat_gen = flat.generation();
@@ -13386,7 +13394,7 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
     }
     if (eval_env.parent() != nullptr)
         return false;
-    const void* cap = eval_env.cap_snapshot().get();
+    const auto cap = cap_token(eval_env);
     const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
     const auto bn = top_env().bindings_symid().size();
     const auto cn = cells_.size();
@@ -13652,7 +13660,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                             s.flat = f;
                             s.flat_uid = f->name_res_uid();
                             s.sym = v.sym_id;
-                            s.cap = eval_env.cap_snapshot().get();
+                            s.cap = cap_token(eval_env);
                             s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                             s.bind_n = top_env().bindings_symid().size();
                             s.cells_n = cells_.size();
@@ -13665,7 +13673,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                             s.flat = f;
                             s.flat_uid = f->name_res_uid();
                             s.sym = v.sym_id;
-                            s.cap = eval_env.cap_snapshot().get();
+                            s.cap = cap_token(eval_env);
                             s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                             s.bind_n = top_env().bindings_symid().size();
                             s.cells_n = cells_.size();
@@ -13696,7 +13704,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                             s.flat = f;
                             s.flat_uid = f->name_res_uid();
                             s.sym = v.sym_id;
-                            s.cap = eval_env.cap_snapshot().get();
+                            s.cap = cap_token(eval_env);
                             s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                             s.bind_n = top_env().bindings_symid().size();
                             s.cells_n = cells_.size();
@@ -13842,7 +13850,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     s.flat = f;
                     s.flat_uid = f->name_res_uid();
                     s.sym = v.sym_id;
-                    s.cap = eval_env.cap_snapshot().get();
+                    s.cap = cap_token(eval_env);
                     s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                     s.bind_n = top_env().bindings_symid().size();
                     s.cells_n = cells_.size();
@@ -13877,7 +13885,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 s.flat = f;
                 s.flat_uid = f->name_res_uid();
                 s.sym = v.sym_id;
-                s.cap = eval_env.cap_snapshot().get();
+                s.cap = cap_token(eval_env);
                 s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                 s.bind_n = top_env().bindings_symid().size();
                 s.cells_n = cells_.size();
@@ -13890,7 +13898,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 s.flat = f;
                 s.flat_uid = f->name_res_uid();
                 s.sym = v.sym_id;
-                s.cap = eval_env.cap_snapshot().get();
+                s.cap = cap_token(eval_env);
                 s.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                 s.bind_n = top_env().bindings_symid().size();
                 s.cells_n = cells_.size();
@@ -14977,7 +14985,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 if (cc_uid < name_res_by_node().size()) {
                     const auto& cc = name_res_by_node()[cc_uid];
                     if (cc.sym == callee.sym_id && cc.top_gen == top_bind_gen_ &&
-                        cc.cap == eval_env.cap_snapshot().get()) {
+                        cc.cap == cap_token(eval_env)) {
                         if (cc.kind == NameResEntry::Kind::Prim &&
                             cc.aux < primitives_.slot_count()) {
                             cname = primitives_.name_for_slot(cc.aux);
@@ -14998,7 +15006,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 !eval_env.local_symid_last(callee.sym_id)) {
                 const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
                 const auto fg = f->generation();
-                const void* cap = eval_env.cap_snapshot().get();
+                const auto cap = cap_token(eval_env);
                 for (std::size_t i = 0; i < 16; ++i) {
                     const auto& s = tls_prim_call_5066[i];
                     if (s.flat == f && s.flat_uid == f->name_res_uid() && s.node == current_id &&
@@ -15097,7 +15105,7 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                     pc.flat_uid = f->name_res_uid();
                     pc.node = current_id;
                     pc.sym = callee.sym_id;
-                    pc.cap = eval_env.cap_snapshot().get();
+                    pc.cap = cap_token(eval_env);
                     pc.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                     pc.flat_gen = f->generation();
                     pc.slot = static_cast<std::uint32_t>(slot);
@@ -15240,7 +15248,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_and_or(EvalFlatCursor& cur,
                 // the require that loaded a std function on the way.
                 const auto sc = name_res_by_node()[sc_uid];
                 if (sc.kind == NameResEntry::Kind::CallNoPrim && sc.sym == callee.sym_id &&
-                    sc.top_gen == top_bind_gen_ && sc.cap == eval_env.cap_snapshot().get()) {
+                    sc.top_gen == top_bind_gen_ && sc.cap == cap_token(eval_env)) {
                     // Issue #4599: the stored not-a-prim
                     // decision also vouches "not and/or" —
                     // skip this block's pool resolve; the prim
@@ -17176,7 +17184,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_call(EvalFlatCursor& cur, const aura
             const auto& cc = nrb[cc_uid];
             if (cc.kind == NameResEntry::Kind::CallNoPrim && cc.sym == callee.sym_id &&
                 cc.aux == macro_gen_tag() && cc.top_gen == top_bind_gen_ &&
-                cc.cap == eval_env.cap_snapshot().get()) {
+                cc.cap == cap_token(eval_env)) {
                 fast_known_closure_call = true;
             }
         }

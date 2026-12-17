@@ -2785,6 +2785,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
         for (const EnvId id : dead_snaps)
             cap_snap_cache_.erase(id);
+        if (!dead_snaps.empty())
+            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
 
     // Issue #4608: release the string slots the mark found
@@ -2923,6 +2925,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             live_pairs + live_vecs + live_strings + live_hash_units +
                 static_cast<std::size_t>(live_floats),
             mints_for_burst_double(mints_at_mark, dead_pairs, dead_high_water), dead_high_water);
+        // Keep the closure-churn flag per-cycle for the next window, matching
+        // the tree-walker finalize arms.
+        tw_closure_allocs_.store(0, std::memory_order_relaxed);
     }
     // Issue #4597: finalize unreachable handles once, after every lock is
     // dropped. file_reclaim_active_ stays set until this function returns,
@@ -2987,7 +2992,12 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
         static_cast<std::uint64_t>(live_objects) + static_cast<std::uint64_t>(dead_high_water);
     const auto scaled = span / kReclaimTriggerDivisor + kReclaimTriggerFloor;
     auto next = scaled;
-    if (mints_since_mark >= file_heap_allocs_trigger_ &&
+    // Closure allocation is the pacing signal for env-frame capture churn.
+    // Growing the window there delays the full sweep that returns capture
+    // frames and lets small-heap fiber churn reach the ceiling (CI: live
+    // frames grew past the bound). Pair/cell-only burst loops still double.
+    const bool closure_churn = tw_closure_allocs_.load(std::memory_order_relaxed) != 0;
+    if (!closure_churn && mints_since_mark >= file_heap_allocs_trigger_ &&
         static_cast<std::uint64_t>(live_objects) * 2 < mints_since_mark)
         next = std::max(next, static_cast<std::uint64_t>(file_heap_allocs_trigger_) * 2);
     // A full trace scans the retained graph even with a single mutator. In a
@@ -3212,10 +3222,15 @@ void Evaluator::tw_cap_snap_sweep_run(TwSweepDeferred& d) {
     for (std::size_t at = 0; at < ids.size(); at += kChunk) {
         const std::size_t end = std::min(ids.size(), at + kChunk);
         std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
+        bool extracted = false;
         for (std::size_t k = at; k < end; ++k) {
-            if (auto node = cap_snap_cache_.extract(ids[k]); !node.empty())
+            if (auto node = cap_snap_cache_.extract(ids[k]); !node.empty()) {
                 d.snaps.push_back(std::move(node));
+                extracted = true;
+            }
         }
+        if (extracted)
+            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
     d.snap_ids.clear();
 }
@@ -3348,7 +3363,6 @@ struct Evaluator::IncGcState {
 
     Phase phase = Phase::Idle;
     bool satb_registered = false;
-    bool pair_reused_in_cycle = false;
     // Issue #5923: the remark root snapshot is taken once per cycle; a
     // second snapshot after the slice budget is spent livelocks the mark.
     bool remark_roots_done = false;
@@ -4066,15 +4080,20 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     }
     {
         std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
+        bool erased = false;
         for (const EnvId id : dead_snaps) {
             if (deferred == nullptr) {
-                cap_snap_cache_.erase(id);
+                erased = cap_snap_cache_.erase(id) > 0 || erased;
                 continue;
             }
             // Issue #5761: unlink now, free after the epoch.
-            if (auto node = cap_snap_cache_.extract(id); !node.empty())
+            if (auto node = cap_snap_cache_.extract(id); !node.empty()) {
                 deferred->snaps.push_back(std::move(node));
+                erased = true;
+            }
         }
+        if (erased)
+            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
 
     // Issue #4608: release the string slots the mark found
@@ -4702,7 +4721,6 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
     IncGcState* st = inc_gc_.get();
     if (ids.empty() || st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    st->pair_reused_in_cycle = true;
     const bool sticky = sticky_eval_enabled();
     const std::uint8_t mark_byte =
         (st->minor_cycle && st->phase != IncGcState::Phase::Sweeping) ? 2 : 1;
@@ -5357,7 +5375,6 @@ bool Evaluator::reclaim_tw_incremental_step(
         st.mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
         st.cycle_gc_us = 0;
         st.marked_count = 0;
-        st.pair_reused_in_cycle = false;
 
         if (!st.minor_cycle) {
             st.live_channel_ids.clear();
@@ -6140,12 +6157,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                             st.sticky_old_pairs >= st.sticky_new_live_pairs
                                 ? (st.sticky_old_pairs - st.sticky_new_live_pairs)
                                 : 0;
-                        if (!st.pair_reused_in_cycle) {
-                            drain_all_pair_tlabs_locked();
-                            trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
-                            if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
-                                st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
-                        }
+                        drain_all_pair_tlabs_locked();
+                        trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
+                        if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
+                            st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
                         inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.minor_pair_slot_cursor = 0;
                         st.sweep_cursor = 1;
@@ -6201,12 +6216,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if (st.sweep_cursor >= pair_n) {
                         if (pairs_.size() > st.n_pairs)
                             st.live_pairs += (pairs_.size() - st.n_pairs);
-                        if (!st.pair_reused_in_cycle) {
-                            drain_all_pair_tlabs_locked();
-                            trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
-                            if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
-                                st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
-                        }
+                        drain_all_pair_tlabs_locked();
+                        trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
+                        if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
+                            st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
                         inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.sweep_cursor = 1;
                     }
@@ -6602,33 +6615,40 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if (env_frame_on_freelist_.size() < env_frames_.size())
                         env_frame_on_freelist_.resize(env_frames_.size(), 0);
                     std::size_t newly = 0;
+                    std::vector<EnvId> rebuilt;
+                    rebuilt.reserve(env_frame_reuse_.size() + 16);
                     for (std::size_t i = 0; i < ef_n; ++i) {
                         const bool live = i < st.live_frame.size() && st.live_frame[i] != 0;
                         if (live) {
                             env_frame_on_freelist_[i] = 0;
                             continue;
                         }
-                        if ((i < st.env_frame_free_at_mark.size() &&
-                             st.env_frame_free_at_mark[i]) ||
-                            env_frame_on_freelist_[i])
-                            continue;
-                        if (deferred != nullptr) {
-                            deferred->frame_sweep.dead.push_back(static_cast<EnvId>(i));
-                        } else {
-                            EnvFrame& fr = env_frames_[i];
-                            fr.bindings_.clear();
-                            fr.bindings_symid_.clear();
-                            fr.bindings_linear_ownership_state_.clear();
-                            fr.pool_ = nullptr;
-                            fr.live_safe_top_ = false;
-                            fr.version_ = INVALID_VERSION;
-                        }
-                        env_frame_on_freelist_[i] = 1;
                         const auto id = static_cast<EnvId>(i);
-                        env_frame_reuse_.push_back(id);
-                        st.dead_snaps.push_back(id);
-                        ++newly;
+                        // Rebuild the freelist from the current on-freelist bit:
+                        // a slot popped and reused mid-cycle is no longer in
+                        // env_frame_reuse_, even though free_at_mark still says
+                        // it was free at the snapshot. Skipping it here lost the
+                        // id permanently (fiber churn grew slots and kept the
+                        // dead capture frames allocated).
+                        if (!env_frame_on_freelist_[i]) {
+                            if (deferred != nullptr) {
+                                deferred->frame_sweep.dead.push_back(id);
+                            } else {
+                                EnvFrame& fr = env_frames_[i];
+                                fr.bindings_.clear();
+                                fr.bindings_symid_.clear();
+                                fr.bindings_linear_ownership_state_.clear();
+                                fr.pool_ = nullptr;
+                                fr.live_safe_top_ = false;
+                                fr.version_ = INVALID_VERSION;
+                            }
+                            env_frame_on_freelist_[i] = 1;
+                            st.dead_snaps.push_back(id);
+                            ++newly;
+                        }
+                        rebuilt.push_back(id);
                     }
+                    env_frame_reuse_ = std::move(rebuilt);
                     env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
                 }
                 if (deferred != nullptr) {
@@ -6638,6 +6658,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
                     for (const EnvId id : st.dead_snaps)
                         cap_snap_cache_.erase(id);
+                    cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
                 }
 
                 {

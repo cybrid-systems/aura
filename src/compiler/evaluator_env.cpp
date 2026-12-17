@@ -5,6 +5,7 @@ module;
 
 #include "runtime_shared.h"
 #include <array>
+#include <atomic>
 #include "core/atomic_fence_port.h"
 #include "observability_metrics.h"
 #include "gc_coord_scope.h"  // Issue #2131: pin → cascade → audit
@@ -2193,6 +2194,17 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
         cap_snap_cache_.erase(id);
         cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
+    // Env frames live in the shared evaluator arena, not in the caller's
+    // request arena. Pace the shared collector on their allocation too:
+    // fiber bodies allocate capture frames under a request arena whose
+    // other object mints (pairs/strings/cells/closures) are arena-owned
+    // and do not advance the shared trigger (#5761), so GC otherwise
+    // stopped running while joined fibers' frames piled up. Each frame
+    // carries a full binding copy, so charge it accordingly; the pacer's
+    // small-heap window then keeps reclaimed frame slots within a few
+    // hundred allocations even when the runner is overloaded.
+    note_tw_closure_alloc();
+    file_heap_allocs_since_reclaim_.fetch_add(4, std::memory_order_relaxed);
     return id;
 }
 
@@ -2295,7 +2307,9 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
         // refuses has_linear (the call env must own the SoA).
         if (capture_frame_dual_diverges(cfr))
             return nullptr;
+        static std::atomic<std::uint64_t> g_cap_snapshot_token{1};
         auto ns = std::make_shared<CapSnapshot>();
+        ns->token = g_cap_snapshot_token.fetch_add(1, std::memory_order_relaxed);
         ns->bindings_symid_ = cfr.bindings_symid_;
         ns->bindings_ = cfr.bindings_;
         ns->symid_index_.reserve(ns->bindings_symid_.size() * 2 + 1);

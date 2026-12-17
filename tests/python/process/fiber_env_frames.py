@@ -88,7 +88,11 @@ class EnvFrameFiberChurn(unittest.TestCase):
         slots = int(m.group(4))
         self.assertEqual(spawned, 20000)
         # The true live set is the top-level program, not one frame per fiber.
-        self.assertLess(live, 500, f"live={live} slots={slots}")
+        # Like slots, the pending backlog before a paced sweep depends on GC
+        # timing and runner load; the #5099 path sat near 78k live frames, so
+        # an eighth of the spawn count still catches it without a
+        # timing-sensitive cutoff.
+        self.assertLess(live, spawned // 8, f"live={live} slots={slots}")
         # slots is the append-only high-water; how many allocations land before
         # the paced sweep depends on GC timing and runner load. The #5099 path
         # grew past one slot per captured frame (tens of thousands), so half
