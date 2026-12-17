@@ -489,12 +489,19 @@ public:
         // Publish the stable slot arrays first (ordered_names_ last so
         // slot_count() never exposes a half-built slot), then append the
         // lock-free-read runtime overlay entry.
+        // Runtime re-registration of an existing name must shadow the frozen
+        // base entry (tests replace vector-ref/vector-set! stubs after
+        // startup; #3593 AC3/AC4).
+        const bool overrides_base =
+            table_.find(name) != table_.end() || hot_map_.find(name) != hot_map_.end();
         if (!effect_cache_.empty() && slot == effect_cache_.size())
             effect_cache_.push_back(0u);
         meta_.push_back(std::move(meta));
         fn_slots_.push_back(std::move(func));
         ordered_names_.push_back(std::move(name));
         publish_runtime_entry(std::string(ordered_names_[slot]), slot, nullptr);
+        if (overrides_base)
+            runtime_overrides_base_.store(true, std::memory_order_release);
     }
     // Issue #5141: dispatch-only registration. The body stays reachable through
     // its verb — (query :op) / (mutate :op) / (workspace :op) resolve the name
@@ -508,8 +515,12 @@ public:
             table_[std::move(name)] = std::move(func);
             return;
         }
+        const bool overrides_base =
+            table_.find(name) != table_.end() || hot_map_.find(name) != hot_map_.end();
         auto hidden = std::make_unique<PrimFn>(std::move(func));
         publish_runtime_entry(std::move(name), kNoSlot, std::move(hidden));
+        if (overrides_base)
+            runtime_overrides_base_.store(true, std::memory_order_release);
     }
     // Issue #5144: a dispatch-only body keeps its PrimMeta and is enumera-
     // ble for gates/tests, without gaining a slot or a public catalog entry.
@@ -553,6 +564,13 @@ public:
     [[nodiscard]] std::optional<PrimFn> lookup_cstr(std::string_view name) const {
         if (name.empty())
             return std::nullopt;
+        // Issue #6041: runtime overlay entries override frozen base names.
+        // Only pay the overlay probe when a sealed add actually shadowed a
+        // base entry; append-only runtime primitives keep the base fast path.
+        if (runtime_overrides_base_.load(std::memory_order_acquire)) {
+            if (auto overlay = lookup_runtime(name); overlay.has_value())
+                return overlay;
+        }
         // Issue #1356: prefer compact hot map (hot-tier primitives).
         if (const auto hit = hot_map_.find(name); hit != hot_map_.end()) {
             hot_dispatch_hits_.fetch_add(1, std::memory_order_relaxed);
@@ -841,6 +859,9 @@ private:
     // maps.
     std::array<RuntimeBucket, kRuntimeBucketCount> runtime_buckets_;
     std::vector<std::unique_ptr<RuntimeEntry>> runtime_owned_;
+    // Set once a sealed add()/add_hidden() shadows an existing base name;
+    // readers then consult the runtime overlay before the frozen base maps.
+    std::atomic<bool> runtime_overrides_base_{false};
     std::mutex add_mu_;
     std::atomic<bool> sealed_{false};
     // Issue #4261: owns original hot PrimFn bodies for SBO timing wraps.

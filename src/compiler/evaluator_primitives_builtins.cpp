@@ -378,6 +378,12 @@ void Primitives::publish_runtime_entry(std::string name, std::size_t slot,
 }
 
 std::optional<PrimFn> Primitives::lookup(std::string_view n) const {
+    // Issue #6041: a sealed runtime add() that reuses a base primitive name
+    // must shadow the frozen tables (see lookup_cstr).
+    if (runtime_overrides_base_.load(std::memory_order_acquire)) {
+        if (auto overlay = lookup_runtime(n); overlay.has_value())
+            return overlay;
+    }
     // Issue #914/#1356: HotTierTable first, then main table_ (transparent hash).
     if (auto hit = hot_map_.find(n); hit != hot_map_.end()) {
         hot_dispatch_hits_.fetch_add(1, std::memory_order_relaxed);
@@ -396,6 +402,12 @@ std::optional<PrimFn> Primitives::lookup(std::string_view n) const {
 }
 // Implemented inline in class for lookup_cstr; slot_for_name O(1) via reverse index.
 std::size_t Primitives::slot_for_name(std::string_view name) const {
+    // Issue #6041: runtime override of a base name resolves to its new slot.
+    if (runtime_overrides_base_.load(std::memory_order_acquire)) {
+        const auto slot = runtime_slot_for_name(name);
+        if (slot != kNoSlot)
+            return slot;
+    }
     // Issue #899/#914: O(1) via reverse index (populated in add()).
     auto it = name_to_slot_.find(name);
     if (it != name_to_slot_.end())

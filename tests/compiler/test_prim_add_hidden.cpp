@@ -89,6 +89,39 @@ int main() {
                "6041: appended primitive invokes");
     }
 
+    // Issue #6041: sealed runtime add() of an existing base name shadows the
+    // frozen hot/table maps. #3593 AC3/AC4 replaces vector-ref/vector-set!
+    // bodies after CompilerService startup; lookup/lookup_cstr/slot dispatch
+    // must reach the new body, not the startup one.
+    {
+        const auto base_slot = prims.slot_for_name("vector-ref");
+        auto base_fn = prims.lookup_cstr("vector-ref");
+        expect(base_slot < prims.slot_count() && base_fn.has_value(),
+               "6041: base vector-ref slot and body exist");
+        const auto slots_before_override = prims.slot_count();
+        prims.add("vector-ref", [](std::span<const aura::compiler::types::EvalValue>) {
+            return aura::compiler::types::make_int(424242);
+        });
+        const auto new_slot = prims.slot_for_name("vector-ref");
+        expect(new_slot == slots_before_override && new_slot != base_slot,
+               "6041: sealed override publishes a new shadow slot");
+        auto by_name = prims.lookup("vector-ref");
+        auto by_cstr = prims.lookup_cstr("vector-ref");
+        expect(by_name.has_value() && by_cstr.has_value(), "6041: override lookup resolves");
+        expect(by_name.has_value() && aura::compiler::types::is_int((*by_name)({})) &&
+                   aura::compiler::types::as_int((*by_name)({})) == 424242,
+               "6041: lookup returns overridden vector-ref body");
+        expect(by_cstr.has_value() && aura::compiler::types::is_int((*by_cstr)({})) &&
+                   aura::compiler::types::as_int((*by_cstr)({})) == 424242,
+               "6041: lookup_cstr returns overridden vector-ref body");
+        const auto* new_ptr = prims.slot_ptr_fast(new_slot);
+        expect(new_ptr != nullptr && aura::compiler::types::is_int((*new_ptr)({})) &&
+                   aura::compiler::types::as_int((*new_ptr)({})) == 424242,
+               "6041: slot dispatch reaches overridden vector-ref body");
+        expect(prims.slot_for_name("+") == stable_slot,
+               "6041: override of one name leaves other base slots intact");
+    }
+
     // Issue #6041: readers racing runtime add()/ensure_std_host_prims must
     // always see stable addresses and a callable "+" slot.
     {

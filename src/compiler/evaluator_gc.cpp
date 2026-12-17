@@ -2985,10 +2985,7 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
                                                   const std::size_t dead_high_water) noexcept {
     const auto span =
         static_cast<std::uint64_t>(live_objects) + static_cast<std::uint64_t>(dead_high_water);
-    // Server loads retain a large global Env graph but most request
-    // allocations die young. A wider window amortizes STW root/mark scans
-    // over more short-lived garbage (keeps total GC pause below 5% wall).
-    const auto scaled = (span / kReclaimTriggerDivisor + kReclaimTriggerFloor) * std::uint64_t{4};
+    const auto scaled = span / kReclaimTriggerDivisor + kReclaimTriggerFloor;
     auto next = scaled;
     if (mints_since_mark >= file_heap_allocs_trigger_ &&
         static_cast<std::uint64_t>(live_objects) * 2 < mints_since_mark)
