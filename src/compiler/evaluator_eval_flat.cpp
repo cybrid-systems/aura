@@ -3022,11 +3022,22 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                                         aura_fiber_bodies_running_other() > 0 ||
                                         aura_fiber_spawn_starting() > 0;
                 bool pair_freelist_empty = false;
+                // Issue #6060: the same holds for cells. A let/letrec loop
+                // whose pair freelist still has slots kept snoozing (trigger
+                // = cur+128 each time) while the cell freelist was empty, so
+                // alloc_cell appended ~128 fresh cell slots per snooze and the
+                // runtime_cells high-water kept ratcheting through a 2 h soak.
+                // Only a pool that grew since the last mark counts: an empty
+                // cell freelist with no new slots is not a mint pressure.
+                bool cell_pool_growing = false;
                 if (since_sweep >= kReclaimTriggerFloor && !fiber_busy) {
                     std::scoped_lock lock(alloc_storage_lock_);
                     pair_freelist_empty = pair_reuse_freelist_.empty();
+                    cell_pool_growing =
+                        cell_reuse_eval_.empty() &&
+                        cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
                 }
-                if (!pair_freelist_empty) {
+                if (!pair_freelist_empty && !cell_pool_growing) {
                     // Signal idle workers that opportunistic GC work is ready
                     // without stealing mutator CPU time (#5739).
                     const auto next_window = cur_allocs + kReclaimTriggerFloor;

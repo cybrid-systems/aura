@@ -3014,6 +3014,8 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     const auto clamped = static_cast<std::uint32_t>(std::min<std::uint64_t>(next, ceiling));
     tw_closure_allocs_trigger_ = clamped;
     file_heap_allocs_trigger_ = clamped;
+    // Issue #6060: baseline for the cooldown snooze's cell-pool growth check.
+    tw_cell_slots_at_mark_.store(cells_.size(), std::memory_order_relaxed);
     // Issue #5789: the cooldown cap is taken from this trigger, not from a
     // later snooze. Drop the snapshot so the next cooldown re-reads it.
     tw_cooldown_alloc_cap_.store(0, std::memory_order_relaxed);

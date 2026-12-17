@@ -12151,6 +12151,10 @@ private:
     // Issue #5732: the last TW mark's live/freed counts, for the gc_stw
     // total record (the trace used to report 0/0 for tw_reclaim).
     std::atomic<std::uint64_t> tw_last_live_{0};
+    // Issue #6060: cell slot high-water when the last mark finished. The
+    // pacer cooldown snooze compares against it to see whether the cell
+    // freelist ran dry and alloc_cell is appending fresh slots this window.
+    std::atomic<std::size_t> tw_cell_slots_at_mark_{0};
     std::atomic<std::uint64_t> tw_last_freed_{0};
     // Issue #5733: a server whose world keeps growing pays the glibc heap
     // high-water in RSS long after the sweep freed the objects. Once per
