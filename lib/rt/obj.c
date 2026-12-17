@@ -231,6 +231,9 @@ int64_t aura_rt_symbol_ref(uint32_t idx) {
 int64_t aura_rt_box_f64_bits(uint64_t bits) {
     double val;
     uint32_t idx;
+    uint64_t inline_v = aura_abi_try_inline_float(bits);
+    if (inline_v != 0)
+        return (int64_t)inline_v;
     if (aura_rt_float_index(bits, &idx))
         return AURA_MAKE_FLOAT(idx);
     if (!aura_rt_float_reserve())
@@ -258,6 +261,12 @@ double aura_rt_float_of(int64_t val) {
     uint64_t idx;
     if (!AURA_IS_FLOAT(val))
         return 0.0;
+    if (!AURA_IS_POOLED_FLOAT(val)) {
+        uint64_t bits = aura_abi_inline_float_bits((uint64_t)val);
+        double out = 0.0;
+        memcpy(&out, &bits, sizeof out);
+        return out;
+    }
     idx = AURA_IMM_PAYLOAD(val);
     if (idx >= g_float_n)
         return 0.0;

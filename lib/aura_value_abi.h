@@ -23,6 +23,8 @@
 #ifndef AURA_VALUE_ABI_H
 #define AURA_VALUE_ABI_H
 
+#include <stdint.h>
+
 #define AURA_VALUE_ABI 4
 
 #define AURA_IMM_KIND_SHIFT 2
@@ -64,7 +66,71 @@
 #define AURA_IS_SPECIAL(v)                                                                         \
     (((long long)(v)) == AURA_V_FALSE || ((long long)(v)) == AURA_V_TRUE ||                        \
      ((long long)(v)) == AURA_V_VOID || ((long long)(v)) == AURA_V_UNSPEC)
-#define AURA_IS_FLOAT(v) ((((long long)(v)) & 0xFF) == AURA_FLOAT_LOW8)
+#ifdef __cplusplus
+#define AURA_VABI_FN inline constexpr
+#define AURA_VABI_NOEXCEPT noexcept
+#else
+#define AURA_VABI_FN static inline
+#define AURA_VABI_NOEXCEPT
+#endif
+
+/* Issue #6049: additive immediate float encoding (ABI 4 stays compatible
+ * for every previously valid word). Unused Immediate kinds now carry exact
+ * IEEE-754 bits for two dense subsets, while other floats keep the ImmKind 8
+ * pool index:
+ *   low3(bits) == 0: kind = 32 + high5(bits >> 3), payload = low56(bits >> 3)
+ *   low3(bits) == 1 and high5(bits >> 3) < 25:
+ *       kind = high5 < 4 ? 4 + high5 : 7 + high5, payload = low56(bits >> 3)
+ * Kinds 0..3 are specials, 8 is pooled Float, 9 String, 10 Symbol. The
+ * immediate float predicate is therefore kind >= 4 && kind != 9 && kind != 10.
+ * Pooled floats remain exactly the old 0xFF low byte (AURA_FLOAT_LOW8). */
+AURA_VABI_FN int aura_abi_is_float(uint64_t word) AURA_VABI_NOEXCEPT {
+    if ((word & 3ULL) != 3ULL)
+        return 0;
+    const unsigned kind = (word >> 2U) & 0x3FULL;
+    return (kind >= 4U && kind != 9U && kind != 10U) ? 1 : 0;
+}
+
+AURA_VABI_FN int aura_abi_float_is_pooled(uint64_t word) AURA_VABI_NOEXCEPT {
+    return ((word & 0xFFULL) == 35ULL) ? 1 : 0;
+}
+
+AURA_VABI_FN uint64_t aura_abi_try_inline_float(uint64_t bits) AURA_VABI_NOEXCEPT {
+    const uint64_t low3 = bits & 7ULL;
+    const uint64_t compressed = bits >> 3U;
+    const uint64_t high5 = compressed >> 56U;
+    const uint64_t payload = compressed & ((1ULL << 56U) - 1ULL);
+    uint64_t kind = 0;
+    if (low3 == 0U) {
+        kind = 32ULL + high5;
+    } else if (low3 == 1ULL && high5 < 25ULL) {
+        kind = high5 < 4ULL ? (4ULL + high5) : (7ULL + high5);
+    } else {
+        return 0;
+    }
+    return (payload << 8U) | (kind << 2U) | 3ULL;
+}
+
+AURA_VABI_FN uint64_t aura_abi_inline_float_bits(uint64_t word) AURA_VABI_NOEXCEPT {
+    const unsigned kind = (word >> 2U) & 0x3FULL;
+    const uint64_t payload = word >> 8U;
+    uint64_t high5 = 0;
+    uint64_t low3 = 0;
+    if (kind >= 32) {
+        high5 = kind - 32;
+        low3 = 0;
+    } else if (kind >= 4 && kind <= 7) {
+        high5 = kind - 4;
+        low3 = 1;
+    } else if (kind >= 11 && kind <= 31) {
+        high5 = kind - 7;
+        low3 = 1;
+    }
+    return (((high5 << 56U) | payload) << 3U) | low3;
+}
+
+#define AURA_IS_FLOAT(v) (aura_abi_is_float((uint64_t)(v)) != 0)
+#define AURA_IS_POOLED_FLOAT(v) (aura_abi_float_is_pooled((uint64_t)(v)) != 0)
 #define AURA_IS_STRING(v) ((((long long)(v)) & 0xFF) == AURA_STRING_LOW8)
 #define AURA_IS_SYMBOL(v) ((((long long)(v)) & 0xFF) == AURA_SYMBOL_LOW8)
 #define AURA_FLOAT_IDX(v) ((long long)AURA_IMM_PAYLOAD(v))

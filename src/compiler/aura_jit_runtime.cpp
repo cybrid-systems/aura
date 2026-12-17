@@ -9,6 +9,7 @@
 #include <system_error> // Issue #5933: std::errc // std::memory_order_relaxed — lifetime_pin.hh uses std::atomic but doesn't include <atomic> itself (relies on transitive include from consumer TUs like render_primitives.cpp; we explicitly include it here since aura_jit_runtime.cpp doesn't pull it transitively).
 #include "core/atomic_fence_port.h"
 
+#include "../../lib/aura_value_abi.h"  // Issue #6049: inline float codec macros
 #include "compiler/value_tags.h"       // Issue #5640: OSR cell/closure bridge tags
 #include "compiler/float_repr.hh"      // Issue #4468: display/write float spelling
 #include "compiler/lock_order_audit.h" // #4083: skip workspace re-lock under the guard
@@ -526,7 +527,6 @@ inline constexpr StringId NULL_STRING_ID = static_cast<StringId>(~0ULL);
 #include <array>
 #include <vector>
 #include <algorithm> // std::min (float-pool release)
-#include <iterator>  // std::next (float free-list reverse erase)
 #include <cstring>
 #include <new>
 #include <atomic>
@@ -8471,9 +8471,7 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
                 return fail(0);
             }
             if (is_float(val)) {
-                std::uint64_t idx = float_idx_raw_v2(val);
-                double d = aura_float_ref(
-                    static_cast<std::int64_t>(aura::compiler::types::make_float_raw_v2(idx)));
+                double d = aura_float_ref(val);
                 return static_cast<int64_t>(d) * 2;
             }
             return fail(0);
@@ -8489,9 +8487,7 @@ int64_t aura_cast_op(int64_t val, int64_t type_tag) {
             else if (is_bool(val))
                 s = (val == 7) ? "#t" : "#f";
             else if (is_float(val)) {
-                std::uint64_t idx = float_idx_raw_v2(val);
-                double d = aura_float_ref(
-                    static_cast<std::int64_t>(aura::compiler::types::make_float_raw_v2(idx)));
+                double d = aura_float_ref(val);
                 s = std::to_string(d);
             } else
                 return fail(1);
@@ -8985,6 +8981,10 @@ struct FloatPoolChunk {
 };
 inline std::atomic<FloatPoolChunk*> g_float_chunks[kFloatMaxChunks]{};
 inline std::atomic<std::size_t> g_float_pool_size{0};
+inline std::atomic<std::uint64_t> g_float_box_total{0};
+extern "C" std::uint64_t aura_jit_float_box_count() {
+    return g_float_box_total.load(std::memory_order_relaxed);
+}
 static std::mutex g_float_pool_mtx;
 // The float-pool face of the string/hash slot reclaim. A boxed float is an
 // index into this process-global pool; before this, every general-path float
@@ -9059,6 +9059,11 @@ inline double float_load(std::size_t idx) noexcept {
 // weak stubs in aura_jit_prim_dispatch_stub.cpp / test_concurrent_stubs.cpp).
 
 std::int64_t aura_alloc_float(double value) {
+    g_float_box_total.fetch_add(1, std::memory_order_relaxed);
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &value, sizeof bits);
+    if (const auto inline_v = aura_abi_try_inline_float(bits); inline_v != 0)
+        return static_cast<std::int64_t>(inline_v);
     std::size_t idx = 0;
     {
         std::scoped_lock lock(g_float_pool_mtx);
@@ -9097,39 +9102,52 @@ std::int64_t aura_alloc_float(double value) {
 void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out) {
     if (n == 0)
         return;
+    g_float_box_total.fetch_add(n, std::memory_order_relaxed);
+    std::vector<std::size_t> pooled_pos;
+    pooled_pos.reserve(n);
+    for (std::size_t pos = 0; pos < n; ++pos) {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &values[pos], sizeof bits);
+        if (const auto inline_v = aura_abi_try_inline_float(bits); inline_v != 0)
+            out[pos] = static_cast<std::int64_t>(inline_v);
+        else
+            pooled_pos.push_back(pos);
+    }
+    if (pooled_pos.empty())
+        return;
     std::scoped_lock lock(g_float_pool_mtx);
     const std::uint64_t owner = aura_jit_float_owner_tenant();
-    std::size_t k = 0;
-    const std::size_t pool = g_float_pool_size.load(std::memory_order_relaxed);
-    float_resize_side_tables(pool + n);
-    auto stamp = [&](std::size_t idx) {
-        if (!float_store(idx, values[k]))
-            return;
+    auto& bucket = g_float_free_by_owner[owner];
+    for (const std::size_t pos : pooled_pos) {
+        std::size_t idx = 0;
+        if (!bucket.empty()) {
+            idx = bucket.back();
+            bucket.pop_back();
+            if (g_float_free_count > 0)
+                --g_float_free_count;
+        } else {
+            idx = g_float_pool_size.load(std::memory_order_relaxed);
+            g_float_pool_size.store(idx + 1, std::memory_order_release);
+        }
+        float_resize_side_tables(idx + 1);
+        if (!float_store(idx, values[pos]))
+            idx = 0;
         g_float_tenants[idx] = owner;
         g_float_on_freelist[idx] = 0;
         g_float_mint_serial[idx] = ++g_float_mint_serial_next;
-        out[k] = aura::compiler::types::make_float_raw_v2(static_cast<std::uint64_t>(idx));
-        ++k;
-    };
-    auto& bucket = g_float_free_by_owner[owner];
-    while (k < n && !bucket.empty()) {
-        const std::size_t idx = bucket.back();
-        bucket.pop_back();
-        if (g_float_free_count > 0)
-            --g_float_free_count;
-        stamp(idx);
+        out[pos] = aura::compiler::types::make_float_raw_v2(static_cast<std::uint64_t>(idx));
     }
-    if (k == n)
-        return;
-    const std::size_t end = pool + (n - k);
-    for (std::size_t idx = pool; idx < end; ++idx)
-        stamp(idx);
-    g_float_pool_size.store(end, std::memory_order_release);
 }
 
 double aura_float_ref(std::int64_t val) {
     if (!aura::compiler::types::is_float_raw_v2(val))
         return 0.0;
+    if (!AURA_IS_POOLED_FLOAT(val)) {
+        const std::uint64_t bits = aura::compiler::types::inline_float_bits_raw_v2(val);
+        double d = 0.0;
+        std::memcpy(&d, &bits, sizeof d);
+        return d;
+    }
     const std::uint64_t idx = aura::compiler::types::float_idx_raw_v2(val);
     const auto pool_count = g_float_pool_size.load(std::memory_order_acquire);
     if (idx < pool_count)

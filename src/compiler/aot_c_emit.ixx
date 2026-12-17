@@ -510,7 +510,7 @@ typedef int64_t aura_v;
 #define AURA_C_MAKE_FLOAT(i) ((aura_v)((((unsigned long long)(i)) << 8) | 35ULL))
 #define AURA_C_MAKE_STRING(i) ((aura_v)((((unsigned long long)(i)) << 8) | 39ULL))
 #define AURA_C_MAKE_SYMBOL(i) ((aura_v)((((unsigned long long)(i)) << 8) | 43ULL))
-#define AURA_C_IS_FLOAT(v) ((((long long)(v)) & 255) == 35)
+#define AURA_C_IS_FLOAT(v) (aura_abi_is_float((uint64_t)(v)) != 0)
 #define AURA_C_IS_STRING(v) ((((long long)(v)) & 255) == 39)
 #define AURA_C_IS_SYMBOL(v) ((((long long)(v)) & 255) == 43)
 #define AURA_C_PAYLOAD(v) (((unsigned long long)(v)) >> 8)

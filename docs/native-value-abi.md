@@ -22,11 +22,15 @@ typedef int64_t aura_value_t;   /* already the EvalValue tagged word */
 |---|---|
 | bit 0 = 0 | fixnum, payload `v >> 1` |
 | low 2 = 01 | ref (pair/closure/cell/vector/hash/string/... pool index) |
-| low 2 = 11 | immediate: `(payload << 8) | (kind << 2) | 3`; kinds 0/1/2 = #f/#t/void, 8 = boxed float, 9 = boxed string, 10 = symbol |
+| low 2 = 11 | immediate: `(payload << 8) | (kind << 2) | 3`; kinds 0/1/2 = #f/#t/void, 4..7/11..63 = inline float (#6049), 8 = pooled float, 9 = boxed string, 10 = symbol |
 
-The source of truth stays `lib/aura_value_abi.h`; this note does not add
-a kind or change a bit. Changing any of it requires bumping
-`AURA_VALUE_ABI` and updating that header first.
+The source of truth stays `lib/aura_value_abi.h`. Issue #6049 adds inline
+float immediates in the previously unassigned immediate kinds (exact IEEE
+bits for `low3==0`, and `low3==1` with `high5<25`); kind 8 keeps the legacy
+float-pool index. Every previously valid ABI-4 word keeps its bits, so the
+numeric `AURA_VALUE_ABI` stays 4 while the immediate kind space is now fully
+assigned. Changing any existing layout requires bumping `AURA_VALUE_ABI`
+and updating that header first.
 
 ## General signature: tagged
 

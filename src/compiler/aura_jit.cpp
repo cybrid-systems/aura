@@ -2114,8 +2114,15 @@ public:
     // aura::compiler::pure::is_truthy (see value_tags.h kIntZeroIsFalse).
     // Issue #4482: boxed float = low2 11 inside (STRING_BIAS_2, FLOAT_BIAS].
     llvm::Value* jit_is_float(llvm::Value* v) {
-        // #4502 step 5: boxed float = ImmKind Float in the low byte.
-        return irb->CreateICmpEQ(irb->CreateAnd(v, c64(0xFF)), c64(AURA_FLOAT_LOW8));
+        // Issue #6049: pooled float is ImmKind 8 (low byte 0xFF); immediate
+        // floats use unused ImmKinds 4..7, 11..63 (kind >= 4, kind != 9/10).
+        auto* low2 = irb->CreateAnd(v, c64u(3));
+        auto* is_imm = irb->CreateICmpEQ(low2, c64u(3));
+        auto* kind = irb->CreateAnd(irb->CreateLShr(v, c64u(2)), c64u(0x3F));
+        auto* is_f = irb->CreateAnd(
+            irb->CreateICmpUGE(kind, c64u(4)),
+            irb->CreateAnd(irb->CreateICmpNE(kind, c64u(9)), irb->CreateICmpNE(kind, c64u(10))));
+        return irb->CreateAnd(is_imm, is_f);
     }
     llvm::Value* jit_is_fixnum(llvm::Value* v) {
         return irb->CreateICmpEQ(irb->CreateAnd(v, c64(1)), c64(0));

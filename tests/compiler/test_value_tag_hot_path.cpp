@@ -238,13 +238,16 @@ static void ac6_classify_order_4524() {
     CHECK(as_float(fv) == 2.5, "float roundtrip");
 }
 
-// Float-pool traffic probe: allocs attributable to `body` = idx delta - 1
-// (the pre-probe itself occupies one slot).
-static std::int64_t float_pool_probe_pre(double probe) {
-    return types::float_idx_raw_v2(aura_alloc_float(probe));
+// Issue #6049: box count observes every aura_alloc_float call whether the
+// result is an immediate float or a pool slot; exact assertions stay strict.
+extern "C" std::uint64_t aura_jit_float_box_count();
+static std::uint64_t float_pool_probe_pre(double probe) {
+    (void)probe;
+    return aura_jit_float_box_count();
 }
-static std::int64_t float_pool_allocs_since(double probe, std::int64_t pre) {
-    return types::float_idx_raw_v2(aura_alloc_float(probe)) - pre - 1;
+static std::int64_t float_pool_allocs_since(double probe, std::uint64_t pre) {
+    (void)probe;
+    return static_cast<std::int64_t>(aura_jit_float_box_count() - pre);
 }
 
 static void ac7_float_local_loop_4524() {

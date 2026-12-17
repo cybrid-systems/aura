@@ -360,8 +360,17 @@ inline constexpr std::int64_t make_float_raw_v2(std::uint64_t idx) noexcept {
 inline constexpr bool is_float_raw_v2(std::int64_t v) noexcept {
     return AURA_IS_FLOAT(v);
 }
+inline constexpr bool is_pooled_float_raw_v2(std::int64_t v) noexcept {
+    return AURA_IS_POOLED_FLOAT(v);
+}
 inline constexpr std::uint64_t float_idx_raw_v2(std::int64_t v) noexcept {
     return AURA_IMM_PAYLOAD(v);
+}
+inline constexpr std::int64_t make_inline_float_raw_v2(std::uint64_t bits) noexcept {
+    return static_cast<std::int64_t>(aura_abi_try_inline_float(bits));
+}
+inline constexpr std::uint64_t inline_float_bits_raw_v2(std::int64_t v) noexcept {
+    return aura_abi_inline_float_bits(static_cast<std::uint64_t>(v));
 }
 // Issue #4727: symbol atom codec (ImmKind 10, payload = symbol-table index).
 inline constexpr std::int64_t make_symbol_raw_v2(std::uint64_t idx) noexcept {
@@ -516,7 +525,7 @@ inline EvalValueTag classify_eval_value_tag(std::int64_t v) noexcept {
     // (odd → not fixnum, low2=11 → not ref, != 39 → not string), so the
     // single-branch form classifies exactly the values the chain calls
     // Float. Equivalence pinned by the static_asserts below.
-    return (v & 0xFF) == kFloatLow8;
+    return AURA_IS_FLOAT(v);
 }
 
 // #4524: single-branch hot forms stay equivalent to the cold classifier

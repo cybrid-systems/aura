@@ -1,7 +1,9 @@
 /* include/aura_ext.h — stable C ABI for native Aura extensions (AURA_EXT_ABI 1).
  *
  * C99, includable from C++. Value words are aura_v, the ABI 4 encoding in
- * lib/aura_value_abi.h. Do not invent a second representation.
+ * lib/aura_value_abi.h (including the #6049 additive inline float immediate
+ * kinds; use AURA_IS_FLOAT / AURA_IS_POOLED_FLOAT, never a raw payload test).
+ * Do not invent a second representation.
  *
  * An extension exports:
  *   const uint32_t aura_ext_abi;        AURA_EXT_ABI

@@ -59,6 +59,7 @@ static constexpr std::int64_t kStringBias = AURA_MAKE_STRING(0); // #4502: ImmKi
 // issue's Verify metric: the unboxed loop must allocate ~0 boxes.
 extern "C" std::int64_t aura_alloc_float(double d);
 extern "C" double aura_float_ref(std::int64_t val);
+extern "C" std::uint64_t aura_jit_float_box_count();
 extern "C" std::size_t aura_jit_pool_size();
 
 // ── Helper: dummy AuraJIT for SpecJITController tests ─────────
@@ -1029,15 +1030,12 @@ int main() {
             // probe itself), so allocs = idx_delta - 1 — the issue's Verify
             // metric (alloc_float count over the loop drops to ~0).
             namespace types = aura::compiler::types;
-            const auto probe = 1234.5;
-            const auto idx_pre_f = types::float_idx_raw_v2(aura_alloc_float(probe));
+            const auto pre_f = aura_jit_float_box_count();
             const auto res_f = fn_f(args, 1);
-            const auto idx_post_f = types::float_idx_raw_v2(aura_alloc_float(probe));
-            const auto allocs_f = idx_post_f - idx_pre_f - 1;
-            const auto idx_pre_d = types::float_idx_raw_v2(aura_alloc_float(probe));
+            const auto allocs_f = aura_jit_float_box_count() - pre_f;
+            const auto pre_d = aura_jit_float_box_count();
             const auto res_d = fn_d(args, 1);
-            const auto idx_post_d = types::float_idx_raw_v2(aura_alloc_float(probe));
-            const auto allocs_d = idx_post_d - idx_pre_d - 1;
+            const auto allocs_d = aura_jit_float_box_count() - pre_d;
 
             std::println("  4522 AC1: aura_alloc_float count over loop: unboxed={} boxed={}",
                          allocs_f, allocs_d);
@@ -1289,11 +1287,11 @@ int main() {
             const auto probe = 1234.5;
             auto run_counting = [&](aura::jit::ScalarFn f, std::int64_t x_tag) {
                 std::int64_t args[2] = {n_fix, x_tag};
-                const auto pre = types::float_idx_raw_v2(aura_alloc_float(probe));
+                (void)probe;
+                const auto pre = aura_jit_float_box_count();
                 const auto r = f(args, 2);
-                const auto post = types::float_idx_raw_v2(aura_alloc_float(probe));
                 return std::pair<std::int64_t, std::int64_t>{
-                    static_cast<std::int64_t>(post - pre - 1), r};
+                    static_cast<std::int64_t>(aura_jit_float_box_count() - pre), r};
             };
 
             // AC1/AC2: happy-path float arg.

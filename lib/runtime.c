@@ -1020,6 +1020,12 @@ static int float_capacity = 0;
 double aura_float_ref(int64_t val) {
     if (!IS_FLOAT(val))
         return 0.0;
+    if (!AURA_IS_POOLED_FLOAT(val)) {
+        uint64_t bits = aura_abi_inline_float_bits((uint64_t)val);
+        double out = 0.0;
+        memcpy(&out, &bits, sizeof out);
+        return out;
+    }
     int idx = FLOAT_IDX(val);
     if (idx >= 0 && idx < float_count)
         return float_pool[idx];
@@ -1027,6 +1033,11 @@ double aura_float_ref(int64_t val) {
 }
 
 int64_t aura_alloc_float(double d) {
+    uint64_t bits = 0;
+    memcpy(&bits, &d, sizeof bits);
+    uint64_t inline_v = aura_abi_try_inline_float(bits);
+    if (inline_v != 0)
+        return (int64_t)inline_v;
     if (float_count >= float_capacity) {
         int new_cap = float_capacity == 0 ? 16 : float_capacity * 2;
         double* new_pool = (double*)realloc(float_pool, (size_t)new_cap * sizeof(double));
