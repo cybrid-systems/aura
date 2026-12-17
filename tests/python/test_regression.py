@@ -3111,6 +3111,9 @@ def test_tier_jit_float_self_call_5747():
         '(set-code "(define (f n x) (if (<= n 0) x (f (- n 1) (/ (+ x 0.5) 2.0))))\\n'
         '(define r (f 6 0.0))")\n'
         "(eval-current)\n(eval-current)\n"
+        # #6021: the default tier hot threshold is 16; promote f under the
+        # default setting instead of relying on the old threshold-2 value.
+        "(let loop ((k 0)) (if (< k 8) (begin (f 6 0.0) (loop (+ k 1))) #t))\n"
         "(display (list (f 6 0.0) (f 4 1.0)))\n(newline)\n"
     )
 

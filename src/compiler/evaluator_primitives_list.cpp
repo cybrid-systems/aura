@@ -418,7 +418,10 @@ EvalValue RegSplitParts::walk_lists(Evaluator& ev, PairHeap& pairs,
     // every other worker's string/hash/list allocation.
     // Issue #4473: per-mint quota inside mint_pair (freelist hits do
     // not count) replaces the pairs.size()+n pre-check.
-    pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+    {
+        Evaluator::ListCtorLockHold hold(ev);
+        pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+    }
     std::vector<EvalValue> built{make_void()};
     const Evaluator::TwVecPin pin_built(built);
     EvalValue result = make_void();
@@ -464,7 +467,10 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
                 !ev.prim_heap_quota_limited(PrimHeapDim::Pairs) && n <= kPrimHeapUnlimitedSmall;
             if (!small_unlimited && !ev.prim_heap_quota_limited(PrimHeapDim::Pairs))
                 (void)ev.prim_heap_quota_allow(PrimHeapDim::Pairs, pairs.size());
-            pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            {
+                Evaluator::ListCtorLockHold hold(ev);
+                pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            }
             std::vector<EvalValue> built{make_void()};
             const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();
@@ -851,7 +857,10 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                 return a.back();
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
-            pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            {
+                Evaluator::ListCtorLockHold hold(ev);
+                pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            }
             std::vector<EvalValue> built{make_void()};
             const Evaluator::TwVecPin pin_built(built);
             EvalValue result = a.back();
@@ -928,7 +937,10 @@ void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHe
                 return make_void();
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
-            pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            {
+                Evaluator::ListCtorLockHold hold(ev);
+                pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            }
             std::vector<EvalValue> built{make_void()};
             const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();
@@ -1046,7 +1058,10 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
                 return make_void();
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
-            pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            {
+                Evaluator::ListCtorLockHold hold(ev);
+                pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            }
             std::vector<EvalValue> built{make_void()};
             const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();
@@ -1434,7 +1449,10 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
             const auto n = buf.size();
             // Issue #4473: per-mint quota inside mint_pair (freelist hits do
             // not count) replaces the pairs.size()+n pre-check.
-            pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            {
+                Evaluator::ListCtorLockHold hold(ev);
+                pairs.reserve(monotonic_pairs_reserve_cap(pairs.size(), pairs.capacity(), n));
+            }
             std::vector<EvalValue> built{make_void()};
             const Evaluator::TwVecPin pin_built(built);
             EvalValue result = make_void();

@@ -8001,8 +8001,7 @@ std::uint64_t Evaluator::graduate_fiber_private_heap(aura::req_arena::RequestAre
         clear_tags(frame->cells_head, cell_arena_owner_);
         clear_tags(frame->strings_head, string_arena_owner_);
         clear_tags(frame->hashes_head, hash_arena_owner_);
-        frame->cell_tlab_pos = 0;
-        frame->cell_tlab_n = 0;
+        frame->cell_tlab_clear();
     }
     std::uint64_t closures = 0;
     for (const auto* c = frame->closures_head; c != nullptr; c = c->prev) {
@@ -8468,8 +8467,7 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
 
     // Issue #6021: frame objects can be reused; drop any unused cell-batch
     // coordinates after the cells cleanup above returned their ids.
-    frame->cell_tlab_pos = 0;
-    frame->cell_tlab_n = 0;
+    frame->cell_tlab_clear();
     // 3. Record stats, high-promotion diagnostics, poison bump chunks, pop frame.
     aura::req_arena::finish_and_pop_frame(frame, reclaimed, promote_dur_us);
     return result;

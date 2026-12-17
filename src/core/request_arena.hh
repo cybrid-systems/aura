@@ -223,10 +223,20 @@ struct RequestArenaFrame {
     // alloc_storage_lock_ while the frame is active. Fast allocation pops
     // one id and stores the value through the lock-free CellHeap slot;
     // unused ids stay arena-owned until frame exit/graduation cleans them.
-    static constexpr std::uint32_t kCellTlabCap = 64;
-    std::array<std::uint32_t, kCellTlabCap> cell_tlab{};
-    std::uint32_t cell_tlab_pos = 0;
-    std::uint32_t cell_tlab_n = 0;
+    [[nodiscard]] static constexpr std::uint32_t cell_tlab_capacity() noexcept {
+        return kCellTlabCap;
+    }
+    [[nodiscard]] bool cell_tlab_has_item() const noexcept { return cell_tlab_pos_ < cell_tlab_n_; }
+    [[nodiscard]] std::uint32_t cell_tlab_take() { return cell_tlab_.at(cell_tlab_pos_++); }
+    [[nodiscard]] std::uint32_t& cell_tlab_at(std::uint32_t index) { return cell_tlab_.at(index); }
+    void cell_tlab_commit(std::uint32_t count) noexcept {
+        cell_tlab_n_ = count;
+        cell_tlab_pos_ = 0;
+    }
+    void cell_tlab_clear() noexcept {
+        cell_tlab_pos_ = 0;
+        cell_tlab_n_ = 0;
+    }
 
     std::uint64_t alloc_objs = 0;
     std::uint64_t alloc_bytes = 0;
@@ -353,8 +363,7 @@ struct RequestArenaFrame {
         hashes_head = nullptr;
         closures_head = nullptr;
         cells_head = nullptr;
-        cell_tlab_pos = 0;
-        cell_tlab_n = 0;
+        cell_tlab_clear();
         since_graduation = 0;
         ++graduations;
         graduated_objs += objs;
@@ -377,8 +386,7 @@ struct RequestArenaFrame {
         hashes_head = nullptr;
         closures_head = nullptr;
         cells_head = nullptr;
-        cell_tlab_pos = 0;
-        cell_tlab_n = 0;
+        cell_tlab_clear();
         alloc_objs = 0;
         alloc_bytes = 0;
         promoted_objs = 0;
@@ -416,9 +424,14 @@ struct RequestArenaFrame {
         hashes_head = nullptr;
         closures_head = nullptr;
         cells_head = nullptr;
-        cell_tlab_pos = 0;
-        cell_tlab_n = 0;
+        cell_tlab_clear();
     }
+
+private:
+    static constexpr std::uint32_t kCellTlabCap = 64;
+    std::array<std::uint32_t, kCellTlabCap> cell_tlab_{};
+    std::uint32_t cell_tlab_pos_ = 0;
+    std::uint32_t cell_tlab_n_ = 0;
 };
 
 // Per-fiber / per-thread stack of nested request arenas.

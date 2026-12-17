@@ -501,10 +501,15 @@ static double ac4614_min_ratio(CompilerService& cs, const char* num_expr, const 
     double best = -1.0;
     for (int i = 0; i < 5; ++i) {
         auto num = cs.eval(num_expr);
-        auto den = cs.eval(den_expr);
-        if (!num || !den || !is_float(*num) || !is_float(*den))
+        if (!num || !is_float(*num))
             continue;
+        // Read the sampled float before the next eval runs: a raw EvalValue
+        // float box is not rooted across an unrelated eval and a GC in
+        // den_expr can recycle its float-pool slot under it.
         const double av = as_float(*num);
+        auto den = cs.eval(den_expr);
+        if (!den || !is_float(*den))
+            continue;
         const double bv = as_float(*den);
         if (av <= 0.0 || bv <= 0.0)
             continue;

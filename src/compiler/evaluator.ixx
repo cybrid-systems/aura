@@ -8759,90 +8759,86 @@ private:
         auto* req_frame = attach_request_arena ? aura::req_arena::current_frame() : nullptr;
         if (req_frame == nullptr || req_frame->fiber_private) // #5761
             file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
-        auto publish_cell = [&](std::size_t id) -> std::size_t {
-            (void)cells_.store_slot(CellSlotId::from_size(id), v);
-            cell_nil_assigned_.clear(id);
-            clear_workspace_cell_bit(id);
+        const auto publish_cell = [&](std::size_t cell_id) -> std::size_t {
+            (void)cells_.store_slot(CellSlotId::from_size(cell_id), v);
+            cell_nil_assigned_.clear(cell_id);
+            clear_workspace_cell_bit(cell_id);
             if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
-                inc_gc_note_cell_reuse(id);
+                inc_gc_note_cell_reuse(cell_id);
             if (req_frame)
                 req_frame->note_alloc(sizeof(types::EvalValue));
-            return id;
+            return cell_id;
         };
-        if (req_frame != nullptr && req_frame->cell_tlab_pos < req_frame->cell_tlab_n) {
-            const auto id =
-                static_cast<std::size_t>(req_frame->cell_tlab[req_frame->cell_tlab_pos++]);
-            return publish_cell(id);
+        if (req_frame != nullptr && req_frame->cell_tlab_has_item()) {
+            const auto cell_id = static_cast<std::size_t>(req_frame->cell_tlab_take());
+            return publish_cell(cell_id);
         }
-        std::scoped_lock lock(alloc_storage_lock_);
-        if (req_frame != nullptr && req_frame->cell_tlab_pos >= req_frame->cell_tlab_n) {
-            auto& batch = req_frame->cell_tlab;
-            std::uint32_t n = 0;
-            while (n < aura::req_arena::RequestArenaFrame::kCellTlabCap &&
-                   !cell_reuse_eval_.empty()) {
-                const auto id = cell_reuse_eval_.back();
+        const std::scoped_lock lock(alloc_storage_lock_);
+        if (req_frame != nullptr && !req_frame->cell_tlab_has_item()) {
+            const auto capacity = req_frame->cell_tlab_capacity();
+            std::uint32_t reserved = 0;
+            while (reserved < capacity && !cell_reuse_eval_.empty()) {
+                const auto cell_id = cell_reuse_eval_.back();
                 cell_reuse_eval_.pop_back();
-                if (id >= cells_.size())
+                if (cell_id >= cells_.size())
                     continue;
-                if (id < cell_on_freelist_eval_.size())
-                    cell_on_freelist_eval_[id] = 0;
-                (void)cells_.store_slot(CellSlotId::from_size(id), types::make_void());
-                cell_nil_assigned_.clear(id);
-                clear_workspace_cell_bit(id);
-                if (cell_arena_owner_.size() <= id)
-                    cell_arena_owner_.resize(id + 1, 0);
-                cell_arena_owner_[id] = req_frame->id;
-                req_frame->push_slot(req_frame->cells_head, id);
-                batch[n++] = static_cast<std::uint32_t>(id);
+                if (cell_id < cell_on_freelist_eval_.size())
+                    cell_on_freelist_eval_[cell_id] = 0;
+                (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
+                cell_nil_assigned_.clear(cell_id);
+                clear_workspace_cell_bit(cell_id);
+                if (cell_arena_owner_.size() <= cell_id)
+                    cell_arena_owner_.resize(cell_id + 1, 0);
+                cell_arena_owner_[cell_id] = req_frame->id;
+                req_frame->push_slot(req_frame->cells_head, cell_id);
+                req_frame->cell_tlab_at(reserved++) = static_cast<std::uint32_t>(cell_id);
             }
-            if (n < aura::req_arena::RequestArenaFrame::kCellTlabCap) {
+            if (reserved < capacity) {
                 const auto start = cells_.size();
-                const auto want =
-                    static_cast<std::size_t>(aura::req_arena::RequestArenaFrame::kCellTlabCap - n);
+                const auto want = static_cast<std::size_t>(capacity - reserved);
                 cells_.resize(start + want);
                 if (cell_on_freelist_eval_.size() < start + want)
                     cell_on_freelist_eval_.resize(start + want, 0);
                 if (cell_arena_owner_.size() < start + want)
                     cell_arena_owner_.resize(start + want, 0);
-                for (std::size_t k = 0; k < want; ++k) {
-                    const auto id = start + k;
-                    (void)cells_.store_slot(CellSlotId::from_size(id), types::make_void());
-                    cell_on_freelist_eval_[id] = 0;
-                    cell_nil_assigned_.clear(id);
-                    clear_workspace_cell_bit(id);
-                    cell_arena_owner_[id] = req_frame->id;
-                    req_frame->push_slot(req_frame->cells_head, id);
-                    batch[n++] = static_cast<std::uint32_t>(id);
+                for (std::size_t offset = 0; offset < want; ++offset) {
+                    const auto cell_id = start + offset;
+                    (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
+                    cell_on_freelist_eval_[cell_id] = 0;
+                    cell_nil_assigned_.clear(cell_id);
+                    clear_workspace_cell_bit(cell_id);
+                    cell_arena_owner_[cell_id] = req_frame->id;
+                    req_frame->push_slot(req_frame->cells_head, cell_id);
+                    req_frame->cell_tlab_at(reserved++) = static_cast<std::uint32_t>(cell_id);
                 }
             }
-            req_frame->cell_tlab_n = n;
-            req_frame->cell_tlab_pos = 0;
-            if (n > 0) {
-                const auto id = static_cast<std::size_t>(batch[req_frame->cell_tlab_pos++]);
-                return publish_cell(id);
+            req_frame->cell_tlab_commit(reserved);
+            if (reserved > 0) {
+                const auto cell_id = static_cast<std::size_t>(req_frame->cell_tlab_take());
+                return publish_cell(cell_id);
             }
         }
         while (!cell_reuse_eval_.empty()) {
-            const auto id = cell_reuse_eval_.back();
+            const auto cell_id = cell_reuse_eval_.back();
             cell_reuse_eval_.pop_back();
-            if (id >= cells_.size())
+            if (cell_id >= cells_.size())
                 continue;
-            if (id < cell_on_freelist_eval_.size())
-                cell_on_freelist_eval_[id] = 0;
-            if (cell_arena_owner_.size() <= id)
-                cell_arena_owner_.resize(id + 1, 0);
-            cell_arena_owner_[id] = 0;
-            return publish_cell(id);
+            if (cell_id < cell_on_freelist_eval_.size())
+                cell_on_freelist_eval_[cell_id] = 0;
+            if (cell_arena_owner_.size() <= cell_id)
+                cell_arena_owner_.resize(cell_id + 1, 0);
+            cell_arena_owner_[cell_id] = 0;
+            return publish_cell(cell_id);
         }
-        const auto id = cells_.size();
+        const auto cell_id = cells_.size();
         cells_.push_back(v);
         if (cell_on_freelist_eval_.size() < cells_.size())
             cell_on_freelist_eval_.resize(cells_.size(), 0);
-        cell_on_freelist_eval_[id] = 0;
+        cell_on_freelist_eval_[cell_id] = 0;
         if (cell_arena_owner_.size() < cells_.size())
             cell_arena_owner_.resize(cells_.size(), 0);
-        cell_arena_owner_[id] = 0;
-        return publish_cell(id);
+        cell_arena_owner_[cell_id] = 0;
+        return publish_cell(cell_id);
     }
 
 public:
@@ -11479,14 +11475,15 @@ private:
     struct InternCacheKey {
         const void* owner = nullptr;
         std::uint64_t epoch = 0;
-        bool operator==(const InternCacheKey& o) const noexcept {
-            return owner == o.owner && epoch == o.epoch;
+        bool operator==(const InternCacheKey& other) const noexcept {
+            return owner == other.owner && epoch == other.epoch;
         }
     };
     struct InternCacheKeyHash {
-        std::size_t operator()(const InternCacheKey& k) const noexcept {
-            const auto p = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(k.owner));
-            return static_cast<std::size_t>(p ^ (k.epoch * 0x9e3779b97f4a7c15ULL));
+        std::size_t operator()(const InternCacheKey& key) const noexcept {
+            const auto owner_bits =
+                static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(key.owner));
+            return static_cast<std::size_t>(owner_bits ^ (key.epoch * 0x9e3779b97f4a7c15ULL));
         }
     };
     // Key BY POOL IDENTITY + epoch: structural-sharing images copy
@@ -11507,12 +11504,12 @@ private:
                 float_intern_caches_.size() <=
             128)
             return;
-        auto drop_unused = [](auto& m) {
-            for (auto it = m.begin(); it != m.end();) {
-                if (it->second.use_count() == 1)
-                    it = m.erase(it);
+        const auto drop_unused = [](auto& caches) {
+            for (auto iter = caches.begin(); iter != caches.end();) {
+                if (iter->second.use_count() == 1)
+                    iter = caches.erase(iter);
                 else
-                    ++it;
+                    ++iter;
             }
         };
         drop_unused(string_intern_caches_);
@@ -11548,23 +11545,24 @@ private:
         }
         if (float_intern_flat_ctx() == f && ctx.float_intern_cache)
             return;
-        const std::uint64_t fuid = f ? f->name_res_uid() : 0;
-        const InternCacheKey fkey{f, fuid};
-        std::shared_ptr<FloatLiteralIntern> fc;
+        const std::uint64_t flat_uid = f ? f->name_res_uid() : 0;
+        const InternCacheKey flat_key{f, flat_uid};
+        std::shared_ptr<FloatLiteralIntern> float_cache;
         {
-            std::shared_lock<std::shared_mutex> r(intern_caches_mu_);
-            if (auto it = float_intern_caches_.find(fkey); it != float_intern_caches_.end())
-                fc = it->second;
+            const std::shared_lock<std::shared_mutex> read_lock(intern_caches_mu_);
+            const auto iter = float_intern_caches_.find(flat_key);
+            if (iter != float_intern_caches_.end())
+                float_cache = iter->second;
         }
-        if (!fc) {
-            std::unique_lock<std::shared_mutex> w(intern_caches_mu_);
+        if (!float_cache) {
+            const std::unique_lock<std::shared_mutex> write_lock(intern_caches_mu_);
             prune_intern_caches_locked();
-            auto [it, inserted] = float_intern_caches_.try_emplace(fkey);
-            if (inserted)
-                it->second = std::make_shared<FloatLiteralIntern>();
-            fc = it->second;
+            const auto inserted_pair = float_intern_caches_.try_emplace(flat_key);
+            if (inserted_pair.second)
+                inserted_pair.first->second = std::make_shared<FloatLiteralIntern>();
+            float_cache = inserted_pair.first->second;
         }
-        ctx.float_intern_cache = fc;
+        ctx.float_intern_cache = float_cache;
         float_intern_flat_ctx() = f;
     }
     void bind_sym_intern_pool(const ast::StringPool* p) noexcept {
@@ -11575,114 +11573,116 @@ private:
         if (sym_intern_pool_ctx() == p && intern_pool_gen_ctx() == gen && ctx.string_intern_cache &&
             ctx.keyword_intern_cache)
             return;
-        const InternCacheKey skey{p, gen};
-        std::shared_ptr<SymIdIntern> sc;
-        std::shared_ptr<SymIdIntern> kc;
+        const InternCacheKey pool_key{p, gen};
+        std::shared_ptr<SymIdIntern> string_cache;
+        std::shared_ptr<SymIdIntern> keyword_cache;
         {
-            std::shared_lock<std::shared_mutex> r(intern_caches_mu_);
-            if (auto it = string_intern_caches_.find(skey); it != string_intern_caches_.end())
-                sc = it->second;
-            if (auto it = keyword_intern_caches_.find(skey); it != keyword_intern_caches_.end())
-                kc = it->second;
+            const std::shared_lock<std::shared_mutex> read_lock(intern_caches_mu_);
+            const auto string_iter = string_intern_caches_.find(pool_key);
+            if (string_iter != string_intern_caches_.end())
+                string_cache = string_iter->second;
+            const auto keyword_iter = keyword_intern_caches_.find(pool_key);
+            if (keyword_iter != keyword_intern_caches_.end())
+                keyword_cache = keyword_iter->second;
         }
-        if (!sc || !kc) {
-            std::unique_lock<std::shared_mutex> w(intern_caches_mu_);
+        if (!string_cache || !keyword_cache) {
+            const std::unique_lock<std::shared_mutex> write_lock(intern_caches_mu_);
             prune_intern_caches_locked();
-            if (!sc) {
-                auto [it, inserted] = string_intern_caches_.try_emplace(skey);
-                if (inserted)
-                    it->second = std::make_shared<SymIdIntern>();
-                sc = it->second;
+            if (!string_cache) {
+                const auto inserted_pair = string_intern_caches_.try_emplace(pool_key);
+                if (inserted_pair.second)
+                    inserted_pair.first->second = std::make_shared<SymIdIntern>();
+                string_cache = inserted_pair.first->second;
             }
-            if (!kc) {
-                auto [it, inserted] = keyword_intern_caches_.try_emplace(skey);
-                if (inserted)
-                    it->second = std::make_shared<SymIdIntern>();
-                kc = it->second;
+            if (!keyword_cache) {
+                const auto inserted_pair = keyword_intern_caches_.try_emplace(pool_key);
+                if (inserted_pair.second)
+                    inserted_pair.first->second = std::make_shared<SymIdIntern>();
+                keyword_cache = inserted_pair.first->second;
             }
         }
-        ctx.string_intern_cache = sc;
-        ctx.keyword_intern_cache = kc;
+        ctx.string_intern_cache = string_cache;
+        ctx.keyword_intern_cache = keyword_cache;
         sym_intern_pool_ctx() = p;
         intern_pool_gen_ctx() = gen;
     }
     [[nodiscard]] SymIdIntern& string_intern_cache_ctx() const noexcept {
-        auto& ctx = eval_ctx();
+        const auto& ctx = eval_ctx();
         if (ctx.string_intern_cache)
             return *static_cast<SymIdIntern*>(ctx.string_intern_cache.get());
         return const_cast<Evaluator*>(this)->string_intern_by_sym_;
     }
     [[nodiscard]] SymIdIntern& keyword_intern_cache_ctx() const noexcept {
-        auto& ctx = eval_ctx();
+        const auto& ctx = eval_ctx();
         if (ctx.keyword_intern_cache)
             return *static_cast<SymIdIntern*>(ctx.keyword_intern_cache.get());
         return const_cast<Evaluator*>(this)->keyword_intern_by_sym_;
     }
     [[nodiscard]] FloatLiteralIntern& float_intern_cache_ctx() const noexcept {
-        auto& ctx = eval_ctx();
+        const auto& ctx = eval_ctx();
         if (ctx.float_intern_cache)
             return *static_cast<FloatLiteralIntern*>(ctx.float_intern_cache.get());
         return const_cast<Evaluator*>(this)->float_intern_by_node_;
     }
-    template <class F> void for_each_string_intern_live(F&& fn) const {
-        string_intern_by_sym_.for_each_live(fn);
+    template <class F> void for_each_string_intern_live(F&& visit) const {
+        string_intern_by_sym_.for_each_live(visit);
         std::vector<std::shared_ptr<SymIdIntern>> caches;
         {
-            std::shared_lock<std::shared_mutex> r(intern_caches_mu_);
+            const std::shared_lock<std::shared_mutex> read_lock(intern_caches_mu_);
             caches.reserve(string_intern_caches_.size());
-            for (const auto& [_, c] : string_intern_caches_)
-                caches.push_back(c);
+            for (const auto& entry : string_intern_caches_)
+                caches.push_back(entry.second);
         }
-        for (const auto& c : caches)
-            c->for_each_live(fn);
+        for (const auto& cache : caches)
+            cache->for_each_live(visit);
     }
-    template <class F> void for_each_keyword_intern_live(F&& fn) const {
-        keyword_intern_by_sym_.for_each_live(fn);
+    template <class F> void for_each_keyword_intern_live(F&& visit) const {
+        keyword_intern_by_sym_.for_each_live(visit);
         std::vector<std::shared_ptr<SymIdIntern>> caches;
         {
-            std::shared_lock<std::shared_mutex> r(intern_caches_mu_);
+            const std::shared_lock<std::shared_mutex> read_lock(intern_caches_mu_);
             caches.reserve(keyword_intern_caches_.size());
-            for (const auto& [_, c] : keyword_intern_caches_)
-                caches.push_back(c);
+            for (const auto& entry : keyword_intern_caches_)
+                caches.push_back(entry.second);
         }
-        for (const auto& c : caches)
-            c->for_each_live(fn);
+        for (const auto& cache : caches)
+            cache->for_each_live(visit);
     }
-    template <class F> void for_each_float_intern_live(F&& fn) const {
-        float_intern_by_node_.for_each_live(fn);
+    template <class F> void for_each_float_intern_live(F&& visit) const {
+        float_intern_by_node_.for_each_live(visit);
         std::vector<std::shared_ptr<FloatLiteralIntern>> caches;
         {
-            std::shared_lock<std::shared_mutex> r(intern_caches_mu_);
+            const std::shared_lock<std::shared_mutex> read_lock(intern_caches_mu_);
             caches.reserve(float_intern_caches_.size());
-            for (const auto& [_, c] : float_intern_caches_)
-                caches.push_back(c);
+            for (const auto& entry : float_intern_caches_)
+                caches.push_back(entry.second);
         }
-        for (const auto& c : caches)
-            c->for_each_live(fn);
+        for (const auto& cache : caches)
+            cache->for_each_live(visit);
     }
     void clear_sym_intern() noexcept {
-        std::scoped_lock<std::mutex> lock(intern_cache_mtx_);
+        const std::scoped_lock lock(intern_cache_mtx_);
         string_intern_by_sym_.clear();
         keyword_intern_by_sym_.clear();
         {
-            std::vector<std::shared_ptr<SymIdIntern>> sc;
-            std::vector<std::shared_ptr<SymIdIntern>> kc;
-            std::vector<std::shared_ptr<FloatLiteralIntern>> fc;
+            std::vector<std::shared_ptr<SymIdIntern>> string_caches;
+            std::vector<std::shared_ptr<SymIdIntern>> keyword_caches;
+            std::vector<std::shared_ptr<FloatLiteralIntern>> float_caches;
             {
-                std::shared_lock<std::shared_mutex> r(intern_caches_mu_);
-                for (const auto& [_, c] : string_intern_caches_)
-                    sc.push_back(c);
-                for (const auto& [_, c] : keyword_intern_caches_)
-                    kc.push_back(c);
-                for (const auto& [_, c] : float_intern_caches_)
-                    fc.push_back(c);
+                const std::shared_lock<std::shared_mutex> read_lock(intern_caches_mu_);
+                for (const auto& entry : string_intern_caches_)
+                    string_caches.push_back(entry.second);
+                for (const auto& entry : keyword_intern_caches_)
+                    keyword_caches.push_back(entry.second);
+                for (const auto& entry : float_intern_caches_)
+                    float_caches.push_back(entry.second);
             }
-            for (const auto& c : sc)
-                c->clear();
-            for (const auto& c : kc)
-                c->clear();
-            for (const auto& c : fc)
-                c->clear();
+            for (const auto& cache : string_caches)
+                cache->clear();
+            for (const auto& cache : keyword_caches)
+                cache->clear();
+            for (const auto& cache : float_caches)
+                cache->clear();
         }
         float_intern_by_node_.clear(); // Issue #4524: flat-scoped float literal intern
         clear_name_res_cache();

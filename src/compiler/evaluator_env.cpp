@@ -2996,6 +2996,7 @@ void Evaluator::must_deopt_closures_named(std::string_view name) {
         }
     }
     std::vector<ClosureId> drop_ids;
+    std::vector<ClosureId> erased_ids;
     {
         std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount> wlock;
         for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
@@ -3025,6 +3026,7 @@ void Evaluator::must_deopt_closures_named(std::string_view name) {
                     std::memory_order_relaxed);
             }
             shard.map.erase(it);
+            erased_ids.push_back(id);
             // Issue #4753: a caller that resolved this define's cell to the
             // dropped generation still holds the id. Report it (define name)
             // so the IR define index keeps it resolvable to the define's
@@ -3034,6 +3036,9 @@ void Evaluator::must_deopt_closures_named(std::string_view name) {
                 note_retired_define_closure_fn_(static_cast<std::uint64_t>(id), key);
         }
     }
+    // Issue #4891: drop the tenant stamps after releasing every shard lock.
+    if (!erased_ids.empty())
+        forget_tw_closure_owners(erased_ids);
 }
 
 void Evaluator::retire_superseded_define_closure(std::string_view name, ClosureId published) {
@@ -3076,6 +3081,8 @@ void Evaluator::retire_superseded_define_closure(std::string_view name, ClosureI
             dropped = true;
         }
     }
+    if (dropped)
+        forget_tw_closure_owner(drop_id);
     // Issue #4753: a caller still holding the id resolves to the define's
     // current publication instead of "eval_flat: invalid closure".
     if (dropped && note_retired_define_closure_fn_)
