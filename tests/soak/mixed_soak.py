@@ -183,6 +183,52 @@ def sustained_growth_fields(
     return found
 
 
+# Issue #6044: request quality counters/gauges emitted by mixed_soak.aura.
+REQUEST_QUALITY_KEYS = (
+    "request_errors",
+    "client_errors",
+    "reconnects",
+    "latency_samples",
+    "latency_p50_ms",
+    "latency_p99_ms",
+    "latency_max_ms",
+)
+
+
+def request_quality_summary(samples: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Summarize request error/reconnect counters and cumulative latency gauges."""
+    rows: list[tuple[float, dict[str, Any]]] = []
+    for sample in samples:
+        workload = sample.get("workload")
+        if not isinstance(workload, dict) or not all(key in workload for key in REQUEST_QUALITY_KEYS):
+            continue
+        rows.append((float(sample.get("t", 0.0)), workload))
+    if not rows:
+        return None
+
+    def trend(key: str) -> dict[str, float]:
+        values = [float(workload[key]) for _, workload in rows]
+        return {"first": values[0], "last": values[-1], "min": min(values), "max": max(values)}
+
+    first_t, first = rows[0]
+    last_t, last = rows[-1]
+    request_rate = 0.0
+    if last_t > first_t:
+        request_rate = (float(last.get("requests", 0)) - float(first.get("requests", 0))) / (last_t - first_t)
+    return {
+        "samples": len(rows),
+        "requests_per_second": request_rate,
+        "requests": trend("requests"),
+        "request_errors": trend("request_errors"),
+        "client_errors": trend("client_errors"),
+        "reconnects": trend("reconnects"),
+        "latency_samples": trend("latency_samples"),
+        "latency_p50_ms": trend("latency_p50_ms"),
+        "latency_p99_ms": trend("latency_p99_ms"),
+        "latency_max_ms": trend("latency_max_ms"),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hours", type=float, default=72.0)
@@ -256,9 +302,13 @@ def main() -> int:
                             sink.write(json.dumps(record) + "\n")
                 else:
                     samples.append(record)
-                flat = flatten(record.get("workload", {}).get("alloc", {}))
+                payload = record.get("workload") or {}
+                flat = flatten(payload.get("alloc", {}))
                 if "hash_tables" in flat and "hash_free" in flat:
                     flat["live_hash_tables"] = flat["hash_tables"] - flat["hash_free"]
+                for key in ("requests",) + REQUEST_QUALITY_KEYS:
+                    if key in payload:
+                        flat[key] = float(payload[key])
                 flat["rss"] = float(record["rss"])
                 flat["fds"] = float(record["fds"])
                 flat["t"] = float(record["t"])
@@ -283,6 +333,7 @@ def main() -> int:
     high_water_observed = growth_fields(heap_rows, HIGH_WATER_KEYS)
     high_water_sustained = sustained_growth_fields(heap_rows, HIGH_WATER_KEYS)
     cumulative = growth_fields(heap_rows, CUMULATIVE_KEYS)
+    request_quality = request_quality_summary(samples)
     try:
         workload = json.loads(latest.read_text())
     except (OSError, json.JSONDecodeError):
@@ -303,7 +354,7 @@ def main() -> int:
     if not record_only:
         if not all(workload.get(k, 0) > 0 for k in ("rebinds", "trials", "heals")):
             failures.append("missing scheduled workload operation")
-        required = HEAP_KEYS + HIGH_WATER_KEYS
+        required = HEAP_KEYS + HIGH_WATER_KEYS + REQUEST_QUALITY_KEYS
         sampled = [r for r in heap_rows if r.get("rss", 0) > 0 and all(k in r for k in required)]
         expected = (args.hours * 3600 - warmup) / args.sample_seconds
         if len(sampled) < max(3, 0.9 * expected):
@@ -317,6 +368,16 @@ def main() -> int:
         failures.append("monotonically growing heap fields: " + ", ".join(sorted(growing)))
     if high_water_sustained:
         failures.append("sustained high-water slot growth: " + ", ".join(sorted(high_water_sustained)))
+    request_errors = int(workload.get("request_errors", 0) or 0)
+    client_errors = int(workload.get("client_errors", 0) or 0)
+    if request_errors or client_errors:
+        failures.append(
+            "request errors: "
+            f"request_errors={request_errors}, client_errors={client_errors}, "
+            f"reconnects={int(workload.get('reconnects', 0) or 0)}"
+        )
+    if int(workload.get("requests", 0) or 0) > 0 and int(workload.get("latency_samples", 0) or 0) <= 0:
+        failures.append("no request latency samples recorded")
 
     report = {
         "issue": 5722,
@@ -332,12 +393,20 @@ def main() -> int:
         "high_water_growth": high_water_observed,
         "high_water_sustained_growth": high_water_sustained,
         "cumulative_growth": cumulative,
+        "request_quality": request_quality,
         "final": {
             "rebinds": workload.get("rebinds"),
             "trials": workload.get("trials"),
             "keeps": workload.get("keeps"),
             "heals": workload.get("heals"),
             "requests": workload.get("requests"),
+            "request_errors": workload.get("request_errors"),
+            "client_errors": workload.get("client_errors"),
+            "reconnects": workload.get("reconnects"),
+            "latency_samples": workload.get("latency_samples"),
+            "latency_p50_ms": workload.get("latency_p50_ms"),
+            "latency_p99_ms": workload.get("latency_p99_ms"),
+            "latency_max_ms": workload.get("latency_max_ms"),
         },
         "record_only": record_only,
         "failures": failures,
@@ -388,6 +457,25 @@ def main() -> int:
         for key, info in sorted(cumulative.items()):
             lines.append(f"- `{key}`: {info['first']:.0f} -> {info['last']:.0f}")
         lines.append("")
+    lines += ["## Request quality", ""]
+    if request_quality:
+        rq = request_quality
+        lines += [
+            f"- samples: {rq['samples']}, request rate: {rq['requests_per_second']:.2f} r/s",
+            f"- requests: {rq['requests']['first']:.0f} -> {rq['requests']['last']:.0f}",
+            f"- request_errors: {rq['request_errors']['first']:.0f} -> {rq['request_errors']['last']:.0f}; "
+            f"client_errors: {rq['client_errors']['first']:.0f} -> {rq['client_errors']['last']:.0f}; "
+            f"reconnects: {rq['reconnects']['first']:.0f} -> {rq['reconnects']['last']:.0f}",
+            f"- latency p50 ms: {rq['latency_p50_ms']['first']:.0f} -> {rq['latency_p50_ms']['last']:.0f} "
+            f"(max {rq['latency_p50_ms']['max']:.0f})",
+            f"- latency p99 ms: {rq['latency_p99_ms']['first']:.0f} -> {rq['latency_p99_ms']['last']:.0f} "
+            f"(max {rq['latency_p99_ms']['max']:.0f})",
+            f"- latency max ms: {rq['latency_max_ms']['first']:.0f} -> {rq['latency_max_ms']['last']:.0f} "
+            f"(max {rq['latency_max_ms']['max']:.0f})",
+            "",
+        ]
+    else:
+        lines += ["Request quality fields were not recorded by this workload.", ""]
     verdict = "FAIL" if not report["ok"] else ("RECORD-ONLY (shorter than 2 h)" if record_only else "PASS")
     lines += ["## Verdict", "", verdict, ""]
     if record_only:

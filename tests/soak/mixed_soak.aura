@@ -41,6 +41,10 @@
 (define trial-ms (env-int "SOAK_TRIAL_MS" 300000))
 (define heal-ms (env-int "SOAK_HEAL_MS" 600000))
 (define out-path (env-str "SOAK_OUT" "soak-latest.json"))
+;; Issue #6044: fault-injection knobs (default 0 = disabled; used by
+;; soak_gate.py tests to verify latency/error reporting).
+(define fault-delay-ms (env-int "SOAK_FAULT_DELAY_MS" 0))
+(define fault-drop-every (env-int "SOAK_FAULT_DROP_EVERY" 0))
 
 (define run-start (monotonic-ms))
 (define next-sample 0)
@@ -52,6 +56,17 @@
 (define keeps 0)
 (define heals 0)
 (define requests 0)
+(define request-errors 0)
+(define client-errors 0)
+(define reconnects 0)
+(define latency-count 0)
+(define latency-max-ms 0)
+;; Fixed 16-bucket cumulative histogram (millisecond resolution from
+;; monotonic-ms). Bounds are upper bounds; the last bucket is overflow and
+;; reports latency-max-ms for percentiles. Kept fixed-size so the probe does
+;; not add growing heap pressure to the soak itself.
+(define latency-bounds (vector 0 1 2 5 10 20 50 100 200 500 1000 2000 5000 10000 30000 60000))
+(define latency-hist (make-vector 16 0))
 (define stop #f)
 
 ;; A small retained set so every cycle has old objects to mark.
@@ -64,6 +79,41 @@
 
 (define sample-json
   "{\"id\":42,\"user\":\"alice\",\"tags\":[\"alpha\",\"beta\",\"gamma\",\"delta\"],\"payload\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}")
+
+(define (record-latency ms)
+  (let ((idx (cond ((<= ms 0) 0)
+                   ((<= ms 1) 1)
+                   ((<= ms 2) 2)
+                   ((<= ms 5) 3)
+                   ((<= ms 10) 4)
+                   ((<= ms 20) 5)
+                   ((<= ms 50) 6)
+                   ((<= ms 100) 7)
+                   ((<= ms 200) 8)
+                   ((<= ms 500) 9)
+                   ((<= ms 1000) 10)
+                   ((<= ms 2000) 11)
+                   ((<= ms 5000) 12)
+                   ((<= ms 10000) 13)
+                   ((<= ms 30000) 14)
+                   (else 15))))
+    (vector-set! latency-hist idx (+ (vector-ref latency-hist idx) 1))
+    (set! latency-count (+ latency-count 1))
+    (if (> ms latency-max-ms) (set! latency-max-ms ms) #f)))
+
+(define (latency-percentile pct)
+  (if (<= latency-count 0)
+    0
+    (let ((target (max 1 (quotient (+ (* latency-count pct) 99) 100))))
+      (let loop ((i 0) (acc 0))
+        (if (>= i (vector-length latency-hist))
+          latency-max-ms
+          (let ((next (+ acc (vector-ref latency-hist i))))
+            (if (>= next target)
+              (if (= i (- (vector-length latency-hist) 1))
+                latency-max-ms
+                (vector-ref latency-bounds i))
+              (loop (+ i 1) next))))))))
 
 ;; Allocate temporary strings/pairs per request.
 (define (churn req-id)
@@ -81,10 +131,24 @@
       (if (string? line)
         (begin
           (set! requests (+ requests 1))
-          (churn requests)
-          (tcp-send sock "OK\n")
-          (loop))
-        (tcp-close sock)))))
+          (if (and (> fault-drop-every 0) (= (modulo requests fault-drop-every) 0))
+            (begin
+              (set! request-errors (+ request-errors 1))
+              (tcp-close sock))
+            (begin
+              (churn requests)
+              (if (> fault-delay-ms 0)
+                (fiber:sleep (min fault-delay-ms 86400000))
+                #f)
+              (let ((sent (tcp-send sock "OK\n")))
+                (if (and (number? sent) (>= sent 0))
+                  (loop)
+                  (begin
+                    (set! request-errors (+ request-errors 1))
+                    (tcp-close sock)))))))
+        (begin
+          (set! request-errors (+ request-errors 1))
+          (tcp-close sock))))))
 
 (define (serve-loop listener)
   (let loop ()
@@ -101,23 +165,38 @@
       (let loop ()
         (if stop
           (tcp-close sock)
-          (let ((sent (tcp-send sock "PING\n")))
-            (if (and (number? sent) (< sent 0))
-              ;; The server closed the connection; reconnect instead of
-              ;; spinning on a dead socket.
-              (begin (tcp-close sock) (client-loop))
+          (let* ((t0 (monotonic-ms))
+                 (sent (tcp-send sock "PING\n")))
+            (if (or (not (number? sent)) (< sent 0))
+              ;; The server closed the connection; count and reconnect
+              ;; instead of spinning on a dead socket.
               (begin
-                ;; #5722: pace in recv, which parks the fiber body
-                ;; (TwPlainPark). A busy fiber:yield loop never certifies
-                ;; the body, so a stalled client made every GC slice stand
-                ;; down (gc-fiber-bodies-uncertified=1) while the heap grew.
-                ;; First recv drains the OK (returns at once); the second
-                ;; has no data and parks ~20 ms, which is the pace and the
-                ;; certification point.
-                (tcp-recv-timeout sock 64 20)
-                (tcp-recv-timeout sock 64 20)
-                (loop))))))
-      #f)))
+                (set! client-errors (+ client-errors 1))
+                (set! reconnects (+ reconnects 1))
+                (tcp-close sock)
+                (if stop #f (client-loop)))
+              (let ((reply (tcp-recv-timeout sock 64 1000)))
+                (if (string? reply)
+                  (begin
+                    (record-latency (max 0 (- (monotonic-ms) t0)))
+                    ;; #5722: pace in recv, which parks the fiber body
+                    ;; (TwPlainPark). A busy fiber:yield loop never certifies
+                    ;; the body, so a stalled client made every GC slice stand
+                    ;; down (gc-fiber-bodies-uncertified=1) while the heap grew.
+                    ;; The first recv above drains the OK; this second recv
+                    ;; has no data and parks ~20 ms, which is the pace and the
+                    ;; certification point. Its timeout is expected, not an
+                    ;; error (#6044).
+                    (tcp-recv-timeout sock 64 20)
+                    (loop))
+                  (begin
+                    (set! client-errors (+ client-errors 1))
+                    (set! reconnects (+ reconnects 1))
+                    (tcp-close sock)
+                    (if stop #f (client-loop)))))))))
+      (begin
+        (set! client-errors (+ client-errors 1))
+        (if stop #f (begin (fiber:sleep 20) (client-loop)))))))
 
 ;; One isolated trial, with a rebind inside the child workspace.
 (define (run-trial n)
@@ -166,6 +245,13 @@
                   "seconds" (env-int "SOAK_SECONDS" 7200)
                   "rebinds" rebinds "trials" trials "keeps" keeps
                   "heals" heals "requests" requests
+                  "request_errors" request-errors
+                  "client_errors" client-errors
+                  "reconnects" reconnects
+                  "latency_samples" latency-count
+                  "latency_p50_ms" (latency-percentile 50)
+                  "latency_p99_ms" (latency-percentile 99)
+                  "latency_max_ms" latency-max-ms
                   "alloc" alloc
                   "gc" gc))))
 

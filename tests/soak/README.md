@@ -15,6 +15,12 @@ checks the issue's acceptance rule:
   The `alloc_account.hh` byte counters (`fiber_nursery`, `ir_soa_slab`,
   `pcv_heap`, `flat_ast_columns`, `runtime_heap`, tag/arity capacity) are
   monotonic by design and are reported separately, never gated.
+- request quality: `request_errors` (server recv/send failures and injected
+  drops), `client_errors`, `reconnects`, and cumulative latency
+  `latency_p50_ms` / `latency_p99_ms` / `latency_max_ms` from a fixed
+  16-bucket millisecond histogram (`monotonic-ms`; percentiles are bucket
+  upper bounds). Any non-zero request/client error fails a gated run;
+  latency is recorded and reported as a trend (threshold TBD after baseline).
 
 The workload mixes, in one process:
 
@@ -24,9 +30,14 @@ The workload mixes, in one process:
   5 minutes, alternating feasible and infeasible candidates,
 - `hot-strategy:swap!` followed by `hot-strategy:heal!` every 10 minutes,
 - a libc FFI call checked at each sample,
-- temporary JSON/string/pair churn on every tick.
+- temporary JSON/string/pair churn on every tick,
+- per-request PING→OK latency and error/reconnect accounting on the paced
+  client and serve fibers.
 
-Intervals are configurable for a smoke run.
+ Intervals are configurable for a smoke run. Fault-injection hooks for the
+ request-quality tests live in `mixed_soak.aura` as env knobs (both default
+ 0 = disabled): `SOAK_FAULT_DELAY_MS=N` sleeps N ms before each server `OK`
+ reply, and `SOAK_FAULT_DROP_EVERY=N` drops every Nth server reply/connection.
 
 ## Run
 

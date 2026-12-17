@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -27,6 +29,40 @@ def _load_soak_gate():
 
 
 mixed_soak = _load_soak_gate()
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _run_short_soak(env_extra: dict[str, str] | None = None):
+    outdir = Path(tempfile.mkdtemp(prefix="aura-soak-6044-"))
+    port = _free_port()
+    env = dict(os.environ)
+    env["AURA_BIN"] = str(AURA_BIN)
+    env.update(env_extra or {})
+    cmd = [
+        sys.executable,
+        str(ROOT / "tests" / "soak" / "mixed_soak.py"),
+        "--hours",
+        "0.0015",
+        "--sample-seconds",
+        "1",
+        "--rebind-seconds",
+        "2",
+        "--trial-seconds",
+        "4",
+        "--heal-seconds",
+        "8",
+        "--port",
+        str(port),
+        "--output",
+        str(outdir),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+    return proc, outdir
 
 
 def _high_water_row(i: int, env_high: float, cells_high: float) -> dict[str, float]:
@@ -104,3 +140,69 @@ class MixedSoakGate(unittest.TestCase):
         sustained = mixed_soak.sustained_growth_fields(rows[2:], mixed_soak.HIGH_WATER_KEYS)
         self.assertIn("env_frames_high_water", sustained)
         self.assertIn("subsystems.runtime_cells.high_water_objects", sustained)
+
+
+class RequestMetrics6044(unittest.TestCase):
+    def test_normal_soak_records_request_quality_and_report(self) -> None:
+        if not AURA_BIN.exists():
+            self.skipTest(f"{AURA_BIN} not built")
+        proc, outdir = _run_short_soak()
+        self.addCleanup(shutil.rmtree, outdir, True)
+        self.assertEqual(proc.returncode, 0, proc.stdout[-1500:] + proc.stderr[-1500:])
+        latest = json.loads((outdir / "latest.json").read_text())
+        for key in mixed_soak.REQUEST_QUALITY_KEYS:
+            self.assertIn(key, latest)
+        self.assertEqual(latest["request_errors"], 0)
+        self.assertEqual(latest["client_errors"], 0)
+        self.assertEqual(latest["reconnects"], 0)
+        self.assertGreater(latest["latency_samples"], 0)
+        self.assertLessEqual(latest["latency_p50_ms"], latest["latency_p99_ms"])
+        self.assertGreaterEqual(latest["latency_max_ms"], 0)
+
+        samples = [json.loads(line) for line in (outdir / "samples.jsonl").read_text().splitlines() if line.strip()]
+        self.assertGreater(len(samples), 0)
+        for sample in samples:
+            workload = sample["workload"]
+            for key in mixed_soak.REQUEST_QUALITY_KEYS:
+                self.assertIn(key, workload)
+
+        report = json.loads((outdir / "report.json").read_text())
+        self.assertIsNotNone(report["request_quality"])
+        self.assertEqual(report["request_quality"]["request_errors"]["last"], 0.0)
+        self.assertEqual(report["request_quality"]["client_errors"]["last"], 0.0)
+        self.assertFalse(any("request errors" in failure for failure in report["failures"]))
+        markdown = (outdir / "report.md").read_text()
+        self.assertIn("## Request quality", markdown)
+        self.assertIn("latency p99 ms", markdown)
+
+    def test_delay_fault_raises_latency_p99_and_report(self) -> None:
+        if not AURA_BIN.exists():
+            self.skipTest(f"{AURA_BIN} not built")
+        proc, outdir = _run_short_soak({"SOAK_FAULT_DELAY_MS": "45"})
+        self.addCleanup(shutil.rmtree, outdir, True)
+        self.assertEqual(proc.returncode, 0, proc.stdout[-1500:] + proc.stderr[-1500:])
+        report = json.loads((outdir / "report.json").read_text())
+        quality = report["request_quality"]
+        self.assertIsNotNone(quality)
+        self.assertGreaterEqual(quality["latency_p99_ms"]["max"], 40.0)
+        self.assertGreaterEqual(quality["latency_max_ms"]["max"], 40.0)
+        self.assertEqual(quality["request_errors"]["last"], 0.0)
+        self.assertEqual(quality["client_errors"]["last"], 0.0)
+        self.assertIn("latency p99 ms", (outdir / "report.md").read_text())
+
+    def test_drop_fault_counts_server_and_client_errors(self) -> None:
+        if not AURA_BIN.exists():
+            self.skipTest(f"{AURA_BIN} not built")
+        proc, outdir = _run_short_soak({"SOAK_FAULT_DROP_EVERY": "5"})
+        self.addCleanup(shutil.rmtree, outdir, True)
+        self.assertEqual(proc.returncode, 0, proc.stdout[-1500:] + proc.stderr[-1500:])
+        report = json.loads((outdir / "report.json").read_text())
+        quality = report["request_quality"]
+        self.assertIsNotNone(quality)
+        self.assertGreater(quality["request_errors"]["last"], 0.0)
+        self.assertGreater(quality["client_errors"]["last"], 0.0)
+        self.assertGreater(quality["reconnects"]["last"], 0.0)
+        self.assertTrue(any("request errors" in failure for failure in report["failures"]))
+        markdown = (outdir / "report.md").read_text()
+        self.assertIn("## Request quality", markdown)
+        self.assertIn("request_errors:", markdown)

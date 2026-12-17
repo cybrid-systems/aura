@@ -47,6 +47,21 @@ CASES = (
         "soak gate flags retained live cells and env frames",
         "soak_gate.MixedSoakGate.test_retained_cells_and_env_frames_fail_gate",
     ),
+    (
+        6044,
+        "soak records request quality and reports it",
+        "soak_gate.RequestMetrics6044.test_normal_soak_records_request_quality_and_report",
+    ),
+    (
+        6044,
+        "soak delay fault raises latency p99",
+        "soak_gate.RequestMetrics6044.test_delay_fault_raises_latency_p99_and_report",
+    ),
+    (
+        6044,
+        "soak drop fault counts request errors",
+        "soak_gate.RequestMetrics6044.test_drop_fault_counts_server_and_client_errors",
+    ),
     (5636, "strings grow", "alloc_stats.AllocStats.test_strings_grow"),
     (5636, "fiber nursery grows", "alloc_stats.AllocStats.test_fiber_grows"),
     (5636, "name res grows", "alloc_stats.AllocStats.test_name_res_grows"),
