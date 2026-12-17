@@ -332,6 +332,67 @@ static void ac6047_slab_pages_returned() {
     CHECK(after_reset <= baseline + 64uz * 1024, "6047: reset returns slab pages");
 }
 
+// Issue #6047 (2h mixed soak): the 8 MiB main slab and 3 MiB small pool
+// are sparse. With transparent huge pages set to "always" (Debian default)
+// khugepaged collapsed every 2 MiB range holding a single touched page into
+// a resident huge page, so ast_arena resident grew 3 MB -> 38 MB in 2 MiB
+// steps while used/alloc_calls stayed flat. The slab must be mapped with
+// MADV_NOHUGEPAGE ("nh" in /proc/self/smaps VmFlags) before its first fault.
+static void ac6047_slab_excluded_from_thp() {
+    std::println("\n--- Issue #6047: ASTArena slab excluded from transparent huge pages ---");
+    // AnonHugePages is listed in /proc/meminfo only on THP-capable kernels
+    // (/sys may be absent in a container).
+    bool thp_kernel = false;
+    {
+        std::ifstream meminfo("/proc/meminfo");
+        std::string row;
+        while (std::getline(meminfo, row))
+            thp_kernel = thp_kernel || row.starts_with("AnonHugePages:");
+    }
+    if (!thp_kernel) {
+        std::println("  6047: kernel without THP, nothing to check");
+        return;
+    }
+    aura::ast::ASTArena arena(8uz * 1024 * 1024);
+    auto alloc = arena.allocator();
+    constexpr std::size_t kBytes = 64;
+    auto* slot = static_cast<std::byte*>(alloc.allocate(kBytes));
+    std::memset(slot, 0x3c, kBytes);
+    const auto addr = reinterpret_cast<std::uintptr_t>(slot);
+    const auto parse_hex = [](std::string_view text, std::uintptr_t& out) {
+        const auto* first = text.data();
+        const auto* last = text.data() + text.size();
+        const auto res = std::from_chars(first, last, out, 16);
+        return res.ec == std::errc{} && res.ptr == last;
+    };
+    std::ifstream smaps("/proc/self/smaps");
+    std::string line;
+    bool in_slab = false;
+    bool found = false;
+    bool no_huge = false;
+    while (std::getline(smaps, line)) {
+        const auto space = line.find(' ');
+        const auto dash = line.find('-');
+        std::uintptr_t lo = 0;
+        std::uintptr_t hi = 0;
+        if (space != std::string::npos && dash != std::string::npos && dash < space &&
+            parse_hex(std::string_view(line).substr(0, dash), lo) &&
+            parse_hex(std::string_view(line).substr(dash + 1, space - dash - 1), hi)) {
+            in_slab = addr >= lo && addr < hi;
+            continue;
+        }
+        if (in_slab && line.starts_with("VmFlags:")) {
+            found = true;
+            no_huge = (line + " ").find(" nh ") != std::string::npos;
+            break;
+        }
+    }
+    std::println("  6047: slab VMA found={} nh={}", found, no_huge);
+    CHECK(found, "6047: slab mapping visible in /proc/self/smaps");
+    CHECK(no_huge, "6047: slab mapping carries MADV_NOHUGEPAGE");
+    alloc.deallocate(slot, kBytes);
+}
+
 } // namespace aura_arena_defrag_concurrent_detail
 
 int main() {
@@ -372,6 +433,8 @@ int main() {
     std::println("\n=== Issue #6047: ASTArena slab reclaim ===");
     ac6047_slab_pages_returned();
     f = stage_failures("6047-AC1", f);
+    ac6047_slab_excluded_from_thp();
+    f = stage_failures("6047-AC2", f);
 
     int failed = aura::test::g_failed;
     std::println("\n=== Issue #1390/#3269 arena defrag: {} ({} failures) ===",

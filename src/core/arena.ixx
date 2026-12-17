@@ -369,7 +369,7 @@ struct UninitByteBuf {
     UninitByteBuf& operator=(const UninitByteBuf&) = delete;
     UninitByteBuf(UninitByteBuf&&) = delete;
     UninitByteBuf& operator=(UninitByteBuf&&) = delete;
-    ~UninitByteBuf() { ::operator delete(data_); }
+    ~UninitByteBuf() { release_block_(data_, cap_); }
 
     [[nodiscard]] std::byte* data() noexcept { return data_; }
     [[nodiscard]] const std::byte* data() const noexcept { return data_; }
@@ -381,11 +381,45 @@ struct UninitByteBuf {
             size_ = bytes;
             return;
         }
-        auto* fresh = static_cast<std::byte*>(::operator new(bytes));
-        ::operator delete(data_);
+        auto* fresh = allocate_block_(bytes);
+        release_block_(data_, cap_);
         data_ = fresh;
         size_ = bytes;
         cap_ = bytes;
+    }
+
+private:
+    // Issue #6047: the 8 MiB main slab and the 3 MiB small pool are sparse
+    // (a few hundred KiB live per arena). With transparent huge pages set to
+    // "always" (the Debian default) khugepaged collapses every 2 MiB range
+    // that holds one touched page into a resident huge page, so slab RSS
+    // ratcheted up in 2 MiB steps over a long run while used/alloc_calls
+    // stayed flat, and MADV_DONTNEED reclaim could not bring it back. Map the
+    // slab directly and opt it out of THP before the first fault; untouched
+    // pages then stay non-resident.
+    [[nodiscard]] static std::byte* allocate_block_(std::size_t bytes) {
+#if defined(__linux__)
+        void* block =
+            ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (block == MAP_FAILED)
+            throw std::bad_alloc();
+#if defined(MADV_NOHUGEPAGE)
+        (void)::madvise(block, bytes, MADV_NOHUGEPAGE);
+#endif
+        return static_cast<std::byte*>(block);
+#else
+        return static_cast<std::byte*>(::operator new(bytes));
+#endif
+    }
+
+    static void release_block_(std::byte* block, std::size_t bytes) noexcept {
+#if defined(__linux__)
+        if (block != nullptr)
+            (void)::munmap(block, bytes);
+#else
+        (void)bytes;
+        ::operator delete(block);
+#endif
     }
 };
 
