@@ -392,6 +392,7 @@ namespace {
     struct TopEnvLookupCacheEntry {
         const void* owner = nullptr;
         const Env* env = nullptr;
+        std::uint64_t instance_id = 0;
         std::uint64_t gen = 0;
         std::string name;
         types::EvalValue value{};
@@ -504,7 +505,8 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     if (is_shared_top_env()) {
         top_gen = owner_->top_bind_generation();
         auto& ce = top_env_cache_slot(n);
-        if (ce.valid && ce.owner == owner_ && ce.env == this && ce.gen == top_gen && ce.name == n) {
+        if (ce.valid && ce.owner == owner_ && ce.env == this &&
+            ce.instance_id == owner_->instance_id() && ce.gen == top_gen && ce.name == n) {
             if (ce.has_value)
                 return ce.value;
             skip_local = true;
@@ -544,6 +546,7 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                 auto& ce = top_env_cache_slot(n);
                 ce.owner = owner_;
                 ce.env = this;
+                ce.instance_id = owner_->instance_id();
                 ce.gen = top_gen;
                 ce.name.assign(n);
                 ce.value = *hit;
@@ -574,6 +577,7 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                 auto& ce = top_env_cache_slot(n);
                 ce.owner = owner_;
                 ce.env = this;
+                ce.instance_id = owner_->instance_id();
                 ce.gen = top_gen;
                 ce.name.assign(n);
                 ce.value = *hit;
@@ -587,6 +591,7 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
         auto& ce = top_env_cache_slot(n);
         ce.owner = owner_;
         ce.env = this;
+        ce.instance_id = owner_->instance_id();
         ce.gen = top_gen;
         ce.name.assign(n);
         ce.has_value = false;
@@ -2199,12 +2204,15 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     // fiber bodies allocate capture frames under a request arena whose
     // other object mints (pairs/strings/cells/closures) are arena-owned
     // and do not advance the shared trigger (#5761), so GC otherwise
-    // stopped running while joined fibers' frames piled up. Each frame
-    // carries a full binding copy, so charge it accordingly; the pacer's
-    // small-heap window then keeps reclaimed frame slots within a few
-    // hundred allocations even when the runner is overloaded.
-    note_tw_closure_alloc();
-    file_heap_allocs_since_reclaim_.fetch_add(4, std::memory_order_relaxed);
+    // stopped running while joined fibers' frames piled up. Charge only
+    // when the frame is not owned by an explicit request arena (matching
+    // pair/string pacing); an arena-backed request already returns its
+    // capture frames at exit and must not force collections mid-request.
+    const auto* req_frame = aura::req_arena::current_frame();
+    if (req_frame == nullptr || req_frame->fiber_private) {
+        note_tw_closure_alloc();
+        file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+    }
     return id;
 }
 
