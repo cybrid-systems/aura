@@ -7033,6 +7033,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                     tlab->block_base[offset].cdr = cdr;
                     if (tlab->owner_block != nullptr)
                         tlab->owner_block[offset].store(owner_id, std::memory_order_relaxed);
+                    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                        inc_gc_note_pair_reuse(id);
                     if (pace_shared)
                         ++tlab->pending_shared_allocs;
                     ++tlab->pending_tlab_hits;
@@ -7117,6 +7119,15 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                                 pair_slot_tenants_[fid] = refill_stamp;
                             }
                             tlab->free_buf[popped++] = fid;
+                            // Issue #6021: incremental GC owns the free list
+                            // snapshot; do not prefetch a batch of reused slots
+                            // into the TLAB. Unwritten prefetched slots would be
+                            // swept as dead or require mark bits that conflict
+                            // with sticky-minor age bits. Take one id, write and
+                            // shade it immediately; the rest stay in the
+                            // freelist with pair_on_freelist_ set.
+                            if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                                break;
                         }
                         tlab->free_n = popped;
                         if (popped > 0) {
@@ -7170,6 +7181,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                                 slice_blk[offset].cdr = cdr;
                                 if (owner_blk != nullptr)
                                     owner_blk[offset].store(owner_id, std::memory_order_relaxed);
+                                if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                                    inc_gc_note_pair_reuse(id);
                                 if (pace_shared)
                                     ++tlab->pending_shared_allocs;
                                 ++tlab->pending_tlab_hits;

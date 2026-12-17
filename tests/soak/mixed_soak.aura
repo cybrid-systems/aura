@@ -146,8 +146,10 @@
                   (begin
                     (set! request-errors (+ request-errors 1))
                     (tcp-close sock)))))))
+        ;; A non-string recv is an idle timeout or the client closing on
+        ;; stop; neither is a request error. Send failures and the injected
+        ;; fault-drop path above still count.
         (begin
-          (set! request-errors (+ request-errors 1))
           (tcp-close sock))))))
 
 (define (serve-loop listener)
