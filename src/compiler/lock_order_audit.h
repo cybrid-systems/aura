@@ -570,9 +570,24 @@ public:
         : level_(L) {
         on_acquire(L);
         if (L == Level::Mutate) {
-            if (!m.try_lock()) {
+            bool acquired = false;
+            try {
+                acquired = m.try_lock();
+            } catch (const std::system_error&) {
+                // Issue #6046: a fiber on the same OS thread already owns the
+                // non-recursive mutation mutex. Treat it as re-entrant rather
+                // than terminating with EDEADLK; keep depth balanced.
+                on_release(L);
+                return;
+            }
+            if (!acquired) {
                 g_mutate_mtx_contended_total.fetch_add(1, std::memory_order_relaxed);
-                m.lock();
+                try {
+                    m.lock();
+                } catch (const std::system_error&) {
+                    on_release(L);
+                    return;
+                }
             }
             lock_ = std::unique_lock<Mutex>(m, std::adopt_lock);
         } else {
