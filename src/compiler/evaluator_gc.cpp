@@ -4695,29 +4695,7 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
 }
 
 void Evaluator::inc_gc_note_pair_reuse(std::size_t index) noexcept {
-    IncGcState* st = inc_gc_.get();
-    if (st == nullptr || st->phase == IncGcState::Phase::Idle)
-        return;
-    st->pair_reused_in_cycle = true;
-    const std::uint8_t mark_byte =
-        (st->minor_cycle && st->phase != IncGcState::Phase::Sweeping) ? 2 : 1;
-    if (sticky_eval_enabled() && index < st->sticky_reused_pairs.size())
-        st->sticky_reused_pairs[index] = 1;
-    if (index < st->seen_pair.size() && st->seen_pair[index] == 0) {
-        st->seen_pair[index] = mark_byte;
-        if (st->minor_cycle && st->phase == IncGcState::Phase::Sweeping) {
-            ++st->sticky_new_live_pairs;
-            ++st->sticky_old_pairs;
-        }
-    }
-    // The seen bit makes the tracer skip this pair. The new car/cdr were
-    // installed by mint_pair under alloc_storage_lock_ before this note;
-    // record them or an old string reachable only through the reused cell
-    // is swept (the slot itself stays, its bytes do not).
-    if (index < pairs_.size()) {
-        inc_gc_satb_push(pairs_.load_car(PairSlotId::from_size(index)));
-        inc_gc_satb_push(pairs_.load_cdr(PairSlotId::from_size(index)));
-    }
+    inc_gc_note_pair_reuse_n(std::span<const std::size_t>(&index, 1));
 }
 
 void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexcept {
@@ -4868,6 +4846,11 @@ bool Evaluator::reclaim_tw_incremental_step(
     std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms, std::uint64_t slice_budget_us,
     bool have_roots, bool more_root_chunks, bool remark_roots_complete, bool& out_cycle_done,
     std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred) {
+    // Pair TLAB reservations can run ahead of the heap snapshot between GC
+    // slices; keep enough mark-bitmap headroom that a fresh pair always gets
+    // its seen bit at mint time instead of accumulating an unmarked prefix
+    // that the sweep shade would have to walk in one STW window.
+    constexpr std::size_t kIncrementalPairSeenHeadroom = 256uz * 1024;
     out_cycle_done = false;
     out_cycle_gc_us = 0;
 
@@ -5165,8 +5148,9 @@ bool Evaluator::reclaim_tw_incremental_step(
     // any resize; a realloc dangles seen_*_ptr.
     auto grow_seen_to_heap = [&]() {
         std::scoped_lock lock(alloc_storage_lock_);
-        if (st.seen_pair.size() < pairs_.size())
-            st.seen_pair.resize(pairs_.size(), 0);
+        const std::size_t pair_target = pairs_.size() + kIncrementalPairSeenHeadroom;
+        if (st.seen_pair.size() < pair_target)
+            st.seen_pair.resize(pair_target, 0);
         if (st.seen_vec.size() < vector_heap_.size())
             st.seen_vec.resize(vector_heap_.size(), 0);
         if (st.seen_ev_cell.size() < cells_.size())
@@ -5426,7 +5410,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base());
         if (!st.minor_cycle) {
             // Full cycle: zero mark bitmaps reusing existing vector capacities.
-            st.seen_pair.assign(st.n_pairs, 0);
+            st.seen_pair.assign(st.n_pairs + kIncrementalPairSeenHeadroom, 0);
             st.seen_jit_pair.assign(jit_pair_n, 0);
             st.seen_vec.assign(st.n_vecs, 0);
             st.seen_ev_cell.assign(st.n_cells, 0);
@@ -5459,8 +5443,8 @@ bool Evaluator::reclaim_tw_incremental_step(
         } else {
             // Sticky Minor cycle: KEEP all existing old (=1) marks intact;
             // only extend bitmaps for newly grown slots (filled with 0).
-            if (st.seen_pair.size() < st.n_pairs)
-                st.seen_pair.resize(st.n_pairs, 0);
+            if (st.seen_pair.size() < st.n_pairs + kIncrementalPairSeenHeadroom)
+                st.seen_pair.resize(st.n_pairs + kIncrementalPairSeenHeadroom, 0);
             if (st.seen_jit_pair.size() < jit_pair_n)
                 st.seen_jit_pair.resize(jit_pair_n, 0);
             if (st.seen_vec.size() < st.n_vecs)
@@ -6157,9 +6141,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 ? (st.sticky_old_pairs - st.sticky_new_live_pairs)
                                 : 0;
                         if (!st.pair_reused_in_cycle) {
+                            drain_all_pair_tlabs_locked();
                             trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
-                            if (st.seen_pair.size() > pairs_.size())
-                                st.seen_pair.resize(pairs_.size());
+                            if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
+                                st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
                         }
                         inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.minor_pair_slot_cursor = 0;
@@ -6217,9 +6202,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                         if (pairs_.size() > st.n_pairs)
                             st.live_pairs += (pairs_.size() - st.n_pairs);
                         if (!st.pair_reused_in_cycle) {
+                            drain_all_pair_tlabs_locked();
                             trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
-                            if (st.seen_pair.size() > pairs_.size())
-                                st.seen_pair.resize(pairs_.size());
+                            if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
+                                st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
                         }
                         inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.sweep_cursor = 1;
@@ -6750,7 +6736,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                     } else {
                         if (st.seen_pair.capacity() >= 1024uz * 1024 &&
                             st.seen_pair.capacity() >
-                                std::max<std::size_t>(live_pairs_cur * 4, 65536)) {
+                                std::max<std::size_t>(live_pairs_cur * 4,
+                                                      4 * kIncrementalPairSeenHeadroom)) {
                             st.seen_pair.clear();
                             st.seen_pair.shrink_to_fit();
                             st.pair_free_at_mark.clear();
@@ -6916,13 +6903,14 @@ void Evaluator::drain_all_pair_tlabs_locked() noexcept {
         [&](std::size_t slot_id) {
             if (slot_id >= cur_size)
                 return;
-            if (!pair_on_freelist_.get(slot_id)) {
-                (void)pairs_.store_slot(PairSlotId::from_size(slot_id), Pair{voidv, voidv});
-                pair_workspace_reachable_.clear(slot_id);
-                pair_arena_owner_.set(slot_id, 0);
+            (void)pairs_.store_slot(PairSlotId::from_size(slot_id), Pair{voidv, voidv});
+            pair_workspace_reachable_.clear(slot_id);
+            pair_arena_owner_.set(slot_id, 0);
+            if (!pair_on_freelist_.get(slot_id))
                 pair_on_freelist_.set(slot_id);
-                pair_reuse_freelist_.push_back(slot_id);
-            }
+            // Prefetched TLAB free_buf slots keep their freelist bit until
+            // consumed, so the sweep skips them; return them to the list here.
+            pair_reuse_freelist_.push_back(slot_id);
         },
         [&](std::size_t alloc_count, std::size_t hit_count) {
             if (alloc_count > 0) {
@@ -7011,6 +6999,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                 (!tlab_stamps || tlab->tenant_stamp == tlab_want_stamp)) {
                 if (tlab->free_n > 0) {
                     const std::size_t id = tlab->free_buf[--tlab->free_n];
+                    pair_on_freelist_.clear(id);
                     (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
                     pair_arena_owner_.set(id, owner_id);
                     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
@@ -7037,6 +7026,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                         ++tlab->pending_shared_allocs;
                     ++tlab->pending_tlab_hits;
                     tlab->unlock();
+                    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                        inc_gc_note_pair_reuse(id);
                     if (req_frame != nullptr) {
                         req_frame->push_slot(req_frame->pairs_head, id);
                         req_frame->note_alloc(sizeof(Pair));
@@ -7107,7 +7098,9 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                             pair_reuse_freelist_.pop_back();
                             if (fid >= cur_pairs_n)
                                 continue;
-                            pair_on_freelist_.clear(fid);
+                            // Keep pair_on_freelist_ set while the slot sits
+                            // in free_buf; sweep must not reclaim it before
+                            // the TLAB writes and shades it. Consume clears it.
                             pair_workspace_reachable_.clear(fid);
                             if (sticky_eval_enabled()) [[unlikely]]
                                 sticky_pair_young_blocks_.mark_dirty(fid);
@@ -7122,6 +7115,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                         if (popped > 0) {
                             gc_tlab_refills_total_.fetch_add(1, std::memory_order_relaxed);
                             const std::size_t id = tlab->free_buf[--tlab->free_n];
+                            pair_on_freelist_.clear(id);
                             (void)pairs_.store_slot(PairSlotId::from_size(id), Pair{car, cdr});
                             pair_arena_owner_.set(id, owner_id);
                             if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
@@ -7174,6 +7168,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                                     ++tlab->pending_shared_allocs;
                                 ++tlab->pending_tlab_hits;
                                 tlab->unlock();
+                                if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                                    inc_gc_note_pair_reuse(id);
                                 if (req_frame != nullptr) {
                                     req_frame->push_slot(req_frame->pairs_head, id);
                                     req_frame->note_alloc(sizeof(Pair));
@@ -7243,6 +7239,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     pair_on_freelist_.clear(id);
     clear_pair_workspace_bit(id);
     note_inrange_pair_mint(id);
+    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+        inc_gc_note_pair_reuse(id);
     finish_pair_owner(id);
     return id;
 }
