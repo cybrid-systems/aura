@@ -3168,8 +3168,9 @@ JoinResult Fiber::join(Fiber* target, std::optional<std::uint64_t> timeout_ms) {
                 // the first resume.
                 int prev_affinity = -1;
                 const bool pinned = self->pin_to_running_worker(prev_affinity);
-                self->set_park_deadline_ms(static_cast<int>(park_ms));
+                // State Waiting before arming the deadline (see wait_fd).
                 self->set_state(FiberState::Waiting);
+                self->set_park_deadline_ms(static_cast<int>(park_ms));
                 Fiber::yield(YieldReason::BlockingIO);
                 self->clear_park_deadline();
                 int evfd = self->eventfd();

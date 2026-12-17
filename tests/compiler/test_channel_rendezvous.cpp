@@ -667,6 +667,67 @@ static void ac11_deep_copy_4763() {
     delete sched;
 }
 
+// ── Timed park deadline expiry race (dist wait_fd timeout hang) ──
+// Scheduler::take_expired_park_deadlines must not consume a live deadline
+// while its fiber is still Running (armed before entering Waiting). If the
+// worker is preempted past the deadline there, the old code popped the heap
+// entry without requeueing the fiber, so the subsequent park waited forever
+// (scheduler epoll idle, worker parked, waiting_count > 0, heap empty).
+static void ac_park_deadline_survives_expiry_before_waiting() {
+    std::println("\n--- timed park: expiry observed before the fiber enters Waiting ---");
+    auto* sched = new aura::serve::Scheduler(1);
+    sched->set_idle_auto_stop(false);
+    std::atomic<bool> entry_survived{false};
+    std::atomic<bool> fiber_done{false};
+    sched->spawn([&] {
+        auto* self = aura::serve::g_current_fiber;
+        if (self == nullptr) {
+            fiber_done.store(true, std::memory_order_release);
+            return;
+        }
+        // Deliberately publish the deadline while still Running, then let it
+        // elapse and run an expiry pass before the fiber sets Waiting/yields.
+        self->set_park_deadline_ms(1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        const auto now_ns =
+            static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                           std::chrono::steady_clock::now().time_since_epoch())
+                                           .count());
+        (void)sched->take_expired_park_deadlines_for_test(now_ns);
+        const bool survived = sched->park_deadline_heap_size_for_test() != 0;
+        entry_survived.store(survived, std::memory_order_release);
+        if (survived) {
+            self->set_state(aura::serve::FiberState::Waiting);
+            aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
+            self->clear_park_deadline();
+            self->set_state(aura::serve::FiberState::Running);
+        } else {
+            // Old behavior: the entry was discarded. Clear and finish without
+            // parking so the test fails cleanly instead of hanging.
+            self->clear_park_deadline();
+        }
+        fiber_done.store(true, std::memory_order_release);
+    });
+
+    std::atomic<bool> runner_done{false};
+    std::thread runner([&] {
+        sched->run();
+        runner_done.store(true, std::memory_order_release);
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!fiber_done.load(std::memory_order_acquire) &&
+           std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const bool completed = fiber_done.load(std::memory_order_acquire);
+    sched->stop();
+    runner.join();
+    (void)runner_done;
+    CHECK(completed, "timed park: fiber resumed from the expired deadline");
+    CHECK(entry_survived.load(std::memory_order_acquire),
+          "timed park: expiry pass keeps the deadline while the fiber is Running");
+    delete sched;
+}
+
 } // namespace
 
 int run_test_channel_rendezvous() {
@@ -685,6 +746,8 @@ int run_test_channel_rendezvous() {
     ac10_source_4744();
     // Issue #4763 — structured payloads are deep-copied on send.
     ac11_deep_copy_4763();
+    // Timed park deadline race — expiry while the fiber is not yet Waiting.
+    ac_park_deadline_survives_expiry_before_waiting();
     std::println("\n=== #2483 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

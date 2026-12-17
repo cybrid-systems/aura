@@ -3387,6 +3387,9 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                                           .count();
                         }
                         wait_ms = std::clamp<long long>(wait_ms, 1, 100);
+                        // State Waiting before arming the deadline (see
+                        // Scheduler::wait_fd).
+                        serve::g_current_fiber->set_state(serve::FiberState::Waiting);
                         serve::g_current_fiber->set_park_deadline_ms(static_cast<int>(wait_ms));
                         serve::Fiber::yield(serve::YieldReason::BlockingIO);
                         serve::g_current_fiber->clear_park_deadline();

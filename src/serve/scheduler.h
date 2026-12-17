@@ -259,6 +259,16 @@ public:
         return n;
     }
 
+    // Timed-park expiry test doors: expire deadlines at now_ns and report
+    // how many armed entries remain in the heap.
+    std::size_t take_expired_park_deadlines_for_test(std::uint64_t now_ns) {
+        return take_expired_park_deadlines(now_ns).size();
+    }
+    [[nodiscard]] std::size_t park_deadline_heap_size_for_test() const {
+        std::lock_guard<std::mutex> lock(park_deadlines_mutex_);
+        return park_deadlines_.size();
+    }
+
     // Issue #119: lookup a Fiber* by its ID. Returns nullptr
     // if no such fiber exists (either the fiber has been
     // destroyed, or the id was never valid). Used by the

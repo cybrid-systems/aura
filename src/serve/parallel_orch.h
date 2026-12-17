@@ -64,8 +64,9 @@ inline void gate_park_ms(std::uint32_t ms) noexcept {
     // batch parks it; keep it on the same worker across the park.
     int prev_affinity = -1;
     const bool pinned = self->pin_to_running_worker(prev_affinity);
-    self->set_park_deadline_ms(static_cast<int>(std::clamp<std::uint32_t>(ms, 1, 60000)));
+    // State Waiting before arming the deadline (see Scheduler::wait_fd).
     self->set_state(FiberState::Waiting);
+    self->set_park_deadline_ms(static_cast<int>(std::clamp<std::uint32_t>(ms, 1, 60000)));
     Fiber::yield(YieldReason::BlockingIO);
     self->clear_park_deadline();
     self->set_state(FiberState::Running);

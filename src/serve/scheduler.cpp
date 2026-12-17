@@ -595,11 +595,15 @@ std::vector<Fiber*> Scheduler::take_expired_park_deadlines(std::uint64_t now_ns)
         }
         if (top.deadline_ns > now_ns)
             break;
-        // Issue #5657: a waiter still inside yield (Waiting, queued_ set) is
-        // about to commit its park. Keep the entry instead of popping it:
-        // it is the only timeout wake, and the worker clears queued_ in the
-        // same resume-return path. Retry on the next IO turn.
-        if (fiber->state() == FiberState::Waiting && fiber->is_queued())
+        // A live deadline that has elapsed before the fiber is actually parked
+        // (state Running/Ready) must stay in the heap: the fiber may be
+        // preempted between arming the deadline and entering Waiting/yield.
+        // Dropping it here loses the only timeout wake and strands the fiber
+        // forever (the dist wait_read timeout hang). Keep the entry until the
+        // fiber parks or clears/re-arms it (which bumps the generation).
+        // Same rule for a waiter still inside yield: the worker clears
+        // queued_ in the resume-return path, and the next IO turn fires.
+        if (fiber->state() != FiberState::Waiting || fiber->is_queued())
             break;
         park_deadlines_.pop();
         // The mailbox recv re-runs its own deadline check after the resume;
@@ -2279,9 +2283,13 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
             fiber->cancel_io_park_handoff();
             return FdWaitStatus::Error;
         }
+        // Publish Waiting BEFORE arming the deadline. The scheduler's expiry
+        // pass keeps an expired entry only while the fiber is Waiting (queued
+        // here until the worker commits the park); arming while still Running
+        // lets a scheduling stall past the deadline make it discard the entry.
+        fiber->set_state(FiberState::Waiting);
         if (has_deadline)
             fiber->set_park_deadline_ms(remaining_ms);
-        fiber->set_state(FiberState::Waiting);
 
         if (entry->revents.load(std::memory_order_acquire) != 0 ||
             (cancel_check && cancel_check(cancel_ctx))) {
