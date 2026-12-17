@@ -347,7 +347,7 @@ export struct ReplaceTemplate {
     std::int64_t int_value = 0;
     std::string str_value;
     std::uint32_t child_index = 0;
-    std::vector<ReplaceTemplate> children;
+    std::vector<std::shared_ptr<ReplaceTemplate>> children;
 };
 
 // Result of a transform operation
@@ -461,7 +461,7 @@ ReplaceTemplate parse_rt(TokenStream& ts) {
             else if (op == "Coercion" || op == "CoercionNode")
                 r.tag = aura::ast::NodeTag::Coercion;
             while (!ts.end() && ts.t[ts.p] != ")")
-                r.children.push_back(parse_rt(ts));
+                r.children.push_back(std::make_shared<ReplaceTemplate>(parse_rt(ts)));
         }
         if (!ts.end() && ts.t[ts.p] == ")")
             ts.next();
@@ -503,8 +503,8 @@ inline aura::ast::NodeId TransformEngine::build_node(const ReplaceTemplate& tmpl
             return ast_.add_variable(pool_.intern(tmpl.str_value));
         case ReplaceTemplate::Kind::NewNode: {
             std::vector<aura::ast::NodeId> kids;
-            for (auto& c : tmpl.children)
-                kids.push_back(build_node(c));
+            for (const auto& c : tmpl.children)
+                kids.push_back(build_node(*c));
             if (kids.empty())
                 return {};
             switch (tmpl.tag) {

@@ -13464,6 +13464,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         const aura::ast::FlatAST* flat = nullptr;
         std::uint64_t flat_uid = 0;
         std::uint64_t flat_gen = 0;
+        aura::ast::NodeId node = aura::ast::NULL_NODE;
         aura::ast::SymId sym = aura::ast::INVALID_SYM;
         std::uint64_t top_gen = 0;
         std::uint64_t bind_n = 0;
@@ -13472,8 +13473,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         std::uint32_t aux = 0;
         types::EvalValue direct{};
     };
-    static thread_local VarResSite5066 tls_var_res_5066[16];
-    static thread_local std::uint32_t tls_var_res_next_5066 = 0;
+    static thread_local VarResSite5066 tls_var_res_5066[128];
+    auto var_res_slot = [](const aura::ast::FlatAST* flat, aura::ast::NodeId node,
+                           aura::ast::SymId sym) noexcept -> VarResSite5066& {
+        const auto uid = flat ? flat->name_res_uid() : 0;
+        auto h = (uid * 0x9e3779b97f4a7c15ULL) ^
+                 (static_cast<std::uint64_t>(node) * 0x94d049bb133111ebULL) ^
+                 (static_cast<std::uint64_t>(sym) * 0xbf58476d1ce4e5b9ULL);
+        h ^= h >> 32;
+        return tls_var_res_5066[h & 127u];
+    };
     const bool host_thread = aura::serve::g_current_fiber == nullptr;
     // Issue #4599 phase 3: same-pool SymId chain read for a Variable
     // visit — integer compares instead of the pool resolve, per-frame
@@ -13702,24 +13711,20 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         const auto fuid = f->name_res_uid();
         const auto bn = top_env().bindings_symid().size();
         const auto cn = cells_.size();
-        for (std::size_t i = 0; i < 16; ++i) {
-            const auto& s = tls_var_res_5066[i];
-            if (s.flat != f || s.flat_uid != fuid || s.flat_gen != fg || s.sym != v.sym_id ||
-                s.top_gen != tg || s.bind_n != bn || s.cells_n != cn)
-                continue;
-            if (s.kind == 1 && s.aux < primitives_.slot_count())
-                return FlatStep::ret(EvalResult(make_primitive(s.aux)));
-            if (s.kind == 2) {
-                if (s.aux < cells_.size()) {
-                    const auto cv = cells_.load_slot(CellSlotId::from_size(s.aux));
-                    if (!is_void(cv) || cell_nil_assigned(s.aux))
-                        return FlatStep::ret(EvalResult(cv));
-                }
-                break;
+        const auto& s = var_res_slot(f, current_id, v.sym_id);
+        if (s.flat != f || s.flat_uid != fuid || s.flat_gen != fg || s.node != current_id ||
+            s.sym != v.sym_id || s.top_gen != tg || s.bind_n != bn || s.cells_n != cn) {
+            // miss
+        } else if (s.kind == 1 && s.aux < primitives_.slot_count()) {
+            return FlatStep::ret(EvalResult(make_primitive(s.aux)));
+        } else if (s.kind == 2) {
+            if (s.aux < cells_.size()) {
+                const auto cv = cells_.load_slot(CellSlotId::from_size(s.aux));
+                if (!is_void(cv) || cell_nil_assigned(s.aux))
+                    return FlatStep::ret(EvalResult(cv));
             }
-            if (s.kind == 3)
-                return FlatStep::ret(EvalResult(s.direct));
-            break;
+        } else if (s.kind == 3) {
+            return FlatStep::ret(EvalResult(s.direct));
         }
     }
     // Issue #4731: the scan + append below are serialized on
@@ -13768,6 +13773,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             entry.flat = f;
             entry.flat_uid = f->name_res_uid();
             entry.flat_gen = static_cast<std::uint64_t>(f->generation());
+            entry.node = current_id;
             entry.sym = v.sym_id;
             entry.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
             entry.bind_n = top_env().bindings_symid().size();
@@ -13791,7 +13797,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 cacheable = true;
             }
             if (cacheable)
-                tls_var_res_5066[tls_var_res_next_5066++ & 15u] = entry;
+                var_res_slot(f, current_id, v.sym_id) = entry;
         }
         // Pre-deref binding: a cell id, not the cell's value.
         remember_resolved_var(current_id, v.sym_id, eval_env, *val);

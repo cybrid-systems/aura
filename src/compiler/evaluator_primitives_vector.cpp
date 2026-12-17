@@ -1545,7 +1545,12 @@ void RegSplitParts::register_vector_mutate_primitives(
             // Issue #2652: serialize hash probe + string key compare under multi-fiber
             // stats-bump (empty key / wrong counters when g_hash_tables races).
             std::scoped_lock hlock(ev.hash_tables_mutex());
-            std::scoped_lock slock(ev.alloc_storage_lock_);
+            // Issue #6043: scalar hash probes never dereference the pair/vector
+            // heaps, so they do not need the global alloc storage lock.
+            std::unique_lock<std::recursive_mutex> slock(ev.alloc_storage_lock_, std::defer_lock);
+            if (!(is_string(a[1]) || is_int(a[1]) || is_float(a[1]) || is_bool(a[1]) ||
+                  is_void(a[1])))
+                slock.lock();
             auto hidx = as_hash_idx(a[0]);
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return a.size() >= 3 ? a[2] : make_void();
@@ -1603,7 +1608,10 @@ void RegSplitParts::register_vector_mutate_primitives(
             if (a.size() < 2 || !is_hash(a[0]))
                 return make_bool(false);
             std::scoped_lock hlock(ev.hash_tables_mutex());
-            std::scoped_lock slock(ev.alloc_storage_lock_);
+            std::unique_lock<std::recursive_mutex> slock(ev.alloc_storage_lock_, std::defer_lock);
+            if (!(is_string(a[1]) || is_int(a[1]) || is_float(a[1]) || is_bool(a[1]) ||
+                  is_void(a[1])))
+                slock.lock();
             auto hidx = as_hash_idx(a[0]);
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return make_bool(false);
