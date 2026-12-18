@@ -7880,6 +7880,7 @@ public:
     // in the SoA arena (P0: legacy Closure::env pointer path removed;
     // env_id is the only capture handle).
     EnvId alloc_env_frame_from_env(const Env& e, EnvId parent_id = NULL_ENV_ID);
+    EnvId alloc_env_frame_slot_raw(EnvId parent_id, const Primitives* primitives, bool& is_reused);
     // Issue #4373: watermark of the closure-id allocator (next_id_).
     // The (eval …) primitive snapshots this before evaluating its string
     // so rehome_live_safe_top_captures_from can scope to exactly the
@@ -8356,7 +8357,7 @@ public:
     // Issue #3900: 16-way env-frame reader shards (coordination mutex
     // only; env_frames_ stays the structure SSOT). Closures-shard
     // pattern (#3867). Public for Env parent walks / mutation_boundary.
-    static constexpr std::size_t kEnvFramesShardCount = 16;
+    static constexpr std::size_t kEnvFramesShardCount = 64;
     [[nodiscard]] static constexpr std::size_t env_frame_shard_count() noexcept {
         return kEnvFramesShardCount;
     }
@@ -10048,12 +10049,12 @@ public:
     // closures shard while holding an env shard or env_frames_mtx_ is the
     // inversion TSan reported against scan_live_closures_for_linear_captures.
     // Likewise, never take an env shard while holding env_frames_mtx_.
-    struct EnvFramesShard {
+    struct alignas(64) EnvFramesShard {
         mutable std::shared_mutex mu;
     };
     [[nodiscard]] static std::size_t env_frame_shard_index(EnvId id) noexcept {
         return static_cast<std::size_t>((static_cast<std::uint64_t>(id) * 0x9E3779B97F4A7C15ULL) >>
-                                        60);
+                                        58);
     }
     std::array<EnvFramesShard, kEnvFramesShardCount> env_frame_shards_;
     // Issue #4717 step 2: stable-address slot store (root->page->block).

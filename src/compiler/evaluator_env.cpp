@@ -1955,12 +1955,13 @@ std::uint64_t Evaluator::current_thread_token() noexcept {
     return token;
 }
 
-aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitives* primitives) {
+aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
+                                                          const Primitives* primitives,
+                                                          bool& is_reused) {
     // Issue #4717 step 2: allocation fast path + Issue #6065 per-worker TLAB.
-    // Slot REUSE rewrites an already-published slot under that id's
-    // EnvFramesShard exclusive lock (Issue #4790), while EnvFrameTlab batches
-    // up to 32 reuse ids per env_frame_alloc_mtx_ acquisition and releases
-    // env_frame_alloc_mtx_ BEFORE taking the shard lock or cap_snap_mtx_.
+    // Issue #6074: split raw slot acquisition from shard restamp so
+    // alloc_env_frame_from_env acquires the shard unique_lock ONCE instead of
+    // twice and avoids unnecessary global cap_snap_mtx_ writes.
     static constexpr std::size_t kEnvFrameTlabBatch = 32;
     struct EnvFrameTlab {
         const Evaluator* owner = nullptr;
@@ -1970,43 +1971,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
     };
     static thread_local EnvFrameTlab tlab;
 
-    // Issue #4459: reuse a frame the tree-walker sweep cleared.
-    auto restamp_reused = [&](EnvId id) -> EnvId {
-        // Issue #4790: a reused slot is ALREADY PUBLISHED, so restamp under
-        // that id's EnvFramesShard unique lock (without holding
-        // env_frame_alloc_mtx_).
-        std::unique_lock<std::shared_mutex> wlock(
-            env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #4790
-        EnvFrame& fr = env_frames_[id];
-        fr.bindings_.clear();
-        fr.bindings_symid_.clear();
-        fr.bindings_linear_ownership_state_.clear();
-        fr.parent_id = parent_id;
-        fr.primitives_ = primitives;
-        fr.pool_ = nullptr;
-        // Issue #5059: reset every marker the reuse restamps.
-        fr.live_safe_top_ = false;
-        fr.version_ = defuse_version_.load(std::memory_order_acquire);
-        fr.env_gen_stamp_ = env_generation_;
-        fr.set_owner(this);
-        fr.set_tlab_spare(false);
-        const bool had_cap_snap = fr.take_has_cap_snap();
-        wlock.unlock(); // ends the #4790 shard critical section
-        if (had_cap_snap) {
-            // Issue #4448 / #6065: only take cap_snap_mtx_ when this frame
-            // actually had a cached CapSnapshot.
-            std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-            cap_snap_cache_.erase(id);
-            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
-        }
-        env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed); // Issue #5057 AC4
-        return id;
-    };
-
-    // Issue #6065: CLI thread-backend fibers are one OS thread per fiber, so a
-    // thread-local 32-slot batch would strand ~29 reuse ids when every fiber
-    // thread exits and each sweep would recount them as newly reclaimed
-    // (#4853/#5099). Scheduler workers and the long-lived host keep the TLAB.
     const bool ephemeral_thread_body =
         aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
     const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
@@ -2014,8 +1978,10 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
     if (!ephemeral_thread_body && !inc_active_fast && tlab.owner == this &&
         tlab.epoch == cur_epoch && tlab.count > 0) {
         const EnvId id = tlab.ids.at(--tlab.count);
-        if (id < env_frames_.size())
-            return restamp_reused(id);
+        if (id < env_frames_.size()) {
+            is_reused = true;
+            return id;
+        }
     }
 
     EnvId popped_id = NULL_ENV_ID;
@@ -2033,9 +1999,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
             tlab.count = 0;
         }
         if (inc_active || ephemeral_thread_body) {
-            // While incremental GC is active, never hand out a cached or
-            // freelist frame without calling inc_gc_note_frame_reuse(id)
-            // under env_frame_alloc_mtx_ right when the frame is allocated.
             while (!ephemeral_thread_body && tlab.count > 0) {
                 const EnvId id = tlab.ids.at(--tlab.count);
                 if (id < n_frames) {
@@ -2076,8 +2039,6 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
             }
         }
         if (popped_id == NULL_ENV_ID) {
-            // Issue #1384: construct the frame locally with version_ =
-            // current defuse_version_ BEFORE push_back.
             EnvFrame fr(parent_id, primitives, defuse_version_.load(std::memory_order_acquire));
             fr.env_gen_stamp_ = env_generation_;
             fr.set_owner(this);
@@ -2091,10 +2052,42 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
             if (id >= env_frame_on_freelist_.size())
                 env_frame_on_freelist_.resize(id + 1, 0);
             env_frame_on_freelist_[id] = 0;
+            is_reused = false;
             return id;
         }
     }
-    return restamp_reused(popped_id);
+    is_reused = true;
+    return popped_id;
+}
+
+aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitives* primitives) {
+    bool is_reused = false;
+    const EnvId id = alloc_env_frame_slot_raw(parent_id, primitives, is_reused);
+    if (!is_reused)
+        return id;
+    std::unique_lock<std::shared_mutex> wlock(
+        env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #4790
+    EnvFrame& fr = env_frames_[id];
+    fr.bindings_.clear();
+    fr.bindings_symid_.clear();
+    fr.bindings_linear_ownership_state_.clear();
+    fr.parent_id = parent_id;
+    fr.primitives_ = primitives;
+    fr.pool_ = nullptr;
+    fr.live_safe_top_ = false;
+    fr.version_ = defuse_version_.load(std::memory_order_acquire);
+    fr.env_gen_stamp_ = env_generation_;
+    fr.set_owner(this);
+    fr.set_tlab_spare(false);
+    const bool had_cap_snap = fr.take_has_cap_snap();
+    wlock.unlock();
+    if (had_cap_snap) {
+        std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
+        cap_snap_cache_.erase(id);
+        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+    }
+    env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed);
+    return id;
 }
 
 // Evaluator::alloc_env_frame_from_env — Issue #145 Phase 2.3.
@@ -2139,19 +2132,26 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     // only a REUSED id may carry the previous occupant's. Remember the size
     // before the alloc so the erase below can skip the global cap_snap lock
     // on the common (append) path.
-    const std::size_t frames_before = env_frames_size();
-    EnvId id = alloc_env_frame(pid);
+    // Issue #6074: acquire raw slot and perform restamp + bindings copy under
+    // ONE single shard unique_lock, eliminating the second shard write lock
+    // and avoiding unconditional global cap_snap_mtx_ writes on reused slots.
+    bool is_reused = false;
+    EnvId id = alloc_env_frame_slot_raw(pid, nullptr, is_reused);
     if (id == NULL_ENV_ID)
         return NULL_ENV_ID;
-    const bool fresh_id = static_cast<std::size_t>(id) >= frames_before;
-    // Issue #145 P0 follow-up: hold a shared lock while
-    // mutating the freshly-allocated frame. A concurrent
-    // alloc_env_frame on another thread (e.g. a fiber)
-    // could push_back and reallocate env_frames_'s map
-    // array, invalidating our `fr` reference.
     std::unique_lock<std::shared_mutex> wlock(
         env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #3900
     EnvFrame& fr = env_frames_[id];
+    bool had_cap_snap = false;
+    if (is_reused) {
+        fr.parent_id = pid;
+        fr.primitives_ = nullptr;
+        fr.live_safe_top_ = false;
+        fr.env_gen_stamp_ = env_generation_;
+        fr.set_tlab_spare(false);
+        had_cap_snap = fr.take_has_cap_snap();
+        env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed);
+    }
     // e is `const`, so .bindings()/.bindings_symid() return
     // std::span (const overload).
     auto bss = e.bindings_symid();
@@ -2208,7 +2208,8 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     // snapshot (or an empty one built in the window before this fill).
     // Drop it while the shard lock is held so the next materialize
     // rebuilds from these bindings. Fresh ids have no entry.
-    if (!fresh_id) {
+    wlock.unlock();
+    if (had_cap_snap) {
         std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
         cap_snap_cache_.erase(id);
         cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
