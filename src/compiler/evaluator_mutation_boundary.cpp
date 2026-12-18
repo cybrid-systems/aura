@@ -3316,7 +3316,9 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     // fiber can recurse into the workspace/closure lock ranks while the
     // guard still owns workspace and abort with EDEADLK (or wedge workers).
     // Real AST mutations still drain on their own boundary exit.
-    if (!nested_boundary && success && !cp.heap_slot_only) {
+    const bool ast_unchanged_for_hot_update =
+        !workspace_flat_ || workspace_flat_->mutation_log_size() <= cp.mutation_log_size;
+    if (!nested_boundary && success && !cp.heap_slot_only && !ast_unchanged_for_hot_update) {
         aura_hot_update_drain_pending_recovery(
             static_cast<std::uint8_t>(HotUpdateRegistry::DrainReason::BoundaryExit));
     }
@@ -3328,7 +3330,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     // also drives the deferred branch atomically (exchange-not-check);
     // this block preserves the legacy aura_reemit_aot_for_dirty counter
     // surface for existing test expectations.
-    if (!nested_boundary && success && !cp.heap_slot_only) {
+    if (!nested_boundary && success && !cp.heap_slot_only && !ast_unchanged_for_hot_update) {
         auto& reg = hot_update_registry();
         if (reg.has_deferred_reemit() || reg.last_region_mask_from_dirty() != 0) {
             aura_bump_reemit_auto_drain_on_boundary_exit_total();
