@@ -17586,7 +17586,7 @@ void Evaluator::eval_flat_sample_memory() {
     }
 }
 
-void Evaluator::sample_heap_budget(bool force, bool stride_checked) {
+void Evaluator::sample_heap_budget(bool force) {
     if (force) {
         // A native/IR/scheduler caller may arrive far more often than a node
         // visit; one /proc read per 5 ms is enough to feed the pacer.
@@ -17594,7 +17594,7 @@ void Evaluator::sample_heap_budget(bool force, bool stride_checked) {
         if (now_us - t_gc_budget_force_sample_us < 5'000)
             return;
         t_gc_budget_force_sample_us = now_us;
-    } else if (!stride_checked && (++t_gc_budget_poll_tick & 0x3FF) != 0) {
+    } else if ((++t_gc_budget_poll_tick & 0x3FF) != 0) {
         return;
     }
     const auto budget = aura::heap_budget::snapshot();
@@ -17710,20 +17710,11 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // Issue #4713: this visit-entry pair is the walker back-edge. One
     // safepoint per node is the park; the second pair used to repeat the
     // same two loads on the miss path (Issue #5532).
-    // Issue #6051: batch safepoint / preemption / budget / pending polls on a
-    // visit tick instead of paying all four atomics on every node.
-    static thread_local std::uint32_t node_visit_poll = 0;
-    const std::uint32_t visit_tick = ++node_visit_poll;
-    if ((visit_tick & 0x7u) == 0)
-        tw_stw_safepoint();
-    // Issue #6019: sample the cooperative scheduler timeslice once per
-    // 256 node visits; the hook yields at most once per ~1ms.
-    if ((visit_tick & 0xFFu) == 0)
+    tw_stw_safepoint();
+    static thread_local std::uint32_t sched_preempt_poll = 0;
+    if ((++sched_preempt_poll & 0xFFu) == 0)
         aura_scheduler_fiber_preempt_poll();
-    // Issue #5742 / #5927: one budget sample every 1024 visits (plus the
-    // IR / scheduler / JIT call sites that never reach this back-edge).
-    if ((visit_tick & 0x3FFu) == 0)
-        sample_heap_budget(false, /*stride_checked=*/true);
+    sample_heap_budget();
     // Issue #5729: the allocation window is the primary trigger; the
     // process-global pending flag is polled on a stride so a sibling loop
     // that allocates nothing still serves a sweep a fiber exit asked for.
@@ -17733,7 +17724,7 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // window and its private frame would only grow.
     if (tw_reclaim_due()) {
         maybe_reclaim_tw_unreachable();
-    } else if ((visit_tick % kTwPendingPollStride) == 0) {
+    } else if (((++t_tw_pending_poll) % kTwPendingPollStride) == 0) {
         maybe_graduate_fiber_private_heap();
         if (aura_gc_pending_reclaim() ||
             gc_budget_idle_reclaim_pending_.load(std::memory_order_relaxed))
@@ -17800,18 +17791,9 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     if (std::exchange(cur.direct_body_same_flat_pool, false)) {
         // both already bound by the caller's prepare
     } else {
-        // Issue #6051: avoid repeating the TLS cache probes when the same
-        // flat/pool is already bound on this thread.
-        auto& ctx = eval_ctx();
-        const auto pool_gen = p ? p->intern_epoch() : 0;
-        const bool pool_same = sym_intern_pool_ctx() == p && intern_pool_gen_ctx() == pool_gen &&
-                               ctx.string_intern_cache && ctx.keyword_intern_cache;
-        const bool flat_same = float_intern_flat_ctx() == f && ctx.float_intern_cache;
-        if (!pool_same)
-            bind_sym_intern_pool(p);
+        bind_sym_intern_pool(p);
         // Issue #4524: float literal intern is flat-scoped (node ids).
-        if (!flat_same)
-            bind_float_intern_flat(f);
+        bind_float_intern_flat(f);
     }
     if (current_id == aura::ast::NULL_NODE)
         return EvalResult(make_void());

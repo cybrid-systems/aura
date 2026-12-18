@@ -7470,7 +7470,7 @@ public:
     // this every 1024 visits; the IR stride, scheduler slices and JIT float
     // mints call it too (force = at most one per 5 ms), so a native/IR loop
     // that never returns to the walker still feeds budget pressure.
-    void sample_heap_budget(bool force = false, bool stride_checked = false);
+    void sample_heap_budget(bool force = false);
     void force_reclaim_on_budget_exceeded(std::uint64_t budget_bytes, std::uint64_t aura_rss);
     // Issue #5927 AC: expose the #5922 force path to a unit test that injects
     // a bad_alloc from the reclaim (the RAII guard must still reset).
