@@ -4138,6 +4138,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             cell_on_freelist_eval_.resize(n_cells, 0);
         cell_reuse_eval_.clear();
         const auto cell_n = std::min(n_cells, cells_.size());
+        cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
         // Issue #4474: reachable counts drive the dynamic reclaim triggers.
         std::size_t live_cells = 0;
         std::size_t live_pairs = 0;
@@ -5528,6 +5529,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         st.set_satb_active(true);
         inc_gc_marking_.store(true, std::memory_order_release);
         inc_gc_active_.store(true, std::memory_order_release);
+        cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 
         aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0,
                                          aura::gc_trace::now_steady_us(), roots_w0,
@@ -6878,6 +6880,7 @@ void Evaluator::abandon_file_heap_freelists() {
     vector_on_freelist_.clear();
     cell_reuse_eval_.clear();
     cell_on_freelist_eval_.clear();
+    cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 }
 
 void Evaluator::abandon_vector_reuse_freelist() {
@@ -6898,6 +6901,7 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
     if (cell_on_freelist_eval_.size() > cells_n)
         cell_on_freelist_eval_.resize(cells_n);
     std::erase_if(cell_reuse_eval_, [cells_n](std::size_t id) { return id >= cells_n; });
+    cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 }
 
 // Issue #5781 / #5740: native car/cdr of an interpreter pair. PairHeap blocks

@@ -882,7 +882,7 @@ std::optional<std::string> RegSplitParts::datum_print(Evaluator& ev, const EvalV
     }
     if (types::is_symbol(v)) {
         const auto idx = types::as_symbol_idx(v);
-        std::scoped_lock lock(ev.symbol_table_mtx_);
+        std::shared_lock<std::shared_mutex> lock(ev.symbol_table_mtx_);
         if (idx >= ev.symbol_table_.size())
             return std::nullopt;
         return ev.symbol_table_[idx];

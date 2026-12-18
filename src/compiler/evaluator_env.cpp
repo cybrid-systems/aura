@@ -1955,6 +1955,10 @@ std::uint64_t Evaluator::current_thread_token() noexcept {
     return token;
 }
 
+bool Evaluator::is_ephemeral_fiber_thread() const noexcept {
+    return aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
+}
+
 aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
                                                           const Primitives* primitives,
                                                           bool& is_reused) {

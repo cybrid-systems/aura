@@ -3748,7 +3748,7 @@ public:
         return keyword_table_;
     }
     [[nodiscard]] std::vector<std::string> symbol_table_snapshot() const {
-        std::scoped_lock lock(symbol_table_mtx_);
+        std::shared_lock<std::shared_mutex> lock(symbol_table_mtx_);
         return symbol_table_;
     }
     std::span<const std::string> keyword_table() const { return keyword_table_; }
@@ -3761,12 +3761,50 @@ public:
     // lookup keys on the text, never on a pool-local SymId. Thread-safe —
     // the tier's native code and fiber bodies both intern.
     [[nodiscard]] types::EvalValue intern_symbol(std::string_view name) {
-        std::scoped_lock lock(symbol_table_mtx_);
-        if (auto it = symbol_index_.find(name); it != symbol_index_.end())
+        // Issue #6075: per-thread 256-entry direct-mapped cache + shared_mutex
+        // read fast path. symbol_table_ is append-only per Evaluator, keyed by
+        // unique symbol_table_uid_ so recycled Evaluator addresses never alias.
+        struct SymTlsEntry6075 {
+            std::uint64_t uid = 0;
+            std::uint64_t hash = 0;
+            std::uint64_t sidx = 0;
+            std::string key;
+        };
+        static constexpr std::size_t kSymTlsSize = 256;
+        static thread_local std::array<SymTlsEntry6075, kSymTlsSize> tls_sym{};
+        std::uint64_t h = 14695981039346656037ULL;
+        for (unsigned char c : name) {
+            h ^= c;
+            h *= 1099511628211ULL;
+        }
+        auto& slot = tls_sym[(h ^ (h >> 16)) & (kSymTlsSize - 1)];
+        if (slot.uid == symbol_table_uid_ && slot.hash == h && slot.key == name) [[likely]]
+            return types::make_symbol(slot.sidx);
+        {
+            std::shared_lock<std::shared_mutex> rlock(symbol_table_mtx_);
+            if (auto it = symbol_index_.find(name); it != symbol_index_.end()) {
+                slot.uid = symbol_table_uid_;
+                slot.hash = h;
+                slot.sidx = it->second;
+                slot.key.assign(name);
+                return types::make_symbol(it->second);
+            }
+        }
+        std::unique_lock<std::shared_mutex> wlock(symbol_table_mtx_);
+        if (auto it = symbol_index_.find(name); it != symbol_index_.end()) {
+            slot.uid = symbol_table_uid_;
+            slot.hash = h;
+            slot.sidx = it->second;
+            slot.key.assign(name);
             return types::make_symbol(it->second);
+        }
         auto sidx = static_cast<std::uint64_t>(symbol_table_.size());
         symbol_table_.emplace_back(name);
         symbol_index_.emplace(symbol_table_.back(), sidx);
+        slot.uid = symbol_table_uid_;
+        slot.hash = h;
+        slot.sidx = sidx;
+        slot.key.assign(name);
         return types::make_symbol(sidx);
     }
     // Issue #4321: intern :foo. Reuse an existing slot so identity
@@ -7881,6 +7919,7 @@ public:
     // env_id is the only capture handle).
     EnvId alloc_env_frame_from_env(const Env& e, EnvId parent_id = NULL_ENV_ID);
     EnvId alloc_env_frame_slot_raw(EnvId parent_id, const Primitives* primitives, bool& is_reused);
+    [[nodiscard]] bool is_ephemeral_fiber_thread() const noexcept;
     // Issue #4373: watermark of the closure-id allocator (next_id_).
     // The (eval …) primitive snapshots this before evaluating its string
     // so rehome_live_safe_top_captures_from can scope to exactly the
@@ -8830,6 +8869,25 @@ private:
             const auto cell_id = static_cast<std::size_t>(req_frame->cell_tlab_take());
             return publish_cell(cell_id);
         }
+        // Issue #6075: per-worker 64-cell TLAB for non-RequestArena paths
+        // (eliminates per-cell alloc_storage_lock_ contention across fibers).
+        static constexpr std::size_t kWorkerCellTlabBatch = 64;
+        struct WorkerCellTlab {
+            const Evaluator* owner = nullptr;
+            std::uint64_t epoch = 0;
+            std::array<std::size_t, kWorkerCellTlabBatch> ids{};
+            std::size_t count = 0;
+        };
+        static thread_local WorkerCellTlab wtlab;
+        const bool ephemeral_thread_body = is_ephemeral_fiber_thread();
+        const std::uint64_t cur_epoch = cell_tlab_epoch_.load(std::memory_order_acquire);
+        const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
+        if (req_frame == nullptr && !ephemeral_thread_body && !inc_active_fast &&
+            wtlab.owner == this && wtlab.epoch == cur_epoch && wtlab.count > 0) {
+            const auto cell_id = wtlab.ids.at(--wtlab.count);
+            if (cell_id < cells_.size())
+                return publish_cell(cell_id);
+        }
         const std::scoped_lock lock(alloc_storage_lock_);
         if (req_frame != nullptr && !req_frame->cell_tlab_has_item()) {
             const auto capacity = req_frame->cell_tlab_capacity();
@@ -8876,6 +8934,56 @@ private:
             req_frame->cell_tlab_commit(reserved);
             if (reserved > 0) {
                 const auto cell_id = static_cast<std::size_t>(req_frame->cell_tlab_take());
+                return publish_cell(cell_id);
+            }
+        }
+        const std::uint64_t locked_epoch = cell_tlab_epoch_.load(std::memory_order_acquire);
+        const bool inc_active_locked = inc_gc_active_.load(std::memory_order_acquire);
+        if (req_frame == nullptr && !ephemeral_thread_body && !inc_active_locked) {
+            if (wtlab.owner != this || wtlab.epoch != locked_epoch) {
+                wtlab.owner = this;
+                wtlab.epoch = locked_epoch;
+                wtlab.count = 0;
+            }
+            while (wtlab.count < kWorkerCellTlabBatch && !cell_reuse_eval_.empty()) {
+                const auto cell_id = cell_reuse_eval_.back();
+                cell_reuse_eval_.pop_back();
+                if (cell_id >= cells_.size())
+                    continue;
+                if (cell_id < cell_on_freelist_eval_.size())
+                    cell_on_freelist_eval_[cell_id] = 0;
+                (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
+                cell_nil_assigned_.clear(cell_id);
+                cell_linear_tracked_.clear(cell_id);
+                cell_linear_moved_.clear(cell_id);
+                clear_workspace_cell_bit(cell_id);
+                if (cell_arena_owner_.size() <= cell_id)
+                    cell_arena_owner_.resize(cell_id + 1, 0);
+                cell_arena_owner_[cell_id] = 0;
+                wtlab.ids.at(wtlab.count++) = cell_id;
+            }
+            if (wtlab.count < kWorkerCellTlabBatch) {
+                const auto start = cells_.size();
+                const auto want = kWorkerCellTlabBatch - wtlab.count;
+                cells_.resize(start + want);
+                if (cell_on_freelist_eval_.size() < start + want)
+                    cell_on_freelist_eval_.resize(start + want, 0);
+                if (cell_arena_owner_.size() < start + want)
+                    cell_arena_owner_.resize(start + want, 0);
+                for (std::size_t offset = 0; offset < want; ++offset) {
+                    const auto cell_id = start + offset;
+                    (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
+                    cell_on_freelist_eval_[cell_id] = 0;
+                    cell_nil_assigned_.clear(cell_id);
+                    cell_linear_tracked_.clear(cell_id);
+                    cell_linear_moved_.clear(cell_id);
+                    clear_workspace_cell_bit(cell_id);
+                    cell_arena_owner_[cell_id] = 0;
+                    wtlab.ids.at(wtlab.count++) = cell_id;
+                }
+            }
+            if (wtlab.count > 0) {
+                const auto cell_id = wtlab.ids.at(--wtlab.count);
                 return publish_cell(cell_id);
             }
         }
@@ -9856,6 +9964,7 @@ private:
     // Issue #4459: dead evaluator cells. The monotonic buffer does not
     // shrink; reuse stops cells_.size() from tracking the loop.
     std::vector<std::size_t> cell_reuse_eval_;
+    std::atomic<std::uint64_t> cell_tlab_epoch_{1};
     // Issue #5909: slot pins read by the sweeps (see GcPinRegistry).
     std::shared_ptr<GcPinRegistry> gc_pin_registry_ = std::make_shared<GcPinRegistry>();
     std::vector<std::uint8_t> cell_on_freelist_eval_;
@@ -12093,7 +12202,9 @@ private:
     // Symbols are interned from the JIT'd path and from fiber bodies, so the
     // table append + index insert are serialized (keyword_table_ predates
     // that requirement; atoms are far more frequent than keywords).
-    mutable std::mutex symbol_table_mtx_;
+    mutable std::shared_mutex symbol_table_mtx_;
+    static inline std::atomic<std::uint64_t> next_symbol_table_uid_{1};
+    std::uint64_t symbol_table_uid_{next_symbol_table_uid_.fetch_add(1, std::memory_order_relaxed)};
     // Issue #4731: the keyword table had no such guard. It is Evaluator-global
     // and every fiber body (plus the JIT tier hook) interns into it, so the
     // old unsynchronized scan + push_back ran _M_realloc_append on two
