@@ -3648,6 +3648,10 @@ add_dependencies(all_test_issue_targets test_lock_order_closures_env)
 aura_add_issue_test(test_scan_skip_freed_closures)
 aura_issue_test_link_llvm_jit(test_scan_skip_freed_closures)
 add_dependencies(all_test_issue_targets test_scan_skip_freed_closures)
+# Issue #6068: global Tier JIT ineligible cache across worker threads.
+aura_add_issue_test(test_tier_ineligible_cache)
+aura_issue_test_link_light(test_tier_ineligible_cache)
+add_dependencies(all_test_issue_targets test_tier_ineligible_cache)
 
 
 # Issue #2527: mutate:query-and-replace-batch sugar primitive (single Guard

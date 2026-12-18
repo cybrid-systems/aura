@@ -7936,7 +7936,87 @@ public:
         std::unordered_map<std::string, std::pair<std::uint32_t, types::EvalValue>> self_cell;
         // Issue #5969: named-let loop bodies, keyed by defining flat/node.
         std::unordered_map<TwLoopKey4682, TwLoopEntry4682, TwLoopKeyHash4682> loops;
+        // Issue #6068: L1 per-thread direct-mapped negative cache for bodies
+        // already proven ineligible on any worker thread (zero locks/atomics).
+        struct IneligibleTlsSlot6068 {
+            const CompilerService* svc = nullptr;
+            const void* flat = nullptr;
+            std::uint32_t body_id = 0;
+            std::uint8_t kind = 0;
+            std::uint64_t lv = 0;
+            std::uint64_t gen = 0;
+        };
+        static constexpr std::size_t kIneligibleTlsCap6068 = 256;
+        std::array<IneligibleTlsSlot6068, kIneligibleTlsCap6068> ineligible_tls{};
     };
+    struct TwIneligibleKey6068 {
+        const void* flat = nullptr;
+        std::uint32_t body_id = 0;
+        std::uint8_t kind = 0; // 0 = top-level tw_tier_try_4682_, 1 = loop tw_loop_tier_try_4682_
+        std::uint64_t lv = 0;
+        std::uint64_t gen = 0;
+        bool operator==(const TwIneligibleKey6068&) const = default;
+    };
+    struct TwIneligibleKeyHash6068 {
+        std::size_t operator()(const TwIneligibleKey6068& k) const noexcept {
+            std::size_t h = std::hash<const void*>{}(k.flat);
+            h ^=
+                static_cast<std::size_t>(k.body_id) * 0x9e3779b97f4a7c15ULL + (h << 6U) + (h >> 2U);
+            h ^= static_cast<std::size_t>(k.lv) * 0xbf58476d1ce4e5b9ULL + (h << 6U) + (h >> 2U);
+            h ^= static_cast<std::size_t>(k.gen) * 0x94d049bb133111ebULL + (h << 6U) + (h >> 2U);
+            h ^= static_cast<std::size_t>(k.kind) + 0x9e3779b9ULL;
+            return h;
+        }
+    };
+    static constexpr std::size_t kTwIneligibleGlobalCap6068 = 8192;
+
+    [[nodiscard]] bool tw_ineligible_tls_hit_6068_(const void* flat, std::uint32_t body_id,
+                                                   std::uint64_t lv, std::uint64_t gen,
+                                                   std::uint8_t kind) const noexcept {
+        const TwIneligibleKey6068 key{flat, body_id, kind, lv, gen};
+        const std::size_t idx =
+            TwIneligibleKeyHash6068{}(key) & (TwTierState4682::kIneligibleTlsCap6068 - 1U);
+        const auto& ts = tw_state_4682_().ineligible_tls[idx];
+        return ts.svc == this && ts.flat == flat && ts.body_id == body_id && ts.kind == kind &&
+               ts.lv == lv && ts.gen == gen;
+    }
+
+    [[nodiscard]] bool tw_ineligible_global_hit_6068_(const void* flat, std::uint32_t body_id,
+                                                      std::uint64_t lv, std::uint64_t gen,
+                                                      std::uint8_t kind) const {
+        if (tw_ineligible_count_6068_.load(std::memory_order_relaxed) == 0)
+            return false;
+        const TwIneligibleKey6068 key{flat, body_id, kind, lv, gen};
+        bool found = false;
+        {
+            std::shared_lock<std::shared_mutex> lk(tw_ineligible_mu_6068_);
+            found = tw_ineligible_6068_.contains(key);
+        }
+        if (found) {
+            const std::size_t idx =
+                TwIneligibleKeyHash6068{}(key) & (TwTierState4682::kIneligibleTlsCap6068 - 1U);
+            tw_state_4682_().ineligible_tls[idx] =
+                TwTierState4682::IneligibleTlsSlot6068{this, flat, body_id, kind, lv, gen};
+        }
+        return found;
+    }
+
+    void tw_ineligible_record_6068_(const void* flat, std::uint32_t body_id, std::uint64_t lv,
+                                    std::uint64_t gen, std::uint8_t kind) {
+        const TwIneligibleKey6068 key{flat, body_id, kind, lv, gen};
+        const std::size_t idx =
+            TwIneligibleKeyHash6068{}(key) & (TwTierState4682::kIneligibleTlsCap6068 - 1U);
+        tw_state_4682_().ineligible_tls[idx] =
+            TwTierState4682::IneligibleTlsSlot6068{this, flat, body_id, kind, lv, gen};
+        std::unique_lock<std::shared_mutex> lk(tw_ineligible_mu_6068_);
+        if (tw_ineligible_gen_6068_ != gen ||
+            tw_ineligible_6068_.size() >= kTwIneligibleGlobalCap6068) {
+            tw_ineligible_6068_.clear();
+            tw_ineligible_gen_6068_ = gen;
+        }
+        tw_ineligible_6068_.insert(key);
+        tw_ineligible_count_6068_.store(tw_ineligible_6068_.size(), std::memory_order_relaxed);
+    }
     static TwTierState4682& tw_state_4682_() {
         static thread_local TwTierState4682 state;
         return state;
@@ -7986,6 +8066,25 @@ public:
     // Issue #4705: stop+join the background workers before a hard process
     // exit. Idempotent: the tier worker refuses new jobs once stopped, so
     // a second call is a no-op.
+    // Issue #6068: read-only Tier JIT counters for observability and tests.
+    [[nodiscard]] std::uint64_t tier_ineligible_stat_4682() const noexcept {
+        return tier_stats_4682_.ineligible.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t tier_queued_stat_4682() const noexcept {
+        return tier_stats_4682_.queued.load(std::memory_order_relaxed);
+    }
+    void record_tw_ineligible_for_test_6068(const void* flat, std::uint32_t body_id,
+                                            std::uint64_t lv, std::uint64_t gen,
+                                            std::uint8_t kind) {
+        tw_ineligible_record_6068_(flat, body_id, lv, gen, kind);
+    }
+    [[nodiscard]] bool is_tw_ineligible_for_test_6068(const void* flat, std::uint32_t body_id,
+                                                      std::uint64_t lv, std::uint64_t gen,
+                                                      std::uint8_t kind) const {
+        return tw_ineligible_tls_hit_6068_(flat, body_id, lv, gen, kind) ||
+               tw_ineligible_global_hit_6068_(flat, body_id, lv, gen, kind);
+    }
+
     void quiesce_background_workers() noexcept {
         if (tier_worker_4682_)
             tier_worker_4682_->stop_and_join();
@@ -8267,6 +8366,13 @@ public:
                                                            std::span<const types::EvalValue> args) {
         if (name.empty() || env_id == NULL_ENV_ID || flat == nullptr || pool == nullptr)
             return std::nullopt;
+        const std::uint64_t bind_gen = evaluator_.top_bind_generation();
+        if (tw_ineligible_tls_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/1) ||
+            tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/1)) {
+            if (types::is_closure(fnv))
+                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+            return std::nullopt;
+        }
         const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
         const auto* cp = static_cast<const aura::ast::StringPool*>(pool);
         // Issue #6044: this walk can run on a stale workspace closure whose
@@ -8296,8 +8402,12 @@ public:
                 loop_lambda = cf->parent_of(loop_lambda);
             }
             if (loop_lambda == aura::ast::NULL_NODE || loop_lambda >= cf->size() ||
-                cf->tag(loop_lambda) != aura::ast::NodeTag::Lambda)
+                cf->tag(loop_lambda) != aura::ast::NodeTag::Lambda) {
+                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
+                if (types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 return std::nullopt;
+            }
             auto cur = loop_lambda;
             for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
                 if (cur >= cf->size())
@@ -8308,18 +8418,28 @@ public:
                 }
                 cur = cf->parent_of(cur);
             }
-            if (def == aura::ast::NULL_NODE)
+            if (def == aura::ast::NULL_NODE) {
+                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
+                if (types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 return std::nullopt;
+            }
         }
         // A letrec loop has its own cell in the captured env and that cell
         // currently holds this closure; anything else is not this shape.
         const auto raw_self = evaluator_.lookup_raw_by_name_chain(env_id, name);
-        if (!raw_self || !types::is_cell(*raw_self))
+        if (!raw_self || !types::is_cell(*raw_self)) {
+            if (types::is_closure(fnv))
+                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
             return std::nullopt;
+        }
         auto& cells = evaluator_.cells();
         const auto self_cell = types::as_cell_id(*raw_self);
-        if (self_cell >= cells.size() || cells[self_cell] != fnv)
+        if (self_cell >= cells.size() || cells[self_cell] != fnv) {
+            if (types::is_closure(fnv))
+                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
             return std::nullopt;
+        }
         TwLoopKey4682 key{flat, def, lv, std::string(name)};
         if (tw_state_4682_().loops.size() >= 256)
             tw_state_4682_().loops.clear(); // bounded: one entry per hot loop body
@@ -8329,10 +8449,14 @@ public:
             if (!tw_loop_prepare_4682_(*cf, *cp, loop_lambda, def, name, e, flat_generation)) {
                 e.func_id = UINT32_MAX;
                 e.module.reset();
+                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
             }
         }
-        if (!e.module || e.func_id == UINT32_MAX)
+        if (!e.module || e.func_id == UINT32_MAX) {
+            if (types::is_closure(fnv))
+                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
             return std::nullopt;
+        }
         if (!e.slot)
             e.slot = std::make_shared<TierSlot4682>();
         auto slot_ref = e.slot; // the per-thread map may rehash under a nested call
@@ -8370,6 +8494,9 @@ public:
                 job != nullptr && job->self_calls > 0 && slot.self_cell != UINT32_MAX;
             if (!shape_ok) {
                 slot.state.store(3, std::memory_order_release);
+                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
+                if (types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
                 if (tier_jit_trace_4682_()) {
                     if (!job)
@@ -8455,13 +8582,23 @@ public:
             std::shared_ptr<TierSlot4682> slot;
         };
         static thread_local std::array<TwFast4682, 64> tw_fast_4682;
+        const std::uint64_t bind_gen = evaluator_.top_bind_generation();
         auto& fast = tw_fast_4682[fnv.val & 63u];
         if (fast.slot && fast.fn == fnv.val && fast.flat == flat && fast.body == body_id &&
-            fast.lv == lv && fast.gen == evaluator_.top_bind_generation()) {
-            if (fast.slot->state.load(std::memory_order_acquire) != 3) {
-                if (fast.slot->fn.load(std::memory_order_acquire))
-                    return tier_run_native_4682_(*fast.slot, fnv, args);
+            fast.lv == lv && fast.gen == bind_gen) {
+            const int fast_state = fast.slot->state.load(std::memory_order_acquire);
+            if (fast_state == 3) {
+                if (types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                return std::nullopt;
             }
+            if (fast.slot->fn.load(std::memory_order_acquire))
+                return tier_run_native_4682_(*fast.slot, fnv, args);
+        }
+        if (tw_ineligible_tls_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
+            if (types::is_closure(fnv))
+                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+            return std::nullopt;
         }
         // Issue #5969: a named-let loop closure is not a top-level binding.
         // Its body is compiled as one function whose captured values are
@@ -8533,8 +8670,20 @@ public:
                     evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 return std::nullopt;
             }
+            if (tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
+                slot.state.store(3, std::memory_order_release);
+                if (types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                return std::nullopt;
+            }
             if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
+            if (tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
+                slot.state.store(3, std::memory_order_release);
+                if (types::is_closure(fnv))
+                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                return std::nullopt;
+            }
             const std::string nm(name);
             auto job = tw_tier_lower_4682_(nm, fnv, slot, flat, pool, body_id);
             // Issue #5951: a non-recursive hot closure has self_calls == 0 and
@@ -8547,6 +8696,7 @@ public:
                                    (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
+                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/0);
                 if (types::is_closure(fnv))
                     evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
@@ -11369,6 +11519,11 @@ private:
     // Issue #4682 (6b): tier stats + worker (worker joins in its dtor).
     TierStats4682 tier_stats_4682_;
     std::unique_ptr<TierWorker4682> tier_worker_4682_;
+    // Issue #6068: cross-thread global ineligible body cache.
+    mutable std::shared_mutex tw_ineligible_mu_6068_;
+    std::uint64_t tw_ineligible_gen_6068_ = 0;
+    std::unordered_set<TwIneligibleKey6068, TwIneligibleKeyHash6068> tw_ineligible_6068_;
+    std::atomic<std::size_t> tw_ineligible_count_6068_{0};
     // Issue #4357: next id for bind_function_define_via_ir. Starts at the
     // high-bit base; each persistent interpreter consumes a disjoint span.
     // Issue #4717: atomic + max-publisher. Dispatch runs a body with the

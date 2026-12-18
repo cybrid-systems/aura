@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 993 | Preferred destination suites |
-| **Total scanned** | **993** | |
+| `tests/core/test_*.cpp` | 994 | Preferred destination suites |
+| **Total scanned** | **994** | |
 
 ### Related artifacts
 
@@ -36,7 +36,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 109 | 109 | P0 — well-contained, batch drivers already exist |
-| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 292 | 292 | P0 — high volume; strong domain suite foothold |
+| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 293 | 293 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 121 | 121 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 34 | 34 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
@@ -1119,6 +1119,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/orch/test_tenant_scope_soft.cpp`
 - `tests/compiler/test_test_strategy.cpp`
 - `tests/compiler/test_tier_dispatch.cpp`
+- `tests/compiler/test_tier_ineligible_cache.cpp`
 - `tests/compiler/test_timeout_repair_rich_roots.cpp`
 - `tests/core/test_transaction_guard.cpp`
 - `tests/compiler/test_tree_walker_fallback_strict.cpp`
@@ -1333,13 +1334,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_type_registry_checkpoint.cpp` (—) [domain_suite, theme_compiler] — Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
-### `mutation_dirty` — Mutation / dirty propagation / provenance (292)
+### `mutation_dirty` — Mutation / dirty propagation / provenance (293)
 
 **Target:** tests/core/test_mutation_boundary_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P0 — high volume; strong domain suite foothold
 
-#### domain/ (292)
+#### domain/ (293)
 
 - `tests/compiler/test_abort_ir_cache_fence_first.cpp` (—) [large, domain_suite, theme_compiler] — AC1: All 3 abort entry points in evaluator_mutation_boundary.cpp
 - `tests/core/test_add_node_builder_contract.cpp` (—) [domain_suite, theme_core] — AC1: single-threaded add_* path unchanged (builders work)
@@ -1611,6 +1612,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_summary_recompute_sym.cpp` (—) [domain_suite, theme_core] — AC1: recompute(pool) sets keyword + query:/mutate: bits
 - `tests/core/test_tag_arity_index_lock.cpp` (—) [domain_suite, theme_core] — AC1: find_by_tag_arity under shared map lock (after ensure)
 - `tests/core/test_tenant_isolation_enforcement.cpp` (—) [large, domain_suite, theme_core] — capability cross-tenant grant, provenance deny, Strict sandbox link,
+- `tests/compiler/test_tier_ineligible_cache.cpp` (—) [small, domain_suite, theme_compiler] — judgments across worker threads and invalidates on bind generation change.
 - `tests/compiler/test_tweak_literal_audit_consistency.cpp` (—) [domain_suite, theme_compiler] — AC1: lockless + public cite #2799; MutationSoAField::IntVal
 - `tests/compiler/test_type_dirty_cone_dep_graph.cpp` (—) [domain_suite, theme_compiler] — AC1: Mutate callee B → type cone of callers + IR cascade share
 - `tests/compiler/test_type_dirty_txn_order.cpp` (—) [domain_suite, theme_compiler] — AC1: Source-cite single ordered sequence on all production partial paths
