@@ -8,10 +8,10 @@
 #include <mutex>
 #include <vector>
 
-// Issue #6008: the hash registry (g_hash_tables / g_hash_tenants /
-// g_hash_layout_flags / g_hash_workspace_reachable) is process-global, so
-// every Evaluator must serialize on the SAME mutex. This is a recursive
-// mutex because GC/mint helpers re-enter the registry while holding it.
+// Issue #6008: the hash registry (g_hash_tables / g_hash_tenants) is
+// process-global, so every Evaluator must serialize on the SAME mutex.
+// This is a recursive mutex because GC/mint helpers re-enter the registry
+// while holding it.
 std::recursive_mutex& aura_hash_registry_mutex() noexcept;
 // Issue #6065: 64-way sharded per-table mutex for hot hash ops (hash-ref,
 // hash-set!, hash-has-key?, hash-length, hash-remove!). Canonical lock order:
@@ -230,11 +230,8 @@ inline constexpr std::uint8_t kHashLayoutAllNoPtr = 3u;
     return rtype == 5ULL || rtype == 7ULL; // RefPrimitive (5), RefModule (7)
 }
 
-// Parallel to g_hash_tables (default 0 = Mixed, fail-safe for untagged tables).
-extern std::vector<std::uint8_t> g_hash_layout_flags;
-
 // Issue #6065: lock-free layout flag accessors backed by paged HashTableStore
-// (declared after HashTableStore below).
+// (declared after HashTableStore below). The store slot is the layout SSOT.
 void aura_hash_set_layout_flags(std::size_t hidx, std::uint8_t flags) noexcept;
 void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw,
                               std::int64_t val_raw) noexcept;

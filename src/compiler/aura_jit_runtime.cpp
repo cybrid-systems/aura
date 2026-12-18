@@ -9857,7 +9857,6 @@ void aura_reset_runtime() {
     // Issue #4093: tenant stamps die with the tables (same no-stale-stamp
     // rule as the cell reset above).
     g_hash_tenants.clear();
-    g_hash_layout_flags.clear();
     // Clear closure inline cache (again after hash free — keep even gens)
     for (int i = 0; i < CLOSURE_CACHE_SIZE; ++i)
         clear_closure_cache_entry(g_closure_cache[i]);

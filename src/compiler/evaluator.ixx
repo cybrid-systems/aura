@@ -1833,16 +1833,28 @@ export struct EnvFrame {
     // refresh / rebuild rather than silently use foreign-gen
     // bindings.
     CopyableAtomicU64 env_gen_stamp_{0};
-    // Issue #6065: set when cap_snap_cache_ holds an entry for this frame so
-    // alloc_env_frame reuse skips the global cap_snap_mtx_ unique_lock when 0.
+    // Issue #6065: bit 0 = cap_snap_cache_ entry exists (reuse skips the
+    // global cap_snap_mtx_ unique_lock); bit 1 = reserved spare id held by
+    // a worker's EnvFrameTlab (GC sweep recycles it without recounting it as
+    // newly reclaimed).
     void set_has_cap_snap(bool armed) noexcept {
-        has_cap_snap_.store(armed ? 1 : 0, std::memory_order_release);
+        if (armed)
+            has_cap_snap_.v.fetch_or(1u, std::memory_order_release);
+        else
+            has_cap_snap_.v.fetch_and(~std::uint64_t{1u}, std::memory_order_release);
     }
     [[nodiscard]] bool take_has_cap_snap() noexcept {
-        const bool had = has_cap_snap_.load(std::memory_order_acquire) != 0;
-        if (had)
-            has_cap_snap_.store(0, std::memory_order_release);
-        return had;
+        return (has_cap_snap_.v.fetch_and(~std::uint64_t{1u}, std::memory_order_acq_rel) & 1u) !=
+               0u;
+    }
+    void set_tlab_spare(bool spare) noexcept {
+        if (spare)
+            has_cap_snap_.v.fetch_or(std::uint64_t{2u}, std::memory_order_release);
+        else
+            has_cap_snap_.v.fetch_and(~std::uint64_t{2u}, std::memory_order_release);
+    }
+    [[nodiscard]] bool is_tlab_spare() const noexcept {
+        return (has_cap_snap_.v.load(std::memory_order_acquire) & std::uint64_t{2u}) != 0u;
     }
 
 private:
@@ -4060,6 +4072,26 @@ public:
         const std::size_t slots = env_frames_.size();
         const std::size_t free_n = env_frame_reuse_.size();
         return {slots, slots > free_n ? slots - free_n : 0};
+    }
+    // Issue #5292: CLI thread-backend spawn gate. A child body must not start
+    // its own tree-walker mark while the parent thread has not yet resumed
+    // past fiber:spawn (e.g. it was preempted before fiber:join); deferring the
+    // child's debt to the parent's join/exit slices keeps the dead high-water
+    // deterministic without disabling steady-state CLI fiber collection.
+    [[nodiscard]] static std::uint64_t current_thread_token() noexcept;
+    void arm_cli_spawn_gate() noexcept {
+        cli_spawn_gate_owner_.store(current_thread_token(), std::memory_order_release);
+        tls_cli_spawn_gate_owner_ = this;
+    }
+    [[nodiscard]] bool cli_spawn_gate_blocks_current() const noexcept {
+        const auto owner = cli_spawn_gate_owner_.load(std::memory_order_acquire);
+        return owner != 0 && owner != current_thread_token();
+    }
+    void release_cli_spawn_gate_on_owner_thread() noexcept {
+        if (tls_cli_spawn_gate_owner_ == this) {
+            cli_spawn_gate_owner_.store(0, std::memory_order_release);
+            tls_cli_spawn_gate_owner_ = nullptr;
+        }
     }
     [[nodiscard]] std::uint64_t workspace_flat_generation() const noexcept {
         return workspace_flat_gen_.load(std::memory_order_acquire);
@@ -10041,6 +10073,8 @@ private:
     // Issue #6065: bumped whenever env_frame_reuse_ is cleared/rebuilt so
     // per-thread EnvFrameTlab batches self-invalidate in O(1).
     std::atomic<std::uint64_t> env_frame_tlab_epoch_{1};
+    std::atomic<std::uint64_t> cli_spawn_gate_owner_{0};
+    inline static thread_local const Evaluator* tls_cli_spawn_gate_owner_ = nullptr;
 
 public:
     // Issue #4580: size published with release after every growth / shrink /

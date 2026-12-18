@@ -1947,6 +1947,14 @@ std::optional<types::EvalValue> EnvFrame::lookup_local_by_symid(aura::ast::SymId
 // P0 (EnvFrame SoA): frames are allocated with only parent_id +
 // primitives_. No cells_ pointer (pure data). Cell resolution
 // centralized later in lookup paths using Evaluator::cells_.
+std::uint64_t Evaluator::current_thread_token() noexcept {
+    static thread_local const std::uint64_t token = []() noexcept {
+        static std::atomic<std::uint64_t> next{1};
+        return next.fetch_add(1, std::memory_order_relaxed);
+    }();
+    return token;
+}
+
 aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitives* primitives) {
     // Issue #4717 step 2: allocation fast path + Issue #6065 per-worker TLAB.
     // Slot REUSE rewrites an already-published slot under that id's
@@ -1981,6 +1989,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         fr.version_ = defuse_version_.load(std::memory_order_acquire);
         fr.env_gen_stamp_ = env_generation_;
         fr.set_owner(this);
+        fr.set_tlab_spare(false);
         const bool had_cap_snap = fr.take_has_cap_snap();
         wlock.unlock(); // ends the #4790 shard critical section
         if (had_cap_snap) {
@@ -1994,9 +2003,16 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         return id;
     };
 
+    // Issue #6065: CLI thread-backend fibers are one OS thread per fiber, so a
+    // thread-local 32-slot batch would strand ~29 reuse ids when every fiber
+    // thread exits and each sweep would recount them as newly reclaimed
+    // (#4853/#5099). Scheduler workers and the long-lived host keep the TLAB.
+    const bool ephemeral_thread_body =
+        aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
     const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
     const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
-    if (!inc_active_fast && tlab.owner == this && tlab.epoch == cur_epoch && tlab.count > 0) {
+    if (!ephemeral_thread_body && !inc_active_fast && tlab.owner == this &&
+        tlab.epoch == cur_epoch && tlab.count > 0) {
         const EnvId id = tlab.ids.at(--tlab.count);
         if (id < env_frames_.size())
             return restamp_reused(id);
@@ -2016,14 +2032,15 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
             tlab.epoch = locked_epoch;
             tlab.count = 0;
         }
-        if (inc_active) [[unlikely]] {
+        if (inc_active || ephemeral_thread_body) {
             // While incremental GC is active, never hand out a cached or
             // freelist frame without calling inc_gc_note_frame_reuse(id)
             // under env_frame_alloc_mtx_ right when the frame is allocated.
-            while (tlab.count > 0) {
+            while (!ephemeral_thread_body && tlab.count > 0) {
                 const EnvId id = tlab.ids.at(--tlab.count);
                 if (id < n_frames) {
-                    inc_gc_note_frame_reuse(id);
+                    if (inc_active)
+                        inc_gc_note_frame_reuse(id);
                     popped_id = id;
                     break;
                 }
@@ -2036,7 +2053,8 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
                         continue;
                     if (id < env_frame_on_freelist_.size())
                         env_frame_on_freelist_[id] = 0;
-                    inc_gc_note_frame_reuse(id);
+                    if (inc_active)
+                        inc_gc_note_frame_reuse(id);
                     popped_id = id;
                     break;
                 }
@@ -2049,6 +2067,8 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
                     continue;
                 if (id < env_frame_on_freelist_.size())
                     env_frame_on_freelist_[id] = 0;
+                if (id < env_frames_.size())
+                    env_frames_[id].set_tlab_spare(true);
                 tlab.ids.at(tlab.count++) = id;
             }
             if (tlab.count > 0) {

@@ -2076,16 +2076,14 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
 
     if (rtype == aura::compiler::types::RefHash) {
         const auto id = static_cast<std::size_t>(u >> 6);
-        // Issue #6008: read the registry and its layout flags under the
-        // process-global mutex; never cache g_hash_layout_flags.data()
-        // across a resize (recursive lock if the caller's batch already
-        // holds it).
+        // Issue #6008 / #6065: the HashTableStore slot owns the paginated
+        // table pointer and its atomic layout flags; no vector resize can
+        // invalidate the lookup.
         const std::scoped_lock registry_lock(aura_hash_registry_mutex());
         if (id >= ctx.seen_hash.size() || ctx.seen_hash[id])
             return;
         ctx.seen_hash[id] = ctx.mark_val;
-        const std::uint8_t hflags =
-            (id < g_hash_layout_flags.size()) ? g_hash_layout_flags[id] : kHashLayoutMixed;
+        const std::uint8_t hflags = g_hash_tables.get_layout_flags(id);
         if (hflags == kHashLayoutAllNoPtr) {
             ++ctx.nopointers_hashes_skipped;
             return;
@@ -2762,13 +2760,17 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             }
             if (!env_frame_on_freelist_[i]) {
                 EnvFrame& fr = env_frames_[i];
-                fr.bindings_.clear();
-                fr.bindings_symid_.clear();
-                fr.bindings_linear_ownership_state_.clear();
-                fr.pool_ = nullptr;
-                fr.live_safe_top_ = false; // Issue #5059
-                fr.version_ = INVALID_VERSION;
-                ++newly;
+                if (fr.is_tlab_spare()) {
+                    fr.set_tlab_spare(false);
+                } else {
+                    fr.bindings_.clear();
+                    fr.bindings_symid_.clear();
+                    fr.bindings_linear_ownership_state_.clear();
+                    fr.pool_ = nullptr;
+                    fr.live_safe_top_ = false; // Issue #5059
+                    fr.version_ = INVALID_VERSION;
+                    ++newly;
+                }
             }
             env_frame_on_freelist_[i] = 1;
             const auto id = static_cast<EnvId>(i);
@@ -4049,20 +4051,24 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 continue;
             }
             if (!env_frame_on_freelist_[i]) {
-                if (deferred != nullptr) {
-                    // Issue #5761: cleared by tw_frame_sweep_run after the
-                    // release, before any reuse can take the id's shard.
-                    deferred->frame_sweep.dead.push_back(static_cast<EnvId>(i));
+                if (env_frames_[i].is_tlab_spare()) {
+                    env_frames_[i].set_tlab_spare(false);
                 } else {
-                    EnvFrame& fr = env_frames_[i];
-                    fr.bindings_.clear();
-                    fr.bindings_symid_.clear();
-                    fr.bindings_linear_ownership_state_.clear();
-                    fr.pool_ = nullptr;
-                    fr.live_safe_top_ = false; // Issue #5059
-                    fr.version_ = INVALID_VERSION;
+                    if (deferred != nullptr) {
+                        // Issue #5761: cleared by tw_frame_sweep_run after the
+                        // release, before any reuse can take the id's shard.
+                        deferred->frame_sweep.dead.push_back(static_cast<EnvId>(i));
+                    } else {
+                        EnvFrame& fr = env_frames_[i];
+                        fr.bindings_.clear();
+                        fr.bindings_symid_.clear();
+                        fr.bindings_linear_ownership_state_.clear();
+                        fr.pool_ = nullptr;
+                        fr.live_safe_top_ = false; // Issue #5059
+                        fr.version_ = INVALID_VERSION;
+                    }
+                    ++newly;
                 }
-                ++newly;
             }
             env_frame_on_freelist_[i] = 1;
             const auto id = static_cast<EnvId>(i);
@@ -5246,9 +5252,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 auto* ht = g_hash_tables[hidx];
                 if (ht == nullptr)
                     return;
-                const std::uint8_t hflags = (hidx < g_hash_layout_flags.size())
-                                                ? g_hash_layout_flags[hidx]
-                                                : kHashLayoutMixed;
+                const std::uint8_t hflags = g_hash_tables.get_layout_flags(hidx);
                 if (hflags == kHashLayoutAllNoPtr)
                     return;
                 const auto* meta = ht->metadata();
@@ -6638,20 +6642,24 @@ bool Evaluator::reclaim_tw_incremental_step(
                         // id permanently (fiber churn grew slots and kept the
                         // dead capture frames allocated).
                         if (!env_frame_on_freelist_[i]) {
-                            if (deferred != nullptr) {
-                                deferred->frame_sweep.dead.push_back(id);
+                            if (env_frames_[i].is_tlab_spare()) {
+                                env_frames_[i].set_tlab_spare(false);
                             } else {
-                                EnvFrame& fr = env_frames_[i];
-                                fr.bindings_.clear();
-                                fr.bindings_symid_.clear();
-                                fr.bindings_linear_ownership_state_.clear();
-                                fr.pool_ = nullptr;
-                                fr.live_safe_top_ = false;
-                                fr.version_ = INVALID_VERSION;
+                                if (deferred != nullptr) {
+                                    deferred->frame_sweep.dead.push_back(id);
+                                } else {
+                                    EnvFrame& fr = env_frames_[i];
+                                    fr.bindings_.clear();
+                                    fr.bindings_symid_.clear();
+                                    fr.bindings_linear_ownership_state_.clear();
+                                    fr.pool_ = nullptr;
+                                    fr.live_safe_top_ = false;
+                                    fr.version_ = INVALID_VERSION;
+                                }
+                                st.dead_snaps.push_back(id);
+                                ++newly;
                             }
                             env_frame_on_freelist_[i] = 1;
-                            st.dead_snaps.push_back(id);
-                            ++newly;
                         }
                         rebuilt.push_back(id);
                     }

@@ -80,6 +80,8 @@ struct SymHit {
 struct LineIndex {
     std::vector<std::size_t> starts;
 
+    LineIndex() = default;
+
     explicit LineIndex(std::string_view t) {
         starts.push_back(0);
         for (std::size_t i = 0; i < t.size(); ++i)
@@ -130,6 +132,7 @@ struct DocIndex {
         bool comment = false;
     };
     std::vector<FoldLine> fold_lines;
+    LineIndex lines;
 
     static DocIndex build(std::string_view text);
 
@@ -857,6 +860,7 @@ private:
 inline DocIndex DocIndex::build(std::string_view text) {
     DocIndex ix;
     ix.text = std::string(text);
+    ix.lines = LineIndex(ix.text);
     const auto split = aura::compiler::form_split::split_top_level_forms(text);
     for (const auto& c : split.comments)
         ix.add_comment({c.begin, c.end});
@@ -933,7 +937,14 @@ inline std::string_view line_view(std::string_view text, const LineIndex& li, in
     return text.substr(begin, std::min(end, text.size()) - begin);
 }
 
-inline std::string range_json(std::string_view text, const LineIndex& li,
+inline void append_json_int(std::string& out, int value) {
+    char buf[16];
+    const auto [end, ec] = std::to_chars(buf, buf + sizeof buf, value);
+    (void)ec;
+    out.append(buf, end);
+}
+
+inline void append_range_json(std::string& out, std::string_view text, const LineIndex& li,
                               const PositionCodec& codec, Span s) {
     const auto clamp = [&](std::size_t off) { return std::min(off, text.size()); };
     const int l1 = li.line_of(clamp(s.begin));
@@ -942,9 +953,22 @@ inline std::string range_json(std::string_view text, const LineIndex& li,
     const auto line2 = line_view(text, li, l2);
     const int c1 = codec.from_byte(line1, clamp(s.begin) - li.start_of(l1));
     const int c2 = codec.from_byte(line2, clamp(s.end) - li.start_of(l2));
-    return std::format(
-        R"({{"start":{{"line":{},"character":{}}},"end":{{"line":{},"character":{}}}}})", l1, c1,
-        l2, c2);
+    out += R"({"start":{"line":)";
+    append_json_int(out, l1);
+    out += R"(,"character":)";
+    append_json_int(out, c1);
+    out += R"(},"end":{"line":)";
+    append_json_int(out, l2);
+    out += R"(,"character":)";
+    append_json_int(out, c2);
+    out += "}}";
+}
+
+inline std::string range_json(std::string_view text, const LineIndex& li,
+                              const PositionCodec& codec, Span s) {
+    std::string out;
+    append_range_json(out, text, li, codec, s);
+    return out;
 }
 
 } // namespace lsp_4911

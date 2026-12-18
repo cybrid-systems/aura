@@ -3792,9 +3792,12 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 return std::unexpected(Diagnostic{ErrorKind::InternalError,
                                                   "hold-budget-cancel: outermost force-released"});
             }
-            if ((opcode_poll_n % kHoldBudgetOpcodePollStride) == 0 &&
-                aura_scheduler_fiber_preempt_poll != nullptr)
-                aura_scheduler_fiber_preempt_poll();
+            if ((opcode_poll_n % kHoldBudgetOpcodePollStride) == 0) {
+                if (context_.evaluator)
+                    context_.evaluator->release_cli_spawn_gate_on_owner_thread();
+                if (aura_scheduler_fiber_preempt_poll != nullptr)
+                    aura_scheduler_fiber_preempt_poll();
+            }
             // Issue #4459: sweep only between instructions. The local counter
             // is a compare; the evaluator pair/vector counter is polled on
             // the same stride as the hold-budget check.

@@ -345,11 +345,10 @@ struct Transport {
         return body;
     }
 
-    bool send(const std::string& body) {
-        const std::string msg = std::format("Content-Length: {}\r\n\r\n{}", body.size(), body);
+    bool write_all(std::string_view data) {
         std::size_t off = 0;
-        while (off < msg.size()) {
-            const auto n = ::write(out_fd, msg.data() + off, msg.size() - off);
+        while (off < data.size()) {
+            const auto n = ::write(out_fd, data.data() + off, data.size() - off);
             if (n < 0) {
                 if (errno == EINTR)
                     continue;
@@ -360,6 +359,40 @@ struct Transport {
             off += static_cast<std::size_t>(n);
         }
         return true;
+    }
+
+    bool send_header(std::size_t body_size) {
+        char len_buf[32];
+        const auto [end, ec] = std::to_chars(len_buf, len_buf + sizeof len_buf, body_size);
+        if (ec != std::errc{})
+            return false;
+        char header[64];
+        std::size_t n = 0;
+        const auto append = [&](std::string_view part) {
+            for (const char c : part)
+                header[n++] = c;
+        };
+        append("Content-Length: ");
+        for (const char* p = len_buf; p != end; ++p)
+            header[n++] = *p;
+        append("\r\n\r\n");
+        return write_all(std::string_view(header, n));
+    }
+
+    bool send(std::string_view body) {
+        return send_header(body.size()) && write_all(body);
+    }
+
+    bool send_response(std::string_view id_json, std::string_view result) {
+        constexpr std::string_view kPrefix = R"({"jsonrpc":"2.0","id":)";
+        constexpr std::string_view kMid = R"(,"result":)";
+        constexpr std::string_view kSuffix = "}";
+        const std::size_t body_size =
+            kPrefix.size() + id_json.size() + kMid.size() + result.size() + kSuffix.size();
+        if (!send_header(body_size))
+            return false;
+        return write_all(kPrefix) && write_all(id_json) && write_all(kMid) &&
+               write_all(result) && write_all(kSuffix);
     }
 };
 

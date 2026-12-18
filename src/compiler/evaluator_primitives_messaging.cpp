@@ -2660,6 +2660,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                 // thread backend spawns a fiber, correctness wins over the
                 // Moving compaction optimization.
                 aura::ast::arm_moving_incomplete_remap_sticky();
+                ev.arm_cli_spawn_gate();
                 try {
                     std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
                     // Issue #4768: the CLI std::thread backend is the one body
@@ -2690,6 +2691,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
                     // [SILENCE-PRIM-#4758] std::thread can throw after the
                     // spawn-starting count is published. Drop it and rethrow
                     // so a thread that never starts does not hold the sweep gate.
+                    ev.release_cli_spawn_gate_on_owner_thread();
                     end_spawn_starting();
                     throw;
                 }
@@ -3258,6 +3260,7 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                 // #4853: allow that yield inside the soft orch body window
                 // (it re-queues the fiber as Ready, so it always resumes).
                 auto* self = aura::serve::g_current_fiber;
+                ev.release_cli_spawn_gate_on_owner_thread();
                 const bool prev_join_allow = self->join_wait_yield_allowed();
                 self->set_join_wait_yield_allowed(true);
                 struct JoinYieldAllowReset : ::aura::core::NoCopy {
@@ -3283,6 +3286,7 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                 // above: a plain CLI main thread joining a thread-backend
                 // fiber must not block that fiber's file-heap sweeps.
                 TwPlainPark park_5729;
+                ev.release_cli_spawn_gate_on_owner_thread();
                 std::unique_lock<std::mutex> lock(s_fiber_results_mtx);
                 // Issue #4708: the wait is cancellation-aware -- a cancelled
                 // joiner returns the catchable condition instead of sitting on
@@ -3317,6 +3321,7 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
 }
 
 EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t fid) {
+    ev.release_cli_spawn_gate_on_owner_thread();
     // Issue #5099: the pending-body pin is released when this join returns
     // (PendingBodyRootRelease). Arm a sweep so the next opcode reclaims that
     // body closure's capture frame without an explicit (gc). The counter

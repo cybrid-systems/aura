@@ -68,10 +68,17 @@ struct Server {
         return v < 0 ? kDefaultDebounceMs : static_cast<int>(std::min<long>(v, 60000));
     }
 
+    static void append_q(std::string& out, std::string_view s) {
+        out.push_back('"');
+        aura::json::escape_into(out, s);
+        out.push_back('"');
+    }
+
     void send(const std::string& body) { (void)io.send(body); }
 
     void reply(const Json& id, const std::string& result) {
-        send(std::format(R"({{"jsonrpc":"2.0","id":{},"result":{}}})", id_text(id), result));
+        const std::string id_j = id_text(id);
+        (void)io.send_response(id_j, result);
     }
 
     void reply_error(const Json& id, int code, std::string_view message) {
@@ -454,39 +461,47 @@ struct Server {
         return true;
     }
 
-    std::string symbol_json(const DocIndex& ix, std::string_view text, const LineIndex& li,
-                            int def) const {
+    void append_symbol_json(std::string& out, const DocIndex& ix, std::string_view text,
+                            const LineIndex& li, int def) const {
         const auto& d = ix.defs[def];
-        std::string out =
-            std::format(R"({{"name":{},"detail":{},"kind":{},"range":{},"selectionRange":{}}})",
-                        q(d.name), q(d.detail), d.kind, range_json(text, li, codec, d.span),
-                        range_json(text, li, codec, d.name_span));
+        out += R"({"name":)";
+        append_q(out, d.name);
+        out += R"(,"detail":)";
+        append_q(out, d.detail);
+        out += R"(,"kind":)";
+        append_json_int(out, d.kind);
+        out += R"(,"range":)";
+        append_range_json(out, text, li, codec, d.span);
+        out += R"(,"selectionRange":)";
+        append_range_json(out, text, li, codec, d.name_span);
         if (!d.children.empty()) {
-            out.pop_back(); // the closing brace
             out += R"(,"children":[)";
             for (std::size_t k = 0; k < d.children.size(); ++k) {
                 if (k > 0)
                     out += ',';
-                out += symbol_json(ix, text, li, d.children[k]);
+                append_symbol_json(out, ix, text, li, d.children[k]);
             }
-            out += "]}";
+            out += ']';
         }
-        return out;
+        out += '}';
     }
 
     std::string document_symbol(const Json& params) {
         const std::string uri = params.at("textDocument").at("uri").s;
         const std::string key = DocumentStore::key_of(uri);
-        const std::string text = store.text_of(key);
-        const LineIndex li(text);
         const DocIndex& ix = store.index_of(key);
+        const std::string_view text = ix.text;
+        const LineIndex& li = ix.lines;
         std::string arr;
-        for (const int d : ix.top) {
-            if (!arr.empty())
+        arr.reserve(ix.top.size() * 256 + 2);
+        arr += '[';
+        for (std::size_t i = 0; i < ix.top.size(); ++i) {
+            if (i > 0)
                 arr += ',';
-            arr += symbol_json(ix, text, li, d);
+            append_symbol_json(arr, ix, text, li, ix.top[i]);
         }
-        return "[" + arr + "]";
+        arr += ']';
+        return arr;
     }
 
     std::string folding_ranges(const Json& params) {

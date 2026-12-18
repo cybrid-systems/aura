@@ -2773,6 +2773,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
     if (!t_tw_blocked_wait_collect && aura_fiber_body_active() != 0 &&
         aura_tw_plain_parked_now() > 0)
         return;
+    if (!t_tw_blocked_wait_collect && aura::serve::g_current_fiber == nullptr &&
+        aura_fiber_body_active() != 0 && cli_spawn_gate_blocks_current())
+        return;
     // #4474 / #5917: the empty-freelist case must not snooze. A pacer
     // cooldown used to skip the due mark, so a 5000-cons loop grew pairs_ by
     // 5000. The old answer finished the whole cycle in this one safepoint
@@ -17878,6 +17881,7 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     static thread_local std::uint32_t eval_visit_poll_tick = 0;
     const std::uint32_t visit_tick = ++eval_visit_poll_tick;
     if ((visit_tick & 0x3Fu) == 0) [[unlikely]] {
+        release_cli_spawn_gate_on_owner_thread();
         if (tw_reclaim_due()) {
             maybe_reclaim_tw_unreachable();
         }
