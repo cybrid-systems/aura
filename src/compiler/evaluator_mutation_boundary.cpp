@@ -4911,10 +4911,8 @@ void Evaluator::MutationBoundaryGuard::force_release_hold_after_cancel_() noexce
     // is_held(Workspace) stays true while a peer lock()s the mutex. A
     // foreign fiber never reaches this helper (same-fiber gate).
     if (released_physical) {
-        while (Evaluator::workspace_lock_adopt_depth_tls() > 0) {
-            --Evaluator::workspace_lock_adopt_depth_tls();
-            aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
-        }
+        // #4407: drain workspace_lock_adopt_depth_tls layers and reset adopt counts.
+        Evaluator::drain_workspace_adopt_layers_tls();
     }
     aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
     cancel_force_released_ = true;
