@@ -3653,6 +3653,11 @@ aura_add_issue_test(test_tier_ineligible_cache)
 aura_issue_test_link_light(test_tier_ineligible_cache)
 add_dependencies(all_test_issue_targets test_tier_ineligible_cache)
 
+# Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
+aura_add_issue_test(test_mutation_audit_fastpath)
+aura_issue_test_link_light(test_mutation_audit_fastpath)
+add_dependencies(all_test_issue_targets test_mutation_audit_fastpath)
+
 
 # Issue #2527: mutate:query-and-replace-batch sugar primitive (single Guard
 # + atomic-batch wrapping, structured result hash, source-cited in

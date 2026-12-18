@@ -1241,9 +1241,22 @@ static std::size_t partial_cone_soft_cap_for_linear() noexcept {
 // Issue #2563: also runs cone-capped cross-closure free-capture discovery.
 bool Evaluator::hard_block_cross_batch_linear_escape(
     typed_audit::InvariantAuditResult& r) noexcept {
+    const bool has_linear_rt = linear_rt::state_ever_written();
+    auto* flat = workspace_flat_;
+    auto* pool = workspace_pool_;
+    const bool has_linear_ast =
+        flat != nullptr && pool != nullptr && flat->size() > 0 && flat->has_linear_ops_live();
+    // Issue #6069: when no binding has ever entered a tracked linear state and
+    // the workspace AST has zero live Move/Borrow/MutBorrow/Drop nodes, neither
+    // the runtime Moved scan nor the AST escape scan can observe an escape.
+    // Skipping the 2x 64-shard env_frame_shards_ shared-lock sweeps eliminates
+    // the futex contention storm with alloc_env_frame under concurrent serve.
+    if (!has_linear_rt && !has_linear_ast)
+        return false;
+
     bool escape = false;
     // 1) Live Moved roots in env frames (runtime ownership half).
-    {
+    if (has_linear_rt) {
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> env_lock;
         for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
             env_lock[ef_i] =
@@ -1260,23 +1273,24 @@ bool Evaluator::hard_block_cross_batch_linear_escape(
         }
     }
     // 2) AST-level analyze_linear_escape_for_dirty over dirty linear names.
-    auto* flat = workspace_flat_;
-    auto* pool = workspace_pool_;
-    if (flat && pool && flat->size() > 0) {
+    if (flat && pool && flat->size() > 0 && (has_linear_ast || has_linear_rt)) {
         try {
             std::unordered_set<std::string> dirty;
             // Discover Move/Borrow/Drop bindings under every node that looks
             // like a linear ownership op (full-workspace dirty set).
-            using aura::ast::NodeTag;
-            for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
-                const auto tag = flat->tag(id);
-                if (tag == NodeTag::Move || tag == NodeTag::Borrow || tag == NodeTag::MutBorrow ||
-                    tag == NodeTag::Drop) {
-                    aura::compiler::discover_linear_bindings_in_subtree(*flat, *pool, id, dirty);
+            if (has_linear_ast) {
+                using aura::ast::NodeTag;
+                for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+                    const auto tag = flat->tag(id);
+                    if (tag == NodeTag::Move || tag == NodeTag::Borrow ||
+                        tag == NodeTag::MutBorrow || tag == NodeTag::Drop) {
+                        aura::compiler::discover_linear_bindings_in_subtree(*flat, *pool, id,
+                                                                            dirty);
+                    }
                 }
             }
             // Also include names of any env binding already in linear state.
-            {
+            if (has_linear_rt) {
                 std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> env_lock;
                 for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
                     env_lock[ef_i] = std::shared_lock<std::shared_mutex>(
@@ -2471,9 +2485,9 @@ bool Evaluator::run_typed_mutation_invariant_audit(std::uint64_t mutation_id,
         r.adt_match_sites_present = true;
         r.adt_sites_checked = 1;
         r.adt_non_exhaustive = 1;
-    } else if (flat && pool && reg) {
+    } else if (flat && pool && reg && flat->has_match_sites_live()) {
         try {
-            const auto n = flat->size();
+            const auto n = std::min<std::size_t>(flat->size(), flat->match_info_extent());
             for (aura::ast::NodeId id = 0; id < n; ++id) {
                 if (!flat->has_match_info(id))
                     continue;

@@ -1684,13 +1684,17 @@ void RegSplitParts::register_vector_mutate_primitives(
                     }
                 }
             }
-            // Issue #2652: aether:stats-bump! path — concurrent hash-set! + string
-            // key compare must not race g_hash_tables or string_heap_ (empty ""
-            // keys / zero counters under overnight fanout).
+            // Issue #2652 / #6065 / #6069: serialize per-table mutation on the
+            // 64-way sharded hash mutex instead of the global registry mutex,
+            // and only acquire alloc_storage_lock_ for composite keys that may
+            // dereference pair/vector heaps during equality probes (matching hash-ref).
             // Issue #2654: grow when full / load > 0.7 — never silent-drop keys.
-            std::scoped_lock hlock(ev.hash_tables_mutex());
-            std::scoped_lock slock(ev.alloc_storage_lock_);
             auto hidx = as_hash_idx(a[0]);
+            std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
+            std::unique_lock<std::recursive_mutex> slock(ev.alloc_storage_lock_, std::defer_lock);
+            if (!(is_string(a[1]) || is_int(a[1]) || is_float(a[1]) || is_bool(a[1]) ||
+                  is_void(a[1])))
+                slock.lock();
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return make_void();
             // Issue #4631: the empty string is an ORDINARY key. The #2652

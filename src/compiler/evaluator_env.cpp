@@ -3570,6 +3570,18 @@ bool Evaluator::mark_linear_binding_moved_by_name(Env& env, std::string_view nam
 // O(F) in number of live frames.
 Evaluator::LinearPostMutateSweepResult Evaluator::linear_post_mutate_enforce_all() const noexcept {
     LinearPostMutateSweepResult out;
+    // Issue #6069: while no binding has ever entered a tracked linear state
+    // (#4683), every frame's bindings_linear_ownership_state_ is Untracked and
+    // linear_post_mutate_enforce() cannot fail. Skip the 64-shard shared-lock
+    // sweep that otherwise contends with alloc_env_frame's shard unique_locks.
+    if (!linear_rt::state_ever_written()) {
+        out.frames_checked = env_frames_published_size_.load(std::memory_order_acquire);
+        if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
+            m && out.frames_checked > 0) {
+            m->linear_post_mutate_enforcements_total.fetch_add(1, std::memory_order_relaxed);
+        }
+        return out;
+    }
     std::vector<EnvId> ids;
     {
         std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
