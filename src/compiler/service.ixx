@@ -599,6 +599,7 @@ static void pop_linear_hooks_for_eval(aura::compiler::Evaluator* ev) {
     }
 }
 
+extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
 static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* ev) {
     aura_set_lock_hooks(
         [](void* e) { static_cast<aura::compiler::Evaluator*>(e)->lock_workspace_shared(); },
@@ -613,14 +614,23 @@ static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* e
     // Issue #4600 §5: publish the defuse atomic's address so JIT car/cdr
     // guards acquire-load the word directly (no per-access hook call).
     aura_jit_set_defuse_word(ev->defuse_version_word());
+    // Issue #6070: convert evaluator-indexed strings to JIT-pool strings on TopCellLoad.
     aura_set_top_cell_getter(
         [](void* e, int64_t idx) -> int64_t {
             auto* evp = static_cast<aura::compiler::Evaluator*>(e);
             if (idx < 0 || static_cast<std::size_t>(idx) >= evp->cells().size())
                 return 0;
-            return static_cast<aura::compiler::types::EvalValue>(
-                       evp->cells()[static_cast<std::size_t>(idx)])
-                .val;
+            const auto cell_val = static_cast<aura::compiler::types::EvalValue>(
+                evp->cells()[static_cast<std::size_t>(idx)]);
+            if (aura::compiler::types::is_string(cell_val)) {
+                const auto sidx = aura::compiler::types::string_idx_raw_v2(cell_val.val);
+                auto& eval_heap = evp->primitives().string_heap();
+                if (sidx >= eval_heap.size())
+                    return aura_alloc_string_len("", 0);
+                const std::string_view text = eval_heap.view_at(static_cast<std::size_t>(sidx));
+                return aura_alloc_string_len(text.data(), text.size());
+            }
+            return cell_val.val;
         },
         static_cast<void*>(ev));
     // Issue #4321: JIT keyword literals intern into this evaluator.
@@ -691,7 +701,6 @@ extern "C" std::size_t aura_jit_pool_size();
 extern "C" const char* aura_jit_pool_string(std::size_t idx);
 extern "C" const char* aura_jit_pool_string_len(std::size_t idx, std::size_t* out_len);
 extern "C" std::int64_t aura_alloc_string(const char* s);
-extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
 extern "C" void aura_set_hash_str_eq_callback(std::int64_t (*fn)(std::int64_t, std::int64_t));
 extern "C" std::int64_t aura_hash_string_cmp_fn(std::int64_t, std::int64_t);
 extern "C" void aura_set_hash_str_convert_callback(std::int64_t (*fn)(std::int64_t));
@@ -954,6 +963,13 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "string>?",
         "string<=?",
         "string>=?",
+        "string-prefix?",
+        "string-suffix?",
+        "string-contains?",
+        "hash-ref",
+        "hash-has-key?",
+        "hash-length",
+        "hash-count",
         "char=?",
         "char<?",
         "char->integer",
@@ -6841,6 +6857,7 @@ public:
         std::shared_ptr<TierSlot4682> slot;
         std::vector<std::vector<aura::jit::FlatInstruction>> instrs;
         std::vector<aura::jit::FlatBlock> blocks;
+        std::vector<std::string> string_pool;
         std::string name;
         aura::jit::FlatFunction fn{};
         // Self-calls the body makes; each must lower to the direct native
@@ -6935,7 +6952,7 @@ public:
                 // full codegen input, so a hit is exact; names differ per
                 // job and the worker never frees code, so the pointer stays
                 // valid.
-                std::string key = code_key_(job->fn);
+                std::string key = code_key_(job->fn, job->string_pool);
                 auto hit = code_cache_.find(key);
                 if (hit != code_cache_.end()) {
                     p = hit->second.fn;
@@ -6951,7 +6968,9 @@ public:
                         jit->metrics().l1_self_call_total.load(std::memory_order_relaxed);
                     const auto uh0 = jit->metrics().unhandled_opcode_count.load();
                     const auto vf0 = jit->metrics().verify_fail_count.load();
+                    jit->set_string_pool(job->string_pool.empty() ? nullptr : &job->string_pool);
                     p = jit->compile(job->fn);
+                    jit->set_string_pool(nullptr);
                     if (!p && tier_jit_trace_4682_())
                         std::fprintf(stderr, "[tier4682] compile fail unhandled+%llu verify+%llu\n",
                                      static_cast<unsigned long long>(
@@ -7002,7 +7021,8 @@ public:
         };
         // Every FlatFunction / FlatInstruction field that reaches codegen,
         // except the per-job symbol name and provenance.
-        static std::string code_key_(const aura::jit::FlatFunction& fn) {
+        static std::string code_key_(const aura::jit::FlatFunction& fn,
+                                     const std::vector<std::string>& string_pool) {
             std::vector<std::uint32_t> k;
             k.reserve(16);
             k.insert(k.end(),
@@ -7032,8 +7052,15 @@ public:
                                            (std::uint32_t{in.source_marker} << 16)});
                 }
             }
-            return std::string(reinterpret_cast<const char*>(k.data()),
-                               k.size() * sizeof(std::uint32_t));
+            k.push_back(static_cast<std::uint32_t>(string_pool.size()));
+            std::string out(reinterpret_cast<const char*>(k.data()),
+                            k.size() * sizeof(std::uint32_t));
+            for (const auto& entry : string_pool) {
+                const auto len = static_cast<std::uint32_t>(entry.size());
+                out.append(reinterpret_cast<const char*>(&len), sizeof(len));
+                out.append(entry);
+            }
+            return out;
         }
         std::unordered_map<std::string, CachedCode_> code_cache_; // worker thread only
         std::mutex mu_;
@@ -8913,6 +8940,9 @@ public:
                 break;
             }
             auto convert_child = [&](types::EvalValue child) -> types::EvalValue {
+                if (types::is_string(child))
+                    return types::EvalValue(
+                        convert_str_for_eval(child.val, &evaluator_.primitives()));
                 if (!is_jit_pair(child))
                     return child;
                 auto it = memo.find(types::as_pair_idx(child));
@@ -8967,9 +8997,11 @@ public:
         // tagged ref; root mode publishes it for the whole native call.
         // Issue #6021: hash/vector refs share the evaluator encoding and are
         // rooted by the same native-frame root array.
-        for (const auto& a : args)
-            if (!types::is_int(a) && !types::is_float(a) && !types::is_pair(a) &&
-                !types::is_void(a) && !types::is_hash(a) && !types::is_vector(a))
+        for (const auto& arg : args)
+            if (!types::is_int(arg) && !types::is_float(arg) && !types::is_pair(arg) &&
+                !types::is_void(arg) && !types::is_hash(arg) && !types::is_vector(arg) &&
+                !types::is_string(arg) && !types::is_bool(arg) && !types::is_keyword(arg) &&
+                !types::is_symbol(arg))
                 return std::nullopt;
         // Issue #5909 residual: the self cell holds void between native
         // calls (the slot is pinned, so it cannot be reused, and holding the
@@ -9030,8 +9062,11 @@ public:
             for (std::uint32_t i = 0; i < slot.local_count; ++i)
                 stack_locals[i] = 0;
         }
-        for (std::size_t i = 0; i < args.size(); ++i)
-            locals[i] = args[i].val;
+        for (std::size_t i = 0; i < args.size(); ++i) {
+            locals[i] = types::is_string(args[i])
+                            ? convert_str_for_jit(args[i].val, &evaluator_.primitives())
+                            : args[i].val;
+        }
         (void)aura_jit_take_prologue_deopt_sentinel();
         aura_jit_set_linear_env_none();
         // Issue #4682 (6b): pin the self-cell load to this call's self word
@@ -9052,7 +9087,9 @@ public:
         // result is a rooted ref returned into the caller's slot.
         if (deopted || !self_ok() ||
             !(types::is_int(rv) || types::is_float(rv) || types::is_pair(rv) ||
-              types::is_void(rv) || raw == 3 || raw == 7)) {
+              types::is_void(rv) || types::is_string(rv) || types::is_hash(rv) ||
+              types::is_vector(rv) || types::is_keyword(rv) || types::is_symbol(rv) || raw == 3 ||
+              raw == 7)) {
             // A prologue deopt (native depth ceiling, stale epoch, forced
             // deopt) is not transient for this published body: interpret it
             // from now on instead of re-entering native at every level.
@@ -9067,9 +9104,11 @@ public:
         }
         tier_stats_4682_.native_calls.fetch_add(1, std::memory_order_relaxed);
         metrics_.closure_tier_native_calls.fetch_add(1, std::memory_order_relaxed);
-        // A JIT pair must not escape into the evaluator's pairs_ world.
+        // A JIT pair or JIT string must not escape into the evaluator's heap.
         if (types::is_pair(rv) && types::as_pair_idx(rv) >= aura_pair_jit_base())
             rv = tier_convert_jit_pairs_4682_(rv);
+        else if (types::is_string(rv))
+            rv = types::EvalValue(convert_str_for_eval(rv.val, &evaluator_.primitives()));
         return rv;
     }
 

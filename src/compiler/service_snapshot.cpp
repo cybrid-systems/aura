@@ -612,6 +612,87 @@ CompilerSnapshot CompilerService::snapshot() const {
     return s;
 }
 
+namespace {
+
+    // Issue #6070: pure, side-effect-free primitives that are safe to invoke via
+    // Op::Primitive + Op::Call from a tier-JIT native frame. On any deopt or
+    // error return, whole-function re-run on the interpreter is idempotent.
+    bool tier_pure_prim_safe_6070(std::string_view name) {
+        static const std::unordered_set<std::string_view> kPure = {
+            "abs",
+            "inexact->exact",
+            "exact",
+            "current-time",
+            "current-time-ms",
+            "monotonic-ms",
+            "string?",
+            "number?",
+            "char?",
+            "symbol?",
+            "boolean?",
+            "void?",
+            "null?",
+            "pair?",
+            "vector?",
+            "hash?",
+            "error?",
+            "exact?",
+            "inexact?",
+            "integer?",
+            "eqv?",
+            "modulo",
+            "quotient",
+            "remainder",
+            "floor",
+            "ceiling",
+            "round",
+            "truncate",
+            "min",
+            "max",
+            "sqrt",
+            "inexact",
+            "number->string",
+            "string->number",
+            "+",
+            "-",
+            "*",
+            "/",
+            "<",
+            ">",
+            "=",
+            "<=",
+            ">=",
+            "string-append",
+            "string-length",
+            "string-ref",
+            "substring",
+            "string=?",
+            "string<?",
+            "string>?",
+            "string<=?",
+            "string>=?",
+            "string-prefix?",
+            "string-suffix?",
+            "string-contains?",
+            "hash-ref",
+            "hash-has-key?",
+            "hash-length",
+            "hash-count",
+            "char=?",
+            "char<?",
+            "char->integer",
+            "integer->char",
+            "bytes?",
+            "bytes-length",
+            "bytes-ref",
+            "bytes-compare",
+            "bytes=?",
+        };
+        return kPure.contains(name);
+    }
+
+} // namespace
+
 std::unique_ptr<CompilerService::TierJob4682>
 CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalValue self_word,
                                      TierSlot4682& slot, const std::string& name,
@@ -675,10 +756,13 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     std::uint64_t self_calls = 0;
     bool job_makes_ref = false;
     bool job_zero_self_unsafe = false;
+    bool has_const_string = false;
     // Issue #5969: top-level value cells this body reads. They are not the
     // self cell; the runner retires the body when top_bind_gen moves.
     std::vector<std::uint32_t> job_globals;
     std::vector<std::uint8_t> self_slot(f.local_count, 0);
+    // Issue #6070: slots holding a pure RefPrimitive loaded by Op::Primitive.
+    std::vector<std::uint8_t> prim_slot(f.local_count, 0);
     // Issue #5749 (cell slice): a NewCell made by this function is safe to
     // read/write natively — on a whole-function fallback the cell is local
     // garbage, so a re-run cannot observe a duplicate write. Cells that
@@ -788,9 +872,21 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                         case PrimId::CharLt:
                         case PrimId::CharToInteger:
                         case PrimId::IntegerToChar:
+                        case PrimId::StringEq:
+                        case PrimId::StringLt:
+                        case PrimId::StringGt:
+                        case PrimId::StringGe:
+                        case PrimId::StringLe:
+                        case PrimId::StringLength:
+                        case PrimId::StringRef:
+                        case PrimId::Substring:
+                        case PrimId::StringAppend:
+                        case PrimId::NumberToString:
+                        case PrimId::StringToNumber:
+                        case PrimId::VectorRef:
                             break;
                         default:
-                            return tier_refuse_4682("PrimCall outside the pure list-read subset");
+                            return tier_refuse_4682("PrimCall outside the pure subset");
                     }
                     break;
                 }
@@ -840,13 +936,42 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
                         local_cell[in.operands[1]] == 0)
                         return tier_refuse_4682("CellGet outside a function-local cell");
                     break;
-                case Op::Call:
-                    if (in.operands[0] >= f.local_count || !self_slot[in.operands[0]] ||
-                        in.operands[2] != f.arg_count)
-                        return tier_refuse_4682(
-                            "Call is not a guarded self-call (callee or argc mismatch)");
-                    ++self_calls;
+                case Op::ConstString:
+                    if (in.operands[0] >= f.local_count ||
+                        in.operands[1] >= mod.string_pool.size() || in.operands[2] > 2)
+                        return tier_refuse_4682("ConstString operand out of range");
+                    has_const_string = true;
                     break;
+                case Op::Primitive: {
+                    if (in.operands[0] >= f.local_count ||
+                        in.operands[1] >= evaluator_.primitives().slot_count())
+                        return tier_refuse_4682("Primitive slot out of range");
+                    const std::string& pname =
+                        evaluator_.primitives().name_for_slot(in.operands[1]);
+                    if (!tier_pure_prim_safe_6070(pname)) {
+                        if (tier_jit_trace_4682_()) {
+                            std::fprintf(stderr, "[tier4682] %s ineligible: Primitive %s\n",
+                                         name.c_str(), pname.c_str());
+                        }
+                        return nullptr;
+                    }
+                    prim_slot[in.operands[0]] = 1;
+                    break;
+                }
+                case Op::Call:
+                    if (in.operands[0] < f.local_count && self_slot[in.operands[0]] &&
+                        in.operands[2] == f.arg_count) {
+                        ++self_calls;
+                        break;
+                    }
+                    if (in.operands[0] < f.local_count && prim_slot[in.operands[0]] &&
+                        in.operands[3] < f.local_count &&
+                        static_cast<std::uint64_t>(in.operands[1]) + in.operands[2] <=
+                            f.local_count) {
+                        break;
+                    }
+                    return tier_refuse_4682(
+                        "Call is not a guarded self-call or pure primitive call");
                 default:
                     if (tier_jit_trace_4682_()) {
                         std::fprintf(stderr, "[tier4682] %s ineligible: opcode %u at block %zu",
@@ -869,6 +994,19 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
             // the generic reset above read the prim id as its zero operand.
             if (in.opcode == Op::PrimCall && in.operands[3] < f.local_count)
                 self_slot[in.operands[3]] = 0;
+            // Issue #6070: maintain prim_slot liveness across slot writes/copies.
+            if (in.opcode == Op::Local && in.operands[0] < f.local_count &&
+                in.operands[1] < f.local_count) {
+                prim_slot[in.operands[0]] = prim_slot[in.operands[1]];
+            } else if (in.opcode != Op::Primitive && in.opcode != Op::Call &&
+                       in.opcode != Op::PrimCall && in.opcode != Op::Branch &&
+                       in.opcode != Op::Jump && in.opcode != Op::Return && in.opcode != Op::Nop &&
+                       in.opcode != Op::CellSet && in.operands[0] < f.local_count) {
+                prim_slot[in.operands[0]] = 0;
+            }
+            if ((in.opcode == Op::Call || in.opcode == Op::PrimCall) &&
+                in.operands[3] < f.local_count)
+                prim_slot[in.operands[3]] = 0;
         }
     }
     // The self cell must currently hold this binding's closure word, or
@@ -916,6 +1054,8 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     job->self_calls = self_calls;
     job->makes_ref = job_makes_ref;
     job->zero_self_unsafe = job_zero_self_unsafe;
+    if (has_const_string)
+        job->string_pool = mod.string_pool;
     slot.global_cells = std::move(job_globals);
     slot.top_gen = evaluator_.top_bind_generation();
     slot.debug_name = name;
