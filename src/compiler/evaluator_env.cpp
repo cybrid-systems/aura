@@ -3575,7 +3575,18 @@ Evaluator::LinearPostMutateSweepResult Evaluator::linear_post_mutate_enforce_all
     // linear_post_mutate_enforce() cannot fail. Skip the 64-shard shared-lock
     // sweep that otherwise contends with alloc_env_frame's shard unique_locks.
     if (!linear_rt::state_ever_written()) {
-        out.frames_checked = env_frames_published_size_.load(std::memory_order_acquire);
+        const std::size_t published = env_frames_published_size_.load(std::memory_order_acquire);
+        if (published != 0) {
+            const std::size_t take =
+                published <= kLinearFrameSweepSlice ? published : kLinearFrameSweepSlice;
+            if (published > kLinearFrameSweepSlice) {
+                const std::size_t start =
+                    linear_frame_sweep_cursor_.load(std::memory_order_relaxed) % published;
+                linear_frame_sweep_cursor_.store((start + take) % published,
+                                                 std::memory_order_relaxed);
+            }
+            out.frames_checked = take;
+        }
         if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
             m && out.frames_checked > 0) {
             m->linear_post_mutate_enforcements_total.fetch_add(1, std::memory_order_relaxed);

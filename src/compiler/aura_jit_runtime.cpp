@@ -8064,6 +8064,72 @@ int64_t aura_hash_ref(int64_t hash_val, int64_t key_val) {
                                  aura_jit_owner_sandbox_mode());
 }
 
+// Issue #6070 follow-up: hash-ref / hash-has-key? dispatched from JIT native
+// code must probe JIT-layout entries (splitmix64 + 0x80) before the evaluator
+// primitive (FNV + fingerprint) runs. Tables can be mixed: OpHashSet writes
+// JIT layout while the evaluator's `hash` / `hash-set!` writes FNV layout.
+// String comparison is lock-free (paged JIT string slots), matching
+// aura_hash_key_eq without nesting the string pool lock under workspace read.
+static bool jit_layout_key_eq(int64_t stored_key, int64_t search_key) noexcept {
+    if (stored_key == search_key)
+        return true;
+    using aura::compiler::types::is_string_v2_hot;
+    using aura::compiler::types::string_idx_raw_v2;
+    if (!is_string_v2_hot(stored_key) || !is_string_v2_hot(search_key))
+        return false;
+    const auto stored_idx = static_cast<std::size_t>(string_idx_raw_v2(stored_key));
+    const auto search_idx = static_cast<std::size_t>(string_idx_raw_v2(search_key));
+    const std::size_t pool_size = g_string_pool_size.load(std::memory_order_acquire);
+    if (stored_idx >= pool_size || search_idx >= pool_size)
+        return false;
+    const auto* stored_slot = jit_string_slot_ptr(stored_idx);
+    const auto* query_slot = jit_string_slot_ptr(search_idx);
+    if (stored_slot == nullptr || query_slot == nullptr)
+        return false;
+    return stored_slot->text == query_slot->text;
+}
+
+extern "C" int aura_hash_lookup_jit_layout(int64_t hash_val, int64_t key_val, const char* op_name,
+                                           int64_t* out_val) {
+    if (out_val == nullptr || !hash_ref_operand_is_hash(hash_val))
+        return 0;
+    const std::uint64_t caller_tenant = aura_jit_owner_capability_tenant();
+    const int sandbox_mode = aura_jit_owner_sandbox_mode();
+    aura_lock_workspace_read();
+    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
+    int found = 0;
+    const auto hidx = static_cast<std::size_t>(static_cast<uint64_t>(hash_val) >> 6);
+    if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
+        if (jit_tenant_gate_armed(sandbox_mode)) {
+            const std::uint64_t slot_tenant =
+                (hidx < g_hash_tenants.size()) ? g_hash_tenants[hidx] : 0;
+            if (jit_tenant_gate(slot_tenant, caller_tenant, op_name ? op_name : "hash-ref")) {
+                aura_unlock_workspace_read();
+                return 0;
+            }
+        }
+        auto* table = g_hash_tables[hidx];
+        auto meta = table->metadata();
+        auto keys = table->keys();
+        auto vals = table->values();
+        const uint64_t capacity = table->capacity;
+        const uint64_t key_hash = splitmix64_hash(key_val);
+        for (uint64_t probe_step = 0; probe_step < capacity; ++probe_step) {
+            const uint64_t slot = probe_slot(key_hash, probe_step, capacity);
+            const uint8_t meta_byte = meta[slot];
+            if (meta_byte == HASH_EMPTY)
+                break;
+            if (meta_byte == HASH_OCCUPIED && jit_layout_key_eq(keys[slot], key_val)) {
+                *out_val = vals[slot];
+                found = 1;
+                break;
+            }
+        }
+    }
+    aura_unlock_workspace_read();
+    return found;
+}
+
 // Issue #4855: the JIT's inline hash-ref (aura_jit.cpp OpHashRef) answers a
 // missing key with the void sentinel; the hash-ref primitive RAISES an
 // error that names the key. The evaluator wires a hook that mints the same

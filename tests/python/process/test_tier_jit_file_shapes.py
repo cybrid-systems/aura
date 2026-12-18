@@ -166,7 +166,7 @@ class TierJitFileShapes(unittest.TestCase):
         self.assertIn("[tier4682] tw bump! ineligible: sets a nonlocal", text)
         self.assertIn("zero-self body allocates heap ref (makes_ref)", text)
         self.assertIn("Call is not a guarded self-call", text)
-        self.assertIn("PrimCall outside the pure list-read subset", text)
+        self.assertIn("PrimCall outside the pure subset", text)
         rc_off, out_off, err_off = run_probe(INELIGIBLE_PROBE, {"AURA_TIER_JIT_HOT": "1", "AURA_TIER_JIT": "0"})
         self.assertEqual(rc_off, 0, (err_off or "")[-1200:])
         self.assertEqual(out_off, out)

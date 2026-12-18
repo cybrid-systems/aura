@@ -859,6 +859,12 @@ extern "C" void aura_cell_set_checked(std::int64_t cell_id, std::int64_t val,
                                       std::uint64_t caller_tenant, int sandbox_mode);
 extern "C" std::int64_t aura_hash_ref_checked(std::int64_t hash_val, std::int64_t key_val,
                                               std::uint64_t caller_tenant, int sandbox_mode);
+// Issue #6070 follow-up: probe the JIT-layout (splitmix64 + 0x80) chain for
+// the primitive-dispatch bridge (hash-ref / hash-has-key?) before falling back
+// to the evaluator primitive (which probes the FNV/fingerprint layout).
+// Returns 1 and writes *out_val on hit; 0 on miss / deny / non-hash.
+extern "C" int aura_hash_lookup_jit_layout(std::int64_t hash_val, std::int64_t key_val,
+                                           const char* op, std::int64_t* out_val);
 // Issue #4693: OpHashRef's table fetch. The one-arg symbol is the IR call.
 // The checked twin is that body with an explicit caller and face (light-link
 // owner hooks are the weak stubs). A non-RefHash operand returns null before

@@ -837,6 +837,22 @@ namespace {
         auto pfn = prims->lookup(pname);
         if (!pfn)
             return 0;
+        auto* owner = owner_evaluator(prims);
+        if (!owner)
+            return 0;
+        // Issue #6070 follow-up: JIT-layout hash entries (OpHashSet) are not
+        // visible to the evaluator primitive's FNV probe. Try the JIT layout
+        // first, then fall back to the evaluator primitive for FNV entries,
+        // missing-key defaults/errors and tenant gates.
+        if (argc >= 2 && (pname == "hash-ref" || pname == "hash-has-key?")) {
+            std::int64_t jit_val = 0;
+            const char* op = pname == "hash-ref" ? "hash-ref" : "hash-has-key?";
+            if (aura_hash_lookup_jit_layout(args[0], args[1], op, &jit_val)) {
+                if (pname == "hash-ref")
+                    return jit_val;
+                return aura::compiler::types::make_bool(true).val;
+            }
+        }
 
         // Issue #5684: no heap on the primitive fast path. The old body
         // built a std::string for the lookup and a std::vector for the
@@ -861,11 +877,7 @@ namespace {
         // interpreter + IR use (#2152/#2583 dispatch require_effect, #3235
         // heap-mutate Guard, #2490/#3526 isolation auto-gate). The JIT C ABI
         // previously called (*pfn) bare — a PrimMeta / name-inferred effectful
-        // prim could exec with zero cap + isolation check. Fail-closed when no
-        // owner is wired (stub link / unwired JIT): no silent exec.
-        auto* owner = owner_evaluator(prims);
-        if (!owner)
-            return 0;
+        // prim could exec with zero cap + isolation check.
         auto result =
             owner->invoke_prim_with_telemetry(pname, eval_args, [&] { return (*pfn)(eval_args); });
 
@@ -1253,6 +1265,14 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
     auto* owner = owner_evaluator(prims);
     if (!owner)
         return 0;
+    if (nargs >= 2 && (pname == "hash-ref" || pname == "hash-has-key?")) {
+        std::int64_t jit_val = 0;
+        const char* op = pname == "hash-ref" ? "hash-ref" : "hash-has-key?";
+        if (aura_hash_lookup_jit_layout(args[0], args[1], op, &jit_val)) {
+            *out = pname == "hash-ref" ? jit_val : aura::compiler::types::make_bool(true).val;
+            return 1;
+        }
+    }
     const bool is_hot = jit_is_hot_prim_5723(pname);
     for (std::int32_t i = 0; i < nargs; ++i) {
         std::int64_t a = args[i];

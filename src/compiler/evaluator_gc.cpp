@@ -6904,6 +6904,22 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
 // never reallocate, so in-range reads without production tenant stamps run
 // lock-free.
 extern "C" void aura_set_eval_pair_field_fn(int (*fn)(std::uint64_t, int, std::int64_t*)) noexcept;
+extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
+
+// Issue #6070 follow-up: a native JIT body reading an evaluator pair (e.g.
+// `(car r)` over an interpreter list) receives the field in the JIT value
+// model. Evaluator strings carry an evaluator-heap index, so re-mint them in
+// the JIT string pool before handing them to JIT instructions/primitives.
+static std::int64_t eval_pair_field_for_jit(Evaluator* ev, std::int64_t raw) {
+    if (ev == nullptr || !types::is_string(types::EvalValue{raw}))
+        return raw;
+    const auto sidx = static_cast<std::size_t>(types::as_string_idx(types::EvalValue{raw}));
+    auto& sh = ev->primitives().string_heap();
+    if (sidx >= sh.size())
+        return aura_alloc_string_len("", 0);
+    const auto text = sh.view_at(sidx);
+    return aura_alloc_string_len(text.data(), text.size());
+}
 
 extern "C" int aura_eval_pair_field(std::uint64_t id, int want_car, std::int64_t* out) {
     if (out == nullptr || id >= aura_pair_jit_base())
@@ -6913,18 +6929,23 @@ extern "C" int aura_eval_pair_field(std::uint64_t id, int want_car, std::int64_t
         return 0;
     auto& pairs = ev->pairs();
     if (id < pairs.size() && !ev->tenant_stamps_observable()) {
-        *out = want_car ? pairs.load_car_relaxed(static_cast<std::size_t>(id)).val
-                        : pairs.load_cdr_relaxed(static_cast<std::size_t>(id)).val;
+        const auto raw = want_car ? pairs.load_car_relaxed(static_cast<std::size_t>(id)).val
+                                  : pairs.load_cdr_relaxed(static_cast<std::size_t>(id)).val;
+        *out = eval_pair_field_for_jit(ev, raw);
         return 1;
     }
-    std::scoped_lock lock(ev->alloc_storage_lock_);
-    if (id >= pairs.size())
-        return 0;
-    if (!ev->inrange_slot_tenant_allows(static_cast<std::size_t>(id), /*vector_heap=*/false,
-                                        /*required_effects=*/0, want_car ? "car" : "cdr"))
-        return 0;
-    *out = want_car ? pairs.load_car_relaxed(static_cast<std::size_t>(id)).val
-                    : pairs.load_cdr_relaxed(static_cast<std::size_t>(id)).val;
+    std::int64_t raw = 0;
+    {
+        std::scoped_lock lock(ev->alloc_storage_lock_);
+        if (id >= pairs.size())
+            return 0;
+        if (!ev->inrange_slot_tenant_allows(static_cast<std::size_t>(id), /*vector_heap=*/false,
+                                            /*required_effects=*/0, want_car ? "car" : "cdr"))
+            return 0;
+        raw = want_car ? pairs.load_car_relaxed(static_cast<std::size_t>(id)).val
+                       : pairs.load_cdr_relaxed(static_cast<std::size_t>(id)).val;
+    }
+    *out = eval_pair_field_for_jit(ev, raw);
     return 1;
 }
 
