@@ -349,7 +349,8 @@ inline void jit_string_ensure_chunk_locked(std::size_t idx) {
     if (chunk_idx >= kStrMaxChunks)
         return;
     if (g_string_chunks.at(chunk_idx).load(std::memory_order_relaxed) == nullptr) {
-        g_string_chunks.at(chunk_idx).store(new JitStringChunk(), std::memory_order_release);
+        auto chunk = std::make_unique<JitStringChunk>();
+        g_string_chunks.at(chunk_idx).store(chunk.release(), std::memory_order_release);
     }
 }
 } // namespace
@@ -9362,6 +9363,12 @@ namespace {
     class StringSlotTlab {
     public:
         static constexpr std::size_t kBatch = 32;
+
+        StringSlotTlab() = default;
+        StringSlotTlab(const StringSlotTlab&) = delete;
+        StringSlotTlab& operator=(const StringSlotTlab&) = delete;
+        StringSlotTlab(StringSlotTlab&&) = delete;
+        StringSlotTlab& operator=(StringSlotTlab&&) = delete;
 
         ~StringSlotTlab() {
             if (count_ == 0)

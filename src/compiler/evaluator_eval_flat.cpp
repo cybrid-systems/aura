@@ -3031,17 +3031,24 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 bool pair_freelist_empty = false;
                 // Issue #6060: the same holds for cells. A let/letrec loop
                 // whose pair freelist still has slots kept snoozing (trigger
-                // = cur+128 each time) while the cell freelist was empty, so
-                // alloc_cell appended ~128 fresh cell slots per snooze and the
+                // = cur+128 each time) while the cell freelist ran dry, so
+                // alloc_cell appended fresh cell slots per snooze and the
                 // runtime_cells high-water kept ratcheting through a 2 h soak.
-                // Only a pool that grew since the last mark counts: an empty
-                // cell freelist with no new slots is not a mint pressure.
+                // #6021 reserves cells in 64-slot batches and a snooze advances
+                // the window by kReclaimTriggerFloor allocations, so a partial
+                // cell freelist below that size cannot cover the next window
+                // without allocating fresh pool slots (an untouched empty
+                // freelist is not cell pressure). Any pool growth since the
+                // last mark is likewise cell pressure.
                 bool cell_pool_growing = false;
                 if (since_sweep >= kReclaimTriggerFloor && !fiber_busy) {
                     std::scoped_lock lock(alloc_storage_lock_);
                     pair_freelist_empty = pair_reuse_freelist_.empty();
+                    const bool cell_freelist_short =
+                        !cell_reuse_eval_.empty() &&
+                        cell_reuse_eval_.size() < static_cast<std::size_t>(kReclaimTriggerFloor);
                     cell_pool_growing =
-                        cell_reuse_eval_.empty() &&
+                        cell_freelist_short ||
                         cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
                 }
                 if (!pair_freelist_empty && !cell_pool_growing) {
