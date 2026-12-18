@@ -2100,7 +2100,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
             // outermost TypeLinearCommitProof. Soft/Off: helper no-ops.
             invalidate_defuse_index_for_nested_();
             // Skip Full/composite invariant walk + partial recovery.
-        } else if (rebind_light_skip_heavy_exit(*this)) {
+        } else if (rebind_light_skip_heavy_exit(*this) || heap_occ_quiet) {
             // Issue #4357: record the boundary and skip the suite.
             // The body's finish_mutate_hard_gate already ran. A nested
             // guard is composite and would always enter
