@@ -177,7 +177,9 @@ static inline void maybe_scheduler_gc_step() noexcept {
         return;
     if (!last_us.compare_exchange_strong(prev, now, std::memory_order_relaxed))
         return;
-    (void)call_scheduler_gc_step(/*mode=*/0, /*budget_us=*/250);
+    // Issue #6071: 1000us slice (clamped by pacer target_pause_us) avoids
+    // fragmenting each incremental cycle into 6-8 STW safepoint parks.
+    (void)call_scheduler_gc_step(/*mode=*/0, /*budget_us=*/1000);
 }
 static inline void call_steal_deferred_violation() noexcept {
     if (aura_evaluator_bump_steal_deferred_violation)

@@ -3132,17 +3132,33 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // the caller saw StaleWorkspace / "unsupported node type". Stand down.
     if (codec_inflight_roots::collection_blocked())
         return false;
-    // Scheduler idle/yield entry: only run if an incremental cycle is active or
-    // sufficient pending work has accumulated; never churn an empty heap.
+    // Issue #6071: Scheduler yield/park entry (sched_mode == 0) must respect
+    // the scaled reclaim triggers and the pacer CPU-share cooldown before
+    // starting a brand-new STW incremental cycle; otherwise frequent fiber
+    // parks under concurrent HTTP load trigger back-to-back STW pauses on
+    // kReclaimTriggerFloor (128) allocations. Active cycles still get
+    // cooperative assistance, and pending/budget-pressure requests pass through.
     if (sched_mode >= 0 && !inc_gc_active_.load(std::memory_order_relaxed)) {
-        const bool any_due = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
-                                 kReclaimTriggerFloor ||
-                             file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
-                                 (kReclaimBytesFloor / 2) ||
-                             aura_gc_pending_reclaim();
-        if (!any_due) {
+        const bool pending = aura_gc_pending_reclaim() ||
+                             gc_budget_pressure_pending_.load(std::memory_order_relaxed);
+        const bool trigger_due = tw_closure_allocs_.load(std::memory_order_relaxed) >=
+                                     tw_closure_allocs_trigger_.load(std::memory_order_relaxed) ||
+                                 file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
+                                     file_heap_allocs_trigger_.load(std::memory_order_relaxed) ||
+                                 file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
+                                     file_heap_bytes_trigger_.load(std::memory_order_relaxed);
+        const bool floor_due = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
+                                   kReclaimTriggerFloor ||
+                               file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
+                                   (kReclaimBytesFloor / 2);
+        const bool due_for_mode = (sched_mode == 0) ? trigger_due : floor_due;
+        const bool in_cooldown =
+            !pending && gc_pace_config_5739().enabled &&
+            aura::gc_trace::now_steady_us() < tw_next_mark_ok_us_.load(std::memory_order_relaxed);
+        if (!pending && (!due_for_mode || in_cooldown)) {
             gc_sched_step_not_due_total_.fetch_add(1, std::memory_order_relaxed);
-            aura_gc_set_scheduler_work_pending(false);
+            if (!due_for_mode)
+                aura_gc_set_scheduler_work_pending(false);
             return false;
         }
     }
