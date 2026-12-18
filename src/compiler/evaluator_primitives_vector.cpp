@@ -1437,8 +1437,9 @@ void RegSplitParts::register_vector_mutate_primitives(
                                             "hash: odd number of arguments (expects key/value "
                                             "pairs: (hash k1 v1 k2 v2 ...))",
                                             primitive_error_counter);
-            std::scoped_lock hlock(ev.hash_tables_mutex());
-            std::scoped_lock slock(ev.alloc_storage_lock_);
+            // Issue #6065: construct and populate the private, unpublished
+            // FlatHashTable without holding hash_tables_mutex() or
+            // alloc_storage_lock_ (StringSlotStore reads are lock-free).
             const std::size_t npairs = a.size() / 2;
             // Min capacity 32 so sequential hash-set! of 16 keys (AC2 / denseness
             // stats) never needs an immediate grow under multi-fiber pressure.
@@ -1496,9 +1497,12 @@ void RegSplitParts::register_vector_mutate_primitives(
             }
             // Issue #2652: table reads are serialized against the
             // process-wide g_hash_tables vector.
-            std::scoped_lock hlock(ev.hash_tables_mutex());
-            std::scoped_lock slock(ev.alloc_storage_lock_);
             auto hidx = as_hash_idx(a[0]);
+            std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
+            std::unique_lock<std::recursive_mutex> slock(ev.alloc_storage_lock_, std::defer_lock);
+            if (!(is_string(a[1]) || is_int(a[1]) || is_float(a[1]) || is_bool(a[1]) ||
+                  is_void(a[1])))
+                slock.lock();
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx]) {
                 return make_primitive_error(string_heap, error_values, "hash-copy: not a hash",
                                             primitive_error_counter);
@@ -1542,16 +1546,16 @@ void RegSplitParts::register_vector_mutate_primitives(
             // explicit-default form keeps the old behaviour available.
             if (a.size() < 2 || !is_hash(a[0]))
                 return a.size() >= 3 ? a[2] : make_void();
-            // Issue #2652: serialize hash probe + string key compare under multi-fiber
-            // stats-bump (empty key / wrong counters when g_hash_tables races).
-            std::scoped_lock hlock(ev.hash_tables_mutex());
+            // Issue #2652 / #6065: serialize per-table probe on the 64-way
+            // sharded hash mutex instead of the process-global registry lock.
+            auto hidx = as_hash_idx(a[0]);
+            std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
             // Issue #6043: scalar hash probes never dereference the pair/vector
             // heaps, so they do not need the global alloc storage lock.
             std::unique_lock<std::recursive_mutex> slock(ev.alloc_storage_lock_, std::defer_lock);
             if (!(is_string(a[1]) || is_int(a[1]) || is_float(a[1]) || is_bool(a[1]) ||
                   is_void(a[1])))
                 slock.lock();
-            auto hidx = as_hash_idx(a[0]);
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return a.size() >= 3 ? a[2] : make_void();
             // Issue #4110 / #4296: same armed-face compare the JIT checked
@@ -1607,12 +1611,12 @@ void RegSplitParts::register_vector_mutate_primitives(
         [&ev, &string_heap, &pairs, &vector_heap](std::span<const EvalValue> a) {
             if (a.size() < 2 || !is_hash(a[0]))
                 return make_bool(false);
-            std::scoped_lock hlock(ev.hash_tables_mutex());
+            auto hidx = as_hash_idx(a[0]);
+            std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
             std::unique_lock<std::recursive_mutex> slock(ev.alloc_storage_lock_, std::defer_lock);
             if (!(is_string(a[1]) || is_int(a[1]) || is_float(a[1]) || is_bool(a[1]) ||
                   is_void(a[1])))
                 slock.lock();
-            auto hidx = as_hash_idx(a[0]);
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return make_bool(false);
             // Issue #4110 / #4296: armed + foreign stamp → #f without the
@@ -1766,8 +1770,8 @@ void RegSplitParts::register_hash_basic_primitives(
         [&ev](std::span<const EvalValue> a) {
             if (a.empty() || !is_hash(a[0]))
                 return make_int(0);
-            std::scoped_lock hlock(ev.hash_tables_mutex());
             auto hidx = as_hash_idx(a[0]);
+            std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return make_int(0);
             // Issue #4429: metadata is still a table read. Armed foreign
@@ -2175,8 +2179,8 @@ void RegSplitParts::register_hash_mutate_primitives(
         [&ev, &string_heap, &pairs, &vector_heap](std::span<const EvalValue> a) {
             if (a.size() < 2 || !is_hash(a[0]))
                 return make_void();
-            const std::scoped_lock hlock(ev.hash_tables_mutex());
             auto hidx = as_hash_idx(a[0]);
+            const std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
             if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx])
                 return make_void();
             // Issue #4110 / #4296: armed + foreign stamp → #f WITHOUT the

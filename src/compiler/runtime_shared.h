@@ -13,6 +13,10 @@
 // every Evaluator must serialize on the SAME mutex. This is a recursive
 // mutex because GC/mint helpers re-enter the registry while holding it.
 std::recursive_mutex& aura_hash_registry_mutex() noexcept;
+// Issue #6065: 64-way sharded per-table mutex for hot hash ops (hash-ref,
+// hash-set!, hash-has-key?, hash-length, hash-remove!). Canonical lock order:
+//   aura_hash_registry_mutex() -> aura_hash_shard_mutex(hidx) -> alloc_storage_lock_
+std::recursive_mutex& aura_hash_shard_mutex(std::size_t hidx) noexcept;
 
 // Per-Evaluator member wrapper for the process-global mutex. Existing
 // `std::scoped_lock lock(hash_tables_mtx_)` call sites keep their shape but
@@ -229,29 +233,11 @@ inline constexpr std::uint8_t kHashLayoutAllNoPtr = 3u;
 // Parallel to g_hash_tables (default 0 = Mixed, fail-safe for untagged tables).
 extern std::vector<std::uint8_t> g_hash_layout_flags;
 
-inline void aura_hash_set_layout_flags(std::size_t hidx, std::uint8_t flags) {
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    if (g_hash_layout_flags.size() <= hidx)
-        g_hash_layout_flags.resize(hidx + 1, kHashLayoutMixed);
-    g_hash_layout_flags[hidx] = flags;
-}
-
-inline void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw, std::int64_t val_raw) {
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    if (hidx >= g_hash_layout_flags.size())
-        return;
-    const std::uint8_t f0 = g_hash_layout_flags[hidx];
-    if (f0 == kHashLayoutMixed)
-        return;
-    auto f = static_cast<unsigned>(f0);
-    const auto keys = static_cast<unsigned>(kHashLayoutKeysNoPtr);
-    const auto vals = static_cast<unsigned>(kHashLayoutValsNoPtr);
-    if ((f & keys) != 0U && !gc_raw_is_no_pointer_imm(key_raw))
-        f &= ~keys;
-    if ((f & vals) != 0U && !gc_raw_is_no_pointer_imm(val_raw))
-        f &= ~vals;
-    g_hash_layout_flags[hidx] = static_cast<std::uint8_t>(f);
-}
+// Issue #6065: lock-free layout flag accessors backed by paged HashTableStore
+// (declared after HashTableStore below).
+void aura_hash_set_layout_flags(std::size_t hidx, std::uint8_t flags) noexcept;
+void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw,
+                              std::int64_t val_raw) noexcept;
 
 // Issue #4110: the stamp every g_hash_tables.push_back site owes the array
 // above, as one SSOT helper (the #4093 vector-constructor shape; runtime_ssot
@@ -473,7 +459,81 @@ extern "C" std::size_t aura_retired_hash_table_count();
 // from low-occupancy (<25%) L2 regions via the indirect g_hash_tables table.
 extern "C" std::size_t aura_gc_evacuate_sparse_hash_tables(std::size_t max_objs) noexcept;
 
-extern std::vector<FlatHashTable*> g_hash_tables;
+// Issue #6065: paged, non-moving hash table directory. Fixed 1024-slot chunks
+// never reallocate, so per-table operations only need aura_hash_shard_mutex(hidx)
+// instead of the process-global aura_hash_registry_mutex().
+class HashTableStore {
+public:
+    class ConstIterator {
+    public:
+        using iterator_category = std::random_access_iterator_tag;
+        using value_type = FlatHashTable*;
+        using difference_type = std::ptrdiff_t;
+        using pointer = FlatHashTable* const*;
+        using reference = FlatHashTable*;
+
+        ConstIterator(const HashTableStore* store, std::size_t idx) noexcept
+            : store_(store)
+            , idx_(idx) {}
+        FlatHashTable* operator*() const noexcept { return store_->load(idx_); }
+        ConstIterator& operator++() noexcept {
+            ++idx_;
+            return *this;
+        }
+        ConstIterator operator++(int) noexcept {
+            auto copy = *this;
+            ++idx_;
+            return copy;
+        }
+        ConstIterator& operator--() noexcept {
+            --idx_;
+            return *this;
+        }
+        ConstIterator& operator+=(difference_type delta) noexcept {
+            idx_ = static_cast<std::size_t>(static_cast<difference_type>(idx_) + delta);
+            return *this;
+        }
+        difference_type operator-(const ConstIterator& other) const noexcept {
+            return static_cast<difference_type>(idx_) - static_cast<difference_type>(other.idx_);
+        }
+        bool operator==(const ConstIterator& other) const noexcept { return idx_ == other.idx_; }
+        bool operator!=(const ConstIterator& other) const noexcept { return idx_ != other.idx_; }
+        bool operator<(const ConstIterator& other) const noexcept { return idx_ < other.idx_; }
+
+    private:
+        const HashTableStore* store_;
+        std::size_t idx_;
+    };
+
+    [[nodiscard]] std::size_t size() const noexcept {
+        return size_.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] bool empty() const noexcept { return size() == 0; }
+    void shrink_to_fit() noexcept {}
+
+    [[nodiscard]] FlatHashTable* load(std::size_t idx) const noexcept;
+    void store(std::size_t idx, FlatHashTable* ptr) noexcept;
+
+    FlatHashTable*& operator[](std::size_t idx) noexcept;
+    FlatHashTable* operator[](std::size_t idx) const noexcept { return load(idx); }
+
+    void push_back(FlatHashTable* ptr);
+    void clear() noexcept;
+
+    [[nodiscard]] ConstIterator begin() const noexcept { return {this, 0}; }
+    [[nodiscard]] ConstIterator end() const noexcept { return {this, size()}; }
+
+    void set_reachable(std::size_t idx, std::uint8_t val) noexcept;
+    [[nodiscard]] std::uint8_t get_reachable(std::size_t idx) const noexcept;
+    void set_layout_flags(std::size_t idx, std::uint8_t flags) noexcept;
+    [[nodiscard]] std::uint8_t get_layout_flags(std::size_t idx) const noexcept;
+    void note_kv_layout(std::size_t idx, std::int64_t key_raw, std::int64_t val_raw) noexcept;
+
+private:
+    std::atomic<std::size_t> size_{0};
+};
+
+extern HashTableStore g_hash_tables;
 
 // AOT table epoch SSOT (runtime_ssot.cpp). aura_jit_bridge.cpp fetch_adds
 // this same object; the C getter is aura_aot_func_table_epoch().

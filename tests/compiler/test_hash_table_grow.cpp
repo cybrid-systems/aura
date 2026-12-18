@@ -583,6 +583,55 @@ static void ac3916_display_occupancy() {
           "3916 AC: length 8 after closed-loop");
 }
 
+
+static void ac6065_sharded_hash_and_env_tlab() {
+    std::println("\n--- #6065: sharded hash tables + EnvFrame TLAB concurrency ---");
+    CompilerService cs;
+    auto res = cs.eval(R"AURA(
+      (begin
+        (define (worker wid n)
+          (let ((tbl (hash "a" 0 "b" 1)))
+            (let loop ((i 0) (acc 0))
+              (if (< i n)
+                (let ((f (lambda (x) (+ x i wid))))
+                  (hash-set! tbl "a" (f 1))
+                  (hash-set! tbl "c" i)
+                  (let ((v (+ (hash-ref tbl "a" 0)
+                              (if (hash-has-key? tbl "c") (hash-ref tbl "c" 0) 0)
+                              (hash-length tbl))))
+                    (when (= (modulo i 8) 0)
+                      (hash-remove! tbl "c"))
+                    (loop (+ i 1) (+ acc v))))
+                acc))))
+        (let ((ch (channel:create 16)))
+          (let sp ((k 0))
+            (when (< k 8)
+              (fiber:spawn (channel:send ch (worker k 400)))
+              (sp (+ k 1))))
+          (let rc ((k 0) (tot 0))
+            (if (< k 8)
+              (rc (+ k 1) (+ tot (channel:recv ch)))
+              tot))))
+    )AURA");
+    CHECK(res.has_value() && is_int(*res) && as_int(*res) > 0,
+          "6065 AC: 8-fiber concurrent sharded hash + EnvFrame TLAB completes cleanly");
+    // Regression: EnvFrameTlab must call inc_gc_note_frame_reuse whenever
+    // inc_gc_active_ is true so live named-let frames are never swept mid-cycle.
+    auto inc_res = cs.eval(R"AURA(
+      (let outer ((round 0) (acc 0))
+        (if (= round 120)
+            acc
+            (let ((xs (let build ((i 0) (l '()))
+                        (if (= i 80) l (build (+ i 1) (cons i l))))))
+              (let loop ((ps xs) (s 0))
+                (if (null? ps)
+                    (outer (+ round 1) (+ acc s))
+                    (loop (cdr ps) (+ s (car ps))))))))
+    )AURA");
+    CHECK(inc_res.has_value() && is_int(*inc_res) && as_int(*inc_res) == 120 * 3160,
+          "6065 AC: EnvFrameTlab + inc_gc named-let capture stays live");
+}
+
 int run_test_hash_table_grow() {
     std::println("=== Issue #2654: language hash table grow ===");
     ac1_hash_literal_16();
@@ -605,6 +654,7 @@ int run_test_hash_table_grow() {
     ac3235_4_source();
     std::println("\n=== Issue #4456: vector-ref index ===");
     ac4456_vector_ref_index();
+    ac6065_sharded_hash_and_env_tlab();
     std::println("\n=== #2654/#3235/#4456: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

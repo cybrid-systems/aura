@@ -2780,6 +2780,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         // with (sweeps × live slots) during fiber churn.
         env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
         env_frame_reuse_ = std::move(rebuilt);
+        env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
     }
     {
         std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
@@ -4072,6 +4073,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         // frames that were already on the freelist.
         env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
         env_frame_reuse_ = std::move(rebuilt);
+        env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
         if (deferred != nullptr)
             deferred->frame_sweep.armed = !deferred->frame_sweep.dead.empty();
     }
@@ -6427,10 +6429,13 @@ bool Evaluator::reclaim_tw_incremental_step(
                             continue;
                         if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
                             continue;
-                        auto* ht = g_hash_tables[i];
-                        g_hash_tables[i] = nullptr;
-                        if (ht)
-                            FlatHashTable::destroy(ht);
+                        {
+                            std::scoped_lock shard_lock(aura_hash_shard_mutex(i));
+                            auto* ht = g_hash_tables[i];
+                            g_hash_tables[i] = nullptr;
+                            if (ht)
+                                FlatHashTable::destroy(ht);
+                        }
                         if (i < g_hash_tenants.size())
                             g_hash_tenants[i] = 0;
                         hash_owned_[i] = 0;
@@ -6651,6 +6656,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         rebuilt.push_back(id);
                     }
                     env_frame_reuse_ = std::move(rebuilt);
+                    env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
                     env_frame_reclaimed_total_.fetch_add(newly, std::memory_order_relaxed);
                 }
                 if (deferred != nullptr) {
@@ -8438,13 +8444,18 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                         inc_gc_->seen_hash[hidx] = 0;
                     }
                     if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
-                        auto* ht = g_hash_tables[hidx];
-                        g_hash_tables[hidx] = nullptr;
-                        if (do_poison) {
-                            std::memset(ht->metadata(), aura::req_arena::kPoisonByte,
-                                        static_cast<std::size_t>(ht->capacity));
+                        {
+                            std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+                            auto* ht = g_hash_tables[hidx];
+                            g_hash_tables[hidx] = nullptr;
+                            if (ht != nullptr) {
+                                if (do_poison) {
+                                    std::memset(ht->metadata(), aura::req_arena::kPoisonByte,
+                                                static_cast<std::size_t>(ht->capacity));
+                                }
+                                FlatHashTable::destroy(ht);
+                            }
                         }
-                        FlatHashTable::destroy(ht);
                         if (hash_on_freelist_.size() <= hidx)
                             hash_on_freelist_.resize(hidx + 1, 0);
                         if (!hash_on_freelist_[hidx]) {

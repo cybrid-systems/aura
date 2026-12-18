@@ -1833,7 +1833,22 @@ export struct EnvFrame {
     // refresh / rebuild rather than silently use foreign-gen
     // bindings.
     CopyableAtomicU64 env_gen_stamp_{0};
+    // Issue #6065: set when cap_snap_cache_ holds an entry for this frame so
+    // alloc_env_frame reuse skips the global cap_snap_mtx_ unique_lock when 0.
+    void set_has_cap_snap(bool armed) noexcept {
+        has_cap_snap_.store(armed ? 1 : 0, std::memory_order_release);
+    }
+    [[nodiscard]] bool take_has_cap_snap() noexcept {
+        const bool had = has_cap_snap_.load(std::memory_order_acquire) != 0;
+        if (had)
+            has_cap_snap_.store(0, std::memory_order_release);
+        return had;
+    }
 
+private:
+    CopyableAtomicU64 has_cap_snap_{0};
+
+public:
     // Issue #1903: back-pointer to owning Evaluator. Used by
     // EnvFrame::ensure_dual_path_consistent() to bump the
     // dual-path consistency observability counters. Nullable
@@ -8541,6 +8556,7 @@ public:
         env_frames_published_size_.store(0, std::memory_order_release);
         env_frame_reuse_.clear();
         env_frame_on_freelist_.clear();
+        env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
     }
 
 private:
@@ -10020,6 +10036,13 @@ public:
     // never take it. This replaces the 16 env shards + env_frames_mtx_
     // unique barrier that used to be taken on every captured frame.
     std::mutex env_frame_alloc_mtx_;
+
+private:
+    // Issue #6065: bumped whenever env_frame_reuse_ is cleared/rebuilt so
+    // per-thread EnvFrameTlab batches self-invalidate in O(1).
+    std::atomic<std::uint64_t> env_frame_tlab_epoch_{1};
+
+public:
     // Issue #4580: size published with release after every growth / shrink /
     // clear (push_back in alloc_env_frame, truncate resize, test-injection
     // emplace_back, reset_env_frames). The structure SSOT stays env_frames_;
@@ -13526,10 +13549,13 @@ public:
             // release (the mark only saw THIS evaluator's roots).
             if (i < g_hash_tenants.size() && g_hash_tenants[i] != capability_tenant_id_)
                 continue;
-            auto* ht = g_hash_tables[i];
-            g_hash_tables[i] = nullptr;
-            if (ht)
-                FlatHashTable::destroy(ht);
+            {
+                std::scoped_lock shard_lock(aura_hash_shard_mutex(i));
+                auto* ht = g_hash_tables[i];
+                g_hash_tables[i] = nullptr;
+                if (ht)
+                    FlatHashTable::destroy(ht);
+            }
             // Issue #4428: the stamp dies with the slot - a released slot
             // never carries the old owner's tenant.
             if (i < g_hash_tenants.size())

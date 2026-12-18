@@ -9780,9 +9780,8 @@ namespace {
                                                       std::int64_t key_i) {
         if (!is_hash(table))
             return std::nullopt;
-        std::scoped_lock hlock(ev.hash_tables_mutex());
-        std::scoped_lock slock(ev.cells_storage_mutex());
         const auto hidx = as_hash_idx(table);
+        std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
         if (hidx >= g_hash_tables.size() ||
             g_hash_tables[static_cast<std::size_t>(hidx)] == nullptr)
             return std::nullopt;

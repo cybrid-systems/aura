@@ -35,6 +35,15 @@ std::recursive_mutex& aura_hash_registry_mutex() noexcept {
     return *mutex;
 }
 
+std::recursive_mutex& aura_hash_shard_mutex(std::size_t hidx) noexcept {
+    struct alignas(64) ShardMu {
+        std::recursive_mutex mu;
+    };
+    static constexpr std::size_t kHashShardCount = 64;
+    static std::array<ShardMu, kHashShardCount> shards;
+    return shards.at(hidx & (kHashShardCount - 1)).mu;
+}
+
 // JIT runtime registers the real lock/top-cell clearer. Null when JIT
 // SOs are not loaded — ~CompilerService still resolves this symbol from
 // libaura_tl_arena.so (never a weak stub in test_objects).
@@ -1338,8 +1347,151 @@ void free_pair_slabs() {
 // Arena allocation flag (CLI --no-arena / runtime bridges).
 bool g_use_arena = true;
 
-// Flat hash table index space (Phase 4c).
-std::vector<FlatHashTable*> g_hash_tables;
+// Flat hash table index space (Phase 4c / Issue #6065 paged store).
+namespace {
+constexpr std::size_t kHashChunkBits = 10; // 1024 slots / chunk
+constexpr std::size_t kHashChunkSize = std::size_t{1} << kHashChunkBits;
+constexpr std::size_t kHashChunkMask = kHashChunkSize - 1;
+constexpr std::size_t kHashMaxChunks = std::size_t{1} << 16U; // 64M tables
+
+struct HashDirSlot {
+    FlatHashTable* table{nullptr};
+    std::atomic<std::uint8_t> reachable{1};
+    std::atomic<std::uint8_t> layout_flags{0};
+};
+
+struct HashDirChunk {
+    std::array<HashDirSlot, kHashChunkSize> slots{};
+};
+
+std::array<std::atomic<HashDirChunk*>, kHashMaxChunks> g_hash_dir_chunks{};
+
+HashDirChunk* hash_dir_ensure_chunk(std::size_t chunk_idx) {
+    if (chunk_idx >= kHashMaxChunks)
+        return nullptr;
+    if (auto* existing = g_hash_dir_chunks.at(chunk_idx).load(std::memory_order_acquire))
+        return existing;
+    auto fresh = std::make_unique<HashDirChunk>();
+    HashDirChunk* expected = nullptr;
+    if (g_hash_dir_chunks.at(chunk_idx).compare_exchange_strong(
+            expected, fresh.get(), std::memory_order_acq_rel, std::memory_order_acquire)) {
+        return fresh.release();
+    }
+    return expected;
+}
+
+HashDirSlot* hash_dir_slot_mut(std::size_t idx) noexcept {
+    const std::size_t chunk_idx = idx >> kHashChunkBits;
+    if (chunk_idx >= kHashMaxChunks)
+        return nullptr;
+    auto* chunk = g_hash_dir_chunks.at(chunk_idx).load(std::memory_order_acquire);
+    return chunk != nullptr ? &chunk->slots.at(idx & kHashChunkMask) : nullptr;
+}
+
+const HashDirSlot* hash_dir_slot_const(std::size_t idx) noexcept {
+    return hash_dir_slot_mut(idx);
+}
+} // namespace
+
+FlatHashTable* HashTableStore::load(std::size_t idx) const noexcept {
+    const auto* slot_ptr = hash_dir_slot_const(idx);
+    if (slot_ptr == nullptr)
+        return nullptr;
+    return std::atomic_ref<FlatHashTable*>(const_cast<FlatHashTable*&>(slot_ptr->table))
+        .load(std::memory_order_acquire);
+}
+
+void HashTableStore::store(std::size_t idx, FlatHashTable* ptr) noexcept {
+    if (auto* slot_ptr = hash_dir_slot_mut(idx))
+        std::atomic_ref<FlatHashTable*>(slot_ptr->table).store(ptr, std::memory_order_release);
+}
+
+FlatHashTable*& HashTableStore::operator[](std::size_t idx) noexcept {
+    return hash_dir_slot_mut(idx)->table;
+}
+
+void HashTableStore::push_back(FlatHashTable* ptr) {
+    const std::size_t idx = size_.load(std::memory_order_relaxed);
+    const std::size_t chunk_idx = idx >> kHashChunkBits;
+    auto* chunk = hash_dir_ensure_chunk(chunk_idx);
+    if (chunk == nullptr)
+        return;
+    auto& slot = chunk->slots.at(idx & kHashChunkMask);
+    slot.reachable.store(1, std::memory_order_relaxed);
+    slot.layout_flags.store(kHashLayoutMixed, std::memory_order_relaxed);
+    std::atomic_ref<FlatHashTable*>(slot.table).store(ptr, std::memory_order_release);
+    size_.store(idx + 1, std::memory_order_release);
+}
+
+void HashTableStore::clear() noexcept {
+    const std::size_t old_n = size_.exchange(0, std::memory_order_acq_rel);
+    for (std::size_t idx = 0; idx < old_n; ++idx) {
+        if (auto* slot = hash_dir_slot_mut(idx)) {
+            std::atomic_ref<FlatHashTable*>(slot->table).store(nullptr, std::memory_order_relaxed);
+            slot->reachable.store(1, std::memory_order_relaxed);
+            slot->layout_flags.store(kHashLayoutMixed, std::memory_order_relaxed);
+        }
+    }
+}
+
+void HashTableStore::set_reachable(std::size_t idx, std::uint8_t val) noexcept {
+    if (auto* slot = hash_dir_slot_mut(idx))
+        slot->reachable.store(val, std::memory_order_release);
+}
+
+std::uint8_t HashTableStore::get_reachable(std::size_t idx) const noexcept {
+    const auto* slot = hash_dir_slot_const(idx);
+    return slot != nullptr ? slot->reachable.load(std::memory_order_acquire) : 1;
+}
+
+void HashTableStore::set_layout_flags(std::size_t idx, std::uint8_t flags) noexcept {
+    if (auto* slot = hash_dir_slot_mut(idx))
+        slot->layout_flags.store(flags, std::memory_order_release);
+}
+
+std::uint8_t HashTableStore::get_layout_flags(std::size_t idx) const noexcept {
+    const auto* slot = hash_dir_slot_const(idx);
+    return slot != nullptr ? slot->layout_flags.load(std::memory_order_acquire) : kHashLayoutMixed;
+}
+
+void HashTableStore::note_kv_layout(std::size_t idx, std::int64_t key_raw,
+                                    std::int64_t val_raw) noexcept {
+    auto* slot = hash_dir_slot_mut(idx);
+    if (slot == nullptr)
+        return;
+    std::uint8_t cur = slot->layout_flags.load(std::memory_order_relaxed);
+    if (cur == kHashLayoutMixed)
+        return;
+    const bool key_imm = gc_raw_is_no_pointer_imm(key_raw);
+    const bool val_imm = gc_raw_is_no_pointer_imm(val_raw);
+    for (;;) {
+        auto next = static_cast<unsigned>(cur);
+        if ((next & static_cast<unsigned>(kHashLayoutKeysNoPtr)) != 0U && !key_imm)
+            next &= ~static_cast<unsigned>(kHashLayoutKeysNoPtr);
+        if ((next & static_cast<unsigned>(kHashLayoutValsNoPtr)) != 0U && !val_imm)
+            next &= ~static_cast<unsigned>(kHashLayoutValsNoPtr);
+        const auto next_u8 = static_cast<std::uint8_t>(next);
+        if (next_u8 == cur)
+            return;
+        if (slot->layout_flags.compare_exchange_weak(cur, next_u8, std::memory_order_acq_rel,
+                                                     std::memory_order_relaxed)) {
+            return;
+        }
+    }
+}
+
+HashTableStore g_hash_tables;
+
+void aura_hash_set_layout_flags(std::size_t hidx, std::uint8_t flags) noexcept {
+    g_hash_tables.set_layout_flags(hidx, flags);
+    if (hidx < g_hash_layout_flags.size())
+        g_hash_layout_flags[hidx] = flags;
+}
+
+void aura_hash_note_kv_layout(std::size_t hidx, std::int64_t key_raw,
+                              std::int64_t val_raw) noexcept {
+    g_hash_tables.note_kv_layout(hidx, key_raw, val_raw);
+}
 // Issue #4093: owner-principal stamps parallel to g_hash_tables (see
 // runtime_shared.h) — stamped at every g_hash_tables.push_back alloc site
 // from aura_jit_owner_capability_tenant(), the same #4057 pair-slot shape.
@@ -1374,22 +1526,15 @@ void ensure_hash_reachable_size(std::uint64_t hidx) {
 } // namespace
 
 extern "C" void aura_hash_mark_local(std::uint64_t hidx) {
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    ensure_hash_reachable_size(hidx);
-    g_hash_workspace_reachable[static_cast<std::size_t>(hidx)] = 0;
+    g_hash_tables.set_reachable(static_cast<std::size_t>(hidx), 0);
 }
 
 extern "C" void aura_hash_mark_workspace_reachable(std::uint64_t hidx) {
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    ensure_hash_reachable_size(hidx);
-    g_hash_workspace_reachable[static_cast<std::size_t>(hidx)] = 1;
+    g_hash_tables.set_reachable(static_cast<std::size_t>(hidx), 1);
 }
 
 extern "C" int aura_hash_is_workspace_reachable(std::uint64_t hidx) {
-    const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-    if (hidx >= g_hash_workspace_reachable.size())
-        return 1;
-    return g_hash_workspace_reachable[static_cast<std::size_t>(hidx)] != 0 ? 1 : 0;
+    return g_hash_tables.get_reachable(static_cast<std::size_t>(hidx)) != 0 ? 1 : 0;
 }
 
 namespace {

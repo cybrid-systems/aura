@@ -1948,62 +1948,25 @@ std::optional<types::EvalValue> EnvFrame::lookup_local_by_symid(aura::ast::SymId
 // primitives_. No cells_ pointer (pure data). Cell resolution
 // centralized later in lookup paths using Evaluator::cells_.
 aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitives* primitives) {
-    // Issue #4717 step 2: allocation fast path. env_frames_ is a
-    // stable-address slot store (EnvFrameStore, root->page->block with
-    // release-published atomic pointers), so a growing arena no longer
-    // invalidates a reader's map/slot reference and no longer needs the
-    // 16-shard barrier + env_frames_mtx_ unique lock that used to be
-    // taken on EVERY captured frame. What is still required is writer
-    // serialization (the #4459 reuse freelist + the index/alloc order),
-    // which is one leaf mutex:
-    //
-    //   * readers (env_frame, iteration, size()) take nothing here — they
-    //     walk root->page->block with acquire loads over the published
-    //     size, and slot contents stay guarded by the per-id
-    //     EnvFramesShard lock exactly as before;
-    //   * slot REUSE rewrites an already-published slot, so it still runs
-    //     under that id's shard lock (Issue #4790: it did not; see the
-    //     reuse branch below for the lock and the ordering proof).
-    //
-    // The all-shard barrier now exists only on scan paths that need a
-    // frozen snapshot (truncate_env_frames_to_checkpoint, compact).
-    std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
-    if (env_frames_.size() >= NULL_ENV_ID) {
-        // 4G envs reached (unreachable: the store caps at kMaxSlots
-        // first). Issue #4790: an exhausted arena fails loudly at the
-        // allocation site; it never hands a capture caller NULL_ENV_ID.
-        env_frame_arena::fail(env_frames_.size(), env_frames_.size(), EnvFrameStore::kMaxSlots);
-    }
+    // Issue #4717 step 2: allocation fast path + Issue #6065 per-worker TLAB.
+    // Slot REUSE rewrites an already-published slot under that id's
+    // EnvFramesShard exclusive lock (Issue #4790), while EnvFrameTlab batches
+    // up to 32 reuse ids per env_frame_alloc_mtx_ acquisition and releases
+    // env_frame_alloc_mtx_ BEFORE taking the shard lock or cap_snap_mtx_.
+    static constexpr std::size_t kEnvFrameTlabBatch = 32;
+    struct EnvFrameTlab {
+        const Evaluator* owner = nullptr;
+        std::uint64_t epoch = 0;
+        std::array<EnvId, kEnvFrameTlabBatch> ids{};
+        std::size_t count = 0;
+    };
+    static thread_local EnvFrameTlab tlab;
+
     // Issue #4459: reuse a frame the tree-walker sweep cleared.
-    // In-place restamp keeps the binding vectors' capacity so the
-    // next capture does not allocate. Do not assign a fresh EnvFrame
-    // over the slot — that drops the capacity. Do not bump
-    // env_generation_; the caller fills bindings next, and a stale
-    // cap_snap for this id is dropped so #4448 cannot alias.
-    while (!env_frame_reuse_.empty()) {
-        const EnvId id = env_frame_reuse_.back();
-        env_frame_reuse_.pop_back();
-        if (id >= env_frames_.size())
-            continue;
-        if (id < env_frame_on_freelist_.size())
-            env_frame_on_freelist_[id] = 0;
-        if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
-            inc_gc_note_frame_reuse(id);
-        // Issue #4790: a reused slot is ALREADY PUBLISHED, so the restamp
-        // below rewrites memory a shard-locked reader may be reading. Every
-        // reader of a published slot (lookup / materialize_call_env, the
-        // typecheck and metrics iterations, the GC mark) holds that id's
-        // EnvFramesShard shared lock, so the rewrite must hold it
-        // exclusive. #4459 ran the sweep at a safepoint and stop-the-world
-        // hid the missing lock; a park-during-sweep or any concurrently
-        // allocating body makes the unlocked rewrite a data race on
-        // bindings_ / bindings_symid_ / bindings_linear_ownership_state_ /
-        // parent_id / version_ / env_gen_stamp_.
-        //
-        // Lock order is alloc -> shard: env_frame_alloc_mtx_ is the leaf
-        // allocation serialization and alloc_env_frame is its only user,
-        // while the sweep takes all sixteen shards and never takes this
-        // mutex, so the order cannot cycle.
+    auto restamp_reused = [&](EnvId id) -> EnvId {
+        // Issue #4790: a reused slot is ALREADY PUBLISHED, so restamp under
+        // that id's EnvFramesShard unique lock (without holding
+        // env_frame_alloc_mtx_).
         std::unique_lock<std::shared_mutex> wlock(
             env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #4790
         EnvFrame& fr = env_frames_[id];
@@ -2013,74 +1976,105 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         fr.parent_id = parent_id;
         fr.primitives_ = primitives;
         fr.pool_ = nullptr;
-        // Issue #5059: a reclaimed slot keeps its scalars, so the previous
-        // occupant's "live-safe EMPTY top_ capture" marker (set when the
-        // frame was a lambda's empty top_ capture, #4595/#4373) used to
-        // survive into the new occupant. A closure materialised over that
-        // frame then took the live top_ consult FIRST and resolved a free
-        // variable — even a real parameter — to the same-named global, i.e.
-        // to the PREVIOUS call's value (evo:run!'s seed/budget/pop came from
-        // the earlier evo:search). Reset every marker the reuse restamps.
+        // Issue #5059: reset every marker the reuse restamps.
         fr.live_safe_top_ = false;
         fr.version_ = defuse_version_.load(std::memory_order_acquire);
         fr.env_gen_stamp_ = env_generation_;
         fr.set_owner(this);
+        const bool had_cap_snap = fr.take_has_cap_snap();
         wlock.unlock(); // ends the #4790 shard critical section
-        {
-            // Issue #4448: drop the previous occupant's snapshot (and any
-            // empty one built in the window before this fill).
+        if (had_cap_snap) {
+            // Issue #4448 / #6065: only take cap_snap_mtx_ when this frame
+            // actually had a cached CapSnapshot.
             std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
             cap_snap_cache_.erase(id);
             cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
         }
         env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed); // Issue #5057 AC4
         return id;
+    };
+
+    const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
+    const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
+    if (!inc_active_fast && tlab.owner == this && tlab.epoch == cur_epoch && tlab.count > 0) {
+        const EnvId id = tlab.ids.at(--tlab.count);
+        if (id < env_frames_.size())
+            return restamp_reused(id);
     }
-    // Issue #1384: construct the frame locally with version_ =
-    // current defuse_version_ BEFORE push_back, so any reader
-    // that observes the new index via env_frames_.size() sees a
-    // valid version_ (not the default 0, which is the "never
-    // stamped" sentinel and would be wrongly classified as stale
-    // by is_env_frame_stale once defuse_version_ > 0).
-    EnvFrame fr(parent_id, primitives, defuse_version_.load(std::memory_order_acquire));
-    // Issue #2251: stamp env_gen at allocation so the fence has a
-    // baseline (matches current_layout_stamp().env_gen). Without
-    // this the legacy 0 sentinel would either always match (cold
-    // start) or always mismatch (after first env_generation_ bump).
-    fr.env_gen_stamp_ = env_generation_;
-    // Issue #1903 / #4717: set the owner_ back-pointer BEFORE the slot is
-    // published. The store publishes the slot index with a release store,
-    // so a reader that observes the new id is guaranteed to see a fully
-    // constructed frame (bindings empty, but every scalar written).
-    fr.set_owner(this);
-    const auto new_id = env_frames_.push_back(std::move(fr));
-    if (new_id == NULL_ENV_ID) [[unlikely]] {
-        // Issue #4790: the store refused the append and the #4459 freelist
-        // (drained above) was empty, so the arena is genuinely at
-        // kMaxSlots. Propagating NULL here made every capture caller build
-        // a closure with NO capture; its free variables then read unbound
-        // hundreds of calls later (#4787: "8:32: unbound variable: cap").
-        // Fail at the allocation site instead.
-        const std::size_t slots = env_frames_.size();
-        const std::size_t free_n = env_frame_reuse_.size();
-        const std::size_t live = slots > free_n ? slots - free_n : 0;
-        env_frame_arena::fail(slots, live, EnvFrameStore::kMaxSlots);
-    }
-    // Issue #5057 AC4: a fresh publish is a freelist miss; the high water
-    // is the append-only slot ceiling the host reads before exhaustion.
-    env_frame_reuse_misses_.fetch_add(1, std::memory_order_relaxed);
+
+    EnvId popped_id = NULL_ENV_ID;
     {
-        auto prev = env_frame_high_water_.load(std::memory_order_relaxed);
-        while (env_frames_.size() > prev &&
-               !env_frame_high_water_.compare_exchange_weak(prev, env_frames_.size(),
-                                                            std::memory_order_relaxed)) {
+        std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
+        if (env_frames_.size() >= NULL_ENV_ID) {
+            env_frame_arena::fail(env_frames_.size(), env_frames_.size(), EnvFrameStore::kMaxSlots);
+        }
+        const std::uint64_t locked_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
+        const bool inc_active = inc_gc_active_.load(std::memory_order_acquire);
+        const std::size_t n_frames = env_frames_.size();
+        if (tlab.owner != this || tlab.epoch != locked_epoch) {
+            tlab.owner = this;
+            tlab.epoch = locked_epoch;
+            tlab.count = 0;
+        }
+        if (inc_active) [[unlikely]] {
+            // While incremental GC is active, never hand out a cached or
+            // freelist frame without calling inc_gc_note_frame_reuse(id)
+            // under env_frame_alloc_mtx_ right when the frame is allocated.
+            while (tlab.count > 0) {
+                const EnvId id = tlab.ids.at(--tlab.count);
+                if (id < n_frames) {
+                    inc_gc_note_frame_reuse(id);
+                    popped_id = id;
+                    break;
+                }
+            }
+            if (popped_id == NULL_ENV_ID) {
+                while (!env_frame_reuse_.empty()) {
+                    const EnvId id = env_frame_reuse_.back();
+                    env_frame_reuse_.pop_back();
+                    if (id >= n_frames)
+                        continue;
+                    if (id < env_frame_on_freelist_.size())
+                        env_frame_on_freelist_[id] = 0;
+                    inc_gc_note_frame_reuse(id);
+                    popped_id = id;
+                    break;
+                }
+            }
+        } else {
+            while (!env_frame_reuse_.empty() && tlab.count < kEnvFrameTlabBatch) {
+                const EnvId id = env_frame_reuse_.back();
+                env_frame_reuse_.pop_back();
+                if (id >= n_frames)
+                    continue;
+                if (id < env_frame_on_freelist_.size())
+                    env_frame_on_freelist_[id] = 0;
+                tlab.ids.at(tlab.count++) = id;
+            }
+            if (tlab.count > 0) {
+                popped_id = tlab.ids.at(--tlab.count);
+            }
+        }
+        if (popped_id == NULL_ENV_ID) {
+            // Issue #1384: construct the frame locally with version_ =
+            // current defuse_version_ BEFORE push_back.
+            EnvFrame fr(parent_id, primitives, defuse_version_.load(std::memory_order_acquire));
+            fr.env_gen_stamp_ = env_generation_;
+            fr.set_owner(this);
+            const EnvId id = env_frames_.push_back(std::move(fr));
+            if (id == NULL_ENV_ID) {
+                env_frame_arena::fail(env_frames_.size(), env_frames_.size(),
+                                      EnvFrameStore::kMaxSlots);
+            }
+            env_frames_published_size_.store(env_frames_.size(), std::memory_order_release);
+            env_frame_reuse_misses_.fetch_add(1, std::memory_order_relaxed);
+            if (id >= env_frame_on_freelist_.size())
+                env_frame_on_freelist_.resize(id + 1, 0);
+            env_frame_on_freelist_[id] = 0;
+            return id;
         }
     }
-    const EnvId id = static_cast<EnvId>(new_id);
-    // Issue #4580: publish the new size with release — is_valid_env_id
-    // reads this atomic, so unlocked audit readers never race the growth.
-    env_frames_published_size_.store(env_frames_.size(), std::memory_order_release);
-    return id;
+    return restamp_reused(popped_id);
 }
 
 // Evaluator::alloc_env_frame_from_env — Issue #145 Phase 2.3.
@@ -2341,6 +2335,8 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
     if (snap) {
         std::unique_lock<std::shared_mutex> lock(cap_snap_mtx_);
         cap_snap_cache_[frame_id] = snap;
+        if (frame_id < env_frames_.size())
+            env_frames_[frame_id].set_has_cap_snap(true);
     }
     return snap;
 }
@@ -4097,6 +4093,7 @@ std::size_t Evaluator::truncate_env_frames_to_checkpoint() {
         bump_envframe_post_rollback_invalidations(invalidated);
     // Actually reclaim memory / cap growth
     env_frames_.resize(checkpoint_size);
+    env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
     // Issue #4580: publish the shrunk size so is_valid_env_id drops the
     // truncated tail immediately (release pairs with the acquire load).
     env_frames_published_size_.store(checkpoint_size, std::memory_order_release);
@@ -4485,6 +4482,7 @@ std::size_t Evaluator::compact_env_frames() {
             cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
         }
         env_frame_reuse_.clear();
+        env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
         env_frame_on_freelist_.clear();
         // Issue #6001: run_linear_gc_root_audit collects compiler-managed
         // roots and takes every closures shard; the canonical order is
@@ -4639,6 +4637,7 @@ std::size_t Evaluator::compact_env_frames() {
     // Issue #4459: remap invalidates freelist indices. Drop them;
     // the packed deque has no holes to reuse.
     env_frame_reuse_.clear();
+    env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
     env_frame_on_freelist_.clear();
     // Issue #2164: advance hold-generation stamp so Guard dtor can detect
     // compact that proceeded under a hold (should be impossible when gate works).
