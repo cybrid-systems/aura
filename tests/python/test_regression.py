@@ -2558,8 +2558,8 @@ def test_jit_float_pair_fields_4605():
     # not box per iteration. The float pool is append-only, so its size
     # is the box count.
     loop = (
-        "(define (g n) (let ((i 0) (s 0.0) (x 0.5)) (while (< i n) (let ((p (cons x 0.5))) "
-        "(set! s (+ s (+ (car p) (cdr p))))) (set! i (+ i 1)) (set! x (+ x 0.5))) s)) "
+        "(define (g n) (let ((i 0) (s 0.0) (x 0.1)) (while (< i n) (let ((p (cons x 0.1))) "
+        "(set! s (+ s (+ (car p) (cdr p))))) (set! i (+ i 1)) (set! x (+ x 0.1))) s)) "
     )
 
     def pool_growth(sr):

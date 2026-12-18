@@ -3380,6 +3380,14 @@ EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t f
         if (worker.joinable())
             worker.join();
     }
+    // Issue #5292: a thread-backend body's exit slices stand down while this
+    // parent is parked in fiber:join (#4758), and a top-level join may return
+    // without another IR/TW safepoint. The worker is joined (or was reaped)
+    // here, so the parent is the only walker left: advance the due window
+    // before returning so the body's dead high-water reaches the reclaim
+    // trigger and its pair tail is trimmed.
+    if ((static_cast<std::uint64_t>(fid) & 0x4000'0000ULL) != 0 && ev.tw_reclaim_due())
+        (void)ev.reclaim_tw_fiber_exit_slices();
 
     // Issue #164 sub-fix #4: re-validate ev.defuse_version_ after
     // wakeup. While the joiner was blocked (via the proper-

@@ -2264,10 +2264,12 @@ static void ac5292_fiber_dead_heap_window() {
     CompilerService cs;
     auto& ev = cs.evaluator();
     (void)ev.reclaim_tw_unreachable({}, {});
+    // `(car (cdr (list i i)))` mints two dead pairs per step; the bare
+    // `(car (list i i))` shape is folded by #5302 and mints none.
     auto joined = cs.eval("(fiber:join (fiber:spawn (lambda ()"
                           " (let loop ((i 0) (s 0))"
                           "   (if (>= i 8000) s"
-                          "       (loop (+ i 1) (+ s (car (list i i)))))))))");
+                          "       (loop (+ i 1) (+ s (car (cdr (list i i))))))))))");
     CHECK(joined && is_int(*joined), "5292 AC2: list fiber joins");
     const auto pairs = ev.pairs_size();
     const auto trig = ev.file_heap_allocs_trigger_for_test();
