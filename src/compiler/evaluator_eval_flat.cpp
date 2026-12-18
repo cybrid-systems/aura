@@ -2007,6 +2007,13 @@ namespace {
         // moves while we wait, republish at the new epoch and wait for that
         // release instead; collectors are serialized, so its release also
         // covers the earlier epoch.
+        // Issue #6063: fast-path relaxed atomic check on every node visit
+        // (never skipped); fall through to the acquire/release handshake
+        // loop only when a collector has bumped g_tw_stw_epoch.
+        if (g_tw_stw_epoch.load(std::memory_order_relaxed) <=
+            set->parked_epoch.load(std::memory_order_relaxed)) [[likely]] {
+            return;
+        }
         for (;;) {
             const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
             if (e <= set->parked_epoch.load(std::memory_order_relaxed))
@@ -17734,7 +17741,7 @@ void Evaluator::eval_flat_sample_memory() {
     }
 }
 
-void Evaluator::sample_heap_budget(bool force) {
+void Evaluator::sample_heap_budget(bool force, bool stride_checked) {
     if (force) {
         // A native/IR/scheduler caller may arrive far more often than a node
         // visit; one /proc read per 5 ms is enough to feed the pacer.
@@ -17742,7 +17749,7 @@ void Evaluator::sample_heap_budget(bool force) {
         if (now_us - t_gc_budget_force_sample_us < 5'000)
             return;
         t_gc_budget_force_sample_us = now_us;
-    } else if ((++t_gc_budget_poll_tick & 0x3FF) != 0) {
+    } else if (!stride_checked && (++t_gc_budget_poll_tick & 0x3FF) != 0) {
         return;
     }
     const auto budget = aura::heap_budget::snapshot();
@@ -17858,25 +17865,27 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // Issue #4713: this visit-entry pair is the walker back-edge. One
     // safepoint per node is the park; the second pair used to repeat the
     // same two loads on the miss path (Issue #5532).
+    // Issue #6063: keep tw_stw_safepoint() on every node visit (relaxed atomic
+    // fast path, never skipped) and batch only the non-STW periodic checks onto
+    // one thread-local visit tick (64/256/1024 strides).
     tw_stw_safepoint();
-    static thread_local std::uint32_t sched_preempt_poll = 0;
-    if ((++sched_preempt_poll & 0xFFu) == 0)
-        aura_scheduler_fiber_preempt_poll();
-    sample_heap_budget();
-    // Issue #5729: the allocation window is the primary trigger; the
-    // process-global pending flag is polled on a stride so a sibling loop
-    // that allocates nothing still serves a sweep a fiber exit asked for.
-    // Issue #5761: the same stride graduates a full fiber-private window. The
-    // shared collection may run on another thread (the server's main thread,
-    // a certified sibling), so this body would otherwise never see a due
-    // window and its private frame would only grow.
-    if (tw_reclaim_due()) {
-        maybe_reclaim_tw_unreachable();
-    } else if (((++t_tw_pending_poll) % kTwPendingPollStride) == 0) {
-        maybe_graduate_fiber_private_heap();
-        if (aura_gc_pending_reclaim() ||
-            gc_budget_idle_reclaim_pending_.load(std::memory_order_relaxed))
+    static thread_local std::uint32_t eval_visit_poll_tick = 0;
+    const std::uint32_t visit_tick = ++eval_visit_poll_tick;
+    if ((visit_tick & 0x3Fu) == 0) [[unlikely]] {
+        if (tw_reclaim_due()) {
             maybe_reclaim_tw_unreachable();
+        }
+        if ((visit_tick & 0xFFu) == 0) {
+            aura_scheduler_fiber_preempt_poll();
+        }
+        if ((visit_tick & 0x3FFu) == 0) {
+            sample_heap_budget(/*force=*/false, /*stride_checked=*/true);
+            maybe_graduate_fiber_private_heap();
+            if (aura_gc_pending_reclaim() ||
+                gc_budget_idle_reclaim_pending_.load(std::memory_order_relaxed)) {
+                maybe_reclaim_tw_unreachable();
+            }
+        }
     }
     // Issue #5742: the reclaim sample latches when RSS passes the budget; turn
     // it into a catchable OutOfMemory diagnostic instead of letting the kernel
@@ -17939,9 +17948,16 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     if (std::exchange(cur.direct_body_same_flat_pool, false)) {
         // both already bound by the caller's prepare
     } else {
-        bind_sym_intern_pool(p);
+        auto& ctx = eval_ctx();
+        const auto pool_gen = p ? p->intern_epoch() : 0;
+        if (sym_intern_pool_ctx() != p || intern_pool_gen_ctx() != pool_gen ||
+            !ctx.string_intern_cache || !ctx.keyword_intern_cache) [[unlikely]] {
+            bind_sym_intern_pool(p);
+        }
         // Issue #4524: float literal intern is flat-scoped (node ids).
-        bind_float_intern_flat(f);
+        if (float_intern_flat_ctx() != f || !ctx.float_intern_cache) [[unlikely]] {
+            bind_float_intern_flat(f);
+        }
     }
     if (current_id == aura::ast::NULL_NODE)
         return EvalResult(make_void());
