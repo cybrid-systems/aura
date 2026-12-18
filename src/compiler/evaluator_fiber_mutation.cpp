@@ -83,6 +83,8 @@ extern void aura_fiber_clear_session_mid(std::uint64_t fiber_id) noexcept;
 // Issue #3260: file-level C-API mirrors of #1908 per-eval counters.
 extern void aura_bump_macro_provenance_repin_on_steal_total(std::uint64_t n);
 extern void aura_bump_hygiene_violation_prevented_on_boundary_total(std::uint64_t n);
+// Issue #4721 / #4853: this-fiber REAL (non-soft) mutation boundary probe.
+extern int aura_evaluator_mutation_boundary_this_fiber_real() noexcept;
 }
 
 namespace aura::compiler {
@@ -1967,7 +1969,11 @@ namespace {
         // fibers made depth-0 peers refuse to yield/park on channels while
         // an unrelated fiber mutated, turning channel waits into OS-worker
         // host waits and wedging the server under concurrency.
-        return aura::compiler::Evaluator::mutation_boundary_depth() > 0;
+        // Issue #4721: the soft orch agent-body frame is depth>0 for
+        // steal/GC visibility but holds no workspace/rollback state; it must
+        // not block the #4853/#4862/#4897 explicit yields inside agent
+        // bodies. Only a real (non-soft) frame on THIS fiber is held.
+        return aura_evaluator_mutation_boundary_this_fiber_real() != 0;
     }
 } // anonymous namespace
 

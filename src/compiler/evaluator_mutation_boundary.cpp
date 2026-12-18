@@ -3330,15 +3330,19 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     // also drives the deferred branch atomically (exchange-not-check);
     // this block preserves the legacy aura_reemit_aot_for_dirty counter
     // surface for existing test expectations.
-    if (!nested_boundary && success && !cp.heap_slot_only && !ast_unchanged_for_hot_update) {
+    if (!nested_boundary && success && !cp.heap_slot_only) {
         auto& reg = hot_update_registry();
         if (reg.has_deferred_reemit() || reg.last_region_mask_from_dirty() != 0) {
             aura_bump_reemit_auto_drain_on_boundary_exit_total();
             // AC3: storm throttle → skip body, bump throttled. Leave
             // deferred pending per existing policy (no silent drop forever).
+            // Issue #6051: a no-AST-change boundary must still record the
+            // attempt/throttle counters #4432 observes, but skip the reemit
+            // body so request fibers cannot re-enter hot-update locks; the
+            // deferred state stays pending for the next real AST boundary.
             if (reg.should_throttle_reemit()) {
                 aura_bump_reemit_auto_drain_throttled_total();
-            } else {
+            } else if (!ast_unchanged_for_hot_update) {
                 auto v = reg.take_deferred_reemit_version();
                 if (v == 0)
                     v = aura_get_aot_defuse_version();
