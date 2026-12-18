@@ -640,8 +640,11 @@ namespace {
         }
         std::size_t hidx = 0;
         {
-            std::scoped_lock hlock(ev.hash_tables_mutex());
-            std::scoped_lock slock(ev.alloc_storage_lock_);
+            // Deadlock-avoiding acquisition: callers publish hash tables from
+            // server request fibers while other evaluator hash readers hold
+            // one of these two locks; sequential hlock/slock inverted against
+            // an alloc_storage -> hash_tables reader and wedged workers.
+            std::scoped_lock lock(ev.hash_tables_mutex(), ev.alloc_storage_lock_);
             hidx = g_hash_tables.size();
             g_hash_tables.push_back(ht);
             aura_hash_stamp_new_table_owner();
