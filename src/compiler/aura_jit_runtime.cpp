@@ -312,14 +312,46 @@ inline bool jit_ffi_fast_invoke(std::uint64_t fidx, const std::int64_t* args, st
 } // namespace
 
 namespace {
-// Issue #6013: JIT string-pool reclaim state (anonymous namespace per
-// misc-use-anonymous-namespace).
-std::vector<std::uint8_t> g_string_on_freelist;
+// Issue #6013 / #6064: JIT string-pool paged storage + per-worker TLAB +
+// 64-sharded intern table (zero shared_mutex, lock-free reads).
+struct JitStringSlot {
+    std::string text;
+    std::atomic<std::uint64_t> mint_serial{0};
+    std::atomic<std::uint8_t> on_freelist{1};
+};
+constexpr std::size_t kStrChunkBits = 10; // 1024 slots / chunk
+constexpr std::size_t kStrChunkSize = std::size_t{1} << kStrChunkBits;
+constexpr std::size_t kStrChunkMask = kStrChunkSize - 1;
+constexpr std::size_t kStrMaxChunks = std::size_t{1} << 18;
+using JitStringChunk = std::array<JitStringSlot, kStrChunkSize>;
+
+std::array<std::atomic<JitStringChunk*>, kStrMaxChunks> g_string_chunks{};
+std::atomic<std::size_t> g_string_pool_size{0};
+std::atomic<std::uint64_t> g_string_mint_serial_next{0};
+std::atomic<std::uint64_t> g_string_pool_reset_epoch{1};
 std::vector<std::size_t> g_string_free_list;
-std::vector<std::uint64_t> g_string_mint_serial;
-std::uint64_t g_string_mint_serial_next = 0;
 std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
 std::atomic<std::uint64_t> g_string_gc_next{4096};
+
+
+inline JitStringSlot* jit_string_slot_ptr(std::size_t idx) noexcept {
+    const std::size_t chunk_idx = idx >> kStrChunkBits;
+    if (chunk_idx >= kStrMaxChunks)
+        return nullptr;
+    auto* chunk = g_string_chunks.at(chunk_idx).load(std::memory_order_acquire);
+    if (chunk == nullptr)
+        return nullptr;
+    return &chunk->at(idx & kStrChunkMask);
+}
+
+inline void jit_string_ensure_chunk_locked(std::size_t idx) {
+    const std::size_t chunk_idx = idx >> kStrChunkBits;
+    if (chunk_idx >= kStrMaxChunks)
+        return;
+    if (g_string_chunks.at(chunk_idx).load(std::memory_order_relaxed) == nullptr) {
+        g_string_chunks.at(chunk_idx).store(new JitStringChunk(), std::memory_order_release);
+    }
+}
 } // namespace
 
 extern "C" void aura_ext_host_update_jit_owner(const void* owner) noexcept __attribute__((weak));
@@ -9255,10 +9287,29 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
 // Issue #1306 (P0): mutex — concurrent push_back + index read was UB.
 // Issue #2577: content intern map so repeated aura_alloc_string of the
 // same text (PrimCall re-intern of identical results) reuses one slot.
-static std::vector<std::string> g_string_pool;
-static std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
-                          std::equal_to<>>
-    g_string_intern;
+namespace {
+    constexpr std::size_t kStrInternShards = 64;
+    constexpr std::size_t kStrInternMaxBytes = 128;
+    struct alignas(64) StringInternShard {
+        std::mutex mtx;
+        std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
+                           std::equal_to<>>
+            map;
+    };
+    struct ShardedStringIntern {
+        std::array<StringInternShard, kStrInternShards> shards;
+
+        StringInternShard& shard(std::size_t idx) { return shards.at(idx); }
+
+        void clear() {
+            for (auto& entry : shards) {
+                std::scoped_lock slock(entry.mtx);
+                entry.map.clear();
+            }
+        }
+    };
+    ShardedStringIntern g_string_intern;
+} // namespace
 static std::mutex g_string_pool_mtx;
 
 // Issue #6013: called at the JIT Jump back-edge safepoint (all tagged JIT
@@ -9276,24 +9327,17 @@ extern "C" void aura_jit_string_gc_poll() noexcept {
     }
 }
 
-// Expose the JIT string pool for use by the evaluator's hash wrappers
-// (defined in service.ixx). Returns pointer to the pool vector.
-// Callers must treat content as snapshot-unstable across allocs;
-// prefer aura_jit_pool_string under the pool lock.
-const std::vector<std::string>* aura_jit_pool_ptr() {
-    return &g_string_pool;
-}
-
-// Issue #5995: length-aware pool read. The TLS copy keeps the bytes valid
-// until the next call on this thread; *out_len carries embedded NULs.
+// Issue #5995 / #6064: length-aware lock-free paged pool read.
+// Chunks never move or reallocate, so live slot reads need no pool mutex.
 extern "C" const char* aura_jit_pool_string_len(std::size_t idx, std::size_t* out_len) {
     static thread_local std::string tls;
-    std::scoped_lock lock(g_string_pool_mtx);
-    if (idx < g_string_pool.size()) {
-        tls = g_string_pool[idx];
-        if (out_len != nullptr)
-            *out_len = tls.size();
-        return tls.data();
+    if (idx < g_string_pool_size.load(std::memory_order_acquire)) {
+        if (const auto* slot = jit_string_slot_ptr(idx)) {
+            tls = slot->text;
+            if (out_len != nullptr)
+                *out_len = tls.size();
+            return tls.data();
+        }
     }
     if (out_len != nullptr)
         *out_len = 0;
@@ -9301,61 +9345,135 @@ extern "C" const char* aura_jit_pool_string_len(std::size_t idx, std::size_t* ou
 }
 
 // Access string by index from JIT pool (TLS copy so pointer stays valid
-// until next call on this thread — safe vs concurrent push_back).
+// until next call on this thread — safe vs concurrent alloc).
 const char* aura_jit_pool_string(std::size_t idx) {
     return aura_jit_pool_string_len(idx, nullptr);
 }
 
-// Get JIT pool size
+// Get JIT pool size (lock-free acquire load)
 std::size_t aura_jit_pool_size() {
-    std::scoped_lock lock(g_string_pool_mtx);
-    return g_string_pool.size();
+    return g_string_pool_size.load(std::memory_order_acquire);
 }
 
 namespace {
+    // Issue #6064: per-worker free-slot TLAB (batch of 32 slots). Unclaimed
+    // slots keep on_freelist == 1 so GC sweep skips them; reset bumps
+    // g_string_pool_reset_epoch so stale TLABs self-invalidate in O(1).
+    class StringSlotTlab {
+    public:
+        static constexpr std::size_t kBatch = 32;
+
+        ~StringSlotTlab() {
+            if (count_ == 0)
+                return;
+            if (epoch_ != g_string_pool_reset_epoch.load(std::memory_order_acquire))
+                return;
+            std::scoped_lock lock(g_string_pool_mtx);
+            if (epoch_ != g_string_pool_reset_epoch.load(std::memory_order_relaxed))
+                return;
+            for (std::size_t pos = 0; pos < count_; ++pos)
+                g_string_free_list.push_back(slots_.at(pos));
+            count_ = 0;
+        }
+
+        std::size_t pop() {
+            const std::uint64_t cur_epoch =
+                g_string_pool_reset_epoch.load(std::memory_order_acquire);
+            if (epoch_ != cur_epoch) {
+                count_ = 0;
+                epoch_ = cur_epoch;
+            }
+            if (count_ == 0) {
+                std::scoped_lock lock(g_string_pool_mtx);
+                epoch_ = g_string_pool_reset_epoch.load(std::memory_order_relaxed);
+                const std::size_t cur_size = g_string_pool_size.load(std::memory_order_relaxed);
+                while (count_ < kBatch && !g_string_free_list.empty()) {
+                    const std::size_t freed_idx = g_string_free_list.back();
+                    g_string_free_list.pop_back();
+                    if (freed_idx < cur_size) {
+                        slots_.at(count_++) = freed_idx;
+                    }
+                }
+                const std::size_t need = kBatch - count_;
+                if (need > 0) {
+                    const std::size_t base = cur_size;
+                    const std::size_t new_size = base + need;
+                    for (std::size_t idx = base; idx < new_size; ++idx) {
+                        jit_string_ensure_chunk_locked(idx);
+                        if (auto* slot = jit_string_slot_ptr(idx)) {
+                            slot->on_freelist.store(1, std::memory_order_relaxed);
+                        }
+                        slots_.at(count_++) = idx;
+                    }
+                    g_string_pool_size.store(new_size, std::memory_order_release);
+                }
+            }
+            return slots_.at(--count_);
+        }
+
+    private:
+        std::uint64_t epoch_ = 0;
+        std::array<std::size_t, kBatch> slots_{};
+        std::size_t count_ = 0;
+    };
+
+    std::size_t pop_string_slot_tlab() {
+        static thread_local StringSlotTlab tlab;
+        return tlab.pop();
+    }
+
     std::int64_t alloc_pool_string_view(std::string_view sv) {
         using aura::compiler::types::make_string_raw_v2;
         // Issue #6013: the GC poll runs at the JIT Jump safepoint, not here.
         g_string_alloc_since_gc.fetch_add(1, std::memory_order_relaxed);
-        std::uint64_t result_idx = 0;
-        {
-            std::scoped_lock lock(g_string_pool_mtx); // Issue #1306
-            // Issue #2577: intern by content — PrimCall re-intern of the same
-            // result (e.g. repeated string-append of fixed args) reuses one slot.
-            if (auto it = g_string_intern.find(sv); it != g_string_intern.end()) {
-                const std::size_t hit = it->second;
-                if (hit < g_string_pool.size() &&
-                    (hit >= g_string_on_freelist.size() || g_string_on_freelist[hit] == 0)) {
-                    return make_string_raw_v2(static_cast<std::uint64_t>(hit));
+
+        // Issue #6064: short strings (<= 128B) use 64-sharded content intern
+        // (preserving #2577 without a global lock or shared_mutex); longer
+        // non-symbol temporary strings bypass interning and pop directly from
+        // the per-worker TLAB (zero locks on 31/32 allocations).
+        const bool do_intern = sv.size() <= kStrInternMaxBytes;
+        const std::size_t shard_idx =
+            do_intern ? (aura::core::TransparentStringHash{}(sv) & (kStrInternShards - 1)) : 0;
+
+        if (do_intern) {
+            auto& shard = g_string_intern.shard(shard_idx);
+            std::scoped_lock slock(shard.mtx);
+            if (auto intern_it = shard.map.find(sv); intern_it != shard.map.end()) {
+                const std::size_t hit = intern_it->second;
+                if (hit < g_string_pool_size.load(std::memory_order_acquire)) {
+                    if (auto* slot = jit_string_slot_ptr(hit);
+                        slot != nullptr && slot->on_freelist.load(std::memory_order_acquire) == 0 &&
+                        slot->text == sv) {
+                        // Issue #6064: bump mint_serial under shard.mtx so a concurrent
+                        // sweep re-checking mint_serial under shard.mtx never frees a
+                        // slot revived from the intern table.
+                        slot->mint_serial.store(
+                            g_string_mint_serial_next.fetch_add(1, std::memory_order_relaxed) + 1,
+                            std::memory_order_release);
+                        return make_string_raw_v2(static_cast<std::uint64_t>(hit));
+                    }
                 }
-                g_string_intern.erase(it);
+                shard.map.erase(intern_it);
             }
-            std::size_t idx = 0;
-            if (!g_string_free_list.empty()) {
-                idx = g_string_free_list.back();
-                g_string_free_list.pop_back();
-                if (idx < g_string_pool.size()) {
-                    g_string_pool[idx] = std::string(sv);
-                    if (idx < g_string_on_freelist.size())
-                        g_string_on_freelist[idx] = 0;
-                } else {
-                    idx = g_string_pool.size();
-                    g_string_pool.emplace_back(sv);
-                    g_string_on_freelist.push_back(0);
-                }
-            } else {
-                idx = g_string_pool.size();
-                g_string_pool.emplace_back(sv);
-                g_string_on_freelist.push_back(0);
-            }
-            if (g_string_mint_serial.size() <= idx)
-                g_string_mint_serial.resize(idx + 1, 0);
-            g_string_mint_serial[idx] = ++g_string_mint_serial_next;
-            g_string_intern.emplace(g_string_pool[idx], idx);
-            result_idx = idx;
         }
+
+        const std::size_t idx = pop_string_slot_tlab();
+        if (auto* slot = jit_string_slot_ptr(idx)) {
+            slot->text.assign(sv.data(), sv.size());
+            slot->mint_serial.store(
+                g_string_mint_serial_next.fetch_add(1, std::memory_order_relaxed) + 1,
+                std::memory_order_release);
+            slot->on_freelist.store(0, std::memory_order_release);
+        }
+
+        if (do_intern) {
+            auto& shard = g_string_intern.shard(shard_idx);
+            std::scoped_lock slock(shard.mtx);
+            shard.map.try_emplace(std::string(sv), idx);
+        }
+
         // Issue #181 Cycle 2: v2 string encoding.
-        return make_string_raw_v2(static_cast<std::uint64_t>(result_idx));
+        return make_string_raw_v2(static_cast<std::uint64_t>(idx));
     }
 } // namespace
 
@@ -9375,13 +9493,14 @@ const char* aura_string_ref(std::int64_t val) {
     using aura::compiler::types::string_idx_raw_v2;
     if (!aura::compiler::types::is_string_raw_v2(val))
         return "";
-    std::uint64_t idx = string_idx_raw_v2(val);
-    // Issue #1306: TLS copy so returned pointer is stable vs concurrent alloc.
+    const auto idx = static_cast<std::size_t>(string_idx_raw_v2(val));
+    // Issue #1306 / #6064: TLS copy from lock-free paged slot.
     static thread_local std::string tls_ref;
-    std::scoped_lock lock(g_string_pool_mtx);
-    if (idx < g_string_pool.size()) {
-        tls_ref = g_string_pool[static_cast<std::size_t>(idx)];
-        return tls_ref.c_str();
+    if (idx < g_string_pool_size.load(std::memory_order_acquire)) {
+        if (const auto* slot = jit_string_slot_ptr(idx)) {
+            tls_ref = slot->text;
+            return tls_ref.c_str();
+        }
     }
     return "";
 }
@@ -9394,12 +9513,13 @@ const char* aura_jit_string_content(std::int64_t val) {
     using aura::compiler::types::string_idx_raw_v2;
     if (!aura::compiler::types::is_string_raw_v2(val))
         return nullptr;
-    std::uint64_t idx = string_idx_raw_v2(val);
+    const auto idx = static_cast<std::size_t>(string_idx_raw_v2(val));
     static thread_local std::string tls_content;
-    std::scoped_lock lock(g_string_pool_mtx);
-    if (idx < g_string_pool.size()) {
-        tls_content = g_string_pool[static_cast<std::size_t>(idx)];
-        return tls_content.c_str();
+    if (idx < g_string_pool_size.load(std::memory_order_acquire)) {
+        if (const auto* slot = jit_string_slot_ptr(idx)) {
+            tls_content = slot->text;
+            return tls_content.c_str();
+        }
     }
     return nullptr;
 }
@@ -9479,26 +9599,40 @@ extern "C" void aura_set_hash_str_eq_callback(int64_t (*fn)(int64_t, int64_t)) {
 // still returns the first interned index for that text.
 extern "C" void aura_test_set_string_pool_slot(std::size_t idx, const char* s) {
     std::scoped_lock lock(g_string_pool_mtx);
-    if (g_string_pool.size() <= idx)
-        g_string_pool.resize(idx + 1);
-    if (g_string_on_freelist.size() < g_string_pool.size())
-        g_string_on_freelist.resize(g_string_pool.size(), 0);
-    if (g_string_mint_serial.size() < g_string_pool.size())
-        g_string_mint_serial.resize(g_string_pool.size(), 0);
-    g_string_pool[idx] = s ? s : "";
-    g_string_on_freelist[idx] = 0;
-    g_string_mint_serial[idx] = ++g_string_mint_serial_next;
+    const std::size_t cur_size = g_string_pool_size.load(std::memory_order_relaxed);
+    if (cur_size <= idx) {
+        for (std::size_t fill_idx = cur_size; fill_idx <= idx; ++fill_idx) {
+            jit_string_ensure_chunk_locked(fill_idx);
+            if (auto* slot_ptr = jit_string_slot_ptr(fill_idx)) {
+                slot_ptr->on_freelist.store(0, std::memory_order_relaxed);
+            }
+        }
+        g_string_pool_size.store(idx + 1, std::memory_order_release);
+    } else {
+        jit_string_ensure_chunk_locked(idx);
+    }
+    if (auto* slot = jit_string_slot_ptr(idx)) {
+        slot->text = s ? s : "";
+        slot->mint_serial.store(g_string_mint_serial_next.fetch_add(1, std::memory_order_relaxed) +
+                                    1,
+                                std::memory_order_release);
+        slot->on_freelist.store(0, std::memory_order_release);
+    }
 }
 
-// Issue #6013: JIT string pool mark snapshot + bounded sweep.
+// Issue #6013 / #6064: JIT string pool mark snapshot + bounded sweep.
 extern "C" void aura_jit_string_pool_free_snapshot(std::vector<std::uint8_t>& out) {
-    std::scoped_lock lock(g_string_pool_mtx);
-    out = g_string_on_freelist;
+    const std::size_t pool_len = g_string_pool_size.load(std::memory_order_acquire);
+    out.assign(pool_len, 1);
+    for (std::size_t idx = 0; idx < pool_len; ++idx) {
+        if (const auto* slot = jit_string_slot_ptr(idx)) {
+            out[idx] = slot->on_freelist.load(std::memory_order_acquire);
+        }
+    }
 }
 
 extern "C" std::uint64_t aura_jit_string_pool_mint_limit() {
-    std::scoped_lock lock(g_string_pool_mtx);
-    return g_string_mint_serial_next;
+    return g_string_mint_serial_next.load(std::memory_order_acquire);
 }
 
 extern "C" std::uint64_t
@@ -9506,28 +9640,46 @@ aura_jit_string_pool_release_unmarked_range(const std::vector<std::uint8_t>& see
                                             const std::vector<std::uint8_t>& free_at_mark,
                                             std::uint64_t mint_limit, std::size_t begin_idx,
                                             std::size_t end_idx, std::uint64_t* out_freed) {
-    std::scoped_lock lock(g_string_pool_mtx);
-    const std::size_t n = std::min({end_idx, seen.size(), g_string_pool.size()});
-    std::uint64_t freed = 0;
+    const std::size_t cur_size = g_string_pool_size.load(std::memory_order_acquire);
+    const std::size_t n = std::min({end_idx, seen.size(), cur_size});
+    std::vector<std::size_t> newly_freed;
     for (std::size_t i = begin_idx; i < n; ++i) {
         if (seen[i])
             continue;
         if (i < free_at_mark.size() && free_at_mark[i])
             continue;
-        if (i < g_string_on_freelist.size() && g_string_on_freelist[i])
+        auto* slot = jit_string_slot_ptr(i);
+        if (slot == nullptr)
             continue;
-        if (i < g_string_mint_serial.size() && g_string_mint_serial[i] > mint_limit)
+        if (slot->on_freelist.load(std::memory_order_acquire) != 0)
             continue;
-        auto intern_it = g_string_intern.find(g_string_pool[i]);
-        if (intern_it != g_string_intern.end() && intern_it->second == i)
-            g_string_intern.erase(intern_it);
-        std::string().swap(g_string_pool[i]);
-        if (i >= g_string_on_freelist.size())
-            g_string_on_freelist.resize(i + 1, 0);
-        g_string_on_freelist[i] = 1;
-        g_string_free_list.push_back(i);
-        ++freed;
+        if (slot->mint_serial.load(std::memory_order_acquire) > mint_limit)
+            continue;
+        // Erase from intern shard BEFORE taking g_string_pool_mtx (zero nested locks).
+        if (slot->text.size() <= kStrInternMaxBytes) {
+            const std::size_t shard_idx =
+                aura::core::TransparentStringHash{}(std::string_view(slot->text)) &
+                (kStrInternShards - 1);
+            auto& shard = g_string_intern.shard(shard_idx);
+            std::scoped_lock slock(shard.mtx);
+            if (slot->mint_serial.load(std::memory_order_acquire) > mint_limit)
+                continue;
+            auto intern_it = shard.map.find(slot->text);
+            if (intern_it != shard.map.end() && intern_it->second == i)
+                shard.map.erase(intern_it);
+            slot->on_freelist.store(1, std::memory_order_release);
+        } else {
+            slot->on_freelist.store(1, std::memory_order_release);
+        }
+        std::string().swap(slot->text);
+        newly_freed.push_back(i);
     }
+    {
+        std::scoped_lock lock(g_string_pool_mtx);
+        for (const std::size_t idx : newly_freed)
+            g_string_free_list.push_back(idx);
+    }
+    const auto freed = static_cast<std::uint64_t>(newly_freed.size());
     if (out_freed != nullptr)
         *out_freed = freed;
     return freed;
@@ -9562,9 +9714,14 @@ extern "C" int64_t aura_hash_key_eq(int64_t stored_key, int64_t search_key) {
         const auto si = static_cast<std::size_t>(string_idx_raw_v2(stored_key));
         const auto qi = static_cast<std::size_t>(string_idx_raw_v2(search_key));
         {
-            std::scoped_lock lock(g_string_pool_mtx);
-            if (si < g_string_pool.size() && qi < g_string_pool.size())
-                return (g_string_pool[si] == g_string_pool[qi]) ? 1 : 0;
+            // Issue #6064: lock-free paged slot read (no g_string_pool_mtx needed).
+            const std::size_t pool_n = g_string_pool_size.load(std::memory_order_acquire);
+            if (si < pool_n && qi < pool_n) {
+                const auto* stored_slot = jit_string_slot_ptr(si);
+                const auto* query_slot = jit_string_slot_ptr(qi);
+                if (stored_slot != nullptr && query_slot != nullptr)
+                    return (stored_slot->text == query_slot->text) ? 1 : 0;
+            }
         }
         // Fallback: evaluator heap comparison (converted keys).
         if (g_hash_str_eq_fn)
@@ -9647,13 +9804,21 @@ void aura_reset_runtime() {
     // capacity for reuse; only the size counters reset.
     // Issue #1306/#1307: lock pools during clear.
     {
+        g_string_pool_reset_epoch.fetch_add(1, std::memory_order_release);
+        g_string_intern.clear(); // Issue #2577 / #6064
         std::scoped_lock lock(g_string_pool_mtx);
-        g_string_pool.clear();
-        g_string_intern.clear(); // Issue #2577
-        g_string_on_freelist.clear();
+        const std::size_t old_n = g_string_pool_size.exchange(0, std::memory_order_acq_rel);
+        for (std::size_t i = 0; i < old_n; ++i) {
+            if (auto* slot = jit_string_slot_ptr(i)) {
+                std::string().swap(slot->text);
+                slot->mint_serial.store(0, std::memory_order_relaxed);
+                slot->on_freelist.store(1, std::memory_order_relaxed);
+            }
+        }
         g_string_free_list.clear();
-        g_string_mint_serial.clear();
-        g_string_mint_serial_next = 0;
+        g_string_mint_serial_next.store(0, std::memory_order_relaxed);
+        g_string_alloc_since_gc.store(0, std::memory_order_relaxed);
+        g_string_gc_next.store(4096, std::memory_order_relaxed);
     }
     {
         std::scoped_lock lock(g_float_pool_mtx);
