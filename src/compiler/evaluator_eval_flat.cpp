@@ -8579,8 +8579,14 @@ namespace {
         bool is_direct = false;
         types::EvalValue direct_val{};
     };
-    thread_local TopCellSite5066 tls_top_cell_var_5066[16];
-    thread_local std::uint32_t tls_top_cell_next_5066 = 0;
+    static constexpr std::size_t kTopCellCacheSize6073 = 512;
+    [[nodiscard]] inline std::size_t top_cell_cache_idx_6073(std::uint64_t fuid,
+                                                             aura::ast::SymId sym) noexcept {
+        const std::uint64_t h = (fuid * 0x9E3779B97F4A7C15ULL) ^
+                                (static_cast<std::uint64_t>(sym) * 0x94D049BB133111EBULL);
+        return static_cast<std::size_t>((h ^ (h >> 32)) & (kTopCellCacheSize6073 - 1));
+    }
+    thread_local std::array<TopCellSite5066, kTopCellCacheSize6073> tls_top_cell_var_5066{};
 
     // Issue #5838 phase 3/4: direct-mapped 64-entry TLS call-site cache for
     // user closures. Indexed by (NodeId & 63) for O(1) dispatch without
@@ -8690,11 +8696,19 @@ namespace {
         // this table across bodies, so a recycled flat must not replay a slot.
         std::uint64_t flat_uid = 0;
         std::uint32_t slot = 0;
+        std::uint32_t macro_gen = 0;
         std::uint8_t nchild = 0;
+        bool is_call_no_prim = false;
         std::array<aura::ast::NodeId, 8> child{};
     };
-    thread_local PrimCallSite5066 tls_prim_call_5066[16];
-    thread_local std::uint32_t tls_prim_call_next_5066 = 0;
+    static constexpr std::size_t kPrimCallCacheSize6073 = 1024;
+    [[nodiscard]] inline std::size_t prim_call_cache_idx_6073(std::uint64_t fuid,
+                                                              aura::ast::NodeId node) noexcept {
+        const std::uint64_t h = (fuid * 0x9E3779B97F4A7C15ULL) ^
+                                (static_cast<std::uint64_t>(node) * 0xBF58476D1CE4E5B9ULL);
+        return static_cast<std::size_t>((h ^ (h >> 32)) & (kPrimCallCacheSize6073 - 1));
+    }
+    thread_local std::array<PrimCallSite5066, kPrimCallCacheSize6073> tls_prim_call_5066{};
 
     thread_local FastISite tls_fast_i_5066[16];
     thread_local int tls_fast_i_n_5066 = 0;
@@ -11301,23 +11315,27 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         const auto fg = flat.generation();
         const auto fuid = flat.name_res_uid();
         const auto cap = cap_token(env);
-        bool found_fiber_prim = false;
-        for (std::size_t idx = 0; idx < 16; ++idx) {
-            const auto& s = tls_prim_call_5066[idx];
-            if (s.flat == &flat && s.flat_uid == fuid && s.node == id && s.cap == cap &&
-                s.top_gen == tg && s.flat_gen == fg && s.nchild > 0 && s.nchild <= 8 &&
-                s.slot < primitives_.slot_count()) {
+        const auto& s = tls_prim_call_5066[prim_call_cache_idx_6073(fuid, id)];
+        if (s.flat == &flat && s.flat_uid == fuid && s.node == id && s.cap == cap &&
+            s.top_gen == tg && s.flat_gen == fg && s.nchild > 0 && s.nchild <= 8) {
+            if (!s.is_call_no_prim && s.slot < primitives_.slot_count()) {
                 e.kind = NameResEntry::Kind::PrimCall;
                 e.aux = s.slot;
                 e.sym = s.sym;
                 e.nchild = s.nchild;
                 e.child = s.child;
-                found_fiber_prim = true;
-                break;
+            } else if (s.is_call_no_prim) {
+                e.kind = NameResEntry::Kind::CallNoPrim;
+                e.aux = s.macro_gen;
+                e.sym = s.sym;
+                e.nchild = s.nchild;
+                e.child = s.child;
+            } else {
+                return std::nullopt;
             }
-        }
-        if (!found_fiber_prim)
+        } else {
             return std::nullopt;
+        }
     } else {
         const auto uid = static_cast<std::uint32_t>(id);
         const auto& nrb = name_res_by_node();
@@ -11360,8 +11378,8 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             const auto cn = cells_.size();
             const auto fg = flat.generation();
             const auto fuid = flat.name_res_uid();
-            for (std::size_t i = 0; i < 16; ++i) {
-                const auto& s = tls_top_cell_var_5066[i];
+            {
+                const auto& s = tls_top_cell_var_5066[top_cell_cache_idx_6073(fuid, sym)];
                 if (s.flat == &flat && s.flat_uid == fuid && s.sym == sym && s.cap == cap &&
                     s.top_gen == tg && s.bind_n == bn && s.cells_n == cn && s.flat_gen == fg) {
                     if (s.is_direct) {
@@ -11376,7 +11394,6 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                             got_fn = true;
                         }
                     }
-                    break;
                 }
             }
         }
@@ -13597,8 +13614,8 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
     const auto cn = cells_.size();
     const auto fg = flat->generation();
     const auto fuid = flat->name_res_uid();
-    for (std::size_t i = 0; i < 16; ++i) {
-        const auto& s = tls_top_cell_var_5066[i];
+    {
+        const auto& s = tls_top_cell_var_5066[top_cell_cache_idx_6073(fuid, sym_id)];
         if (s.flat == flat && s.flat_uid == fuid && s.sym == sym_id && s.cap == cap &&
             s.top_gen == tg && s.bind_n == bn && s.cells_n == cn && s.flat_gen == fg) {
             if (s.is_direct) {
@@ -13614,7 +13631,6 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
                     return true;
                 }
             }
-            break;
         }
     }
     return false;
@@ -13853,7 +13869,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                         if (auto top_ci = top_env().lookup_cell_index(cname_sv);
                             top_ci && *top_ci < cells_.size() &&
                             cells_.load_slot(CellSlotId::from_size(*top_ci)) == *cval) {
-                            auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                            auto& s = tls_top_cell_var_5066[top_cell_cache_idx_6073(
+                                f->name_res_uid(), v.sym_id)];
                             s.flat = f;
                             s.flat_uid = f->name_res_uid();
                             s.sym = v.sym_id;
@@ -13866,7 +13883,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                             s.is_direct = false;
                         } else if (auto top_b = top_env().lookup_local_binding(cname_sv);
                                    top_b && !is_cell(*top_b) && *top_b == *cval) {
-                            auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                            auto& s = tls_top_cell_var_5066[top_cell_cache_idx_6073(
+                                f->name_res_uid(), v.sym_id)];
                             s.flat = f;
                             s.flat_uid = f->name_res_uid();
                             s.sym = v.sym_id;
@@ -13901,7 +13919,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                         if (auto top_ci = top_env().lookup_cell_index(cname_sv);
                             top_ci &&
                             static_cast<std::uint64_t>(*top_ci) == static_cast<std::uint64_t>(ci)) {
-                            auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                            auto& s = tls_top_cell_var_5066[top_cell_cache_idx_6073(
+                                f->name_res_uid(), v.sym_id)];
                             s.flat = f;
                             s.flat_uid = f->name_res_uid();
                             s.sym = v.sym_id;
@@ -14061,7 +14080,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 if (auto top_ci = top_env().lookup_cell_index(name);
                     top_ci &&
                     static_cast<std::uint64_t>(*top_ci) == static_cast<std::uint64_t>(ci)) {
-                    auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                    auto& s =
+                        tls_top_cell_var_5066[top_cell_cache_idx_6073(f->name_res_uid(), v.sym_id)];
                     s.flat = f;
                     s.flat_uid = f->name_res_uid();
                     s.sym = v.sym_id;
@@ -14096,7 +14116,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
             if (auto top_ci = top_env().lookup_cell_index(name);
                 top_ci && *top_ci < cells_.size() &&
                 cells_.load_slot(CellSlotId::from_size(*top_ci)) == *val) {
-                auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                auto& s =
+                    tls_top_cell_var_5066[top_cell_cache_idx_6073(f->name_res_uid(), v.sym_id)];
                 s.flat = f;
                 s.flat_uid = f->name_res_uid();
                 s.sym = v.sym_id;
@@ -14109,7 +14130,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 s.is_direct = false;
             } else if (auto top_b = top_env().lookup_local_binding(name);
                        top_b && !is_cell(*top_b) && *top_b == *val) {
-                auto& s = tls_top_cell_var_5066[tls_top_cell_next_5066++ & 15u];
+                auto& s =
+                    tls_top_cell_var_5066[top_cell_cache_idx_6073(f->name_res_uid(), v.sym_id)];
                 s.flat = f;
                 s.flat_uid = f->name_res_uid();
                 s.sym = v.sym_id;
@@ -15222,14 +15244,15 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 const auto tg = top_bind_gen_.load(std::memory_order_relaxed);
                 const auto fg = f->generation();
                 const auto cap = cap_token(eval_env);
-                for (std::size_t i = 0; i < 16; ++i) {
-                    const auto& s = tls_prim_call_5066[i];
-                    if (s.flat == f && s.flat_uid == f->name_res_uid() && s.node == current_id &&
-                        s.sym == callee.sym_id && s.cap == cap && s.top_gen == tg &&
-                        s.flat_gen == fg && s.slot < primitives_.slot_count()) {
+                const auto fuid = f->name_res_uid();
+                const auto& s = tls_prim_call_5066[prim_call_cache_idx_6073(fuid, current_id)];
+                if (s.flat == f && s.flat_uid == fuid && s.node == current_id &&
+                    s.sym == callee.sym_id && s.cap == cap && s.top_gen == tg && s.flat_gen == fg) {
+                    if (!s.is_call_no_prim && s.slot < primitives_.slot_count()) {
                         cname = primitives_.name_for_slot(s.slot);
                         prim = primitives_.slot_lookup_fast(s.slot);
-                        break;
+                    } else if (s.is_call_no_prim && s.macro_gen == macro_gen_tag()) {
+                        known_not_prim = true;
                     }
                 }
             }
@@ -15257,6 +15280,53 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 if (!prim) {
                     remember_call_no_prim(current_id, callee.sym_id, eval_env, bound, cname,
                                           v.children);
+                    // Issue #6073: fiber-safe CallNoPrim cache fill with the
+                    // exact same safety guards as remember_call_no_prim.
+                    if (callee.sym_id != aura::ast::INVALID_SYM && eval_env.pool() == p &&
+                        eval_env.binding_mirrors_aligned() &&
+                        !eval_env.local_symid_last(callee.sym_id) &&
+                        (cname.empty() || primitives_.slot_for_name(cname) ==
+                                              std::numeric_limits<std::size_t>::max())) {
+                        bool top_ok = true;
+                        if (const auto tv = top_.local_symid_last(callee.sym_id)) {
+                            bool agrees = bound.has_value() && !is_primitive(*tv) && *tv == *bound;
+                            if (!agrees && bound && is_cell(*bound)) {
+                                const auto ci = as_cell_id(*bound);
+                                if (ci < cells_.size() &&
+                                    cells_.load_slot(CellSlotId::from_size(ci)) == *tv)
+                                    agrees = true;
+                            }
+                            if (!agrees && bound.has_value() && is_cell(*tv)) {
+                                const auto ci = as_cell_id(*tv);
+                                if (ci < cells_.size() &&
+                                    cells_.load_slot(CellSlotId::from_size(ci)) == *bound)
+                                    agrees = true;
+                            }
+                            top_ok = agrees;
+                        }
+                        if (top_ok) {
+                            const auto fuid = f->name_res_uid();
+                            auto& pc =
+                                tls_prim_call_5066[prim_call_cache_idx_6073(fuid, current_id)];
+                            pc.flat = f;
+                            pc.flat_uid = fuid;
+                            pc.node = current_id;
+                            pc.sym = callee.sym_id;
+                            pc.cap = cap_token(eval_env);
+                            pc.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
+                            pc.flat_gen = f->generation();
+                            pc.slot = 0;
+                            pc.macro_gen = macro_gen_tag();
+                            pc.is_call_no_prim = true;
+                            if (v.children.size() <= 8) {
+                                pc.nchild = static_cast<std::uint8_t>(v.children.size());
+                                for (std::uint8_t ci = 0; ci < pc.nchild; ++ci)
+                                    pc.child[ci] = v.children[ci];
+                            } else {
+                                pc.nchild = 0;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -15315,15 +15385,18 @@ Evaluator::eval_flat_on_primitive(EvalFlatCursor& cur, const aura::ast::NodeView
                 if (callee.sym_id != aura::ast::INVALID_SYM && eval_env.pool() == p &&
                     eval_env.binding_mirrors_aligned() &&
                     !eval_env.local_symid_last(callee.sym_id)) {
-                    auto& pc = tls_prim_call_5066[tls_prim_call_next_5066++ & 15u];
+                    const auto fuid = f->name_res_uid();
+                    auto& pc = tls_prim_call_5066[prim_call_cache_idx_6073(fuid, current_id)];
                     pc.flat = f;
-                    pc.flat_uid = f->name_res_uid();
+                    pc.flat_uid = fuid;
                     pc.node = current_id;
                     pc.sym = callee.sym_id;
                     pc.cap = cap_token(eval_env);
                     pc.top_gen = top_bind_gen_.load(std::memory_order_relaxed);
                     pc.flat_gen = f->generation();
                     pc.slot = static_cast<std::uint32_t>(slot);
+                    pc.macro_gen = 0;
+                    pc.is_call_no_prim = false;
                     pc.nchild = static_cast<std::uint8_t>(v.children.size());
                     for (std::uint8_t ci = 0; ci < pc.nchild; ++ci)
                         pc.child[ci] = v.children[ci];

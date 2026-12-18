@@ -352,11 +352,25 @@ public:
         return offset;
     }
 
-    // Resolve a SymId back to string_view. Issue #2062: thread-safe
-    // under concurrent intern via std::shared_mutex shared_lock.
+    // Resolve a SymId back to string_view. Issue #6073: lock-free read
+    // against retired-buffer snapshot (append-only; old backing buffers stay
+    // alive until ~StringPool() so concurrent intern() never invalidates an
+    // active reader or returned string_view). Falls back to shared_lock only
+    // before the snapshot is initialized (e.g. immediately after copy/move).
     std::string_view resolve(SymId id) const {
-        std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
         g_stringpool_intern_concurrent_readers_total.fetch_add(1, std::memory_order_relaxed);
+        const std::size_t sz = resolve_snap_.size.load(std::memory_order_acquire);
+        const char* data = resolve_snap_.data.load(std::memory_order_acquire);
+        if (data != nullptr) [[likely]] {
+            if (static_cast<std::size_t>(id) + kEntryHeader > sz)
+                return {};
+            const char* p = data + id;
+            const auto n = load_entry_len(p);
+            if (static_cast<std::size_t>(id) + kEntryHeader + n > sz)
+                return {};
+            return std::string_view(p + kEntryHeader, n);
+        }
+        std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
         return resolve_unlocked(id);
     }
 
@@ -432,6 +446,7 @@ public:
         buf_.insert(buf_.end(), raw, raw + sizeof n);
         buf_.insert(buf_.end(), s.begin(), s.end());
         buf_.push_back('\0');
+        publish_resolve_snap_append(offset, raw, s);
         return offset;
     }
 
@@ -561,6 +576,8 @@ public:
 
     // Reset all state
     void reset() {
+        resolve_snap_.size.store(0, std::memory_order_release);
+        retire_current_snap();
         buf_.clear();
         push_entry(std::string_view{});
         hash_tbl_.clear();
@@ -609,12 +626,15 @@ public:
             return;
         std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
         const Image* base = image_base_.get();
+        resolve_snap_.size.store(0, std::memory_order_release);
+        retire_current_snap();
         buf_.restore_from(img->buf, base ? &base->buf : nullptr);
         hash_tbl_.restore_from(img->tbl, base ? &base->tbl : nullptr);
         hash_capacity_ = img->hash_capacity;
         entry_count_ = img->entry_count;
         intern_epoch_ = img->intern_epoch;
         image_base_ = img;
+        rebuild_resolve_snap_full();
     }
     [[nodiscard]] static std::shared_ptr<StringPool>
     materialize(const std::shared_ptr<const Image>& img) {
@@ -677,10 +697,87 @@ private:
     cow::TrackedColumn<SymId> hash_tbl_;
     std::uint32_t hash_capacity_ = 0;
     std::uint32_t entry_count_ = 0;
+    // Issue #6073: lock-free resolve() snapshot. Writers (holding mtx_
+    // uniquely or constructing/resetting) append to snap_cur_ and publish
+    // (data, size) with release ordering. Growth retires old backing buffers
+    // into retired_snaps_ until ~StringPool() so concurrent readers never
+    // observe freed memory. Copy/move resets the snapshot cleanly so copied
+    // pools fall back to shared_lock until their next write.
+    struct ResolveSnap {
+        std::atomic<const char*> data{nullptr};
+        std::atomic<std::size_t> size{0};
+        std::unique_ptr<char[]> cur;
+        std::size_t cap = 0;
+        std::vector<std::unique_ptr<char[]>> retired;
+        ResolveSnap() = default;
+        ResolveSnap(const ResolveSnap&) noexcept {}
+        ResolveSnap& operator=(const ResolveSnap&) noexcept {
+            size.store(0, std::memory_order_release);
+            data.store(nullptr, std::memory_order_release);
+            if (cur) {
+                retired.push_back(std::move(cur));
+                cap = 0;
+            }
+            return *this;
+        }
+        ResolveSnap(ResolveSnap&&) noexcept {}
+        ResolveSnap& operator=(ResolveSnap&&) noexcept {
+            size.store(0, std::memory_order_release);
+            data.store(nullptr, std::memory_order_release);
+            if (cur) {
+                retired.push_back(std::move(cur));
+                cap = 0;
+            }
+            return *this;
+        }
+    };
+
+    void retire_current_snap() {
+        if (resolve_snap_.cur) {
+            resolve_snap_.retired.push_back(std::move(resolve_snap_.cur));
+            resolve_snap_.cap = 0;
+        }
+        resolve_snap_.data.store(nullptr, std::memory_order_release);
+    }
+
+    void rebuild_resolve_snap_full() {
+        const std::size_t need = buf_.size();
+        if (need == 0)
+            return;
+        std::size_t new_cap = 256;
+        while (new_cap < need)
+            new_cap *= 2;
+        auto next = std::make_unique<char[]>(new_cap);
+        std::memcpy(next.get(), buf_.data(), need);
+        char* raw_ptr = next.get();
+        if (resolve_snap_.cur)
+            resolve_snap_.retired.push_back(std::move(resolve_snap_.cur));
+        resolve_snap_.cur = std::move(next);
+        resolve_snap_.cap = new_cap;
+        resolve_snap_.data.store(raw_ptr, std::memory_order_release);
+        resolve_snap_.size.store(need, std::memory_order_release);
+    }
+
+    void publish_resolve_snap_append(SymId offset, const char* len_raw, std::string_view s) {
+        const std::size_t need = buf_.size();
+        if (!resolve_snap_.cur || need > resolve_snap_.cap) {
+            rebuild_resolve_snap_full();
+            return;
+        }
+        char* dst = resolve_snap_.cur.get() + offset;
+        std::memcpy(dst, len_raw, kEntryHeader);
+        if (!s.empty())
+            std::memcpy(dst + kEntryHeader, s.data(), s.size());
+        dst[kEntryHeader + s.size()] = '\0';
+        resolve_snap_.size.store(need, std::memory_order_release);
+    }
+
+    ResolveSnap resolve_snap_;
+
     // Issue #2062: thread-safe intern via OwnedSharedMutex (placement-new
     // helper for the std::shared_mutex). intern() takes mutable_get() (unique_lock);
-    // resolve() / find_by_name() take get() (shared_lock). Concurrent intern
-    // is serialized; concurrent resolve/find_by_name is parallel.
+    // find_by_name() takes get() (shared_lock); resolve() is lock-free via
+    // resolve_snap_ (#6073).
     mutable OwnedSharedMutex mtx_;
     std::uint64_t intern_epoch_ = 0;
     static std::uint64_t next_intern_epoch() noexcept {
