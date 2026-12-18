@@ -8766,6 +8766,8 @@ private:
         const auto publish_cell = [&](std::size_t cell_id) -> std::size_t {
             (void)cells_.store_slot(CellSlotId::from_size(cell_id), v);
             cell_nil_assigned_.clear(cell_id);
+            cell_linear_tracked_.clear(cell_id);
+            cell_linear_moved_.clear(cell_id);
             clear_workspace_cell_bit(cell_id);
             if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
                 inc_gc_note_cell_reuse(cell_id);
@@ -8790,6 +8792,8 @@ private:
                     cell_on_freelist_eval_[cell_id] = 0;
                 (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
                 cell_nil_assigned_.clear(cell_id);
+                cell_linear_tracked_.clear(cell_id);
+                cell_linear_moved_.clear(cell_id);
                 clear_workspace_cell_bit(cell_id);
                 if (cell_arena_owner_.size() <= cell_id)
                     cell_arena_owner_.resize(cell_id + 1, 0);
@@ -8810,6 +8814,8 @@ private:
                     (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
                     cell_on_freelist_eval_[cell_id] = 0;
                     cell_nil_assigned_.clear(cell_id);
+                    cell_linear_tracked_.clear(cell_id);
+                    cell_linear_moved_.clear(cell_id);
                     clear_workspace_cell_bit(cell_id);
                     cell_arena_owner_[cell_id] = req_frame->id;
                     req_frame->push_slot(req_frame->cells_head, cell_id);
@@ -8942,6 +8948,8 @@ public:
         if (cell_on_freelist_eval_.size() < cells_.size())
             cell_on_freelist_eval_.resize(cells_.size(), 0);
         cell_nil_assigned_.clear(cell_id);
+        cell_linear_tracked_.clear(cell_id);
+        cell_linear_moved_.clear(cell_id);
         if (cell_arena_owner_.size() < cells_.size())
             cell_arena_owner_.resize(cells_.size(), 0);
         cell_arena_owner_[cell_id] = 0;
@@ -9099,7 +9107,21 @@ public:
     [[nodiscard]] bool cell_nil_assigned(std::size_t ci) const {
         return cell_nil_assigned_.get(ci);
     }
-    void truncate_cell_nil_marks(std::size_t n) { cell_nil_assigned_.clear_from(n); }
+    void truncate_cell_nil_marks(std::size_t n) {
+        cell_nil_assigned_.clear_from(n);
+        cell_linear_tracked_.clear_from(n);
+        cell_linear_moved_.clear_from(n);
+    }
+    void note_cell_linear_tracked(std::size_t cell_id) { cell_linear_tracked_.set(cell_id); }
+    void clear_cell_linear_tracked(std::size_t cell_id) { cell_linear_tracked_.clear(cell_id); }
+    [[nodiscard]] bool cell_linear_tracked(std::size_t cell_id) const {
+        return cell_linear_tracked_.get(cell_id);
+    }
+    void note_cell_linear_moved(std::size_t cell_id) { cell_linear_moved_.set(cell_id); }
+    void clear_cell_linear_moved(std::size_t cell_id) { cell_linear_moved_.clear(cell_id); }
+    [[nodiscard]] bool cell_linear_moved(std::size_t cell_id) const {
+        return cell_linear_moved_.get(cell_id);
+    }
 
 private:
     // Forward decl: MemoryPolicy is defined further down in the class
@@ -10025,6 +10047,10 @@ private:
     // most kLinearFrameSweepSlice slots per boundary and resumes here, so a
     // boundary's cost no longer scales with the append-only arena extent.
     mutable std::atomic<std::size_t> linear_frame_sweep_cursor_{0};
+    // Issue #6061/#6062: per-cell Linear ownership bitmaps (lock-free,
+    // cleared on alloc_cell reuse so state never leaks across calls).
+    CellBitmap cell_linear_tracked_;
+    CellBitmap cell_linear_moved_;
 
 public:
     std::vector<EnvId> env_frame_reuse_;

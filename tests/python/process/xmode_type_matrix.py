@@ -892,6 +892,220 @@ class TypeMatrix(unittest.TestCase):
         doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
         self.assertIn("(linear-drop x)", doc)
 
+    def test_6061_linear_no_cross_call_leak(self) -> None:
+        """Issue #6061: local Linear state never leaks across calls/loops/recursion."""
+        import tempfile
+
+        pass_cases = {
+            "repeat_call": (
+                '(define (run) (let ((t (Linear "a"))) (display (move t)) (newline)))\n(run) (run) (run)\n',
+                "a\na\na\n",
+            ),
+            "repeat_borrow": (
+                "(define (run n)\n"
+                "  (let ((t (Linear n)))\n"
+                '    (let ((v (borrow t))) (display v) (display " "))\n'
+                "    (display (move t)) (newline)))\n"
+                "(run 1) (run 2)\n",
+                "1 1\n2 2\n",
+            ),
+            "repeat_mut_borrow": (
+                "(define (run n)\n"
+                "  (let ((t (Linear n)))\n"
+                '    (let ((v (mut-borrow t))) (display v) (display " "))\n'
+                "    (display (move t)) (newline)))\n"
+                "(run 1) (run 2)\n",
+                "1 1\n2 2\n",
+            ),
+            "repeat_drop": (
+                "(define (run)\n"
+                '  (let ((t (Linear "a")))\n'
+                "    (linear-drop t)\n"
+                '    (display "dropped") (newline)))\n'
+                "(run) (run)\n",
+                "dropped\ndropped\n",
+            ),
+            "loop_let": (
+                "(let loop ((i 0))\n"
+                "  (if (< i 3)\n"
+                "    (begin\n"
+                '      (let ((t (Linear i))) (display (move t)) (display " "))\n'
+                "      (loop (+ i 1)))\n"
+                "    (newline)))\n",
+                "0 1 2 \n",
+            ),
+            "recursion": (
+                "(define (rec n)\n"
+                "  (let ((t (Linear n)))\n"
+                "    (if (> n 0)\n"
+                "      (let ((sub (rec (- n 1)))) (+ sub (move t)))\n"
+                "      (move t))))\n"
+                "(display (rec 4)) (newline)\n",
+                "10\n",
+            ),
+            "shadowing": (
+                "(define (shadow)\n"
+                "  (let ((t (Linear 10)))\n"
+                "    (let ((inner (let ((t (Linear 20))) (move t))))\n"
+                "      (+ inner (move t)))))\n"
+                "(display (shadow)) (newline)\n",
+                "30\n",
+            ),
+            "try_catch_recover": (
+                '(define (bad) (let ((t (Linear "x"))) (move t) (move t)))\n'
+                '(define (good) (let ((t (Linear "ok"))) (move t)))\n'
+                '(display (try (bad) (catch (e) "caught"))) (display " ")\n'
+                "(display (good)) (newline)\n",
+                "caught ok\n",
+            ),
+            "same_fiber_loop": (
+                "(define (run n) (let ((t (Linear n))) (move t)))\n"
+                "(define res (fiber:join (fiber:spawn (lambda ()\n"
+                "  (let loop ((i 0) (acc 0))\n"
+                "    (if (< i 5) (loop (+ i 1) (+ acc (run i))) acc))))))\n"
+                "(display res) (newline)\n",
+                "10\n",
+            ),
+            "fresh_fiber": (
+                '(define (run) (let ((t (Linear "a"))) (move t)))\n'
+                "(define (in-fiber thunk) (fiber:join (fiber:spawn thunk)))\n"
+                "(display (in-fiber (lambda () (run))))\n"
+                "(display (in-fiber (lambda () (run))))\n"
+                "(display (in-fiber (lambda () (run)))) (newline)\n",
+                "aaa\n",
+            ),
+        }
+        fail_cases = {
+            "same_activation_double_move": ('(define (run) (let ((t (Linear "a"))) (move t) (move t)))\n(run)\n'),
+            "same_activation_move_then_borrow": (
+                '(define (run) (let ((t (Linear "a"))) (move t) (borrow t)))\n(run)\n'
+            ),
+            "same_activation_double_drop": (
+                '(define (run) (let ((t (Linear "a"))) (linear-drop t) (linear-drop t)))\n(run)\n'
+            ),
+            "same_activation_drop_then_move": (
+                '(define (run) (let ((t (Linear "a"))) (linear-drop t) (move t)))\n(run)\n'
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            for name, (src, expected) in pass_cases.items():
+                path = work / f"{name}.aura"
+                path.write_text(src, encoding="utf-8")
+                for face, args in EXEC_FACES:
+                    done = subprocess.run(
+                        [str(AURA_BIN), *args, str(path)],
+                        cwd=work,
+                        env=_env(),
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
+                        check=False,
+                    )
+                    blob = done.stdout + done.stderr
+                    self.assertEqual(done.returncode, 0, f"{name} {face}: {blob}")
+                    self.assertEqual(done.stdout, expected, f"{name} {face}: {blob}")
+            for name, src in fail_cases.items():
+                path = work / f"{name}.aura"
+                path.write_text(src, encoding="utf-8")
+                for face, args in EXEC_FACES:
+                    done = subprocess.run(
+                        [str(AURA_BIN), *args, str(path)],
+                        cwd=work,
+                        env=_env(),
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
+                        check=False,
+                    )
+                    blob = done.stdout + done.stderr
+                    self.assertNotEqual(done.returncode, 0, f"{name} {face}: {blob}")
+                    self.assertIn("type error", blob, f"{name} {face}: {blob}")
+
+    def test_6062_linear_set_closure_param(self) -> None:
+        """Issue #6062: set! Linear, closure captures, and params enforce ownership."""
+        import tempfile
+
+        fail_cases = {
+            "set_double_move": ('(define slot #f)\n(set! slot (Linear "x"))\n(move slot)\n(move slot)\n'),
+            "set_move_then_borrow": ('(define slot #f)\n(set! slot (Linear "x"))\n(move slot)\n(borrow slot)\n'),
+            "set_move_then_drop": ('(define slot #f)\n(set! slot (Linear "x"))\n(move slot)\n(linear-drop slot)\n'),
+            "closure_double_move": (
+                '(define (make-consumer) (let ((t (Linear "secret"))) (lambda () (move t))))\n'
+                "(define c (make-consumer))\n(c)\n(c)\n"
+            ),
+            "param_double_move_lit": ('(define (double-consume p) (move p) (move p))\n(double-consume (Linear "a"))\n'),
+            "param_double_move_var": (
+                '(define (double-consume p) (move p) (move p))\n(let ((t (Linear "a"))) (double-consume t))\n'
+            ),
+            "param_use_after_move": ('(define (uam p) (move p) p)\n(uam (Linear "a"))\n'),
+            "param_double_drop": ('(define (dd p) (linear-drop p) (linear-drop p))\n(dd (Linear "a"))\n'),
+        }
+        pass_cases = {
+            "set_rearm_legal": (
+                "(define slot #f)\n"
+                '(set! slot (Linear "x"))\n'
+                '(display (move slot)) (display " ")\n'
+                '(set! slot (Linear "y"))\n'
+                "(display (move slot)) (newline)\n",
+                "x y\n",
+            ),
+            "closure_factory_independent": (
+                "(define (make-consumer v) (let ((t (Linear v))) (lambda () (move t))))\n"
+                '(define c1 (make-consumer "a"))\n'
+                '(define c2 (make-consumer "b"))\n'
+                '(display (c1)) (display " ") (display (c2)) (newline)\n',
+                "a b\n",
+            ),
+            "param_repeated_single_consume": (
+                "(define (consume p) (move p))\n"
+                '(display (consume (Linear "a"))) (display " ")\n'
+                '(display (consume (Linear "b"))) (newline)\n',
+                "a b\n",
+            ),
+            "catchable_6062": (
+                "(define (double-consume p) (move p) (move p))\n"
+                '(display (try (double-consume (Linear "a")) (catch (e) "caught"))) (newline)\n',
+                "caught\n",
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            for name, src in fail_cases.items():
+                path = work / f"{name}.aura"
+                path.write_text(src, encoding="utf-8")
+                for face, args in EXEC_FACES:
+                    done = subprocess.run(
+                        [str(AURA_BIN), *args, str(path)],
+                        cwd=work,
+                        env=_env(),
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
+                        check=False,
+                    )
+                    blob = done.stdout + done.stderr
+                    self.assertNotEqual(done.returncode, 0, f"{name} {face}: {blob}")
+                    self.assertIn("type error", blob, f"{name} {face}: {blob}")
+            for name, (src, expected) in pass_cases.items():
+                path = work / f"{name}.aura"
+                path.write_text(src, encoding="utf-8")
+                for face, args in EXEC_FACES:
+                    done = subprocess.run(
+                        [str(AURA_BIN), *args, str(path)],
+                        cwd=work,
+                        env=_env(),
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
+                        check=False,
+                    )
+                    blob = done.stdout + done.stderr
+                    self.assertEqual(done.returncode, 0, f"{name} {face}: {blob}")
+                    self.assertEqual(done.stdout, expected, f"{name} {face}: {blob}")
+
 
 # ── Issue #5936: 93-case four-face corpus ─────────────────────────────
 # 19 checked-in files + 74 generated snippets (the modulo keeps the file

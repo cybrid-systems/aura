@@ -501,11 +501,15 @@ private:
     };
     std::uint64_t next_linear_id_ = 1;
     std::vector<LinearEntry> linear_heap_;
-    // Issue #5935: binding-name ownership state for literal-elided Linear
-    // values (the heap entry does not exist). SymIds are stable within one
-    // executed module.
-    std::unordered_set<std::uint32_t> linear_moved_names_;
-    std::unordered_set<std::uint32_t> linear_borrowed_names_;
+    // Issue #6061/#6062: per-cell ownership state (keyed by runtime cell_id,
+    // cleared on alloc_cell reuse and Linear set!). Non-cell parameters are
+    // tracked per call frame inside execute_function.
+    struct LinearBorrowCount {
+        std::uint32_t imm = 0;
+        std::uint32_t mut = 0;
+    };
+    std::unordered_set<std::uint64_t> linear_moved_cells_;
+    std::unordered_map<std::uint64_t, LinearBorrowCount> linear_borrowed_cells_;
 
     // Issue #4608: the IR keeps NO index-parallel copy of the string
     // heap. The evaluator's heap (primitives.string_heap()) is the only

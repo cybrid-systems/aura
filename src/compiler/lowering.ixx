@@ -187,6 +187,15 @@ export struct LoweringState {
         std::uint32_t slot = 0;
     };
     std::vector<ErrEscape> err_escapes;
+    // Issue #6061: active borrows created inside the current let scope so
+    // lower_flat_let emits RefCountOp release when the let exits.
+    struct ActiveLetBorrow {
+        aura::ir::IRFunction* func = nullptr;
+        std::uint32_t inner_slot = 0;
+        std::uint32_t target_enc = 0;
+        bool is_mut = false;
+    };
+    std::vector<ActiveLetBorrow> active_let_borrows;
     // Issue #4552: >0 while lowering a Lambda body. The top-level entry
     // function keeps its historical statement semantics outside try.
     std::uint32_t lambda_depth = 0;

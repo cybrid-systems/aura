@@ -43,6 +43,27 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
                                                    const aura::ast::StringPool& pool,
                                                    aura::ast::NodeView v,
                                                    LinearLowerInner lower_inner) {
+    // Issue #6061/#6062: encode the runtime binding target in operands[3]:
+    //   0                     => non-variable / untracked
+    //   (slot + 1)            => BindingKind::Cell (local slot holds cell_id)
+    //   (0x80000000u | slot)  => BindingKind::Local / Captured (per-frame slot)
+    auto encode_var_target = [&](aura::ast::NodeId nid) -> std::uint32_t {
+        if (nid == aura::ast::NULL_NODE || nid >= flat.size())
+            return 0u;
+        const auto nv = flat.get(nid);
+        if (nv.tag != aura::ast::NodeTag::Variable || nv.sym_id == aura::ast::INVALID_SYM)
+            return 0u;
+        const auto nm = pool.resolve(nv.sym_id);
+        for (auto it = state.scopes.rbegin(); it != state.scopes.rend(); ++it) {
+            auto found = it->find(std::string(nm));
+            if (found != it->end()) {
+                if (found->second.kind == decltype(found->second.kind)::Cell)
+                    return found->second.slot + 1u;
+                return 0x80000000u | found->second.slot;
+            }
+        }
+        return 0u;
+    };
     switch (v.tag) {
         case aura::ast::NodeTag::Linear: {
             // (Linear e): wrap value in linear container (Owned=1).
@@ -168,12 +189,11 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto slot = state.alloc_local();
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::MoveOp, 0, 1, 0, narrow, slot, inner);
-            if (!binding_name.empty() && !state.cur_func->blocks.empty() &&
+            const auto target_enc = v.children.empty() ? 0u : encode_var_target(v.child(0));
+            if (target_enc != 0 && !state.cur_func->blocks.empty() &&
                 !state.cur_func->blocks[state.cur_block].instructions.empty()) {
-                // Issue #5935: ops[3] = source SymId for the runtime
-                // moved/borrowed name state machine.
-                const auto sid = flat.get(v.child(0)).sym_id;
-                state.cur_func->blocks[state.cur_block].instructions.back().operands[3] = sid;
+                state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
+                    target_enc;
             }
             return slot;
         }
@@ -184,11 +204,12 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto slot = state.alloc_local();
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::BorrowOp, 0, 1, 0, narrow, slot, inner);
-            if (!v.children.empty() && v.child(0) < flat.size() &&
-                flat.get(v.child(0)).tag == aura::ast::NodeTag::Variable &&
+            const auto target_enc = v.children.empty() ? 0u : encode_var_target(v.child(0));
+            if (target_enc != 0 && !state.cur_func->blocks.empty() &&
                 !state.cur_func->blocks[state.cur_block].instructions.empty())
                 state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
-                    flat.get(v.child(0)).sym_id;
+                    target_enc;
+            state.active_let_borrows.push_back({state.cur_func, inner, target_enc, false});
             return slot;
         }
         case aura::ast::NodeTag::MutBorrow: {
@@ -197,11 +218,12 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto slot = state.alloc_local();
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::MutBorrowOp, 0, 1, 0, narrow, slot, inner);
-            if (!v.children.empty() && v.child(0) < flat.size() &&
-                flat.get(v.child(0)).tag == aura::ast::NodeTag::Variable &&
+            const auto target_enc = v.children.empty() ? 0u : encode_var_target(v.child(0));
+            if (target_enc != 0 && !state.cur_func->blocks.empty() &&
                 !state.cur_func->blocks[state.cur_block].instructions.empty())
                 state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
-                    flat.get(v.child(0)).sym_id;
+                    target_enc;
+            state.active_let_borrows.push_back({state.cur_func, inner, target_enc, true});
             return slot;
         }
         case aura::ast::NodeTag::Drop: {
@@ -209,11 +231,11 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             auto inner = lower_inner(v.child(0));
             const auto narrow = state.current_narrowing_evidence;
             state.emit_with_metadata(aura::ir::IROpcode::DropOp, 0, 1, 0, narrow, inner, 0, 0);
-            if (!v.children.empty() && v.child(0) < flat.size() &&
-                flat.get(v.child(0)).tag == aura::ast::NodeTag::Variable &&
+            const auto target_enc = v.children.empty() ? 0u : encode_var_target(v.child(0));
+            if (target_enc != 0 && !state.cur_func->blocks.empty() &&
                 !state.cur_func->blocks[state.cur_block].instructions.empty())
                 state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
-                    flat.get(v.child(0)).sym_id;
+                    target_enc;
             auto slot = state.alloc_local();
             state.emit(aura::ir::IROpcode::ConstVoid, slot);
             return slot;

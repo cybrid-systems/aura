@@ -3174,13 +3174,104 @@ namespace {
         return IrFlow::fall();
     }
 
-    template <class LinearHeap>
+    template <class LinearHeap, class BorrowMap, class FrameBorrowMap>
     static IrFlow
     ir_exec_linear(IrFnState& st, const IRFunction& func, std::vector<EvalValue>& locals,
                    std::span<const EvalValue> args, LinearHeap& linear_heap,
-                   std::unordered_set<std::uint32_t>& moved_names,
-                   std::unordered_set<std::uint32_t>& borrowed_names, const IRInstruction& instr,
+                   std::unordered_set<std::uint64_t>& moved_cells, BorrowMap& borrowed_cells,
+                   std::unordered_set<std::uint32_t>& frame_moved_locals,
+                   FrameBorrowMap& frame_borrowed_locals, const IRInstruction& instr,
                    std::uint32_t& current, std::size_t ii, feedback::Recorder& fb) {
+        // Issue #6061/#6062: decode ops[3] runtime binding target:
+        //   0                    => untracked / non-variable
+        //   (cell_slot + 1)      => cell_id from locals[cell_slot]
+        //   (0x80000000u | slot) => per-frame local slot (parameter)
+        struct LinearTarget {
+            bool is_cell = false;
+            bool is_local = false;
+            std::uint64_t cell_id = 0;
+            std::uint32_t local_slot = 0;
+        };
+        auto decode_target = [&](std::uint32_t enc) -> LinearTarget {
+            if (enc == 0u)
+                return {};
+            if ((enc & 0x80000000u) != 0u) {
+                return LinearTarget{false, true, 0, enc & 0x7FFFFFFFu};
+            }
+            const auto slot = enc - 1u;
+            if (slot < locals.size() && types::is_cell(locals[slot])) {
+                const auto cid = types::as_cell_id(locals[slot]) &
+                                 (aura::compiler::types::kClosureIdHighBit - 1);
+                return LinearTarget{true, false, cid, 0};
+            }
+            return {};
+        };
+        auto target_is_moved = [&](const LinearTarget& t) -> bool {
+            if (t.is_cell)
+                return moved_cells.contains(t.cell_id);
+            if (t.is_local)
+                return frame_moved_locals.contains(t.local_slot);
+            return false;
+        };
+        auto target_mark_moved = [&](const LinearTarget& t) {
+            if (t.is_cell)
+                moved_cells.insert(t.cell_id);
+            else if (t.is_local)
+                frame_moved_locals.insert(t.local_slot);
+        };
+        auto target_has_borrow = [&](const LinearTarget& t, bool mut_only = false) -> bool {
+            if (t.is_cell) {
+                auto it = borrowed_cells.find(t.cell_id);
+                if (it == borrowed_cells.end())
+                    return false;
+                return mut_only ? (it->second.mut > 0) : (it->second.imm > 0 || it->second.mut > 0);
+            }
+            if (t.is_local) {
+                auto it = frame_borrowed_locals.find(t.local_slot);
+                if (it == frame_borrowed_locals.end())
+                    return false;
+                return mut_only ? (it->second.mut > 0) : (it->second.imm > 0 || it->second.mut > 0);
+            }
+            return false;
+        };
+        auto target_add_borrow = [&](const LinearTarget& t, bool is_mut) {
+            if (t.is_cell) {
+                auto& b = borrowed_cells[t.cell_id];
+                if (is_mut)
+                    ++b.mut;
+                else
+                    ++b.imm;
+            } else if (t.is_local) {
+                auto& b = frame_borrowed_locals[t.local_slot];
+                if (is_mut)
+                    ++b.mut;
+                else
+                    ++b.imm;
+            }
+        };
+        auto target_release_borrow = [&](const LinearTarget& t, bool is_mut) {
+            if (t.is_cell) {
+                auto it = borrowed_cells.find(t.cell_id);
+                if (it != borrowed_cells.end()) {
+                    if (is_mut && it->second.mut > 0)
+                        --it->second.mut;
+                    else if (!is_mut && it->second.imm > 0)
+                        --it->second.imm;
+                    if (it->second.imm == 0 && it->second.mut == 0)
+                        borrowed_cells.erase(it);
+                }
+            } else if (t.is_local) {
+                auto it = frame_borrowed_locals.find(t.local_slot);
+                if (it != frame_borrowed_locals.end()) {
+                    if (is_mut && it->second.mut > 0)
+                        --it->second.mut;
+                    else if (!is_mut && it->second.imm > 0)
+                        --it->second.imm;
+                    if (it->second.imm == 0 && it->second.mut == 0)
+                        frame_borrowed_locals.erase(it);
+                }
+            }
+        };
         using Entry = typename LinearHeap::value_type;
         auto& ops = instr.operands;
         // Issue #5935: a violation stores an error value in the result
@@ -3218,18 +3309,15 @@ namespace {
                 // provenance on non-linear payloads — matches interpreter
                 // and AOT emit-binary elision of Move of literals.
                 auto val = locals[ops[1]];
-                const std::uint32_t move_name = ops[3];
-                if (move_name != 0) {
-                    if (moved_names.contains(move_name))
-                        return fail("cannot move — value already moved (double move)");
-                    if (borrowed_names.contains(move_name))
-                        return fail("cannot move — value is borrowed");
-                }
+                const auto move_target = decode_target(ops[3]);
+                if (target_is_moved(move_target))
+                    return fail("cannot move — value already moved (double move)");
+                if (target_has_borrow(move_target))
+                    return fail("cannot move — value is borrowed");
                 if (!types::is_linear(val)) {
                     if (instr.linear_ownership_state != 0)
                         record_linear_runtime_safety(st.metrics, false);
-                    if (move_name != 0)
-                        moved_names.insert(move_name);
+                    target_mark_moved(move_target);
                     locals[ops[0]] = val;
                     locals[ops[1]] = types::make_int(0);
                     break;
@@ -3294,8 +3382,7 @@ namespace {
                         entry.live = false;
                     if (instr.linear_ownership_state != 0)
                         record_linear_runtime_safety(st.metrics, false);
-                    if (move_name != 0)
-                        moved_names.insert(move_name);
+                    target_mark_moved(move_target);
                     locals[ops[0]] = result;
                 } else {
                     if (instr.linear_ownership_state != 0)
@@ -3320,9 +3407,11 @@ namespace {
                 // Immutable borrow: increment refcount
                 // Runtime check: use-after-move detection
                 auto val = locals[ops[1]];
-                const std::uint32_t borrow_name = ops[3];
-                if (borrow_name != 0 && moved_names.contains(borrow_name))
+                const auto borrow_target = decode_target(ops[3]);
+                if (target_is_moved(borrow_target))
                     return fail("cannot borrow — value already moved");
+                if (target_has_borrow(borrow_target, /*mut_only=*/true))
+                    return fail("cannot borrow — value is mutably borrowed");
                 if (!state_ok) {
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::BorrowOp, 0,
                                                      instr.linear_ownership_state, 1);
@@ -3358,8 +3447,7 @@ namespace {
                         record_linear_runtime_safety(st.metrics, false);
                     locals[ops[0]] = val;
                 }
-                if (borrow_name != 0)
-                    borrowed_names.insert(borrow_name);
+                target_add_borrow(borrow_target, /*is_mut=*/false);
                 break;
             }
             case IROpcode::MutBorrowOp: {
@@ -3371,13 +3459,11 @@ namespace {
                 // machine directly; exclusivity is enforced by the heap
                 // ref_count below.
                 auto val = locals[ops[1]];
-                const std::uint32_t mut_name = ops[3];
-                if (mut_name != 0) {
-                    if (moved_names.contains(mut_name))
-                        return fail("cannot mut-borrow — value already moved");
-                    if (borrowed_names.contains(mut_name))
-                        return fail("cannot mut-borrow — value is already borrowed");
-                }
+                const auto mut_target = decode_target(ops[3]);
+                if (target_is_moved(mut_target))
+                    return fail("cannot mut-borrow — value already moved");
+                if (target_has_borrow(mut_target))
+                    return fail("cannot mut-borrow — value is already borrowed");
                 if (!linear_state_allows_op(instr.linear_ownership_state,
                                             LinearOpKind::MutBorrow)) {
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::MutBorrowOp, 0,
@@ -3421,8 +3507,7 @@ namespace {
                         record_linear_runtime_safety(st.metrics, false);
                     locals[ops[0]] = val;
                 }
-                if (mut_name != 0)
-                    borrowed_names.insert(mut_name);
+                target_add_borrow(mut_target, /*is_mut=*/true);
                 break;
             }
             case IROpcode::DropOp: {
@@ -3441,9 +3526,11 @@ namespace {
                 // Explicit destruct: decrement refcount, erase if zero
                 // Runtime check: double-drop detection
                 auto val = locals[ops[0]];
-                const std::uint32_t drop_name = ops[3];
-                if (drop_name != 0 && moved_names.contains(drop_name))
+                const auto drop_target = decode_target(ops[3]);
+                if (target_is_moved(drop_target))
                     return fail("cannot drop — value already moved");
+                if (target_has_borrow(drop_target))
+                    return fail("cannot drop — value is borrowed");
                 if (!state_ok || !provenance_ok) {
                     capture_linear_runtime_violation(st.metrics, 0, IROpcode::DropOp, 0,
                                                      instr.linear_ownership_state, 1);
@@ -3478,12 +3565,12 @@ namespace {
                 }
                 // Issue #5947: a drop consumes the binding name; a second
                 // drop or a later read is use-after-move.
-                if (drop_name != 0)
-                    moved_names.insert(drop_name);
+                target_mark_moved(drop_target);
                 break;
             }
             case IROpcode::RefCountOp: {
-                // Runtime refcount operation: ops[2] = 1 for inc, 0 for dec
+                // Runtime refcount operation: ops[2] = 1 for inc, 0 for dec,
+                // 2 for let-exit immutable borrow release, 3 for mut-borrow release.
                 auto val = locals[ops[1]];
                 if (types::is_linear(val)) {
                     auto lin_id = types::as_linear_id(val);
@@ -3495,6 +3582,8 @@ namespace {
                             entry.ref_count--;
                     }
                 }
+                if (ops[2] == 2 || ops[2] == 3)
+                    target_release_borrow(decode_target(ops[3]), ops[2] == 3);
                 locals[ops[0]] = val;
                 break;
             }
@@ -3678,6 +3767,8 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
     bool have_resume = resume.have_resume;
 
     feedback::Recorder fb = ir_enter_feedback(func);
+    std::unordered_set<std::uint32_t> frame_moved_locals;
+    std::unordered_map<std::uint32_t, LinearBorrowCount> frame_borrowed_locals;
 
     std::uint32_t opcode_poll_n = 0;
     while (current < func.blocks.size()) {
@@ -3755,10 +3846,18 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 case IROpcode::Div:
                     break;
 
+                case IROpcode::Local:
+                    if (!frame_moved_locals.empty() && frame_moved_locals.contains(ops[1])) {
+                        locals[ops[0]] = linear_violation_error(
+                            st, "use after move — linear value already consumed");
+                        break;
+                    }
+                    flow = ir_exec_const(st, func, locals, args, instr, current, ii, fb);
+                    break;
+
                 case IROpcode::ConstI64:
                 case IROpcode::ConstF64:
                 case IROpcode::ConstString:
-                case IROpcode::Local:
                 case IROpcode::Arg:
                     flow = ir_exec_const(st, func, locals, args, instr, current, ii, fb);
                     break;
@@ -3843,6 +3942,10 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                             context_.evaluator->arena_promote_value(locals[ops[1]], "global-set");
                         }
                         cell_heap_[cell_id] = locals[ops[1]];
+                        if (ops[2] == 0xFFFFFFFEu) {
+                            linear_moved_cells_.erase(cell_id);
+                            linear_borrowed_cells_.erase(cell_id);
+                        }
                     }
                     break;
                 }
@@ -3856,9 +3959,9 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                                        (aura::compiler::types::kClosureIdHighBit - 1);
                         auto stored =
                             (cell_id < cell_heap_.size()) ? cell_heap_[cell_id] : make_void();
-                        // Issue #5935: a moved binding is a use-after-move
-                        // even when lowering elided the Linear wrapper.
-                        if (ops[2] != 0 && linear_moved_names_.contains(ops[2]))
+                        // Issue #6061/#6062: per-cell moved check (never
+                        // collides across calls/closures/shadowing).
+                        if (linear_moved_cells_.contains(cell_id))
                             stored = linear_violation_error(
                                 st, "use after move — linear value already consumed");
                         // A cell still names a linear id after Move consumed
@@ -3937,8 +4040,9 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 case IROpcode::RefCountOp:
                 case IROpcode::ArenaPush:
                 case IROpcode::ArenaPop:
-                    flow = ir_exec_linear(st, func, locals, args, linear_heap_, linear_moved_names_,
-                                          linear_borrowed_names_, instr, current, ii, fb);
+                    flow = ir_exec_linear(st, func, locals, args, linear_heap_, linear_moved_cells_,
+                                          linear_borrowed_cells_, frame_moved_locals,
+                                          frame_borrowed_locals, instr, current, ii, fb);
                     break;
 
                 default:
@@ -4149,6 +4253,8 @@ std::uint64_t IRInterpreter::alloc_cell() {
         if (cell_heap_.size() <= id)
             cell_heap_.resize(id + 1, make_void());
         cell_heap_[id] = make_void();
+        linear_moved_cells_.erase(id);
+        linear_borrowed_cells_.erase(id);
         return id;
     }
     const auto id = next_cell_id_++;

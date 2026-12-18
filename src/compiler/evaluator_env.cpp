@@ -2726,8 +2726,6 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
         bump_dangling_env("materialize-linear");
         if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
             m->linear_ownership_safe_fallback_total.fetch_add(1, std::memory_order_relaxed);
-        wire_global_access(ne);
-        return ne;
     }
     // Issue #1916: env-only stale without bridge drift still materializes
     // after restamp (below); epoch_or_env_stale is observed for dashboards.

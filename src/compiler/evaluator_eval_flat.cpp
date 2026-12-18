@@ -4778,39 +4778,21 @@ static std::vector<std::uint8_t> closure_tags_5933(std::uint64_t cid) {
 // (borrow x) in an inner let from leaking into a later move after that
 // let (m4:scope-end-move), while borrow-then-move inside the same let
 // is rejected.
+// Issue #6061/#6062: key active borrows by runtime binding identity
+// (cell_id for cell-backed let/define/set!/captured bindings; (env, sym)
+// for non-cell function parameters) rather than bare SymId so sequential
+// calls, recursion, shadowing, and loops never collide.
 struct LinearBorrowRecord {
     const aura::ast::FlatAST* flat = nullptr;
     std::uint64_t generation = 0;
     aura::ast::NodeId scope = aura::ast::NULL_NODE;
+    std::size_t cell_id = 0;
+    const Env* local_env = nullptr;
     aura::ast::SymId sym = aura::ast::INVALID_SYM;
+    bool is_cell = true;
     bool mut = false;
 };
-struct LinearMovedRecord {
-    const aura::ast::FlatAST* flat = nullptr;
-    std::uint64_t generation = 0;
-    aura::ast::SymId sym = aura::ast::INVALID_SYM;
-};
 thread_local std::vector<LinearBorrowRecord> tls_linear_borrows_5935;
-
-thread_local std::vector<LinearMovedRecord> tls_linear_moved_5935;
-
-static bool linear_name_is_moved(const aura::ast::FlatAST& flat, aura::ast::SymId sym) {
-    if (tls_linear_moved_5935.empty() || sym == aura::ast::INVALID_SYM)
-        return false;
-    const auto gen = static_cast<std::uint64_t>(flat.generation());
-    for (auto& r : tls_linear_moved_5935)
-        if (r.flat == &flat && r.generation == gen && r.sym == sym)
-            return true;
-    return false;
-}
-
-static void linear_note_moved(const aura::ast::FlatAST& flat, aura::ast::SymId sym) {
-    if (sym == aura::ast::INVALID_SYM || linear_name_is_moved(flat, sym))
-        return;
-    if (tls_linear_moved_5935.size() > 8192)
-        tls_linear_moved_5935.clear();
-    tls_linear_moved_5935.push_back({&flat, static_cast<std::uint64_t>(flat.generation()), sym});
-}
 
 static aura::ast::NodeId linear_borrow_scope(const aura::ast::FlatAST& flat,
                                              aura::ast::NodeId node) {
@@ -4844,11 +4826,31 @@ static bool linear_scope_encloses(const aura::ast::FlatAST& flat, aura::ast::Nod
     return false;
 }
 
-static bool linear_has_active_borrow(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
-                                     aura::ast::SymId sym, bool mut_only = false) {
+static void linear_clear_borrows_for_cell(std::size_t cell_id) {
+    if (tls_linear_borrows_5935.empty())
+        return;
+    std::erase_if(tls_linear_borrows_5935,
+                  [&](const LinearBorrowRecord& r) { return r.is_cell && r.cell_id == cell_id; });
+}
+
+static void linear_release_borrows_in_subtree(const aura::ast::FlatAST& flat,
+                                              aura::ast::NodeId root_id) {
+    if (tls_linear_borrows_5935.empty() || root_id == aura::ast::NULL_NODE)
+        return;
+    const auto gen = static_cast<std::uint64_t>(flat.generation());
+    std::erase_if(tls_linear_borrows_5935, [&](const LinearBorrowRecord& r) {
+        return r.flat == &flat && r.generation == gen && r.scope != aura::ast::NULL_NODE &&
+               linear_scope_encloses(flat, r.scope, root_id);
+    });
+}
+
+static bool linear_has_active_borrow_cell(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
+                                          std::size_t cell_id, bool mut_only = false) {
+    if (tls_linear_borrows_5935.empty())
+        return false;
     const auto gen = static_cast<std::uint64_t>(flat.generation());
     for (auto& rec : tls_linear_borrows_5935) {
-        if (rec.flat != &flat || rec.generation != gen || rec.sym != sym)
+        if (!rec.is_cell || rec.flat != &flat || rec.generation != gen || rec.cell_id != cell_id)
             continue;
         if (mut_only && !rec.mut)
             continue;
@@ -4858,8 +4860,26 @@ static bool linear_has_active_borrow(const aura::ast::FlatAST& flat, aura::ast::
     return false;
 }
 
-static void linear_note_borrow(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
-                               aura::ast::SymId sym, bool mut) {
+static bool linear_has_active_borrow_local(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
+                                           const Env* env, aura::ast::SymId sym,
+                                           bool mut_only = false) {
+    if (tls_linear_borrows_5935.empty())
+        return false;
+    const auto gen = static_cast<std::uint64_t>(flat.generation());
+    for (auto& rec : tls_linear_borrows_5935) {
+        if (rec.is_cell || rec.flat != &flat || rec.generation != gen || rec.local_env != env ||
+            rec.sym != sym)
+            continue;
+        if (mut_only && !rec.mut)
+            continue;
+        if (linear_scope_encloses(flat, at, rec.scope))
+            return true;
+    }
+    return false;
+}
+
+static void linear_note_borrow_cell(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
+                                    std::size_t cell_id, bool mut) {
     const auto gen = static_cast<std::uint64_t>(flat.generation());
     if (tls_linear_borrows_5935.size() > 8192) {
         std::erase_if(tls_linear_borrows_5935, [&](const LinearBorrowRecord& r) {
@@ -4868,7 +4888,43 @@ static void linear_note_borrow(const aura::ast::FlatAST& flat, aura::ast::NodeId
         if (tls_linear_borrows_5935.size() > 8192)
             tls_linear_borrows_5935.clear();
     }
-    tls_linear_borrows_5935.push_back({&flat, gen, linear_borrow_scope(flat, at), sym, mut});
+    tls_linear_borrows_5935.push_back({&flat, gen, linear_borrow_scope(flat, at), cell_id, nullptr,
+                                       aura::ast::INVALID_SYM, true, mut});
+}
+
+static void linear_note_borrow_local(const aura::ast::FlatAST& flat, aura::ast::NodeId at,
+                                     const Env* env, aura::ast::SymId sym, bool mut) {
+    const auto gen = static_cast<std::uint64_t>(flat.generation());
+    if (tls_linear_borrows_5935.size() > 8192) {
+        std::erase_if(tls_linear_borrows_5935, [&](const LinearBorrowRecord& r) {
+            return r.flat == &flat && r.generation != gen;
+        });
+        if (tls_linear_borrows_5935.size() > 8192)
+            tls_linear_borrows_5935.clear();
+    }
+    tls_linear_borrows_5935.push_back(
+        {&flat, gen, linear_borrow_scope(flat, at), 0, env, sym, false, mut});
+}
+
+static std::optional<std::size_t>
+resolve_linear_cell_id(const Env& env, const aura::ast::StringPool* pool, aura::ast::SymId sym) {
+    if (sym == aura::ast::INVALID_SYM)
+        return std::nullopt;
+    if (pool != nullptr && env.pool() == pool && env.binding_mirrors_aligned()) {
+        if (auto loc = env.local_symid_last(sym)) {
+            if (is_cell(*loc))
+                return static_cast<std::size_t>(as_cell_id(*loc));
+            return std::nullopt;
+        }
+    }
+    if (pool != nullptr) {
+        const std::string_view nm = pool->resolve(sym);
+        if (!nm.empty()) {
+            if (auto ci = env.lookup_cell_index(nm))
+                return static_cast<std::size_t>(*ci);
+        }
+    }
+    return std::nullopt;
 }
 
 
@@ -10883,9 +10939,15 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         // as `fb`).
         if (env.pool() == &pool && &env != &top_) {
             if (const auto loc = local_symid_fast_5838(env, sym)) {
-                if (!is_cell(*loc))
+                if (!is_cell(*loc)) {
+                    if (linear_rt::state_ever_written() &&
+                        linear_binding_state(env, sym) == linear_rt::Moved)
+                        return std::nullopt;
                     return EvalResult(*loc);
+                }
                 const auto ci = as_cell_id(*loc);
+                if (cell_linear_moved(static_cast<std::size_t>(ci)))
+                    return std::nullopt;
                 if (ci < cells_.size() &&
                     !is_void(cells_.load_slot(CellSlotId::from_size(static_cast<std::size_t>(ci)))))
                     return EvalResult(
@@ -10916,6 +10978,8 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         // reads the cell this call actually bound. top_ still caches.
         if (e.kind == NameResEntry::Kind::Cell) {
             if (&env != &top_)
+                return std::nullopt;
+            if (cell_linear_moved(e.aux))
                 return std::nullopt;
             if (e.aux < cells_.size() && !is_void(cells_.load_slot(CellSlotId::from_size(e.aux))))
                 return EvalResult(cells_.load_slot(CellSlotId::from_size(e.aux)));
@@ -11610,6 +11674,14 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
                                 aura::ast::NodeId id, const Env& env, bool allow_file_diag_arm) {
     const EvaluatorExtHostScope6010 ext_host_scope_6010(&ffi_runtime_, &string_heap_,
                                                         &opaque_heap_);
+    struct LinearBorrowScopeExit6061 {
+        const aura::ast::FlatAST* flat;
+        aura::ast::NodeId root_id;
+        ~LinearBorrowScopeExit6061() {
+            if (!tls_linear_borrows_5935.empty()) [[unlikely]]
+                linear_release_borrows_in_subtree(*flat, root_id);
+        }
+    } linear_borrow_scope_exit_6061{&flat, id};
     static constexpr std::size_t MAX_C_STACK_DEPTH = 512;
     std::size_t& c_stack_depth = aura::serve::aura_eval_c_stack_depth_slot();
     // Issue #5838 phase 4: nested sub-expressions on the active flat & pool
@@ -11753,28 +11825,49 @@ Evaluator::FlatStep Evaluator::eval_flat_on_linear_move(EvalFlatCursor& cur,
                              : aura::ast::NodeView{};
     const auto sym =
         inner_v.tag == aura::ast::NodeTag::Variable ? inner_v.sym_id : aura::ast::INVALID_SYM;
-    bool tracked = false;
+    std::optional<std::size_t> cell_id;
+    bool tracked_cell = false;
+    bool tracked_local = false;
     if (sym != aura::ast::INVALID_SYM) {
-        tracked = linear_binding_state(eval_env, sym) != linear_rt::Untracked;
-        if (tracked && linear_name_is_moved(*f, sym)) {
-            return FlatStep::ret(
-                EvalResult(make_typed_error("cannot move — value already moved (double move)",
-                                            aura::diag::ErrorKind::TypeError)));
-        }
-        if (tracked && linear_has_active_borrow(*f, current_id, sym)) {
-            return FlatStep::ret(EvalResult(make_typed_error("cannot move — value is borrowed",
-                                                             aura::diag::ErrorKind::TypeError)));
+        cell_id = resolve_linear_cell_id(eval_env, p, sym);
+        if (cell_id) {
+            tracked_cell = cell_linear_tracked(*cell_id) ||
+                           linear_binding_state(eval_env, sym) != linear_rt::Untracked;
+            if (tracked_cell && cell_linear_moved(*cell_id)) {
+                return FlatStep::ret(
+                    EvalResult(make_typed_error("cannot move — value already moved (double move)",
+                                                aura::diag::ErrorKind::TypeError)));
+            }
+            if (tracked_cell && linear_has_active_borrow_cell(*f, current_id, *cell_id)) {
+                return FlatStep::ret(EvalResult(make_typed_error(
+                    "cannot move — value is borrowed", aura::diag::ErrorKind::TypeError)));
+            }
+        } else {
+            // Issue #6062: non-cell parameter binding in the current call Env.
+            tracked_local = true;
+            if (linear_rt::state_ever_written() &&
+                linear_binding_state(eval_env, sym) == linear_rt::Moved) {
+                return FlatStep::ret(
+                    EvalResult(make_typed_error("cannot move — value already moved (double move)",
+                                                aura::diag::ErrorKind::TypeError)));
+            }
+            if (linear_has_active_borrow_local(*f, current_id, &eval_env, sym)) {
+                return FlatStep::ret(EvalResult(make_typed_error(
+                    "cannot move — value is borrowed", aura::diag::ErrorKind::TypeError)));
+            }
         }
     }
     auto result = eval_flat(*f, *p, inner, eval_env);
     if (!result) [[unlikely]]
         return FlatStep::ret(result);
-    if (tracked) {
+    if (tracked_cell && cell_id) {
+        note_cell_linear_moved(*cell_id);
+    }
+    if ((tracked_cell && cell_id) || (tracked_local && sym != aura::ast::INVALID_SYM)) {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) — the
         // linear move flag mutates the per-fiber env; every other caller
         // of mark_linear_binding_moved has a non-const Env.
         (void)mark_linear_binding_moved(const_cast<Env&>(eval_env), sym);
-        linear_note_moved(*f, sym);
     }
     return FlatStep::ret(result);
 
@@ -12112,9 +12205,18 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     auto& tco_pinned = cur.tco_pinned;
     auto& tco = cur.tco;
     auto val_id = v.children.empty() ? aura::ast::NULL_NODE : v.child(0);
+    const bool rhs_is_linear = val_id != aura::ast::NULL_NODE && val_id < f->size() &&
+                               f->get_core(val_id).tag == aura::ast::NodeTag::Linear;
     auto val = eval_flat(*f, *p, val_id, eval_env);
     if (!val)
         return FlatStep::ret(val);
+    auto note_linear_set_cell = [&](std::size_t ci) {
+        if (rhs_is_linear) {
+            note_cell_linear_tracked(ci);
+            clear_cell_linear_moved(ci);
+            linear_clear_borrows_for_cell(ci);
+        }
+    };
     // Issue #5740: a local let/define cell is found by the site's SymId.
     // This avoids resolving the name to a std::string, interning it in the
     // shared pool, and probing the shared top env on every loop set!.
@@ -12125,8 +12227,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     if (primitives_detail::t_fiber_cow_overlay_depth == 0 && v.sym_id != aura::ast::INVALID_SYM &&
         eval_env.pool() == p && eval_env.binding_mirrors_aligned()) {
         if (auto local_ci = eval_env.lookup_local_cell_index_symid(v.sym_id)) {
-            if (*local_ci < cells_.size())
+            if (*local_ci < cells_.size()) {
                 store_cell_value(*local_ci, *val);
+                note_linear_set_cell(static_cast<std::size_t>(*local_ci));
+            }
             if (eval_env.is_shared_top_env() ||
                 (aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() == 0)) {
                 bump_cell_store_gen_5066();
@@ -12195,8 +12299,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         }
     }
     if (cell_idx) {
-        if (*cell_idx < cells_.size())
+        if (*cell_idx < cells_.size()) {
             store_cell_value(*cell_idx, *val);
+            note_linear_set_cell(static_cast<std::size_t>(*cell_idx));
+        }
         return FlatStep::ret(*val);
     }
     // Issue #5342 follow-up: the #4599 chain read answers a frame local
@@ -12677,6 +12783,14 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
         if (!primitives_detail::fiber_cow_overlay_capture_define_cell(
                 *this, name, *vv, static_cast<std::uint64_t>(ci)))
             store_cell_value(ci, *vv);
+        const bool redefine_is_linear = val_id != aura::ast::NULL_NODE && val_id < f->size() &&
+                                        f->get_core(val_id).tag == aura::ast::NodeTag::Linear;
+        if (redefine_is_linear)
+            note_cell_linear_tracked(static_cast<std::size_t>(ci));
+        else
+            clear_cell_linear_tracked(static_cast<std::size_t>(ci));
+        clear_cell_linear_moved(static_cast<std::size_t>(ci));
+        linear_clear_borrows_for_cell(static_cast<std::size_t>(ci));
         // Issue #3681: name the closure so set-body can
         // must-deopt this view after the define is dirtied.
         if (is_closure(*vv)) {
@@ -12727,6 +12841,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
                                             f->get_core(val_id).tag == aura::ast::NodeTag::Linear)
                                                ? linear_rt::Owned
                                                : linear_rt::Untracked;
+            if (lin_state != linear_rt::Untracked) {
+                note_cell_linear_tracked(ci);
+                linear_clear_borrows_for_cell(ci);
+            }
             if (v.sym_id != aura::ast::INVALID_SYM) {
                 if (lin_state != linear_rt::Untracked)
                     me.bind_symid_with_linear_state(v.sym_id, make_cell(ci), lin_state);
@@ -13137,11 +13255,15 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
         // the #4599 in-place bind. define and module bindings
         // still seal and keep the grant.
         Env* bind_env = const_cast<Env*>(&eval_env);
-        const bool scoped_child = current_env == &top_;
+        const bool shadows_linear =
+            linear_rt::state_ever_written() &&
+            linear_binding_state(*current_env, v.sym_id) != linear_rt::Untracked;
+        const bool scoped_child =
+            current_env == &top_ || lin_state != linear_rt::Untracked || shadows_linear;
         if (scoped_child) {
             cur.pin_if_current_in_tail();
             const Env& let_parent = *current_env;
-            const EnvId pid = let_parent.parent_id() != NULL_ENV_ID
+            const EnvId pid = (current_env == &top_ && let_parent.parent_id() != NULL_ENV_ID)
                                   ? let_parent.parent_id()
                                   : alloc_env_frame_from_env(let_parent);
             tail_env.emplace(&let_parent);
@@ -13162,6 +13284,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_let_letrec(EvalFlatCursor& cur,
             auto ci = alloc_cell(*vv);
             if (types::is_void(*vv))
                 note_cell_nil_assigned(ci); // Issue #4789
+            if (lin_state != linear_rt::Untracked) {
+                note_cell_linear_tracked(ci);
+                linear_clear_borrows_for_cell(ci);
+            }
             me.bind_symid_with_linear_state(v.sym_id, make_cell(ci), lin_state);
         }
         // Issue #2871: TCO into let body (tail position).
@@ -13377,21 +13503,25 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
     if (primitives_detail::t_fiber_cow_overlay_depth != 0 || flat == nullptr || pool == nullptr ||
         sym_id == aura::ast::INVALID_SYM)
         return false;
-    // Issue #5935: the fast read must not bypass the moved-binding check.
-    if (linear_name_is_moved(*flat, sym_id)) {
+    auto emit_uam = [&]() -> bool {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast) — the
         // typed-error sink updates the evaluator's error store.
         out = const_cast<Evaluator*>(this)->make_typed_error(
             "use after move — linear value already consumed", aura::diag::ErrorKind::TypeError);
         return true;
-    }
+    };
     if (eval_env.pool() == pool && &eval_env != &top_ && eval_env.binding_mirrors_aligned()) {
         if (auto loc = local_symid_fast_5838(eval_env, sym_id)) {
             if (!is_cell(*loc)) {
+                if (linear_rt::state_ever_written() &&
+                    linear_binding_state(eval_env, sym_id) == linear_rt::Moved)
+                    return emit_uam();
                 out = *loc;
                 return true;
             }
             const auto ci = static_cast<std::size_t>(as_cell_id(*loc));
+            if (cell_linear_moved(ci))
+                return emit_uam();
             if (ci < cells_.size()) {
                 const auto cv = cells_.load_slot(CellSlotId::from_size(ci));
                 if (!is_void(cv) || cell_nil_assigned(ci)) {
@@ -13419,6 +13549,8 @@ bool Evaluator::try_fast_variable_read_sym(const aura::ast::FlatAST* flat,
                 out = s.direct_val;
                 return true;
             }
+            if (cell_linear_moved(static_cast<std::size_t>(s.cell)))
+                return emit_uam();
             if (s.cell < cells_.size()) {
                 const auto cv = cells_.load_slot(CellSlotId::from_size(s.cell));
                 if (!is_void(cv) || cell_nil_assigned(s.cell)) {
@@ -13470,13 +13602,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     auto& tail_env = cur.tail_env;
     auto& tco_pinned = cur.tco_pinned;
     auto& tco = cur.tco;
-    // Issue #5935: a moved linear binding is a runtime ownership error on
-    // every read. Guarded by the process-wide state flag so programs
-    // without Linear pay nothing.
-    if (linear_name_is_moved(*f, v.sym_id)) {
-        return FlatStep::ret(EvalResult(make_typed_error(
-            "use after move — linear value already consumed", aura::diag::ErrorKind::TypeError)));
-    }
+
     // Issue #5740/#5838 phase 2: local/top cell leaf read without the
     // string resolve or a reevaluation of this node.
     {
@@ -13621,6 +13747,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                     if (it->first == sym) {
                         if (is_cell(it->second)) {
                             const auto ci = as_cell_id(it->second);
+                            if (cell_linear_moved(static_cast<std::size_t>(ci)))
+                                return make_typed_error(
+                                    "use after move — linear value already consumed",
+                                    aura::diag::ErrorKind::TypeError);
                             if (ci < cells_.size())
                                 return cells_.load_slot(CellSlotId::from_size(ci));
                         }
@@ -13698,6 +13828,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
                 return FlatStep::ret(EvalResult(*cval));
             }
             const auto ci = as_cell_id(*cval);
+            if (cell_linear_moved(static_cast<std::size_t>(ci)))
+                return FlatStep::ret(
+                    EvalResult(make_typed_error("use after move — linear value already consumed",
+                                                aura::diag::ErrorKind::TypeError)));
             // Issue #4789: a cell that explicitly holds '()
             // is a value, not an uninitialized placeholder.
             if (ci < cells_.size() &&
@@ -13748,6 +13882,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         } else if (s.kind == 1 && s.aux < primitives_.slot_count()) {
             return FlatStep::ret(EvalResult(make_primitive(s.aux)));
         } else if (s.kind == 2) {
+            if (cell_linear_moved(s.aux))
+                return FlatStep::ret(
+                    EvalResult(make_typed_error("use after move — linear value already consumed",
+                                                aura::diag::ErrorKind::TypeError)));
             if (s.aux < cells_.size()) {
                 const auto cv = cells_.load_slot(CellSlotId::from_size(s.aux));
                 if (!is_void(cv) || cell_nil_assigned(s.aux))
@@ -13795,6 +13933,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
     }
     // Issue #3401: name is std::string_view (no std::string
     // construction); Env::lookup already takes string_view.
+    if (auto ci = eval_env.lookup_cell_index(name);
+        ci && cell_linear_moved(static_cast<std::size_t>(*ci))) {
+        return FlatStep::ret(EvalResult(make_typed_error(
+            "use after move — linear value already consumed", aura::diag::ErrorKind::TypeError)));
+    }
+    if (linear_rt::state_ever_written() && v.sym_id != aura::ast::INVALID_SYM &&
+        linear_binding_state(eval_env, v.sym_id) == linear_rt::Moved) {
+        return FlatStep::ret(EvalResult(make_typed_error(
+            "use after move — linear value already consumed", aura::diag::ErrorKind::TypeError)));
+    }
     auto val = eval_env.lookup(name);
     if (val) {
         if (!host_thread && chain_complete && primitives_detail::t_fiber_cow_overlay_depth == 0 &&
@@ -19553,8 +19701,12 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                     const auto sym =
                         iv.tag == aura::ast::NodeTag::Variable ? iv.sym_id : aura::ast::INVALID_SYM;
                     if (sym != aura::ast::INVALID_SYM) {
+                        const auto cell_id = resolve_linear_cell_id(eval_env, p, sym);
                         const auto state = linear_binding_state(eval_env, sym);
-                        if (linear_name_is_moved(*f, sym)) {
+                        const bool is_moved = cell_id ? cell_linear_moved(*cell_id)
+                                                      : (linear_rt::state_ever_written() &&
+                                                         state == linear_rt::Moved);
+                        if (is_moved) {
                             return EvalResult(make_typed_error(
                                 v.tag == aura::ast::NodeTag::Drop
                                     ? "cannot drop — value already moved"
@@ -19563,31 +19715,42 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
                                            : "cannot mut-borrow — value already moved"),
                                 aura::diag::ErrorKind::TypeError));
                         }
-                        if (state != linear_rt::Untracked && v.tag == aura::ast::NodeTag::Borrow &&
-                            linear_has_active_borrow(*f, current_id, sym, /*mut_only=*/true)) {
+                        const bool tracked = cell_id ? (cell_linear_tracked(*cell_id) ||
+                                                        state != linear_rt::Untracked)
+                                                     : true;
+                        auto has_borrow = [&](bool mut_only = false) {
+                            return cell_id ? linear_has_active_borrow_cell(*f, current_id, *cell_id,
+                                                                           mut_only)
+                                           : linear_has_active_borrow_local(
+                                                 *f, current_id, &eval_env, sym, mut_only);
+                        };
+                        if (tracked && v.tag == aura::ast::NodeTag::Borrow &&
+                            has_borrow(/*mut_only=*/true)) {
                             return EvalResult(
                                 make_typed_error("cannot borrow — value is mutably borrowed",
                                                  aura::diag::ErrorKind::TypeError));
                         }
-                        if (state != linear_rt::Untracked &&
-                            v.tag == aura::ast::NodeTag::MutBorrow &&
-                            linear_has_active_borrow(*f, current_id, sym)) {
+                        if (tracked && v.tag == aura::ast::NodeTag::MutBorrow && has_borrow()) {
                             return EvalResult(
                                 make_typed_error("cannot mut-borrow — value is already borrowed",
                                                  aura::diag::ErrorKind::TypeError));
                         }
-                        if (state != linear_rt::Untracked && v.tag == aura::ast::NodeTag::Drop &&
-                            linear_has_active_borrow(*f, current_id, sym)) {
+                        if (tracked && v.tag == aura::ast::NodeTag::Drop && has_borrow()) {
                             return EvalResult(make_typed_error("cannot drop — value is borrowed",
                                                                aura::diag::ErrorKind::TypeError));
                         }
-                        if (state != linear_rt::Untracked && v.tag != aura::ast::NodeTag::Drop)
-                            linear_note_borrow(*f, current_id, sym,
-                                               v.tag == aura::ast::NodeTag::MutBorrow);
-                        if (state != linear_rt::Untracked && v.tag == aura::ast::NodeTag::Drop) {
-                            // Issue #5947: explicit drop consumes the binding.
+                        if (tracked && v.tag != aura::ast::NodeTag::Drop) {
+                            const bool is_mut = v.tag == aura::ast::NodeTag::MutBorrow;
+                            if (cell_id)
+                                linear_note_borrow_cell(*f, current_id, *cell_id, is_mut);
+                            else
+                                linear_note_borrow_local(*f, current_id, &eval_env, sym, is_mut);
+                        }
+                        if (tracked && v.tag == aura::ast::NodeTag::Drop) {
+                            // Issue #5947/#6061/#6062: explicit drop consumes the binding.
+                            if (cell_id)
+                                note_cell_linear_moved(*cell_id);
                             (void)mark_linear_binding_moved(const_cast<Env&>(eval_env), sym);
-                            linear_note_moved(*f, sym);
                         }
                     }
                     if (v.tag == aura::ast::NodeTag::Drop) {

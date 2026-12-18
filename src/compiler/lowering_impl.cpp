@@ -708,7 +708,12 @@ lower_flat_set(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
             continue;
         auto& binding = found->second;
         if (binding.kind == BindingKind::Cell) {
-            state.emit(IROpcode::CellSet, binding.slot, val_slot);
+            const bool rhs_is_linear = val_id != NULL_NODE && val_id < flat.size() &&
+                                       flat.get(val_id).tag == NodeTag::Linear;
+            if (rhs_is_linear)
+                state.emit(IROpcode::CellSet, binding.slot, val_slot, 0xFFFFFFFEu);
+            else
+                state.emit(IROpcode::CellSet, binding.slot, val_slot);
             return val_slot;
         }
         if (binding.kind == BindingKind::Captured) {
@@ -877,6 +882,7 @@ lower_flat_let(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
             return lower_flat_expr(state, flat, pool, body_id, cache, cache_hits);
         // let: use Cell binding (like evaluator fix 3392d77)
         // so that set! can find the mutable Cell inside closures
+        const std::size_t borrow_mark = state.active_let_borrows.size();
         auto ci = state.alloc_local();
         state.emit(IROpcode::NewCell, ci);
         // Issue #4588: same as letrec. Do not run the body.
@@ -888,6 +894,17 @@ lower_flat_let(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
         scope[std::string(name)] = Binding{BindingKind::Cell, ci};
         auto body_slot = lower_flat_expr(state, flat, pool, body_id, cache, cache_hits);
         state.scopes.pop_back();
+        while (state.active_let_borrows.size() > borrow_mark) {
+            const auto b = state.active_let_borrows.back();
+            state.active_let_borrows.pop_back();
+            if (b.func == state.cur_func && state.cur_func && !state.cur_func->blocks.empty()) {
+                auto tmp = state.alloc_local();
+                state.emit(IROpcode::RefCountOp, tmp, b.inner_slot, b.is_mut ? 3u : 2u);
+                if (!state.cur_func->blocks[state.cur_block].instructions.empty())
+                    state.cur_func->blocks[state.cur_block].instructions.back().operands[3] =
+                        b.target_enc;
+            }
+        }
         return body_slot;
     }
 }

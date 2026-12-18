@@ -441,6 +441,16 @@ CASES = (
         "test_5947_linear_drop_syntax_and_fiber_design",
         "xmode_type_matrix.TypeMatrix.test_5947_linear_drop_syntax_and_fiber_design",
     ),
+    (
+        6061,
+        "test_6061_linear_no_cross_call_leak",
+        "xmode_type_matrix.TypeMatrix.test_6061_linear_no_cross_call_leak",
+    ),
+    (
+        6062,
+        "test_6062_linear_set_closure_param",
+        "xmode_type_matrix.TypeMatrix.test_6062_linear_set_closure_param",
+    ),
 )
 
 
