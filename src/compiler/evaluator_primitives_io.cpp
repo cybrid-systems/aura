@@ -2687,6 +2687,806 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_string(sidx);
         });
 
+    // Issue #6066: Native HTTP/1.1 keep-alive connection loop and single-syscall
+    // response writer for std/webhook.
+    auto wh_reason_sv = [](std::int64_t status) noexcept -> std::string_view {
+        switch (status) {
+            case 100:
+                return "Continue";
+            case 200:
+                return "OK";
+            case 201:
+                return "Created";
+            case 202:
+                return "Accepted";
+            case 204:
+                return "No Content";
+            case 400:
+                return "Bad Request";
+            case 401:
+                return "Unauthorized";
+            case 403:
+                return "Forbidden";
+            case 404:
+                return "Not Found";
+            case 405:
+                return "Method Not Allowed";
+            case 408:
+                return "Request Timeout";
+            case 413:
+                return "Payload Too Large";
+            case 431:
+                return "Request Header Fields Too Large";
+            case 500:
+                return "Internal Server Error";
+            case 501:
+                return "Not Implemented";
+            case 503:
+                return "Service Unavailable";
+            default:
+                return "Response";
+        }
+    };
+
+    auto wh_header_has_token = [wh_trim, wh_ascii_lower](std::string_view val,
+                                                         std::string_view tok) -> bool {
+        if (val.empty())
+            return false;
+        std::size_t pos = 0;
+        while (pos <= val.size()) {
+            const auto comma = val.find(',', pos);
+            const std::size_t end = comma == std::string_view::npos ? val.size() : comma;
+            const std::string part = wh_trim(val.substr(pos, end - pos));
+            if (part.size() == tok.size()) {
+                bool eq = true;
+                for (std::size_t i = 0; i < tok.size(); ++i) {
+                    if (wh_ascii_lower(part[i]) != tok[i]) {
+                        eq = false;
+                        break;
+                    }
+                }
+                if (eq)
+                    return true;
+            }
+            if (comma == std::string_view::npos)
+                break;
+            pos = comma + 1;
+        }
+        return false;
+    };
+
+    auto wh_decimal_len = [](std::string_view s, std::int64_t& out) noexcept -> bool {
+        if (s.empty())
+            return false;
+        std::int64_t v = 0;
+        for (char c : s) {
+            if (c < '0' || c > '9')
+                return false;
+            if (v > (std::numeric_limits<std::int64_t>::max() - 9) / 10)
+                return false;
+            v = v * 10 + (c - '0');
+        }
+        out = v;
+        return true;
+    };
+
+    auto wh_split_utf8_at = [](std::string_view s, std::size_t max_bytes) noexcept -> std::size_t {
+        if (max_bytes >= s.size())
+            return s.size();
+        std::size_t cut = max_bytes;
+        while (cut > 0 && (static_cast<unsigned char>(s[cut]) & 0xC0U) == 0x80U)
+            --cut;
+        return cut;
+    };
+
+    auto wh_hash_lookup = [&ev](EvalValue hval, std::string_view key, EvalValue& out) -> bool {
+        if (!types::is_hash(hval))
+            return false;
+        const auto hidx = types::as_hash_idx(hval);
+        std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+        const auto* ht = g_hash_tables.load(hidx);
+        if (ht == nullptr)
+            return false;
+        const auto* meta = ht->metadata();
+        const auto* keys = ht->keys();
+        const auto* vals = ht->values();
+        for (std::uint64_t i = 0; i < ht->capacity; ++i) {
+            if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                continue;
+            const EvalValue kv{keys[i]};
+            if (!types::is_string(kv))
+                continue;
+            const auto kidx = types::as_string_idx(kv);
+            if (kidx < ev.string_heap_.size() &&
+                ev.string_at(static_cast<std::size_t>(kidx)) == key) {
+                out = EvalValue{vals[i]};
+                return true;
+            }
+        }
+        return false;
+    };
+
+    auto wh_send_all_raw = [set_fd_nonblock, io_wait_fd](int fd, const char* ptr, std::size_t len,
+                                                         bool& cancelled) -> std::int64_t {
+        cancelled = false;
+        if (len == 0)
+            return 0;
+        set_fd_nonblock(fd);
+        std::size_t sent_total = 0;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
+        while (sent_total < len) {
+            if (aura_fiber_cancel_peek_current() != 0) {
+                (void)aura_fiber_cancel_take_current();
+                cancelled = true;
+                return -1;
+            }
+            const ssize_t n =
+                ::send(fd, ptr + sent_total, len - sent_total, MSG_NOSIGNAL | MSG_DONTWAIT);
+            if (n > 0) {
+                sent_total += static_cast<std::size_t>(n);
+                continue;
+            }
+            if (n == 0)
+                return -1;
+            if (errno == EINTR)
+                continue;
+            if (errno != EAGAIN && errno != EWOULDBLOCK)
+                return -1;
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= deadline)
+                return -1;
+            const int left_ms = static_cast<int>(std::max<long long>(
+                1, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()));
+            aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                     "webhook-send");
+            const auto wst = io_wait_fd(fd, kIoWriteMask, left_ms);
+            if (wst == aura::serve::FdWaitStatus::Cancelled) {
+                (void)aura_fiber_cancel_take_current();
+                cancelled = true;
+                return -1;
+            }
+            if (wst != aura::serve::FdWaitStatus::Ready)
+                return -1;
+        }
+        return static_cast<std::int64_t>(sent_total);
+    };
+
+    auto wh_format_wire = [&ev, wh_reason_sv, wh_value_text, wh_header_name_ok,
+                           wh_header_value_ok](std::int64_t status, EvalValue headers_val,
+                                               std::string_view body, bool head_only, bool persist,
+                                               std::string& wire, bool& body_inline) -> bool {
+        wire.clear();
+        body_inline = false;
+        std::vector<std::pair<std::string, EvalValue>> fields;
+        if (types::is_hash(headers_val)) {
+            const auto hidx = types::as_hash_idx(headers_val);
+            std::scoped_lock shard_lock(aura_hash_shard_mutex(hidx));
+            const auto* ht = g_hash_tables.load(hidx);
+            if (ht == nullptr)
+                return false;
+            const auto* meta = ht->metadata();
+            const auto* keys = ht->keys();
+            const auto* vals = ht->values();
+            for (std::uint64_t i = 0; i < ht->capacity; ++i) {
+                if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                    continue;
+                const EvalValue key{keys[i]};
+                if (!types::is_string(key))
+                    return false;
+                const auto kidx = types::as_string_idx(key);
+                if (kidx >= ev.string_heap_.size())
+                    return false;
+                fields.emplace_back(std::string(ev.string_at(static_cast<std::size_t>(kidx))),
+                                    EvalValue{vals[i]});
+            }
+        } else if (!types::is_void(headers_val) &&
+                   !(types::is_bool(headers_val) && !types::as_bool(headers_val))) {
+            return false;
+        }
+
+        bool has_type = false;
+        std::string extra;
+        for (const auto& [name, value] : fields) {
+            std::string text;
+            if (!wh_value_text(value, text))
+                return false;
+            if (!wh_header_name_ok(name) || !wh_header_value_ok(text))
+                return false;
+            std::string lower;
+            lower.reserve(name.size());
+            for (char c : name) {
+                if (c >= 'A' && c <= 'Z')
+                    c = static_cast<char>(c - 'A' + 'a');
+                lower.push_back(c);
+            }
+            if (lower == "content-type")
+                has_type = true;
+            if (lower == "content-length" || lower == "transfer-encoding" || lower == "connection")
+                continue;
+            extra.append(name).append(": ").append(text).append("\r\n");
+        }
+
+        wire.append("HTTP/1.1 ");
+        wire.append(std::to_string(status));
+        wire.push_back(' ');
+        wire.append(wh_reason_sv(status));
+        wire.append("\r\n");
+        if (!has_type)
+            wire.append("Content-Type: text/plain; charset=utf-8\r\n");
+        wire.append("Content-Length: ");
+        wire.append(std::to_string(body.size()));
+        wire.append("\r\n");
+        wire.append(persist ? "Connection: keep-alive\r\n" : "Connection: close\r\n");
+        wire.append(extra);
+        wire.append("\r\n");
+        if (!head_only && !body.empty() && body.size() <= 65536U) {
+            wire.append(body);
+            body_inline = true;
+        }
+        return true;
+    };
+
+    // (webhook:write-response sock status headers body head-only persist)
+    // -> bytes-sent | -1 | #f (invalid headers) | 'cancelled
+    ev.defer_std_host_prim(
+        "webhook:write-response",
+        [&ev, wh_format_wire, wh_send_all_raw](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 6 || !types::is_int(a[0]) || !types::is_int(a[1]) ||
+                !types::is_string(a[3]))
+                return make_int(-1);
+            const int fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-send"))
+                return make_int(-1);
+            if (!ev.require_effect(aura::compiler::security::kEffectNetwork, "tcp-send"))
+                return make_int(-1);
+            const auto status = types::as_int(a[1]);
+            const auto bidx = types::as_string_idx(a[3]);
+            if (bidx >= ev.string_heap_.size())
+                return make_int(-1);
+            const std::string body(ev.string_at(static_cast<std::size_t>(bidx)));
+            const bool head_only = types::is_bool(a[4]) && types::as_bool(a[4]);
+            const bool persist = types::is_bool(a[5]) && types::as_bool(a[5]);
+            std::string wire;
+            bool body_inline = false;
+            if (!wh_format_wire(status, a[2], body, head_only, persist, wire, body_inline))
+                return make_bool(false);
+            bool cancelled = false;
+            const auto n1 = wh_send_all_raw(fd, wire.data(), wire.size(), cancelled);
+            if (cancelled)
+                return ev.intern_symbol("cancelled");
+            if (n1 < 0)
+                return make_int(-1);
+            if (!head_only && !body_inline && !body.empty()) {
+                const auto n2 = wh_send_all_raw(fd, body.data(), body.size(), cancelled);
+                if (cancelled)
+                    return ev.intern_symbol("cancelled");
+                if (n2 < 0)
+                    return make_int(-1);
+                return make_int(n1 + n2);
+            }
+            return make_int(n1);
+        });
+
+    // (webhook:serve-conn sock cfg static-routes fallback-fn record-fn)
+    // Native HTTP/1.1 keep-alive connection loop (#6066).
+    ev.defer_std_host_prim(
+        "webhook:serve-conn",
+        [&ev, set_fd_nonblock, io_wait_fd, wh_trim, wh_ascii_lower, wh_header_has_token,
+         wh_decimal_len, wh_split_utf8_at, wh_hash_lookup, wh_send_all_raw,
+         wh_format_wire](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 5 || !types::is_int(a[0]) || !types::is_hash(a[1]) ||
+                !types::is_hash(a[2]) || !types::is_closure(a[3]) || !types::is_closure(a[4]))
+                return make_bool(false);
+            const int fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-timeout"))
+                return make_bool(false);
+            if (!ev.require_effect(aura::compiler::security::kEffectNetwork, "tcp-recv-timeout"))
+                return make_bool(false);
+
+            auto cfg_int = [&](std::string_view k, std::int64_t def) -> std::int64_t {
+                EvalValue v{};
+                if (wh_hash_lookup(a[1], k, v) && types::is_int(v))
+                    return types::as_int(v);
+                return def;
+            };
+            auto cfg_bool = [&](std::string_view k, bool def) -> bool {
+                EvalValue v{};
+                if (wh_hash_lookup(a[1], k, v) && types::is_bool(v))
+                    return types::as_bool(v);
+                return def;
+            };
+
+            const std::size_t max_header =
+                static_cast<std::size_t>(std::max<std::int64_t>(256, cfg_int("max-header", 16384)));
+            const std::int64_t max_body = std::max<std::int64_t>(0, cfg_int("max-body", 65536));
+            const std::int64_t header_timeout_ms =
+                std::max<std::int64_t>(10, cfg_int("header-timeout-ms", 2000));
+            const std::int64_t body_timeout_ms =
+                std::max<std::int64_t>(10, cfg_int("body-timeout-ms", 2000));
+            const std::int64_t keepalive_timeout_ms =
+                std::max<std::int64_t>(1, cfg_int("keepalive-timeout-ms", 5000));
+            const bool server_keepalive = cfg_bool("keep-alive", false);
+            const std::int64_t max_requests =
+                std::max<std::int64_t>(1, cfg_int("max-requests", 100));
+            const bool has_upgrade = cfg_bool("has-upgrade", false);
+            const bool has_server_auth = cfg_bool("has-auth", false);
+            const auto fallback_cid = types::as_closure_id(a[3]);
+            const auto record_cid = types::as_closure_id(a[4]);
+
+            // Snapshot static literal routes once per connection for O(1) lock-free dispatch.
+            struct StaticRoute {
+                ClosureId handler{};
+                bool is_public{false};
+            };
+            std::unordered_map<std::string, StaticRoute> static_routes;
+            {
+                const auto sidx = types::as_hash_idx(a[2]);
+                std::vector<std::pair<std::string, EvalValue>> entries;
+                {
+                    std::scoped_lock shard_lock(aura_hash_shard_mutex(sidx));
+                    const auto* ht = g_hash_tables.load(sidx);
+                    if (ht != nullptr) {
+                        const auto* meta = ht->metadata();
+                        const auto* keys = ht->keys();
+                        const auto* vals = ht->values();
+                        for (std::uint64_t i = 0; i < ht->capacity; ++i) {
+                            if (!::aura::compiler::hash::hash_slot_is_live(meta[i]))
+                                continue;
+                            const EvalValue kv{keys[i]};
+                            if (!types::is_string(kv))
+                                continue;
+                            const auto kidx = types::as_string_idx(kv);
+                            if (kidx < ev.string_heap_.size()) {
+                                entries.emplace_back(
+                                    std::string(ev.string_at(static_cast<std::size_t>(kidx))),
+                                    EvalValue{vals[i]});
+                            }
+                        }
+                    }
+                }
+                for (const auto& [k, rval] : entries) {
+                    EvalValue hfn{};
+                    EvalValue pub{};
+                    if (wh_hash_lookup(rval, "handler", hfn) && types::is_closure(hfn)) {
+                        const bool is_pub = wh_hash_lookup(rval, "public", pub) &&
+                                            types::is_bool(pub) && types::as_bool(pub);
+                        static_routes.emplace(k, StaticRoute{types::as_closure_id(hfn), is_pub});
+                    }
+                }
+            }
+
+            auto now_ms = []() noexcept -> std::int64_t {
+                return std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                    .count();
+            };
+            auto intern = [&ev](std::string s) -> EvalValue {
+                return make_string(static_cast<std::uint64_t>(ev.push_string_heap(std::move(s))));
+            };
+            auto make_drain_hash = [&ev]() -> EvalValue {
+                const std::pair<std::string, EvalValue> fields[] = {{"drain", make_bool(true)}};
+                return http_kv_hash(ev, fields);
+            };
+
+            const EvalValue sym_taken = ev.intern_symbol("taken");
+            const EvalValue sym_continue = ev.intern_symbol("continue");
+            const EvalValue sym_cancelled = ev.intern_symbol("cancelled");
+
+            auto call_record = [&](std::string_view method, std::string_view path,
+                                   std::int64_t status, std::int64_t t0, std::int64_t clen) {
+                const std::int64_t elapsed = std::max<std::int64_t>(0, now_ms() - t0);
+                const EvalValue args[] = {
+                    intern(std::string(method)),
+                    intern(std::string(path)),
+                    make_int(status),
+                    make_int(elapsed),
+                    make_int(clen),
+                };
+                (void)ev.apply_closure(record_cid, args);
+            };
+
+            // Reusable per-connection buffers (zero reallocs across keep-alive requests).
+            std::string pending;
+            pending.reserve(4096);
+            std::string wire_buf;
+            wire_buf.reserve(4096);
+            std::string route_key;
+            route_key.reserve(128);
+            set_fd_nonblock(fd);
+
+            auto recv_chunk = [&](std::string& dst, std::size_t max_len, std::int64_t timeout_ms,
+                                  bool& timed_out, bool& cancelled) -> ssize_t {
+                timed_out = false;
+                cancelled = false;
+                const auto deadline =
+                    std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+                std::array<char, 8192> tmp{};
+                const std::size_t want = std::min(max_len, tmp.size());
+                for (;;) {
+                    if (aura_fiber_cancel_peek_current() != 0) {
+                        (void)aura_fiber_cancel_take_current();
+                        cancelled = true;
+                        return -1;
+                    }
+                    const ssize_t n = ::recv(fd, tmp.data(), want, MSG_DONTWAIT);
+                    if (n > 0) {
+                        dst.append(tmp.data(), static_cast<std::size_t>(n));
+                        return n;
+                    }
+                    if (n == 0)
+                        return 0;
+                    if (errno == EINTR)
+                        continue;
+                    if (errno != EAGAIN && errno != EWOULDBLOCK)
+                        return -1;
+                    const auto now = std::chrono::steady_clock::now();
+                    if (now >= deadline) {
+                        timed_out = true;
+                        return -1;
+                    }
+                    const int left_ms = static_cast<int>(std::max<long long>(
+                        1, std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now)
+                               .count()));
+                    aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
+                                                             "webhook-recv");
+                    const auto wst = io_wait_fd(fd, kIoReadMask, left_ms);
+                    if (wst == aura::serve::FdWaitStatus::Cancelled) {
+                        (void)aura_fiber_cancel_take_current();
+                        cancelled = true;
+                        return -1;
+                    }
+                    if (wst == aura::serve::FdWaitStatus::Timeout) {
+                        timed_out = true;
+                        return -1;
+                    }
+                    if (wst != aura::serve::FdWaitStatus::Ready)
+                        return -1;
+                }
+            };
+
+            auto send_refusal = [&](std::int64_t status, std::string_view msg,
+                                    std::string_view method, std::string_view path, std::int64_t t0,
+                                    std::int64_t clen) -> EvalValue {
+                bool body_inline = false;
+                (void)wh_format_wire(status, make_void(), msg, false, false, wire_buf, body_inline);
+                bool cancelled = false;
+                (void)wh_send_all_raw(fd, wire_buf.data(), wire_buf.size(), cancelled);
+                if (!cancelled && !body_inline && !msg.empty())
+                    (void)wh_send_all_raw(fd, msg.data(), msg.size(), cancelled);
+                call_record(method, path, status, t0, clen);
+                return make_drain_hash();
+            };
+
+            for (std::int64_t nth = 0; nth < max_requests; ++nth) {
+                const std::int64_t t0 = now_ms();
+                bool idle_budget = (nth > 0 && pending.empty());
+                std::int64_t deadline =
+                    t0 + (idle_budget ? keepalive_timeout_ms : header_timeout_ms);
+
+                // 1) Read until "\r\n\r\n"
+                std::size_t head_end = std::string::npos;
+                for (;;) {
+                    head_end = pending.find("\r\n\r\n");
+                    if (head_end != std::string::npos)
+                        break;
+                    if (pending.size() > max_header)
+                        return send_refusal(431, "request header too large\n", "", "", t0, 0);
+                    const std::int64_t left = deadline - now_ms();
+                    if (left <= 0) {
+                        if (idle_budget && pending.empty())
+                            return make_bool(false);
+                        return send_refusal(408, "request header timeout\n", "", "", t0, 0);
+                    }
+                    bool timed_out = false;
+                    bool cancelled = false;
+                    const bool was_empty = pending.empty();
+                    const ssize_t n = recv_chunk(pending, 4096, left, timed_out, cancelled);
+                    if (cancelled)
+                        return make_bool(false);
+                    if (timed_out) {
+                        if (idle_budget && was_empty)
+                            return make_bool(false);
+                        return send_refusal(408, "request header timeout\n", "", "", t0, 0);
+                    }
+                    if (n <= 0) {
+                        if (pending.empty())
+                            return make_bool(false);
+                        return send_refusal(400, "malformed request\n", "", "", t0, 0);
+                    }
+                    if (idle_budget && was_empty) {
+                        deadline = now_ms() + header_timeout_ms;
+                        idle_budget = false;
+                    }
+                }
+
+                // 2) Parse request line + headers in C++
+                const std::string_view head_sv(pending.data(), head_end);
+                const auto line_end0 = head_sv.find("\r\n");
+                const std::size_t line_end =
+                    line_end0 == std::string_view::npos ? head_sv.size() : line_end0;
+                const std::size_t hdr_start =
+                    line_end0 == std::string_view::npos ? head_sv.size() : line_end0 + 2;
+                const std::string_view line = head_sv.substr(0, line_end);
+                const auto sp1 = line.find(' ');
+                if (sp1 == std::string_view::npos || sp1 == 0 || sp1 + 1 >= line_end)
+                    return send_refusal(400, "malformed request\n", "", "", t0, 0);
+                const auto sp2 = line.find(' ', sp1 + 1);
+                if (sp2 == std::string_view::npos || sp2 <= sp1 + 1 || sp2 + 1 >= line_end)
+                    return send_refusal(400, "malformed request\n", "", "", t0, 0);
+
+                std::string method(line.substr(0, sp1));
+                const std::string_view target = line.substr(sp1 + 1, sp2 - sp1 - 1);
+                std::string version(line.substr(sp2 + 1));
+                if (!version.starts_with("HTTP/") || version.find(' ') != std::string::npos)
+                    return send_refusal(400, "malformed request\n", "", "", t0, 0);
+
+                const auto qpos = target.find('?');
+                std::string path(qpos == std::string_view::npos ? target : target.substr(0, qpos));
+                std::string query(qpos == std::string_view::npos ? std::string_view()
+                                                                 : target.substr(qpos + 1));
+
+                std::vector<std::pair<std::string, std::string>> headers;
+                headers.reserve(8);
+                std::size_t hpos = hdr_start;
+                while (hpos < head_sv.size()) {
+                    const auto next = head_sv.find("\r\n", hpos);
+                    const std::size_t end = next == std::string_view::npos ? head_sv.size() : next;
+                    const std::string_view hdr = head_sv.substr(hpos, end - hpos);
+                    const auto colon = hdr.find(':');
+                    if (colon != std::string_view::npos && colon > 0) {
+                        std::string raw_name(hdr.substr(0, colon));
+                        if ((static_cast<unsigned char>(raw_name.front()) <= 32) ||
+                            (static_cast<unsigned char>(raw_name.back()) <= 32))
+                            raw_name = wh_trim(raw_name);
+                        for (char& c : raw_name)
+                            c = wh_ascii_lower(c);
+                        const std::string value = wh_trim(hdr.substr(colon + 1));
+                        bool appended = false;
+                        for (auto& kv : headers) {
+                            if (kv.first == raw_name) {
+                                kv.second.append(", ").append(value);
+                                appended = true;
+                                break;
+                            }
+                        }
+                        if (!appended)
+                            headers.emplace_back(std::move(raw_name), value);
+                    }
+                    if (next == std::string_view::npos)
+                        break;
+                    hpos = next + 2;
+                }
+
+                // Consume head + "\r\n\r\n" from pending
+                pending.erase(0, head_end + 4);
+
+                auto find_hdr_opt = [&](std::string_view name) -> std::optional<std::string_view> {
+                    for (const auto& kv : headers) {
+                        if (kv.first == name)
+                            return std::string_view(kv.second);
+                    }
+                    return std::nullopt;
+                };
+                auto find_hdr = [&](std::string_view name) -> std::string_view {
+                    return find_hdr_opt(name).value_or(std::string_view{});
+                };
+
+                // 3) Validate Transfer-Encoding & Content-Length, read body
+                if (!find_hdr("transfer-encoding").empty()) {
+                    return send_refusal(501,
+                                        "transfer-encoding is not supported: send Content-Length\n",
+                                        method, path, t0, 0);
+                }
+                std::int64_t content_length = 0;
+                if (const auto cl_opt = find_hdr_opt("content-length"); cl_opt.has_value()) {
+                    if (!wh_decimal_len(*cl_opt, content_length)) {
+                        return send_refusal(400, "invalid content-length\n", method, path, t0, 0);
+                    }
+                }
+                if (content_length > max_body) {
+                    return send_refusal(413, "payload too large\n", method, path, t0, 0);
+                }
+                const std::string_view expect_sv = find_hdr("expect");
+                if (expect_sv.find("100-continue") != std::string_view::npos) {
+                    bool cancelled = false;
+                    static constexpr std::string_view kContinue = "HTTP/1.1 100 Continue\r\n\r\n";
+                    (void)wh_send_all_raw(fd, kContinue.data(), kContinue.size(), cancelled);
+                    if (cancelled)
+                        return make_bool(false);
+                }
+
+                const std::size_t need_bytes = static_cast<std::size_t>(content_length);
+                if (pending.size() < need_bytes) {
+                    const std::int64_t body_deadline = now_ms() + body_timeout_ms;
+                    while (pending.size() < need_bytes) {
+                        const std::int64_t left = body_deadline - now_ms();
+                        if (left <= 0) {
+                            return send_refusal(408, "request body timeout\n", method, path, t0, 0);
+                        }
+                        bool timed_out = false;
+                        bool cancelled = false;
+                        const ssize_t n = recv_chunk(pending, 65536, left, timed_out, cancelled);
+                        if (cancelled)
+                            return make_bool(false);
+                        if (timed_out) {
+                            return send_refusal(408, "request body timeout\n", method, path, t0, 0);
+                        }
+                        if (n <= 0) {
+                            return send_refusal(400, "short body\n", method, path, t0, 0);
+                        }
+                    }
+                }
+
+                std::string body;
+                if (need_bytes > 0) {
+                    const std::size_t cut = wh_split_utf8_at(pending, need_bytes);
+                    body.assign(pending.data(), cut);
+                    pending.erase(0, cut);
+                }
+
+                // Compute keep-alive persistence
+                const std::string_view conn_sv = find_hdr("connection");
+                bool req_persist = false;
+                if (wh_header_has_token(conn_sv, "close"))
+                    req_persist = false;
+                else if (wh_header_has_token(conn_sv, "keep-alive"))
+                    req_persist = true;
+                else
+                    req_persist = (server_keepalive && version == "HTTP/1.1");
+
+                const bool head_only = (method == "HEAD");
+                const std::string_view upgrade_sv = find_hdr("upgrade");
+                const bool want_upgrade = has_upgrade && !upgrade_sv.empty();
+
+                // Build req hash
+                std::vector<std::pair<std::string, EvalValue>> hfields;
+                hfields.reserve(headers.size());
+                for (const auto& [k, v] : headers)
+                    hfields.emplace_back(k, intern(v));
+                const EvalValue hheaders = http_kv_hash(ev, hfields);
+                const std::vector<std::pair<std::string, EvalValue>> no_fields;
+                const EvalValue hparams = http_kv_hash(ev, no_fields);
+                if (is_void(hheaders) || is_void(hparams))
+                    return make_bool(false);
+
+                const std::pair<std::string, EvalValue> req_fields[] = {
+                    {"method", intern(method)},
+                    {"path", intern(path)},
+                    {"query", intern(query)},
+                    {"headers", hheaders},
+                    {"body", intern(body)},
+                    {"content-length", make_int(content_length)},
+                    {"version", intern(version)},
+                    {"params", hparams},
+                    {"rest", intern(want_upgrade ? pending : std::string())},
+                };
+                const EvalValue req_val = http_kv_hash(ev, req_fields);
+                if (is_void(req_val))
+                    return make_bool(false);
+
+                // 4) Reserved paths (/healthz, /readyz, /metrics) -> fallback 404 path
+                const bool is_reserved =
+                    (path == "/healthz" || path == "/readyz" || path == "/metrics");
+
+                // 5) Check static route fast path
+                route_key.clear();
+                route_key.append(method).push_back(' ');
+                route_key.append(path);
+                const auto rit = (!want_upgrade && !is_reserved) ? static_routes.find(route_key)
+                                                                 : static_routes.end();
+                const bool is_read = (method == "GET" || method == "HEAD" || method == "OPTIONS");
+                const bool fast_authorized =
+                    (rit != static_routes.end()) &&
+                    (rit->second.is_public || (!has_server_auth && is_read));
+
+                if (fast_authorized) {
+                    const EvalValue call_args[] = {req_val};
+                    const auto res_opt = ev.apply_closure(rit->second.handler, call_args);
+                    std::int64_t resp_status = 200;
+                    std::string resp_body;
+                    EvalValue resp_headers = make_void();
+                    bool resp_drain = false;
+                    bool is_stream = false;
+
+                    if (!res_opt.has_value() || types::is_error(*res_opt)) {
+                        if (res_opt.has_value() && types::is_error(*res_opt)) {
+                            const std::string emsg = ev.soft_error_message(*res_opt);
+                            if (emsg.starts_with("fiber-cancelled"))
+                                return make_bool(false);
+                        }
+                        resp_status = 500;
+                        resp_body = "handler failed\n";
+                    } else if (types::is_string(*res_opt)) {
+                        const auto ridx = types::as_string_idx(*res_opt);
+                        if (ridx < ev.string_heap_.size())
+                            resp_body.assign(ev.string_at(static_cast<std::size_t>(ridx)));
+                    } else if (types::is_hash(*res_opt)) {
+                        EvalValue stream_v{};
+                        if (wh_hash_lookup(*res_opt, "stream", stream_v) &&
+                            types::is_closure(stream_v)) {
+                            is_stream = true;
+                        } else {
+                            EvalValue st_v{};
+                            if (wh_hash_lookup(*res_opt, "status", st_v)) {
+                                if (types::is_int(st_v))
+                                    resp_status = types::as_int(st_v);
+                                else if (types::is_float(st_v))
+                                    resp_status = static_cast<std::int64_t>(
+                                        std::floor(types::as_float(st_v)));
+                            }
+                            EvalValue bd_v{};
+                            if (wh_hash_lookup(*res_opt, "body", bd_v) && types::is_string(bd_v)) {
+                                const auto bidx = types::as_string_idx(bd_v);
+                                if (bidx < ev.string_heap_.size())
+                                    resp_body.assign(ev.string_at(static_cast<std::size_t>(bidx)));
+                            }
+                            EvalValue hd_v{};
+                            if (wh_hash_lookup(*res_opt, "headers", hd_v) && types::is_hash(hd_v))
+                                resp_headers = hd_v;
+                            EvalValue dr_v{};
+                            if (wh_hash_lookup(*res_opt, "drain", dr_v) && types::is_bool(dr_v))
+                                resp_drain = types::as_bool(dr_v);
+                        }
+                    } else {
+                        is_stream = true;
+                    }
+
+                    if (!is_stream) {
+                        const bool persist = req_persist && !resp_drain && (nth + 1 < max_requests);
+                        bool body_inline = false;
+                        if (!wh_format_wire(resp_status, resp_headers, resp_body, head_only,
+                                            persist, wire_buf, body_inline)) {
+                            resp_status = 500;
+                            resp_body = "invalid response header\n";
+                            resp_headers = make_void();
+                            (void)wh_format_wire(resp_status, resp_headers, resp_body, head_only,
+                                                 persist, wire_buf, body_inline);
+                        }
+                        bool cancelled = false;
+                        std::int64_t sent =
+                            wh_send_all_raw(fd, wire_buf.data(), wire_buf.size(), cancelled);
+                        if (!cancelled && sent >= 0 && !head_only && !body_inline &&
+                            !resp_body.empty()) {
+                            const auto n2 =
+                                wh_send_all_raw(fd, resp_body.data(), resp_body.size(), cancelled);
+                            sent = (n2 < 0) ? -1 : (sent + n2);
+                        }
+                        if (cancelled)
+                            return make_bool(false);
+                        call_record(method, path, resp_status, t0, content_length);
+                        if (persist && sent >= 0)
+                            continue;
+                        return resp_drain ? make_drain_hash() : make_bool(false);
+                    }
+                    const EvalValue fb_args[] = {req_val, make_int(nth), *res_opt};
+                    const auto fb_opt = ev.apply_closure(fallback_cid, fb_args);
+                    if (!fb_opt.has_value() || types::is_error(*fb_opt))
+                        return make_bool(false);
+                    if (types::is_symbol(*fb_opt) && *fb_opt == sym_continue)
+                        continue;
+                    if (types::is_symbol(*fb_opt) && *fb_opt == sym_taken)
+                        return *fb_opt;
+                    if (types::is_symbol(*fb_opt) && *fb_opt == sym_cancelled)
+                        return make_bool(false);
+                    return *fb_opt;
+                }
+
+                // 6) Fallback path (upgrade, param route, auth hook, 404/405 Allow)
+                const EvalValue fb_args[] = {req_val, make_int(nth), make_bool(false)};
+                const auto fb_opt = ev.apply_closure(fallback_cid, fb_args);
+                if (!fb_opt.has_value() || types::is_error(*fb_opt))
+                    return make_bool(false);
+                if (types::is_symbol(*fb_opt) && *fb_opt == sym_continue)
+                    continue;
+                if (types::is_symbol(*fb_opt) && *fb_opt == sym_taken)
+                    return *fb_opt;
+                if (types::is_symbol(*fb_opt) && *fb_opt == sym_cancelled)
+                    return make_bool(false);
+                return *fb_opt;
+            }
+            return make_bool(false);
+        });
+
     // Issue #2626: terminal/TUI buffer + render present surface removed.
 
     // ── Issues #1329 Phase 1: minimal sys-* C++ bindings for stdlib migration ──

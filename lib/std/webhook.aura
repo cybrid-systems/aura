@@ -90,6 +90,8 @@
 (define webhook:headers-ok? webhook:headers-ok?)
 (define webhook:bearer-matches? webhook:bearer-matches?)
 (define webhook:response-head webhook:response-head)
+(define webhook:write-response webhook:write-response)
+(define webhook:serve-conn webhook:serve-conn)
 
 ;; ── small helpers ─────────────────────────────────────────────
 
@@ -568,13 +570,19 @@
          (stream (hash-ref resp "stream" #f)))
     (if (procedure? stream)
       (wh-respond-stream! sock resp status headers head-only persist)
-      (let ((sent (wh-send-all! sock (wh-response-head status headers persist #f
-                                                      (string-byte-length body)))))
-        (if (< sent 0)
-          -1
-          (if head-only
-            0
-            (wh-send-all! sock body)))))))
+      (let ((fast (try (webhook:write-response sock status headers body head-only persist)
+                       (catch (e) 'fallback))))
+        (cond
+          ((number? fast) fast)
+          ((eq? fast 'cancelled) -1)
+          (else
+           (let ((sent (wh-send-all! sock (wh-response-head status headers persist #f
+                                                           (string-byte-length body)))))
+             (if (< sent 0)
+               -1
+               (if head-only
+                 0
+                 (wh-send-all! sock body))))))))))
 
 ;; ── the server ────────────────────────────────────────────────
 
@@ -759,6 +767,45 @@
           (hash-set! s "exit-ch" (channel:create 1024))
           (hash-set! s "listener" l)
           (hash-set! s "bound" (tcp-local-port l))
+          ; Issue #6066: precompute literal 0-param routes without route auth
+          ; for O(1) native C++ dispatch in webhook:serve-conn.
+          (let ((sroutes (hash))
+                (seen (hash)))
+            (for-each
+              (lambda (r)
+                (if (= (hash-ref r "nparams" 0) 0)
+                  (let ((path (hash-ref r "path"))
+                        (has-route-auth (if (hash-ref r "auth" #f) #t #f))
+                        (entry (hash "handler" (hash-ref r "handler")
+                                     "public" (hash-ref r "public" #f))))
+                    (for-each
+                      (lambda (m)
+                        (let ((k (string-append m " " path)))
+                          (if (not (hash-ref seen k #f))
+                            (begin
+                              (hash-set! seen k #t)
+                              (if (not has-route-auth)
+                                (hash-set! sroutes k entry)))))
+                        (if (string=? m "GET")
+                          (let ((hk (string-append "HEAD " path)))
+                            (if (not (hash-ref seen hk #f))
+                              (begin
+                                (hash-set! seen hk #t)
+                                (if (not has-route-auth)
+                                  (hash-set! sroutes hk entry)))))))
+                      (hash-ref r "methods")))))
+              (hash-ref s "routes"))
+            (hash-set! s "static-routes" sroutes)
+            (hash-set! s "native-cfg"
+                       (hash "max-header" (hash-ref s "max-header")
+                             "max-body" (hash-ref s "max-body")
+                             "header-timeout-ms" (hash-ref s "header-timeout-ms")
+                             "body-timeout-ms" (hash-ref s "body-timeout-ms")
+                             "keepalive-timeout-ms" (hash-ref s "keepalive-timeout-ms")
+                             "keep-alive" (hash-ref s "keep-alive")
+                             "max-requests" (hash-ref s "max-requests")
+                             "has-upgrade" (if (procedure? (hash-ref s "upgrade" #f)) #t #f)
+                             "has-auth" (if (procedure? (hash-ref s "auth" #f)) #t #f))))
           (atomic:add! (hash-ref s "running") 1)
           (hash-set! s "loop" (fiber:spawn (wh-serve s)))
           s)))))
@@ -1056,7 +1103,89 @@
 ; One accepted connection. A persisted connection loops; the socket stays
 ; with this fiber, which parks in tcp-recv-timeout / tcp-send. 'taken means
 ; the upgrade hook owns sock and this function must not close it.
+(define (wh-record-fast! s method path status ms bytes)
+  (atomic:add! (hash-ref s (wh-class status)) 1)
+  (if (wh-running? s)
+    (try
+      (begin
+        (atomic:add! (hash-ref s "seq") 1)
+        (channel:send (hash-ref s "audit-ch")
+                      (hash "id" (wh-counter s "seq")
+                            "method" method
+                            "path" path
+                            "status" status
+                            "ms" ms
+                            "bytes" bytes)))
+      (catch (e) #f))
+    #f))
+
+(define (wh-serve-step-fallback s sock got nth pre-answer)
+  (let* ((t0 (monotonic-ms))
+         (upgrade (if (and (not pre-answer) (hash? got))
+                    (try (wh-upgrade s got sock)
+                         (catch (e)
+                           (if (wh-cancelled? e)
+                             'cancelled
+                             (wh-response 500 "upgrade failed\n"))))
+                    #f))
+         (answer (cond
+                   ((or (eq? upgrade 'taken) (eq? upgrade 'cancelled)) upgrade)
+                   ((hash? upgrade) upgrade)
+                   (pre-answer
+                    (if (hash? pre-answer)
+                      (let ((resp (wh-response (if (number? (hash-ref pre-answer "status" #f))
+                                                 (wh-int (hash-ref pre-answer "status") 200)
+                                                 200)
+                                               (if (string? (hash-ref pre-answer "body" #f))
+                                                 (hash-ref pre-answer "body") "")
+                                               (if (hash? (hash-ref pre-answer "headers" #f))
+                                                 (hash-ref pre-answer "headers") (hash)))))
+                        (if (procedure? (hash-ref pre-answer "stream" #f))
+                          (hash-set! resp "stream" (hash-ref pre-answer "stream"))
+                          #f)
+                        resp)
+                      (wh-response 200 (format "~a" pre-answer))))
+                   (else
+                    (begin
+                      (hash-remove! got "rest")
+                      (try (wh-dispatch s got)
+                           (catch (e)
+                             (if (wh-cancelled? e)
+                               'cancelled
+                               (wh-response 500 "handler failed\n"))))))))
+         (resp (if (and (hash? answer)
+                        (not (wh-headers-ok? (hash-ref answer "headers" (hash)))))
+                 (wh-response 500 "invalid response header\n")
+                 answer)))
+    (cond
+      ((eq? answer 'taken)
+       (begin (wh-record! s got 101 t0) 'taken))
+      ((eq? answer 'cancelled) 'cancelled)
+      ((hash? resp)
+       (let* ((head-only (string=? (wh-opt got "method" "") "HEAD"))
+              (persist (and (wh-persist? s got)
+                            (not (hash-ref resp "drain" #f))
+                            (< (+ nth 1) (hash-ref s "max-requests"))))
+              (sent (try (wh-respond! sock resp head-only persist) (catch (e) -1))))
+         (wh-record! s got (hash-ref resp "status" 200) t0)
+         (if (and persist (number? sent) (>= sent 0))
+           'continue
+           resp)))
+      (else #f))))
+
 (define (wh-serve-conn s sock)
+  (let ((cfg (hash-ref s "native-cfg" #f))
+        (sroutes (hash-ref s "static-routes" #f)))
+    (if (and (hash? cfg) (hash? sroutes))
+      (webhook:serve-conn
+        sock cfg sroutes
+        (lambda (req nth pre-answer)
+          (wh-serve-step-fallback s sock req nth pre-answer))
+        (lambda (method path status ms bytes)
+          (wh-record-fast! s method path status ms bytes)))
+      (wh-serve-conn-aura s sock))))
+
+(define (wh-serve-conn-aura s sock)
   (let loop ((pending "") (nth 0))
     (let ((t0 (monotonic-ms)))
       (let* ((idle (and (> nth 0) (= (string-length pending) 0)))

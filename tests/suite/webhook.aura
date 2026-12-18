@@ -785,4 +785,39 @@
       (check= 200 (status-of (http port "GET" "/ping" ""))))
     (webhook:stop! s)))
 
+(test-case "native keep-alive mixes static, param, HEAD and route-auth without shadowing" (hash "issue" 6066)
+  (let ((s (webhook:make (hash "keep-alive" #t "keepalive-timeout-ms" 1000 "max-requests" 16))))
+    (webhook:route! s "/health" (list "GET")
+                    (lambda (req)
+                      (hash "status" 200 "body" "ok"
+                            "headers" (hash "Content-Type" "application/json")))
+                    (hash "public" #t))
+    (webhook:route! s "/items/:id" (list "GET")
+                    (lambda (req) (string-append "item=" (hash-ref (hash-ref req "params") "id")))
+                    (hash "public" #t))
+    ; Route-level auth registered first must not be shadowed by a later literal route.
+    (webhook:route! s "/secret" (list "GET")
+                    (lambda (req) "first")
+                    (hash "auth" (lambda (req) #f)))
+    (webhook:route! s "/secret" (list "GET")
+                    (lambda (req) "second")
+                    (hash "public" #t))
+    (webhook:start! s)
+    (let* ((port (webhook:port s))
+           (c (tcp-connect "127.0.0.1" port)))
+      (check (number? c))
+      (tcp-send c (string-append
+                    "GET /health HTTP/1.1\r\nHost: x\r\n\r\n"
+                    "HEAD /health HTTP/1.1\r\nHost: x\r\n\r\n"
+                    "GET /items/42 HTTP/1.1\r\nHost: x\r\n\r\n"
+                    "GET /secret HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"))
+      (let ((all (read-all c)))
+        (check (string-contains? all "Content-Type: application/json"))
+        (check (string-contains? all "\r\n\r\nok"))
+        (check (string-contains? all "item=42"))
+        (check (string-contains? all "HTTP/1.1 401 Unauthorized"))
+        (check (not (string-contains? all "second"))))
+      (tcp-close c))
+    (webhook:stop! s)))
+
 (test-finish)
