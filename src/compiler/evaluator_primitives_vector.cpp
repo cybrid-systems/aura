@@ -1495,41 +1495,46 @@ void RegSplitParts::register_vector_mutate_primitives(
                 return make_primitive_error(string_heap, error_values, "hash-copy: not a hash",
                                             primitive_error_counter);
             }
-            // Issue #2652: table reads are serialized against the
-            // process-wide g_hash_tables vector.
+            // Issue #2652 / #6065 / #6067: hold only the shard lock while
+            // reading the source table and cloning its raw slot buffers into a
+            // private FlatHashTable. Release aura_hash_shard_mutex(hidx) before
+            // calling mint_hash_table (which acquires aura_hash_registry_mutex()
+            // -> alloc_storage_lock_), and never lock alloc_storage_lock_ here,
+            // preserving the global lock order:
+            //   aura_hash_registry_mutex() -> aura_hash_shard_mutex(hidx) -> alloc_storage_lock_.
             auto hidx = as_hash_idx(a[0]);
-            std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
-            std::unique_lock<std::recursive_mutex> slock(ev.alloc_storage_lock_, std::defer_lock);
-            if (!(is_string(a[1]) || is_int(a[1]) || is_float(a[1]) || is_bool(a[1]) ||
-                  is_void(a[1])))
-                slock.lock();
-            if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx]) {
-                return make_primitive_error(string_heap, error_values, "hash-copy: not a hash",
-                                            primitive_error_counter);
+            FlatHashTable* copy = nullptr;
+            {
+                std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
+                if (hidx >= g_hash_tables.size() || !g_hash_tables[hidx]) {
+                    return make_primitive_error(string_heap, error_values, "hash-copy: not a hash",
+                                                primitive_error_counter);
+                }
+                // Issue #4110 / #4296: armed + foreign stamp -> deny BEFORE the
+                // table is read (same gate the other table readers use; the
+                // caller/face are this executing evaluator).
+                if (aura_hash_gate_checked(hidx, ev.capability_tenant_id(),
+                                           ev.effect_sandbox_mode(), "hash-copy"))
+                    return ev.make_typed_error("hash-copy: cross-tenant hash read denied (#4110)",
+                                               aura::diag::ErrorKind::EffectDenied);
+                auto* ht = g_hash_tables[hidx];
+                copy = FlatHashTable::create(ht->capacity);
+                if (!copy)
+                    return make_primitive_error(string_heap, error_values,
+                                                "hash-copy: out of memory",
+                                                primitive_error_counter);
+                // Slot-for-slot copy: the new table owns its own metadata /
+                // keys / values arrays, so the two tables are independent.
+                std::memcpy(copy->metadata(), ht->metadata(), ht->capacity);
+                std::memcpy(copy->keys(), ht->keys(), ht->capacity * sizeof(std::int64_t));
+                std::memcpy(copy->values(), ht->values(), ht->capacity * sizeof(std::int64_t));
+                copy->size = ht->size;
             }
-            // Issue #4110 / #4296: armed + foreign stamp -> deny BEFORE the
-            // table is read (same gate the other table readers use; the
-            // caller/face are this executing evaluator).
-            if (aura_hash_gate_checked(hidx, ev.capability_tenant_id(), ev.effect_sandbox_mode(),
-                                       "hash-copy"))
-                return ev.make_typed_error("hash-copy: cross-tenant hash read denied (#4110)",
-                                           aura::diag::ErrorKind::EffectDenied);
-            auto* ht = g_hash_tables[hidx];
-            auto* copy = FlatHashTable::create(ht->capacity);
-            if (!copy)
-                return make_primitive_error(string_heap, error_values, "hash-copy: out of memory",
-                                            primitive_error_counter);
-            // Slot-for-slot copy: the new table owns its own metadata /
-            // keys / values arrays, so the two tables are independent.
-            std::memcpy(copy->metadata(), ht->metadata(), ht->capacity);
-            std::memcpy(copy->keys(), ht->keys(), ht->capacity * sizeof(std::int64_t));
-            std::memcpy(copy->values(), ht->values(), ht->capacity * sizeof(std::int64_t));
-            copy->size = ht->size;
-            // Issue #5662: publish through mint_hash_table. A raw
-            // g_hash_tables.push_back bypassed hash_owned_ and the reuse
-            // freelist, so every hash-copy leaked one 560-byte table per
-            // call (two per evo:trial). mint also stamps the tenant, the
-            // mint serial, the local marker and the reclaim charge.
+            // Issue #5662 / #6067: publish through mint_hash_table after
+            // releasing the shard lock. A raw g_hash_tables.push_back bypassed
+            // hash_owned_ and the reuse freelist, so every hash-copy leaked one
+            // 560-byte table per call (two per evo:trial). mint also stamps the
+            // tenant, the mint serial, the local marker and the reclaim charge.
             const auto newidx = ev.mint_hash_table(copy);
             return make_hash(newidx);
         },

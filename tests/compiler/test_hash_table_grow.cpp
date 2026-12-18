@@ -632,6 +632,49 @@ static void ac6065_sharded_hash_and_env_tlab() {
           "6065 AC: EnvFrameTlab + inc_gc named-let capture stays live");
 }
 
+static void ac6067_hash_copy_concurrent_lock_order() {
+    std::println(
+        "\n--- #6067: concurrent (hash ...) + hash-copy/hash-set/hash-remove lock order ---");
+    CompilerService cs;
+    auto res = cs.eval(R"AURA(
+      (begin
+        (require "std/hash" all:)
+        (define shared (hash "base" 7 "vec" (vector 1 2 3) "lst" (list 10 20)))
+        (define (worker wid n)
+          (let loop ((i 0) (acc 0))
+            (if (< i n)
+              (let* ((fresh (hash "w" wid "i" i "pair" (cons wid i) "v" (vector i (+ i 1))))
+                     (c1 (hash-copy shared))
+                     (c2 (hash-copy fresh))
+                     (c3 (hash-set c2 "extra" (list wid i)))
+                     (c4 (hash-set c3 "scalar" (+ wid i)))
+                     (c5 (hash-remove c4 "w"))
+                     (ok (+ (hash-ref c1 "base" 0)
+                            (hash-ref c4 "scalar" 0)
+                            (hash-length c5)
+                            (if (hash-has-key? c5 "w") 1000 0)
+                            (if (hash-has-key? c2 "w") 1 0))))
+                (loop (+ i 1) (+ acc ok)))
+              acc)))
+        (let ((ch (channel:create 16)))
+          (let sp ((k 0))
+            (when (< k 8)
+              (fiber:spawn (channel:send ch (worker k 300)))
+              (sp (+ k 1))))
+          (let rc ((k 0) (tot 0))
+            (if (< k 8)
+              (rc (+ k 1) (+ tot (channel:recv ch)))
+              tot))))
+    )AURA");
+    // Per iteration (k in 0..7, i in 0..299):
+    //   base(7) + (k + i) + length(c5)(5) + 0 + 1 = 13 + k + i
+    // Sum over k=0..7 (8 values, sum=28) and i=0..299 (300 values, sum=44850):
+    //   8*300*13 + 300*28 + 8*44850 = 31200 + 8400 + 358800 = 398400
+    CHECK(res.has_value() && is_int(*res) && as_int(*res) == 398400,
+          "6067 AC: 8-fiber concurrent (hash ...)/hash-copy/hash-set/hash-remove completes without "
+          "deadlock");
+}
+
 int run_test_hash_table_grow() {
     std::println("=== Issue #2654: language hash table grow ===");
     ac1_hash_literal_16();
@@ -655,6 +698,7 @@ int run_test_hash_table_grow() {
     std::println("\n=== Issue #4456: vector-ref index ===");
     ac4456_vector_ref_index();
     ac6065_sharded_hash_and_env_tlab();
+    ac6067_hash_copy_concurrent_lock_order();
     std::println("\n=== #2654/#3235/#4456: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
