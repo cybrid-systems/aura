@@ -3310,7 +3310,13 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     // drain in the same ms observes `kinds == 0` (cheap) and bumps
     // `double_drain_prevented` to surface the race. Closes the residual
     // unhealed window from novel interleavings (#2690).
-    if (!nested_boundary && success) {
+    // Issue #6051 regression follow-up: a heap-slot-only boundary (hash-set!,
+    // vector-set!, set-car! / set-cdr!) never changes workspace AST or JIT
+    // regions. Running the hot-update drain/reemit here from every request
+    // fiber can recurse into the workspace/closure lock ranks while the
+    // guard still owns workspace and abort with EDEADLK (or wedge workers).
+    // Real AST mutations still drain on their own boundary exit.
+    if (!nested_boundary && success && !cp.heap_slot_only) {
         aura_hot_update_drain_pending_recovery(
             static_cast<std::uint8_t>(HotUpdateRegistry::DrainReason::BoundaryExit));
     }
@@ -3322,7 +3328,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
     // also drives the deferred branch atomically (exchange-not-check);
     // this block preserves the legacy aura_reemit_aot_for_dirty counter
     // surface for existing test expectations.
-    if (!nested_boundary && success) {
+    if (!nested_boundary && success && !cp.heap_slot_only) {
         auto& reg = hot_update_registry();
         if (reg.has_deferred_reemit() || reg.last_region_mask_from_dirty() != 0) {
             aura_bump_reemit_auto_drain_on_boundary_exit_total();
