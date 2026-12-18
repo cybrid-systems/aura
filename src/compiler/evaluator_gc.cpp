@@ -3307,9 +3307,13 @@ namespace {
     // that visible.
     enum class SweepStage : std::uint8_t {
         Pairs = 0,
-        Strings = 1,
-        Vectors = 2,
-        Cells = 3,
+        // Issue #6060: cells are swept before the long pair/string/vector
+        // passes. A cycle that spans several slices under runner load must
+        // free dead cells early so the cell freelist refills before the
+        // mutator's per-safepoint allocations exhaust it and grow the pool.
+        Cells = 1,
+        Strings = 2,
+        Vectors = 3,
         Hashes = 4,
         Floats = 5,
         Finalize = 6,
@@ -6169,9 +6173,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                         trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
                         if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
                             st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
-                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
+                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
                         st.minor_pair_slot_cursor = 0;
-                        st.sweep_cursor = 1;
+                        st.sweep_cursor = 0;
                     }
                 } else {
                     if (st.sweep_cursor == 0)
@@ -6228,12 +6232,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                         trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
                         if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
                             st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
-                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
-                        st.sweep_cursor = 1;
+                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
+                        st.sweep_cursor = 0;
                     }
                 }
             } else if (st.sweep_stage == SweepStage::Strings) {
-                // Stage 1: string_heap_
+                // Stage 2: string_heap_
                 if (st.minor_cycle && !st.minor_sweep_strings) {
                     st.live_strings = st.sticky_old_strings;
                     inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Vectors);
@@ -6281,11 +6285,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.sweep_cursor = 0;
                 }
             } else if (st.sweep_stage == SweepStage::Vectors) {
-                // Stage 2: vector_heap_
+                // Stage 3: vector_heap_
                 if (st.minor_cycle && !st.minor_sweep_vecs) {
                     st.live_vecs = st.sticky_old_vecs;
                     st.live_vec_bytes = st.sticky_old_vec_bytes;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Hashes);
                     st.sweep_cursor = 0;
                     continue;
                 }
@@ -6334,15 +6338,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                         st.seen_vec.resize(vector_heap_.size());
                     st.sticky_old_vecs = st.live_vecs;
                     st.sticky_old_vec_bytes = st.live_vec_bytes;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Hashes);
                     st.sweep_cursor = 0;
                 }
             } else if (st.sweep_stage == SweepStage::Cells) {
-                // Stage 3: cells_
+                // Stage 1: cells_
                 if (st.minor_cycle && !st.minor_sweep_cells) {
                     st.live_cells = st.sticky_old_cells;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Hashes);
-                    st.sweep_cursor = 0;
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
+                    st.sweep_cursor = 1;
                     continue;
                 }
                 std::scoped_lock lock(alloc_storage_lock_);
@@ -6386,8 +6390,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if (cells_.size() > st.n_cells)
                         st.live_cells += (cells_.size() - st.n_cells);
                     st.sticky_old_cells = st.live_cells;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Hashes);
-                    st.sweep_cursor = 0;
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
+                    st.sweep_cursor = 1;
                 }
             } else if (st.sweep_stage == SweepStage::Hashes) {
                 // Stage 4: g_hash_tables

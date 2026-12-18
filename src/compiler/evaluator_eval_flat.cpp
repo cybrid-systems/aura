@@ -2187,6 +2187,15 @@ namespace {
             if (!ready)
                 break;
         }
+        // A peer can park while this waiter was descheduled past its budget:
+        // the inner check never ran after the wake-up. Treat that late
+        // completion as a timeout so a slice does not charge the scheduling
+        // stall as its bounded STW window (and keeps the 1 ms cooldown).
+        if (ready && std::chrono::steady_clock::now() - t0 > budget) {
+            g_tw_stw_cooldown_until_us.store(tw_steady_us_5991() + 1000, std::memory_order_relaxed);
+            ready = false;
+            h.timed_out = true;
+        }
         if (!ready && !h.timed_out)
             h.requested = false; // deferred (plain parent parked / tier hook), not a timeout
         h.ok = ready;
@@ -2505,6 +2514,12 @@ namespace {
     constexpr std::uint64_t kPacerMinStride = 1024;
     constexpr std::uint64_t kPacerMaxStride = 4096;
     constexpr std::uint64_t kPacerMinCycleUsForCooldown = 150;
+    // Issue #6060: headroom kept on the cell freelist before a cooldown
+    // snooze or across incremental slices. A cycle that starts with an empty
+    // cell freelist appends fresh slots for every cell allocated before the
+    // sweep stage returns dead cells; under runner load a multi-slice cycle
+    // needs a few thousand slots of headroom to keep the pool flat.
+    constexpr std::size_t kCellFreelistReserve6060 = 8192;
 
     struct GcPaceConfig5739 {
         bool enabled = true;
@@ -3049,7 +3064,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                     pair_freelist_empty = pair_reuse_freelist_.empty();
                     const bool cell_freelist_short =
                         !cell_reuse_eval_.empty() &&
-                        cell_reuse_eval_.size() < static_cast<std::size_t>(kReclaimTriggerFloor);
+                        cell_reuse_eval_.size() < kCellFreelistReserve6060;
                     cell_pool_growing =
                         cell_freelist_short ||
                         cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
@@ -3536,21 +3551,30 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             const auto cur_cl = tw_closure_allocs_.load(std::memory_order_relaxed);
             const auto cur_bytes = file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
             const bool sweep_deferred = inc_sweep_deferred_.load(std::memory_order_acquire);
+            bool cell_headroom_low = false;
+            {
+                std::scoped_lock lock(alloc_storage_lock_);
+                cell_headroom_low =
+                    (!cell_reuse_eval_.empty() &&
+                     cell_reuse_eval_.size() < kCellFreelistReserve6060) ||
+                    cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
+            }
+            const bool eager_slice = sweep_deferred || cell_headroom_low;
             const std::uint64_t stride =
-                sweep_deferred
+                eager_slice
                     ? 0
                     : (pace.enabled ? gc_pacer_assist_stride_.load(std::memory_order_relaxed)
                                     : kIncSliceAllocStride);
             inc_next_slice_alloc_.store(cur_allocs + stride, std::memory_order_relaxed);
-            inc_next_slice_closure_.store(cur_cl + (sweep_deferred ? 0 : kIncSliceClosureStride),
+            inc_next_slice_closure_.store(cur_cl + (eager_slice ? 0 : kIncSliceClosureStride),
                                           std::memory_order_relaxed);
             // Issue #5926: the next slice is due on the first of allocs,
             // closures or bytes. Base the byte stride on the reclaim window
             // the pacer installed; a large live set keeps a bounded step.
             const auto byte_stride =
-                sweep_deferred ? 0
-                               : kIncSliceByteStrideOf(
-                                     file_heap_bytes_trigger_.load(std::memory_order_relaxed));
+                eager_slice ? 0
+                            : kIncSliceByteStrideOf(
+                                  file_heap_bytes_trigger_.load(std::memory_order_relaxed));
             inc_next_slice_bytes_.store(cur_bytes + byte_stride, std::memory_order_relaxed);
         }
     }
