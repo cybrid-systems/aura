@@ -232,6 +232,48 @@ int main() {
               "every fiber intern call went through intern() (counter exact)");
     }
 
+    // Issue #6073: lock-free StringPool::resolve() under concurrent intern()
+    // forcing multiple snapshot buffer reallocations & retirements.
+    {
+        StringPool pool;
+        constexpr int kInit = 64;
+        std::vector<aura::ast::SymId> seed_ids;
+        std::vector<std::string> seed_names;
+        seed_ids.reserve(kInit);
+        seed_names.reserve(kInit);
+        for (int i = 0; i < kInit; ++i) {
+            seed_names.push_back("seed_sym_6073_" + std::to_string(i));
+            seed_ids.push_back(pool.intern(seed_names.back()));
+        }
+        std::atomic<bool> stop{false};
+        std::atomic<bool> mismatch{false};
+        std::vector<std::thread> readers;
+        for (int r = 0; r < 4; ++r) {
+            readers.emplace_back([&]() {
+                while (!stop.load(std::memory_order_acquire)) {
+                    for (int i = 0; i < kInit; ++i) {
+                        if (pool.resolve(seed_ids[static_cast<std::size_t>(i)]) !=
+                            seed_names[static_cast<std::size_t>(i)]) {
+                            mismatch.store(true, std::memory_order_release);
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+        for (int w = 0; w < 2000; ++w) {
+            const std::string s = "grow_sym_6073_" + std::to_string(w) + "_padding_for_realloc";
+            const auto id = pool.intern(s);
+            if (pool.resolve(id) != s)
+                mismatch.store(true, std::memory_order_release);
+        }
+        stop.store(true, std::memory_order_release);
+        for (auto& t : readers)
+            t.join();
+        CHECK(!mismatch.load(std::memory_order_acquire),
+              "#6073 lock-free StringPool::resolve() stayed exact across concurrent buffer growth");
+    }
+
     std::println("\n=== Results: passed ===");
 
     return 0;

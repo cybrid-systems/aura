@@ -359,18 +359,18 @@ public:
     // before the snapshot is initialized (e.g. immediately after copy/move).
     std::string_view resolve(SymId id) const {
         g_stringpool_intern_concurrent_readers_total.fetch_add(1, std::memory_order_relaxed);
-        const std::size_t sz = resolve_snap_.size.load(std::memory_order_acquire);
-        const char* data = resolve_snap_.data.load(std::memory_order_acquire);
-        if (data != nullptr) [[likely]] {
-            if (static_cast<std::size_t>(id) + kEntryHeader > sz)
+        const std::size_t snap_size = resolve_snap_.size.load(std::memory_order_acquire);
+        const char* const snap_data = resolve_snap_.data.load(std::memory_order_acquire);
+        if (snap_data != nullptr) [[likely]] {
+            if (static_cast<std::size_t>(id) + kEntryHeader > snap_size)
                 return {};
-            const char* p = data + id;
-            const auto n = load_entry_len(p);
-            if (static_cast<std::size_t>(id) + kEntryHeader + n > sz)
+            const char* const entry_ptr = snap_data + id;
+            const auto entry_len = load_entry_len(entry_ptr);
+            if (static_cast<std::size_t>(id) + kEntryHeader + entry_len > snap_size)
                 return {};
-            return std::string_view(p + kEntryHeader, n);
+            return std::string_view(entry_ptr + kEntryHeader, entry_len);
         }
-        std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
+        const std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
         return resolve_unlocked(id);
     }
 
@@ -710,8 +710,11 @@ private:
         std::size_t cap = 0;
         std::vector<std::unique_ptr<char[]>> retired;
         ResolveSnap() = default;
+        ~ResolveSnap() = default;
         ResolveSnap(const ResolveSnap&) noexcept {}
-        ResolveSnap& operator=(const ResolveSnap&) noexcept {
+        ResolveSnap& operator=(const ResolveSnap& other) noexcept {
+            if (this == &other)
+                return *this;
             size.store(0, std::memory_order_release);
             data.store(nullptr, std::memory_order_release);
             if (cur) {
@@ -721,7 +724,9 @@ private:
             return *this;
         }
         ResolveSnap(ResolveSnap&&) noexcept {}
-        ResolveSnap& operator=(ResolveSnap&&) noexcept {
+        ResolveSnap& operator=(ResolveSnap&& other) noexcept {
+            if (this == &other)
+                return *this;
             size.store(0, std::memory_order_release);
             data.store(nullptr, std::memory_order_release);
             if (cur) {
@@ -749,7 +754,7 @@ private:
             new_cap *= 2;
         auto next = std::make_unique<char[]>(new_cap);
         std::memcpy(next.get(), buf_.data(), need);
-        char* raw_ptr = next.get();
+        char* const raw_ptr = next.get();
         if (resolve_snap_.cur)
             resolve_snap_.retired.push_back(std::move(resolve_snap_.cur));
         resolve_snap_.cur = std::move(next);
@@ -758,17 +763,17 @@ private:
         resolve_snap_.size.store(need, std::memory_order_release);
     }
 
-    void publish_resolve_snap_append(SymId offset, const char* len_raw, std::string_view s) {
+    void publish_resolve_snap_append(SymId offset, const char* len_raw, std::string_view str) {
         const std::size_t need = buf_.size();
         if (!resolve_snap_.cur || need > resolve_snap_.cap) {
             rebuild_resolve_snap_full();
             return;
         }
-        char* dst = resolve_snap_.cur.get() + offset;
+        char* const dst = resolve_snap_.cur.get() + offset;
         std::memcpy(dst, len_raw, kEntryHeader);
-        if (!s.empty())
-            std::memcpy(dst + kEntryHeader, s.data(), s.size());
-        dst[kEntryHeader + s.size()] = '\0';
+        if (!str.empty())
+            std::memcpy(dst + kEntryHeader, str.data(), str.size());
+        dst[kEntryHeader + str.size()] = '\0';
         resolve_snap_.size.store(need, std::memory_order_release);
     }
 

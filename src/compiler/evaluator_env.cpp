@@ -280,8 +280,9 @@ void Evaluator::inject_envframe_dual_path_desync_for_test(EnvId id) noexcept {
     // Issue #4464: a snapshot of the pre-inject frame would hide this
     // desync on the #4350 fast path. Drop it under the shard lock
     // (cap_snap_mtx_ is a leaf, same order as alloc_env_frame).
-    std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-    cap_snap_cache_.erase(id);
+    auto& cs = cap_snap_shard(id);
+    std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+    cs.cap_snap_cache_.erase(id);
     // The #5521 memo keys on this epoch. A cache drop that leaves the
     // epoch unchanged would keep serving the pre-inject snapshot.
     cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
@@ -1959,13 +1960,12 @@ bool Evaluator::is_ephemeral_fiber_thread() const noexcept {
     return aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
 }
 
-aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
-                                                          const Primitives* primitives,
-                                                          bool& is_reused) {
+aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitives* primitives) {
     // Issue #4717 step 2: allocation fast path + Issue #6065 per-worker TLAB.
-    // Issue #6074: split raw slot acquisition from shard restamp so
-    // alloc_env_frame_from_env acquires the shard unique_lock ONCE instead of
-    // twice and avoids unnecessary global cap_snap_mtx_ writes.
+    // Slot REUSE rewrites an already-published slot under that id's
+    // EnvFramesShard exclusive lock (Issue #4790), while EnvFrameTlab batches
+    // up to 32 reuse ids per env_frame_alloc_mtx_ acquisition and releases
+    // env_frame_alloc_mtx_ BEFORE taking the shard lock or cap_snap_mtx_.
     static constexpr std::size_t kEnvFrameTlabBatch = 32;
     struct EnvFrameTlab {
         const Evaluator* owner = nullptr;
@@ -1975,6 +1975,44 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
     };
     static thread_local EnvFrameTlab tlab;
 
+    // Issue #4459: reuse a frame the tree-walker sweep cleared.
+    auto restamp_reused = [&](EnvId id) -> EnvId {
+        // Issue #4790: a reused slot is ALREADY PUBLISHED, so restamp under
+        // that id's EnvFramesShard unique lock (without holding
+        // env_frame_alloc_mtx_).
+        std::unique_lock<std::shared_mutex> wlock(
+            env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #4790
+        EnvFrame& fr = env_frames_[id];
+        fr.bindings_.clear();
+        fr.bindings_symid_.clear();
+        fr.bindings_linear_ownership_state_.clear();
+        fr.parent_id = parent_id;
+        fr.primitives_ = primitives;
+        fr.pool_ = nullptr;
+        // Issue #5059: reset every marker the reuse restamps.
+        fr.live_safe_top_ = false;
+        fr.version_ = defuse_version_.load(std::memory_order_acquire);
+        fr.env_gen_stamp_ = env_generation_;
+        fr.set_owner(this);
+        fr.set_tlab_spare(false);
+        const bool had_cap_snap = fr.take_has_cap_snap();
+        wlock.unlock(); // ends the #4790 shard critical section
+        if (had_cap_snap) {
+            // Issue #4448 / #6065: only take cap_snap_mtx_ when this frame
+            // actually had a cached CapSnapshot.
+            auto& cs = cap_snap_shard(id);
+            std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+            cs.cap_snap_cache_.erase(id);
+            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+        }
+        env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed); // Issue #5057 AC4
+        return id;
+    };
+
+    // Issue #6065: CLI thread-backend fibers are one OS thread per fiber, so a
+    // thread-local 32-slot batch would strand ~29 reuse ids when every fiber
+    // thread exits and each sweep would recount them as newly reclaimed
+    // (#4853/#5099). Scheduler workers and the long-lived host keep the TLAB.
     const bool ephemeral_thread_body =
         aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
     const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
@@ -1982,10 +2020,8 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
     if (!ephemeral_thread_body && !inc_active_fast && tlab.owner == this &&
         tlab.epoch == cur_epoch && tlab.count > 0) {
         const EnvId id = tlab.ids.at(--tlab.count);
-        if (id < env_frames_.size()) {
-            is_reused = true;
-            return id;
-        }
+        if (id < env_frames_.size())
+            return restamp_reused(id);
     }
 
     EnvId popped_id = NULL_ENV_ID;
@@ -2003,6 +2039,9 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
             tlab.count = 0;
         }
         if (inc_active || ephemeral_thread_body) {
+            // While incremental GC is active, never hand out a cached or
+            // freelist frame without calling inc_gc_note_frame_reuse(id)
+            // under env_frame_alloc_mtx_ right when the frame is allocated.
             while (!ephemeral_thread_body && tlab.count > 0) {
                 const EnvId id = tlab.ids.at(--tlab.count);
                 if (id < n_frames) {
@@ -2043,6 +2082,8 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
             }
         }
         if (popped_id == NULL_ENV_ID) {
+            // Issue #1384: construct the frame locally with version_ =
+            // current defuse_version_ BEFORE push_back.
             EnvFrame fr(parent_id, primitives, defuse_version_.load(std::memory_order_acquire));
             fr.env_gen_stamp_ = env_generation_;
             fr.set_owner(this);
@@ -2056,43 +2097,12 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
             if (id >= env_frame_on_freelist_.size())
                 env_frame_on_freelist_.resize(id + 1, 0);
             env_frame_on_freelist_[id] = 0;
-            is_reused = false;
             return id;
         }
     }
-    is_reused = true;
-    return popped_id;
+    return restamp_reused(popped_id);
 }
 
-aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitives* primitives) {
-    bool is_reused = false;
-    const EnvId id = alloc_env_frame_slot_raw(parent_id, primitives, is_reused);
-    if (!is_reused)
-        return id;
-    std::unique_lock<std::shared_mutex> wlock(
-        env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #4790
-    EnvFrame& fr = env_frames_[id];
-    fr.bindings_.clear();
-    fr.bindings_symid_.clear();
-    fr.bindings_linear_ownership_state_.clear();
-    fr.parent_id = parent_id;
-    fr.primitives_ = primitives;
-    fr.pool_ = nullptr;
-    fr.live_safe_top_ = false;
-    fr.version_ = defuse_version_.load(std::memory_order_acquire);
-    fr.env_gen_stamp_ = env_generation_;
-    fr.set_owner(this);
-    fr.set_tlab_spare(false);
-    const bool had_cap_snap = fr.take_has_cap_snap();
-    wlock.unlock();
-    if (had_cap_snap) {
-        std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-        cap_snap_cache_.erase(id);
-        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
-    }
-    env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed);
-    return id;
-}
 
 // Evaluator::alloc_env_frame_from_env — Issue #145 Phase 2.3.
 // Mirror an Env's parallel binding arrays into a new frame in
@@ -2214,8 +2224,9 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     // rebuilds from these bindings. Fresh ids have no entry.
     wlock.unlock();
     if (had_cap_snap) {
-        std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-        cap_snap_cache_.erase(id);
+        auto& cs = cap_snap_shard(id);
+        std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+        cs.cap_snap_cache_.erase(id);
         cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
     // Env frames live in the shared evaluator arena, not in the caller's
@@ -2234,6 +2245,112 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     }
     return id;
 }
+
+aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
+                                                          const Primitives* primitives,
+                                                          bool& is_reused) {
+    // Issue #4717 step 2: allocation fast path + Issue #6065 per-worker TLAB.
+    // Issue #6074: split raw slot acquisition from shard restamp so
+    // alloc_env_frame_from_env acquires the shard unique_lock ONCE instead of
+    // twice and avoids unnecessary global cap_snap_mtx_ writes.
+    static constexpr std::size_t kEnvFrameTlabBatch = 32;
+    struct EnvFrameTlab {
+        const Evaluator* owner = nullptr;
+        std::uint64_t epoch = 0;
+        std::array<EnvId, kEnvFrameTlabBatch> ids{};
+        std::size_t count = 0;
+    };
+    static thread_local EnvFrameTlab tlab;
+
+    const bool ephemeral_thread_body =
+        aura::serve::g_current_fiber == nullptr && aura_fiber_body_active() != 0;
+    const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
+    const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
+    if (!ephemeral_thread_body && !inc_active_fast && tlab.owner == this &&
+        tlab.epoch == cur_epoch && tlab.count > 0) {
+        const EnvId id = tlab.ids.at(--tlab.count);
+        if (id < env_frames_.size()) {
+            is_reused = true;
+            return id;
+        }
+    }
+
+    EnvId popped_id = NULL_ENV_ID;
+    {
+        std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
+        if (env_frames_.size() >= NULL_ENV_ID) {
+            env_frame_arena::fail(env_frames_.size(), env_frames_.size(), EnvFrameStore::kMaxSlots);
+        }
+        const std::uint64_t locked_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
+        const bool inc_active = inc_gc_active_.load(std::memory_order_acquire);
+        const std::size_t n_frames = env_frames_.size();
+        if (tlab.owner != this || tlab.epoch != locked_epoch) {
+            tlab.owner = this;
+            tlab.epoch = locked_epoch;
+            tlab.count = 0;
+        }
+        if (inc_active || ephemeral_thread_body) {
+            while (!ephemeral_thread_body && tlab.count > 0) {
+                const EnvId id = tlab.ids.at(--tlab.count);
+                if (id < n_frames) {
+                    if (inc_active)
+                        inc_gc_note_frame_reuse(id);
+                    popped_id = id;
+                    break;
+                }
+            }
+            if (popped_id == NULL_ENV_ID) {
+                while (!env_frame_reuse_.empty()) {
+                    const EnvId id = env_frame_reuse_.back();
+                    env_frame_reuse_.pop_back();
+                    if (id >= n_frames)
+                        continue;
+                    if (id < env_frame_on_freelist_.size())
+                        env_frame_on_freelist_[id] = 0;
+                    if (inc_active)
+                        inc_gc_note_frame_reuse(id);
+                    popped_id = id;
+                    break;
+                }
+            }
+        } else {
+            while (!env_frame_reuse_.empty() && tlab.count < kEnvFrameTlabBatch) {
+                const EnvId id = env_frame_reuse_.back();
+                env_frame_reuse_.pop_back();
+                if (id >= n_frames)
+                    continue;
+                if (id < env_frame_on_freelist_.size())
+                    env_frame_on_freelist_[id] = 0;
+                if (id < env_frames_.size())
+                    env_frames_[id].set_tlab_spare(true);
+                tlab.ids.at(tlab.count++) = id;
+            }
+            if (tlab.count > 0) {
+                popped_id = tlab.ids.at(--tlab.count);
+            }
+        }
+        if (popped_id == NULL_ENV_ID) {
+            EnvFrame fr(parent_id, primitives, defuse_version_.load(std::memory_order_acquire));
+            fr.env_gen_stamp_ = env_generation_;
+            fr.set_owner(this);
+            const EnvId id = env_frames_.push_back(std::move(fr));
+            if (id == NULL_ENV_ID) {
+                env_frame_arena::fail(env_frames_.size(), env_frames_.size(),
+                                      EnvFrameStore::kMaxSlots);
+            }
+            env_frames_published_size_.store(env_frames_.size(), std::memory_order_release);
+            env_frame_reuse_misses_.fetch_add(1, std::memory_order_relaxed);
+            if (id >= env_frame_on_freelist_.size())
+                env_frame_on_freelist_.resize(id + 1, 0);
+            env_frame_on_freelist_[id] = 0;
+            is_reused = false;
+            return id;
+        }
+    }
+    is_reused = true;
+    return popped_id;
+}
+
 
 // Issue #1482 Commit 3 (desync strengthen, part A) + #1903:
 // post-Commit 1/2 the legacy `bindings_` array is no longer eagerly
@@ -2276,28 +2393,23 @@ bool Evaluator::ensure_envframe_dual_path_consistency(const EnvFrame& fr) const 
 // the binding vectors). Frames are immutable after alloc, so the frozen
 // view never goes stale; an in-place linear write drops the entry.
 std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id) {
+    auto& cs = cap_snap_shard(frame_id);
+    bool found_stale = false;
     {
-        // Issue #5521: the hot path is a pure read of the cache; only a
-        // stale-generation entry needs the exclusive lock below.
-        std::shared_lock<std::shared_mutex> lock(cap_snap_mtx_);
-        if (auto it = cap_snap_cache_.find(frame_id); it != cap_snap_cache_.end()) {
-            // Issue #4448: EnvIds are not immutable identity — compact
-            // renumbers frames and truncate reuses their ids, so a cached
-            // snapshot from an older env generation describes a DIFFERENT
-            // frame's captures. Validate the build-time generation; a
-            // stale entry is dropped and rebuilt from the live frame.
+        // Issue #5521 / #6077: sharded read fast path; only take unique_lock
+        // below when an actual stale-generation entry was observed.
+        std::shared_lock<std::shared_mutex> lock(cs.mu);
+        if (auto it = cs.cap_snap_cache_.find(frame_id); it != cs.cap_snap_cache_.end()) {
             if (it->second->env_gen == env_generation_)
                 return it->second;
+            found_stale = true;
         }
     }
-    {
-        std::unique_lock<std::shared_mutex> lock(cap_snap_mtx_);
-        if (auto it = cap_snap_cache_.find(frame_id);
-            it != cap_snap_cache_.end() && it->second->env_gen != env_generation_) {
-            cap_snap_cache_.erase(it);
-            // Only a dropped stale generation invalidates the #5521 memo.
-            // A cold miss must not bump: the caller records this epoch, and
-            // a bump here makes the next call miss and rebuild.
+    if (found_stale) [[unlikely]] {
+        std::unique_lock<std::shared_mutex> lock(cs.mu);
+        if (auto it = cs.cap_snap_cache_.find(frame_id);
+            it != cs.cap_snap_cache_.end() && it->second->env_gen != env_generation_) {
+            cs.cap_snap_cache_.erase(it);
             cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
         }
     }
@@ -2358,8 +2470,8 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
         snap = std::move(ns);
     }
     if (snap) {
-        std::unique_lock<std::shared_mutex> lock(cap_snap_mtx_);
-        cap_snap_cache_[frame_id] = snap;
+        std::unique_lock<std::shared_mutex> lock(cs.mu);
+        cs.cap_snap_cache_[frame_id] = snap;
         if (frame_id < env_frames_.size())
             env_frames_[frame_id].set_has_cap_snap(true);
     }
@@ -2369,8 +2481,9 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
 void Evaluator::drop_cap_snap_cache(EnvId id) noexcept {
     if (id == NULL_ENV_ID)
         return;
-    std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-    if (cap_snap_cache_.erase(id) > 0)
+    auto& cs = cap_snap_shard(id);
+    std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+    if (cs.cap_snap_cache_.erase(id) > 0)
         cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
 }
 
@@ -4153,8 +4266,7 @@ std::size_t Evaluator::truncate_env_frames_to_checkpoint() {
     // the fast path returns before it). Clear in the same critical
     // section as the generation bump; cap_snap_mtx_ is a leaf lock.
     {
-        std::unique_lock<std::shared_mutex> lock(cap_snap_mtx_);
-        cap_snap_cache_.clear();
+        clear_all_cap_snap_shards();
         cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
     // Issue #4109: restamp survivor env_gen_stamp_ in the same critical
@@ -4525,8 +4637,7 @@ std::size_t Evaluator::compact_env_frames() {
         // can be valid; drop any residue so later frame growth starts
         // from a clean cache (idempotent with the gen-validated hits).
         {
-            std::unique_lock<std::shared_mutex> lock(cap_snap_mtx_);
-            cap_snap_cache_.clear();
+            clear_all_cap_snap_shards();
             cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
         }
         env_frame_reuse_.clear();
@@ -4708,8 +4819,7 @@ std::size_t Evaluator::compact_env_frames() {
     // (no path takes env locks under it), so clearing under
     // env_frames_mtx_ cannot invert.
     {
-        std::unique_lock<std::shared_mutex> lock(cap_snap_mtx_);
-        cap_snap_cache_.clear();
+        clear_all_cap_snap_shards();
         cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
     // Issue #4109: restamp survivor env_gen_stamp_ in the same critical

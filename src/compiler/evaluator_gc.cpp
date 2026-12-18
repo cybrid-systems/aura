@@ -2784,12 +2784,13 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         env_frame_reuse_ = std::move(rebuilt);
         env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
     }
-    {
-        std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-        for (const EnvId id : dead_snaps)
-            cap_snap_cache_.erase(id);
-        if (!dead_snaps.empty())
-            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+    if (!dead_snaps.empty()) {
+        for (const EnvId id : dead_snaps) {
+            auto& cs = cap_snap_shard(id);
+            std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+            cs.cap_snap_cache_.erase(id);
+        }
+        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
     }
 
     // Issue #4608: release the string slots the mark found
@@ -3226,10 +3227,11 @@ void Evaluator::tw_cap_snap_sweep_run(TwSweepDeferred& d) {
     const auto& ids = d.snap_ids;
     for (std::size_t at = 0; at < ids.size(); at += kChunk) {
         const std::size_t end = std::min(ids.size(), at + kChunk);
-        std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
         bool extracted = false;
         for (std::size_t k = at; k < end; ++k) {
-            if (auto node = cap_snap_cache_.extract(ids[k]); !node.empty()) {
+            auto& cs = cap_snap_shard(ids[k]);
+            std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+            if (auto node = cs.cap_snap_cache_.extract(ids[k]); !node.empty()) {
                 d.snaps.push_back(std::move(node));
                 extracted = true;
             }
@@ -4092,16 +4094,17 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         deferred->snap_ids = std::move(dead_snaps);
         dead_snaps.clear();
     }
-    {
-        std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
+    if (!dead_snaps.empty()) {
         bool erased = false;
         for (const EnvId id : dead_snaps) {
+            auto& cs = cap_snap_shard(id);
+            std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
             if (deferred == nullptr) {
-                erased = cap_snap_cache_.erase(id) > 0 || erased;
+                erased = cs.cap_snap_cache_.erase(id) > 0 || erased;
                 continue;
             }
             // Issue #5761: unlink now, free after the epoch.
-            if (auto node = cap_snap_cache_.extract(id); !node.empty()) {
+            if (auto node = cs.cap_snap_cache_.extract(id); !node.empty()) {
                 deferred->snaps.push_back(std::move(node));
                 erased = true;
             }
@@ -6677,9 +6680,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                     deferred->frame_sweep.armed = !deferred->frame_sweep.dead.empty();
                     deferred->snap_ids = std::move(st.dead_snaps);
                 } else if (!st.dead_snaps.empty()) {
-                    std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-                    for (const EnvId id : st.dead_snaps)
-                        cap_snap_cache_.erase(id);
+                    for (const EnvId id : st.dead_snaps) {
+                        auto& cs = cap_snap_shard(id);
+                        std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+                        cs.cap_snap_cache_.erase(id);
+                    }
                     cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
                 }
 

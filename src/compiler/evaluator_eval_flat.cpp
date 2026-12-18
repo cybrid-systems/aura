@@ -13445,8 +13445,9 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
             // top_ consult, so the drop would unbind them out
             // from under the returned closure.
             cfr.live_safe_top_ = true;
-            std::unique_lock<std::shared_mutex> snap_lock(cap_snap_mtx_);
-            cap_snap_cache_.erase(cap_id);
+            auto& cs = cap_snap_shard(cap_id);
+            std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
+            cs.cap_snap_cache_.erase(cap_id);
         }
     }
     // Issue #4474: closures created in the body of a module

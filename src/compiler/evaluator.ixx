@@ -3748,7 +3748,7 @@ public:
         return keyword_table_;
     }
     [[nodiscard]] std::vector<std::string> symbol_table_snapshot() const {
-        std::shared_lock<std::shared_mutex> lock(symbol_table_mtx_);
+        const std::shared_lock<std::shared_mutex> lock(symbol_table_mtx_);
         return symbol_table_;
     }
     std::span<const std::string> keyword_table() const { return keyword_table_; }
@@ -3777,11 +3777,11 @@ public:
             h ^= c;
             h *= 1099511628211ULL;
         }
-        auto& slot = tls_sym[(h ^ (h >> 16)) & (kSymTlsSize - 1)];
+        auto& slot = tls_sym.at((h ^ (h >> 16)) & (kSymTlsSize - 1));
         if (slot.uid == symbol_table_uid_ && slot.hash == h && slot.key == name) [[likely]]
             return types::make_symbol(slot.sidx);
         {
-            std::shared_lock<std::shared_mutex> rlock(symbol_table_mtx_);
+            const std::shared_lock<std::shared_mutex> rlock(symbol_table_mtx_);
             if (auto it = symbol_index_.find(name); it != symbol_index_.end()) {
                 slot.uid = symbol_table_uid_;
                 slot.hash = h;
@@ -3790,7 +3790,7 @@ public:
                 return types::make_symbol(it->second);
             }
         }
-        std::unique_lock<std::shared_mutex> wlock(symbol_table_mtx_);
+        const std::unique_lock<std::shared_mutex> wlock(symbol_table_mtx_);
         if (auto it = symbol_index_.find(name); it != symbol_index_.end()) {
             slot.uid = symbol_table_uid_;
             slot.hash = h;
@@ -10096,8 +10096,22 @@ public:
     // cleared (frame release, reuse, truncate, compact). The TLS call-env
     // memo keys on it so a reused EnvId cannot alias the old captures.
     mutable std::atomic<std::uint64_t> cap_snap_epoch_5521_{0};
-    mutable std::shared_mutex cap_snap_mtx_;
-    std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>> cap_snap_cache_;
+    // Issue #6077: 64-way cacheline-padded cap_snap shards (indexed by
+    // env_frame_shard_index(id)) to eliminate global cap_snap_mtx_ contention.
+    struct alignas(64) CapSnapShard {
+        mutable std::shared_mutex mu;
+        std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>> cap_snap_cache_;
+    };
+    std::array<CapSnapShard, kEnvFramesShardCount> cap_snap_shards_;
+    [[nodiscard]] CapSnapShard& cap_snap_shard(EnvId id) noexcept {
+        return cap_snap_shards_.at(env_frame_shard_index(id));
+    }
+    void clear_all_cap_snap_shards() {
+        for (auto& shard : cap_snap_shards_) {
+            const std::unique_lock<std::shared_mutex> lock(shard.mu);
+            shard.cap_snap_cache_.clear();
+        }
+    }
     // Issue #1401: serializes load_module_file ↔ compact_env_frames().
     // compact_env_frames (Issue #1386) re-packs env_frames_ and
     // rewrites Closure::env_id via a remap table. load_module_file
