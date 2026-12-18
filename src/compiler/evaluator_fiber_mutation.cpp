@@ -1962,8 +1962,12 @@ namespace {
     // programmer error (yielding inside a mutate:*
     // primitive body).
     bool mutation_boundary_held_trampoline() {
-        auto* ev = aura::compiler::Evaluator::yield_hook_evaluator();
-        return ev ? ev->mutation_boundary_held() : false;
+        // This-fiber check: mutation_boundary_held_ is Evaluator-wide (true
+        // while ANY fiber owns an outermost Guard). Reporting it to peer
+        // fibers made depth-0 peers refuse to yield/park on channels while
+        // an unrelated fiber mutated, turning channel waits into OS-worker
+        // host waits and wedging the server under concurrency.
+        return aura::compiler::Evaluator::mutation_boundary_depth() > 0;
     }
 } // anonymous namespace
 
