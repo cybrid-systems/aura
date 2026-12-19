@@ -3001,7 +3001,11 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     // Growing the window there delays the full sweep that returns capture
     // frames and lets small-heap fiber churn reach the ceiling (CI: live
     // frames grew past the bound). Pair/cell-only burst loops still double.
-    const bool closure_churn = tw_closure_allocs_.load(std::memory_order_relaxed) != 0;
+    // Issue #6080: judge closure churn by actual closure pressure rather than
+    // vetoing burst doubling on any single closure allocation.
+    const auto cl_allocs = tw_closure_allocs_.load(std::memory_order_relaxed);
+    const bool closure_churn = cl_allocs >= 256 || (file_heap_allocs_trigger_ > 0 &&
+                                                    cl_allocs * 4 >= file_heap_allocs_trigger_);
     if (!closure_churn && mints_since_mark >= file_heap_allocs_trigger_ &&
         static_cast<std::uint64_t>(live_objects) * 2 < mints_since_mark)
         next = std::max(next, static_cast<std::uint64_t>(file_heap_allocs_trigger_) * 2);

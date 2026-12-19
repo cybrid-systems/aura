@@ -7188,7 +7188,7 @@ public:
     // drive went 172.7s -> 106.1s (watchdog 192.3s -> 123.5s)
     // with the same p99 and first-wish budget. The heap-scaled
     // ceiling below still bounds garbage at live/4.
-    static constexpr std::uint32_t kReclaimTriggerDivisor = 16;
+    static constexpr std::uint32_t kReclaimTriggerDivisor = 8;
     // Issue #4613: the reclaim window counts allocation units of this
     // size (a pair is two EvalValues = 16 bytes). A mint that costs
     // more memory charges the window proportionally, so the window
@@ -7197,7 +7197,7 @@ public:
     static constexpr std::uint64_t kReclaimWindowUnitBytes = 16;
     // Issue #5737: separate byte-footprint reclaim budget from pointer-object count
     // so large hash tables do not distort the object-count window by 35x-138x (#5732).
-    static constexpr std::uint64_t kReclaimBytesFloor = 256ull * 1024ull;
+    static constexpr std::uint64_t kReclaimBytesFloor = 512ull * 1024ull;
     static constexpr std::uint64_t kReclaimBytesMinCeiling = 4ull * 1024ull * 1024ull;
     static constexpr std::uint32_t kReclaimTriggerLargeHeapDivisor = 4;
     // The effective window ceiling for a heap with `live_objects`
@@ -7396,6 +7396,9 @@ public:
     }
     [[nodiscard]] std::uint64_t gc_sched_step_ran_total() const noexcept {
         return gc_sched_step_ran_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_safepoint_timeouts_total() const noexcept {
+        return gc_safepoint_timeouts_total_.load(std::memory_order_relaxed);
     }
     [[nodiscard]] std::uint64_t gc_pacer_ewma_cycle_us() const noexcept {
         return gc_pacer_ewma_cycle_us_.load(std::memory_order_relaxed);
@@ -12481,6 +12484,10 @@ private:
     std::atomic<std::uint64_t> gc_sched_step_not_due_total_{0};
     std::atomic<std::uint64_t> gc_sched_step_stood_down_total_{0};
     std::atomic<std::uint64_t> gc_sched_step_ran_total_{0};
+    // Issue #6080: safepoint timeout count + cooperative backoff window.
+    std::atomic<std::uint64_t> gc_safepoint_timeouts_total_{0};
+    std::atomic<std::uint64_t> tw_stw_timeout_backoff_until_us_{0};
+    std::atomic<std::uint32_t> tw_stw_consecutive_timeouts_{0};
     std::atomic<std::uint64_t> gc_pacer_ewma_cycle_us_{0};
     // Issue #5740: PairTlab + work-packet parallel mark + SATB overflow counters.
     aura::core::ShardedCounter gc_tlab_hits_total_{0};

@@ -3217,13 +3217,27 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // snap_mode: 0 = active-only (Marking/Sweeping/RootScan continuation),
     //            1 = full snapshot (Idle start), 2 = dirty-only (Remark).
     const int snap_mode = (!needs_roots || in_root_scan) ? 0 : (is_remark ? 2 : 1);
+    // Issue #6080: after a safepoint timeout, back off cooperative scheduler
+    // slices briefly so workers are not repeatedly parked into doomed 1-2ms
+    // waits while another thread is in a long C++/FFI call.
+    if (sched_mode >= 0 && !aura_gc_pending_reclaim()) {
+        const auto backoff_until = tw_stw_timeout_backoff_until_us_.load(std::memory_order_relaxed);
+        if (backoff_until != 0 && trace_total_start_us < backoff_until)
+            return false;
+    }
     TwStwHandle stw;
-    const auto stw_wait = (sched_mode >= 0) ? std::chrono::milliseconds(1) : tw_stw_wait_budget();
+    const auto stw_wait = (sched_mode >= 0) ? std::chrono::milliseconds(2) : tw_stw_wait_budget();
     const bool stw_ok = tw_stw_begin(stw, stw_wait, snap_mode);
     if (stw.timed_out) {
-        // Issue #5761: every parked thread was stopped for this wait too.
+        // Issue #5761 / #6080: every parked thread was stopped for this wait too.
+        const std::uint64_t timeout_end_us = aura::gc_trace::now_steady_us();
+        gc_safepoint_timeouts_total_.fetch_add(1, std::memory_order_relaxed);
+        const auto prev_n = tw_stw_consecutive_timeouts_.fetch_add(1, std::memory_order_relaxed);
+        const auto shift = std::min<std::uint32_t>(prev_n, 3u);
+        tw_stw_timeout_backoff_until_us_.store(timeout_end_us + (2000ull << shift),
+                                               std::memory_order_relaxed);
         aura::gc_trace::record_stw_phase("safepoint_timeout", "tw_inc_gc", trace_total_start_us,
-                                         aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
+                                         timeout_end_us, trace_total_wall_start_ms,
                                          aura::gc_trace::now_wall_ms());
     }
     if (!stw_ok) {
@@ -3240,6 +3254,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         }
         return false;
     }
+    tw_stw_consecutive_timeouts_.store(0, std::memory_order_relaxed);
+    tw_stw_timeout_backoff_until_us_.store(0, std::memory_order_relaxed);
     aura::gc_trace::record_stw_phase("safepoint", "tw_inc_gc", trace_total_start_us,
                                      aura::gc_trace::now_steady_us(), trace_total_wall_start_ms,
                                      aura::gc_trace::now_wall_ms());

@@ -3063,6 +3063,8 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-pause-compact-us", static_cast<std::int64_t>(summary.compact_us));
             insert_kv("gc-incremental-slices", static_cast<std::int64_t>(ev.inc_gc_slices_total()));
             insert_kv("gc-incremental-cycles", static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
+            insert_kv("gc-safepoint-timeouts",
+                      static_cast<std::int64_t>(ev.gc_safepoint_timeouts_total()));
             insert_kv("gc-satb-writes", static_cast<std::int64_t>(ev.inc_gc_satb_writes_total()));
             insert_kv("gc-barrier-flags",
                       static_cast<std::int64_t>(ev.gc_barrier_flags_snapshot()));
