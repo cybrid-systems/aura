@@ -119,6 +119,36 @@ enum class EscapeTier : std::uint8_t {
     return enabled;
 }
 
+// Issue #6090 (G6): runtime toggle for sampled allocation-site lifetime
+// profiling & arena/shared-heap routing. Default ON (#5965); AURA_ESCAPE_PROFILE=0
+// falls back to static escape tiers for A/B comparison.
+[[nodiscard]] inline bool escape_profile_enabled() noexcept {
+    static const bool enabled = []() -> bool {
+        if (!escape_enabled())
+            return false;
+        const char* env = ::aura::config::raw(::aura::config::Key::AURA_ESCAPE_PROFILE);
+        if (env == nullptr || *env == '\0')
+            return true;
+        const std::string_view setting(env);
+        return setting != "0" && setting != "off" && setting != "OFF" && setting != "false" &&
+               setting != "FALSE";
+    }();
+    return enabled;
+}
+
+enum class SiteLifetimeClass : std::uint8_t {
+    Unknown = 0,
+    RequestShort = 1, // >= 80% reclaimed on arena exit, <= 15% promoted -> keep in arena
+    Medium = 2,       // mixed lifetime -> follow static EscapeTier
+    LongLived = 3,    // >= 50% promoted/escaped -> route directly to shared heap
+};
+
+enum class SiteRoute : std::uint8_t {
+    Default = 0,
+    Arena = 1,
+    SharedHeap = 2,
+};
+
 // FNV-1a 64-bit hash for stable allocation-site keys.
 [[nodiscard]] inline std::uint64_t hash_site_key(std::string_view func_name,
                                                  std::uint32_t site_index) noexcept {
@@ -244,17 +274,23 @@ struct FuncEscapeSummary {
 struct AllocSiteFeedback {
     std::atomic<std::uint64_t> site_key{0};
     std::atomic<std::uint64_t> allocs{0};
-    std::atomic<std::uint64_t> escapes{0};   // promotions out of request arena
-    std::atomic<std::uint64_t> survivals{0}; // long-lived / promoted objects
+    std::atomic<std::uint64_t> arena_reclaimed{0}; // died cleanly inside request arena (#6090)
+    std::atomic<std::uint64_t> escapes{0};         // promotions out of request arena
+    std::atomic<std::uint64_t> survivals{0};       // long-lived / promoted objects
+    std::atomic<std::uint64_t> bypass_allocs{0};   // direct shared-heap routed allocs (#6090)
+    std::atomic<std::uint64_t> sampled_allocs{0};  // hot-path sampled alloc events (#6090)
     std::atomic<std::uint64_t> bytes_total{0};
     std::atomic<std::uint8_t> static_tier{static_cast<std::uint8_t>(EscapeTier::Escape)};
     std::atomic<std::uint8_t> bypass_arena{
         0}; // 1 => always-escaping / long-lived -> direct shared heap
+    std::atomic<std::uint8_t> lifetime_class{static_cast<std::uint8_t>(SiteLifetimeClass::Unknown)};
+    std::atomic<std::uint8_t> route_decision{static_cast<std::uint8_t>(SiteRoute::Default)};
     char label[48]{};
 };
 
 struct EscapeMetricsSnapshot {
     bool escape_enabled = true;
+    bool escape_profile_enabled = true;
     std::uint64_t summary_epoch = 1;
     std::uint64_t static_no_escape = 0;
     std::uint64_t static_fiber_local = 0;
@@ -270,6 +306,15 @@ struct EscapeMetricsSnapshot {
     std::uint64_t feedback_sites_bypassed = 0;
     std::uint64_t feedback_bypass_allocs = 0;
     std::uint64_t auto_fiber_scopes = 0;
+    // Issue #6090 (G6): allocation-site lifecycle profile & routing counters.
+    std::uint64_t profile_aggregations = 0;
+    std::uint64_t sites_short_lived = 0;
+    std::uint64_t sites_medium = 0;
+    std::uint64_t sites_long_lived = 0;
+    std::uint64_t site_allocs_total = 0;
+    std::uint64_t site_arena_reclaimed_total = 0;
+    std::uint64_t site_promotions_total = 0;
+    std::uint64_t site_sampled_allocs_total = 0;
 };
 
 class GlobalEscapeState {
@@ -351,30 +396,119 @@ public:
         return nullptr;
     }
 
-    [[nodiscard]] bool should_bypass_arena(std::uint64_t key) const noexcept {
-        if (!escape_enabled() || key == 0)
-            return false;
+    static constexpr std::uint32_t kHotSampleMask = 15u; // 1-in-16 hot-path sampling (#6090)
+    static constexpr std::uint64_t kShortLivedReclaimPct = 80;
+    static constexpr std::uint64_t kShortLivedMaxPromoPct = 15;
+
+    // Issue #6090 (G6): single-byte hot-path routing decision (zero inference).
+    [[nodiscard]] SiteRoute route_for_site(std::uint64_t key) const noexcept {
+        if (!escape_profile_enabled() || key == 0)
+            return SiteRoute::Default;
         const std::size_t mask = kSiteTableCap - 1;
         const std::size_t slot = static_cast<std::size_t>(key) & mask;
         for (std::size_t probe = 0; probe < 32; ++probe) {
             const auto& entry = site_slot((slot + probe) & mask);
             const std::uint64_t cur = entry.site_key.load(std::memory_order_acquire);
-            if (cur == key)
-                return entry.bypass_arena.load(std::memory_order_acquire) != 0;
+            if (cur == key) {
+                const auto raw = entry.route_decision.load(std::memory_order_relaxed);
+                if (raw == static_cast<std::uint8_t>(SiteRoute::SharedHeap) ||
+                    entry.bypass_arena.load(std::memory_order_relaxed) != 0)
+                    return SiteRoute::SharedHeap;
+                if (raw == static_cast<std::uint8_t>(SiteRoute::Arena))
+                    return SiteRoute::Arena;
+                return SiteRoute::Default;
+            }
             if (cur == 0)
-                return false;
+                return SiteRoute::Default;
         }
-        return false;
+        return SiteRoute::Default;
+    }
+
+    [[nodiscard]] bool should_bypass_arena(std::uint64_t key) const noexcept {
+        return route_for_site(key) == SiteRoute::SharedHeap;
+    }
+
+    // Issue #6090 (G6): sampled hot-path allocation counter (1-in-16 relaxed
+    // increment, zero inference on the mutator hot path).
+    void record_site_alloc_sampled(std::uint64_t key, std::string_view label,
+                                   EscapeTier static_tier, std::uint64_t bytes,
+                                   bool bypassed_arena) noexcept {
+        if (!escape_profile_enabled() || key == 0)
+            return;
+        thread_local std::uint32_t sample_tick = 0;
+        if ((sample_tick++ & kHotSampleMask) != 0)
+            return;
+        constexpr std::uint64_t kWeight = static_cast<std::uint64_t>(kHotSampleMask) + 1;
+        if (auto* entry = find_or_insert_site(key, label, static_tier)) {
+            entry->sampled_allocs.fetch_add(1, std::memory_order_relaxed);
+            if (bypassed_arena)
+                entry->bypass_allocs.fetch_add(kWeight, std::memory_order_relaxed);
+            else
+                entry->allocs.fetch_add(kWeight, std::memory_order_relaxed);
+            entry->bytes_total.fetch_add(bytes * kWeight, std::memory_order_relaxed);
+        }
+        if (bypassed_arena)
+            feedback_bypass_allocs_.fetch_add(kWeight, std::memory_order_relaxed);
     }
 
     void record_site_alloc(std::uint64_t key, std::string_view label, EscapeTier static_tier,
                            std::uint64_t bytes, bool bypassed_arena) noexcept {
         if (auto* entry = find_or_insert_site(key, label, static_tier)) {
-            entry->allocs.fetch_add(1, std::memory_order_relaxed);
+            if (bypassed_arena)
+                entry->bypass_allocs.fetch_add(1, std::memory_order_relaxed);
+            else
+                entry->allocs.fetch_add(1, std::memory_order_relaxed);
             entry->bytes_total.fetch_add(bytes, std::memory_order_relaxed);
         }
         if (bypassed_arena)
             feedback_bypass_allocs_.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    // Issue #6090 (G6): O(1)-per-request-arena-exit exact lifetime accounting.
+    void record_site_arena_exit(std::uint64_t key, std::string_view label, std::uint64_t alloc_objs,
+                                std::uint64_t alloc_bytes, std::uint64_t reclaimed_objs,
+                                std::uint64_t promoted_objs) noexcept {
+        if (key == 0 || alloc_objs == 0)
+            return;
+        auto* entry = find_or_insert_site(key, label, EscapeTier::FiberLocal);
+        if (entry == nullptr)
+            return;
+        const std::uint64_t total_allocs =
+            entry->allocs.fetch_add(alloc_objs, std::memory_order_relaxed) + alloc_objs;
+        entry->bytes_total.fetch_add(alloc_bytes, std::memory_order_relaxed);
+        if (reclaimed_objs > 0)
+            entry->arena_reclaimed.fetch_add(reclaimed_objs, std::memory_order_relaxed);
+        if (promoted_objs > 0) {
+            const std::uint64_t esc =
+                entry->escapes.fetch_add(promoted_objs, std::memory_order_relaxed) + promoted_objs;
+            entry->survivals.fetch_add(promoted_objs, std::memory_order_relaxed);
+            const std::uint64_t denom = std::max<std::uint64_t>(total_allocs, esc);
+            if (escape_profile_enabled() && denom >= kBypassWarmupAllocs &&
+                esc * 100 >= denom * kBypassRatePct) {
+                entry->lifetime_class.store(static_cast<std::uint8_t>(SiteLifetimeClass::LongLived),
+                                            std::memory_order_relaxed);
+                entry->route_decision.store(static_cast<std::uint8_t>(SiteRoute::SharedHeap),
+                                            std::memory_order_release);
+                std::uint8_t prev = 0;
+                if (entry->bypass_arena.compare_exchange_strong(prev, 1, std::memory_order_acq_rel,
+                                                                std::memory_order_acquire)) {
+                    feedback_sites_bypassed_.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        } else if (escape_profile_enabled() && total_allocs >= kBypassWarmupAllocs) {
+            const std::uint64_t esc = entry->escapes.load(std::memory_order_relaxed);
+            const std::uint64_t recl = entry->arena_reclaimed.load(std::memory_order_relaxed);
+            if (recl * 100 >= total_allocs * kShortLivedReclaimPct &&
+                esc * 100 <= total_allocs * kShortLivedMaxPromoPct) {
+                entry->lifetime_class.store(
+                    static_cast<std::uint8_t>(SiteLifetimeClass::RequestShort),
+                    std::memory_order_relaxed);
+                if (entry->bypass_arena.load(std::memory_order_relaxed) == 0) {
+                    entry->route_decision.store(static_cast<std::uint8_t>(SiteRoute::Arena),
+                                                std::memory_order_release);
+                }
+            }
+        }
     }
 
     void record_site_escape(std::uint64_t key, std::string_view label,
@@ -388,7 +522,12 @@ public:
             entry->survivals.fetch_add(survived_objs, std::memory_order_relaxed);
             const std::uint64_t allocs = entry->allocs.load(std::memory_order_relaxed);
             const std::uint64_t denom = std::max<std::uint64_t>(allocs, esc);
-            if (denom >= kBypassWarmupAllocs && esc * 100 >= denom * kBypassRatePct) {
+            if (escape_profile_enabled() && denom >= kBypassWarmupAllocs &&
+                esc * 100 >= denom * kBypassRatePct) {
+                entry->lifetime_class.store(static_cast<std::uint8_t>(SiteLifetimeClass::LongLived),
+                                            std::memory_order_relaxed);
+                entry->route_decision.store(static_cast<std::uint8_t>(SiteRoute::SharedHeap),
+                                            std::memory_order_release);
                 std::uint8_t prev = 0;
                 if (entry->bypass_arena.compare_exchange_strong(prev, 1, std::memory_order_acq_rel,
                                                                 std::memory_order_acquire)) {
@@ -396,6 +535,61 @@ public:
                 }
             }
         }
+    }
+
+    // Issue #6090 (G6): GC-cycle-level aggregation over the bounded 512-slot
+    // site table. Classifies warmed-up sites into RequestShort / Medium /
+    // LongLived with hysteresis and updates the single-byte route_decision.
+    void aggregate_site_profiles() noexcept {
+        if (!escape_profile_enabled())
+            return;
+        std::uint64_t n_short = 0;
+        std::uint64_t n_med = 0;
+        std::uint64_t n_long = 0;
+        for (std::size_t i = 0; i < kSiteTableCap; ++i) {
+            auto& entry = site_slot(i);
+            if (entry.site_key.load(std::memory_order_acquire) == 0)
+                continue;
+            const std::uint64_t allocs = entry.allocs.load(std::memory_order_relaxed);
+            const std::uint64_t esc = entry.escapes.load(std::memory_order_relaxed);
+            const std::uint64_t recl = entry.arena_reclaimed.load(std::memory_order_relaxed);
+            const std::uint64_t denom = std::max<std::uint64_t>(allocs, esc);
+            if (denom < kBypassWarmupAllocs)
+                continue;
+            const std::uint64_t promo_pct = (esc * 100) / denom;
+            const std::uint64_t recl_pct = (recl * 100) / denom;
+            const bool was_bypassed = entry.bypass_arena.load(std::memory_order_relaxed) != 0;
+            if (promo_pct >= kBypassRatePct || (was_bypassed && promo_pct >= 25)) {
+                entry.lifetime_class.store(static_cast<std::uint8_t>(SiteLifetimeClass::LongLived),
+                                           std::memory_order_relaxed);
+                entry.route_decision.store(static_cast<std::uint8_t>(SiteRoute::SharedHeap),
+                                           std::memory_order_release);
+                std::uint8_t prev = 0;
+                if (entry.bypass_arena.compare_exchange_strong(prev, 1, std::memory_order_acq_rel,
+                                                               std::memory_order_acquire)) {
+                    feedback_sites_bypassed_.fetch_add(1, std::memory_order_relaxed);
+                }
+                ++n_long;
+            } else if (recl_pct >= kShortLivedReclaimPct && promo_pct <= kShortLivedMaxPromoPct) {
+                entry.lifetime_class.store(
+                    static_cast<std::uint8_t>(SiteLifetimeClass::RequestShort),
+                    std::memory_order_relaxed);
+                entry.route_decision.store(static_cast<std::uint8_t>(SiteRoute::Arena),
+                                           std::memory_order_release);
+                entry.bypass_arena.store(0, std::memory_order_release);
+                ++n_short;
+            } else {
+                entry.lifetime_class.store(static_cast<std::uint8_t>(SiteLifetimeClass::Medium),
+                                           std::memory_order_relaxed);
+                entry.route_decision.store(static_cast<std::uint8_t>(SiteRoute::Default),
+                                           std::memory_order_release);
+                ++n_med;
+            }
+        }
+        sites_short_lived_.store(n_short, std::memory_order_relaxed);
+        sites_medium_.store(n_med, std::memory_order_relaxed);
+        sites_long_lived_.store(n_long, std::memory_order_relaxed);
+        profile_aggregations_.fetch_add(1, std::memory_order_relaxed);
     }
 
     [[nodiscard]] EscapeMetricsSnapshot snapshot() const noexcept {
@@ -417,8 +611,31 @@ public:
                 : 0;
         out.feedback_sites_tracked = feedback_sites_tracked_.load(std::memory_order_relaxed);
         out.feedback_sites_bypassed = feedback_sites_bypassed_.load(std::memory_order_relaxed);
+        out.escape_profile_enabled = escape_profile_enabled();
         out.feedback_bypass_allocs = feedback_bypass_allocs_.load(std::memory_order_relaxed);
         out.auto_fiber_scopes = auto_fiber_scopes_.load(std::memory_order_relaxed);
+        out.profile_aggregations = profile_aggregations_.load(std::memory_order_relaxed);
+        out.sites_short_lived = sites_short_lived_.load(std::memory_order_relaxed);
+        out.sites_medium = sites_medium_.load(std::memory_order_relaxed);
+        out.sites_long_lived = sites_long_lived_.load(std::memory_order_relaxed);
+        std::uint64_t s_allocs = 0;
+        std::uint64_t s_recl = 0;
+        std::uint64_t s_promo = 0;
+        std::uint64_t s_samp = 0;
+        for (std::size_t i = 0; i < kSiteTableCap; ++i) {
+            const auto& entry = site_slot(i);
+            if (entry.site_key.load(std::memory_order_acquire) == 0)
+                continue;
+            s_allocs += entry.allocs.load(std::memory_order_relaxed) +
+                        entry.bypass_allocs.load(std::memory_order_relaxed);
+            s_recl += entry.arena_reclaimed.load(std::memory_order_relaxed);
+            s_promo += entry.escapes.load(std::memory_order_relaxed);
+            s_samp += entry.sampled_allocs.load(std::memory_order_relaxed);
+        }
+        out.site_allocs_total = s_allocs;
+        out.site_arena_reclaimed_total = s_recl;
+        out.site_promotions_total = s_promo;
+        out.site_sampled_allocs_total = s_samp;
         return out;
     }
 
@@ -446,6 +663,10 @@ private:
     std::atomic<std::uint64_t> feedback_sites_bypassed_{0};
     std::atomic<std::uint64_t> feedback_bypass_allocs_{0};
     std::atomic<std::uint64_t> auto_fiber_scopes_{0};
+    std::atomic<std::uint64_t> profile_aggregations_{0};
+    std::atomic<std::uint64_t> sites_short_lived_{0};
+    std::atomic<std::uint64_t> sites_medium_{0};
+    std::atomic<std::uint64_t> sites_long_lived_{0};
     std::array<AllocSiteFeedback, kSiteTableCap> sites_{};
 };
 

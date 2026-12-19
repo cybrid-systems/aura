@@ -3434,6 +3434,29 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("feedback-bypass-allocs",
                       static_cast<std::int64_t>(esnap.feedback_bypass_allocs));
             insert_kv("auto-fiber-scopes", static_cast<std::int64_t>(esnap.auto_fiber_scopes));
+            insert_kv("escape-profile-enabled", esnap.escape_profile_enabled ? 1 : 0);
+            insert_kv("escape-profile-aggregations",
+                      static_cast<std::int64_t>(esnap.profile_aggregations));
+            insert_kv("escape-sites-short-lived",
+                      static_cast<std::int64_t>(esnap.sites_short_lived));
+            insert_kv("escape-sites-medium", static_cast<std::int64_t>(esnap.sites_medium));
+            insert_kv("escape-sites-long-lived", static_cast<std::int64_t>(esnap.sites_long_lived));
+            insert_kv("escape-site-allocs-total",
+                      static_cast<std::int64_t>(esnap.site_allocs_total));
+            insert_kv("escape-site-arena-reclaimed-total",
+                      static_cast<std::int64_t>(esnap.site_arena_reclaimed_total));
+            insert_kv("escape-site-promotions-total",
+                      static_cast<std::int64_t>(esnap.site_promotions_total));
+            const std::uint64_t site_denom =
+                std::max<std::uint64_t>(esnap.site_allocs_total, esnap.site_promotions_total);
+            const std::uint64_t site_promo_pct =
+                site_denom > 0 ? (esnap.site_promotions_total * 100) / site_denom : 0;
+            const std::uint64_t site_recl_pct =
+                site_denom > 0 ? (esnap.site_arena_reclaimed_total * 100) / site_denom : 0;
+            insert_kv("escape-site-promotion-rate-pct", static_cast<std::int64_t>(site_promo_pct));
+            insert_kv("escape-site-reclaim-rate-pct", static_cast<std::int64_t>(site_recl_pct));
+            insert_kv("escape-site-sampled-allocs-total",
+                      static_cast<std::int64_t>(esnap.site_sampled_allocs_total));
             return insert_kv.finish();
         });
 }

@@ -2960,3 +2960,84 @@ class Issue6088StickyDefaultTests(unittest.TestCase):
         self.assertEqual(d_off.get("MINOR"), 0, d_off)
         self.assertEqual(d_off.get("KEEP_LEN"), 12000, d_off)
         self.assertEqual(d_off.get("SUM"), 3500 * 30, d_off)
+
+
+class Issue6090AllocSiteProfileTests(unittest.TestCase):
+    """Issue #6090 (G6): sampled allocation-site lifetime profile and arena/shared routing."""
+
+    def _run_inline(self, prog: str, extra_env: dict[str, str]) -> dict[str, int]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        try:
+            env = dict(os.environ)
+            env.pop("AURA_ESCAPE_PROFILE", None)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_PIPELINE_STRICT"] = "0"
+            env["AURA_PATH"] = str(ROOT / "lib")
+            env.update(extra_env)
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            out: dict[str, int] = {}
+            for line in r.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    raw_v = v.strip()
+                    if raw_v.lstrip("-").isdigit():
+                        out[k.strip()] = int(raw_v)
+            return out
+        finally:
+            os.unlink(src_path)
+
+    def test_site_profile_routes_short_to_arena_and_long_to_shared_heap(self) -> None:
+        prog = """
+(define (make-pairs n acc)
+  (if (= n 0) acc (make-pairs (- n 1) (cons (cons n n) acc))))
+(define (short-req i)
+  (with-request-arena
+    (lambda ()
+      (let* ((xs (make-pairs 30 '()))
+             (v (vector i (length xs) (caar xs))))
+        (+ (vector-ref v 0) (vector-ref v 1))))))
+(define (long-req i)
+  (with-request-arena
+    (lambda ()
+      (make-pairs 10 (list i)))))
+(let ((i 0) (sum 0) (kept '()))
+  (while (< i 600)
+    (set! sum (+ sum (short-req i)))
+    (let ((res (long-req i)))
+      (when (= (modulo i 50) 0)
+        (set! kept (cons res kept))))
+    (set! i (+ i 1)))
+  (let ((am (engine:metrics "query:alloc-stats")))
+    (display "PROF_ON=") (display (hash-ref am "escape-profile-enabled" -1)) (newline)
+    (display "PROF_AGG=") (display (hash-ref am "escape-profile-aggregations" -1)) (newline)
+    (display "SHORT=") (display (hash-ref am "escape-sites-short-lived" -1)) (newline)
+    (display "LONG=") (display (hash-ref am "escape-sites-long-lived" -1)) (newline)
+    (display "BYPASS_SITES=") (display (hash-ref am "feedback-sites-bypassed" -1)) (newline)
+    (display "ARENA_PROMOS=") (display (hash-ref am "arena-promotions" -1)) (newline)
+    (display "SITE_RECL=") (display (hash-ref am "escape-site-arena-reclaimed-total" -1)) (newline)
+    (display "SUM=") (display sum) (newline)
+    (display "KEPT=") (display (length kept)) (newline)))
+"""
+        d_on = self._run_inline(prog, {})
+        d_off = self._run_inline(prog, {"AURA_ESCAPE_PROFILE": "0"})
+        self.assertEqual(d_on.get("PROF_ON"), 1, d_on)
+        self.assertGreater(d_on.get("PROF_AGG", 0), 0, d_on)
+        self.assertGreaterEqual(d_on.get("SHORT", 0), 1, d_on)
+        self.assertGreaterEqual(d_on.get("LONG", 0), 1, d_on)
+        self.assertGreaterEqual(d_on.get("BYPASS_SITES", 0), 1, d_on)
+        self.assertGreater(d_on.get("SITE_RECL", 0), 0, d_on)
+        # Profile-guided routing slashes promotions dramatically vs disabled profile
+        self.assertLess(d_on.get("ARENA_PROMOS", 999999), d_off.get("ARENA_PROMOS", 0) // 10, (d_on, d_off))
+        self.assertEqual(d_on.get("SUM"), d_off.get("SUM"), (d_on, d_off))
+        self.assertEqual(d_on.get("KEPT"), 12, d_on)
+        self.assertEqual(d_off.get("PROF_ON"), 0, d_off)
+        self.assertEqual(d_off.get("PROF_AGG"), 0, d_off)

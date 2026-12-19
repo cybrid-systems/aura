@@ -321,6 +321,11 @@ CASES = (
         "sticky generational gc default-on, dedup jit cards, and fallback",
         "alloc_stats.Issue6088StickyDefaultTests.test_default_on_dedup_jit_cards_and_fallback",
     ),
+    (
+        6090,
+        "sampled allocation-site lifetime profile and arena/shared routing",
+        "alloc_stats.Issue6090AllocSiteProfileTests.test_site_profile_routes_short_to_arena_and_long_to_shared_heap",
+    ),
 )
 
 

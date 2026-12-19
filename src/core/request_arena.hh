@@ -586,13 +586,8 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
         const char* lbl = (f->site_label != nullptr && *f->site_label != '\0')
                               ? f->site_label
                               : escape_site_name(f->dominant_site);
-        if (auto* entry =
-                esc.find_or_insert_site(f->site_key, lbl, aura::escape::EscapeTier::FiberLocal)) {
-            entry->allocs.fetch_add(f->alloc_objs, std::memory_order_relaxed);
-            entry->bytes_total.fetch_add(f->alloc_bytes, std::memory_order_relaxed);
-        }
-        if (f->promoted_objs > 0)
-            esc.record_site_escape(f->site_key, lbl, f->promoted_objs, f->promoted_objs);
+        esc.record_site_arena_exit(f->site_key, lbl, f->alloc_objs, f->alloc_bytes, reclaimed_objs,
+                                   f->promoted_objs);
     }
 
     // High-promotion diagnostic: if >= 50% of >= 64 arena objects escaped,

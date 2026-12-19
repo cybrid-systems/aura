@@ -6710,6 +6710,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
                 inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
+                aura::escape::global_state().aggregate_site_profiles();
                 aura::gc_trace::record_cycle_completed(st.cycle_id, /*is_minor=*/true,
                                                        st.cycle_slices + 1);
                 gc_sticky_minor_cycles_.fetch_add(1, std::memory_order_relaxed);
@@ -7005,6 +7006,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
                 inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
+                aura::escape::global_state().aggregate_site_profiles();
                 aura::gc_trace::record_cycle_completed(st.cycle_id, /*is_minor=*/false,
                                                        st.cycle_slices + 1);
                 gc_sticky_new_live_pairs_.store(st.sticky_new_live_pairs,

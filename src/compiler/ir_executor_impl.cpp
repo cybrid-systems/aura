@@ -2477,6 +2477,8 @@ namespace {
                         locals[ops[0]] = (*pfn)({locals[ops[1]], locals[ops[2]]});
                     } else {
                         aura::escape::ScopedAllocSite site_guard(pair_site_key, func.name.c_str());
+                        aura::escape::global_state().record_site_alloc_sampled(
+                            pair_site_key, func.name, pair_tier, 16, /*bypassed_arena=*/false);
                         locals[ops[0]] = (*pfn)({locals[ops[1]], locals[ops[2]]});
                     }
                     // Also push to shared g_pair_slots so JIT runtime + car/cdr
@@ -2780,18 +2782,6 @@ namespace {
                     if (pfn) {
                         // Issue #5735: for allocating primitives, route Escape or
                         // feedback-bypassed sites directly to shared heap bypassing arena.
-                        bool prim_bypass_arena = false;
-                        if (aura::escape::is_alloc_prim(ops[0]) && aura::escape::escape_enabled() &&
-                            func.id < st.escape_maps.size() &&
-                            result_slot < st.escape_maps[func.id].size()) {
-                            const auto ptier =
-                                aura::escape::tier_from_byte(st.escape_maps[func.id][result_slot]);
-                            const std::uint64_t psite = aura::escape::hash_site_key(
-                                func.name, static_cast<std::uint32_t>(ii));
-                            prim_bypass_arena =
-                                (ptier == aura::escape::EscapeTier::Escape) ||
-                                aura::escape::global_state().should_bypass_arena(psite);
-                        }
                         auto invoke_prim = [&]() -> EvalResult {
                             if (st.context.evaluator) {
                                 return st.context.evaluator->invoke_prim_with_telemetry(
@@ -2801,6 +2791,19 @@ namespace {
                                 return make_void();
                             return (*pfn)(pargs);
                         };
+                        bool prim_bypass_arena = false;
+                        if (aura::escape::is_alloc_prim(ops[0]) && aura::escape::escape_enabled() &&
+                            func.id < st.escape_maps.size() &&
+                            result_slot < st.escape_maps[func.id].size()) {
+                            const auto ptier =
+                                aura::escape::tier_from_byte(st.escape_maps[func.id][result_slot]);
+                            const std::uint64_t psite = aura::escape::hash_site_key(
+                                func.name, static_cast<std::uint32_t>(ii));
+                            const auto pr = aura::escape::global_state().route_for_site(psite);
+                            prim_bypass_arena = pr == aura::escape::SiteRoute::SharedHeap ||
+                                                (pr == aura::escape::SiteRoute::Default &&
+                                                 ptier == aura::escape::EscapeTier::Escape);
+                        }
                         if (prim_bypass_arena) {
                             // Issue #6079: promote arena-owned inputs before allocating
                             // a shared container under GlobalAllocGuard so no
@@ -2815,6 +2818,16 @@ namespace {
                             presult = invoke_prim();
                         } else {
                             presult = invoke_prim();
+                        }
+                        if (aura::escape::is_alloc_prim(ops[0]) && aura::escape::escape_enabled() &&
+                            func.id < st.escape_maps.size() &&
+                            result_slot < st.escape_maps[func.id].size()) {
+                            aura::escape::global_state().record_site_alloc_sampled(
+                                aura::escape::hash_site_key(func.name,
+                                                            static_cast<std::uint32_t>(ii)),
+                                func.name,
+                                aura::escape::tier_from_byte(st.escape_maps[func.id][result_slot]),
+                                24, prim_bypass_arena);
                         }
                     }
                 }
